@@ -428,6 +428,13 @@ describe('proxmoxBackupRecoveryModel', () => {
       attention: 1,
       unknown: 1,
     });
+    // Worst first: a guest with no usable backup leads one that has a backup to review.
+    expect(model.coverageRows.map((row) => row.posture)).toEqual([
+      'unprotected',
+      'attention',
+      'unknown',
+      'protected',
+    ]);
     const rows = new Map(model.coverageRows.map((row) => [row.workload.resourceId, row]));
     expect(rows.get('vm-200')).toMatchObject({ artifacts: [], posture: 'unprotected' });
     expect(rows.get('vm-201')?.latestTask?.error).toBe('storage unavailable');

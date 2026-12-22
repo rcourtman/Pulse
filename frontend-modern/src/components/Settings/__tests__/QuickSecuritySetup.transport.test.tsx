@@ -118,6 +118,12 @@ const submit = (initial = false) => {
     name: initial ? 'Enable Security Now' : 'Rotate credentials',
   });
   fireEvent.click(buttons[buttons.length - 1]);
+  if (!initial) confirmRotation();
+};
+const confirmRotation = () => {
+  const dialog = screen.queryByRole('dialog', { name: 'Rotate credentials' });
+  if (!dialog) return;
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Rotate credentials' }));
 };
 const generated = () =>
   JSON.parse(writes()[0][1].body) as {
@@ -210,7 +216,9 @@ describe('native Settings credential setup and rotation through real API transpo
         .getAllByRole('button', { name: initial ? 'Enable Security Now' : 'Rotate credentials' })
         .at(-1)!;
       fireEvent.click(button);
+      if (!initial) confirmRotation();
       fireEvent.click(button);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(writes()).toHaveLength(1);
       expect(generated()).toMatchObject({
         force: !initial,
@@ -244,6 +252,20 @@ describe('native Settings credential setup and rotation through real API transpo
       expect(content).toContain(generated().apiToken);
     },
   );
+
+  it('asks before rotating and writes nothing when the operator cancels', async () => {
+    await mount();
+    const button = screen.getAllByRole('button', { name: 'Rotate credentials' }).at(-1)!;
+    fireEvent.click(button);
+    const dialog = screen.getByRole('dialog', { name: 'Rotate credentials' });
+    expect(dialog).toHaveTextContent(/replaces the admin password and every API token now/);
+    expect(dialog).toHaveTextContent(/stop connecting until you give them the new token/);
+    expect(writes()).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(writes()).toHaveLength(0);
+    expect(getApiToken()).toBe('synthetic-original-token');
+  });
 
   it('explains immediate all-token replacement before any write and freezes a custom draft in flight', async () => {
     await mount();
@@ -325,6 +347,10 @@ describe('native Settings credential setup and rotation through real API transpo
       };
       const staleSubmit = screen.getAllByRole('button', { name: 'Rotate credentials' }).at(-1)!;
       fireEvent.click(staleSubmit);
+      const staleConfirm = within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Rotate credentials',
+      });
+      fireEvent.click(staleConfirm);
       await reveal();
       expect(screen.getByText('Credential change unconfirmed')).toBeVisible();
       expect(screen.getByText(/The password or token may have changed/)).toBeVisible();
@@ -334,6 +360,8 @@ describe('native Settings credential setup and rotation through real API transpo
       expect(showSuccess).not.toHaveBeenCalled();
       expect(getApiToken()).toBe('synthetic-original-token');
       fireEvent.click(staleSubmit);
+      fireEvent.click(staleConfirm);
+      expect(screen.queryByRole('dialog')).toBeNull();
       expect(writes()).toHaveLength(1);
       download();
       const content = await blobText(blobs[0]);

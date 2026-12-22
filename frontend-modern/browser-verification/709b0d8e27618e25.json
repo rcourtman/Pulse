@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "base_sha": "23337d86f74f22a69e3a9944aafeba034b3cba83",
+  "verified_at": "2026-12-22T17:40:24Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/QuickSecuritySetup.tsx",
+    "frontend-modern/src/components/shared/useActiveHorizontalRailItemVisibility.ts",
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupRecoveryModel.ts",
+    "frontend-modern/src/features/proxmox/proxmoxNodeProblemRank.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/QuickSecuritySetup.tsx": "5a8f799cc290390dae153aa2cad6c40b08bc28d2dc5d0b124edf485f1fe4dc29",
+    "frontend-modern/src/components/shared/useActiveHorizontalRailItemVisibility.ts": "e1aeb06751250223ca44a981a3d46256802a0d4c3362bd26cdf348182600695f",
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx": "1869d08ec42486c58a978913379f9053d7167dd5f791595857825cbb5f2ddf06",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx": "0ad2dbe73ac560d8be04fc7f4d8ac9d416cc682e55dc0c217a5370a2a1eb5f38",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "717a93a87fa5459af6b26b5b582f758631645817a19824e15dacca2a34224248",
+    "frontend-modern/src/features/proxmox/proxmoxBackupRecoveryModel.ts": "58936eca00313549f35c01b975bc6c2497cf1541974964364e62e86be4df1a96",
+    "frontend-modern/src/features/proxmox/proxmoxNodeProblemRank.ts": "dc1123fd186859efb68d4976557e35b492aad0d73bbec77304d5717d2762f277"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/proxmox/backups/coverage",
+    "/proxmox/mail",
+    "/proxmox/ceph",
+    "/kubernetes/events",
+    "/docker/swarm",
+    "/truenas/shares",
+    "/truenas/vms",
+    "/vmware/activity",
+    "/patrol",
+    "/settings/security-auth",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Proxmox Overview with 50 demo nodes: the offline node, which main lists at row 23 behind Show all, is the first of 12 desktop rows and 6 phone rows, followed by nodes with critical alerts, then warnings.",
+    "Backups Coverage: guests with no successful backup (Unprotected) lead the table at desktop width.",
+    "Phone section rails after a direct load: the active tab is fully inside the rail on all eight listed destinations, scroll controls appear on Proxmox, and no page scrolls sideways. Mail Gateway was also checked in dark.",
+    "Patrol Inbox with 53 issues: all 53 rows remain 34 seconds after Load more, past one 30-second refresh, with no Load more button returning.",
+    "Rotate credentials dialog at desktop light and phone dark: Cancel has initial focus and Escape closes it.",
+    "Email destination with no saved configuration: port 587, STARTTLS selected and no encryption warning."
+  ],
+  "interactions": [
+    "Direct-loaded each section destination at 390x844 and measured the active tab against its rail.",
+    "Expanded the Patrol Inbox, pressed Load more and waited past the next refresh.",
+    "Opened Rotate credentials, pressed Escape (no request sent), then confirmed (one request). The quick-setup request was intercepted in the browser and answered with a 400, so no credentials changed. That deliberate 400 is the only console message seen.",
+    "Opened Show settings and advanced options for email without saving."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the running app with demo data"
+}

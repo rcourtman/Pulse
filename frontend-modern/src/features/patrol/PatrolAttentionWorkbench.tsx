@@ -1,10 +1,12 @@
 import { useLocation } from '@solidjs/router';
 import {
   type Accessor,
+  batch,
   createEffect,
   createMemo,
   createSignal,
   For,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -216,6 +218,7 @@ export function PatrolAttentionWorkbench(
   const [loadMoreError, setLoadMoreError] = createSignal('');
   const [knownServerTotal, setKnownServerTotal] = createSignal<number | null>(null);
   let loadMoreGeneration = 0;
+  let requestedPage = 1;
   const itemButtons = new Map<string, HTMLButtonElement>();
   let detailPanel: HTMLDivElement | undefined;
   let actionTrigger: HTMLButtonElement | undefined;
@@ -230,17 +233,34 @@ export function PatrolAttentionWorkbench(
     () => (summary()?.acknowledgedCount ?? 0) + (summary()?.suppressedCount ?? 0),
   );
 
-  // Reset additional loaded pages whenever the base store list reloads or view switches.
-  createEffect(() => {
-    patrolAttentionStore.items();
-    attentionView();
+  const resetExtraPages = () => {
     loadMoreGeneration++;
+    requestedPage = 1;
     setExtraItems([]);
     setLoadedPage(1);
     setLoadingMore(false);
     setLoadMoreError('');
     setKnownServerTotal(null);
-  });
+  };
+
+  createEffect(on(attentionView, resetExtraPages, { defer: true }));
+
+  // The base list reloads every 30 seconds and after each decision. Reload the
+  // extra pages the operator asked for with it, so their place in the list
+  // survives while resolved items still leave it.
+  createEffect(
+    on(
+      patrolAttentionStore.items,
+      (items) => {
+        if (requestedPage === 1 || !Array.isArray(items) || items.length === 0) {
+          resetExtraPages();
+          return;
+        }
+        void reloadExtraPages();
+      },
+      { defer: true },
+    ),
+  );
 
   const combinedItems = createMemo<AttentionItem[]>(() => {
     const base = patrolAttentionStore.items();
@@ -362,10 +382,39 @@ export function PatrolAttentionWorkbench(
     return `${count} ${count === 1 ? 'decision needs' : 'decisions need'} you`;
   });
 
+  const reloadExtraPages = async () => {
+    const generation = ++loadMoreGeneration;
+    const lastPage = requestedPage;
+    const activeFilter = attentionView() === 'handled' ? 'all' : 'active';
+    try {
+      const responses = await Promise.all(
+        Array.from({ length: lastPage - 1 }, (_, index) =>
+          getPatrolAttention(activeFilter, index + 2, ATTENTION_PAGE_LIMIT),
+        ),
+      );
+      if (generation !== loadMoreGeneration) return;
+      batch(() => {
+        setExtraItems(
+          responses.flatMap((response) => (Array.isArray(response.data) ? response.data : [])),
+        );
+        setLoadedPage(lastPage);
+        setShowAllDecisions(true);
+        setLoadingMore(false);
+        setLoadMoreError('');
+        setKnownServerTotal(responses.at(-1)?.meta?.total ?? null);
+      });
+    } catch {
+      // Items that could not be checked again must not stay listed as current.
+      // Load more is offered again for them.
+      if (generation === loadMoreGeneration) resetExtraPages();
+    }
+  };
+
   const loadMoreItems = async () => {
     if (loadingMore() || !hasMorePages()) return;
     const generation = loadMoreGeneration;
     const nextPage = loadedPage() + 1;
+    requestedPage = nextPage;
     const activeFilter = attentionView() === 'handled' ? 'all' : 'active';
     setLoadingMore(true);
     setLoadMoreError('');
@@ -385,6 +434,7 @@ export function PatrolAttentionWorkbench(
       }
     } catch (cause) {
       if (generation !== loadMoreGeneration) return;
+      requestedPage = loadedPage();
       setLoadMoreError(
         cause instanceof Error ? cause.message : 'More attention items could not be loaded.',
       );

@@ -7409,7 +7409,9 @@ and `useActiveHorizontalRailItemVisibility.ts` owns route-state, resize, and
 rail-resize synchronization. Platform section tabs, Alerts mobile navigation,
 and future horizontally scrolling destination rails must compose that owner so
 the selected destination cannot remain clipped after direct navigation or a
-viewport change.
+viewport change. A rail whose items arrive after first render passes them as
+`items` and its element as a signal, so late tabs still reveal the active one
+and its scroll controls bind. An operator's manual scroll position is kept.
 Platform feature surfaces must not rebuild local nav tab bars with
 `aria-current` and border-tab styling.
 Filter bars are registry-backed too. `FilterBar` owns resource-list filtering

@@ -1717,7 +1717,9 @@ func (c *ConfigPersistence) loadEmailConfig(readOnly bool) (*notifications.Email
 			return &notifications.EmailConfig{
 				Enabled:  false,
 				SMTPPort: 587,
-				TLS:      true,
+				// Port 587 upgrades with STARTTLS. TLS selects implicit TLS, which
+				// belongs to port 465 and fails the handshake here.
+				StartTLS: true,
 				To:       []string{},
 			}, nil
 		}

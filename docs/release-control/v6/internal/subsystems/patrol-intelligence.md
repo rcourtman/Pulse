@@ -1393,6 +1393,12 @@ does not merge governed action records into the attention list or invent an
 attention count; the queue and approval inbox retain their separate canonical
 projections.
 
+Pages opened with `Load more` survive the 30-second refresh and lifecycle
+reloads: the workbench reads them again with the base list, so resolved items
+leave and the operator's place stays. If they cannot be read again they are
+dropped and `Load more` is offered, never shown as current. Switching between
+Inbox and handled items starts from the first page.
+
 The default loaded state is a full-width decision inbox with one headline that
 states how many current decisions need the operator, one `Start review` action
 for the highest-priority item, the

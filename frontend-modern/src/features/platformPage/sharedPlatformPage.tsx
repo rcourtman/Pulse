@@ -13,7 +13,6 @@ import {
   createMemo,
   createSignal,
   onCleanup,
-  onMount,
   type Accessor,
   type Component,
   type JSX,
@@ -123,12 +122,15 @@ export function PlatformSectionTabs<TabId extends string>(props: PlatformSection
 }
 
 function PlatformSectionTabRail<TabId extends string>(props: PlatformSectionTabsProps<TabId>) {
-  let tabListRef: HTMLElement | undefined;
+  // The rail mounts only once there is more than one tab, which on a direct
+  // load is after the data that decides the tabs has arrived.
+  const [tabListRef, setTabListRef] = createSignal<HTMLElement>();
+  const tabIds = createMemo(() => props.tabs.map((tab) => tab.id).join('|'));
   const [canScrollLeft, setCanScrollLeft] = createSignal(false);
   const [canScrollRight, setCanScrollRight] = createSignal(false);
 
   const updateScrollControls = () => {
-    const rail = tabListRef;
+    const rail = tabListRef();
     if (!rail) return;
     const paddingRight =
       typeof window !== 'undefined'
@@ -148,7 +150,8 @@ function PlatformSectionTabRail<TabId extends string>(props: PlatformSectionTabs
 
   const activeItemVisibility = useActiveHorizontalRailItemVisibility({
     active: () => props.active,
-    rail: () => tabListRef,
+    rail: tabListRef,
+    items: tabIds,
     // Scroll controls sit outside the nav track as flex siblings so they never
     // overlap tab labels; keep the standard 8px breathing room on edges.
     edgePadding: 8,
@@ -156,11 +159,12 @@ function PlatformSectionTabRail<TabId extends string>(props: PlatformSectionTabs
 
   createEffect(() => {
     void props.active;
+    void tabIds();
     queueMicrotask(updateScrollControls);
   });
 
-  onMount(() => {
-    const rail = tabListRef;
+  createEffect(() => {
+    const rail = tabListRef();
     if (!rail) return;
 
     rail.addEventListener('scroll', updateScrollControls, { passive: true });
@@ -178,7 +182,7 @@ function PlatformSectionTabRail<TabId extends string>(props: PlatformSectionTabs
   });
 
   const scrollSections = (direction: -1 | 1) => {
-    const rail = tabListRef;
+    const rail = tabListRef();
     if (!rail) return;
     activeItemVisibility.markManualScrollIntent();
     rail.scrollBy({
@@ -202,9 +206,7 @@ function PlatformSectionTabRail<TabId extends string>(props: PlatformSectionTabs
         </Show>
 
         <nav
-          ref={(element) => {
-            tabListRef = element;
-          }}
+          ref={setTabListRef}
           class="touch-scroll relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pl-0 pr-0 overscroll-x-contain scrollbar-hide"
           aria-label={props.ariaLabel}
         >

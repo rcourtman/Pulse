@@ -15629,3 +15629,11 @@ Verified by `TestPVEPhysicalDiskAgentOnlyCRUD`.
 Verified by `TestNormalizeGuestIgnoredMetrics`,
 `TestGuestMetadataStore_IgnoredMetricsCloneRememberIdentityAndRoundTrip`, and
 `TestGuestMetadataHandler_IgnoredMetricsCRUDValidationAndPartialUpdates`.
+
+### Patrol Inbox refresh re-reads every opened page (22 December 2026)
+
+After `Load more`, `PatrolAttentionWorkbench.tsx` follows each base read of
+`GET /api/ai/patrol/attention` with one read for each further page the operator
+opened, using the same `filter` and `limit`. No parameter, payload or server page
+limit changes. If one of those reads fails, the client drops the extra pages.
+`PatrolAttentionWorkbench.test.tsx` covers both paths.

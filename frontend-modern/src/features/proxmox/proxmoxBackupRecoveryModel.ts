@@ -658,9 +658,12 @@ function selectLatestTask(
   };
 }
 
+// Coverage lists the worst posture first, in the order the verdict above the
+// table uses: a guest with no usable backup comes before one that has a backup
+// to review.
 function protectionPostureRank(posture: WorkloadRecoveryPosture): number {
-  if (posture === 'attention') return 0;
-  if (posture === 'unprotected') return 1;
+  if (posture === 'unprotected') return 0;
+  if (posture === 'attention') return 1;
   if (posture === 'unknown') return 2;
   if (posture === 'checking') return 3;
   if (posture === 'protected') return 4;

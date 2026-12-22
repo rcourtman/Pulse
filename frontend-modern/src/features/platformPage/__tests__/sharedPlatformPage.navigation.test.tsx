@@ -1,11 +1,13 @@
 import { cleanup, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
+import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getHorizontalRailScrollLeft } from '@/components/shared/horizontalRailVisibilityModel';
 import { PlatformSectionTabs } from '../sharedPlatformPage';
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   window.history.replaceState({}, '', '/');
 });
 
@@ -285,5 +287,39 @@ describe('PlatformSectionTabs', () => {
     window.dispatchEvent(new Event('resize'));
 
     await waitFor(() => expect(navigation.scrollLeft).toBe(258));
+  });
+
+  it('reveals the active tab when the tabs arrive after the first render', async () => {
+    const sizes = { offsetLeft: 350, offsetWidth: 100, clientWidth: 200, scrollWidth: 500 };
+    for (const [name, value] of Object.entries(sizes)) {
+      const owner = name.startsWith('offset') ? HTMLElement.prototype : Element.prototype;
+      vi.spyOn(owner, name as never, 'get').mockReturnValue(value as never);
+    }
+    const all = [
+      { id: 'overview', label: 'Overview', path: '/example/overview' },
+      { id: 'images', label: 'Images', path: '/example/images' },
+      { id: 'networks', label: 'Networks', path: '/example/networks' },
+    ];
+    const [tabs, setTabs] = createSignal(all.slice(0, 1));
+    render(() => (
+      <Router>
+        <Route
+          path="/"
+          component={() => (
+            <PlatformSectionTabs tabs={tabs()} active="networks" ariaLabel="Example sections" />
+          )}
+        />
+      </Router>
+    ));
+    await new Promise((resolve) => window.setTimeout(resolve));
+    expect(screen.queryByRole('navigation', { name: 'Example sections' })).toBeNull();
+
+    setTabs(all);
+    const navigation = screen.getByRole('navigation', { name: 'Example sections' });
+    await waitFor(() => expect(navigation.scrollLeft).toBe(258));
+    navigation.dispatchEvent(new Event('scroll'));
+    expect(
+      await screen.findByRole('button', { name: 'Example sections: scroll left' }),
+    ).toBeInTheDocument();
   });
 });

@@ -1658,6 +1658,9 @@ func TestLoadEmailConfigFileNotExist(t *testing.T) {
 	if cfg.SMTPPort != 587 {
 		t.Fatalf("expected default SMTPPort=587, got %d", cfg.SMTPPort)
 	}
+	if cfg.TLS || !cfg.StartTLS {
+		t.Fatalf("expected port 587 to default to STARTTLS, got TLS=%t StartTLS=%t", cfg.TLS, cfg.StartTLS)
+	}
 }
 
 func TestLoadEmailConfig_EncryptedRoundTrip(t *testing.T) {
