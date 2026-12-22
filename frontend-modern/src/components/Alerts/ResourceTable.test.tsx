@@ -162,8 +162,9 @@ describe('getAlertResourceTableDesktopMinWidth', () => {
   it('keeps progressively denser editors in the card layout until their container can support them', () => {
     expect(getAlertResourceTableDesktopMinWidth(4)).toBe(544);
     expect(getAlertResourceTableDesktopMinWidth(6)).toBe(768);
-    expect(getAlertResourceTableDesktopMinWidth(8)).toBe(1024);
-    expect(getAlertResourceTableDesktopMinWidth(10)).toBe(1216);
+    expect(getAlertResourceTableDesktopMinWidth(8)).toBe(880);
+    expect(getAlertResourceTableDesktopMinWidth(9)).toBe(940);
+    expect(getAlertResourceTableDesktopMinWidth(10)).toBe(1080);
     expect(getAlertResourceTableDesktopMinWidth(13)).toBe(1728);
     expect(getAlertResourceTableDesktopMinWidth(20)).toBe(Number.POSITIVE_INFINITY);
   });

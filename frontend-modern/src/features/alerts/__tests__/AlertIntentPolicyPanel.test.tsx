@@ -126,6 +126,7 @@ describe('AlertIntentPolicyPanel', () => {
     ));
     fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
 
+    fireEvent.click(await screen.findByLabelText('Resource'));
     await screen.findByRole('option', { name: 'dock (lab) · docker-host' });
     expect(screen.getByRole('option', { name: 'dock (site) · docker-host' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'database · vm' })).toBeInTheDocument();
@@ -147,6 +148,7 @@ describe('AlertIntentPolicyPanel', () => {
     ));
     fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
 
+    fireEvent.click(await screen.findByLabelText('Resource'));
     await screen.findByRole('option', { name: 'dock (192.168.1.50) · agent' });
     expect(screen.getByRole('option', { name: 'dock (10.20.0.7) · agent' })).toBeInTheDocument();
   });
@@ -159,7 +161,7 @@ describe('AlertIntentPolicyPanel', () => {
     setResources([resource]);
     fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
 
-    expect(await screen.findByLabelText('Resource')).toHaveValue(resource.id);
+    expect(await screen.findByLabelText('Resource')).toHaveValue('database · vm');
   });
 
   it('opens directly on a row-selected resource and signal', async () => {
@@ -175,7 +177,7 @@ describe('AlertIntentPolicyPanel', () => {
     ));
 
     expect(await screen.findByRole('button', { name: 'Hide policies' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Resource')).toHaveValue(resource.id);
+    expect(screen.getByLabelText('Resource')).toHaveValue('database · vm');
     expect(screen.getByLabelText('Signal')).toHaveValue('metric.memory');
   });
 
@@ -195,15 +197,14 @@ describe('AlertIntentPolicyPanel', () => {
 
     expect(await screen.findByRole('button', { name: 'Hide policies' })).toBeInTheDocument();
     const select = screen.getByLabelText('Resource');
-    expect(select).toHaveValue(sensorId);
-    expect(screen.getByRole('option', { name: 'TB0T · macbook-pve' })).toBeInTheDocument();
+    expect(select).toHaveValue('TB0T · macbook-pve');
     expect(screen.getByLabelText('Signal')).toHaveValue('metric.temperature');
     expect(screen.getByRole('button', { name: 'Preview current policy' })).toBeDisabled();
     expect(
       screen.getByText('Preview is available for listed resources, not machine disks or sensors.'),
     ).toBeInTheDocument();
 
-    fireEvent.input(await screen.findByLabelText(/^Grace override \(seconds\)/), {
+    fireEvent.input(await screen.findByLabelText(/^Wait before alerting \(seconds\)/), {
       target: { value: '600' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save override' }));
@@ -228,12 +229,12 @@ describe('AlertIntentPolicyPanel', () => {
       />
     ));
 
-    const select = await screen.findByLabelText('Resource');
-    fireEvent.change(select, { target: { value: resource.id } });
+    fireEvent.click(await screen.findByLabelText('Resource'));
+    fireEvent.click(screen.getByRole('option', { name: 'database · vm' }));
     fireEvent.change(screen.getByLabelText('Signal'), { target: { value: 'metric.cpu' } });
     setResources([resource, { ...resource, id: 'vm-other', name: 'other', displayName: 'other' }]);
 
-    await waitFor(() => expect(screen.getByLabelText('Resource')).toHaveValue(resource.id));
+    await waitFor(() => expect(screen.getByLabelText('Resource')).toHaveValue('database · vm'));
     expect(screen.getByLabelText('Signal')).toHaveValue('metric.cpu');
   });
 
@@ -242,10 +243,10 @@ describe('AlertIntentPolicyPanel', () => {
 
     await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
-    const grace = await screen.findByLabelText(/^Grace override \(seconds\)/);
+    const grace = await screen.findByLabelText(/^Wait before alerting \(seconds\)/);
     expect(grace).toHaveValue(null);
-    expect(screen.getByLabelText('Operator state override')).toHaveValue('inherit');
-    expect(screen.getByLabelText('Backup handling override')).toHaveValue('inherit');
+    expect(screen.getByLabelText('Maintenance and muting')).toHaveValue('inherit');
+    expect(screen.getByLabelText('During backups')).toHaveValue('inherit');
 
     fireEvent.input(grace, { target: { value: '75' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save override' }));
@@ -283,7 +284,7 @@ describe('AlertIntentPolicyPanel', () => {
 
     await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
-    const grace = await screen.findByLabelText(/^Grace override \(seconds\)/);
+    const grace = await screen.findByLabelText(/^Wait before alerting \(seconds\)/);
 
     fireEvent.input(grace, { target: { value: '0' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save override' }));
@@ -298,7 +299,7 @@ describe('AlertIntentPolicyPanel', () => {
     fireEvent.input(grace, { target: { value: '1.5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save override' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Grace override must be a whole number of seconds.',
+      'Wait before alerting must be a whole number of seconds.',
     );
     expect(AlertIntentPoliciesAPI.update).not.toHaveBeenCalled();
   });
@@ -333,7 +334,7 @@ describe('AlertIntentPolicyPanel', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(toggle).toHaveAttribute('aria-controls');
     expect(
-      screen.getByText('Guest offline grace 30s · Honors operator state · Backup-aware deferral'),
+      screen.getByText('Guests wait 30s · Quiet during maintenance · Waits longer during backups'),
     ).toBeInTheDocument();
 
     fireEvent.click(toggle);
@@ -356,11 +357,11 @@ describe('AlertIntentPolicyPanel', () => {
         }),
       ),
     );
-    expect(await screen.findByText('Waiting in grace period')).toBeInTheDocument();
+    expect(await screen.findByText('Waiting before alerting')).toBeInTheDocument();
     expect(
-      screen.getByText('Inside grace window · 5m grace · 4m 5s remaining'),
+      screen.getByText('Still within the wait · 5m wait · 4m 5s remaining'),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Operator state: Planned patch window/)).toBeInTheDocument();
+    expect(screen.getByText(/Monitoring mode: Planned patch window/)).toBeInTheDocument();
     expect(
       screen.getByText('Availability probe failure thresholds are evaluated before alert grace.'),
     ).toBeInTheDocument();
@@ -377,7 +378,7 @@ describe('AlertIntentPolicyPanel', () => {
       ),
     ).not.toBeInTheDocument();
 
-    const grace = await screen.findByLabelText(/^Grace override \(seconds\)/);
+    const grace = await screen.findByLabelText(/^Wait before alerting \(seconds\)/);
     fireEvent.input(grace, { target: { value: '120' } });
 
     expect(
@@ -396,13 +397,11 @@ describe('AlertIntentPolicyPanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Store temporarily unavailable');
 
     fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
-    expect(screen.queryByText('Loading intent policies…')).not.toBeInTheDocument();
-    expect(
-      screen.getByText('Intent policies are unavailable until the load succeeds.'),
-    ).toBeInTheDocument();
+    expect(screen.queryByText('Loading alert delays…')).not.toBeInTheDocument();
+    expect(screen.getByText('Alert delays are unavailable until they load.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByLabelText(/^Grace override \(seconds\)/)).toBeInTheDocument();
+    expect(await screen.findByLabelText(/^Wait before alerting \(seconds\)/)).toBeInTheDocument();
     expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(2);
   });
 
@@ -437,7 +436,7 @@ describe('AlertIntentPolicyPanel', () => {
     expect(vi.mocked(AlertIntentPoliciesAPI.update).mock.calls[0][0].resources).toEqual({});
   });
 
-  it('explains Operator state override, shows muted resource status, restores normal monitoring, and refreshes active preview', async () => {
+  it('explains Maintenance and muting, shows muted resource status, restores normal monitoring, and refreshes active preview', async () => {
     const pbsResource: Resource = {
       id: 'pbs:remote-backup',
       type: 'pbs',
@@ -504,14 +503,14 @@ describe('AlertIntentPolicyPanel', () => {
 
     expect(
       await screen.findByText(
-        "Chooses whether this signal honors or ignores the resource's monitoring mode.",
+        "Decides whether this signal follows the resource's monitoring mode.",
       ),
     ).toBeInTheDocument();
     const statusBanner = await screen.findByTestId('alert-intent-resource-operator-state');
     expect(statusBanner).toHaveTextContent('Resource monitoring mode: Alerts muted');
 
     fireEvent.click(screen.getByRole('button', { name: 'Preview current policy' }));
-    expect(await screen.findByText('Suppressed as expected transient')).toBeInTheDocument();
+    expect(await screen.findByText('Held back as expected')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Resume normal monitoring' }));
     await waitFor(() => expect(setResourceOperatorState).toHaveBeenCalledTimes(1));
@@ -531,7 +530,7 @@ describe('AlertIntentPolicyPanel', () => {
     ).toBeInTheDocument();
     expect(screen.queryByTestId('alert-intent-resource-operator-state')).not.toBeInTheDocument();
     // Active preview automatically re-runs and reflects the restored normal state.
-    expect(await screen.findByText('Waiting in grace period')).toBeInTheDocument();
+    expect(await screen.findByText('Waiting before alerting')).toBeInTheDocument();
   });
 
   it('hides quick resume in read-only sessions and explains retired resources without offering un-retire', async () => {
@@ -647,13 +646,13 @@ describe('AlertIntentPolicyPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
 
     const honorCheckbox = await screen.findByLabelText(
-      'Honor maintenance and intentionally-offline state',
+      'Stay quiet during maintenance or when expected offline',
     );
     expect(honorCheckbox).toBeChecked();
-    expect(screen.getByLabelText('Extend offline grace during Proxmox backups')).toBeChecked();
+    expect(screen.getByLabelText('Wait longer while a Proxmox backup runs')).toBeChecked();
     expect(
       screen.queryByText(
-        'Default policy has unsaved edits. Save defaults to apply them to alerts and preview.',
+        'Defaults have unsaved edits. Save them to apply them to alerts and preview.',
       ),
     ).not.toBeInTheDocument();
 
@@ -661,7 +660,7 @@ describe('AlertIntentPolicyPanel', () => {
     fireEvent.input(tolerance, { target: { value: '180' } });
     expect(
       screen.getByText(
-        'Default policy has unsaved edits. Save defaults to apply them to alerts and preview.',
+        'Defaults have unsaved edits. Save them to apply them to alerts and preview.',
       ),
     ).toBeInTheDocument();
 
@@ -676,7 +675,7 @@ describe('AlertIntentPolicyPanel', () => {
     expect(saved.defaults?.['incident.availability']?.honorOperatorState).toBe(true);
     expect(
       screen.queryByText(
-        'Default policy has unsaved edits. Save defaults to apply them to alerts and preview.',
+        'Defaults have unsaved edits. Save them to apply them to alerts and preview.',
       ),
     ).not.toBeInTheDocument();
   });
@@ -701,10 +700,10 @@ describe('AlertIntentPolicyPanel', () => {
 
     const list = await screen.findByTestId('alert-intent-saved-overrides');
     expect(list).toHaveTextContent('database · vm');
-    expect(list).toHaveTextContent('Grace 5m · Ignore operator state');
+    expect(list).toHaveTextContent('Wait 5m · Alerts during maintenance');
     expect(list).toHaveTextContent(sensorId);
     expect(list).toHaveTextContent('Not in current inventory');
-    expect(list).toHaveTextContent('Grace 15m');
+    expect(list).toHaveTextContent('Wait 15m');
 
     fireEvent.click(
       screen.getByRole('button', {
@@ -713,7 +712,7 @@ describe('AlertIntentPolicyPanel', () => {
     );
     expect(screen.getByLabelText('Resource')).toHaveValue(sensorId);
     expect(screen.getByLabelText('Signal')).toHaveValue('metric.temperature');
-    expect(screen.getByLabelText(/^Grace override \(seconds\)/)).toHaveValue(900);
+    expect(screen.getByLabelText(/^Wait before alerting \(seconds\)/)).toHaveValue(900);
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove override' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm remove' }));
@@ -773,7 +772,7 @@ describe('AlertIntentPolicyPanel', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Preview current policy' }));
     expect(await screen.findByTestId('alert-intent-preview-provenance')).toHaveTextContent(
-      'Grace from resource override · Ignores operator state (resource override)',
+      'Wait from resource override · Alerts during maintenance (resource override)',
     );
   });
 });

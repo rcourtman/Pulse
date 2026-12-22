@@ -764,7 +764,7 @@ send a Test just to make a marker appear or disappear.
 
 ### VM and container powered-off tolerance
 
-Open **Alerts → Thresholds → Alert intent & grace** to configure how long a
+Open **Alerts → Thresholds → Alert delays and exceptions** to configure how long a
 Proxmox VM or LXC container may remain stopped before Pulse raises its
 powered-off alert.
 
@@ -774,7 +774,7 @@ powered-off alert.
 - Set a positive number of seconds (for example, `300`) to tolerate a short
   stop regardless of polling cadence. Per-resource values override the
   VM/container default; a blank per-resource value inherits it.
-- **Extend offline grace during Proxmox backups** applies only while Pulse has
+- **Wait longer while a Proxmox backup runs** applies only while Pulse has
   fresh matching evidence of an active backup. The maximum deferral is a hard
   cap, so a stale or stuck backup cannot hide a sustained outage.
 

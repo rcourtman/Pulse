@@ -302,19 +302,26 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
         </TableCell>
       </Show>
 
-      <TableCell class={getPlatformTableCellClassForKind('name')}>
+      {/* With four or more metrics the name gives way before the values do. */}
+      <TableCell
+        class={`${getPlatformTableCellClassForKind('name')} ${props.columns.length >= 4 ? 'max-w-0' : ''}`}
+      >
         <div class="flex items-center gap-2 min-w-0">
           <Show
             when={props.resource.type === 'agent'}
             fallback={
               <span
                 class={`text-sm font-medium truncate flex-nowrap ${props.resource.disabled ? 'text-muted' : 'text-base-content'}`}
+                title={getAlertResourceName(props.resource)}
               >
                 {getAlertResourceName(props.resource)}
               </span>
             }
           >
-            <div class="flex items-center gap-3 min-w-0" title={props.resource.status || undefined}>
+            <div
+              class="flex flex-wrap items-center gap-x-3 min-w-0"
+              title={props.resource.status || undefined}
+            >
               <ResourceNameWithWebInterfaceLink
                 name={resourceLabel()}
                 url={props.resource.host as string | null | undefined}
@@ -508,7 +515,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                         };
 
                         return (
-                          <div class="w-36">
+                          <div class="w-full min-w-24 max-w-36">
                             <ThresholdSlider
                               value={Math.max(sliderMin, Math.min(sliderMax, currentSliderValue()))}
                               onChange={(val) => {

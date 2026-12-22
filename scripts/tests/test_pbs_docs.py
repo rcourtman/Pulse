@@ -830,7 +830,7 @@ class PBSDocsTest(unittest.TestCase):
             "Clear all overrides",
             "Resource monitoring mode:",
             "Resume normal monitoring",
-            "Operator state override",
+            "Maintenance and muting",
             "does not change the PBS server's own monitoring mode",
             "ALERTING.md#control-reminders-and-handle-an-incident",
         ):

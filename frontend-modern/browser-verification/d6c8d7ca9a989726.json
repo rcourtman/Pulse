@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "base_sha": "23337d86f74f22a69e3a9944aafeba034b3cba83",
+  "verified_at": "2026-12-22T16:33:15Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx",
+    "frontend-modern/src/components/Alerts/ResourceTable.tsx",
+    "frontend-modern/src/components/shared/SearchableSelect.tsx",
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx",
+    "frontend-modern/src/utils/alertIntentPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx": "3e336f3630601ed7307e4544f8387dc4977f07e35f989d7c1623d2bf20fe1f34",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx": "54213ed48f32a5c4a4e0055f63092f90474c0b5dab26bc741fdc83b0b916eeb4",
+    "frontend-modern/src/components/Alerts/ResourceTable.tsx": "a31b3fd04336a4d3f0616647e232dada1206970d1f36377df09e03af1698096c",
+    "frontend-modern/src/components/shared/SearchableSelect.tsx": "e5376d2a935f17a949c5bba93bdbb2d2adff28e84d23c33c7c832531501e1fce",
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx": "49ddeed8d21e2d048fdb7e28d8db553142a4d09a89986d9eb98bfd97fb8e517b",
+    "frontend-modern/src/utils/alertIntentPresentation.ts": "c9cae43b90b9186189194b2b4416b55df08e31d94e734e1149459e78bfea2e1f"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/agents",
+    "/alerts/thresholds/vmware"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Virtualization Hosts as a table that fits its panel at 1440 and as compact cards at 1280.",
+    "One host row open for editing at 1440 with every column still visible.",
+    "Resource picker filtered to a name shared by several clusters."
+  ],
+  "interactions": [
+    "Typed two words in the resource picker, chose the second match and previewed its policy.",
+    "Reopened the picker and pressed Escape: the chosen resource stayed.",
+    "Opened a host's threshold editor. No console errors or sideways page scroll at desktop or phone size."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the running app with demo data"
+}

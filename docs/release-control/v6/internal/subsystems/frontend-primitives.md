@@ -12159,6 +12159,15 @@ Availability results use the 700 shade in light mode for AA text contrast.
 
 `frontend-modern/src/i18n/messages.ts`, `messages.de.ts`, `messages.es.ts`, and `messages.fr.ts` disclose alongside the daily usage summary that a startup or runtime failure can send one immediate failure summary while telemetry is enabled, matching `docs/PRIVACY.md` and verified by `frontend-modern/src/i18n/__tests__/i18n.test.ts`.
 
+### Searchable select
+
+`frontend-modern/src/components/shared/SearchableSelect.tsx` owns choosing one
+item from a list too long for a native select. It is a labelled combobox that
+matches every typed word, renders at most 50 options and says how many more
+match. Arrow keys, Enter and Escape work without a pointer, and Escape or
+leaving the field restores the current choice. Short fixed lists stay on the
+native select.
+
 ### Per-guest backup freshness editor in Alerts Recovery section (19 December 2026)
 
 `BackupGuestFreshnessOverridesCard.tsx`, `ThresholdsTableProxmoxBackupsSection.tsx`, `guestBackupFreshnessModel.ts`, `useThresholdsOverrideMutations.ts`, `useThresholdsTableState.ts`, `alertsConfigurationModel.ts`, and `useAlertsConfigurationState.ts` expose per-guest `Fresh Hours` and `Stale Hours` overrides inside **Alerts → Thresholds → Proxmox → Recovery** using existing `Card`, `Button`, `FormSelect`, and `ThresholdPairValidationBanner` primitives with responsive desktop/mobile touch-target sizing and read-only session gating. Shared primitive contracts are unchanged; verified by `SharedPrimitives.guardrails.test.ts`, `guestBackupFreshnessModel.test.ts`, `BackupGuestFreshnessOverridesCard.test.tsx`, `alertsConfigurationModel.test.ts`, and before/after Playwright browser captures.

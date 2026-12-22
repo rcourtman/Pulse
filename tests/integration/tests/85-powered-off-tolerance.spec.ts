@@ -117,17 +117,17 @@ test("powered-off tolerance preserves inheritance, explicit zero, and strict val
   await expect(tolerance).toHaveValue("");
   await expect(
     page.getByText(
-      "Blank inherits the existing policy. 0 alerts on the first stopped observation.",
+      "Blank uses the built-in delay. 0 alerts the first time it is seen stopped.",
       { exact: true },
     ),
   ).toBeVisible();
   await expect(page.getByLabel("Resource", { exact: true })).toHaveValue(
-    "vm:1567",
+    "backup-window-vm · vm",
   );
   await tolerance.fill("300");
   await page.getByRole("button", { name: "Save defaults" }).click();
   await expect(
-    page.getByText("Default intent policy saved.", { exact: true }),
+    page.getByText("Defaults saved.", { exact: true }),
   ).toBeVisible();
   expect(updates).toHaveLength(1);
   expect(updates[0]).toMatchObject({
@@ -141,7 +141,7 @@ test("powered-off tolerance preserves inheritance, explicit zero, and strict val
   });
 
   const override = page.getByRole("spinbutton", {
-    name: /Grace override \(seconds\)/,
+    name: /Wait before alerting \(seconds\)/,
   });
   // Exponent syntax is valid for a number input, but intentionally rejected by
   // the policy's whole-number grammar. WebKit clears step-invalid decimals.
@@ -149,7 +149,7 @@ test("powered-off tolerance preserves inheritance, explicit zero, and strict val
   await expect(override).toHaveValue("1e2");
   await page.getByRole("button", { name: "Save override" }).click();
   await expect(
-    page.getByText("Grace override must be a whole number of seconds.", {
+    page.getByText("Wait before alerting must be a whole number of seconds.", {
       exact: true,
     }),
   ).toBeVisible();
@@ -158,7 +158,7 @@ test("powered-off tolerance preserves inheritance, explicit zero, and strict val
   await override.fill("0");
   await page.getByRole("button", { name: "Save override" }).click();
   await expect(
-    page.getByText("Resource intent override saved.", { exact: true }),
+    page.getByText("Override saved.", { exact: true }),
   ).toBeVisible();
   expect(updates).toHaveLength(2);
   const resourceRules = updates[1].resources as Record<

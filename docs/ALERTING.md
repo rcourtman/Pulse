@@ -64,7 +64,7 @@ That type-wide delay does not hold every memory alert. A memory reading at or
 above the critical level, 10 points above the trigger (95% with the default
 85% trigger, and never above 99%), still alerts at once. Once a memory alert
 is open, it also clears only after the reading has stayed at or below its
-clear value for the same delay. A resource with its own grace override,
+clear value for the same delay. A resource with its own wait,
 below, uses that override instead.
 
 Starting in `v6.12.0` (not in `v6.10.0` or `v6.11.0`), when a host agent's
@@ -92,9 +92,9 @@ becomes unreachable so silence during an outage cannot satisfy a delay when the
 node returns.
 
 To filter short bursts on one Proxmox node, VM or container, open **Alerts →
-Thresholds → Alert intent & grace** and choose **Configure policies**. Under
+Thresholds → Alert delays and exceptions** and choose **Configure policies**. Under
 **Per-resource override and preview**, select the resource named in the alert.
-Choose **CPU threshold** or **Memory threshold**, enter `900` in **Grace override
+Choose **CPU threshold** or **Memory threshold**, enter `900` in **Wait before alerting
 (seconds)** for 15 minutes, then choose **Save override**. Save each signal
 separately. Use **Preview current policy** to check the saved grace. If the
 alert names a linked machine rather than its Proxmox node, select that machine.
@@ -107,8 +107,8 @@ clear value. **CPU averaging** changes the reading Pulse compares with the
 threshold. It does not set a 15-minute wait. Leave the grace field blank and
 save to inherit the delay again.
 
-In **Alerts → Thresholds → Alert intent & grace → Configure policies**, **Honor
-maintenance and intentionally-offline state** defaults to on
+In **Alerts → Thresholds → Alert delays and exceptions → Configure policies**, **Stay quiet during maintenance
+or when expected offline** defaults to on
 (`honorOperatorState=true`), and default fields inherit field by field from
 global defaults through guest type defaults. Under **Per-resource override and
 preview**, **Saved resource overrides** lists every saved per-resource
@@ -680,14 +680,14 @@ resource's **Manage** tab under **Operator overrides**. If you mute a resource
 from an active alert card and want to resume alerts later, you can restore
 **Normal monitoring** directly or through the drawer:
 
-- In **Alerts → Thresholds → Alert intent & grace → Configure policies →
+- In **Alerts → Thresholds → Alert delays and exceptions → Configure policies →
   Per-resource override and preview**, selecting a resource whose monitoring is
   not normal shows a **Resource monitoring mode:** banner (**Alerts muted**,
   **Expected offline**, or **Retired**). For **Alerts muted** or **Expected
   offline**, choose **Resume normal monitoring** to restore **Normal
   monitoring** while keeping other saved operator overrides (such as maintenance
-  windows, criticality, notes, or remediation policy). **Operator state
-  override** above that banner only chooses whether alert policy evaluation
+  windows, criticality, notes, or remediation policy). **Maintenance
+  and muting** above that banner only chooses whether alert policy evaluation
   honours or ignores a resource's muted state for that signal. It does not
   change the resource's own monitoring mode.
 - For a Proxmox Backup Server under **Proxmox → Backups → Backup servers**, a

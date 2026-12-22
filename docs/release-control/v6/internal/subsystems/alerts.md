@@ -6206,6 +6206,18 @@ Verified by `alertDestinationsPresentation.test.ts`,
 `alertSettingsSave.acknowledgement.test.tsx`, and comparable desktop/mobile
 light/dark browser captures on `/alerts/notifications`.
 
+### Threshold tables and the alert delay picker
+
+The thresholds page uses its table from the width at which the table fits its
+panel. A narrower panel gets cards, and at large widths a card puts up to five
+metric tiles in one row. In a table with four or more metrics the resource name
+truncates and carries its full text as a title, and an open row editor must not
+widen the table past its panel. `AlertIntentPolicyPanel.tsx` picks a resource
+through the shared `SearchableSelect`. `buildAlertIntentResourceOptions` adds
+the parent, then the cluster, then a short id to labels that would otherwise
+repeat. The panel's visible wording describes what the user will notice (waiting,
+staying quiet, monitoring mode); API field names and stored values are unchanged.
+
 ### Top-level Availability page and inline management (24 November 2026)
 
 `frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx` now links

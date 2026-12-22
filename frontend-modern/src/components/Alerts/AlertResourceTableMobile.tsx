@@ -201,6 +201,9 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
   );
   const showBulkSelection = () =>
     !isReadOnly() && Boolean(props.table.onBulkEdit && props.selectedIds && props.toggleSelection);
+  // Five values share one row on wide cards instead of leaving one alone below.
+  const metricTileCount = () =>
+    props.table.columns.length + (props.table.showOfflineAlertsColumn ? 1 : 0);
   const showDelayToggle = () =>
     Boolean(
       props.table.showDelayColumn &&
@@ -681,7 +684,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
 
               <Show when={props.table.columns.length > 0 || props.table.showOfflineAlertsColumn}>
                 <div
-                  class={`grid gap-2 text-sm border-t border-border pt-2 ${isEditing() ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'}`}
+                  class={`grid gap-2 text-sm border-t border-border pt-2 ${isEditing() ? 'grid-cols-1' : `grid-cols-2 sm:grid-cols-3 ${metricTileCount() === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}`}
                 >
                   <For each={props.table.columns}>
                     {(column) => {
