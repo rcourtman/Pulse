@@ -9118,6 +9118,13 @@ on a full mount closed with no finding and the finding came only when asked.
 Proof: `internal/ai/patrol_host_disk_wake_test.go`.
 
 
+### Patrol navigation counts findings (22 December 2026)
+
+The Patrol navigation count reads open Patrol findings from
+`aiIntelligenceStore.patrolOpenWorkCount`, including findings that wait on an
+approval. It no longer reads the alert attention summary. The tab still appears
+only when the session's AI capability is enabled.
+
 ### Top-level Availability page and inline management (24 November 2026)
 
 `frontend-modern/src/App.tsx` and `frontend-modern/src/AppLayout.tsx` register

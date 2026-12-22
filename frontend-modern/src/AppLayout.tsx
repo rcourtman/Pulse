@@ -72,7 +72,7 @@ import { updateStore } from '@/stores/updates';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { getActionApprovalBadgePresentation } from '@/features/actions/actionPresentation';
 import { actionInboxStore } from '@/stores/actionInbox';
-import { patrolAttentionStore } from '@/stores/patrolAttention';
+import { aiIntelligenceStore } from '@/stores/aiIntelligence';
 import { isPro } from '@/stores/licenseCommercial';
 import { runtimeBranding } from '@/stores/systemSettings';
 import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
@@ -522,11 +522,12 @@ export function AppLayout(props: AppLayoutProps) {
   const actionApprovalBadge = createMemo(() =>
     getActionApprovalBadgePresentation(actionInboxStore.pendingActionCount),
   );
-  const patrolAttentionCount = createMemo(() => patrolAttentionStore.summary()?.activeCount ?? 0);
-  const patrolAttentionCountLabel = createMemo(() => {
-    const count = patrolAttentionCount();
+  // Patrol's own findings. Alerts are counted on the Alerts tab.
+  const patrolFindingCount = createMemo(() => aiIntelligenceStore.patrolOpenWorkCount);
+  const patrolFindingCountLabel = createMemo(() => {
+    const count = patrolFindingCount();
     if (count <= 0) return undefined;
-    return `${count} active attention ${count === 1 ? 'item' : 'items'}`;
+    return `${count} open Patrol ${count === 1 ? 'finding' : 'findings'}`;
   });
 
   // Platform/runtime nav is resource-admitted. A platform or runtime lens only
@@ -665,10 +666,10 @@ export function AppLayout(props: AppLayoutProps) {
               id: 'ai' as const,
               label: 'Patrol',
               route: '/patrol',
-              tooltip: 'Review active operational attention and recent Patrol checks',
+              tooltip: 'Review what Patrol found and its recent checks',
               badge: null,
-              count: patrolAttentionCount() || undefined,
-              countLabel: patrolAttentionCountLabel(),
+              count: patrolFindingCount() || undefined,
+              countLabel: patrolFindingCountLabel(),
               breakdown: undefined,
               icon: DecorativePatrolIcon,
             },

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "23337d86f74f22a69e3a9944aafeba034b3cba83",
+  "verified_at": "2026-12-22T17:38:24Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/components/AI/FindingsPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/AppLayout.tsx": "e0d88fe8309a0ddf6d65b0af6c9fb2db1d191afe5faf620b6b96bfab33e070c9",
+    "frontend-modern/src/components/AI/FindingsPanel.tsx": "61e253cc966f77e058513f23fa03acdccac963a276150e05170d572d5445ce22",
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx": "7f7ba0ba65ae0aae8ac1c9a83e6e5591f7a43100ba52acf370fa1e75d0ec872c",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx": "70b36733a193999f4aee2806a45a1ce17fe421512ec7b3253b6716690ea53d98"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/activity",
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Inbox with seven open Patrol findings and the active alert count above them.",
+    "Alert review with one alert selected.",
+    "Activity with check history open."
+  ],
+  "interactions": [
+    "Opened the alert review, started a review, and went back to Patrol findings: the attention link was dropped.",
+    "Reloaded the copied attention link: the same alert opened.",
+    "Opened check history in Activity and returned to the Inbox: open findings were shown.",
+    "Followed Open Alerts. No console errors or sideways scroll at either size."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the running app with demo data"
+}

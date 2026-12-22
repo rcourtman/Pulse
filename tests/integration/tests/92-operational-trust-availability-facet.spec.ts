@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test as base, expect, type Page, type Route } from "@playwright/test";
-import { createAuthenticatedStorageState, primaryNavigation } from "./helpers";
+import { createAuthenticatedStorageState, openPatrolAlertReview } from "./helpers";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -588,14 +588,10 @@ test.describe("Operational trust availability resource facet", () => {
     await routePatrolSupport(page, { item, summary, detail });
 
     await page.goto("/patrol", { waitUntil: "domcontentloaded" });
+    await openPatrolAlertReview(page);
 
     const queue = page.getByRole("region", { name: "Patrol decision inbox" });
     await expect(queue).toBeVisible({ timeout: 30_000 });
-    await expect(
-      primaryNavigation(page).getByRole("link", {
-        name: /Patrol: 1 (?:action awaits approval|active attention item)/,
-      }),
-    ).toBeVisible();
     await expect(
       queue
         .getByRole("list", { name: "Patrol attention items" })

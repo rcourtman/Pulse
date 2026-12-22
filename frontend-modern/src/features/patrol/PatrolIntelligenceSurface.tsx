@@ -6,10 +6,11 @@ import {
   PATROL_WORKSPACE_VIEWS,
   type PatrolWorkspaceView,
 } from './patrolWorkspaceRouting';
+import ArrowLeftIcon from 'lucide-solid/icons/arrow-left';
 import ArrowRightIcon from 'lucide-solid/icons/arrow-right';
 import ClipboardCheckIcon from 'lucide-solid/icons/clipboard-check';
 import HistoryIcon from 'lucide-solid/icons/history';
-import { ButtonLink } from '@/components/shared/Button';
+import { Button, ButtonLink } from '@/components/shared/Button';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { actionInboxStore } from '@/stores/actionInbox';
 import { aiIntelligenceStore } from '@/stores/aiIntelligence';
@@ -23,6 +24,8 @@ import { PatrolRecentWorkPanel } from './PatrolRecentWorkPanel';
 import { PatrolWeeklyDigestCard } from './PatrolWeeklyDigestCard';
 import { PatrolSuppressionRules } from './PatrolSuppressionRules';
 import type { AttentionItem } from '@/api/patrolAttention';
+import { parsePatrolAttentionItemId } from '@/routing/resourceLinks';
+import { patrolAttentionStore } from '@/stores/patrolAttention';
 import { resolvePatrolCheckReadinessState } from './patrolControlPresentation';
 
 interface FindingResourceScope {
@@ -39,6 +42,29 @@ export function PatrolIntelligenceSurface() {
   const [findingResourceScope, setFindingResourceScope] = createSignal<FindingResourceScope>();
   const workspaceTabs: Partial<Record<PatrolWorkspaceView, HTMLButtonElement>> = {};
   let findingsPanel: HTMLDetailsElement | undefined;
+  // The Inbox holds Patrol's own findings. Alerts keep their page, and their
+  // Patrol review opens here on request or from an `?attention=` link.
+  const [alertReviewOpen, setAlertReviewOpen] = createSignal(false);
+  const activeAlertCount = createMemo(() => patrolAttentionStore.summary()?.activeCount);
+  createEffect(() => {
+    if (parsePatrolAttentionItemId(location.search)) setAlertReviewOpen(true);
+  });
+  createEffect(() => {
+    if (activeView() !== 'inbox') return;
+    // A check picked from history in Activity must not replace the open findings.
+    state.setSelectedRun(null);
+    state.setActiveTab('findings');
+    state.setFindingsFilterOverride(undefined);
+  });
+  const closeAlertReview = () => {
+    setAlertReviewOpen(false);
+    void patrolAttentionStore.select(null);
+    window.history.replaceState(window.history.state, '', buildPatrolWorkspacePath('inbox'));
+    // The router's copy of a link's query outlives the direct write above.
+    if (location.search) {
+      navigate(buildPatrolWorkspacePath('inbox'), { replace: true, scroll: false });
+    }
+  };
   // Views switch in place, so navigation must not scroll to the top.
   // `?attention=` is Inbox-only state that the attention workbench writes
   // straight to history, so the router's copy of the query can be stale. The
@@ -179,19 +205,50 @@ export function PatrolIntelligenceSurface() {
           aria-labelledby="patrol-inbox-tab"
           class="space-y-3"
         >
-          <Show when={state.shouldShowPatrolSetupOnly()}>
-            <div class="rounded-lg border border-border bg-surface p-4 sm:p-5">
-              <PatrolIntelligenceWorkspace state={state} />
-            </div>
+          <Show
+            when={alertReviewOpen()}
+            fallback={
+              <>
+                <div class="flex flex-col gap-2 rounded-lg border border-border bg-surface px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                  <p class="text-sm text-muted">
+                    {activeAlertCount() === undefined
+                      ? 'Active alerts are listed in Alerts.'
+                      : activeAlertCount() === 0
+                        ? 'Nothing is active in Alerts.'
+                        : `${activeAlertCount()} active ${activeAlertCount() === 1 ? 'alert is' : 'alerts are'} listed in Alerts.`}
+                  </p>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <Button variant="ghost" size="sm" onClick={() => setAlertReviewOpen(true)}>
+                      Review alerts with Patrol
+                    </Button>
+                    <ButtonLink href="/alerts" variant="secondary" size="sm" class="gap-1.5">
+                      Open Alerts
+                      <ArrowRightIcon class="h-4 w-4" aria-hidden="true" />
+                    </ButtonLink>
+                  </div>
+                </div>
+                <section
+                  aria-label="Patrol findings"
+                  class="space-y-3 rounded-lg border border-border bg-surface p-4 sm:space-y-4 sm:p-5"
+                >
+                  <PatrolIntelligenceWorkspace state={state} />
+                </section>
+              </>
+            }
+          >
+            <Button variant="ghost" size="sm" class="gap-1.5" onClick={closeAlertReview}>
+              <ArrowLeftIcon class="h-4 w-4" aria-hidden="true" />
+              Back to Patrol findings
+            </Button>
+            <PatrolAttentionWorkbench
+              autonomyLevel={state.autonomyLevel()}
+              autonomyLocked={state.autoFixLocked()}
+              pendingActionCount={actionInboxStore.pendingActionCount}
+              patrolCheckState={patrolCheckState()}
+              onOpenFindings={openFindings}
+              findings={() => aiIntelligenceStore.patrolFindings}
+            />
           </Show>
-          <PatrolAttentionWorkbench
-            autonomyLevel={state.autonomyLevel()}
-            autonomyLocked={state.autoFixLocked()}
-            pendingActionCount={actionInboxStore.pendingActionCount}
-            patrolCheckState={patrolCheckState()}
-            onOpenFindings={openFindings}
-            findings={() => aiIntelligenceStore.patrolFindings}
-          />
         </div>
       </Show>
 

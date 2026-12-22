@@ -219,7 +219,7 @@ describe('FindingsPanel overdue commitments filter', () => {
     await waitFor(() => expect(mockState.loadPatrolFindings).toHaveBeenCalled());
 
     const openDetails = screen.getByRole('button', {
-      name: /Open issue details for Storage pool tank approaching threshold/i,
+      name: /^(?!Finding options|Review issue).*Storage pool tank approaching threshold/i,
     });
     const optionsButton = screen.getByRole('button', {
       name: /Finding options for Storage pool tank approaching threshold/i,

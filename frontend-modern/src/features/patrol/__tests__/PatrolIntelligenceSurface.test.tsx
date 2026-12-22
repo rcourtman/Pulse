@@ -12,6 +12,7 @@ const patrolState = vi.hoisted(() => ({
   autoFixLocked: false,
   lastDigestEffectiveMode: undefined as string | undefined,
   approvalCount: (): number => 0,
+  activeAlerts: 0,
   deferInitialLoads: false,
   finishDigest: undefined as (() => void) | undefined,
   finishRecentWork: undefined as (() => void) | undefined,
@@ -109,7 +110,19 @@ vi.mock('@/stores/actionInbox', () => ({
   actionInboxStore: { pendingActionCount: 0 },
 }));
 
+vi.mock('@/stores/patrolAttention', () => ({
+  patrolAttentionStore: {
+    summary: () => ({ activeCount: patrolState.activeAlerts }),
+    select: vi.fn(),
+  },
+}));
+
 vi.mock('@/components/shared/Button', () => ({
+  Button: (props: { onClick?: () => void; children?: JSX.Element }) => (
+    <button type="button" onClick={() => props.onClick?.()}>
+      {props.children}
+    </button>
+  ),
   ButtonLink: (props: { href: string; children?: JSX.Element }) => (
     <a href={props.href}>{props.children}</a>
   ),
@@ -126,6 +139,9 @@ const renderSurface = () =>
     </Router>
   ));
 
+const openAlertReview = () =>
+  fireEvent.click(screen.getByRole('button', { name: 'Review alerts with Patrol' }));
+
 describe('PatrolIntelligenceSurface finding handoff', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/patrol');
@@ -139,6 +155,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     patrolState.autoFixLocked = false;
     patrolState.lastDigestEffectiveMode = undefined;
     patrolState.approvalCount = () => 0;
+    patrolState.activeAlerts = 0;
     patrolState.deferInitialLoads = false;
     patrolState.finishDigest = undefined;
     patrolState.finishRecentWork = undefined;
@@ -162,25 +179,52 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     expect(screen.getByText(/Choose Finding options on an active finding/)).toBeInTheDocument();
   });
 
-  it('keeps the independent attention inbox beside the setup task when Patrol is off', () => {
+  it("lists Patrol's own findings in the Inbox and links to Alerts for the rest", () => {
+    patrolState.activeAlerts = 58;
+    renderSurface();
+
+    expect(screen.getByRole('tab', { name: 'Inbox' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
+    expect(screen.getByText('58 active alerts are listed in Alerts.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Alerts' })).toHaveAttribute('href', '/alerts');
+    expect(
+      screen.queryByRole('button', { name: 'Open scoped finding options' }),
+    ).not.toBeInTheDocument();
+
+    openAlertReview();
+    expect(screen.getByRole('button', { name: 'Open scoped finding options' })).toBeInTheDocument();
+    expect(screen.queryByTestId('patrol-workspace')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Patrol findings' }));
+    expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
+  });
+
+  it('opens the alert review for a linked alert and drops the link when it closes', async () => {
+    window.history.replaceState(null, '', '/patrol?attention=chosen');
+    renderSurface();
+
+    expect(screen.getByRole('button', { name: 'Open scoped finding options' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Patrol findings' }));
+    await vi.waitFor(() => expect(window.location.search).toBe(''));
+    expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
+  });
+
+  it('keeps setup and the alert review reachable when Patrol is off', () => {
     patrolState.setupOnly = true;
     patrolState.enabled = false;
 
     renderSurface();
 
-    expect(screen.getByRole('tab', { name: 'Inbox' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('patrol-workspace').closest('.pointer-events-none')).toBeNull();
+    expect(screen.getByTestId('patrol-workspace').closest('.opacity-50')).toBeNull();
+    openAlertReview();
     expect(screen.getByRole('button', { name: 'Open scoped finding options' })).toBeInTheDocument();
-    expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
-    expect(screen.getByTestId('patrol-workspace').parentElement).not.toHaveClass(
-      'pointer-events-none',
-    );
-    expect(screen.getByTestId('patrol-workspace').parentElement).not.toHaveClass('opacity-50');
-    fireEvent.click(screen.getByTestId('patrol-workspace'));
     expect(patrolState.enabled).toBe(false);
   });
 
   it('keeps the selected decision resource in context and lets the operator broaden the list', async () => {
     renderSurface();
+    openAlertReview();
 
     fireEvent.click(screen.getByRole('button', { name: 'Open scoped finding options' }));
 
@@ -236,6 +280,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     const scrollIntoView = vi.fn();
     HTMLElement.prototype.scrollIntoView = scrollIntoView;
     renderSurface();
+    openAlertReview();
 
     fireEvent.click(screen.getByRole('button', { name: 'Open scoped finding options' }));
 
@@ -263,6 +308,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
       callbacks.forEach((callback) => callback(0));
     };
     renderSurface();
+    openAlertReview();
     fireEvent.click(screen.getByRole('button', { name: 'Open scoped finding options' }));
     await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
     expect(document.activeElement?.id).toBe('patrol-operational-records');

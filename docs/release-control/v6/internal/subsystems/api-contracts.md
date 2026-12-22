@@ -15509,6 +15509,13 @@ Two additive, optional fields. Existing clients that ignore them are unaffected.
 `frontend-modern/src/api/license.ts` mirrors both on
 `LicenseCommercialPosture`. Neither payload gains billing identity.
 
+### Patrol's Inbox reads findings first (22 December 2026)
+
+`/patrol` reads the Patrol findings and approvals endpoints for its list and the
+attention summary for its alert line. The attention list and detail are read only
+when the alert review is open. No endpoint, payload, filter or `?attention=` link
+format changed.
+
 ### Installable web app metadata (18 December 2026)
 
 The embedded frontend ships a web app manifest at `/manifest.webmanifest`

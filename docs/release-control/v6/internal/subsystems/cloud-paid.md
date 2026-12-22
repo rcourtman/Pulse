@@ -4576,6 +4576,11 @@ generated-report purge) are removed, so nothing deletes history or reports
 because a plan ended. Plan copy, the billing summary and the comparison table
 no longer list history as a paid line. Continuing subscribers lose nothing.
 
+### Patrol navigation count is not an entitlement (22 December 2026)
+
+The Patrol tab counts open Patrol findings instead of active alerts. Plan gating,
+upgrade prompts and the tab's visibility are unchanged.
+
 ### Top-level Availability page and inline management (24 November 2026)
 
 `frontend-modern/src/App.tsx` and `frontend-modern/src/AppLayout.tsx` expose

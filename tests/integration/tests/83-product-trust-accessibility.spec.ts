@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { openPatrolAlertReview } from "./helpers";
 import {
   createAuthenticatedTrustTest,
   scanForUnexpectedReducedMotion,
@@ -30,6 +31,8 @@ for (const theme of ["light", "dark"] as const) {
         page.getByRole("heading", { level: 1, name: surface.heading }),
       ).toBeVisible();
       if (surface.route === "/patrol") {
+        expect(await scanForWcagViolations(page)).toEqual([]);
+        await openPatrolAlertReview(page);
         await page
           .getByRole("list", { name: "Patrol attention items", exact: true })
           .getByRole("button")
