@@ -782,6 +782,72 @@ class ReleasePromotionPolicyTest(unittest.TestCase):
         create = yaml.safe_load(read(".github/workflows/create-release.yml"))["jobs"]
         self.assertNotIn("environment", create["release_smoke"])
 
+    def test_candidate_inputs_outlive_a_late_windows_signing_approval(self) -> None:
+        # Re-running the collection job after a late approval also assembles the
+        # candidate, but never repeats the jobs that produced these artifacts.
+        retention = {}
+        for path in (".github/workflows/build-release-candidate.yml",
+                     ".github/workflows/compile-release-payload.yml"):
+            for job in yaml.safe_load(read(path))["jobs"].values():
+                for step in job.get("steps", []):
+                    if step.get("uses", "").startswith("actions/upload-artifact@"):
+                        name = step["with"]["name"].split("-${{")[0]
+                        retention[name] = step["with"]["retention-days"]
+        for name in ("windows-signing-request", "signed-macos-agent",
+                     "release-compiled", "secure-runtime-qualification"):
+            with self.subTest(artifact=name):
+                self.assertEqual(7, retention[name])
+
+    def test_compiler_wait_survives_a_run_that_is_not_readable_yet(self) -> None:
+        # Execute the wait against a fake API: GitHub can answer 404 for a run
+        # it has only just created, as it did on v6.11.0's first attempt.
+        jobs = yaml.safe_load(read(".github/workflows/build-release-candidate.yml"))["jobs"]
+        steps = jobs["obtain-release-payload"]["steps"]
+        script = next(step["run"] for step in steps if step.get("id") == "wait")
+        # Stop before artifact discovery, which follows the identity check.
+        script = script[:script.index('artifact_name="release-compiled-')] + "echo ACCEPTED\n"
+        fakes = """
+gh() {
+  echo call >> "${CALLS}"
+  if (( $(wc -l < "${CALLS}") <= FAILURES )); then
+    echo "gh: Not Found (HTTP 404)" >&2
+    return 1
+  fi
+  printf '%s' "${RUN_JSON}"
+}
+sleep() { SECONDS=$((SECONDS + $1)); }
+"""
+        run = {"id": 7, "event": "workflow_dispatch", "status": "completed",
+               "path": ".github/workflows/compile-release-payload.yml",
+               "head_branch": "main", "head_sha": "a" * 40, "conclusion": "success"}
+
+        def wait(failures: int, **changes: object) -> subprocess.CompletedProcess[str]:
+            with tempfile.TemporaryDirectory() as directory:
+                calls = Path(directory) / "calls"
+                calls.touch()
+                return subprocess.run(
+                    ["bash", "-c", fakes + script], text=True, capture_output=True, timeout=60,
+                    env={**os.environ, "CALLS": str(calls), "FAILURES": str(failures),
+                         "RUN_JSON": json.dumps({**run, **changes}),
+                         "GITHUB_REPOSITORY": "rcourtman/Pulse", "COMPILER_RUN_ID": "7",
+                         "SOURCE_REF": "main", "SOURCE_SHA": "a" * 40},
+                )
+
+        for failures in (0, 1, 5):
+            with self.subTest(failures=failures):
+                result = wait(failures)
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertIn("ACCEPTED", result.stdout)
+        unreadable = wait(10_000)
+        self.assertEqual(1, unreadable.returncode)
+        self.assertIn("Could not read compiler workflow 7.", unreadable.stdout)
+        # A late answer still has to be the exact successful run.
+        for changes in ({"conclusion": "failure"}, {"head_sha": "b" * 40}):
+            with self.subTest(changes=changes):
+                result = wait(1, **changes)
+                self.assertEqual(1, result.returncode)
+                self.assertNotIn("ACCEPTED", result.stdout)
+
     def test_activation_recovery_admits_snapshot_runs_only_with_merged_provenance(self) -> None:
         # Execute the recovery's source-run admission. Release-train runs are
         # dispatched on release-candidate/ or release-dispatch/ snapshot refs,

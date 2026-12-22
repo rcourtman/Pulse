@@ -46,8 +46,10 @@ to complete, downloads the signed result by request id, and verifies every
 file before candidate assembly. If approval outlasts the collection job's
 polling window, that job fails with re-run guidance, and re-running it
 collects the same recorded request without a rebuild, second submission, or
-second approval. A non-secret evidence artifact records the SignPath request
-URL, source SHA, signer identity, and signed-file SHA-256 values.
+second approval. The build outputs that candidate assembly needs are kept for
+seven days, so an approval in that time can still finish the release. A
+non-secret evidence artifact records the SignPath request URL, source SHA,
+signer identity, and signed-file SHA-256 values.
 
 The artifact configuration accepts exactly these ZIP-root files and no others:
 

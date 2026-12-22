@@ -3383,7 +3383,10 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    separately dispatched GitHub Actions workflow run. The release
    candidate and SignPath workflow run must contain only GitHub-hosted jobs;
    its hosted handoff job may dispatch and wait for the isolated compiler run,
-   and compilation must remain separate from signing authority. The compiler
+   and compilation must remain separate from signing authority. GitHub can
+   answer 404 for a run it has only just created, so that wait must tolerate
+   failed run reads for up to ten minutes in a row within its own deadline, and
+   must still verify the exact run identity and result afterwards. The compiler
    workflow must execute from the same exact workflow SHA as the parent release
    and must produce one exact-version, exact-source-SHA manifest
    covering the complete frontend and binary payload. That manifest may cover
@@ -3709,7 +3712,9 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    approval latency, downloads the signed result for the recorded request,
    verifies it, and writes evidence. A collection timeout must fail with
    operator re-run guidance, and re-running the failed collection job must
-   reuse the recorded request rather than rebuilding or resubmitting.
+   reuse the recorded request rather than rebuilding or resubmitting. The
+   compiled payload, secure-runtime packet and signed macOS binaries must be
+   retained as long as the recorded request, or a late approval cannot finish.
    macOS command-line agent notarization must fail closed unless
    `notarytool --wait --output-format json` reports `Accepted`, then verify the
    exact candidate bytes with strict `codesign`. Bare Mach-O command-line
