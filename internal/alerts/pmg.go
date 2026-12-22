@@ -110,11 +110,8 @@ func (m *Manager) checkPMG(pmg models.PMGInstance, observe pmgQueueObservationFu
 	}
 	if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("pmg"); allDisabled {
 		m.mu.RUnlock()
-		// Clear any existing PMG alerts when all PMG alerts are disabled.
-		m.mu.Lock()
-		m.mu.Unlock()
-		m.clearPMGMetricAlerts(pmg.ID)
-		m.clearAlert(canonicalConnectivityStateID(pmg.ID))
+		// Clear any existing PMG alerts and pending runs when all PMG alerts are disabled.
+		m.clearDisabledPMGAlerts(pmg.ID, "all PMG alerts disabled")
 		return
 	}
 
@@ -126,21 +123,17 @@ func (m *Manager) checkPMG(pmg models.PMGInstance, observe pmgQueueObservationFu
 
 	// Check override disable BEFORE offline detection to prevent spurious notifications
 	if hasOverride && override.Disabled {
-		m.mu.Lock()
-		m.mu.Unlock()
-		m.clearPMGMetricAlerts(pmg.ID)
-		m.clearAlert(canonicalConnectivityStateID(pmg.ID))
+		m.clearDisabledPMGAlerts(pmg.ID, "PMG has alerts disabled")
 		return
 	}
 
 	pmgOffline := isPMGOffline(pmg)
 
 	// Handle offline detection
-	if disablePMGOffline {
-		// Clear tracking and any existing offline alerts when globally disabled
-		m.mu.Lock()
-		m.mu.Unlock()
-		m.clearAlert(canonicalConnectivityStateID(pmg.ID))
+	if disablePMGOffline || (hasOverride && override.DisableConnectivity) {
+		// Clear pending offline confirmations and any existing offline alert
+		// without suppressing online metric evaluation or offline metric clearing.
+		m.clearDisabledSpecAlert(pmg.ID, canonicalConnectivitySpecID(pmg.ID), canonicalConnectivityStateID(pmg.ID), "pmg offline disabled")
 	} else {
 		// Check if PMG is offline (similar to PBS/nodes)
 		if pmgOffline {
@@ -151,8 +144,11 @@ func (m *Manager) checkPMG(pmg models.PMGInstance, observe pmgQueueObservationFu
 		}
 	}
 
-	// When PMG is offline/unhealthy, clear stale metric alerts immediately.
+	// When PMG is offline/unhealthy, drop pending non-connectivity runs and
+	// clear stale metric alerts immediately so pre-outage confirmations do not
+	// carry across the outage while preserving any active offline confirmation run.
 	if pmgOffline {
+		m.dropPendingPMGMetricRuns(pmg.ID, true, "pmg offline")
 		m.clearPMGMetricAlerts(pmg.ID)
 		return
 	}
@@ -169,11 +165,47 @@ func (m *Manager) checkPMG(pmg models.PMGInstance, observe pmgQueueObservationFu
 	m.checkPMGNodeQueues(pmg, pmgDefaults, observe)
 }
 
+func (m *Manager) clearDisabledPMGAlerts(pmgID, saveReason string) {
+	m.clearPMGMetricAlerts(pmgID)
+	m.clearAlert(canonicalConnectivityStateID(pmgID))
+	m.dropPendingPMGMetricRuns(pmgID, false, saveReason)
+}
+
+func (m *Manager) dropPendingPMGMetricRuns(pmgID string, keepConnectivity bool, saveReason string) {
+	pmgID = strings.TrimSpace(pmgID)
+	if pmgID == "" {
+		return
+	}
+	connSpecID := canonicalConnectivitySpecID(pmgID)
+	connStateID := canonicalConnectivityStateID(pmgID)
+	m.mu.Lock()
+	for _, state := range m.mirrorStatesNoLock() {
+		if keepConnectivity {
+			state.DropPendingForResourceExcept(pmgID, connSpecID)
+		} else {
+			state.DropPendingForResource(pmgID)
+		}
+	}
+	intentChanged := false
+	for key, pending := range m.intentPending {
+		if pending.ResourceID != pmgID {
+			continue
+		}
+		if keepConnectivity && key == connStateID {
+			continue
+		}
+		if m.clearIntentPendingNoLock(key) {
+			intentChanged = true
+		}
+	}
+	m.mu.Unlock()
+	if intentChanged {
+		m.saveActiveAlertsAsync(saveReason)
+	}
+}
+
 // checkPMGOffline creates an alert for offline PMG instances
 func (m *Manager) checkPMGOffline(pmg models.PMGInstance) {
-	m.mu.Lock()
-	m.mu.Unlock()
-
 	m.mu.RLock()
 	override, hasOverride := m.config.Overrides[pmg.ID]
 	m.mu.RUnlock()

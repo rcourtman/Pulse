@@ -783,7 +783,7 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 		m.mu.RUnlock()
 		return
 	}
-	_, disableDockerHostsOffline := m.alertPolicyTypeSwitchesNoLock("docker-host")
+	disableAllDockerHosts, disableDockerHostsOffline := m.alertPolicyTypeSwitchesNoLock("docker-host")
 	m.mu.RUnlock()
 
 	resourceID := DockerHostResourceID(host.ID)
@@ -791,24 +791,17 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 	instanceName := dockerInstanceName(host)
 	nodeName := strings.TrimSpace(host.Hostname)
 
-	if disableDockerHostsOffline {
-		m.mu.Lock()
-		m.mu.Unlock()
-		m.clearAlert(alertID)
-		return
-	}
-
 	var disableConnectivity bool
 	m.mu.RLock()
 	if override, exists := m.config.Overrides[host.ID]; exists {
-		disableConnectivity = override.DisableConnectivity
+		disableConnectivity = override.DisableConnectivity || override.Disabled
+	} else if override, exists := m.config.Overrides[resourceID]; exists {
+		disableConnectivity = override.DisableConnectivity || override.Disabled
 	}
 	m.mu.RUnlock()
 
-	if disableConnectivity {
-		m.clearAlert(alertID)
-		m.mu.Lock()
-		m.mu.Unlock()
+	if disableAllDockerHosts || disableDockerHostsOffline || disableConnectivity {
+		m.clearDisabledSpecAlert(resourceID, canonicalConnectivitySpecID(resourceID), alertID, "docker host offline disabled")
 		return
 	}
 

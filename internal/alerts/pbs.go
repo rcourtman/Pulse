@@ -53,10 +53,9 @@ func (m *Manager) CheckPBS(pbs models.PBSInstance) {
 	pbsOffline := isPBSOffline(pbs)
 
 	if disablePBSOffline || thresholds.DisableConnectivity {
-		// Clear tracking and any existing offline alerts when globally disabled
-		m.mu.Lock()
-		m.mu.Unlock()
-		m.clearAlert(canonicalConnectivityStateID(pbs.ID))
+		// Clear pending offline confirmations and any existing offline alert
+		// without suppressing online metric evaluation or offline metric clearing.
+		m.clearDisabledSpecAlert(pbs.ID, canonicalConnectivitySpecID(pbs.ID), canonicalConnectivityStateID(pbs.ID), "pbs offline disabled")
 	} else {
 		// Check if PBS is offline first (similar to nodes)
 		if pbsOffline {
@@ -67,8 +66,20 @@ func (m *Manager) CheckPBS(pbs models.PBSInstance) {
 		}
 	}
 
-	// When PBS is offline/unhealthy, clear stale metric alerts immediately.
+	// When PBS is offline/unhealthy, interrupt pending sustained-for metric
+	// runs and clear stale metric alerts immediately so an outage never counts
+	// toward a sustained-for timer on reconnect.
 	if pbsOffline {
+		metrics := []string{"cpu", "memory"}
+		m.mu.Lock()
+		intentChanged := false
+		for _, metric := range metrics {
+			intentChanged = m.interruptMetricRunNoLock(pbs.ID, canonicalMetricSpecID(pbs.ID, metric), canonicalMetricStateID(pbs.ID, metric)) || intentChanged
+		}
+		m.mu.Unlock()
+		if intentChanged {
+			m.saveActiveAlertsAsync("pbs offline")
+		}
 		m.clearPBSMetricAlerts(pbs.ID)
 		return
 	}
@@ -104,6 +115,7 @@ func (m *Manager) clearDisabledPBSAlerts(pbs models.PBSInstance, reason string, 
 		{stateID: canonicalMetricStateID(pbs.ID, "memory"), label: "Memory"},
 		{stateID: canonicalConnectivityStateID(pbs.ID), label: "offline"},
 	}, "pbs", pbs.Name, reason, level)
+	m.forgetMetricsAndConnectivity(pbs.ID, []string{"cpu", "memory"}, reason)
 }
 
 // checkPBSOffline creates an alert for offline PBS instances
@@ -119,9 +131,6 @@ func (m *Manager) checkPBSOffline(pbs models.PBSInstance) {
 // update applies to the next observation instead of changing eligibility
 // between this observation's pre-dispatch gate and lifecycle evaluation.
 func (m *Manager) checkPBSOfflineWithThresholds(pbs models.PBSInstance, thresholds ThresholdConfig) {
-	m.mu.Lock()
-	m.mu.Unlock()
-
 	spec, err := buildCanonicalConnectivitySpec(pbs.ID, pbs.Name, unifiedresources.ResourceTypePBS, AlertLevelCritical, 3, thresholds.Disabled || thresholds.DisableConnectivity)
 	if err != nil {
 		log.Warn().

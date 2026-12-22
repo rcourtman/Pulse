@@ -177,14 +177,8 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 		if status == "stopped" {
 			if disableAllGuestsOffline {
 				// Clear any pending powered-off tracking and alerts when globally disabled
-				m.mu.Lock()
-				intentCleared := m.clearIntentPendingNoLock(canonicalPoweredStateStateID(guestID))
-				m.mu.Unlock()
-				if intentCleared {
-					m.saveActiveAlertsAsync("guest offline intent disabled")
-				}
 				migrationLog := m.rehomeStrandedGuestAlert(canonicalPoweredStateStateID(guestID), canonicalPoweredStateSpecID(guestID), string(alertspecs.AlertSpecKindPoweredState), guestID, name, node, instanceName, "guest")
-				m.clearAlert(canonicalPoweredStateStateID(guestID))
+				m.clearDisabledSpecAlert(guestID, canonicalPoweredStateSpecID(guestID), canonicalPoweredStateStateID(guestID), "guest offline intent disabled")
 				migrationLog.emit()
 			} else if snapshot.OnBoot != nil && !*snapshot.OnBoot {
 				// Guest is explicitly not configured to autostart (onboot=0).
@@ -218,6 +212,7 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 			m.clearGuestPoweredOffAlert(guestID, name)
 		}
 
+		m.interruptGuestMetricRuns(guestID, "guest-not-running")
 		alertsCleared := m.clearGuestMetricAlerts(guestID)
 
 		if alertsCleared > 0 {
@@ -242,6 +237,7 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 
 	// If alerts are disabled for this guest, clear any existing alerts and return
 	if thresholds.Disabled {
+		m.interruptGuestMetricRuns(guestID, "guest-alerts-disabled")
 		if alertsCleared := m.clearGuestMetricAlerts(guestID); alertsCleared > 0 {
 			log.Info().
 				Str("guest", name).
@@ -780,7 +776,20 @@ func (m *Manager) suppressGuestAlerts(guestID string) bool {
 		}
 	}
 
-	m.core.DropPendingForResource(guestID)
+	pendingDiskResources := make(map[string]struct{})
+	for _, state := range m.mirrorStatesNoLock() {
+		state.DropPendingForResource(guestID)
+		for _, rid := range state.PendingResourceIDs() {
+			if strings.HasPrefix(rid, guestID+"-disk-") || guestDiskAlertBelongsToGuest(rid, guestID) {
+				pendingDiskResources[rid] = struct{}{}
+			}
+		}
+	}
+	for rid := range pendingDiskResources {
+		for _, state := range m.mirrorStatesNoLock() {
+			state.DropPendingForResource(rid)
+		}
+	}
 	for key := range m.recentAlerts {
 		if strings.HasPrefix(key, guestID) {
 			delete(m.recentAlerts, key)
@@ -798,7 +807,10 @@ func (m *Manager) suppressGuestAlerts(guestID string) bool {
 	}
 
 	for key, pending := range m.intentPending {
-		if pending.ResourceID == guestID || strings.HasPrefix(pending.ResourceID, guestID+"/") {
+		if pending.ResourceID == guestID ||
+			strings.HasPrefix(pending.ResourceID, guestID+"/") ||
+			strings.HasPrefix(pending.ResourceID, guestID+"-disk-") ||
+			guestDiskAlertBelongsToGuest(pending.ResourceID, guestID) {
 			if m.clearIntentPendingNoLock(key) {
 				cleared = true
 			}
