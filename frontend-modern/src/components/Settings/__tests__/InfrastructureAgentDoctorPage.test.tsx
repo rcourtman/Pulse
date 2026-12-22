@@ -107,6 +107,31 @@ describe('InfrastructureAgentDoctorPage updater evidence identity', () => {
     expect(screen.getByRole('button', { name: 'Collapse host-1 details' })).toBeInTheDocument();
   });
 
+  it('shows the service check first for a silent agent and folds hardening away', () => {
+    render(() => (
+      <InfrastructureAgentDoctorPage
+        targets={[
+          targetFixture({
+            status: 'critical',
+            safeCollector: false,
+            reasons: [
+              { code: 'agent_disconnected', severity: 'critical', message: 'No report for 2h.' },
+            ],
+          }),
+        ]}
+      />
+    ));
+
+    const serviceCheck = screen.getByTestId('agent-doctor-service-check');
+    expect(within(serviceCheck).getByText('systemctl status pulse-agent')).toBeInTheDocument();
+    expect(serviceCheck).toHaveTextContent('https://pulse.example.test');
+    const hardening = screen.getByText('Apply reviewed safe collector profile');
+    expect(hardening.closest('details')).not.toHaveAttribute('open');
+    expect(
+      serviceCheck.compareDocumentPosition(hardening) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it('does not invent a version or last-seen time for missing and invalid reports', () => {
     const [targets, setTargets] = createSignal([
       targetFixture({ currentVersion: undefined, lastSeen: 'invalid timestamp' }),

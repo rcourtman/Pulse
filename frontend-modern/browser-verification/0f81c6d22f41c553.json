@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "23337d86f74f22a69e3a9944aafeba034b3cba83",
+  "verified_at": "2026-12-22T15:58:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/InfrastructureAgentDoctorPage.tsx",
+    "frontend-modern/src/components/Settings/infrastructureAgentUpdateCommandsModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/InfrastructureAgentDoctorPage.tsx": "6644f126c8376b65c959b748c9256e639443c7572dde54513c3a6864642cfd61",
+    "frontend-modern/src/components/Settings/infrastructureAgentUpdateCommandsModel.ts": "3d53450b8ea00f0537f10b87c3236303fbced2393756992ca6781a40f2261ae3"
+  },
+  "routes": [
+    "/settings/infrastructure/agent-doctor"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Critical agent that stopped reporting: the service check and restart commands come first, and safe-collector commands are folded under Security details."
+  ],
+  "interactions": [
+    "Opened the silent agent's row at both sizes and read the commands. No sideways scroll. Nothing was run on a host."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the running app with demo data"
+}
