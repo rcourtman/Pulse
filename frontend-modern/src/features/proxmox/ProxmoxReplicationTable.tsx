@@ -1366,6 +1366,7 @@ export const ProxmoxReplicationTable: Component<{
                       {(job) => {
                         const staleNotice = () => staleNoticeFor(job);
                         const unconfirmedSchedule = () => Boolean(staleNotice());
+                        const staleMetricClass = () => (unconfirmedSchedule() ? 'opacity-50' : '');
                         const classification = () => classifyJob(job, staleNotice());
                         const ind = () => indicatorFor(classification());
                         const last = () => lastSyncFor(job, now());
@@ -1492,13 +1493,13 @@ export const ProxmoxReplicationTable: Component<{
                               </TableCell>
                               <Show when={showSchedule()}>
                                 <TableCell
-                                  class={`${getPlatformTableCellClassForKind('text')} text-base-content font-mono text-[11px]`}
+                                  class={`${getPlatformTableCellClassForKind('text')} text-base-content font-mono text-[11px] ${staleMetricClass()}`}
                                 >
                                   {job.schedule || '—'}
                                 </TableCell>
                               </Show>
                               <TableCell
-                                class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content ${mobilePaddingClass()} ${mobileLastSyncClass()}`}
+                                class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content ${mobilePaddingClass()} ${mobileLastSyncClass()} ${staleMetricClass()}`}
                               >
                                 <span
                                   class={`tabular-nums ${isCompact() ? 'text-[10px]' : ''}`}
@@ -1518,7 +1519,7 @@ export const ProxmoxReplicationTable: Component<{
                               </TableCell>
                               <Show when={showNext()}>
                                 <TableCell
-                                  class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content ${mobilePaddingClass()}`}
+                                  class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content ${mobilePaddingClass()} ${staleMetricClass()}`}
                                 >
                                   <span
                                     class={`${NEXT_SYNC_TONE_CLASS[next().tone]} ${isCompact() ? (next().tone === 'overdue' ? 'text-[10px] whitespace-normal' : 'text-[10px]') : ''}`}
@@ -1535,7 +1536,7 @@ export const ProxmoxReplicationTable: Component<{
                               </Show>
                               <Show when={showOperational()}>
                                 <TableCell
-                                  class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
+                                  class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content ${staleMetricClass()}`}
                                 >
                                   <PlatformTableDurationValue
                                     seconds={job.lastSyncDurationSeconds}
@@ -1543,7 +1544,7 @@ export const ProxmoxReplicationTable: Component<{
                                   />
                                 </TableCell>
                                 <TableCell
-                                  class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content tabular-nums`}
+                                  class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content tabular-nums ${staleMetricClass()}`}
                                 >
                                   <Show
                                     when={(job.failCount ?? 0) > 0}

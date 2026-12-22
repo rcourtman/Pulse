@@ -289,6 +289,33 @@ describe('proxmoxBackupStaleness pure model', () => {
       { name: 'pbs-zero', kind: 'collection-error', age: null },
       { name: 'pbs-error', kind: 'collection-error', age: '14m' },
     ]);
+
+    const pendingErroredPBS: Resource = {
+      ...makePBSServer('pbs-pending-err'),
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '11m' }] },
+      sourceStatus: {
+        pbs: { status: 'pending', error: 'connection refused' },
+      },
+    };
+    expect(getPBSServerPollStaleness(pendingErroredPBS, nowMs)).toMatchObject({
+      kind: 'collection-error',
+      error: 'connection refused',
+      badge: 'PBS collection failed',
+    });
+
+    const unrelatedAgentErroredPBS: Resource = {
+      ...makePBSServer('pbs-agent-err'),
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '25m' }] },
+      sourceStatus: {
+        agent: { status: 'error', error: 'agent socket failed' },
+      },
+      pbs: {
+        connectionHealth: 'healthy',
+        datastores: [{ name: 'main', used: 100, total: 1000, status: 'available' }],
+      },
+    };
+    expect(getPBSServerPollStaleness(unrelatedAgentErroredPBS, nowMs)).toBeNull();
+    expect(collectStaleBackupSources([unrelatedAgentErroredPBS], [], nowMs)).toEqual([]);
   });
 
   it('orders stale backup sources longest silence first using provider lastSeen, disambiguates namesakes, and ignores linked-agent lastSeen', () => {

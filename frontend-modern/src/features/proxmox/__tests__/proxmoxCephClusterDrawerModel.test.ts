@@ -303,5 +303,27 @@ describe('proxmoxCephClusterDrawerModel', () => {
       badge: 'Stale data',
       detail: 'No recent Ceph report',
     });
+
+    const pendingErroredCluster: Resource = {
+      ...cluster({ services: [] }),
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+      sourceStatus: {
+        proxmox: { status: 'pending', error: 'Proxmox API TLS handshake timeout' },
+      },
+    };
+    expect(getCephClusterStaleNotice(pendingErroredCluster, now)).toEqual({
+      kind: 'collection-error',
+      badge: 'Poll failed · 14m',
+      detail: 'Ceph collection error: Proxmox API TLS handshake timeout (last report 14m ago)',
+    });
+
+    const unrelatedAgentErroredCluster: Resource = {
+      ...cluster({ services: [] }),
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '45m' }] },
+      sourceStatus: {
+        agent: { status: 'error', error: 'agent socket timeout' },
+      },
+    };
+    expect(getCephClusterStaleNotice(unrelatedAgentErroredCluster, now)).toBeNull();
   });
 });

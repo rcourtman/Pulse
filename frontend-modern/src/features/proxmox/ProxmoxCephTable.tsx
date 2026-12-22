@@ -540,6 +540,7 @@ export const ProxmoxCephTable: Component<{
                 {(cluster) => {
                   // One verdict for the row's dot and the drawer header.
                   const staleNotice = () => getCephClusterStaleNotice(cluster, readStaleNow()());
+                  const staleMetricClass = () => (staleNotice() ? 'opacity-50' : '');
                   const ind = () => getClusterIndicator(cluster, staleNotice());
                   const name = () => asTrimmedString(cluster.name) || cluster.id;
                   const isOpen = () =>
@@ -612,22 +613,30 @@ export const ProxmoxCephTable: Component<{
                           </div>
                         </TableCell>
                         <Show when={showMonitors()}>
-                          <TableCell class={TEXT_BODY_CELL_CLASS}>
+                          <TableCell class={`${TEXT_BODY_CELL_CLASS} ${staleMetricClass()}`}>
                             {monitorLabel(cluster)}
                           </TableCell>
                         </Show>
-                        <TableCell class={NUMERIC_BODY_CELL_CLASS}>{osdLabel(cluster)}</TableCell>
+                        <TableCell class={`${NUMERIC_BODY_CELL_CLASS} ${staleMetricClass()}`}>
+                          {osdLabel(cluster)}
+                        </TableCell>
                         <Show when={showExpanded()}>
-                          <TableCell class={`${NUMERIC_BODY_CELL_CLASS} tabular-nums`}>
+                          <TableCell
+                            class={`${NUMERIC_BODY_CELL_CLASS} tabular-nums ${staleMetricClass()}`}
+                          >
                             {(cluster.ceph?.numPGs ?? 0) > 0 ? cluster.ceph?.numPGs : MUTED_DASH()}
                           </TableCell>
                         </Show>
-                        <TableCell class={NUMERIC_BODY_CELL_CLASS}>{poolsLabel(cluster)}</TableCell>
-                        <TableCell class={NUMERIC_BODY_CELL_CLASS}>
+                        <TableCell class={`${NUMERIC_BODY_CELL_CLASS} ${staleMetricClass()}`}>
+                          {poolsLabel(cluster)}
+                        </TableCell>
+                        <TableCell class={`${NUMERIC_BODY_CELL_CLASS} ${staleMetricClass()}`}>
                           {capacityLabel(cluster)}
                         </TableCell>
                         <Show when={showServices()}>
-                          <TableCell class={`${TEXT_BODY_CELL_CLASS} text-[11px]`}>
+                          <TableCell
+                            class={`${TEXT_BODY_CELL_CLASS} text-[11px] ${staleMetricClass()}`}
+                          >
                             {servicesCell(cluster.ceph?.services)}
                           </TableCell>
                         </Show>

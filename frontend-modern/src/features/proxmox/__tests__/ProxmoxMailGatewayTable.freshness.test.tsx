@@ -585,4 +585,63 @@ describe('ProxmoxMailGatewayTable stale readings notice', () => {
       vi.useRealTimers();
     }
   });
+
+  it('dims retained metric cells on stale Mail Gateway rows, classifies pending PMG errors as collection failures, and ignores unrelated source errors', () => {
+    const staleGw = makeGateway({
+      id: 'pmg-dim-stale',
+      name: 'mx-stale',
+      instanceId: 'pmg-dim-stale',
+      pmgSourceStatus: 'stale',
+    });
+    const pendingErrorGw = makeGateway({
+      id: 'pmg-pending-err',
+      name: 'mx-pending-err',
+      instanceId: 'pmg-pending-err',
+      pmgSourceStatus: 'pending',
+      pmgSourceError: 'TLS certificate expired',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '8m' }] },
+    });
+    const unrelatedAgentErrGw: Resource = {
+      ...makeGateway({
+        id: 'pmg-agent-err',
+        name: 'mx-fresh-agent-err',
+        instanceId: 'pmg-agent-err',
+      }),
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '30m' }] },
+      sourceStatus: {
+        agent: { status: 'error', error: 'agent offline' },
+      },
+    };
+
+    render(() => (
+      <ProxmoxMailGatewayTable
+        resources={[staleGw, pendingErrorGw, unrelatedAgentErrGw]}
+        emptyTitle="No gateways"
+        emptyDescription="No gateways"
+      />
+    ));
+
+    expect(screen.getByTestId('proxmox-mail-gateway-collection-notice-detail')).toHaveTextContent(
+      'mx-pending-err',
+    );
+    expect(screen.getByTestId('proxmox-mail-gateway-stale-notice-detail')).toHaveTextContent(
+      'mx-stale',
+    );
+    expect(screen.getByTestId('proxmox-mail-gateway-stale-notice-detail')).not.toHaveTextContent(
+      'mx-fresh-agent-err',
+    );
+
+    const staleCells = screen.getByText('mx-stale').closest('tr')!.querySelectorAll('td');
+    // Instance and Version stay crisp; Nodes, Uptime, Mail in, Spam, Virus, Quarantine, Queue, Deferred dim.
+    expect(staleCells[0].className).not.toContain('opacity-50');
+    expect(staleCells[1].className).not.toContain('opacity-50');
+    for (let idx = 2; idx < staleCells.length; idx++) {
+      expect(staleCells[idx].className).toContain('opacity-50');
+    }
+
+    const freshCells = screen.getByText('mx-fresh-agent-err').closest('tr')!.querySelectorAll('td');
+    for (let idx = 0; idx < freshCells.length; idx++) {
+      expect(freshCells[idx].className).not.toContain('opacity-50');
+    }
+  });
 });

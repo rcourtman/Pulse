@@ -612,4 +612,47 @@ describe('Ceph reported health', () => {
       vi.useRealTimers();
     }
   });
+
+  it('dims retained metrics on stale or poll-failed Ceph rows while keeping cluster identity, health status, detail, and fresh rows crisp', () => {
+    const baseStale = cluster('StaleCluster', 'online', 'HEALTH_OK');
+    const staleCluster: Resource = {
+      ...baseStale,
+      ceph: {
+        ...baseStale.ceph!,
+        pools: [
+          { name: 'rbd', storedBytes: 100, availableBytes: 100, objects: 42, percentUsed: 50 },
+        ],
+        services: [{ type: 'mon', running: 3, total: 3 }],
+      },
+      sourceStatus: { proxmox: { status: 'stale' } },
+    };
+    const baseFresh = cluster('FreshCluster', 'online', 'HEALTH_OK');
+    const freshCluster: Resource = {
+      ...baseFresh,
+      ceph: {
+        ...baseFresh.ceph!,
+        pools: [
+          { name: 'rbd', storedBytes: 100, availableBytes: 100, objects: 42, percentUsed: 50 },
+        ],
+        services: [{ type: 'mon', running: 3, total: 3 }],
+      },
+      sourceStatus: { proxmox: { status: 'online' } },
+    };
+
+    render(() => table(() => [staleCluster, freshCluster]));
+
+    const staleCells = screen.getByText('StaleCluster').closest('tr')!.querySelectorAll('td');
+    // Name, Health stay crisp; Monitors, OSDs, PGs, Pools, Capacity, Services dim; Detail stays crisp.
+    expect(staleCells[0].className).not.toContain('opacity-50');
+    expect(staleCells[1].className).not.toContain('opacity-50');
+    for (const idx of [2, 3, 4, 5, 6, 7]) {
+      expect(staleCells[idx].className).toContain('opacity-50');
+    }
+    expect(staleCells[8].className).not.toContain('opacity-50');
+
+    const freshCells = screen.getByText('FreshCluster').closest('tr')!.querySelectorAll('td');
+    for (let idx = 0; idx < freshCells.length; idx++) {
+      expect(freshCells[idx].className).not.toContain('opacity-50');
+    }
+  });
 });

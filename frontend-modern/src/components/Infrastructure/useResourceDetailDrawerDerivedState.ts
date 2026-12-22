@@ -4,7 +4,7 @@ import type { HostNetworkInterface } from '@/types/api';
 import { requiresGovernedResourceDisplay } from '@/types/resource';
 import type { ResourceVMwareMeta } from '@/types/resource';
 import { formatAbsoluteTime, formatRelativeTime } from '@/utils/format';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { getServerNow, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getAgentStatusIndicator } from '@/utils/status';
 import {
   getAgentFirstReportStatusIndicator,
@@ -93,6 +93,9 @@ import { buildTrueNASDetailSections } from './resourceDetailDrawerTrueNASModel';
 import { buildKubernetesDetailSections } from './resourceDetailDrawerKubernetesModel';
 import { getResourceHealthIssuePresentation } from './resourceHealthPresentation';
 import { getKubernetesSourceFreshnessNotice } from '@/features/platformPage/resourceStaleness';
+import { getPBSServerPollStaleness } from '@/features/proxmox/proxmoxBackupStaleness';
+import { getCephClusterStaleNotice } from '@/features/proxmox/proxmoxCephClusterDrawerModel';
+import { getMailGatewayStaleNotice } from '@/features/proxmox/ProxmoxMailGatewayDrawer';
 import { getTrueNASStaleNotice } from '@/utils/truenasDatasetState';
 import { getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 
@@ -163,6 +166,19 @@ export const useResourceDetailDrawerDerivedState = (
           variant: 'warning' as const,
           label: vmwareFreshness.kind === 'error' ? 'Collection error' : vmwareFreshness.badge,
         };
+      }
+    }
+    if (base.variant !== 'danger' && base.variant !== 'warning') {
+      const proxmoxFreshness =
+        current.type === 'pbs' || current.platformType === 'proxmox-pbs'
+          ? getPBSServerPollStaleness(current, getServerNow())?.badge
+          : current.type === 'pmg' || current.platformType === 'proxmox-pmg'
+            ? getMailGatewayStaleNotice(current)?.badge
+            : current.type === 'ceph'
+              ? getCephClusterStaleNotice(current)?.badge
+              : null;
+      if (proxmoxFreshness) {
+        return { variant: 'warning' as const, label: proxmoxFreshness };
       }
     }
     return base;
