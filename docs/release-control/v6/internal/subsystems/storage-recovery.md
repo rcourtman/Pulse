@@ -359,6 +359,12 @@ baseline reset. The 15% threshold, every other chunk and total limits remain
 unchanged. Normal Proxmox/shared suites and exact production checks verify it.
 Desktop/narrow actual Backups proof includes both views and source-bound pixels.
 
+### Coverage lists unprotected guests before those with a backup to review
+
+The default Coverage order follows the verdict above the table: unprotected,
+attention, unknown, checking, protected, then excluded. Posture meanings, policy,
+filters and counts do not change. `proxmoxBackupRecoveryModel.test.ts` pins it.
+
 ### Coverage retains owned focus when live posture sorting moves a row
 
 An accepted posture or inventory frame can reorder the same logical workload.
@@ -3124,8 +3130,12 @@ shared workload filter counts and derive cluster/standalone topology through
 `platformEstateOverviewModel.ts` for the existing Nodes header rather than
 creating a Proxmox-only metric or spotlight panel. The node inventory uses the
 shared bounded table-preview disclosure so workload controls remain in the
-initial reading flow, but it must retain canonical node ordering and reveal the
-same already-loaded collection rather than changing backup or recovery scope.
+initial reading flow, and it must reveal the same already-loaded collection
+rather than changing backup or recovery scope. An estate that fits the preview
+keeps canonical node ordering. When rows are hidden and no column sort is
+chosen, `ProxmoxNodesTable.tsx` lists offline nodes first, then critical
+unacknowledged alerts, then stale or degraded readings and warning alerts, with
+canonical order inside each group. A chosen column sort always wins.
 That bounded node preview remains before the virtual guest inventory at every
 viewport; narrow layouts must not move it after the full guest list's virtual
 scroll extent, where the node estate would become effectively undiscoverable.

@@ -1,9 +1,14 @@
-import { createEffect, onCleanup, onMount } from 'solid-js';
+import { createEffect, on, onCleanup } from 'solid-js';
 import { getHorizontalRailScrollLeft } from './horizontalRailVisibilityModel';
 
 interface ActiveHorizontalRailItemVisibilityOptions {
   active: () => unknown;
+  // Pass a signal when the rail can mount after its owner, so the listeners
+  // bind to the element once it exists.
   rail: () => HTMLElement | undefined;
+  // Tracks what the rail lists. Items that arrive after the first render can
+  // push the active one out of view without changing which one is active.
+  items?: () => unknown;
   activeSelector?: string;
   edgePadding?: number;
 }
@@ -57,7 +62,18 @@ export function useActiveHorizontalRailItemVisibility(
     onCleanup(() => window.clearTimeout(timeoutId));
   });
 
-  onMount(() => {
+  createEffect(
+    on(
+      () => options.items?.(),
+      () => {
+        const timeoutId = window.setTimeout(keepActiveItemVisibleAfterResize);
+        onCleanup(() => window.clearTimeout(timeoutId));
+      },
+      { defer: true },
+    ),
+  );
+
+  createEffect(() => {
     const rail = options.rail();
     window.addEventListener('resize', keepActiveItemVisibleAfterResize);
     rail?.addEventListener('pointerdown', markManualScrollIntent, { passive: true });

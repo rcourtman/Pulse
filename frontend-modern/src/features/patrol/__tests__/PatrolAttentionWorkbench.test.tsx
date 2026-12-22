@@ -1786,6 +1786,50 @@ describe('PatrolAttentionWorkbench', () => {
     expect(screen.queryByRole('button', { name: /Load more/ })).not.toBeInTheDocument();
   });
 
+  it('keeps loaded pages through a refresh, and drops them when they cannot be checked again', async () => {
+    const page = (start: number, count: number) =>
+      Array.from({ length: count }, (_, index) =>
+        item({
+          id: `record-${start + index}`,
+          operationalRecordId: `record-${start + index}`,
+          title: `Alert item ${start + index}`,
+          subjectResourceName: `host-${start + index}`,
+        }),
+      );
+    let total = 66;
+    let secondPage = page(51, 16);
+    let secondPageFails = false;
+    apiMocks.getList.mockImplementation((_filter: string, requested = 1) => {
+      if (requested === 2 && secondPageFails) return Promise.reject(new Error('unavailable'));
+      return Promise.resolve({
+        data: requested === 2 ? secondPage : page(1, 50),
+        summary: summary({ activeCount: total, openCount: total, calm: false }),
+        meta: { page: requested, limit: 50, total, totalPages: 2 },
+      });
+    });
+
+    renderWorkbench({ autonomyLevel: 'approval', autonomyLocked: true });
+    fireEvent.click(await screen.findByRole('button', { name: 'Show 50 of 66 issues' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load more (16 remaining)' }));
+    expect(await screen.findByRole('button', { name: /Alert item 66/ })).toBeInTheDocument();
+
+    total = 65;
+    secondPage = page(51, 15);
+    await patrolAttentionStore.load('active');
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /Alert item 66/ })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('button', { name: /Alert item 65/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Load more/ })).not.toBeInTheDocument();
+
+    secondPageFails = true;
+    await patrolAttentionStore.load('active');
+    expect(
+      await screen.findByRole('button', { name: 'Load more (15 remaining)' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Alert item 65/ })).not.toBeInTheDocument();
+  });
+
   it('does not show green calm reassurance when Patrol requires setup, is off, or has quiet work while non-ready', async () => {
     const calm = summary({ evaluatedAt: new Date(Date.now() - 60_000).toISOString() });
     apiMocks.getList.mockResolvedValue(listResponse([], calm));

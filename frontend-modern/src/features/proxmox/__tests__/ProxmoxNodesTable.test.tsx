@@ -407,6 +407,61 @@ describe('ProxmoxNodesTable', () => {
     expect(screen.getAllByRole('row')).toHaveLength(13);
   });
 
+  const renderedNodeNames = () =>
+    screen.getAllByText(/^pve-node-\d+$/).map((name) => name.textContent);
+
+  it('puts nodes with problems inside the capped preview, worst first', () => {
+    const nodes = makeNodeResources(16);
+    nodes[13] = { ...nodes[13], status: 'degraded' };
+    nodes[15] = { ...nodes[15], status: 'offline' };
+    activeAlertsMock.value = {
+      disk: {
+        id: 'disk',
+        resourceId: nodes[14].id,
+        level: 'critical',
+        type: 'disk',
+        message: 'Disk at 97%',
+        acknowledged: false,
+      },
+    };
+    render(() => (
+      <ProxmoxNodesTable
+        nodes={nodes}
+        guests={[]}
+        emptyIcon={<span />}
+        emptyTitle="No Proxmox VE nodes"
+        emptyDescription="No nodes"
+      />
+    ));
+
+    expect(renderedNodeNames().slice(0, 5)).toEqual([
+      'pve-node-16',
+      'pve-node-15',
+      'pve-node-14',
+      'pve-node-1',
+      'pve-node-2',
+    ]);
+
+    fireEvent.click(screen.getByRole('columnheader', { name: /^Node/ }));
+    expect(renderedNodeNames().slice(0, 2)).toEqual(['pve-node-1', 'pve-node-10']);
+  });
+
+  it('leaves the order alone when every node is already visible', () => {
+    const nodes = makeNodeResources(3);
+    nodes[2] = { ...nodes[2], status: 'offline' };
+    render(() => (
+      <ProxmoxNodesTable
+        nodes={nodes}
+        guests={[]}
+        emptyIcon={<span />}
+        emptyTitle="No Proxmox VE nodes"
+        emptyDescription="No nodes"
+      />
+    ));
+
+    expect(renderedNodeNames()).toEqual(['pve-node-1', 'pve-node-2', 'pve-node-3']);
+  });
+
   it('shows a threshold-sized estate without a continuation control', () => {
     render(() => (
       <ProxmoxNodesTable

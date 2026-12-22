@@ -501,6 +501,8 @@ Connection tests and delivery share the implicit-TLS rule: an explicit TLS flag
 or port 465 selects TLS before SMTP begins. A configured STARTTLS flag must not
 request another TLS upgrade inside that established TLS session. Saved flags
 remain the submitted configuration, and certificate verification still applies.
+An instance with no saved email configuration starts at port 587 with STARTTLS,
+not implicit TLS. Saved configurations are not rewritten.
 
 `email_authentication_wire_test.go` uses real plain/TLS/STARTTLS receivers to
 check connection tests, ordinary/threaded/attachment delivery, exact mechanism

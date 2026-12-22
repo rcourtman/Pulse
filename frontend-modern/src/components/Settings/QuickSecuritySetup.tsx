@@ -8,6 +8,8 @@ import {
   getApiToken,
   getOrgID,
 } from '@/utils/apiClient';
+import { Button } from '@/components/shared/Button';
+import { Dialog } from '@/components/shared/Dialog';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { SectionHeader } from '@/components/shared/SectionHeader';
@@ -41,6 +43,7 @@ export const QuickSecuritySetup: Component<QuickSecuritySetupProps> = (props) =>
   const [customUsername, setCustomUsername] = createSignal(props.defaultUsername ?? 'admin');
   const [customPassword, setCustomPassword] = createSignal('');
   const [confirmPassword, setConfirmPassword] = createSignal('');
+  const [confirmingRotation, setConfirmingRotation] = createSignal(false);
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   const owner = props.owner;
   const org = getOrgID() || 'default';
@@ -103,19 +106,33 @@ export const QuickSecuritySetup: Component<QuickSecuritySetupProps> = (props) =>
     }
   };
 
-  const setupSecurity = async () => {
-    if (!isCurrent() || controlsDisabled() || credentials()) return;
+  const canSubmit = () => {
+    if (!isCurrent() || controlsDisabled() || credentials()) return false;
     setError('');
     if (useCustomPassword()) {
       if (customPassword().length < 12) {
         setError('Password must be at least 12 characters');
-        return;
+        return false;
       }
       if (customPassword() !== confirmPassword()) {
         setError('Passwords do not match');
-        return;
+        return false;
       }
     }
+    return true;
+  };
+
+  const handleSubmit = () => {
+    if (!isRotation) {
+      void setupSecurity();
+      return;
+    }
+    if (canSubmit()) setConfirmingRotation(true);
+  };
+
+  const setupSecurity = async () => {
+    setConfirmingRotation(false);
+    if (!canSubmit()) return;
 
     const request = new AbortController();
     controller = request;
@@ -377,7 +394,7 @@ Important:
             </Show>
             <button
               type="button"
-              onClick={setupSecurity}
+              onClick={handleSubmit}
               disabled={controlsDisabled()}
               classList={{ 'w-full': !error(), 'shrink-0': !!error() }}
               class="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
@@ -525,6 +542,34 @@ Important:
           </div>
         </div>
       </Show>
+
+      <Dialog
+        isOpen={confirmingRotation()}
+        onClose={() => setConfirmingRotation(false)}
+        panelClass="max-w-md"
+        ariaLabel="Rotate credentials"
+        ariaDescribedBy="rotate-credentials-impact"
+      >
+        <div class="space-y-5 p-6">
+          <div>
+            <h3 class="text-lg font-semibold text-base-content">Rotate credentials?</h3>
+            <p id="rotate-credentials-impact" class="mt-2 text-sm text-muted">
+              This replaces the admin password and every API token now. Agents and automation stop
+              connecting until you give them the new token.
+            </p>
+          </div>
+          <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button onClick={() => setConfirmingRotation(false)}>Cancel</Button>
+            <Button
+              variant="danger"
+              disabled={controlsDisabled()}
+              onClick={() => void setupSecurity()}
+            >
+              Rotate credentials
+            </Button>
+          </div>
+        </div>
+      </Dialog>
     </div>
   );
 };

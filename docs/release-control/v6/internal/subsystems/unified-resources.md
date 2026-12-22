@@ -11561,3 +11561,11 @@ onto PBS server group headers, Backups cells, and datastore drawers without
 mutating unified resource schemas, IDs, or PBS server/agent correlation.
 Verified by `ProxmoxBackupsDisabledCollection.test.tsx` and
 `ProxmoxBackupsTable.test.tsx`.
+
+### Capped Proxmox node preview ranks problems from canonical state (22 December 2026)
+
+When `ProxmoxNodesTable.tsx` hides rows and no column sort is chosen, it ranks
+nodes from the same canonical reading state and unified-resource alert styles
+that already mark each row. The ranking adds no status, does not alter resource
+identity and never reorders the underlying collection. Lists that fit keep the
+canonical order. `ProxmoxNodesTable.test.tsx` covers both cases.

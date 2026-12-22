@@ -452,7 +452,9 @@ Save/copy/download stay available until explicit dismissal or withdrawal.
 
 Before submission, the form explains immediate administrator-password and
 all-API-token replacement, including full token access and agents/automation;
-it no longer implies that old credentials last until a restart. Confirmed
+it no longer implies that old credentials last until a restart. Rotation then
+asks for confirmation in the shared `Dialog` before its single write; initial
+setup does not, because it replaces no working sign-in. Confirmed
 results say no restart is needed. `QuickSecuritySetup.transport.test.tsx` covers
 both native panel modes with the real status/API client, single writes, CSRF
 preparation/rejection, context cycles, late bodies/results and reveal controls.

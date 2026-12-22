@@ -72,6 +72,7 @@ import { formatTemperature, getTemperatureTextClass } from '@/utils/temperature'
 import type { Disk, Node as LegacyNode } from '@/types/api';
 import { getDiskPercent, type Resource } from '@/types/resource';
 import { hasCurrentProxmoxUpdateEvidence } from '@/utils/proxmoxUpdateEvidence';
+import { getProxmoxNodeProblemRank } from './proxmoxNodeProblemRank';
 import { nodeFromResource } from '@/utils/resourceStateAdapters';
 import {
   getResourceClusterLabel,
@@ -377,11 +378,32 @@ export const ProxmoxNodesTable: Component<{
     sortKeys: PROXMOX_HOST_SORT_KEYS,
     descendingFirst: ['uptime', 'cpu', 'memory', 'disk', 'temp', 'vms', 'cts'],
   });
-  const sortedNodes = createMemo(() =>
-    sort.sortRows(filteredNodes(), (node, key) => getHostSortValue(node, props.guests, key)),
-  );
   const previewLimit = createMemo(() =>
     layoutMode() === 'narrow' || layoutMode() === 'phone' || layoutMode() === 'mobile' ? 6 : 12,
+  );
+  // A list that fits keeps its usual order, because nothing in it is hidden. A
+  // column the operator sorts by always wins.
+  const defaultOrderedNodes = createMemo<readonly Resource[]>(() => {
+    const nodes = filteredNodes();
+    if (sort.sortKey() !== null || nodes.length <= previewLimit()) return nodes;
+    return nodes
+      .map(
+        (node) =>
+          [
+            getProxmoxNodeProblemRank(
+              node,
+              getNodeReadingState(node),
+              activeAlerts,
+              alertsEnabled(),
+            ),
+            node,
+          ] as const,
+      )
+      .sort(([left], [right]) => left - right)
+      .map(([, node]) => node);
+  });
+  const sortedNodes = createMemo(() =>
+    sort.sortRows(defaultOrderedNodes(), (node, key) => getHostSortValue(node, props.guests, key)),
   );
   const nodePreview = createPlatformTablePreview({ rows: sortedNodes, limit: previewLimit });
   const toggleNodePreview = () => {
