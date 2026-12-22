@@ -30,6 +30,34 @@ func supersedeTestReport(agentID, version string, at time.Time) agentsdocker.Rep
 	}
 }
 
+func TestApplyDockerReportReenrollmentPreservesOneNetworkGroup(t *testing.T) {
+	monitor := newTestMonitor(t)
+	now := time.Now().UTC()
+	report := supersedeTestReport("report-only", "6.1.0", now)
+	report.Host.Hostname = "vpn-lab"
+	report.Containers = nil
+	for _, name := range []string{"gluetun", "byparr", "prowlarr", "qbittorrent"} {
+		report.Containers = append(report.Containers, agentsdocker.Container{ID: "same-" + name, Name: name})
+	}
+	first, err := monitor.ApplyDockerReport(report, &config.APITokenRecord{ID: "first", CreatedAt: now.Add(-time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report.Agent.ID = "command-agent"
+	token := &config.APITokenRecord{ID: "second", CreatedAt: time.Now().UTC()}
+	for range 2 {
+		report.Timestamp = time.Now().UTC()
+		current, err := monitor.ApplyDockerReport(report, token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hosts := monitor.state.GetDockerHosts()
+		if len(hosts) != 1 || hosts[0].ID != current.ID || current.ID == first.ID || len(hosts[0].Containers) != 4 {
+			t.Fatalf("expected one fresh owner and four containers after replacement, got %d hosts", len(hosts))
+		}
+	}
+}
+
 // A wiped agent state dir regenerates the agent ID, and the fresh install
 // command mints a fresh token, so identity resolution refuses to adopt the old
 // record and creates a new one. The old record must be superseded rather than

@@ -203,7 +203,7 @@ func dockerContainerUpdateExecutionResult(resourceID, agentID string, facts agen
 		}
 	}
 	var restoredObservation *dockerContainerPostconditionObservation
-	if !group && !facts.MutationCompleted && facts.RollbackAttempted {
+	if !facts.MutationCompleted && facts.RollbackAttempted {
 		restoredObservation = independent
 	}
 	canonical := unified.ActionResultV2{
@@ -280,7 +280,12 @@ func dockerUpdateCompensationTruth(resourceID, agentID string, facts agentexec.D
 		Summary: "The agent restored the original container from its backup.",
 	}
 
+	group := facts.OperationVersion == agentexec.DockerNetworkUpdateOperationVersion
+	if group {
+		truth.Execution.Summary = "The agent reported restoring the original VPN group."
+	}
 	validRestored := restored != nil &&
+		(!group || restoredNetworkMatches(facts, restored.Snapshot)) &&
 		strings.TrimSpace(facts.ContainerID) != "" &&
 		strings.EqualFold(strings.TrimSpace(restored.Snapshot.ContainerID), strings.TrimSpace(facts.ContainerID)) &&
 		freshDockerUpdateObservation(restored.Snapshot.ObservedAt, restored.ReceivedAt) &&
@@ -298,6 +303,10 @@ func dockerUpdateCompensationTruth(resourceID, agentID string, facts agentexec.D
 		actionRefID := firstNonEmpty(strings.TrimSpace(facts.ActionID), "docker-update")
 		evidenceSummary := fmt.Sprintf("Direct daemon observation of restored original container: state=%s, running=%t, health=%s",
 			strings.TrimSpace(restored.Snapshot.State), restored.Snapshot.Running, dockerLifecycleHealthSummary(restored.Snapshot.Health))
+		if group {
+			stateDigest, digestErr = operationreceipt.DigestCanonicalJSON(restored.Snapshot.Network)
+			evidenceSummary = fmt.Sprintf("Docker confirmed the original VPN and all %d clients, including images, restart policies, running states and network attachments.", len(restored.Snapshot.Network.Members)-1)
+		}
 		evidence, evErr := unified.NormalizeActionEvidence(unified.ActionEvidence{
 			Version:             unified.ActionEvidenceVersion,
 			ID:                  actionRefID + "-restored-daemon-observation",
@@ -318,7 +327,9 @@ func dockerUpdateCompensationTruth(resourceID, agentID string, facts agentexec.D
 			switch {
 			case restored.Snapshot.Running && state == "running" && agentexec.DockerContainerHealthAllowsVerifiedRunningState(health):
 				truth.Status = unified.ActionCompensationSucceeded
-				if health == agentexec.DockerContainerHealthHealthy {
+				if group {
+					truth.Summary = "The update failed. Pulse confirmed that the original VPN group was restored."
+				} else if health == agentexec.DockerContainerHealthHealthy {
 					truth.Summary = "The update failed and Pulse confirmed the original container was restored and is running and healthy."
 				} else {
 					truth.Summary = "The update failed and Pulse confirmed the original container was restored and is running."
@@ -384,6 +395,10 @@ func dockerUpdateCompensationTruth(resourceID, agentID string, facts agentexec.D
 		EvidenceClass: unified.ActionEvidenceNone,
 		ReasonCode:    "rollback_verification_unavailable",
 		Summary:       "The agent reported restoring the original container, but Pulse did not receive an independent post-rollback check.",
+	}
+	if group {
+		truth.Summary = "The agent reported restoring the VPN group. Pulse could not independently confirm every container and network attachment."
+		truth.Verification.Summary = truth.Summary
 	}
 	return truth
 }

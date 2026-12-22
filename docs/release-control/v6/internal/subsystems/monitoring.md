@@ -7398,6 +7398,28 @@ Copy it on ingestion and snapshot cloning. Never reconstruct membership
 from visible rows or accept Compose ownership for this path.
 `TestDockerNetworkUpdateReport` covers mixed builds and copy isolation.
 
+### Docker VPN readiness
+
+A cached healthy status can outlive the tunnel. Require a fresh probe
+through the provider and matching namespaces for running clients before
+advertising a group. Keep a refused start waiting while the path is down.
+Restored connectivity only enables a fresh review. It never starts a
+stopped client. Check the path again when observing the recovered group.
+
+### Docker group identity
+
+After a fresh agent enrollment, let the existing host supersession rules
+retire the stale reporting identity. Keep the live host and its complete
+set of containers. Never collapse containers by display name across hosts.
+`TestApplyDockerReportReenrollmentPreservesOneNetworkGroup` covers this
+handoff with a repeated report.
+
+### Docker restart policy changes
+
+The direct Docker client and its reconnect wrapper expose the same
+restart policy operation. Only the reviewed group transaction writes the
+policy of a replacement. Inventory collection remains read-only.
+
 ### Docker client start refusals
 
 For the development network update workflow, carry only the agent's

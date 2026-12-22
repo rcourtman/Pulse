@@ -1017,6 +1017,16 @@ and opens the installer with it ticked. The pill no longer reads the shared
 label itself. `containerUpdateBadgeModel.unavailable.test.ts` and
 `ContainerUpdateBadge.test.tsx` pin the wording.
 
+### Container reviews survive replacement
+
+The row owns selection until a group plan has an action ID.
+`ContainerUpdateReviewProvider` then keeps the review in the signed-in
+shell even when Docker temporarily removes every row. Attribute outcomes
+to the agent and container captured at planning. A delayed response cannot
+reopen a closed review. Return focus to the original enabled button if
+it remains, otherwise to the main content. `ContainerUpdateBadge.test.tsx`
+removes the initiating row while the review is open.
+
 ### Container update control offers only what the server advertises (21 October 2026)
 
 `UpdateButton` is live only when the server advertises the `update` capability

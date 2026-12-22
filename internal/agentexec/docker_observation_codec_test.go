@@ -34,6 +34,20 @@ func TestDockerContainerObservationContractBindsRequestAndFreshResult(t *testing
 		t.Fatalf("fresh bound result rejected: %v", err)
 	}
 
+	network := req
+	network.Network = true
+	if ValidateDockerContainerObservationPayload(&network) == nil {
+		t.Fatal("network scope was not bound to the request")
+	}
+	if err := BindDockerContainerObservationPayload(&network); err != nil || network.RequestDigest == req.RequestDigest {
+		t.Fatalf("bind network observation: %v", err)
+	}
+	providerOnly := result
+	providerOnly.RequestDigest = network.RequestDigest
+	if ValidateDockerContainerObservationResultForRequest(network, providerOnly, now) == nil {
+		t.Fatal("accepted provider-only observation for group")
+	}
+
 	tampered := result
 	tampered.ActionID = "different-action"
 	if err := ValidateDockerContainerObservationResultForRequest(decoded, tampered, now); err == nil {

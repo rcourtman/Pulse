@@ -278,13 +278,14 @@ type DockerContainerLifecycleSnapshot struct {
 // receipt above so a new agent remains receipt-compatible with an older Pulse
 // server while independent verification can require an explicit health fact.
 type DockerContainerObservationSnapshot struct {
-	ContainerID  string    `json:"container_id"`
-	State        string    `json:"state"`
-	Running      bool      `json:"running"`
-	Health       string    `json:"health"`
-	StartedAt    time.Time `json:"started_at,omitempty"`
-	RestartCount int       `json:"restart_count"`
-	ObservedAt   time.Time `json:"observed_at"`
+	Network      *agentsdocker.NetworkGroup `json:"network,omitempty"`
+	ContainerID  string                     `json:"container_id"`
+	State        string                     `json:"state"`
+	Running      bool                       `json:"running"`
+	Health       string                     `json:"health"`
+	StartedAt    time.Time                  `json:"started_at,omitempty"`
+	RestartCount int                        `json:"restart_count"`
+	ObservedAt   time.Time                  `json:"observed_at"`
 }
 
 // DockerContainerObservationPayload is a server-initiated, read-only daemon
@@ -292,6 +293,7 @@ type DockerContainerObservationSnapshot struct {
 // separate protocol from the mutation receipt so verification is not authored
 // by the executor result.
 type DockerContainerObservationPayload struct {
+	Network         bool   `json:"network,omitempty"`
 	RequestID       string `json:"request_id"`
 	ActionID        string `json:"action_id"`
 	ProtocolVersion int    `json:"protocol_version"`

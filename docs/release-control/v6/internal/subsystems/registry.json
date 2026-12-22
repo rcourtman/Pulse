@@ -1381,7 +1381,11 @@
         "internal/dockeragent/live_log.go",
         "internal/dockeragent/network_group.go",
         "internal/dockeragent/network_group_plan.go",
+        "internal/dockeragent/network_readiness.go",
+        "internal/dockeragent/runtime_reconnect.go",
         "internal/dockeragent/self_update.go",
+        "internal/gluetunprobe/probe_linux.go",
+        "internal/gluetunprobe/probe_other.go",
         "internal/hostmetrics/collector.go",
         "internal/kubernetesagent/agent.go",
         "internal/models/models.go",
@@ -1717,6 +1721,10 @@
               "internal/dockeragent/container_update_typed.go",
               "internal/dockeragent/network_group.go",
               "internal/dockeragent/network_group_plan.go",
+              "internal/dockeragent/network_readiness.go",
+              "internal/dockeragent/runtime_reconnect.go",
+              "internal/gluetunprobe/probe_linux.go",
+              "internal/gluetunprobe/probe_other.go",
               "pkg/agents/docker/compose.go",
               "pkg/agents/docker/network_group.go"
             ],
@@ -1731,6 +1739,8 @@
               "internal/dockeragent/container_update_test.go",
               "internal/dockeragent/container_update_typed_test.go",
               "internal/dockeragent/network_group_test.go",
+              "internal/dockeragent/network_readiness_test.go",
+              "internal/gluetunprobe/probe_linux_test.go",
               "internal/hostagent/docker_group_test.go",
               "internal/hostagent/docker_lifecycle_test.go"
             ]
@@ -3576,6 +3586,19 @@
             "test_prefixes": [],
             "exact_files": [
               "internal/api/docker_compose_observation_test.go"
+            ]
+          },
+          {
+            "id": "docker-network-observation",
+            "label": "Docker group membership and independent restoration proof",
+            "match_prefixes": [],
+            "match_files": [
+              "internal/api/docker_network_observation.go"
+            ],
+            "allow_same_subsystem_tests": false,
+            "test_prefixes": [],
+            "exact_files": [
+              "internal/api/docker_network_observation_test.go"
             ]
           },
           {

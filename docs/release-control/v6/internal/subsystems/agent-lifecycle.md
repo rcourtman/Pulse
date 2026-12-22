@@ -2891,23 +2891,33 @@ from the daemon after pulls.
 For the development trial on Linux, build `./cmd/pulse-gluetun-runtime`
 without the release tag. On a disposable Docker host with `/usr/bin/runc`
 and a local Docker socket, install the binary as root at
-`/usr/local/sbin/pulse-gluetun-runtime`. Register it as an additional
-Docker runtime named `pulse-gluetun-v1` with that path and no arguments.
+`/usr/local/sbin/pulse-gluetun-runtime-v2`. Register it as an additional
+Docker runtime named `pulse-gluetun-v2` with that path and no arguments.
 Keep the default runtime unchanged. The administrator must protect the
 binary and daemon configuration. The agent checks Docker's registration,
 not a cryptographic attestation of the host.
 
 Leave the provider named `gluetun` on its usual bridge. Set
-`--runtime=pulse-gluetun-v1` in every client's Docker Manager template
+`--runtime=pulse-gluetun-v2` in every client's Docker Manager template
 and recreate those clients with their existing policies. Opt-in is a
 separate host operation. Pulse never edits templates or installs runtimes
 as part of an image approval. Missing registration, a different path,
 mixed enrollment or a changed review blocks the coordinated update.
 
+Run the agent on the Linux host with access to the local Docker socket,
+host process IDs and permission to enter network namespaces. Before
+starting Docker, provision a root-owned `/etc/pulse-gluetun-probe` with
+two whitespace-separated fields, a fixed IPv4 address reachable through
+the VPN and the server name on its trusted TLS certificate. Use a reliable
+endpoint that accepts repeated TLS connections on port 443. Restore the
+file and runtime at every boot. The previous runtime cannot qualify.
+
 Docker creates a pending OCI process before the application starts.
 The runtime obtains its actual network namespace from runc state. It
 waits up to 45 seconds for the local engine to report a healthy Gluetun
-with a matching process namespace before handing start to runc. This
+with a matching process namespace. It also requires a fresh TLS handshake
+through `tun0` and checks the provider identity, process, start time and
+namespace again before handing start to runc. This
 works independently of Pulse. An unavailable Docker API during daemon
 restore can consume the entire deadline. The normal Unraid autostart
 pass can retry, otherwise the operator must retry after health recovers.
@@ -2932,6 +2942,24 @@ provider ID. A provider restart invalidates the attachment checks. Restore
 the original names and verify the old VPN before starting original clients.
 The receipt covers every member. A provider observation cannot independently
 verify the group. A probe is not a traffic isolation test.
+
+Recheck the tunnel before starting each client, every 15 seconds during
+long client readiness waits and during final verification. Include the
+running clients' namespaces in readback. Apply these checks to recovery
+as well. An unreachable probe destination can prevent recovery even if
+Docker still reports the provider healthy.
+
+For the stock Byparr curl check, Docker can report success on an HTTP
+error. Require a successful browser response from the current start.
+The five-second startup period can leave Docker waiting 15 minutes to
+probe again. Allow that scheduled probe during activation and recovery
+while continuing to check the VPN. Preserve custom health checks.
+
+Restoring each replacement's restart policy is a required Docker client
+operation. The reconnecting client forwards it to the current connection.
+Keep replacements on no restart until activation succeeds, propagate
+policy write errors to recovery and check the policies on readback.
+Exercise the reconnecting client in the group integration test.
 
 Run `TestIntegrationNetworkGroup` on a disposable Unix
 Docker engine with BusyBox 1.35 and 1.36 and `PULSE_RUN_DOCKER_INTEGRATION=1`.

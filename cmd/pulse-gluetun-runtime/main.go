@@ -20,6 +20,7 @@ import (
 	ct "github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
+	"github.com/rcourtman/pulse-go-rewrite/internal/gluetunprobe"
 	docker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
 
@@ -110,8 +111,13 @@ func waitForProvider(ctx context.Context, stateArgs []string) error {
 		probe, done := context.WithTimeout(ctx, 2*time.Second)
 		result, err := engine.ContainerInspect(probe, "gluetun", client.ContainerInspectOptions{})
 		done()
-		if err == nil && ready(result.Container, netns) && ctx.Err() == nil {
-			return nil
+		before := result.Container
+		if err == nil && ready(before, netns) && gluetunprobe.Check(ctx, before.State.Pid, state.PID) {
+			after, err := engine.ContainerInspect(ctx, "gluetun", client.ContainerInspectOptions{})
+			current, nsErr := namespace(state.PID)
+			if err == nil && nsErr == nil && os.SameFile(current, netns) && unchanged(before, after.Container, netns) && ctx.Err() == nil {
+				return nil
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -119,6 +125,11 @@ func waitForProvider(ctx context.Context, stateArgs []string) error {
 		case <-ticker.C:
 		}
 	}
+}
+
+func unchanged(before, after ct.InspectResponse, ns os.FileInfo) bool {
+	return ready(after, ns) && before.ID != "" && before.ID == after.ID &&
+		before.State.Pid == after.State.Pid && before.State.StartedAt != "" && before.State.StartedAt == after.State.StartedAt
 }
 
 func namespace(pid int) (os.FileInfo, error) {

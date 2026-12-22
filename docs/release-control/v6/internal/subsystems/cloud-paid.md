@@ -1012,6 +1012,11 @@ page only reads resources visible to the current session. No entitlement
 or organization default can enable it. Workspace selection, sign-in and
 the default destination retain their existing owners.
 
+The container group review lives inside the authenticated shell so it
+can outlast a replaced container row. It holds the selected audit in
+memory and unmounts with that shell. It does not persist authority or
+grant access to an action in another workspace.
+
 The authenticated app shell keeps `/actions` as the stable global Actions
 workspace and exposes it as a peer desktop and responsive utility destination.
 `App.tsx` and `AppLayout.tsx` only provide route and navigation ownership:

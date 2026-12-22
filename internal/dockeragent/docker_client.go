@@ -13,6 +13,7 @@ import (
 	"github.com/moby/moby/api/types/volume"
 	"github.com/moby/moby/client"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
+	"github.com/rcourtman/pulse-go-rewrite/internal/gluetunprobe"
 )
 
 type dockerFilters map[string]map[string]bool
@@ -139,6 +140,7 @@ type dockerConfigListOptions struct {
 }
 
 type dockerClient interface {
+	CheckGluetunPath(context.Context, int, ...int) bool
 	Info(ctx context.Context) (systemtypes.Info, error)
 	DaemonHost() string
 	ContainerList(ctx context.Context, options dockerContainerListOptions) ([]containertypes.Summary, error)
@@ -152,6 +154,7 @@ type dockerClient interface {
 	ImagePull(ctx context.Context, ref string, options dockerImagePullOptions) (io.ReadCloser, error)
 	ContainerStop(ctx context.Context, containerID string, options dockerContainerStopOptions) error
 	ContainerRestart(ctx context.Context, containerID string, options dockerContainerRestartOptions) error
+	SetContainerRestartPolicy(ctx context.Context, containerID string, policy containertypes.RestartPolicy) error
 	ContainerRename(ctx context.Context, containerID, newName string) error
 	ContainerCreate(ctx context.Context, config *containertypes.Config, hostConfig *containertypes.HostConfig, networkingConfig *network.NetworkingConfig, platform *v1.Platform, containerName string) (containertypes.CreateResponse, error)
 	NetworkConnect(ctx context.Context, networkID, containerID string, config *network.EndpointSettings) error
@@ -180,6 +183,16 @@ func newMobyDockerClient(opts ...client.Opt) (dockerClient, error) {
 		return nil, err
 	}
 	return &mobyDockerClient{Client: cli}, nil
+}
+
+// Daemon PIDs are only meaningful for the enrolled local engine.
+func (m *mobyDockerClient) CheckGluetunPath(ctx context.Context, pid int, clients ...int) bool {
+	switch m.DaemonHost() {
+	case "unix:///var/run/docker.sock", "unix:///run/docker.sock":
+		return gluetunprobe.Check(ctx, pid, clients...)
+	default:
+		return false
+	}
 }
 
 func (m *mobyDockerClient) Info(ctx context.Context) (systemtypes.Info, error) {
@@ -255,6 +268,11 @@ func (m *mobyDockerClient) ContainerRestart(ctx context.Context, containerID str
 		Signal:  options.Signal,
 		Timeout: options.Timeout,
 	})
+	return err
+}
+
+func (m *mobyDockerClient) SetContainerRestartPolicy(ctx context.Context, containerID string, policy containertypes.RestartPolicy) error {
+	_, err := m.Client.ContainerUpdate(ctx, containerID, client.ContainerUpdateOptions{RestartPolicy: &policy})
 	return err
 }
 

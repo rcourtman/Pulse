@@ -150,6 +150,7 @@
     "internal/filesystemprobe",
     "internal/fleethealth",
     "internal/featurerelease",
+    "internal/gluetunprobe",
     "internal/hostagent",
     "internal/hostmetrics",
     "internal/kubernetesagent",

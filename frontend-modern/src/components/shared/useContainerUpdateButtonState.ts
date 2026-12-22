@@ -1,5 +1,6 @@
 import { isFeatureAvailable } from '@/utils/featureReleases';
-import { createMemo, createSignal } from 'solid-js';
+import { createMemo, createSignal, useContext } from 'solid-js';
+import { ContainerUpdateReviewContext } from './ContainerUpdateReviewProvider';
 import { ResourceActionsAPI } from '@/api/resourceActions';
 import {
   getContainerUpdateState,
@@ -39,7 +40,11 @@ const newUpdateRequestId = (): string =>
 
 const ACTION_TERMINAL_STATES = ['completed', 'failed', 'rejected', 'expired'];
 
-export function useContainerUpdateButtonState(props: UpdateButtonProps) {
+export function useContainerUpdateButtonState(
+  props: UpdateButtonProps,
+  returnFocus?: () => HTMLElement | undefined,
+) {
+  const openGroupReview = useContext(ContainerUpdateReviewContext);
   type Group = NonNullable<UpdateButtonProps['networkUpdate']>;
   const group = () => (isFeatureAvailable('dockerNetworkUpdate') ? props.networkUpdate : undefined);
   const [reviewGroup, setReviewGroup] = createSignal<Group>();
@@ -210,6 +215,7 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
       markContainerUpdateError(props.agentId, props.containerId, message);
       return;
     }
+    const { agentId, containerId } = props;
     setLocalState('planning');
     try {
       const plan = await ResourceActionsAPI.planAction({
@@ -249,7 +255,11 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
       }
       const detail = await ResourceActionsAPI.getAction(plan.actionId);
       setReviewGroup(undefined);
-      setReviewDetail(detail);
+      if (review && openGroupReview) {
+        openGroupReview(detail, (next) => recordOutcome(next, agentId, containerId), returnFocus);
+      } else {
+        setReviewDetail(detail);
+      }
       setLocalState('idle');
     } catch (error) {
       const message = getUpdatePlanErrorMessage(error);
@@ -300,9 +310,13 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
 
   const handleReviewChanged = (detail: ActionDetailResponse) => {
     setReviewDetail(detail);
+    recordOutcome(detail, props.agentId, props.containerId);
+  };
+
+  const recordOutcome = (detail: ActionDetailResponse, agentId: string, containerId: string) => {
     const state = detail.audit.state;
     if (state === 'executing') {
-      markContainerQueued(props.agentId, props.containerId, detail.audit.id);
+      markContainerQueued(agentId, containerId, detail.audit.id);
       props.onUpdateTriggered?.();
       return;
     }
@@ -310,7 +324,7 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
     if (state === 'completed') {
       const verification = detail.audit.result?.actionResultV2?.verification;
       if (verification?.status === 'inconclusive') {
-        markContainerUpdateInconclusive(props.agentId, props.containerId, detail.audit.id);
+        markContainerUpdateInconclusive(agentId, containerId, detail.audit.id);
         props.onUpdateTriggered?.();
         return;
       }
@@ -319,16 +333,16 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
           verification.summary?.trim() ||
           'The update ran, but verification failed. Open Actions for details.';
         setErrorMessage(message);
-        markContainerUpdateError(props.agentId, props.containerId, message);
+        markContainerUpdateError(agentId, containerId, message);
         props.onUpdateTriggered?.();
         return;
       }
-      markContainerUpdateSuccess(props.agentId, props.containerId);
+      markContainerUpdateSuccess(agentId, containerId);
       props.onUpdateTriggered?.();
     } else if (state === 'failed') {
       const truth = detail.audit.result?.actionResultV2;
       if (truth?.execution.reasonCode === 'operator_force_failed') {
-        markContainerUpdateInconclusive(props.agentId, props.containerId, detail.audit.id);
+        markContainerUpdateInconclusive(agentId, containerId, detail.audit.id);
         return;
       }
       const message =
@@ -336,7 +350,7 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
         truth?.compensation.summary?.trim() ||
         'The update action failed. Open Actions for the audit trail.';
       setErrorMessage(message);
-      markContainerUpdateError(props.agentId, props.containerId, message);
+      markContainerUpdateError(agentId, containerId, message);
     }
   };
 

@@ -274,8 +274,12 @@ export const UpdateIcon: Component<UpdateIconProps> = (props) => {
  * to prevent premature clicks before the server configuration is known.
  */
 export const UpdateButton: Component<UpdateButtonProps> = (props) => {
-  const state = useContainerUpdateButtonState(props);
   let trigger: HTMLButtonElement | undefined;
+  const returnFocus = () =>
+    trigger?.isConnected && !trigger.disabled
+      ? trigger
+      : (document.getElementById('main') ?? undefined);
+  const state = useContainerUpdateButtonState(props, returnFocus);
   let lockedTriggerRef: HTMLButtonElement | undefined;
   const readOnlyUpdateExplanation = () => state.updateUnavailableExplanation();
   const shouldRenderReadOnlyStatus = () =>
@@ -487,7 +491,7 @@ export const UpdateButton: Component<UpdateButtonProps> = (props) => {
                 error={state.groupError()}
                 onReview={state.planGroup}
                 onClose={state.closeGroup}
-                returnFocus={() => trigger}
+                returnFocus={returnFocus}
               />
             </Suspense>
           )}

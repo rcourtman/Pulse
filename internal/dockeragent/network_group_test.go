@@ -25,6 +25,23 @@ import (
 	"github.com/rs/zerolog"
 )
 
+func TestDockerNetworkUpdateRestartPolicyAfterReconnect(t *testing.T) {
+	ctx := context.Background()
+	policy := ct.RestartPolicy{Name: ct.RestartPolicyUnlessStopped}
+	calls := 0
+	d := newSwappableDockerClient(&fakeDockerClient{})
+	d.swap(&fakeDockerClient{setRestartPolicyFn: func(got context.Context, id string, p ct.RestartPolicy) error {
+		calls++
+		if got != ctx || id != "replacement" || p != policy {
+			t.Fatalf("unexpected restart policy request for %s: %+v", id, p)
+		}
+		return context.Canceled
+	}})
+	if err := d.SetContainerRestartPolicy(ctx, "replacement", policy); err != context.Canceled || calls != 1 {
+		t.Fatalf("restart policy error = %v, calls = %d", err, calls)
+	}
+}
+
 func TestDockerNetworkUpdateInspection(t *testing.T) {
 	in := ct.InspectResponse{ID: "id", Name: "/vpn", Image: "local",
 		Config:     &ct.Config{Image: "qmcgaw/gluetun:latest", Labels: map[string]string{"net.unraid.docker.managed": "dockerman"}, Healthcheck: &ct.HealthConfig{Test: []string{"CMD", "/gluetun-entrypoint", "healthcheck"}}},
@@ -72,6 +89,9 @@ type networkFixtureClient struct {
 	failStart string
 	failPull  string
 }
+
+// The fixture uses a BusyBox stand-in without a real VPN interface.
+func (c *networkFixtureClient) CheckGluetunPath(context.Context, int, ...int) bool { return true }
 
 func (c *networkFixtureClient) ImagePull(_ context.Context, ref string, _ dockerImagePullOptions) (io.ReadCloser, error) {
 	if c.failPull == ref {
@@ -203,7 +223,7 @@ func TestIntegrationNetworkGroup(t *testing.T) {
 				t.Fatal(err)
 			}
 			d := &networkFixtureClient{mobyDockerClient: raw.(*mobyDockerClient), digest: "sha256:" + strings.Repeat("a", 64), tag: func(ref string) { cli("tag", "busybox:1.36", ref) }}
-			a := &Agent{docker: d, runtime: RuntimeDocker, logger: zerolog.Nop()}
+			a := &Agent{docker: newSwappableDockerClient(d), runtime: RuntimeDocker, logger: zerolog.Nop()}
 			t.Cleanup(func() { _ = a.Close() })
 			start := func(name string, running bool, extra ...string) string {
 				args := []string{"create"}
@@ -340,6 +360,11 @@ func TestGluetunRuntimeRegistration(t *testing.T) {
 		t.Fatal("missing registration")
 	}
 	runtime := system.RuntimeWithStatus{}
+	runtime.Path = "/usr/local/sbin/pulse-gluetun-runtime"
+	e.info.Runtimes[docker.GluetunRuntime] = runtime
+	if a.gluetunRuntimeAvailable(ctx) {
+		t.Fatal("accepted a registration for the previous health-only runtime")
+	}
 	runtime.Path = docker.GluetunRuntimePath
 	e.info.Runtimes[docker.GluetunRuntime] = runtime
 	if !a.gluetunRuntimeAvailable(ctx) {

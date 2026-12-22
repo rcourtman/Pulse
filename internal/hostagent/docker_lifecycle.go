@@ -25,6 +25,19 @@ type dockerLifecycleManager interface {
 	Preflight(context.Context, agentexec.DockerContainerLifecyclePayload) (bool, string)
 }
 
+// DockerNetworkObserver is optional. A single-container or CLI-only
+// observer cannot attest to an entire network namespace.
+type DockerNetworkObserver interface {
+	InspectDockerNetwork(context.Context, string) (agentexec.DockerContainerObservationSnapshot, error)
+}
+
+func (m *localDockerLifecycleManager) InspectDockerNetwork(ctx context.Context, id string) (agentexec.DockerContainerObservationSnapshot, error) {
+	if observer, ok := m.operator.(DockerNetworkObserver); ok {
+		return observer.InspectDockerNetwork(ctx, id)
+	}
+	return agentexec.DockerContainerObservationSnapshot{}, errors.New("network observation unavailable")
+}
+
 func (m *localDockerLifecycleManager) Observe(ctx context.Context, runtime, containerID string) (agentexec.DockerContainerObservationSnapshot, error) {
 	snapshot, err := m.inspect(ctx, runtime, containerID)
 	if err != nil {

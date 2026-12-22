@@ -1,6 +1,9 @@
 import { Show, type Component } from 'solid-js';
 import type { ResourceDockerMeta } from '@/types/resource';
 
+export const networkUpdateDowntime =
+  'Running apps go offline until the VPN passes its health check. App checks can extend downtime by 15 minutes or more. Stopped apps stay stopped.';
+
 export type Member = Omit<
   NonNullable<ResourceDockerMeta['networkUpdate']>['members'][number],
   'id'

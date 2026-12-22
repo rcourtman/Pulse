@@ -102,6 +102,14 @@ func (s *swappableDockerClient) ContainerRestart(ctx context.Context, containerI
 	return s.get().ContainerRestart(ctx, containerID, options)
 }
 
+func (s *swappableDockerClient) CheckGluetunPath(ctx context.Context, pid int, clients ...int) bool {
+	return s.get().CheckGluetunPath(ctx, pid, clients...)
+}
+
+func (s *swappableDockerClient) SetContainerRestartPolicy(ctx context.Context, containerID string, policy containertypes.RestartPolicy) error {
+	return s.get().SetContainerRestartPolicy(ctx, containerID, policy)
+}
+
 func (s *swappableDockerClient) ContainerRename(ctx context.Context, containerID, newName string) error {
 	return s.get().ContainerRename(ctx, containerID, newName)
 }

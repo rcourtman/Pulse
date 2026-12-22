@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createSignal, type JSX } from 'solid-js';
+import { createSignal, Show, type JSX } from 'solid-js';
+import { ContainerUpdateReviewProvider } from '../ContainerUpdateReviewProvider';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import {
   ContainerUpdateBadge,
@@ -165,6 +166,7 @@ describe('ContainerUpdateBadge', () => {
     ));
     fireEvent.click(screen.getByRole('button', { name: /Update together/ }));
     const choice = await screen.findByRole('checkbox', { name: /qbittorrent/ });
+    expect(screen.getByText(/15 minutes or more/)).toBeVisible();
     expect(choice).not.toBeChecked();
     expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
     const evidence = screen.getByText('qbittorrent:latest').closest('details');
@@ -193,6 +195,48 @@ describe('ContainerUpdateBadge', () => {
     );
     setRevision('second');
     expect(review).toBeDisabled();
+    expect(ResourceActionsAPI.planAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the group action visible when Docker replaces the provider row', async () => {
+    vi.mocked(ResourceActionsAPI.planAction).mockResolvedValueOnce({
+      allowed: true,
+      actionId: 'replace-group',
+    } as never);
+    vi.mocked(ResourceActionsAPI.getAction).mockResolvedValueOnce({
+      audit: { id: 'replace-group', state: 'pending' },
+    } as never);
+    const [present, setPresent] = createSignal(true);
+    const members = ['gluetun', 'client'].map((name) => ({
+      id: name,
+      name,
+      image: name,
+      imageId: 'old',
+      target: 'new',
+      running: true,
+    }));
+    render(() => (
+      <ContainerUpdateReviewProvider>
+        <Show when={present()}>
+          <UpdateButton
+            agentId="agent-1"
+            containerId="vpn"
+            containerName="gluetun"
+            resourceId="resource-1"
+            networkUpdate={{ revision: 'original', members }}
+            updateStatus={{ updateAvailable: true, lastChecked: 1 }}
+          />
+        </Show>
+      </ContainerUpdateReviewProvider>
+    ));
+    fireEvent.click(screen.getByRole('button', { name: /Update together/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Review update' }));
+    const review = await screen.findByText('replace-group');
+    setPresent(false);
+    expect(screen.queryByRole('button', { name: /Update together/ })).toBeNull();
+    expect(review).toBeInTheDocument();
+    setPresent(true);
+    expect(screen.getByText('replace-group')).toBe(review);
     expect(ResourceActionsAPI.planAction).toHaveBeenCalledTimes(1);
   });
 

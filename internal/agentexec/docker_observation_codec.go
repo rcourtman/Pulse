@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationreceipt"
 )
 
@@ -53,7 +54,8 @@ func dockerContainerObservationRequestDigest(payload DockerContainerObservationP
 		ProtocolVersion int    `json:"protocol_version"`
 		Runtime         string `json:"runtime"`
 		ContainerID     string `json:"container_id"`
-	}{strings.TrimSpace(payload.ActionID), payload.ProtocolVersion, strings.ToLower(strings.TrimSpace(payload.Runtime)), strings.ToLower(strings.TrimSpace(payload.ContainerID))})
+		Network         bool   `json:"network,omitempty"`
+	}{strings.TrimSpace(payload.ActionID), payload.ProtocolVersion, strings.ToLower(strings.TrimSpace(payload.Runtime)), strings.ToLower(strings.TrimSpace(payload.ContainerID)), payload.Network})
 }
 
 func ValidateDockerContainerObservationPayload(payload *DockerContainerObservationPayload) error {
@@ -73,6 +75,9 @@ func ValidateDockerContainerObservationPayload(payload *DockerContainerObservati
 	}
 	if payload.Runtime != "docker" && payload.Runtime != "podman" {
 		return fmt.Errorf("unsupported container runtime %q", payload.Runtime)
+	}
+	if payload.Network && (payload.Runtime != "docker" || !featurerelease.DockerNetworkUpdate() || len(payload.ContainerID) != 64) {
+		return fmt.Errorf("unsupported network observation")
 	}
 	if !dockerContainerIDPattern.MatchString(payload.ContainerID) {
 		return fmt.Errorf("container id must be an immutable hexadecimal id")
@@ -107,10 +112,13 @@ func ValidateDockerContainerObservationResultPayload(result *DockerContainerObse
 		return fmt.Errorf("invalid docker observation result binding")
 	}
 	if !result.Observed {
-		if !IsActionRefusalReasonCode(result.ReasonCode) || result.Snapshot.ContainerID != "" || result.Snapshot.State != "" || result.Snapshot.Health != "" || result.Snapshot.Running || !result.Snapshot.StartedAt.IsZero() || result.Snapshot.RestartCount != 0 || !result.Snapshot.ObservedAt.IsZero() {
+		if result.Snapshot.Network != nil || !IsActionRefusalReasonCode(result.ReasonCode) || result.Snapshot.ContainerID != "" || result.Snapshot.State != "" || result.Snapshot.Health != "" || result.Snapshot.Running || !result.Snapshot.StartedAt.IsZero() || result.Snapshot.RestartCount != 0 || !result.Snapshot.ObservedAt.IsZero() {
 			return fmt.Errorf("inconclusive docker observation requires a bounded reason and no snapshot")
 		}
 		return nil
+	}
+	if s := result.Snapshot; s.Network != nil && (!s.Network.ValidObservation(s.ContainerID) || !s.Running || s.State != "running" || s.Health != DockerContainerHealthHealthy) {
+		return fmt.Errorf("invalid network observation")
 	}
 	if result.ReasonCode != "" || !dockerContainerIDPattern.MatchString(result.Snapshot.ContainerID) || result.Snapshot.State == "" || len(result.Snapshot.State) > 32 || !IsDockerContainerHealth(result.Snapshot.Health) || result.Snapshot.RestartCount < 0 || result.Snapshot.ObservedAt.IsZero() {
 		return fmt.Errorf("invalid docker observation snapshot")
@@ -125,7 +133,7 @@ func ValidateDockerContainerObservationResultForRequest(req DockerContainerObser
 	if err := ValidateDockerContainerObservationResultPayload(&result); err != nil {
 		return err
 	}
-	if result.RequestID != req.RequestID || result.ActionID != req.ActionID || result.ProtocolVersion != req.ProtocolVersion || result.RequestDigest != req.RequestDigest || (result.Observed && result.Snapshot.ContainerID != req.ContainerID) {
+	if result.RequestID != req.RequestID || result.ActionID != req.ActionID || result.ProtocolVersion != req.ProtocolVersion || result.RequestDigest != req.RequestDigest || (result.Observed && (result.Snapshot.ContainerID != req.ContainerID || req.Network != (result.Snapshot.Network != nil))) {
 		return fmt.Errorf("docker observation result identity mismatch")
 	}
 	if !result.Observed {

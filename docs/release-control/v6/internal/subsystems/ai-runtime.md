@@ -2151,6 +2151,11 @@ release check independently of Patrol admission. Package reports and
 image digests are read-only observations. A reported update grants no
 command permission and cannot initiate a Patrol action or an approval.
 
+The signed-in shell can retain an operator's container update review
+when inventory changes. Only that review owns the pending interaction.
+A disappearing resource or a later receipt cannot start a Patrol action,
+repeat approval or dispatch a replacement request.
+
 The published qualification schema accepts either literal summary terms or
 non-empty groups of equivalent terms, matching the runtime expectation shape.
 A full JSON Schema catalogue regression runs in CI alongside Go validation.
