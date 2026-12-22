@@ -298,6 +298,7 @@ func (m *Manager) CheckDockerHost(host models.DockerHost) {
 		return
 	}
 	if disableAllDockerHosts {
+		m.forgetDockerHostContainerMetricRuns(host.ID, "all docker host alerts disabled")
 		return
 	}
 
@@ -353,6 +354,7 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 	muted := m.config.DockerMutedContainerHosts[host.ID]
 	m.mu.RUnlock()
 	if disableAllContainers || muted {
+		m.forgetDockerContainerMetricRuns(resourceID, "docker container alerts disabled", "cpu", "memory", "disk")
 		return
 	}
 
@@ -428,6 +430,8 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 			} else {
 				m.checkMetricWithCanonicalSpec(spec, containerName, nodeName, instanceName, resourceType, cpuCapacityPercent, thresholds.CPU, &metricOptions{Metadata: cpuMetadata})
 			}
+		} else {
+			m.clearDockerContainerMetricAlerts(resourceID, "cpu")
 		}
 
 		if thresholds.Memory != nil {
@@ -460,6 +464,8 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 			} else {
 				m.checkMetricWithCanonicalSpec(spec, containerName, nodeName, instanceName, resourceType, container.MemoryPercent, thresholds.Memory, &metricOptions{Metadata: memMetadata})
 			}
+		} else {
+			m.clearDockerContainerMetricAlerts(resourceID, "memory")
 		}
 
 		if thresholds.Disk != nil {
@@ -502,6 +508,8 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 			} else {
 				m.clearDockerContainerMetricAlerts(resourceID, "disk")
 			}
+		} else {
+			m.clearDockerContainerMetricAlerts(resourceID, "disk")
 		}
 	}
 
@@ -1379,6 +1387,64 @@ func (m *Manager) checkDockerContainerMemoryLimit(host models.DockerHost, contai
 	}
 }
 
+func (m *Manager) forgetDockerContainerMetricRuns(resourceID, saveReason string, metrics ...string) {
+	if resourceID == "" {
+		return
+	}
+	if len(metrics) == 0 {
+		metrics = []string{"cpu", "memory", "disk"}
+	}
+	m.mu.Lock()
+	now := m.policyNow()
+	intentChanged := false
+	for _, metric := range metrics {
+		if m.forgetSpecNoLock(resourceID, canonicalMetricSpecID(resourceID, metric), canonicalMetricStateID(resourceID, metric), now) {
+			intentChanged = true
+		}
+	}
+	m.mu.Unlock()
+	if intentChanged {
+		m.saveActiveAlertsAsync(saveReason)
+	}
+}
+
+func (m *Manager) forgetDockerHostContainerMetricRuns(hostID, saveReason string) {
+	hostID = strings.TrimSpace(hostID)
+	if hostID == "" {
+		return
+	}
+	prefix := DockerHostResourceID(hostID) + "/"
+	metrics := []string{"cpu", "memory", "disk"}
+	m.mu.Lock()
+	containers := make(map[string]struct{})
+	for _, state := range m.mirrorStatesNoLock() {
+		state.CollectPendingResourceIDs(containers, func(id string) bool { return strings.HasPrefix(id, prefix) })
+	}
+	for _, alert := range m.activeAlerts {
+		if alert != nil && strings.HasPrefix(alert.ResourceID, prefix) {
+			containers[alert.ResourceID] = struct{}{}
+		}
+	}
+	for _, pending := range m.intentPending {
+		if strings.HasPrefix(pending.ResourceID, prefix) {
+			containers[pending.ResourceID] = struct{}{}
+		}
+	}
+	now := m.policyNow()
+	intentChanged := false
+	for container := range containers {
+		for _, metric := range metrics {
+			if m.forgetSpecNoLock(container, canonicalMetricSpecID(container, metric), canonicalMetricStateID(container, metric), now) {
+				intentChanged = true
+			}
+		}
+	}
+	m.mu.Unlock()
+	if intentChanged {
+		m.saveActiveAlertsAsync(saveReason)
+	}
+}
+
 func (m *Manager) clearDockerContainerMetricAlerts(resourceID string, metrics ...string) {
 	if len(metrics) == 0 {
 		metrics = []string{"cpu", "memory", "disk"}
@@ -1386,6 +1452,7 @@ func (m *Manager) clearDockerContainerMetricAlerts(resourceID string, metrics ..
 	for _, metric := range metrics {
 		m.clearAlert(canonicalMetricStateID(resourceID, metric))
 	}
+	m.forgetDockerContainerMetricRuns(resourceID, "docker container metrics cleared", metrics...)
 }
 
 func (m *Manager) forgetDockerUpdateIdentityNoLock(key string) {

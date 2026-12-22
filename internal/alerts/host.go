@@ -1164,26 +1164,53 @@ func (m *Manager) clearHostDiskAlerts(hostID string) {
 	}
 
 	var clears alertClearDiagnostics
+	intentChanged := false
 	m.mu.Lock()
 	defer func() {
 		m.mu.Unlock()
+		if intentChanged {
+			m.saveActiveAlertsAsync("host disk alerts cleared")
+		}
 		clears.emit()
 	}()
 	m.resetHostSMARTDiskAbsencesNoLock(hostID)
+
+	matchesDiskPrefix := func(resourceID string) bool {
+		for _, prefix := range prefixes {
+			if strings.HasPrefix(resourceID, prefix) {
+				return true
+			}
+		}
+		return false
+	}
+
+	pendingDiskResources := make(map[string]struct{})
+	for _, state := range m.mirrorStatesNoLock() {
+		state.CollectPendingResourceIDs(pendingDiskResources, matchesDiskPrefix)
+	}
+	for _, pending := range m.intentPending {
+		if matchesDiskPrefix(pending.ResourceID) {
+			pendingDiskResources[pending.ResourceID] = struct{}{}
+		}
+	}
+	now := m.policyNow()
+	diskPrefix := prefixes[0]
+	for resourceID := range pendingDiskResources {
+		metric := "diskTemperature"
+		if strings.HasPrefix(resourceID, diskPrefix) {
+			metric = "disk"
+		}
+		if m.forgetSpecNoLock(resourceID, canonicalMetricSpecID(resourceID, metric), canonicalMetricStateID(resourceID, metric), now) {
+			intentChanged = true
+		}
+	}
 
 	for storageKey, alert := range m.activeAlerts {
 		alertID := effectiveAlertID(alert, storageKey)
 		if alert == nil {
 			continue
 		}
-		matches := false
-		for _, prefix := range prefixes {
-			if strings.HasPrefix(alert.ResourceID, prefix) {
-				matches = true
-				break
-			}
-		}
-		if !matches {
+		if !matchesDiskPrefix(alert.ResourceID) {
 			continue
 		}
 		clears.resolveNoLock(m, alertID)
