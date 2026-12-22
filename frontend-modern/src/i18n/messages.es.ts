@@ -529,6 +529,8 @@ export const ES_MESSAGE_OVERRIDES = {
   'settings.shell.collapseSidebarLabel': 'Contraer navegación de ajustes',
   'settings.shell.configurationLoading': 'Cargando configuración...',
   'settings.shell.discardLabel': 'Descartar',
+  'settings.shell.leaveConfirmation':
+    'Tienes cambios sin guardar que se perderán. ¿Descartar los cambios y salir?',
   'settings.shell.expandSidebarLabel': 'Expandir navegación de ajustes',
   'settings.shell.loading': 'Cargando ajustes...',
   'settings.shell.mobileBackLabel': 'Ajustes',

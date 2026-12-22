@@ -6340,6 +6340,11 @@ otherwise trigger immediate non-retryable HTTP 400/404 `rejected` failures:
   comparable before/after desktop and mobile browser captures on
   `/alerts/notifications`.
 
+### Alert configuration leave warning uses the shared guard (22 December 2026)
+
+`pages/Alerts.tsx` now asks through `useUnsavedChangesGuard`. When it asks, what
+it says and which moves keep a draft are unchanged.
+
 ### Persistent inline alert destination test diagnostics with server-authoritative failure classes (20 December 2026)
 
 - `AlertDestinationTestResultBanner` (`frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx`) renders persistent, dismissible inline test-result diagnostics attached directly to each saved webhook card, the webhook add/edit form, Email, and Apprise on `/alerts/notifications`, closing the feedback blind spot where test sends skip the delivery queue and previously disappeared after a 5-second toast.

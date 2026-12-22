@@ -1590,6 +1590,12 @@ production validation must pass the resulting 6305-byte RolePanel ceiling. The
 prior failed budget results remain evidence; no runtime/auth/API/grant contract
 changes and no test timeouts are waived by the allowance.
 
+### Unsaved organization name is covered by the Settings leave warning (22 December 2026)
+
+`useOrganizationOverviewPanelState.ts` registers the name draft with the shared
+Settings leave guard while it differs from the loaded name. Permissions, the
+rename request and its failure handling are unchanged.
+
 ### Landing organization first in the list (14 November 2026)
 
 `GET /api/orgs` puts the organization a request naming none would land in first,

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { OrganizationOverviewPanel } from '../OrganizationOverviewPanel';
+import { hasUnsavedSettingsPanelDraft } from '../settingsUnsavedChanges';
 
 const orgGetMock = vi.fn();
 const listMembersMock = vi.fn();
@@ -124,6 +125,19 @@ afterEach(() => {
 });
 
 describe('OrganizationOverviewPanel', () => {
+  it('asks Settings to guard a changed name until it is restored or the panel closes', async () => {
+    const { unmount } = renderPanel();
+    const name = await screen.findByDisplayValue('Organization A');
+    expect(hasUnsavedSettingsPanelDraft()).toBe(false);
+    fireEvent.input(name, { target: { value: 'Renamed' } });
+    expect(hasUnsavedSettingsPanelDraft()).toBe(true);
+    fireEvent.input(name, { target: { value: 'Organization A' } });
+    expect(hasUnsavedSettingsPanelDraft()).toBe(false);
+    fireEvent.input(name, { target: { value: 'Renamed' } });
+    unmount();
+    expect(hasUnsavedSettingsPanelDraft()).toBe(false);
+  });
+
   it('keeps each full ID, role and added date paired within one saved overview', async () => {
     const members = [
       {

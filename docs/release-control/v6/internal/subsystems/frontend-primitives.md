@@ -12198,6 +12198,23 @@ name from visible content, and stack their buttons below the text under `sm`.
 
 `frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx` and `frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx` reuse existing `SettingsPanel`, `StatusIndicatorBadge`, `TechnicalDetailsDisclosure`, and `Button` primitives while surfacing inline failure-category labels, `Not retried` badges, actionable failure-cause guidance inside `Delivery details`, fail-closed `Disabled`/`Removed` destination badges, `Open settings` focus-managed destination jumps (`min-h-11 sm:min-h-0`), `Recovery delivery` summaries, and a `44px` phone touch target (`py-3 sm:py-0`) with collapsed failure badges on `Rehearse alert delivery`. Shared primitives are unchanged; verified by `AlertDeliveryRehearsal.test.tsx`, `DestinationsTab.recoveryediting.test.tsx`, and comparable desktop/phone browser captures on `/alerts/notifications`.
 
+### Settings asks before unsaved edits are lost (22 December 2026)
+
+`useUnsavedChangesGuard` in `components/shared` owns the `beforeunload` listener
+and the in-app leave confirmation. Alerts and Settings both use it, so a page
+must not add its own copy.
+
+System settings drafts live in the Settings workspace and survive a move between
+Settings pages, so only leaving Settings asks. A panel with its own Save button
+(Provider & Models, Patrol, Cloud Companion, organization name) registers its
+draft through `registerSettingsPanelDraft`. That draft unmounts with the panel,
+so any page change asks. The pressed Discard button does not ask again.
+
+`setActiveTab` navigates and lets the route select the panel. It must not switch
+the panel first, because that would drop the draft before the operator answers.
+`useUnsavedChangesGuard.test.tsx`, `settingsUnsavedChanges.test.ts`,
+`useSettingsNavigation.test.tsx` and `AISettings.test.tsx` cover this.
+
 ### Inline destination test diagnostic banner and 44px phone controls (20 December 2026)
 
 `frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx`, `EmailProviderSelect.tsx`, `WebhookConfig*.tsx`, `useWebhookConfigState.ts`, and `frontend-modern/src/features/alerts/{AlertAppriseDestinationsSection,AlertEmailDestinationsSection,AlertWebhookDestinationsSection,tabs/DestinationsTabContent,useAlertDestinationsTabState,useAlertWebhookDestinationsState}.ts(x)` compose semantic alert/status banners (`role="alert"` / `role="status"`), server-authoritative failure-category and `Not retried` badges, collapsible `Technical details` `<details>` blocks, and `Dismiss` buttons with `min-h-11 sm:min-h-0` (44px mobile) touch targets and `0px` horizontal overflow on desktop and `390px` phone viewports. Shared primitives are unchanged; verified by `AlertDestinationTestResultBanner.test.tsx`, `WebhookConfig.test.tsx`, `useAlertDestinationsTabState.test.tsx`, `useAlertWebhookDestinationsState.test.tsx`, and comparable before/after desktop/phone Chromium captures on `/alerts/notifications`.

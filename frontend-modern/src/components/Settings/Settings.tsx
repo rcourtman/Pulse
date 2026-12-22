@@ -25,7 +25,12 @@ import { useSettingsShellState } from './useSettingsShellState';
 import { useSettingsSystemPanels } from './useSettingsSystemPanels';
 import { useSystemSettingsState } from './useSystemSettingsState';
 import { useSettingsNavigation } from './useSettingsNavigation';
-import { getSettingsLoadingState } from '@/utils/settingsShellPresentation';
+import {
+  getSettingsLeaveConfirmation,
+  getSettingsLoadingState,
+} from '@/utils/settingsShellPresentation';
+import { useUnsavedChangesGuard } from '@/components/shared/useUnsavedChangesGuard';
+import { hasUnsavedSettingsPanelDraft, shouldConfirmSettingsLeave } from './settingsUnsavedChanges';
 import { isRouteableSettingsLocation } from './settingsNavigationModel';
 import { canMountSettingsPanel } from './settingsNavVisibility';
 import NotFound from '@/pages/NotFound';
@@ -148,6 +153,20 @@ const SettingsWorkspace: Component<SettingsProps> = (props) => {
     securityStatus,
   });
 
+  useUnsavedChangesGuard({
+    hasUnsavedChanges: () => systemSettings.hasUnsavedChanges() || hasUnsavedSettingsPanelDraft(),
+    shouldConfirmLeave: (to, fromPathname) =>
+      shouldConfirmSettingsLeave(to, fromPathname, {
+        system: systemSettings.hasUnsavedChanges(),
+        panel: hasUnsavedSettingsPanelDraft(),
+      }),
+    confirmation: getSettingsLeaveConfirmation,
+  });
+  const discardSystemSettingsChanges = () => {
+    systemSettings.setHasUnsavedChanges(false);
+    window.location.reload();
+  };
+
   const activeTabSaveBehavior = createMemo(() => getSettingsTabSaveBehavior(activeTab()));
   const settingsPanelRegistry = useSettingsPanelRegistry({
     securityStatus,
@@ -198,7 +217,7 @@ const SettingsWorkspace: Component<SettingsProps> = (props) => {
         hasUnsavedChanges={systemSettings.hasUnsavedChanges}
         activeTabSaveBehavior={activeTabSaveBehavior}
         saveSettings={systemSettings.saveSettings}
-        discardChanges={() => window.location.reload()}
+        discardChanges={discardSystemSettingsChanges}
         isMobileMenuOpen={isMobileMenuOpen}
         setIsMobileMenuOpen={setIsMobileMenuOpen}
         sidebarCollapsed={sidebarCollapsed}
