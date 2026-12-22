@@ -651,6 +651,24 @@ func (s *State) DropPendingForResource(resourceID string) int {
 	return dropped
 }
 
+// DropPendingForResourceExcept clears pending (not firing) incidents for one
+// resource except keepSubKey, so offline metric cleanup can discard pre-outage
+// runs without resetting an active offline confirmation run on the same resource.
+func (s *State) DropPendingForResourceExcept(resourceID, keepSubKey string) int {
+	keepKey := ""
+	if keepSubKey != "" {
+		keepKey = incidentKey(resourceID, keepSubKey)
+	}
+	dropped := 0
+	for key, incident := range s.incidents {
+		if incident.ResourceID == resourceID && incident.State == StatePending && key != keepKey {
+			delete(s.incidents, key)
+			dropped++
+		}
+	}
+	return dropped
+}
+
 // CollectPendingResourceIDs adds pending (not firing) resource IDs to an
 // initialized caller-owned set. include may be nil to collect every resource.
 // Filtering before insertion lets per-resource cleanup merge core and shadow

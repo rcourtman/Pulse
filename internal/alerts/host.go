@@ -1011,7 +1011,7 @@ func (m *Manager) HandleHostOfflineWithCorrelation(host models.Host, correlation
 		m.mu.RUnlock()
 		return
 	}
-	_, disableHostsOffline := m.alertPolicyTypeSwitchesNoLock("agent")
+	disableAllAgents, disableHostsOffline := m.alertPolicyTypeSwitchesNoLock("agent")
 	thresholds := m.resolveHostThresholdsNoLock(host.ID, host.LinkedNodeID, host.LinkedVMID, host.LinkedContainerID)
 	m.mu.RUnlock()
 
@@ -1021,17 +1021,8 @@ func (m *Manager) HandleHostOfflineWithCorrelation(host models.Host, correlation
 	nodeName := strings.TrimSpace(host.Hostname)
 	instanceName := hostInstanceName(host)
 
-	if disableHostsOffline {
-		m.mu.Lock()
-		m.mu.Unlock()
-		m.clearAlert(alertID)
-		return
-	}
-
-	if thresholds.Disabled || thresholds.DisableConnectivity {
-		m.clearAlert(alertID)
-		m.mu.Lock()
-		m.mu.Unlock()
+	if disableAllAgents || disableHostsOffline || thresholds.Disabled || thresholds.DisableConnectivity {
+		m.clearDisabledSpecAlert(resourceKey, canonicalConnectivitySpecID(resourceKey), alertID, "host offline disabled")
 		return
 	}
 
