@@ -12685,3 +12685,7 @@ Adding optional read-only `meta.collection` (`pollingEnabled`, `disabledConnecti
 ### Proxmox cluster node include/exclude filters unchanged for agents (22 December 2026)
 
 Adding optional `includeNodes` and `excludeNodes` on PVE connections (`internal/api/configapi/config_handlers.go`, `internal/api/configapi/config_node_handlers.go`) governs only server-side Proxmox VE API polling scope (`Pulse#2756`) and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
+
+### Proxmox agent-only physical disk mode unchanged for agents (22 December 2026)
+
+Adding optional `physicalDiskAgentOnly` on PVE connections (`internal/api/configapi/config_handlers.go`, `internal/api/configapi/config_node_handlers.go`) selects existing linked host-agent SMART inventory (`Host.Sensors.SMART`) as the sole source for Proxmox physical disks (`Pulse#4504`) without altering agent enrollment, identity, credentials, reporting payloads, or command lifecycles.

@@ -10519,3 +10519,15 @@ handling are unchanged. Verified by
 `TestBackupTaskHistoryForNodesAndGetBackupTasksForNodesScopeRequests`,
 `TestPVEClusterNodeFilterBackupTaskHistoryRestrictedToken`, and
 `TestPVEClusterNodeFilterBackupTasksFallback`.
+
+### Proxmox agent-only physical disk mode persistence compatibility (22 December 2026)
+
+`PVEInstance.PhysicalDiskAgentOnly` (`internal/config/config.go`,
+`internal/api/configapi/config_handlers.go`,
+`internal/api/configapi/config_node_handlers.go`) persists as optional boolean
+`physicalDiskAgentOnly` (`omitempty`) inside `nodes.enc` (`NodesConfig`),
+requiring no schema migration and loading legacy records without the field as
+`false` (existing Proxmox API disk polling). Backup archives, recovery restore
+paths, and encrypted config key handling are unchanged. Verified by
+`TestPVEInstancePhysicalDiskAgentOnlyCopyMergeAndPersistence` and
+`TestPVEPhysicalDiskAgentOnlyCRUD`.

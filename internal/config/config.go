@@ -651,6 +651,7 @@ type PVEInstance struct {
 	MonitorBackups               bool
 	MonitorPhysicalDisks         *bool // Monitor physical disks (nil = enabled by default, can be explicitly disabled)
 	PhysicalDiskPollingMinutes   int   // How often to poll physical disks (0 = use default)
+	PhysicalDiskAgentOnly        bool  `json:"physicalDiskAgentOnly,omitempty"` // Use linked host-agent SMART inventory without calling Proxmox /nodes/{node}/disks/list (#4504)
 	TemperatureMonitoringEnabled *bool // Monitor temperature via SSH (nil = use global setting, true/false = override)
 	SSHPort                      int   // SSH port for temperature monitoring (0 = use global default)
 

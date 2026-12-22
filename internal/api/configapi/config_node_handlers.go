@@ -565,6 +565,9 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 		if req.PhysicalDiskPollingMinutes != nil {
 			pve.PhysicalDiskPollingMinutes = *req.PhysicalDiskPollingMinutes
 		}
+		if req.PhysicalDiskAgentOnly != nil {
+			pve.PhysicalDiskAgentOnly = *req.PhysicalDiskAgentOnly
+		}
 
 		h.getConfig(r.Context()).PVEInstances = append(h.getConfig(r.Context()).PVEInstances, pve)
 		h.normalizePVEConfigState(r.Context())
@@ -1775,6 +1778,9 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 		}
 		if req.PhysicalDiskPollingMinutes != nil {
 			updated.PhysicalDiskPollingMinutes = *req.PhysicalDiskPollingMinutes
+		}
+		if req.PhysicalDiskAgentOnly != nil {
+			updated.PhysicalDiskAgentOnly = *req.PhysicalDiskAgentOnly
 		}
 		if req.includeNodesSet || req.IncludeNodes != nil {
 			includeNodes, err := validateAndNormalizePVENodeFilterList("includeNodes", req.IncludeNodes)

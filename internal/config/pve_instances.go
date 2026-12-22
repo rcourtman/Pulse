@@ -489,6 +489,9 @@ func mergePVEInstanceData(dst *PVEInstance, src PVEInstance) {
 	if dst.PhysicalDiskPollingMinutes == 0 && src.PhysicalDiskPollingMinutes != 0 {
 		dst.PhysicalDiskPollingMinutes = src.PhysicalDiskPollingMinutes
 	}
+	if !dst.PhysicalDiskAgentOnly && src.PhysicalDiskAgentOnly {
+		dst.PhysicalDiskAgentOnly = true
+	}
 	if len(dst.IncludeNodes) == 0 && len(src.IncludeNodes) > 0 {
 		dst.IncludeNodes = NormalizePVENodeFilterList(src.IncludeNodes)
 	}

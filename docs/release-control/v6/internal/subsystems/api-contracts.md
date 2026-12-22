@@ -15584,3 +15584,16 @@ and `internal/api/configapi/config_node_handlers.go` add optional PVE-only
 - Omitting `includeNodes` or `excludeNodes` on `PUT` preserves existing saved filters for backward compatibility; sending `[]` or `null` explicitly clears the field.
 
 Verified by `TestPVENodeFilterCRUDAndValidation`.
+
+### Proxmox connection agent-only physical disk SMART mode (22 December 2026)
+
+`NodeConfigRequest` and `NodeResponse` in `internal/api/configapi/config_handlers.go`
+and `internal/api/configapi/config_node_handlers.go` add optional PVE-only
+`physicalDiskAgentOnly` (`bool`, `omitempty` on `NodeResponse`; `*bool` on
+`NodeConfigRequest`, defaulting to `false`, `Pulse#4504`):
+
+- `POST /api/config/nodes` and `PUT /api/config/nodes/{id}` persist `physicalDiskAgentOnly` onto `config.PVEInstance.PhysicalDiskAgentOnly`.
+- Omitting `physicalDiskAgentOnly` on `PUT` preserves the saved value for backward compatibility; sending `true` or `false` updates it explicitly.
+- `GET /api/config/nodes` projects `physicalDiskAgentOnly` when enabled.
+
+Verified by `TestPVEPhysicalDiskAgentOnlyCRUD`.
