@@ -1260,4 +1260,66 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
     expect(within(phoneStaleRow).getByText('Stale')).toBeInTheDocument();
     expect(within(phoneStaleRow).queryByText('Poll failed')).not.toBeInTheDocument();
   });
+
+  it('dims retained replication schedule and sync telemetry cells on stale rows while keeping fresh rows and identity crisp', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(nowMs);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1280);
+    const staleNode = makeNode({
+      id: 'pve:pve-stale-dim',
+      name: 'pve-stale-dim',
+      proxmox: { instance: 'site-dim', nodeName: 'pve-stale-dim', connectionHealth: 'stale' },
+      sourceStatus: {
+        proxmox: { status: 'stale', lastSeen: new Date(nowMs - 20 * 60_000).toISOString() },
+      },
+    });
+    const freshNode = makeNode({
+      id: 'pve:pve-fresh-dim',
+      name: 'pve-fresh-dim',
+      proxmox: { instance: 'site-dim', nodeName: 'pve-fresh-dim', connectionHealth: 'healthy' },
+      sourceStatus: {
+        proxmox: { status: 'online', lastSeen: new Date(nowMs - 10_000).toISOString() },
+      },
+    });
+    const staleJob = makeJob({
+      id: 'site-dim-300-0',
+      jobId: '300-0',
+      instance: 'site-dim',
+      guestName: 'stale-dim-db',
+      guestId: 300,
+      sourceNode: 'pve-stale-dim',
+      targetNode: 'pve-fresh-dim',
+    });
+    const freshJob = makeJob({
+      id: 'site-dim-301-0',
+      jobId: '301-0',
+      instance: 'site-dim',
+      guestName: 'fresh-dim-web',
+      guestId: 301,
+      sourceNode: 'pve-fresh-dim',
+      targetNode: 'pve-stale-dim',
+    });
+
+    mount(
+      () => [staleJob, freshJob],
+      () => [staleNode, freshNode],
+    );
+
+    const staleCells = screen.getByText('300 (stale-dim-db)').closest('tr')!.querySelectorAll('td');
+    // Guest, Status, Job, Direction stay crisp; Schedule, Last Sync, Next Sync, Duration, Fails dim; Error stays crisp.
+    for (const idx of [0, 1, 2, 3]) {
+      expect(staleCells[idx].className).not.toContain('opacity-50');
+    }
+    for (const idx of [4, 5, 6, 7, 8]) {
+      expect(staleCells[idx].className).toContain('opacity-50');
+    }
+    expect(staleCells[9].className).not.toContain('opacity-50');
+
+    const freshCells = screen
+      .getByText('301 (fresh-dim-web)')
+      .closest('tr')!
+      .querySelectorAll('td');
+    for (let idx = 0; idx < freshCells.length; idx++) {
+      expect(freshCells[idx].className).not.toContain('opacity-50');
+    }
+  });
 });

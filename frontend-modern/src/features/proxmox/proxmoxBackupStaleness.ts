@@ -70,11 +70,11 @@ const isBackupCollectionFailure = (
   sourceStatus: string,
   connectionHealth: string,
   hasSourceError: boolean,
-  hasStaleness: boolean,
 ): boolean =>
   COLLECTION_FAILURE_STATUSES.has(sourceStatus) ||
   (sourceStatus !== 'stale' && COLLECTION_FAILURE_STATUSES.has(connectionHealth)) ||
-  (hasSourceError && (sourceStatus === '' || sourceStatus === 'unknown') && !hasStaleness);
+  (hasSourceError &&
+    (sourceStatus === '' || sourceStatus === 'unknown' || sourceStatus === 'pending'));
 
 const resolveBackupStaleAge = (
   lastReadingMs: number | null,
@@ -109,11 +109,14 @@ export const resolveProxmoxSourceStaleness = (
     kind === 'pbs' ? resource.pbs?.connectionHealth : resource.proxmox?.connectionHealth,
   );
   if (CONNECTED.has(srcStatus) && !IMPAIRED_HEALTH.has(connHealth)) return null;
-  if (!srcStatus && CONNECTED.has(connHealth) && hasUnrelatedImpairedSourceFor(resource, kind)) {
+  const unrelatedImpaired = hasUnrelatedImpairedSourceFor(resource, kind, {
+    countSourceErrors: true,
+  });
+  if (!srcStatus && CONNECTED.has(connHealth) && unrelatedImpaired) {
     return null;
   }
 
-  const staleness = getResourceStaleness(resource);
+  const staleness = !unrelatedImpaired ? getResourceStaleness(resource) : null;
   const error = asTrimmedString(source?.error);
   const resStatus = norm(resource.status);
   const impaired =
@@ -131,12 +134,7 @@ export const resolveProxmoxSourceStaleness = (
   // Distinguish explicit collection failures (error/failed/unauthorized or an
   // unpolled source error) from silent staleness so operators can tell an
   // active poll/auth failure apart from a quiet source.
-  const isCollectionFailure = isBackupCollectionFailure(
-    srcStatus,
-    connHealth,
-    Boolean(error),
-    Boolean(staleness),
-  );
+  const isCollectionFailure = isBackupCollectionFailure(srcStatus, connHealth, Boolean(error));
   const freshnessKind: BackupSourceFreshnessKind = isCollectionFailure
     ? 'collection-error'
     : 'stale';
@@ -238,13 +236,16 @@ export const getPBSServerPollStaleness = (
   const srcStatus = norm(source?.status);
   const connHealth = norm(server.pbs?.connectionHealth);
   if (CONNECTED.has(srcStatus) && !IMPAIRED_HEALTH.has(connHealth)) return null;
-  if (!srcStatus && CONNECTED.has(connHealth) && hasUnrelatedImpairedSourceFor(server, 'pbs')) {
+  const unrelatedImpaired = hasUnrelatedImpairedSourceFor(server, 'pbs', {
+    countSourceErrors: true,
+  });
+  if (!srcStatus && CONNECTED.has(connHealth) && unrelatedImpaired) {
     return null;
   }
 
-  const staleness = getResourceStaleness(server);
+  const staleness = !unrelatedImpaired ? getResourceStaleness(server) : null;
   const error = asTrimmedString(source?.error);
-  const kind = isBackupCollectionFailure(srcStatus, connHealth, Boolean(error), Boolean(staleness))
+  const kind = isBackupCollectionFailure(srcStatus, connHealth, Boolean(error))
     ? 'collection-error'
     : 'stale';
   const srcImpaired =

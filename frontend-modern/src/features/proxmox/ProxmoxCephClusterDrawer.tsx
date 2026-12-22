@@ -4,6 +4,7 @@ import { useWebSocket } from '@/contexts/appRuntime';
 import { ResourceOperatorStateSection } from '@/components/Infrastructure/ResourceOperatorStateSection';
 import {
   getResourceMetricsHistoryCurrentMetrics,
+  getResourceMetricsHistoryDeferredMetrics,
   getResourceMetricsHistoryGroups,
   getResourceMetricsHistoryTarget,
 } from '@/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel';
@@ -138,6 +139,10 @@ const CephClusterOverview: Component<{
               liveReadingsAvailable={!staleNotice()}
               groups={historyGroups()}
               currentMetrics={getResourceMetricsHistoryCurrentMetrics(props.cluster)}
+              deferredMetrics={getResourceMetricsHistoryDeferredMetrics(
+                props.cluster,
+                baseStaleNotice()?.lastReadingMs ? now() : undefined,
+              )}
               alerts={chartAlerts()}
             />
           </Suspense>

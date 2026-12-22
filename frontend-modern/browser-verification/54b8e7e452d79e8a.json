@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "base_sha": "fd29e0f41540a3d694939510909d0e65b4f9362d",
+  "verified_at": "2026-12-22T15:38:17Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxCephClusterDrawer.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts": "a0769ed15c1615662e516cbfeda071621c8b9d1a3369aafa20681b61fe51b59c",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "ae36be0f132765395ad9afee274715d081283e785548868f4bb296d68f7312c0",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx": "1cb56aec650337486aca983d28a5ec48222ce0fddade2900a5de4793ae657205",
+    "frontend-modern/src/features/proxmox/ProxmoxCephClusterDrawer.tsx": "71a7cde6a2c98a24784aec4a5f6ba63815de8c0aea9571e84fc5626d8c06a40a",
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx": "77835b1c379c8689b22584125ec671ba0f3860f3670ef149e83695ae1d8ddb2b",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx": "57de1acebf54bb986d6fd1c81f580807e8f62b1bd11cdcc033f3a0ba5b795678",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx": "8cd7aab970e64c6ef8b501c696212c6341352c7006a2fed230437325924c0be3",
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "ec3961e8f9769fabc6304f3e2632ce561fa46287f4b71a64dde32ee073e6fbaa",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts": "1e9860e197481878ec8f209375e4abe10f232cebacf6000c807c76b6a76c3835",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts": "365a205177b70db0a6c624e8d40cb88465fc5a797ff6e065b0ca2f65f3f31793"
+  },
+  "routes": [
+    "/proxmox/ceph",
+    "/proxmox/mail",
+    "/proxmox/backups/servers",
+    "/proxmox/replication"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Paired BEFORE (fd29e0f415) vs AFTER on /proxmox/ceph at desktop light/dark (1280x900) and narrow mobile light (390x844): AFTER dims retained Monitors, OSDs, PGs, Pools, Capacity (64.5% of 18.2 TB), and Services on poll-failed ceph-stale to opacity 0.5 while keeping cluster identity, Poll failed badge/status, Detail error, and live ceph-live (41.2%) crisp at opacity 1.0; expanded ceph-stale drawer renders the stored Capacity chart (Used 64.5%) with the deferred Used reading qualification and zero Failed to load history data errors.",
+    "Paired BEFORE vs AFTER on /proxmox/mail at desktop light (1280x900) and narrow mobile light (390x844): AFTER dims retained Nodes, Uptime, Mail in, Spam, Virus, Quarantine, Queue, and Deferred on errored mx-stale to opacity 0.5 while keeping mx-stale, Readings stale badge, and live mx-live crisp at opacity 1.0; expanded mx-stale drawer renders stored Utilization charts (CPU 22.4%, Memory 45.0%, Disk 38.0%) with deferred CPU/Memory reading qualifications and zero Failed to load history data errors.",
+    "Paired BEFORE vs AFTER on /proxmox/backups/servers at desktop light (1280x900) and narrow mobile light (390x844, compact STATE column): AFTER dims retained archive-east values (78.0%, OK, 1 listed, 3.2x) to effective opacity 0.5 while keeping archive-east, Last reading, and Last report crisp at effective opacity 1.0 (no .opacity-50 ancestor) at both desktop and 390px viewports, alongside crisp live pbs-live/vault-west.",
+    "Paired BEFORE vs AFTER on /proxmox/replication at desktop light (1280x900) and narrow mobile light (390x844): AFTER dims retained Schedule, Last Sync, Next Sync, Duration, and Fails on stale 300 (stale-db) to opacity 0.5 while keeping Guest, Stale badge, Job, Route, Error, and live 301 (live-web) crisp at opacity 1.0. All 18 paired PNG captures were directly pixel-reviewed via read_file with 0 console/page/network errors and 0px horizontal overflow."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served matching BEFORE (fd29e0f415) and AFTER Vite production builds in headless Chromium via pulse-worker-browser using deterministic V2 /api/resources, WebSocket, backup inventory, replication jobs, PMG instances, and valid /api/metrics-store/history responses.",
+    "Expanded ceph-stale drawer on /proxmox/ceph and mx-stale drawer on /proxmox/mail, verified rendered charts and deferred last-known qualification lines with zero history load failures.",
+    "Measured computed effective opacity and ancestor chains on /proxmox/backups/servers at both 1280x900 and 390x844 (scrolled to center archive-east), confirming OK/78.0% dim to 0.5 while Last report and Last reading remain at 1.0.",
+    "Verified /proxmox/ceph, /proxmox/mail, /proxmox/backups/servers, and /proxmox/replication at both 1280x900 and 390x844 (plus dark theme on /proxmox/ceph) with 0 console/page/network errors and 0px horizontal overflow."
+  ],
+  "browser": "Playwright Chromium via pulse-worker-browser"
+}

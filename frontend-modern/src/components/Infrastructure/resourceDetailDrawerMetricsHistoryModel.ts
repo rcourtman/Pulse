@@ -31,6 +31,9 @@ import {
   getResourceStaleness,
 } from '@/features/platformPage/resourceStaleness';
 import { getDockerContainerStaleNotice } from '@/features/docker/dockerPageModel';
+import { getPBSServerPollStaleness } from '@/features/proxmox/proxmoxBackupStaleness';
+import { getCephClusterStaleNotice } from '@/features/proxmox/proxmoxCephClusterDrawerModel';
+import { getMailGatewayStaleNotice } from '@/features/proxmox/ProxmoxMailGatewayDrawer';
 import {
   getStandaloneMachineStaleness,
   getStandaloneVMStaleness,
@@ -440,6 +443,41 @@ const getRetainedDockerContainerReading = (
   };
 };
 
+const getRetainedProxmoxSecondaryReading = (
+  resource: Resource,
+  nowMs?: number,
+): { kind: 'host' | 'storage'; message: string; hasLiveAge: boolean } | null => {
+  if (resource.type === 'ceph') {
+    const stale = getCephClusterStaleNotice(resource, nowMs);
+    return stale
+      ? {
+          kind: 'storage',
+          message: ensureStaleNoticeSentence(stale.detail),
+          hasLiveAge: typeof stale.lastReadingMs === 'number',
+        }
+      : null;
+  }
+  const isPbs = resource.type === 'pbs' || resource.platformType === 'proxmox-pbs';
+  const isPmg = resource.type === 'pmg' || resource.platformType === 'proxmox-pmg';
+  if (!isPbs && !isPmg) return null;
+  const stale = isPbs
+    ? getPBSServerPollStaleness(resource, nowMs)
+    : getMailGatewayStaleNotice(resource, nowMs);
+  if (!stale) return null;
+  if (
+    getResourceSourceHealth(resource, 'agent') === 'connected' &&
+    resource.agent?.stale !== true &&
+    !getResourceStaleness(resource)
+  ) {
+    return null;
+  }
+  return {
+    kind: 'host',
+    message: ensureStaleNoticeSentence(stale.detail),
+    hasLiveAge: typeof stale.lastReadingMs === 'number',
+  };
+};
+
 export const hasLiveResourceMetricsHistoryStaleAge = (
   resource: Resource,
   parentHost?: Resource,
@@ -449,7 +487,8 @@ export const hasLiveResourceMetricsHistoryStaleAge = (
     getRetainedTrueNASReading(resource)?.hasLiveAge ||
     getRetainedStandaloneAgentReading(resource)?.hasLiveAge ||
     getRetainedKubernetesReading(resource)?.hasLiveAge ||
-    getRetainedDockerContainerReading(resource, parentHost)?.hasLiveAge,
+    getRetainedDockerContainerReading(resource, parentHost)?.hasLiveAge ||
+    getRetainedProxmoxSecondaryReading(resource)?.hasLiveAge,
   );
 
 export const getResourceMetricsHistoryDeferredMetrics = (
@@ -604,6 +643,29 @@ export const getResourceMetricsHistoryDeferredMetrics = (
       }
     }
   }
+  const retainedProxmoxSecondary = getRetainedProxmoxSecondaryReading(resource, nowMs);
+  if (retainedProxmoxSecondary) {
+    const { kind, message } = retainedProxmoxSecondary;
+    if (kind === 'storage') {
+      metrics.usage = { lastKnownValue: finiteMetric(getDiskPercent(resource)), message };
+    } else {
+      for (const [metric, lastKnownValue] of Object.entries({
+        cpu: finiteMetric(resource.cpu?.current),
+        memory: resource.memory ? finiteMetric(getMemoryPercent(resource)) : undefined,
+        disk: resource.disk ? finiteMetric(getDiskPercent(resource)) : undefined,
+        netin: finiteMetric(resource.network?.rxBytes),
+        netout: finiteMetric(resource.network?.txBytes),
+        diskread: finiteMetric(resource.diskIO?.readRate),
+        diskwrite: finiteMetric(resource.diskIO?.writeRate),
+        temperature: finiteMetric(resourceTemperature(resource)),
+      })) {
+        if (metrics[metric]) continue;
+        if (metric === 'cpu' || metric === 'memory' || lastKnownValue !== undefined) {
+          metrics[metric] = { lastKnownValue, message };
+        }
+      }
+    }
+  }
   if (!isResourceTemperatureCurrent(resource)) {
     const temperature = resourceTemperature(resource);
     const retained = getPhysicalDiskTemperaturePresentation({
@@ -630,14 +692,19 @@ export const getResourceMetricsHistoryCurrentMetrics = (
   const retainedStandaloneAgent = getRetainedStandaloneAgentReading(resource);
   const retainedKubernetes = getRetainedKubernetesReading(resource);
   const retainedDockerContainer = getRetainedDockerContainerReading(resource, parentHost);
+  const retainedProxmoxSecondary = getRetainedProxmoxSecondaryReading(resource);
   const hideHost =
     retainedVcenter?.kind === 'host' ||
     retainedVcenter?.kind === 'vm' ||
     retainedTrueNAS?.kind === 'system' ||
     Boolean(retainedStandaloneAgent) ||
     Boolean(retainedKubernetes) ||
-    Boolean(retainedDockerContainer);
-  const hideStorage = retainedVcenter?.kind === 'storage' || retainedTrueNAS?.kind === 'storage';
+    Boolean(retainedDockerContainer) ||
+    retainedProxmoxSecondary?.kind === 'host';
+  const hideStorage =
+    retainedVcenter?.kind === 'storage' ||
+    retainedTrueNAS?.kind === 'storage' ||
+    retainedProxmoxSecondary?.kind === 'storage';
   const hideDisk = retainedTrueNAS?.kind === 'disk';
   const disk = guestDiskReading(resource);
   const diskPercent =
