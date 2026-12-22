@@ -120,6 +120,11 @@
       "incomplete_commit": "98c04f94ac673607ae9227657e067f3fa5610fbc",
       "completion_commit": "6bf38f9e86dc6db755bb9875adaffa48dedef182",
       "reason": "The Docker re-enrollment supersession fix shipped its runtime change and regression tests in the first commit; the completion commit adds the monitoring and agent-lifecycle contract updates. No source identity or required contract/proof gate is rewritten or waived."
+    },
+    {
+      "incomplete_commit": "6766cc22b26cd014c6e44a40a4c08317f775faf5",
+      "completion_commit": "6af45db56c717e65afda6ba7f98ed4a21b8afd92",
+      "reason": "Evaluate the compiler run read retry and its regression test together with the follow-up commit that records the retry in the deployment-installability contract. No required contract or proof gate is waived."
     }
   ]
 }
