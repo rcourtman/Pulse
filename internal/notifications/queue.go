@@ -2423,8 +2423,32 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 		// only delays the dead letter the operator needs to act on.
 		retryable := failureClass.Retryable()
 		if notif.Attempts >= notif.MaxAttempts || !retryable {
-			// Move to DLQ
-			if dlqErr := nq.updateStatus(notif.ID, QueueStatusDLQ, errorMsg, false); dlqErr != nil {
+			isolated := false
+			if notif.ProviderAcceptedAt == nil && isWebhookPayloadRejectionError(err) {
+				var isoErr error
+				isolated, isoErr = nq.isolateRejectedGroupedWebhook(notif, errorMsg)
+				if isoErr != nil {
+					log.Error().
+						Err(isoErr).
+						Str("component", "notification_queue").
+						Str("action", "isolate_rejected_group").
+						Str("id", notif.ID).
+						Str("type", notif.Type).
+						Int("alertCount", len(notif.Alerts)).
+						Msg("Failed to isolate rejected grouped webhook; moving batch to DLQ")
+				}
+			}
+			if isolated {
+				log.Warn().
+					Str("component", "notification_queue").
+					Str("action", "isolate_rejected_group").
+					Str("id", notif.ID).
+					Str("type", notif.Type).
+					Int("alertCount", len(notif.Alerts)).
+					Str("failureClass", string(failureClass)).
+					Str("error", errorMsg).
+					Msg("grouped webhook payload rejected; split batch to isolate offending alert")
+			} else if dlqErr := nq.updateStatus(notif.ID, QueueStatusDLQ, errorMsg, false); dlqErr != nil {
 				log.Error().
 					Err(dlqErr).
 					Str("component", "notification_queue").

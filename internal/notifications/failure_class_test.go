@@ -30,6 +30,7 @@ func TestClassFromHTTPStatus(t *testing.T) {
 		429: NotificationFailureRateLimited,
 		400: NotificationFailureRejected,
 		404: NotificationFailureRejected,
+		413: NotificationFailureRejected,
 		422: NotificationFailureRejected,
 		500: NotificationFailureServerError,
 		502: NotificationFailureServerError,
@@ -40,6 +41,100 @@ func TestClassFromHTTPStatus(t *testing.T) {
 		if got := ClassFromHTTPStatus(status); got != want {
 			t.Errorf("ClassFromHTTPStatus(%d) = %q, want %q", status, got, want)
 		}
+	}
+}
+
+func TestHTTPStatusFromErrorAndPayloadRejectionClassification(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name           string
+		err            error
+		wantStatus     int
+		wantHasStatus  bool
+		wantPayloadRej bool
+	}{
+		{
+			name:           "HTTP 400 payload rejection",
+			err:            FailfWithClassAndHTTPStatus(ClassFromHTTPStatus(400), 400, 0, "webhook returned HTTP 400"),
+			wantStatus:     400,
+			wantHasStatus:  true,
+			wantPayloadRej: true,
+		},
+		{
+			name:           "wrapped HTTP 413 payload rejection",
+			err:            fmt.Errorf("ntfy %w", FailfWithClassAndHTTPStatus(ClassFromHTTPStatus(413), 413, 0, "webhook returned HTTP 413")),
+			wantStatus:     413,
+			wantHasStatus:  true,
+			wantPayloadRej: true,
+		},
+		{
+			name:           "HTTP 422 payload rejection",
+			err:            FailWithClassAndHTTPStatus(ClassFromHTTPStatus(422), 422, 0, errors.New("unprocessable")),
+			wantStatus:     422,
+			wantHasStatus:  true,
+			wantPayloadRej: true,
+		},
+		{
+			name:           "HTTP 404 endpoint rejection does not split",
+			err:            FailfWithClassAndHTTPStatus(ClassFromHTTPStatus(404), 404, 0, "webhook returned HTTP 404"),
+			wantStatus:     404,
+			wantHasStatus:  true,
+			wantPayloadRej: false,
+		},
+		{
+			name:           "HTTP 405 method rejection does not split",
+			err:            FailfWithClassAndHTTPStatus(ClassFromHTTPStatus(405), 405, 0, "webhook returned HTTP 405"),
+			wantStatus:     405,
+			wantHasStatus:  true,
+			wantPayloadRej: false,
+		},
+		{
+			name:           "HTTP 410 gone does not split",
+			err:            FailfWithClassAndHTTPStatus(ClassFromHTTPStatus(410), 410, 0, "webhook returned HTTP 410"),
+			wantStatus:     410,
+			wantHasStatus:  true,
+			wantPayloadRej: false,
+		},
+		{
+			name:           "HTTP 401 auth error does not split",
+			err:            FailfWithClassAndHTTPStatus(ClassFromHTTPStatus(401), 401, 0, "webhook returned HTTP 401"),
+			wantStatus:     401,
+			wantHasStatus:  true,
+			wantPayloadRej: false,
+		},
+		{
+			name:           "HTTP 500 server error does not split",
+			err:            FailfWithClassAndHTTPStatus(ClassFromHTTPStatus(500), 500, 0, "webhook returned HTTP 500"),
+			wantStatus:     500,
+			wantHasStatus:  true,
+			wantPayloadRej: false,
+		},
+		{
+			name:           "unstructured rejection prose without HTTP status does not split",
+			err:            FailfWithClass(NotificationFailureRejected, "webhook returned HTTP 400"),
+			wantStatus:     0,
+			wantHasStatus:  false,
+			wantPayloadRej: false,
+		},
+		{
+			name:           "local configuration failure does not split",
+			err:            FailWithClass(NotificationFailureConfiguration, errors.New("template produced invalid JSON")),
+			wantStatus:     0,
+			wantHasStatus:  false,
+			wantPayloadRej: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			status, ok := HTTPStatusFromError(tc.err)
+			if status != tc.wantStatus || ok != tc.wantHasStatus {
+				t.Fatalf("HTTPStatusFromError() = (%d, %v), want (%d, %v)", status, ok, tc.wantStatus, tc.wantHasStatus)
+			}
+			if got := isWebhookPayloadRejectionError(tc.err); got != tc.wantPayloadRej {
+				t.Fatalf("isWebhookPayloadRejectionError() = %v, want %v", got, tc.wantPayloadRej)
+			}
+		})
 	}
 }
 

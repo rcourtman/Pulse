@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"net/textproto"
 	"os/exec"
 	"strings"
@@ -28,11 +29,13 @@ import (
 
 // NotificationFailureError carries the delivery failure class its sender
 // already knew, so the class never has to be inferred from the message, plus
-// any bounded server-provided retry delay (such as HTTP 429/503 Retry-After).
+// any bounded server-provided retry delay (such as HTTP 429/503 Retry-After)
+// and structured HTTP status code when the destination returned an HTTP reply.
 type NotificationFailureError struct {
 	Class      NotificationFailureClass
 	Err        error
 	RetryAfter time.Duration
+	HTTPStatus int
 }
 
 func (e *NotificationFailureError) Error() string {
@@ -87,6 +90,61 @@ func FailfWithClassAndRetryAfter(class NotificationFailureClass, retryAfter time
 		retryAfter = 0
 	}
 	return &NotificationFailureError{Class: class, Err: fmt.Errorf(format, args...), RetryAfter: retryAfter}
+}
+
+// FailWithClassAndHTTPStatus labels err with an authoritative delivery failure
+// class, the receiver's HTTP status code, and an optional positive retry delay.
+func FailWithClassAndHTTPStatus(class NotificationFailureClass, httpStatus int, retryAfter time.Duration, err error) error {
+	if err == nil {
+		return nil
+	}
+	if retryAfter < 0 {
+		retryAfter = 0
+	}
+	return &NotificationFailureError{Class: class, Err: err, RetryAfter: retryAfter, HTTPStatus: httpStatus}
+}
+
+// FailfWithClassAndHTTPStatus builds a labelled failure carrying the receiver's
+// HTTP status code and an optional positive retry delay.
+func FailfWithClassAndHTTPStatus(class NotificationFailureClass, httpStatus int, retryAfter time.Duration, format string, args ...any) error {
+	if retryAfter < 0 {
+		retryAfter = 0
+	}
+	return &NotificationFailureError{Class: class, Err: fmt.Errorf(format, args...), RetryAfter: retryAfter, HTTPStatus: httpStatus}
+}
+
+// HTTPStatusFromError extracts the first positive HTTP status code carried by
+// any NotificationFailureError in err's unwrap chain.
+func HTTPStatusFromError(err error) (int, bool) {
+	for current := err; current != nil; {
+		var failureErr *NotificationFailureError
+		if !errors.As(current, &failureErr) {
+			break
+		}
+		if failureErr.HTTPStatus > 0 {
+			return failureErr.HTTPStatus, true
+		}
+		current = failureErr.Unwrap()
+	}
+	return 0, false
+}
+
+// isWebhookPayloadRejectionError reports whether err is a structured HTTP
+// payload rejection (400 Bad Request, 413 Request Entity Too Large, or 422
+// Unprocessable Entity) classified as NotificationFailureRejected. Endpoint
+// errors such as 404/405/410 and local configuration failures return false so
+// bad destinations never fan out split batches.
+func isWebhookPayloadRejectionError(err error) bool {
+	if ClassifyNotificationFailureError(err) != NotificationFailureRejected {
+		return false
+	}
+	status, ok := HTTPStatusFromError(err)
+	if !ok {
+		return false
+	}
+	return status == http.StatusBadRequest ||
+		status == http.StatusRequestEntityTooLarge ||
+		status == http.StatusUnprocessableEntity
 }
 
 // RetryAfterFromError extracts the largest positive server-provided retry
