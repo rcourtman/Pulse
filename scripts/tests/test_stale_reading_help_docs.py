@@ -191,7 +191,11 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         self.assertIn("PlatformTableMetricFallback", table)
         self.assertIn("'Last reported inaccessible'", model)
         self.assertIn(
-            "`vCenter has not updated this ${isHost ? 'host' : 'datastore'} recently.`",
+            "const subject = kind === 'host' ? 'host' : kind === 'vm' ? 'VM' : 'datastore';",
+            history,
+        )
+        self.assertIn(
+            "`vCenter has not updated this ${subject} recently.`",
             history,
         )
 
