@@ -6,6 +6,7 @@ import type { NodeModalState } from '@/components/Settings/useNodeModalState';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { SectionHeader } from '@/components/shared/SectionHeader';
 import { controlClass, formHelpText } from '@/components/shared/Form';
+import { isPVENodeAllowedByFilter, parsePVENodeFilterList } from '@/utils/nodeModalPresentation';
 
 interface NodeModalClusterMembersSectionProps {
   modalProps: NodeModalProps;
@@ -104,6 +105,21 @@ export const NodeModalClusterMembersSection: Component<NodeModalClusterMembersSe
       .map((endpoint) => endpoint.displayName || endpoint.nodeName)
       .join(', '),
   );
+  const parsedIncludeNodes = createMemo(() =>
+    parsePVENodeFilterList(state.formData().includeNodes),
+  );
+  const parsedExcludeNodes = createMemo(() =>
+    parsePVENodeFilterList(state.formData().excludeNodes),
+  );
+  const isMemberExcludedByFilter = (nodeName: string) => {
+    const includeNodes = parsedIncludeNodes();
+    const excludeNodes = parsedExcludeNodes();
+    if (includeNodes.length === 0 && excludeNodes.length === 0) return false;
+    return !isPVENodeAllowedByFilter(nodeName, includeNodes, excludeNodes);
+  };
+  const excludedMemberCount = createMemo(
+    () => endpoints().filter((endpoint) => isMemberExcludedByFilter(endpoint.nodeName)).length,
+  );
 
   return (
     <Show when={endpoints().length > 0}>
@@ -137,7 +153,12 @@ export const NodeModalClusterMembersSection: Component<NodeModalClusterMembersSe
                   Cluster members ({endpoints().length})
                 </div>
                 <p class="truncate text-xs text-muted">
-                  {memberNamesSummary()} · Edit display names, connection addresses, or TLS pins
+                  {memberNamesSummary()}
+                  <Show when={excludedMemberCount() > 0}>
+                    {' '}
+                    · {excludedMemberCount()} excluded from polling
+                  </Show>{' '}
+                  · Edit display names, connection addresses, or TLS pins
                 </p>
               </div>
               <span class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-blue-700 dark:text-blue-300">
@@ -163,8 +184,13 @@ export const NodeModalClusterMembersSection: Component<NodeModalClusterMembersSe
                 {(endpoint, index) => (
                   <div class="grid gap-3 border-b border-border-subtle p-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                     <div class="min-w-0">
-                      <div class="flex items-center gap-1.5 text-sm text-base-content">
+                      <div class="flex flex-wrap items-center gap-1.5 text-sm text-base-content">
                         <span class="truncate">{endpoint.displayName || endpoint.nodeName}</span>
+                        <Show when={isMemberExcludedByFilter(endpoint.nodeName)}>
+                          <span class="inline-flex shrink-0 items-center rounded-full border border-border bg-surface-alt px-2 py-0.5 text-[11px] font-medium text-muted">
+                            Excluded from polling
+                          </span>
+                        </Show>
                       </div>
                       <Show when={endpoint.displayName}>
                         <div class="truncate text-xs text-muted" title={endpoint.nodeName}>

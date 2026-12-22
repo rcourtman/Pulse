@@ -23,7 +23,10 @@ const member = (overrides: Partial<ClusterEndpoint> = {}): ClusterEndpoint => ({
   ...overrides,
 });
 
-const cluster = (endpoints: ClusterEndpoint[]): NodeConfig => ({
+const cluster = (
+  endpoints: ClusterEndpoint[],
+  filters: { includeNodes?: string[]; excludeNodes?: string[] } = {},
+): NodeConfig => ({
   id: 'fixture-cluster',
   type: 'pve',
   name: 'Fixture cluster',
@@ -39,15 +42,28 @@ const cluster = (endpoints: ClusterEndpoint[]): NodeConfig => ({
   monitorPhysicalDisks: false,
   isCluster: true,
   clusterEndpoints: endpoints,
+  ...filters,
 });
 
-function renderMembers(endpoints = [member()]) {
+function renderMembers(
+  endpoints = [member()],
+  options: {
+    defaultCollapsedWhenHealthy?: boolean;
+    includeNodes?: string[];
+    excludeNodes?: string[];
+  } = {},
+) {
   const onSave = vi.fn();
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);
   let setNode!: Setter<NodeConfig>;
   const Harness = () => {
-    const [node, updateNode] = createSignal(cluster(endpoints));
+    const [node, updateNode] = createSignal(
+      cluster(endpoints, {
+        includeNodes: options.includeNodes,
+        excludeNodes: options.excludeNodes,
+      }),
+    );
     setNode = updateNode;
     const modalProps: NodeModalProps = {
       isOpen: true,
@@ -61,7 +77,11 @@ function renderMembers(endpoints = [member()]) {
     const state = useNodeModalState(modalProps);
     return (
       <form onSubmit={state.handleSubmit}>
-        <NodeModalClusterMembersSection modalProps={modalProps} state={state} />
+        <NodeModalClusterMembersSection
+          modalProps={modalProps}
+          state={state}
+          defaultCollapsedWhenHealthy={options.defaultCollapsedWhenHealthy}
+        />
         <button type="submit">Save fixture</button>
       </form>
     );
@@ -340,5 +360,41 @@ describe('Cluster member connection diagnostics', () => {
     expect(screen.getByRole('status', { name: 'TLS test result for member' })).toHaveTextContent(
       'Other endpoints and background collection were not tested.',
     );
+  });
+
+  it('marks cluster members excluded by node filters in both collapsed and expanded views', () => {
+    renderMembers(
+      [
+        member({
+          nodeId: 'node/pve1',
+          nodeName: 'pve1',
+          pulseReachable: true,
+          pulseError: undefined,
+        }),
+        member({
+          nodeId: 'node/pve2',
+          nodeName: 'pve2',
+          pulseReachable: true,
+          pulseError: undefined,
+        }),
+        member({
+          nodeId: 'node/pve3',
+          nodeName: 'pve3',
+          pulseReachable: true,
+          pulseError: undefined,
+        }),
+      ],
+      {
+        defaultCollapsedWhenHealthy: true,
+        includeNodes: ['pve1', 'pve2'],
+        excludeNodes: ['pve2'],
+      },
+    );
+
+    const toggle = screen.getByRole('button', { name: /Cluster members \(3\)/i });
+    expect(toggle).toHaveTextContent('2 excluded from polling');
+    fireEvent.click(toggle);
+
+    expect(screen.getAllByText('Excluded from polling')).toHaveLength(2);
   });
 });

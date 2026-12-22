@@ -416,6 +416,8 @@ export const useNodeModalState = (props: NodeModalProps) => {
             monitorContainers?: boolean;
             monitorStorage?: boolean;
             monitorBackups?: boolean;
+            includeNodes?: string[];
+            excludeNodes?: string[];
           })
         : undefined;
 
@@ -466,6 +468,8 @@ export const useNodeModalState = (props: NodeModalProps) => {
           ? ((node as NodeConfig & { physicalDiskPollingMinutes?: number })
               .physicalDiskPollingMinutes ?? 5)
           : 5,
+      includeNodes: pveConfig?.includeNodes?.join(', ') ?? '',
+      excludeNodes: pveConfig?.excludeNodes?.join(', ') ?? '',
       monitorDatastores: pbsConfig?.monitorDatastores ?? true,
       monitorSyncJobs: pbsConfig?.monitorSyncJobs ?? true,
       monitorVerifyJobs: pbsConfig?.monitorVerifyJobs ?? true,

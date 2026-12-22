@@ -24,6 +24,8 @@ export interface NodeModalFormData {
   monitorBackups: boolean;
   monitorPhysicalDisks: boolean;
   physicalDiskPollingMinutes: number;
+  includeNodes: string;
+  excludeNodes: string;
   monitorDatastores: boolean;
   monitorSyncJobs: boolean;
   monitorVerifyJobs: boolean;
@@ -73,6 +75,8 @@ export function getNodeModalDefaultFormData(nodeType: NodeModalNodeType): NodeMo
     monitorBackups: true,
     monitorPhysicalDisks: false,
     physicalDiskPollingMinutes: 5,
+    includeNodes: '',
+    excludeNodes: '',
     monitorDatastores: true,
     monitorSyncJobs: true,
     monitorVerifyJobs: true,
@@ -181,6 +185,45 @@ export function getTemperatureMonitoringLockedCopy(): string {
   return 'Locked by environment variables. Remove the override (ENABLE_TEMPERATURE_MONITORING) and restart Pulse to manage it in the UI.';
 }
 
+export function parsePVENodeFilterList(raw: string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const part of raw.split(/[,\r\n]+/)) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+export function isPVENodeAllowedByFilter(
+  nodeName: string,
+  includeNodes: readonly string[],
+  excludeNodes: readonly string[],
+): boolean {
+  const normalized = nodeName.trim().toLowerCase();
+  if (!normalized) return true;
+  for (const excluded of excludeNodes) {
+    const trimmed = excluded.trim().toLowerCase();
+    if (trimmed && trimmed === normalized) {
+      return false;
+    }
+  }
+  let hasInclude = false;
+  for (const included of includeNodes) {
+    const trimmed = included.trim().toLowerCase();
+    if (!trimmed) continue;
+    hasInclude = true;
+    if (trimmed === normalized) {
+      return true;
+    }
+  }
+  return !hasInclude;
+}
+
 export function buildNodeModalMonitoringPayload(
   nodeType: NodeModalNodeType,
   formData: NodeModalFormData,
@@ -194,6 +237,8 @@ export function buildNodeModalMonitoringPayload(
         monitorBackups: formData.monitorBackups,
         monitorPhysicalDisks: formData.monitorPhysicalDisks,
         physicalDiskPollingMinutes: formData.physicalDiskPollingMinutes,
+        includeNodes: parsePVENodeFilterList(formData.includeNodes),
+        excludeNodes: parsePVENodeFilterList(formData.excludeNodes),
       };
     case 'pbs':
       return {

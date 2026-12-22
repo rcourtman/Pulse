@@ -46,18 +46,46 @@ const normalizeClusterEndpoint = (endpoint: RawClusterEndpoint): ClusterEndpoint
 
 const nodeHasClusterEndpoints = (
   node: NodeConfig,
-): node is NodeConfig & { type: 'pve'; clusterEndpoints?: RawClusterEndpoint[] } =>
-  node.type === 'pve';
+): node is NodeConfig & {
+  type: 'pve';
+  clusterEndpoints?: RawClusterEndpoint[];
+  includeNodes?: unknown;
+  excludeNodes?: unknown;
+} => node.type === 'pve';
+
+const normalizeNodeFilterList = (raw: unknown): string[] | undefined => {
+  const entries = arrayOrUndefined<unknown>(raw);
+  if (!entries) return undefined;
+  const normalized: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    const trimmed = trimmedString(entry);
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    normalized.push(trimmed);
+  }
+  return normalized;
+};
 
 const normalizeNodeConfig = (node: NodeConfig): NodeConfig => {
   if (!nodeHasClusterEndpoints(node)) return node;
   const clusterEndpoints = arrayOrUndefined<RawClusterEndpoint>(node.clusterEndpoints);
-  if (!clusterEndpoints) return node;
+  const includeNodes = normalizeNodeFilterList(node.includeNodes);
+  const excludeNodes = normalizeNodeFilterList(node.excludeNodes);
+  if (!clusterEndpoints && includeNodes === undefined && excludeNodes === undefined) return node;
   return {
     ...node,
-    clusterEndpoints: clusterEndpoints.map((endpoint) =>
-      normalizeClusterEndpoint(endpoint as RawClusterEndpoint),
-    ),
+    ...(clusterEndpoints
+      ? {
+          clusterEndpoints: clusterEndpoints.map((endpoint) =>
+            normalizeClusterEndpoint(endpoint as RawClusterEndpoint),
+          ),
+        }
+      : {}),
+    ...(includeNodes !== undefined ? { includeNodes } : {}),
+    ...(excludeNodes !== undefined ? { excludeNodes } : {}),
   };
 };
 

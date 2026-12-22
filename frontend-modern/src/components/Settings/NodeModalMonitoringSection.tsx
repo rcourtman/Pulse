@@ -15,6 +15,8 @@ import { InlineNotice } from '@/components/shared/InlineNotice';
 import {
   getNodeMonitoringCoverageCopy,
   getTemperatureMonitoringLockedCopy,
+  isPVENodeAllowedByFilter,
+  parsePVENodeFilterList,
 } from '@/utils/nodeModalPresentation';
 
 interface NodeModalMonitoringSectionProps {
@@ -30,6 +32,38 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
     return minutes > 0 && ![5, 15, 30, 60, 180, 360, 720, 1440].includes(minutes)
       ? minutes
       : undefined;
+  });
+  const parsedIncludeNodes = createMemo(() =>
+    parsePVENodeFilterList(state.formData().includeNodes),
+  );
+  const parsedExcludeNodes = createMemo(() =>
+    parsePVENodeFilterList(state.formData().excludeNodes),
+  );
+  const overlappingNodeFilters = createMemo(() => {
+    const excluded = new Set(parsedExcludeNodes().map((name) => name.toLowerCase()));
+    return parsedIncludeNodes().filter((name) => excluded.has(name.toLowerCase()));
+  });
+  const pveClusterMembers = createMemo(() => {
+    const node = modalProps.editingNode;
+    if (!node || node.type !== 'pve' || !('clusterEndpoints' in node)) return [];
+    return (node.clusterEndpoints ?? []).map((endpoint) => endpoint.nodeName).filter(Boolean);
+  });
+  const filteredClusterSummary = createMemo(() => {
+    const includeNodes = parsedIncludeNodes();
+    const excludeNodes = parsedExcludeNodes();
+    if (includeNodes.length === 0 && excludeNodes.length === 0) return null;
+    const members = pveClusterMembers();
+    if (members.length === 0) return null;
+    const monitored: string[] = [];
+    const skipped: string[] = [];
+    for (const memberName of members) {
+      if (isPVENodeAllowedByFilter(memberName, includeNodes, excludeNodes)) {
+        monitored.push(memberName);
+      } else {
+        skipped.push(memberName);
+      }
+    }
+    return { total: members.length, monitored, skipped };
   });
   const tlsPolicy = createMemo(() => {
     // Match the TLS client's precedence, not the checkbox alone. This is a
@@ -231,6 +265,86 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
               </p>
             </div>
           </label>
+
+          <div class="space-y-3 border-t border-border pt-3">
+            <div class={formField}>
+              <label for={`${descriptionId}-pve-include-nodes`} class={labelClass()}>
+                Included cluster nodes (optional)
+              </label>
+              <input
+                id={`${descriptionId}-pve-include-nodes`}
+                type="text"
+                value={state.formData().includeNodes}
+                onInput={(event) => state.updateField('includeNodes', event.currentTarget.value)}
+                aria-describedby={`${descriptionId}-pve-include-nodes-help`}
+                placeholder="pve1, pve2"
+                class={controlClass('font-mono')}
+              />
+              <p id={`${descriptionId}-pve-include-nodes-help`} class={formHelpText}>
+                Poll only these Proxmox node names from this connection. Leave blank to monitor all
+                cluster nodes. Separate exact node names with commas. Matching ignores case.
+              </p>
+            </div>
+
+            <div class={formField}>
+              <label for={`${descriptionId}-pve-exclude-nodes`} class={labelClass()}>
+                Excluded cluster nodes (optional)
+              </label>
+              <input
+                id={`${descriptionId}-pve-exclude-nodes`}
+                type="text"
+                value={state.formData().excludeNodes}
+                onInput={(event) => state.updateField('excludeNodes', event.currentTarget.value)}
+                aria-describedby={`${descriptionId}-pve-exclude-nodes-help`}
+                placeholder="pve3, pve4"
+                class={controlClass('font-mono')}
+              />
+              <p id={`${descriptionId}-pve-exclude-nodes-help`} class={formHelpText}>
+                Skip polling for these Proxmox node names (for example, nodes your API token cannot
+                access on a shared cluster). Separate exact node names with commas. Exclusions take
+                precedence over included nodes.
+              </p>
+            </div>
+
+            <Show when={overlappingNodeFilters().length > 0}>
+              <InlineNotice
+                tone="info"
+                role="status"
+                aria-label="Node filter precedence"
+                aria-live="polite"
+                aria-atomic="true"
+              >
+                Excluded nodes take precedence: {overlappingNodeFilters().join(', ')} will be
+                skipped even though listed in Included cluster nodes.
+              </InlineNotice>
+            </Show>
+
+            <Show when={filteredClusterSummary()}>
+              {(summary) => (
+                <Show
+                  when={summary().monitored.length > 0}
+                  fallback={
+                    <InlineNotice
+                      tone="warning"
+                      role="status"
+                      aria-label="Cluster node filter match warning"
+                      aria-live="polite"
+                      aria-atomic="true"
+                    >
+                      No discovered cluster members ({pveClusterMembers().join(', ')}) match this
+                      filter. Check exact Proxmox node names before saving.
+                    </InlineNotice>
+                  }
+                >
+                  <p class={formHelpText} role="status" aria-live="polite">
+                    {summary().skipped.length > 0
+                      ? `Monitoring ${summary().monitored.length} of ${summary().total} discovered cluster members: ${summary().monitored.join(', ')} (skipping ${summary().skipped.join(', ')}).`
+                      : `All ${summary().total} discovered cluster members match this filter.`}
+                  </p>
+                </Show>
+              )}
+            </Show>
+          </div>
         </section>
 
         <div class="space-y-4">

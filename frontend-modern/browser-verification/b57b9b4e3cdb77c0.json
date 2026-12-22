@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "base_sha": "311735017c32b4150ac59c6fdebd354772330250",
+  "verified_at": "2026-12-22T10:55:23Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/nodes.ts",
+    "frontend-modern/src/components/Settings/NodeModalClusterMembersSection.tsx",
+    "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx",
+    "frontend-modern/src/components/Settings/infrastructureImportPlanModel.ts",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts",
+    "frontend-modern/src/types/nodes.ts",
+    "frontend-modern/src/utils/nodeModalPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/nodes.ts": "dda45d5dc8917fc949d3a96a12cd07ef500d22c8e4dc0523df1deafad1b148af",
+    "frontend-modern/src/components/Settings/NodeModalClusterMembersSection.tsx": "c652950ebaad073d55d8c845e1bf1abf7d12bf2e99afd86c0ff26087b358a48d",
+    "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx": "2dfbd0aa9322f3a010e70af6573c9bf71731662756ba6012c1f196af0254de4c",
+    "frontend-modern/src/components/Settings/infrastructureImportPlanModel.ts": "7cb06b5378cd5358a31b486901fdee7a20d61c05b466674f85a64bfeb0f68978",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts": "0739cca13288a5db39c71ef846766f3f1684521d747713dacaca8074615aa7a0",
+    "frontend-modern/src/types/nodes.ts": "69fb08d402622c5294f993c672cfa932d581587a5e55e8cfd0bcc368641579aa",
+    "frontend-modern/src/utils/nodeModalPresentation.ts": "4b8eb94de4c82ce37a49a0ff0ecea4a21f1ade8f1e53852f8d3a8e6436147906"
+  },
+  "routes": [
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 960,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 960,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Verified paired BEFORE (311735017c) vs AFTER builds on /settings/infrastructure Manage shared-cluster dialog (1280x960 light, Cluster members view): BEFORE showed pve3 with API access failed and no filter indicator; AFTER renders the neutral Excluded from polling pill next to pve3 alongside the existing failure disclosure.",
+    "Verified paired BEFORE vs AFTER Collection scope view at desktop light (1280x960), desktop dark (1280x960), and mobile light (390x844): BEFORE stopped after Backups; AFTER renders Included cluster nodes (optional) loaded with pve1, pve2, Excluded cluster nodes (optional) loaded with pve3, case-insensitive exact-name help copy, and live cluster summary Monitoring 2 of 3 discovered cluster members: pve1, pve2 (skipping pve3) with 0px horizontal overflow.",
+    "Verified interactive AFTER editing in Chromium: overlapping node pve2 triggers the Node filter precedence info notice and updates Excluded from polling badges from 1 to 2; non-matching include filter pve99 triggers the amber Cluster node filter match warning; saving normalized pve1, PVE1, pve2 and cleared excludeNodes sends includeNodes=[pve1, pve2] and excludeNodes=[] to PUT /api/config/nodes/pve-0. All 8 paired PNG captures were directly pixel-reviewed via read_file."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served matching BEFORE (311735017c) and AFTER Vite production builds in headless Chromium via pulse-worker-browser with deterministic REST/WebSocket fixtures for a 3-node Proxmox VE cluster (pve1, pve2, pve3).",
+    "Opened Manage shared-cluster on /settings/infrastructure, verified Cluster members Excluded from polling badge and Collection scope include/exclude inputs across 1280x960 light/dark and 390x844 mobile light with 0px document and dialog overflow.",
+    "Mutated includeNodes and excludeNodes to exercise overlap precedence notice, zero-match warning, live Cluster members badge count update, and Save changes PUT /api/config/nodes/pve-0 payload."
+  ],
+  "browser": "Playwright Chromium via pulse-worker-browser"
+}

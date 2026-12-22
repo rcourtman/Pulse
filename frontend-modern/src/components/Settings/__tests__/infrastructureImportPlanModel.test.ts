@@ -42,6 +42,19 @@ describe('infrastructureImportPlanModel', () => {
         resource_id: 'tower',
       },
     });
+
+    const filteredPlan = buildNodeImportPlan(
+      'pve',
+      {
+        ...formData,
+        includeNodes: 'pve1, pve2',
+        excludeNodes: 'pve3',
+      },
+      { kind: 'discovery', server: discovered },
+    );
+    expect(filteredPlan?.coverageLabel).toContain('include nodes: pve1, pve2');
+    expect(filteredPlan?.coverageLabel).toContain('exclude nodes: pve3');
+    expect(filteredPlan?.signature).not.toBe(plan?.signature);
   });
 
   it('builds PBS probe import plans with explicit coverage and source identity', () => {

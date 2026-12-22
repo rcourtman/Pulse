@@ -662,4 +662,94 @@ describe('NodeCredentialSlot', () => {
     });
     expect(onSaved).not.toHaveBeenCalled();
   });
+
+  it('edits PVE cluster node filters and reflects excluded members live before saving', async () => {
+    const settings = createSettings();
+    const editingNode = {
+      id: 'pve-0',
+      type: 'pve',
+      name: 'shared-cluster',
+      host: 'https://pve1.local:8006',
+      user: '',
+      tokenName: 'dept@pve!monitor',
+      hasToken: true,
+      verifySSL: true,
+      monitorVMs: true,
+      monitorContainers: true,
+      monitorStorage: true,
+      monitorBackups: true,
+      monitorPhysicalDisks: false,
+      includeNodes: ['pve1', 'pve2'],
+      excludeNodes: [],
+      status: 'connected',
+      isCluster: true,
+      clusterName: 'shared-cluster',
+      clusterEndpoints: [
+        {
+          nodeId: 'node/pve1',
+          nodeName: 'pve1',
+          host: 'https://pve1.local:8006',
+          ip: '10.0.0.1',
+          online: true,
+          lastSeen: '',
+          pulseReachable: true,
+        },
+        {
+          nodeId: 'node/pve2',
+          nodeName: 'pve2',
+          host: 'https://pve2.local:8006',
+          ip: '10.0.0.2',
+          online: true,
+          lastSeen: '',
+          pulseReachable: true,
+        },
+        {
+          nodeId: 'node/pve3',
+          nodeName: 'pve3',
+          host: 'https://pve3.local:8006',
+          ip: '10.0.0.3',
+          online: true,
+          lastSeen: '',
+          pulseReachable: false,
+          pulseError: 'Authentication failed - check API token or credentials',
+        },
+      ],
+    } as unknown as NodeConfigWithStatus;
+
+    render(() => (
+      <NodeCredentialSlot
+        nodeType="pve"
+        settings={settings}
+        editingNode={editingNode}
+        onCancel={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    ));
+
+    expect(screen.getAllByText('Excluded from polling')).toHaveLength(1);
+    const includeInput = screen.getByLabelText(
+      'Included cluster nodes (optional)',
+    ) as HTMLInputElement;
+    const excludeInput = screen.getByLabelText(
+      'Excluded cluster nodes (optional)',
+    ) as HTMLInputElement;
+    expect(includeInput.value).toBe('pve1, pve2');
+    expect(excludeInput.value).toBe('');
+
+    fireEvent.input(excludeInput, { target: { value: 'pve3, pve2' } });
+    expect(screen.getAllByText('Excluded from polling')).toHaveLength(2);
+    expect(
+      screen.getByText('Monitoring 1 of 3 discovered cluster members: pve1 (skipping pve2, pve3).'),
+    ).toBeVisible();
+
+    fireEvent.submit(includeInput.closest('form')!);
+    await vi.waitFor(() => {
+      expect(settings.saveNode).toHaveBeenCalledTimes(1);
+    });
+    expect(vi.mocked(settings.saveNode).mock.calls[0][0]).toMatchObject({
+      type: 'pve',
+      includeNodes: ['pve1', 'pve2'],
+      excludeNodes: ['pve3', 'pve2'],
+    });
+  });
 });

@@ -203,6 +203,29 @@ describe('NodesAPI', () => {
       });
     });
 
+    it('normalizes and round-trips PVE includeNodes and excludeNodes filters', async () => {
+      const saved = makePveNode({
+        includeNodes: [' pve1 ', 'PVE1', '', 'pve2'],
+        excludeNodes: [' pve3 '],
+      });
+      vi.mocked(apiFetchJSON).mockResolvedValueOnce([saved]);
+
+      const [read] = await NodesAPI.getNodes();
+      expect(read).toMatchObject({
+        type: 'pve',
+        includeNodes: ['pve1', 'pve2'],
+        excludeNodes: ['pve3'],
+      });
+
+      vi.mocked(apiFetchJSON).mockResolvedValueOnce({ success: true });
+      await NodesAPI.updateNode('pve-1', { ...read, excludeNodes: [] } as NodeConfig);
+      const body = JSON.parse(vi.mocked(apiFetchJSON).mock.calls[1][1]!.body as string);
+      expect(body).toMatchObject({
+        includeNodes: ['pve1', 'pve2'],
+        excludeNodes: [],
+      });
+    });
+
     it('preserves nodes without array clusterEndpoints', async () => {
       const mockNodes = [
         {

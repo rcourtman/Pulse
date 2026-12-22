@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { NodeConfig } from '@/types/nodes';
+import type { ClusterEndpoint, NodeConfig } from '@/types/nodes';
 import type { NodeModalProps } from '../nodeModalModel';
 import { useNodeModalState } from '../useNodeModalState';
 import { NodeModalMonitoringSection } from '../NodeModalMonitoringSection';
@@ -13,6 +13,11 @@ function renderMonitoring(
     monitorBackups?: boolean;
     monitorDatastores?: boolean;
     verificationExpected?: boolean;
+  } = {},
+  pveFilters: {
+    includeNodes?: string[];
+    excludeNodes?: string[];
+    clusterEndpoints?: ClusterEndpoint[];
   } = {},
 ) {
   const onSave = vi.fn();
@@ -39,6 +44,15 @@ function renderMonitoring(
           monitorBackups: true,
           monitorPhysicalDisks: disks.enabled ?? false,
           physicalDiskPollingMinutes: disks.minutes,
+          ...(pveFilters.includeNodes !== undefined
+            ? { includeNodes: pveFilters.includeNodes }
+            : {}),
+          ...(pveFilters.excludeNodes !== undefined
+            ? { excludeNodes: pveFilters.excludeNodes }
+            : {}),
+          ...(pveFilters.clusterEndpoints !== undefined
+            ? { isCluster: true, clusterEndpoints: pveFilters.clusterEndpoints }
+            : {}),
         }
       : nodeType === 'pbs'
         ? {
@@ -488,4 +502,98 @@ describe('NodeModalMonitoringSection collection safety', () => {
     });
     expect(new Set(ids).size).toBe(2);
   });
+
+  it('loads, normalizes, and clears PVE cluster node include/exclude filters on save', () => {
+    const clusterEndpoints: ClusterEndpoint[] = [
+      {
+        nodeId: 'node/pve1',
+        nodeName: 'pve1',
+        host: 'https://pve1.example.invalid:8006',
+        ip: '192.0.2.1',
+        online: true,
+        lastSeen: '',
+      },
+      {
+        nodeId: 'node/pve2',
+        nodeName: 'pve2',
+        host: 'https://pve2.example.invalid:8006',
+        ip: '192.0.2.2',
+        online: true,
+        lastSeen: '',
+      },
+      {
+        nodeId: 'node/pve3',
+        nodeName: 'pve3',
+        host: 'https://pve3.example.invalid:8006',
+        ip: '192.0.2.3',
+        online: true,
+        lastSeen: '',
+      },
+    ];
+    const { fetch, onSave } = renderMonitoring(
+      'pve',
+      {},
+      {},
+      {},
+      { includeNodes: ['pve1', 'pve2'], excludeNodes: ['pve3'], clusterEndpoints },
+    );
+    const scope = within(screen.getByRole('region', { name: 'Collection scope' }));
+    const includeInput = scope.getByRole('textbox', {
+      name: 'Included cluster nodes (optional)',
+    });
+    const excludeInput = scope.getByRole('textbox', {
+      name: 'Excluded cluster nodes (optional)',
+    });
+    expect(includeInput).toHaveValue('pve1, pve2');
+    expect(excludeInput).toHaveValue('pve3');
+    expect(includeInput).toHaveAccessibleDescription(/Separate exact node names with commas/);
+    expect(excludeInput).toHaveAccessibleDescription(
+      /Exclusions take precedence over included nodes/,
+    );
+    expect(
+      scope.getByText('Monitoring 2 of 3 discovered cluster members: pve1, pve2 (skipping pve3).'),
+    ).toBeVisible();
+
+    // Overlapping node warns about exclude precedence.
+    fireEvent.input(excludeInput, { target: { value: 'pve2, pve3' } });
+    expect(scope.getByRole('status', { name: 'Node filter precedence' })).toHaveTextContent(
+      'Excluded nodes take precedence: pve2 will be skipped even though listed in Included cluster nodes.',
+    );
+    expect(
+      scope.getByText('Monitoring 1 of 3 discovered cluster members: pve1 (skipping pve2, pve3).'),
+    ).toBeVisible();
+
+    // Non-matching filter warns before save.
+    fireEvent.input(includeInput, { target: { value: 'pve99' } });
+    expect(
+      scope.getByRole('status', { name: 'Cluster node filter match warning' }),
+    ).toHaveTextContent(
+      'No discovered cluster members (pve1, pve2, pve3) match this filter. Check exact Proxmox node names before saving.',
+    );
+
+    // Valid normalized input and explicit clearing send arrays matching the API contract.
+    fireEvent.input(includeInput, { target: { value: ' pve1, PVE1, pve2 ' } });
+    fireEvent.input(excludeInput, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save fixture' }));
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      type: 'pve',
+      includeNodes: ['pve1', 'pve2'],
+      excludeNodes: [],
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(['pbs', 'pmg'] as const)(
+    'does not render PVE cluster node filters for %s',
+    (nodeType) => {
+      renderMonitoring(nodeType);
+      expect(
+        screen.queryByRole('textbox', { name: 'Included cluster nodes (optional)' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('textbox', { name: 'Excluded cluster nodes (optional)' }),
+      ).not.toBeInTheDocument();
+    },
+  );
 });
