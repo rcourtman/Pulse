@@ -3868,14 +3868,80 @@ func (rr *ResourceRegistry) projectAvailabilityCheckLocked(
 	)
 	target.Availability = primaryAvailabilityCheck(target.AvailabilityChecks)
 	target.Sources = addSource(target.Sources, SourceAvailability)
+	rr.recomputeProjectedAvailabilitySourceStatusLocked(target, &checkResource)
+	reapplyStaleStatusForChecks(target, time.Now().UTC())
+}
+
+// recomputeProjectedAvailabilitySourceStatusLocked derives target's projected
+// SourceAvailability sighting from every currently attached check so slow
+// checks keep their expected cadence without leaking that cadence after a
+// check is removed or shortened.
+func (rr *ResourceRegistry) recomputeProjectedAvailabilitySourceStatusLocked(
+	target *Resource,
+	incomingCheck *Resource,
+) {
+	if target == nil {
+		return
+	}
+	checks := AvailabilityChecksForResource(*target)
+	if len(checks) == 0 {
+		if target.SourceStatus != nil {
+			delete(target.SourceStatus, SourceAvailability)
+		}
+		return
+	}
+
+	var (
+		latestSeen      time.Time
+		longestExpected int64
+	)
+	incomingTargetID := ""
+	if incomingCheck != nil && incomingCheck.Availability != nil {
+		incomingTargetID = strings.TrimSpace(incomingCheck.Availability.TargetID)
+	}
+	for _, check := range checks {
+		targetID := strings.TrimSpace(check.TargetID)
+		var checkResource *Resource
+		if incomingCheck != nil && targetID != "" && targetID == incomingTargetID {
+			checkResource = incomingCheck
+		} else if targetID != "" {
+			if mappedID := CanonicalResourceID(rr.bySource[SourceAvailability][targetID]); mappedID != "" {
+				checkResource = rr.resources[mappedID]
+			}
+		}
+		if checkResource != nil {
+			if checkResource.LastSeen.After(latestSeen) {
+				latestSeen = checkResource.LastSeen
+			}
+			if expected := checkResource.SourceStatus[SourceAvailability].ExpectedUpdateIntervalSeconds; expected > longestExpected {
+				longestExpected = expected
+			}
+			continue
+		}
+		if check.LastChecked != nil && check.LastChecked.After(latestSeen) {
+			latestSeen = *check.LastChecked
+		}
+		if int64(check.PollIntervalSeconds) > longestExpected {
+			longestExpected = int64(check.PollIntervalSeconds)
+		}
+	}
+	if incomingCheck != nil {
+		if incomingCheck.LastSeen.After(latestSeen) {
+			latestSeen = incomingCheck.LastSeen
+		}
+		if expected := incomingCheck.SourceStatus[SourceAvailability].ExpectedUpdateIntervalSeconds; expected > longestExpected {
+			longestExpected = expected
+		}
+	}
+
 	if target.SourceStatus == nil {
 		target.SourceStatus = make(map[DataSource]SourceStatus)
 	}
 	target.SourceStatus[SourceAvailability] = SourceStatus{
-		Status:   sourceSightingStatus(checkResource.LastSeen),
-		LastSeen: checkResource.LastSeen,
+		Status:                        sourceSightingStatus(latestSeen),
+		LastSeen:                      latestSeen,
+		ExpectedUpdateIntervalSeconds: longestExpected,
 	}
-	reapplyStaleStatusForChecks(target, time.Now().UTC())
 }
 
 func (rr *ResourceRegistry) removeAvailabilityProjectionLocked(
@@ -3909,6 +3975,8 @@ func (rr *ResourceRegistry) removeAvailabilityProjectionLocked(
 			if len(filteredChecks) == 0 {
 				resource.Sources = removeDataSource(resource.Sources, SourceAvailability)
 				delete(resource.SourceStatus, SourceAvailability)
+			} else {
+				rr.recomputeProjectedAvailabilitySourceStatusLocked(resource, nil)
 			}
 			reapplyStaleStatusForChecks(resource, time.Now().UTC())
 		}

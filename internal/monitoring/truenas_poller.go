@@ -319,6 +319,14 @@ func (p *TrueNASPoller) syncConnectionsWithLogger(logger *zerolog.Logger) {
 			p.configsByOrg[orgID][connID] = instance
 			p.alignConnectionNextPollLocked(orgID, connID, previousConfig, instance)
 			if exists && !trueNASProviderConfigChanged(previousConfig, instance) {
+				if p.effectiveRuntimePollInterval(previousConfig) != p.effectiveRuntimePollInterval(instance) {
+					if existingRecords := p.cachedRecordsByOrg[orgID][connID]; len(existingRecords) > 0 {
+						p.cachedRecordsByOrg[orgID][connID] = withTrueNASRecordCadence(
+							existingRecords,
+							trueNASExpectedUpdateIntervalSeconds(p.effectiveRuntimePollInterval(instance)),
+						)
+					}
+				}
 				continue
 			}
 
@@ -638,23 +646,28 @@ func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) map[string]*tru
 	p.mu.Lock()
 	providers := p.providersByOrg[orgID]
 	type providerSelection struct {
-		connectionID   string
-		configuredHost string
-		provider       *truenas.Provider
+		connectionID            string
+		configuredHost          string
+		expectedIntervalSeconds int64
+		provider                *truenas.Provider
 	}
 	selections := make([]providerSelection, 0, len(providers))
 	providersByConnection := make(map[string]*truenas.Provider, len(providers))
+	expectedIntervalByConn := make(map[string]int64, len(providers))
 	for connectionID, provider := range providers {
 		if provider == nil {
 			continue
 		}
 		instance := p.configsByOrg[orgID][connectionID]
+		expectedIntervalSecs := trueNASExpectedUpdateIntervalSeconds(p.effectiveRuntimePollInterval(instance))
 		selections = append(selections, providerSelection{
-			connectionID:   connectionID,
-			configuredHost: instance.Host,
-			provider:       provider,
+			connectionID:            connectionID,
+			configuredHost:          instance.Host,
+			expectedIntervalSeconds: expectedIntervalSecs,
+			provider:                provider,
 		})
 		providersByConnection[connectionID] = provider
+		expectedIntervalByConn[connectionID] = expectedIntervalSecs
 	}
 	p.mu.Unlock()
 
@@ -679,7 +692,10 @@ func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) map[string]*tru
 			connection.snapshot,
 			targetsByConnection[connection.connectionID],
 		)
-		recordsByConnection[connection.connectionID] = provider.RecordsFromSnapshot(classified)
+		recordsByConnection[connection.connectionID] = withTrueNASRecordCadence(
+			provider.RecordsFromSnapshot(classified),
+			expectedIntervalByConn[connection.connectionID],
+		)
 	}
 
 	p.mu.Lock()
@@ -915,6 +931,50 @@ func (p *TrueNASPoller) effectiveRuntimePollInterval(instance config.TrueNASInst
 		return p.interval
 	}
 	return base
+}
+
+func trueNASExpectedUpdateIntervalSeconds(interval time.Duration) int64 {
+	if interval <= 0 {
+		return 0
+	}
+	return int64((interval + time.Second - 1) / time.Second)
+}
+
+// withTrueNASRecordCadence returns a fresh record slice whose SourceTrueNAS
+// sighting carries the connection's effective poll cadence so slower TrueNAS
+// connections stay fresh between scheduled polls without relaxing the fleet
+// default or mutating slices held by concurrent readers.
+func withTrueNASRecordCadence(
+	records []unifiedresources.IngestRecord,
+	expectedIntervalSeconds int64,
+) []unifiedresources.IngestRecord {
+	if len(records) == 0 {
+		return records
+	}
+	stamped := make([]unifiedresources.IngestRecord, len(records))
+	for i, record := range records {
+		if expectedIntervalSeconds > 0 {
+			sourceStatus := make(map[unifiedresources.DataSource]unifiedresources.SourceStatus, len(record.Resource.SourceStatus)+1)
+			for k, v := range record.Resource.SourceStatus {
+				sourceStatus[k] = v
+			}
+			entry := sourceStatus[unifiedresources.SourceTrueNAS]
+			entry.ExpectedUpdateIntervalSeconds = expectedIntervalSeconds
+			sourceStatus[unifiedresources.SourceTrueNAS] = entry
+			record.Resource.SourceStatus = sourceStatus
+		} else if len(record.Resource.SourceStatus) > 0 {
+			sourceStatus := make(map[unifiedresources.DataSource]unifiedresources.SourceStatus, len(record.Resource.SourceStatus))
+			for k, v := range record.Resource.SourceStatus {
+				if k == unifiedresources.SourceTrueNAS {
+					v.ExpectedUpdateIntervalSeconds = 0
+				}
+				sourceStatus[k] = v
+			}
+			record.Resource.SourceStatus = sourceStatus
+		}
+		stamped[i] = record
+	}
+	return stamped
 }
 
 func (p *TrueNASPoller) recordConnectionSuccessLocked(

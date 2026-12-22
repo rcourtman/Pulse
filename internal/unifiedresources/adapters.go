@@ -163,15 +163,40 @@ func HostIngestRecord(host models.Host) IngestRecord {
 }
 
 // hostReportSourceStatus keeps the cadence of the report that delivered a host
-// and its disk/storage inventory. Reuse the registry's per-sighting freshness
-// rule instead of increasing a source-wide threshold for every agent. Missing
-// or invalid cadence retains the existing source default.
+// and its disk/storage/VM inventory. Reuse the registry's per-sighting
+// freshness rule instead of increasing a source-wide threshold for every agent.
+// Missing or invalid cadence retains the existing source default.
 func hostReportSourceStatus(host models.Host) map[DataSource]SourceStatus {
 	if host.IntervalSeconds <= 0 {
 		return nil
 	}
 	return map[DataSource]SourceStatus{
 		SourceAgent: {ExpectedUpdateIntervalSeconds: int64(host.IntervalSeconds)},
+	}
+}
+
+// dockerReportSourceStatus keeps the cadence of the report that delivered a
+// Docker host and its container, service, swarm, image, volume, network,
+// secret, and config inventory. Missing or invalid cadence retains the
+// existing SourceDocker default.
+func dockerReportSourceStatus(host models.DockerHost) map[DataSource]SourceStatus {
+	if host.IntervalSeconds <= 0 {
+		return nil
+	}
+	return map[DataSource]SourceStatus{
+		SourceDocker: {ExpectedUpdateIntervalSeconds: int64(host.IntervalSeconds)},
+	}
+}
+
+// kubernetesReportSourceStatus keeps the cadence of the report that delivered
+// a Kubernetes cluster and its workloads/objects. Missing or invalid cadence
+// retains the existing SourceK8s default.
+func kubernetesReportSourceStatus(cluster models.KubernetesCluster) map[DataSource]SourceStatus {
+	if cluster.IntervalSeconds <= 0 {
+		return nil
+	}
+	return map[DataSource]SourceStatus{
+		SourceK8s: {ExpectedUpdateIntervalSeconds: int64(cluster.IntervalSeconds)},
 	}
 }
 
@@ -1586,17 +1611,18 @@ func resourceFromDockerHost(host models.DockerHost) (Resource, ResourceIdentity)
 	metrics := metricsFromDockerHost(host)
 
 	resource := Resource{
-		Type:        ResourceTypeAgent,
-		Technology:  strings.TrimSpace(host.Runtime),
-		Name:        name,
-		Status:      statusFromString(host.Status),
-		LastSeen:    host.LastSeen,
-		UpdatedAt:   time.Now().UTC(),
-		Metrics:     metrics,
-		Uptime:      host.UptimeSeconds,
-		Temperature: host.Temperature,
-		Docker:      docker,
-		Tags:        nil,
+		SourceStatus: dockerReportSourceStatus(host),
+		Type:         ResourceTypeAgent,
+		Technology:   strings.TrimSpace(host.Runtime),
+		Name:         name,
+		Status:       statusFromString(host.Status),
+		LastSeen:     host.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Metrics:      metrics,
+		Uptime:       host.UptimeSeconds,
+		Temperature:  host.Temperature,
+		Docker:       docker,
+		Tags:         nil,
 	}
 
 	return resource, identity
@@ -2737,6 +2763,7 @@ func resourceFromDockerContainer(ct models.DockerContainer, host models.DockerHo
 		}
 	}
 	resource := Resource{
+		SourceStatus: dockerReportSourceStatus(host),
 		Type:         ResourceTypeAppContainer,
 		Technology:   runtime,
 		Name:         ct.Name,
@@ -2773,7 +2800,11 @@ func dockerContainerLifecycleCapabilities(ct models.DockerContainer, host models
 	} else {
 		now = now.UTC()
 	}
-	if threshold := defaultStaleThresholds[SourceDocker]; threshold > 0 && now.Sub(host.LastSeen.UTC()) > threshold {
+	var dockerSighting SourceStatus
+	if host.IntervalSeconds > 0 {
+		dockerSighting.ExpectedUpdateIntervalSeconds = int64(host.IntervalSeconds)
+	}
+	if threshold := sourceStaleThreshold(SourceDocker, dockerSighting, nil); threshold > 0 && now.Sub(host.LastSeen.UTC()) > threshold {
 		return nil
 	}
 
@@ -2957,14 +2988,15 @@ func resourceFromDockerService(service models.DockerService, host models.DockerH
 	}
 
 	resource := Resource{
-		Type:       ResourceTypeDockerService,
-		Technology: "docker",
-		Name:       strings.TrimSpace(service.Name),
-		Status:     statusFromDockerService(service),
-		LastSeen:   host.LastSeen,
-		UpdatedAt:  now,
-		Docker:     docker,
-		Tags:       labelsToTags(docker.Labels),
+		SourceStatus: dockerReportSourceStatus(host),
+		Type:         ResourceTypeDockerService,
+		Technology:   "docker",
+		Name:         strings.TrimSpace(service.Name),
+		Status:       statusFromDockerService(service),
+		LastSeen:     host.LastSeen,
+		UpdatedAt:    now,
+		Docker:       docker,
+		Tags:         labelsToTags(docker.Labels),
 	}
 
 	identity := ResourceIdentity{
@@ -2999,14 +3031,15 @@ func resourceFromDockerImage(image models.DockerImage, host models.DockerHost) (
 		Labels:          labels,
 	}
 	resource := Resource{
-		Type:       ResourceTypeDockerImage,
-		Technology: firstNonEmpty(strings.TrimSpace(host.Runtime), "docker"),
-		Name:       name,
-		Status:     StatusOnline,
-		LastSeen:   host.LastSeen,
-		UpdatedAt:  time.Now().UTC(),
-		Docker:     docker,
-		Tags:       labelsToTags(labels),
+		SourceStatus: dockerReportSourceStatus(host),
+		Type:         ResourceTypeDockerImage,
+		Technology:   firstNonEmpty(strings.TrimSpace(host.Runtime), "docker"),
+		Name:         name,
+		Status:       StatusOnline,
+		LastSeen:     host.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Docker:       docker,
+		Tags:         labelsToTags(labels),
 	}
 	identity := ResourceIdentity{
 		Hostnames: uniqueStrings([]string{name, host.Hostname + ":" + name}),
@@ -3032,14 +3065,15 @@ func resourceFromDockerVolume(volume models.DockerVolume, host models.DockerHost
 		Options:      cloneLabelMap(volume.Options),
 	}
 	resource := Resource{
-		Type:       ResourceTypeDockerVolume,
-		Technology: firstNonEmpty(strings.TrimSpace(host.Runtime), "docker"),
-		Name:       name,
-		Status:     StatusOnline,
-		LastSeen:   host.LastSeen,
-		UpdatedAt:  time.Now().UTC(),
-		Docker:     docker,
-		Tags:       labelsToTags(labels),
+		SourceStatus: dockerReportSourceStatus(host),
+		Type:         ResourceTypeDockerVolume,
+		Technology:   firstNonEmpty(strings.TrimSpace(host.Runtime), "docker"),
+		Name:         name,
+		Status:       StatusOnline,
+		LastSeen:     host.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Docker:       docker,
+		Tags:         labelsToTags(labels),
 	}
 	identity := ResourceIdentity{
 		Hostnames: uniqueStrings([]string{name, host.Hostname + ":" + name}),
@@ -3075,14 +3109,15 @@ func resourceFromDockerNetwork(network models.DockerNetwork, host models.DockerH
 		Subnets:      subnets,
 	}
 	resource := Resource{
-		Type:       ResourceTypeDockerNetwork,
-		Technology: firstNonEmpty(strings.TrimSpace(host.Runtime), "docker"),
-		Name:       name,
-		Status:     StatusOnline,
-		LastSeen:   host.LastSeen,
-		UpdatedAt:  time.Now().UTC(),
-		Docker:     docker,
-		Tags:       labelsToTags(labels),
+		SourceStatus: dockerReportSourceStatus(host),
+		Type:         ResourceTypeDockerNetwork,
+		Technology:   firstNonEmpty(strings.TrimSpace(host.Runtime), "docker"),
+		Name:         name,
+		Status:       StatusOnline,
+		LastSeen:     host.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Docker:       docker,
+		Tags:         labelsToTags(labels),
 	}
 	identity := ResourceIdentity{
 		Hostnames: uniqueStrings([]string{name, host.Hostname + ":" + name}),
@@ -3115,13 +3150,14 @@ func resourceFromDockerTask(task models.DockerTask, host models.DockerHost) (Res
 		Swarm:          convertSwarm(host.Swarm),
 	}
 	resource := Resource{
-		Type:       ResourceTypeDockerTask,
-		Technology: "docker",
-		Name:       name,
-		Status:     statusFromDockerTask(task),
-		LastSeen:   host.LastSeen,
-		UpdatedAt:  time.Now().UTC(),
-		Docker:     docker,
+		SourceStatus: dockerReportSourceStatus(host),
+		Type:         ResourceTypeDockerTask,
+		Technology:   "docker",
+		Name:         name,
+		Status:       statusFromDockerTask(task),
+		LastSeen:     host.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Docker:       docker,
 	}
 	identity := ResourceIdentity{
 		Hostnames:   uniqueStrings([]string{name, strings.TrimSpace(task.ID)}),
@@ -3159,14 +3195,15 @@ func resourceFromDockerSwarmNode(node models.DockerNode, host models.DockerHost)
 		Swarm:               convertSwarm(host.Swarm),
 	}
 	resource := Resource{
-		Type:       ResourceTypeDockerSwarmNode,
-		Technology: "docker",
-		Name:       name,
-		Status:     statusFromDockerSwarmNode(node),
-		LastSeen:   host.LastSeen,
-		UpdatedAt:  time.Now().UTC(),
-		Docker:     docker,
-		Tags:       labelsToTags(labels),
+		SourceStatus: dockerReportSourceStatus(host),
+		Type:         ResourceTypeDockerSwarmNode,
+		Technology:   "docker",
+		Name:         name,
+		Status:       statusFromDockerSwarmNode(node),
+		LastSeen:     host.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Docker:       docker,
+		Tags:         labelsToTags(labels),
 	}
 	identity := ResourceIdentity{
 		Hostnames: uniqueStrings([]string{name, strings.TrimSpace(node.ID)}),
@@ -3196,14 +3233,15 @@ func resourceFromDockerSecret(secret models.DockerSecret, host models.DockerHost
 		Swarm:            convertSwarm(host.Swarm),
 	}
 	resource := Resource{
-		Type:       ResourceTypeDockerSecret,
-		Technology: "docker",
-		Name:       name,
-		Status:     StatusOnline,
-		LastSeen:   host.LastSeen,
-		UpdatedAt:  time.Now().UTC(),
-		Docker:     docker,
-		Tags:       labelsToTags(labels),
+		SourceStatus: dockerReportSourceStatus(host),
+		Type:         ResourceTypeDockerSecret,
+		Technology:   "docker",
+		Name:         name,
+		Status:       StatusOnline,
+		LastSeen:     host.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Docker:       docker,
+		Tags:         labelsToTags(labels),
 	}
 	identity := ResourceIdentity{
 		Hostnames: uniqueStrings([]string{name, strings.TrimSpace(secret.ID)}),
@@ -3232,14 +3270,15 @@ func resourceFromDockerConfig(config models.DockerConfig, host models.DockerHost
 		Swarm:            convertSwarm(host.Swarm),
 	}
 	resource := Resource{
-		Type:       ResourceTypeDockerConfig,
-		Technology: "docker",
-		Name:       name,
-		Status:     StatusOnline,
-		LastSeen:   host.LastSeen,
-		UpdatedAt:  time.Now().UTC(),
-		Docker:     docker,
-		Tags:       labelsToTags(labels),
+		SourceStatus: dockerReportSourceStatus(host),
+		Type:         ResourceTypeDockerConfig,
+		Technology:   "docker",
+		Name:         name,
+		Status:       StatusOnline,
+		LastSeen:     host.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Docker:       docker,
+		Tags:         labelsToTags(labels),
 	}
 	identity := ResourceIdentity{
 		Hostnames: uniqueStrings([]string{name, strings.TrimSpace(config.ID)}),
@@ -3291,12 +3330,13 @@ func resourceFromKubernetesCluster(cluster models.KubernetesCluster, linkedHosts
 	clusterName := kubernetesClusterDisplayName(cluster)
 	metrics := metricsFromKubernetesCluster(cluster, linkedHosts)
 	resource := Resource{
-		Type:      ResourceTypeK8sCluster,
-		Name:      clusterName,
-		Status:    statusFromKubernetesCluster(cluster),
-		LastSeen:  cluster.LastSeen,
-		UpdatedAt: time.Now().UTC(),
-		Metrics:   metrics,
+		SourceStatus: kubernetesReportSourceStatus(cluster),
+		Type:         ResourceTypeK8sCluster,
+		Name:         clusterName,
+		Status:       statusFromKubernetesCluster(cluster),
+		LastSeen:     cluster.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Metrics:      metrics,
 		Kubernetes: &K8sData{
 			ClusterID:          cluster.ID,
 			ClusterName:        clusterName,
@@ -3336,12 +3376,13 @@ func resourceFromKubernetesNode(cluster models.KubernetesCluster, node models.Ku
 		temperature = models.HostSensorPrimaryCPUTemperatureCelsius(linkedHost.Sensors)
 	}
 	resource := Resource{
-		Type:      ResourceTypeK8sNode,
-		Name:      node.Name,
-		Status:    statusFromKubernetesNode(node),
-		LastSeen:  cluster.LastSeen,
-		UpdatedAt: time.Now().UTC(),
-		Metrics:   metrics,
+		SourceStatus: kubernetesReportSourceStatus(cluster),
+		Type:         ResourceTypeK8sNode,
+		Name:         node.Name,
+		Status:       statusFromKubernetesNode(node),
+		LastSeen:     cluster.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Metrics:      metrics,
 		Kubernetes: &K8sData{
 			ClusterID:               cluster.ID,
 			ClusterName:             clusterName,
@@ -3394,13 +3435,14 @@ func resourceFromKubernetesPod(cluster models.KubernetesCluster, pod models.Kube
 	}
 	metrics := metricsFromKubernetesPod(cluster, pod)
 	resource := Resource{
-		Type:       ResourceTypePod,
-		Technology: "kubernetes",
-		Name:       pod.Name,
-		Status:     statusFromKubernetesPod(pod),
-		LastSeen:   cluster.LastSeen,
-		UpdatedAt:  now,
-		Metrics:    metrics,
+		SourceStatus: kubernetesReportSourceStatus(cluster),
+		Type:         ResourceTypePod,
+		Technology:   "kubernetes",
+		Name:         pod.Name,
+		Status:       statusFromKubernetesPod(pod),
+		LastSeen:     cluster.LastSeen,
+		UpdatedAt:    now,
+		Metrics:      metrics,
 		Kubernetes: &K8sData{
 			ClusterID:     cluster.ID,
 			ClusterName:   clusterName,
@@ -3455,12 +3497,13 @@ func resourceFromKubernetesDeployment(cluster models.KubernetesCluster, deployme
 	clusterName := kubernetesClusterDisplayName(cluster)
 	labels := cloneLabelMap(deployment.Labels)
 	resource := Resource{
-		Type:      ResourceTypeK8sDeployment,
-		Name:      deployment.Name,
-		Status:    statusFromKubernetesDeployment(deployment),
-		LastSeen:  cluster.LastSeen,
-		UpdatedAt: time.Now().UTC(),
-		Metrics:   metricsFromKubernetesDeployment(cluster, deployment),
+		SourceStatus: kubernetesReportSourceStatus(cluster),
+		Type:         ResourceTypeK8sDeployment,
+		Name:         deployment.Name,
+		Status:       statusFromKubernetesDeployment(deployment),
+		LastSeen:     cluster.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Metrics:      metricsFromKubernetesDeployment(cluster, deployment),
 		Kubernetes: &K8sData{
 			ClusterID:          cluster.ID,
 			ClusterName:        clusterName,
@@ -3516,14 +3559,15 @@ func resourceFromKubernetesReplicaSet(cluster models.KubernetesCluster, replicaS
 // are populated.
 func namespacedKubernetesResource(cluster models.KubernetesCluster, clusterName, namespace, name string, resourceType ResourceType, status ResourceStatus, data K8sData, labels map[string]string) (Resource, ResourceIdentity) {
 	resource := Resource{
-		Type:       resourceType,
-		Technology: "kubernetes",
-		Name:       name,
-		Status:     status,
-		LastSeen:   cluster.LastSeen,
-		UpdatedAt:  time.Now().UTC(),
-		Kubernetes: &data,
-		Tags:       labelsToTags(labels),
+		SourceStatus: kubernetesReportSourceStatus(cluster),
+		Type:         resourceType,
+		Technology:   "kubernetes",
+		Name:         name,
+		Status:       status,
+		LastSeen:     cluster.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Kubernetes:   &data,
+		Tags:         labelsToTags(labels),
 	}
 	return resource, namespacedKubernetesIdentity(clusterName, namespace, name)
 }
@@ -3552,14 +3596,15 @@ func resourceFromKubernetesNamespace(cluster models.KubernetesCluster, namespace
 	data.Labels = labels
 	data.CreatedAt = zeroTimeToPtr(namespace.CreatedAt)
 	resource := Resource{
-		Type:       ResourceTypeK8sNamespace,
-		Technology: "kubernetes",
-		Name:       namespace.Name,
-		Status:     statusFromKubernetesPhase(namespace.Phase),
-		LastSeen:   cluster.LastSeen,
-		UpdatedAt:  time.Now().UTC(),
-		Kubernetes: &data,
-		Tags:       labelsToTags(labels),
+		SourceStatus: kubernetesReportSourceStatus(cluster),
+		Type:         ResourceTypeK8sNamespace,
+		Technology:   "kubernetes",
+		Name:         namespace.Name,
+		Status:       statusFromKubernetesPhase(namespace.Phase),
+		LastSeen:     cluster.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Kubernetes:   &data,
+		Tags:         labelsToTags(labels),
 	}
 	identity := ResourceIdentity{
 		Hostnames:   uniqueStrings([]string{namespace.Name, clusterName + ":" + namespace.Name}),
@@ -3729,14 +3774,15 @@ func resourceFromKubernetesPersistentVolume(cluster models.KubernetesCluster, vo
 	data.Labels = labels
 	data.CreatedAt = zeroTimeToPtr(volume.CreatedAt)
 	resource := Resource{
-		Type:       ResourceTypeK8sPV,
-		Technology: "kubernetes",
-		Name:       volume.Name,
-		Status:     statusFromKubernetesPhase(volume.Phase),
-		LastSeen:   cluster.LastSeen,
-		UpdatedAt:  time.Now().UTC(),
-		Kubernetes: &data,
-		Tags:       labelsToTags(labels),
+		SourceStatus: kubernetesReportSourceStatus(cluster),
+		Type:         ResourceTypeK8sPV,
+		Technology:   "kubernetes",
+		Name:         volume.Name,
+		Status:       statusFromKubernetesPhase(volume.Phase),
+		LastSeen:     cluster.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Kubernetes:   &data,
+		Tags:         labelsToTags(labels),
 	}
 	identity := ResourceIdentity{
 		Hostnames:   uniqueStrings([]string{volume.Name, clusterName + ":" + volume.Name}),
@@ -3778,14 +3824,15 @@ func resourceFromKubernetesStorageClass(cluster models.KubernetesCluster, class 
 	data.Labels = labels
 	data.CreatedAt = zeroTimeToPtr(class.CreatedAt)
 	resource := Resource{
-		Type:       ResourceTypeK8sStorageClass,
-		Technology: "kubernetes",
-		Name:       class.Name,
-		Status:     StatusOnline,
-		LastSeen:   cluster.LastSeen,
-		UpdatedAt:  time.Now().UTC(),
-		Kubernetes: &data,
-		Tags:       labelsToTags(labels),
+		SourceStatus: kubernetesReportSourceStatus(cluster),
+		Type:         ResourceTypeK8sStorageClass,
+		Technology:   "kubernetes",
+		Name:         class.Name,
+		Status:       StatusOnline,
+		LastSeen:     cluster.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Kubernetes:   &data,
+		Tags:         labelsToTags(labels),
 	}
 	identity := ResourceIdentity{
 		Hostnames:   uniqueStrings([]string{class.Name, clusterName + ":" + class.Name}),
@@ -3865,14 +3912,15 @@ func resourceFromKubernetesClusterRole(cluster models.KubernetesCluster, role mo
 	data.Labels = labels
 	data.CreatedAt = zeroTimeToPtr(role.CreatedAt)
 	resource := Resource{
-		Type:       ResourceTypeK8sClusterRole,
-		Technology: "kubernetes",
-		Name:       role.Name,
-		Status:     StatusOnline,
-		LastSeen:   cluster.LastSeen,
-		UpdatedAt:  time.Now().UTC(),
-		Kubernetes: &data,
-		Tags:       labelsToTags(labels),
+		SourceStatus: kubernetesReportSourceStatus(cluster),
+		Type:         ResourceTypeK8sClusterRole,
+		Technology:   "kubernetes",
+		Name:         role.Name,
+		Status:       StatusOnline,
+		LastSeen:     cluster.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Kubernetes:   &data,
+		Tags:         labelsToTags(labels),
 	}
 	identity := ResourceIdentity{
 		Hostnames:   uniqueStrings([]string{role.Name, clusterName + ":" + role.Name}),
@@ -3910,14 +3958,15 @@ func resourceFromKubernetesClusterRoleBinding(cluster models.KubernetesCluster, 
 	data.Labels = labels
 	data.CreatedAt = zeroTimeToPtr(binding.CreatedAt)
 	resource := Resource{
-		Type:       ResourceTypeK8sClusterRoleBinding,
-		Technology: "kubernetes",
-		Name:       binding.Name,
-		Status:     StatusOnline,
-		LastSeen:   cluster.LastSeen,
-		UpdatedAt:  time.Now().UTC(),
-		Kubernetes: &data,
-		Tags:       labelsToTags(labels),
+		SourceStatus: kubernetesReportSourceStatus(cluster),
+		Type:         ResourceTypeK8sClusterRoleBinding,
+		Technology:   "kubernetes",
+		Name:         binding.Name,
+		Status:       StatusOnline,
+		LastSeen:     cluster.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Kubernetes:   &data,
+		Tags:         labelsToTags(labels),
 	}
 	identity := ResourceIdentity{
 		Hostnames:   uniqueStrings([]string{binding.Name, clusterName + ":" + binding.Name}),
@@ -4008,13 +4057,14 @@ func resourceFromKubernetesEvent(cluster models.KubernetesCluster, event models.
 		data.CreatedAt = event.LastSeen
 	}
 	resource := Resource{
-		Type:       ResourceTypeK8sEvent,
-		Technology: "kubernetes",
-		Name:       firstNonEmpty(event.Name, event.Reason, event.InvolvedName),
-		Status:     statusFromKubernetesEvent(event),
-		LastSeen:   cluster.LastSeen,
-		UpdatedAt:  time.Now().UTC(),
-		Kubernetes: &data,
+		SourceStatus: kubernetesReportSourceStatus(cluster),
+		Type:         ResourceTypeK8sEvent,
+		Technology:   "kubernetes",
+		Name:         firstNonEmpty(event.Name, event.Reason, event.InvolvedName),
+		Status:       statusFromKubernetesEvent(event),
+		LastSeen:     cluster.LastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Kubernetes:   &data,
 	}
 	return resource, namespacedKubernetesIdentity(clusterName, event.Namespace, resource.Name)
 }
