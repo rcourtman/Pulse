@@ -215,6 +215,7 @@ export function WorkloadsSurface(props: WorkloadsSurfaceProps) {
             guestParentNodeMap={state.guestParentNodeMap}
             groupingMode={state.groupingMode}
             handleCustomUrlUpdate={state.handleCustomUrlUpdate}
+            handleIgnoredMetricsUpdate={state.handleIgnoredMetricsUpdate}
             handleSort={state.handleSort}
             handleTagClick={state.handleTagClick}
             activeSummaryWorkloadId={state.activeSummaryWorkloadId}

@@ -41,6 +41,8 @@ import {
 import { getWorkloadQemuAgentVersion } from './guestRowModel';
 import { type WorkloadTableMetricHistoryRange } from './workloadMetricHistoryModel';
 import { useWorkloadsControlsState } from './useWorkloadsControlsState';
+import { normalizeGuestIgnoredMetrics } from '@/api/guestMetadata';
+import { getWorkloadGuestMetadataRecord } from './workloadGuestMetadataRecord';
 import { useWorkloadGuestMetadataState } from './useWorkloadGuestMetadataState';
 import { useWorkloadSelectionState } from './useWorkloadSelectionState';
 import { useWorkloadsDerivedState } from './useWorkloadsDerivedState';
@@ -150,7 +152,8 @@ export function useWorkloadsState(props: WorkloadsStateOptions) {
         previous.size === next.size && [...next].every((id) => previous.has(id)),
     },
   );
-  const { guestMetadata, handleCustomUrlUpdate } = useWorkloadGuestMetadataState(metadataIds);
+  const { guestMetadata, handleCustomUrlUpdate, handleIgnoredMetricsUpdate } =
+    useWorkloadGuestMetadataState(metadataIds);
   const infrastructureSources = useUnifiedResources({
     query: WORKLOADS_INFRASTRUCTURE_SOURCES_QUERY,
     cacheKey: 'workloads-infrastructure-sources',
@@ -418,8 +421,9 @@ export function useWorkloadsState(props: WorkloadsStateOptions) {
     lastConnected = isConnected;
   });
 
-  const guestSortComparator = createMemo(() =>
-    createWorkloadSortComparator(sortKey() || '', sortDirection(), {
+  const guestSortComparator = createMemo(() => {
+    const metadataById = guestMetadata();
+    return createWorkloadSortComparator(sortKey() || '', sortDirection(), {
       memoryValue: (guest) => {
         if (workloadMemoryDisplayBasis() !== 'host') {
           return guest.memory?.usage;
@@ -435,8 +439,12 @@ export function useWorkloadsState(props: WorkloadsStateOptions) {
           ? (used / hostTotal) * 100
           : null;
       },
-    }),
-  );
+      isMetricIgnored: (guest, metric) =>
+        normalizeGuestIgnoredMetrics(
+          getWorkloadGuestMetadataRecord(guest, metadataById)?.ignoredMetrics,
+        ).includes(metric),
+    });
+  });
 
   const filteredGuests = createMemo(() => {
     const params: FilterWorkloadsParams = {
@@ -594,6 +602,7 @@ export function useWorkloadsState(props: WorkloadsStateOptions) {
     guestParentNodeMap,
     handleBeforeAutoFocus,
     handleCustomUrlUpdate,
+    handleIgnoredMetricsUpdate,
     handleNodeSelect,
     handleSort,
     handleTagClick,

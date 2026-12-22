@@ -315,6 +315,7 @@ export const createWorkloadSortComparator = (
   sortDirection: SortDirection,
   options: {
     memoryValue?: (guest: WorkloadGuest) => number | null | undefined;
+    isMetricIgnored?: (guest: WorkloadGuest, metric: 'cpu' | 'memory' | 'disk') => boolean;
   } = {},
 ): ((a: WorkloadGuest, b: WorkloadGuest) => number) | null => {
   if (!sortKey) {
@@ -349,14 +350,14 @@ export const createWorkloadSortComparator = (
       aVal = getWorkloadQemuAgentVersion(a);
       bVal = getWorkloadQemuAgentVersion(b);
     } else if (sortKey === 'cpu') {
-      aVal = getWorkloadCPUPercent(a.cpu) ?? 0;
-      bVal = getWorkloadCPUPercent(b.cpu) ?? 0;
+      aVal = options.isMetricIgnored?.(a, 'cpu') ? null : (getWorkloadCPUPercent(a.cpu) ?? 0);
+      bVal = options.isMetricIgnored?.(b, 'cpu') ? null : (getWorkloadCPUPercent(b.cpu) ?? 0);
     } else if (sortKey === 'memory') {
-      aVal = memorySortValue(a);
-      bVal = memorySortValue(b);
+      aVal = options.isMetricIgnored?.(a, 'memory') ? null : memorySortValue(a);
+      bVal = options.isMetricIgnored?.(b, 'memory') ? null : memorySortValue(b);
     } else if (sortKey === 'disk') {
-      aVal = getDiskUsagePercent(a);
-      bVal = getDiskUsagePercent(b);
+      aVal = options.isMetricIgnored?.(a, 'disk') ? null : getDiskUsagePercent(a);
+      bVal = options.isMetricIgnored?.(b, 'disk') ? null : getDiskUsagePercent(b);
     } else if (sortKey === 'diskIo') {
       aVal = Math.max(0, a.diskRead || 0) + Math.max(0, a.diskWrite || 0);
       bVal = Math.max(0, b.diskRead || 0) + Math.max(0, b.diskWrite || 0);

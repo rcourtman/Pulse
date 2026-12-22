@@ -1,6 +1,10 @@
 import { createEffect, createSignal, on, onCleanup, onMount, type Accessor } from 'solid-js';
-import { GuestMetadataAPI } from '@/api/guestMetadata';
-import type { GuestMetadata } from '@/api/guestMetadata';
+import {
+  GuestMetadataAPI,
+  normalizeGuestIgnoredMetrics,
+  type GuestIgnoredMetric,
+  type GuestMetadata,
+} from '@/api/guestMetadata';
 import { getOrgID } from '@/utils/apiClient';
 import { logger } from '@/utils/logger';
 import { normalizeOrgScope } from '@/utils/orgScope';
@@ -115,6 +119,52 @@ export function useWorkloadGuestMetadataState(metadataIds?: Accessor<ReadonlySet
     });
   };
 
+  const handleIgnoredMetricsUpdate = (guestId: string, ignoredMetrics: readonly string[]) => {
+    if (disposed) return;
+    const normalized = normalizeGuestIgnoredMetrics(ignoredMetrics);
+    const current = normalizeGuestIgnoredMetrics(guestMetadata()[guestId]?.ignoredMetrics);
+    if (
+      normalized.length === current.length &&
+      normalized.every((metric, index) => metric === current[index])
+    ) {
+      return;
+    }
+
+    refreshRevision += 1;
+    updateGuestMetadataState((prev) => {
+      const previousEntry = prev[guestId];
+      if (normalized.length === 0) {
+        if (!previousEntry || !previousEntry.ignoredMetrics?.length) {
+          return prev;
+        }
+        const { ignoredMetrics: _removed, ...restEntry } = previousEntry;
+        const hasAdditionalMetadata = Object.entries(restEntry).some(
+          ([key, value]) => key !== 'id' && value !== undefined,
+        );
+        if (!hasAdditionalMetadata) {
+          const { [guestId]: _omit, ...rest } = prev;
+          return rest;
+        }
+        return {
+          ...prev,
+          [guestId]: {
+            ...restEntry,
+            id: restEntry.id ?? guestId,
+          },
+        };
+      }
+
+      const nextEntry: GuestMetadata = {
+        ...(previousEntry || { id: guestId }),
+        ignoredMetrics: normalized as GuestIgnoredMetric[],
+      };
+      return {
+        ...prev,
+        [guestId]: nextEntry,
+      };
+    });
+  };
+
   // The server migrates provider metadata keys before publishing a node move.
   // Refetch when that boundary coordinate changes, rather than retaining only
   // the initial map under the previous node key. Metric-only ticks keep it.
@@ -133,8 +183,16 @@ export function useWorkloadGuestMetadataState(metadataIds?: Accessor<ReadonlySet
       if (detail?.metadataKind === 'agent') return;
 
       if (detail?.metadataId) {
-        handleCustomUrlUpdate(detail.metadataId, detail.customUrl ?? '');
-        return;
+        let handled = false;
+        if ('customUrl' in detail) {
+          handleCustomUrlUpdate(detail.metadataId, detail.customUrl ?? '');
+          handled = true;
+        }
+        if ('ignoredMetrics' in detail) {
+          handleIgnoredMetricsUpdate(detail.metadataId, detail.ignoredMetrics ?? []);
+          handled = true;
+        }
+        if (handled) return;
       }
 
       void refreshGuestMetadata();
@@ -157,5 +215,6 @@ export function useWorkloadGuestMetadataState(metadataIds?: Accessor<ReadonlySet
   return {
     guestMetadata,
     handleCustomUrlUpdate,
+    handleIgnoredMetricsUpdate,
   };
 }

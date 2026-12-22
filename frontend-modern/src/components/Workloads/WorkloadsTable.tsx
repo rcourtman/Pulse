@@ -25,6 +25,7 @@ type WorkloadsTableProps = Pick<
   | 'guestParentNodeMap'
   | 'groupingMode'
   | 'handleCustomUrlUpdate'
+  | 'handleIgnoredMetricsUpdate'
   | 'handleSort'
   | 'handleTagClick'
   | 'activeSummaryWorkloadId'
@@ -134,6 +135,7 @@ export function WorkloadsTable(props: WorkloadsTableProps) {
             guestParentNodeMap={props.guestParentNodeMap}
             groupingMode={props.groupingMode}
             handleCustomUrlUpdate={props.handleCustomUrlUpdate}
+            handleIgnoredMetricsUpdate={props.handleIgnoredMetricsUpdate}
             handleTagClick={props.handleTagClick}
             activeSummaryWorkloadId={props.activeSummaryWorkloadId}
             nestedWorkloadContextByGuestId={props.nestedWorkloadContextByGuestId}

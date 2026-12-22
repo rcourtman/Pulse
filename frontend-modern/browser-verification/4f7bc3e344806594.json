@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "base_sha": "7d9a5d2282892eab634ca47292004e56b04a90f9",
+  "verified_at": "2026-12-22T19:53:36Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/guestMetadata.ts",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawerManage.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawerOverview.tsx",
+    "frontend-modern/src/components/Workloads/GuestIgnoredMetricsField.tsx",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadPanel.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadsSurface.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadsTable.tsx",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts",
+    "frontend-modern/src/components/Workloads/guestRowModel.tsx",
+    "frontend-modern/src/components/Workloads/useWorkloadGuestMetadataState.ts",
+    "frontend-modern/src/components/Workloads/useWorkloadsState.ts",
+    "frontend-modern/src/components/Workloads/workloadSelectors.ts",
+    "frontend-modern/src/utils/resourceMetadataEvents.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/guestMetadata.ts": "1b145ab03d9773316e88bc755c58975c59597e28f11865e0c962350dcab9cd95",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx": "8dfe15f1a4f7a4afca7304cc888bcb9c0236415d9d6335f0d848afa8ab711908",
+    "frontend-modern/src/components/Workloads/GuestDrawerManage.tsx": "c627694e3829ebf149b4feb16fc18f07fc786cac22abe92227e6f2a1becccd94",
+    "frontend-modern/src/components/Workloads/GuestDrawerOverview.tsx": "fe4ecc70e5f6555682b977a5cd2201efa98c6b13426e3a8fdb8e2eca92bed382",
+    "frontend-modern/src/components/Workloads/GuestIgnoredMetricsField.tsx": "7a9cd13a240ba545395eccb09d1d167ecf56c33d70b502c2a623bb96908e18f0",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx": "9deaa5429677fceb83eae56354d3de4b6686aa932611ec34bbf11a210a70d07c",
+    "frontend-modern/src/components/Workloads/WorkloadPanel.tsx": "22b7432983179b91461beb24296644fa4ddf303dae02000e29b19aa6d6c83462",
+    "frontend-modern/src/components/Workloads/WorkloadsSurface.tsx": "1ccb2e20b7fd3cc0472e5c72fc88710b0a32caa25e087f02707763ad7fe4573f",
+    "frontend-modern/src/components/Workloads/WorkloadsTable.tsx": "f4513fd1cd57440ea6e763029ad175739953f84fe00cf424f309344354df7662",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts": "3ad83de2802e1fb7cbdf8883b3b14683c3e4845ec05265422bfb345938a96d59",
+    "frontend-modern/src/components/Workloads/guestRowModel.tsx": "42586071af1ec9f5b2d1d62b3f06671a5b2a8c343b4f2a2287a5bb01b44d6e33",
+    "frontend-modern/src/components/Workloads/useWorkloadGuestMetadataState.ts": "e57c3f37f544f8b443e633785417b72440d4ec1a6810917e5f66ba2e34e6d37b",
+    "frontend-modern/src/components/Workloads/useWorkloadsState.ts": "3b1c8bf63972bd18c38f002537ba231d1f785f02c28a2bbde9c9bec10972c31f",
+    "frontend-modern/src/components/Workloads/workloadSelectors.ts": "6a4f75df8c937d35e28e6b8e5b25d23b116d6caaae4b7602f1cecfef531e5e6b",
+    "frontend-modern/src/utils/resourceMetadataEvents.ts": "66186b5035dd5a5235d57cd6edf47a03d6edad649a6bf82174e220c0a489a6ac"
+  },
+  "routes": [
+    "/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop light (1280x900) Proxmox workloads table and expanded cisco-c9800-cl Overview tab showing neutral Ignored memory cell, 14.9 GB RAM and Memory display ignored facts strip while CPU, Disk, and ubuntu-app-01 render normally (paired with base 7d9a5d228289 showing 99% memory bar)",
+    "Desktop light (1280x900) expanded cisco-c9800-cl Manage tab showing Ignored metrics card (Ignore CPU unchecked, Ignore Memory checked, Ignore Disk unchecked) above preserved Web Interface URL",
+    "Desktop dark (1280x900) expanded cisco-c9800-cl Manage tab and Ignored metrics card with clean contrast and 0px horizontal overflow",
+    "Mobile light (390x844) Proxmox workloads table showing Ignored memory pill on cisco-c9800-cl and normal readings on ubuntu-app-01 with 0px horizontal overflow"
+  ],
+  "interactions": [
+    "Hydrated ignoredMetrics=['memory'] from GET /api/guests/metadata onto table cell, Overview facts strip, and Manage checkboxes",
+    "Toggled Ignore Disk on and off in Manage tab, verified PUT /api/guests/metadata/pve:pve-lab:qemu:101 payloads ['disk','memory'] and ['memory'], verified table Disk cell switched to Ignored and restored to 34% (15.8 GB/46.6 GB) with preserved customUrl and 0 console/page/network errors"
+  ]
+}
