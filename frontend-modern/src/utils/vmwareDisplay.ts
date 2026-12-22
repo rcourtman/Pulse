@@ -4,8 +4,10 @@ import {
 } from '@/features/platformPage/resourceStaleness';
 import type { Resource, ResourceVMwareMeta } from '@/types/resource';
 import { getServerNow } from '@/utils/relativeTimeClock';
-import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
-import { normalizeSourcePlatformKey } from '@/utils/sourcePlatforms';
+import {
+  getResourceSourceStatus,
+  hasUnrelatedImpairedSourceFor,
+} from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { buildProviderStaleNotice, type ProviderStaleNotice } from '@/utils/truenasDatasetState';
 
@@ -21,36 +23,6 @@ const ERROR_VMWARE_SOURCE_STATUSES = new Set(['error', 'failed', 'unauthorized']
 
 const normalizeStatusToken = (value: unknown): string =>
   typeof value === 'string' ? value.trim().toLowerCase() : '';
-
-const isVmwareSourceKey = (key: string): boolean => {
-  const normalized = normalizeSourcePlatformKey(key) || key.trim().toLowerCase();
-  return normalized === 'vmware' || normalized === 'vmware-vsphere';
-};
-
-const hasUnrelatedImpairedSource = (resource: Resource): boolean => {
-  const checkMap = (sourceStatus: Record<string, unknown> | undefined): boolean => {
-    if (!sourceStatus) return false;
-    for (const [key, value] of Object.entries(sourceStatus)) {
-      if (isVmwareSourceKey(key)) continue;
-      if (!value || typeof value !== 'object') continue;
-      const status = normalizeStatusToken((value as { status?: unknown }).status);
-      if (
-        status &&
-        !CONNECTED_VMWARE_SOURCE_STATUSES.has(status) &&
-        !QUIET_VMWARE_SOURCE_STATUSES.has(status)
-      ) {
-        return true;
-      }
-    }
-    return false;
-  };
-  return (
-    checkMap(resource.sourceStatus as Record<string, unknown> | undefined) ||
-    checkMap(
-      (resource.platformData?.sourceStatus as Record<string, unknown> | undefined) ?? undefined,
-    )
-  );
-};
 
 export const formatVmwareClusterServices = (meta: ResourceVMwareMeta | undefined): string => {
   const parts: string[] = [];
@@ -87,6 +59,9 @@ export const getVmwareStaleNotice = (
     getResourceSourceStatus(resource, 'vmware-vsphere');
   const healthStale = getResourceStaleness(resource);
   const reportedAge = healthStale?.age ?? null;
+  const hasUnrelatedImpaired = hasUnrelatedImpairedSourceFor(resource, 'vmware-vsphere', {
+    countSourceErrors: true,
+  });
 
   if (entry) {
     const status = normalizeStatusToken(entry.status);
@@ -94,14 +69,29 @@ export const getVmwareStaleNotice = (
     const error = asTrimmedString(entry.error);
     if (QUIET_VMWARE_SOURCE_STATUSES.has(status) && !error) return null;
     if (status || error) {
-      const notice = buildProviderStaleNotice(entry, 'vCenter');
+      // An explicit vCenter error on an unestablished (pending/unknown/empty)
+      // status is an active collection error, never quiet or merely degraded.
+      const isUnestablishedError =
+        Boolean(error) && (!status || QUIET_VMWARE_SOURCE_STATUSES.has(status));
+      const isCollectionError = ERROR_VMWARE_SOURCE_STATUSES.has(status) || isUnestablishedError;
+      const notice = buildProviderStaleNotice(
+        isUnestablishedError ? { ...entry, status: 'error' } : entry,
+        'vCenter',
+      );
       if (notice) {
-        const { age, lastReadingMs } = resolveResourceStaleAge(entry.lastSeen, reportedAge, nowMs);
+        // Never borrow an unrelated impaired source's aggregate telemetry_stale
+        // age onto a vCenter notice that has no valid lastSeen of its own.
+        const safeReportedAge = hasUnrelatedImpaired ? null : reportedAge;
+        const { age, lastReadingMs } = resolveResourceStaleAge(
+          entry.lastSeen,
+          safeReportedAge,
+          nowMs,
+        );
         const detail =
           age && !notice.detail.includes(age)
             ? `${notice.detail} (last report ${age} ago)`
             : notice.detail;
-        const kind: VmwareStaleNoticeKind = ERROR_VMWARE_SOURCE_STATUSES.has(status)
+        const kind: VmwareStaleNoticeKind = isCollectionError
           ? 'error'
           : status === 'stale'
             ? 'stale'
@@ -117,7 +107,7 @@ export const getVmwareStaleNotice = (
     }
   }
 
-  if (!healthStale || hasUnrelatedImpairedSource(resource)) return null;
+  if (!healthStale || hasUnrelatedImpaired) return null;
   const { age } = resolveResourceStaleAge(undefined, reportedAge, nowMs);
   return {
     badge: 'Stale data',

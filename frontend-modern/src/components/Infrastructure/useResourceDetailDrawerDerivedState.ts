@@ -152,6 +152,19 @@ export const useResourceDetailDrawerDerivedState = (
         return { variant: 'warning' as const, label: k8sFreshness.label };
       }
     }
+    const isVmwareDirectResource =
+      current.platformType === 'vmware-vsphere' ||
+      current.platformScopes?.includes('vmware-vsphere') === true ||
+      Boolean(current.vmware);
+    if (isVmwareDirectResource && base.variant !== 'danger' && base.variant !== 'warning') {
+      const vmwareFreshness = getVmwareStaleNotice(current);
+      if (vmwareFreshness) {
+        return {
+          variant: 'warning' as const,
+          label: vmwareFreshness.kind === 'error' ? 'Collection error' : vmwareFreshness.badge,
+        };
+      }
+    }
     return base;
   });
   const healthIssue = createMemo(() => getResourceHealthIssuePresentation(resource()));

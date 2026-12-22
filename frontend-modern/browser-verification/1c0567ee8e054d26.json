@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "base_sha": "278a10b2ac636151f96b3e4bb6b4a46298b40882",
+  "verified_at": "2026-12-22T08:52:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereHostsTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts",
+    "frontend-modern/src/utils/vmwareDisplay.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts": "fea3b6d7777c5bfe3184fb990e50deacf8a38d65158848c0c9d4ea68e5d2d8aa",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "678f49a2db131d20a83cc316679e7249941406e4c7604052ec52db037cf88a97",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts": "fa1537b1e6e9f327d29d9be5858f54b9e59d2b9136dc52c57032115e1f380051",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx": "9c7aa0bf04bf77ee697a30b4d8938d7923c943e98181a2b1355561a77c8a04c5",
+    "frontend-modern/src/features/vmware/VsphereHostsTable.tsx": "54273218dc5f68ed352019c72764c0362a482f15a9538fac2c0fa4a379aa4e4d",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx": "6178c456ba78e91ac73c24aada32a3ae56d472b249aecb1de1257c46368726ff",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts": "a99bc93244827ddd71433cd973c6e18a62743bc945c3b68c4ebb80083278842d",
+    "frontend-modern/src/utils/vmwareDisplay.ts": "eb3e2e50821fed15a1bca1d6373316c4125a144e9e6811b9b32388acddb32f34"
+  },
+  "routes": [
+    "/vmware/overview",
+    "/vmware/storage",
+    "/vmware/networks"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 1280,
+      "height": 960,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Verified paired BEFORE (278a10b2ac) vs AFTER builds on /vmware/overview in desktop light (1280x900), desktop dark (1280x900), and mobile light (390x844): BEFORE misclassified pending-with-error host esxi-pending-err.lab.local as degraded ('Some vSphere collection sources are degraded' banner) with false borrowed unrelated-agent silence age ('Stale data · 47m') and rendered all stale/errored host metrics at full brightness (0 dimmed cells); AFTER classifies esxi-pending-err under 'Some vSphere collections failed' with 'Collection error' and no borrowed age, dims all 5 retained cells (CPU, Memory, Uptime, Datastores, VMs) on stale/errored pure hosts, dims only the 2 vCenter-owned cells (Datastores, VMs) on hybrid live-agent esxi-hybrid.lab.local while keeping live CPU/Memory/Uptime crisp, and keeps healthy esxi-healthy.lab.local undimmed with 0px horizontal overflow.",
+    "Verified paired BEFORE vs AFTER expanded esxi-stale.lab.local host drawer on /vmware/overview (1280x960 light): AFTER displays the dimmed host row above, amber header dot, Worth checking Readings notice ('vCenter has not updated this recently (last report 25m ago)'), and Latest readings deferred last-known CPU/Memory qualification with 0px horizontal overflow.",
+    "Verified paired BEFORE vs AFTER /vmware/storage in desktop light (1280x900) and mobile light (390x844) and /vmware/networks in desktop light (1280x900): BEFORE merged pending-with-error iscsi-pending-err and Storage VLAN into the Stale banner with borrowed 47m unrelated-agent age ('Stale data · 47m') and 0 dimmed cells; AFTER separates Edge vCenter into dedicated collection-failed banners ('Last vCenter reading: Edge vCenter (no reading time reported).'), labels rows 'Collection error' without borrowed age, dims retained Capacity/Hosts/VMs/Consumers (4 cells) on stale/errored datastores and Hosts/VMs/Connected VMs (3 cells) on stale/errored networks, and keeps healthy nvme-primary and VM Network undimmed. All 14 paired PNG captures were directly pixel-reviewed via read_file."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served matching BEFORE (278a10b2ac) and AFTER Vite production builds in headless Chromium via pulse-worker-browser with deterministic REST/WebSocket/metrics-history fixtures.",
+    "Inspected /vmware/overview in desktop light/dark and 390px mobile light, verifying Collection error attribution, suppression of borrowed unrelated-agent 47m age, and opacity-50 dimming across pure stale, errored, and hybrid live-agent ESXi hosts.",
+    "Expanded esxi-stale.lab.local host drawer via its chevron button at 1280x960 light, then navigated to /vmware/storage (desktop + 390px mobile) and /vmware/networks (desktop), confirming separate collection-failed vs stale banners, opacity-50 dimming on retained cells, 0 console/page/network errors, and 0px horizontal overflow."
+  ],
+  "browser": "Playwright Chromium via pulse-worker-browser"
+}

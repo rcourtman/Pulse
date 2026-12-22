@@ -286,20 +286,49 @@ const isVmwareScopedStorage = (resource: Resource): boolean =>
     Boolean(resource.sourceStatus?.['vmware-vsphere']) ||
     Boolean(getResourceSourceStatus(resource, 'vmware-vsphere')));
 
-const getRetainedVcenterReading = (resource: Resource, nowMs?: number) => {
-  const isHost =
+const isVmwareScopedVM = (resource: Resource): boolean =>
+  resource.type === 'vm' &&
+  (resource.platformType === 'vmware-vsphere' ||
+    resource.platformScopes?.includes('vmware-vsphere') === true ||
+    resource.sources?.includes('vmware-vsphere') === true ||
+    resource.sources?.includes('vmware') === true ||
+    Boolean(resource.vmware));
+
+const getRetainedVcenterReading = (
+  resource: Resource,
+  nowMs?: number,
+): { kind: 'host' | 'vm' | 'storage'; message: string; hasLiveAge: boolean } | null => {
+  const kind: 'host' | 'vm' | 'storage' | null =
     resource.type === 'agent' &&
-    (resource.platformType === 'vmware-vsphere' || Boolean(resource.vmware));
-  if (!isHost && !isVmwareScopedStorage(resource)) return null;
+    (resource.platformType === 'vmware-vsphere' || Boolean(resource.vmware))
+      ? 'host'
+      : isVmwareScopedVM(resource)
+        ? 'vm'
+        : isVmwareScopedStorage(resource)
+          ? 'storage'
+          : null;
+  if (!kind) return null;
   const stale = getVmwareStaleNotice(resource, nowMs);
   if (!stale) return null;
-  const message = stale.error
-    ? ensureStaleNoticeSentence(stale.detail)
-    : stale.age
-      ? `vCenter has not updated this ${isHost ? 'host' : 'datastore'} recently (last report ${stale.age} ago).`
-      : `vCenter has not updated this ${isHost ? 'host' : 'datastore'} recently.`;
+  // On a hybrid ESXi host or vSphere VM carrying a connected, non-stale Pulse
+  // Agent, keep live agent host/guest metrics flowing while vCenter is silent.
+  if (
+    (kind === 'host' || kind === 'vm') &&
+    getResourceSourceHealth(resource, 'agent') === 'connected' &&
+    resource.agent?.stale !== true &&
+    !getResourceStaleness(resource)
+  ) {
+    return null;
+  }
+  const subject = kind === 'host' ? 'host' : kind === 'vm' ? 'VM' : 'datastore';
+  const message =
+    stale.error || stale.kind === 'error'
+      ? ensureStaleNoticeSentence(stale.detail)
+      : stale.age
+        ? `vCenter has not updated this ${subject} recently (last report ${stale.age} ago).`
+        : `vCenter has not updated this ${subject} recently.`;
   return {
-    isHost,
+    kind,
     message,
     hasLiveAge: stale.lastReadingMs !== undefined,
   };
@@ -450,16 +479,20 @@ export const getResourceMetricsHistoryDeferredMetrics = (
   }
   const retainedVcenter = getRetainedVcenterReading(resource, nowMs);
   if (retainedVcenter) {
-    const { isHost, message } = retainedVcenter;
-    if (isHost) {
+    const { kind, message } = retainedVcenter;
+    if (kind === 'host' || kind === 'vm') {
       for (const [metric, lastKnownValue] of Object.entries({
         cpu: finiteMetric(resource.cpu?.current),
         memory: resource.memory ? finiteMetric(getMemoryPercent(resource)) : undefined,
+        ...(kind === 'vm'
+          ? { disk: resource.disk ? finiteMetric(getDiskPercent(resource)) : undefined }
+          : {}),
         netin: finiteMetric(resource.network?.rxBytes),
         netout: finiteMetric(resource.network?.txBytes),
         diskread: finiteMetric(resource.diskIO?.readRate),
         diskwrite: finiteMetric(resource.diskIO?.writeRate),
       })) {
+        if (metrics[metric]) continue;
         if (metric === 'cpu' || metric === 'memory' || lastKnownValue !== undefined) {
           metrics[metric] = { lastKnownValue, message };
         }
@@ -598,13 +631,13 @@ export const getResourceMetricsHistoryCurrentMetrics = (
   const retainedKubernetes = getRetainedKubernetesReading(resource);
   const retainedDockerContainer = getRetainedDockerContainerReading(resource, parentHost);
   const hideHost =
-    retainedVcenter?.isHost === true ||
+    retainedVcenter?.kind === 'host' ||
+    retainedVcenter?.kind === 'vm' ||
     retainedTrueNAS?.kind === 'system' ||
     Boolean(retainedStandaloneAgent) ||
     Boolean(retainedKubernetes) ||
     Boolean(retainedDockerContainer);
-  const hideStorage =
-    (retainedVcenter !== null && !retainedVcenter.isHost) || retainedTrueNAS?.kind === 'storage';
+  const hideStorage = retainedVcenter?.kind === 'storage' || retainedTrueNAS?.kind === 'storage';
   const hideDisk = retainedTrueNAS?.kind === 'disk';
   const disk = guestDiskReading(resource);
   const diskPercent =

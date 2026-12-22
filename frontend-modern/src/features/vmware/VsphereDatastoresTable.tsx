@@ -331,6 +331,7 @@ export const VsphereDatastoresTable: Component<{
                         .filter(Boolean)
                         .join(' · ');
                     const disk = createMemo(() => capacityDisk(datastore));
+                    const staleMetricClass = () => (issue()?.stale ? 'opacity-50' : '');
                     const detailRowId = () => drawer.detailRowId(datastore);
                     const isExpanded = () => drawer.isExpanded(datastore);
                     return (
@@ -338,6 +339,7 @@ export const VsphereDatastoresTable: Component<{
                         <TableRow
                           class={`${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs`}
                           data-vsphere-datastore-row={datastore.id}
+                          data-vsphere-datastore-metrics-stale={issue()?.stale ? 'true' : undefined}
                           onClick={() => drawer.toggle(datastore)}
                         >
                           <TableCell class={getPlatformTableCellClassForKind('name')}>
@@ -380,24 +382,26 @@ export const VsphereDatastoresTable: Component<{
                               {datastoreType(datastore) || '—'}
                             </span>
                           </TableCell>
-                          <TableCell class={getPlatformTableCellClassForKind('metric-bar')}>
+                          <TableCell
+                            class={`${getPlatformTableCellClassForKind('metric-bar')} ${staleMetricClass()}`}
+                          >
                             <Show when={disk()} fallback={<PlatformTableMetricFallback />}>
                               {(capacity) => <StackedDiskBar aggregateDisk={capacity()} />}
                             </Show>
                           </TableCell>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content md:table-cell`}
+                            class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content md:table-cell ${staleMetricClass()}`}
                             title={hosts().title}
                           >
                             <span class="block truncate">{hosts().label}</span>
                           </TableCell>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content tabular-nums`}
+                            class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content tabular-nums ${staleMetricClass()}`}
                           >
                             {consumerCount(datastore)}
                           </TableCell>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content lg:table-cell`}
+                            class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content lg:table-cell ${staleMetricClass()}`}
                             title={consumers().title}
                           >
                             <span class="block truncate">{consumers().label}</span>

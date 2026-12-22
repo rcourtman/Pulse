@@ -298,6 +298,7 @@ export const VsphereNetworksTable: Component<{
                       '';
                     const networkTitle = () =>
                       [name(), networkSubtitle()].filter(Boolean).join(' · ') || name();
+                    const staleMetricClass = () => (issue()?.stale ? 'opacity-50' : '');
                     const detailRowId = () => drawer.detailRowId(network);
                     const isExpanded = () => drawer.isExpanded(network);
                     return (
@@ -305,6 +306,7 @@ export const VsphereNetworksTable: Component<{
                         <TableRow
                           class={`${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs`}
                           data-vsphere-network-row={network.id}
+                          data-vsphere-network-metrics-stale={issue()?.stale ? 'true' : undefined}
                           onClick={() => drawer.toggle(network)}
                         >
                           <TableCell class={getPlatformTableCellClassForKind('name')}>
@@ -348,18 +350,18 @@ export const VsphereNetworksTable: Component<{
                             <span class="block truncate">{networkType(network)}</span>
                           </TableCell>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content md:table-cell`}
+                            class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content md:table-cell ${staleMetricClass()}`}
                             title={hosts().title}
                           >
                             <span class="block truncate">{hosts().label}</span>
                           </TableCell>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content tabular-nums`}
+                            class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content tabular-nums ${staleMetricClass()}`}
                           >
                             {vmCount(network)}
                           </TableCell>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content lg:table-cell`}
+                            class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content lg:table-cell ${staleMetricClass()}`}
                             title={vms().title}
                           >
                             <span class="block truncate">{vms().label}</span>

@@ -551,4 +551,67 @@ describe('VsphereDatastoresTable', () => {
     expect(screen.getByText('nvme-primary')).toBeInTheDocument();
     expect((search as HTMLInputElement).value).toBe('');
   });
+
+  it('dims retained capacity and attachment cells on stale/errored datastores and routes pending errors to the collection-failed banner without borrowing unrelated ages', () => {
+    const fresh = makeDatastore({ id: 'nvme-primary', name: 'nvme-primary' });
+    const stale = makeDatastore({
+      id: 'archive-stale',
+      name: 'archive-stale',
+      sourceStatus: { vmware: { status: 'stale', lastSeen: '2026-12-22T08:00:00Z' } },
+    });
+    const pendingErr = makeDatastore({
+      id: 'iscsi-pending-err',
+      name: 'iscsi-pending-err',
+      vmware: {
+        ...makeDatastore({ id: 'iscsi-pending-err' }).vmware!,
+        connectionId: 'vc-edge',
+        connectionName: 'Edge vCenter',
+      },
+      sourceStatus: {
+        vmware: { status: 'pending', error: 'vCenter session expired' },
+        agent: { status: 'stale' },
+      },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '47m' }] },
+    });
+    const rows = [fresh, stale, pendingErr];
+
+    const { container } = render(() => (
+      <VsphereDatastoresTable
+        datastores={rows}
+        scope={rows}
+        emptyIcon={<span />}
+        emptyTitle="No datastores"
+        emptyDescription="No datastores"
+        showToolbar={false}
+      />
+    ));
+
+    const dimmedCount = (id: string) =>
+      [...container.querySelectorAll(`[data-vsphere-datastore-row="${id}"] td`)].filter((td) =>
+        td.className.includes('opacity-50'),
+      ).length;
+
+    expect(dimmedCount('nvme-primary')).toBe(0);
+    expect(dimmedCount('archive-stale')).toBe(4);
+    expect(dimmedCount('iscsi-pending-err')).toBe(4);
+    expect(container.querySelector('[data-vsphere-datastore-row="archive-stale"]')).toHaveAttribute(
+      'data-vsphere-datastore-metrics-stale',
+      'true',
+    );
+
+    const pendingRow = container.querySelector<HTMLElement>(
+      '[data-vsphere-datastore-row="iscsi-pending-err"]',
+    )!;
+    expect(within(pendingRow).getByText('Collection error')).toHaveAttribute(
+      'title',
+      'vCenter collection error: vCenter session expired',
+    );
+    expect(within(pendingRow).queryByText(/47m/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('vsphere-datastores-collection-banner-detail')).toHaveTextContent(
+      'Last vCenter reading: Edge vCenter (no reading time reported).',
+    );
+    expect(screen.getByTestId('vsphere-datastores-collection-banner-detail')).not.toHaveTextContent(
+      '47m',
+    );
+  });
 });
