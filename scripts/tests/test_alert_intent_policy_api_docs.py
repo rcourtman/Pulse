@@ -142,7 +142,7 @@ class AlertIntentPolicyApiDocsTest(unittest.TestCase):
         self.assertIn("Not in current inventory", panel_src)
         self.assertIn("Confirm remove", panel_src)
         self.assertIn("Preview is available for listed resources, not machine disks or sensors.", panel_src)
-        self.assertIn("Default policy has unsaved edits.", panel_src)
+        self.assertIn("Defaults have unsaved edits.", panel_src)
         self.assertIn("Preview checks the saved policy.", panel_src)
         for source_label in (
             "built-in default",
@@ -154,7 +154,7 @@ class AlertIntentPolicyApiDocsTest(unittest.TestCase):
             self.assertIn(f"`{source_label}`", doc)
 
         for token in (
-            "Honor maintenance and intentionally-offline state",
+            "Stay quiet during maintenance or when expected offline",
             "(`honorOperatorState=true`)",
             "**Saved resource overrides**",
             "**Not in current inventory**",

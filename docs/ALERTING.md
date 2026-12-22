@@ -64,7 +64,7 @@ That type-wide delay does not hold every memory alert. A memory reading at or
 above the critical level, 10 points above the trigger (95% with the default
 85% trigger, and never above 99%), still alerts at once. Once a memory alert
 is open, it also clears only after the reading has stayed at or below its
-clear value for the same delay. A resource with its own grace override,
+clear value for the same delay. A resource with its own wait,
 below, uses that override instead.
 
 Starting in `v6.12.0` (not in `v6.10.0` or `v6.11.0`), when a host agent's

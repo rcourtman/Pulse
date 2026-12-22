@@ -880,10 +880,10 @@ resume alerts.
    maintenance windows and locks are not overwritten.
 
 You can also restore **Normal monitoring** from **Alerts → Thresholds → Alert
-intent & grace → Configure policies → Per-resource override and preview**: when
+delays and exceptions → Configure policies → Per-resource override and preview**: when
 you select the PBS server, its **Resource monitoring mode:** banner offers
 **Resume normal monitoring** for **Alerts muted** and **Expected offline**
-states. **Operator state override** above that banner only chooses whether
+states. **Maintenance and muting** above that banner only chooses whether
 alert policy evaluation honours or ignores a resource's muted state for that
 signal. It does not change the PBS server's own monitoring mode. See
 [Control reminders and handle an incident](ALERTING.md#control-reminders-and-handle-an-incident).
