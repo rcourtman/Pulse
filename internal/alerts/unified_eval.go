@@ -61,6 +61,14 @@ type UnifiedResourceInput struct {
 	// DiskType is a physical disk's type ("nvme", "sas", "sata"). It picks
 	// the disk temperature threshold of a TrueNAS disk.
 	DiskType string
+	// Stale reports that all owning telemetry sources in SourceStatus have gone
+	// stale (ignoring availability checks), so carried metrics are retained
+	// last-known values rather than fresh observations.
+	Stale bool
+	// Status carries the normalized resource status ("online", "offline",
+	// "stopped", "paused", "suspended", etc.) when built from a unified
+	// resource. Empty leaves status unspecified for direct callers.
+	Status string
 }
 
 type unifiedMetricCandidate struct {
@@ -603,6 +611,8 @@ func UnifiedResourceInputFromResource(resource unifiedresources.Resource) (*Unif
 		Node:     unifiedResourceAlertNode(resource),
 		Instance: unifiedResourceAlertInstance(resource, typeKey),
 		Tags:     append([]string(nil), resource.Tags...),
+		Stale:    unifiedResourceTelemetryStale(resource),
+		Status:   strings.ToLower(strings.TrimSpace(string(resource.Status))),
 	}
 
 	if metrics := resource.Metrics; metrics != nil {
@@ -861,10 +871,13 @@ func (m *Manager) CheckUnifiedResourceWithCapacityTrend(input *UnifiedResourceIn
 	m.mu.RLock()
 	if !m.config.Enabled {
 		m.mu.RUnlock()
+		m.forgetUnifiedMetricRuns(input.ID, input.Type, "alerts disabled globally")
 		return
 	}
 	if m.unifiedPlatformAlertsDisabledNoLock(input.Type) {
 		m.mu.RUnlock()
+		m.clearUnifiedMetricAlerts(input.ID, input.Type)
+		m.forgetUnifiedMetricRuns(input.ID, input.Type, "unified platform alerts disabled")
 		return
 	}
 
@@ -872,6 +885,28 @@ func (m *Manager) CheckUnifiedResourceWithCapacityTrend(input *UnifiedResourceIn
 	m.mu.RUnlock()
 
 	if thresholds.Disabled {
+		m.clearUnifiedMetricAlerts(input.ID, input.Type)
+		m.forgetUnifiedMetricRuns(input.ID, input.Type, "unified resource alerts disabled")
+		return
+	}
+
+	// Stale telemetry carries retained last-known values, not fresh evidence.
+	// Interrupt pending sustained-for/recovery runs while preserving any
+	// already-firing alerts so stale metrics never fire new alerts or trigger
+	// false recovery.
+	if input.Stale {
+		m.interruptUnifiedMetricRuns(input.ID, input.Type, "unified telemetry stale")
+		return
+	}
+
+	status := strings.ToLower(strings.TrimSpace(input.Status))
+	if unifiedWorkloadStatusNonRunning(input.Type, status) {
+		m.interruptUnifiedMetricRuns(input.ID, input.Type, "unified workload not running")
+		m.clearUnifiedMetricAlerts(input.ID, input.Type)
+		return
+	}
+	if unifiedResourceStatusOffline(input.Type, status) {
+		m.interruptUnifiedMetricRuns(input.ID, input.Type, "unified resource offline")
 		return
 	}
 
@@ -889,4 +924,112 @@ func (m *Manager) CheckUnifiedResourceWithCapacityTrend(input *UnifiedResourceIn
 	}
 
 	m.evaluateUnifiedMetrics(input, thresholds, nil)
+}
+
+// unifiedResourceTelemetryStale reports whether a unified resource's own
+// telemetry sources in SourceStatus have gone stale (at least one
+// non-availability source is "stale" and no non-availability source is
+// "online"). Synthetic resources without SourceStatus entries are treated as
+// current so direct callers do not need to fabricate source metadata.
+func unifiedResourceTelemetryStale(resource unifiedresources.Resource) bool {
+	hasStale := false
+	for source, sighting := range resource.SourceStatus {
+		if source == unifiedresources.SourceAvailability {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(sighting.Status)) {
+		case "online":
+			return false
+		case "stale":
+			hasStale = true
+		}
+	}
+	return hasStale
+}
+
+func unifiedWorkloadStatusNonRunning(typeKey, status string) bool {
+	switch typeKey {
+	case "vmware-vm", "pod", "truenas-app", "vm", "system-container", "app-container":
+	default:
+		return false
+	}
+	switch status {
+	case "offline", "stopped", "off", "halted", "paused", "suspended", "down":
+		return true
+	default:
+		return false
+	}
+}
+
+func unifiedResourceStatusOffline(typeKey, status string) bool {
+	// A failing TrueNAS physical disk can carry StatusOffline while still
+	// reporting live collected SMART temperature; staleness and
+	// TemperatureCollected already gate retained disk temperatures.
+	if typeKey == "truenas-disk" {
+		return false
+	}
+	switch status {
+	case "offline", "down", "unavailable":
+		return true
+	default:
+		return false
+	}
+}
+
+func unifiedMetricsForType(typeKey string) []string {
+	metrics := make([]string, 0, 9)
+	metrics = append(metrics, "cpu", "memory", "disk", "temperature")
+	if supportsUnifiedIOMetrics(typeKey) {
+		metrics = append(metrics, "diskRead", "diskWrite", "networkIn", "networkOut")
+	}
+	if unifiedStorageUsageResourceType(typeKey) {
+		metrics = append(metrics, "usage")
+	}
+	return metrics
+}
+
+func (m *Manager) interruptUnifiedMetricRuns(resourceID, typeKey, saveReason string) {
+	if resourceID == "" {
+		return
+	}
+	metrics := unifiedMetricsForType(typeKey)
+	m.mu.Lock()
+	intentChanged := false
+	for _, metric := range metrics {
+		if m.interruptMetricRunNoLock(resourceID, canonicalMetricSpecID(resourceID, metric), canonicalMetricStateID(resourceID, metric)) {
+			intentChanged = true
+		}
+	}
+	m.mu.Unlock()
+	if intentChanged {
+		m.saveActiveAlertsAsync(saveReason)
+	}
+}
+
+func (m *Manager) forgetUnifiedMetricRuns(resourceID, typeKey, saveReason string) {
+	if resourceID == "" {
+		return
+	}
+	metrics := unifiedMetricsForType(typeKey)
+	m.mu.Lock()
+	now := m.policyNow()
+	intentChanged := false
+	for _, metric := range metrics {
+		if m.forgetSpecNoLock(resourceID, canonicalMetricSpecID(resourceID, metric), canonicalMetricStateID(resourceID, metric), now) {
+			intentChanged = true
+		}
+	}
+	m.mu.Unlock()
+	if intentChanged {
+		m.saveActiveAlertsAsync(saveReason)
+	}
+}
+
+func (m *Manager) clearUnifiedMetricAlerts(resourceID, typeKey string) {
+	if resourceID == "" {
+		return
+	}
+	for _, metric := range unifiedMetricsForType(typeKey) {
+		m.clearAlert(canonicalMetricStateID(resourceID, metric))
+	}
 }

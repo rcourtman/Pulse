@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/reducer"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
@@ -38,6 +37,9 @@ func (m *Manager) CheckStorageWithCapacityTrend(storage models.Storage, trend Ca
 			)
 		}
 		m.clearAlertsDisabledByPolicy(clears, "storage", storage.Name, "all storage alerts disabled", zerolog.InfoLevel)
+		for _, resourceID := range resourceIDs {
+			m.forgetMetricsAndConnectivity(resourceID, []string{"usage"}, "all storage alerts disabled")
+		}
 		return
 	}
 
@@ -45,16 +47,10 @@ func (m *Manager) CheckStorageWithCapacityTrend(storage models.Storage, trend Ca
 	m.mu.RUnlock()
 
 	if thresholds.Disabled {
-		m.mu.Lock()
-		for _, resourceID := range resourceIDs {
-			// Clear any pending core runs alongside the alerts.
-			m.core.ApplyDiscrete(reducer.DiscreteSignal{ResourceID: resourceID, Key: canonicalConnectivitySpecID(resourceID), Matched: false, ObservedAt: m.policyNow()}, reducer.DiscreteRule{})
-			m.core.ApplyMetric(reducer.MetricSignal{ResourceID: resourceID, Key: canonicalMetricSpecID(resourceID, "usage"), Metric: "usage", ObservedAt: m.policyNow()}, reducer.MetricRule{})
-		}
-		m.mu.Unlock()
 		for _, resourceID := range resourceIDs {
 			m.clearAlert(canonicalMetricStateID(resourceID, "usage"))
 			m.clearAlert(canonicalConnectivityStateID(resourceID))
+			m.forgetMetricsAndConnectivity(resourceID, []string{"usage"}, "storage alerts disabled")
 		}
 		return
 	}
@@ -65,13 +61,8 @@ func (m *Manager) CheckStorageWithCapacityTrend(storage models.Storage, trend Ca
 	// Note: In a cluster, local storage from other nodes shows as inactive which is normal
 	connectivityStatus := strings.ToLower(strings.TrimSpace(storage.Status))
 	if thresholds.DisableConnectivity {
-		m.mu.Lock()
 		for _, resourceID := range resourceIDs {
-			m.core.ApplyDiscrete(reducer.DiscreteSignal{ResourceID: resourceID, Key: canonicalConnectivitySpecID(resourceID), Matched: false, ObservedAt: m.policyNow()}, reducer.DiscreteRule{})
-		}
-		m.mu.Unlock()
-		for _, resourceID := range resourceIDs {
-			m.clearAlert(canonicalConnectivityStateID(resourceID))
+			m.clearDisabledSpecAlert(resourceID, canonicalConnectivitySpecID(resourceID), canonicalConnectivityStateID(resourceID), "storage offline disabled")
 		}
 	} else if connectivityStatus == "offline" || connectivityStatus == "unavailable" {
 		m.checkStorageOffline(storage)
