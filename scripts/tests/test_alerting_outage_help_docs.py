@@ -1541,7 +1541,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
                 self.assertIn(marker, pbs_table_ui)
         for marker in (
             "Per-resource override and preview",
-            "Operator state override",
+            "Maintenance and muting",
             "Resource monitoring mode:",
             "'Resume normal monitoring'",
         ):
@@ -1550,9 +1550,9 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
 
         for phrase in (
             "Per-resource monitoring modes (**Normal monitoring**, **Expected offline**, **Mute all attention**, and **Retire from monitoring**)",
-            "In **Alerts → Thresholds → Alert intent & grace → Configure policies → Per-resource override and preview**, selecting a resource whose monitoring is not normal shows a **Resource monitoring mode:** banner (**Alerts muted**, **Expected offline**, or **Retired**).",
+            "In **Alerts → Thresholds → Alert delays and exceptions → Configure policies → Per-resource override and preview**, selecting a resource whose monitoring is not normal shows a **Resource monitoring mode:** banner (**Alerts muted**, **Expected offline**, or **Retired**).",
             "choose **Resume normal monitoring** to restore **Normal monitoring** while keeping other saved operator overrides",
-            "**Operator state override** above that banner only chooses whether alert policy evaluation honours or ignores a resource's muted state for that signal. It does not change the resource's own monitoring mode.",
+            "**Maintenance and muting** above that banner only chooses whether alert policy evaluation honours or ignores a resource's muted state for that signal. It does not change the resource's own monitoring mode.",
             "For a Proxmox Backup Server under **Proxmox → Backups → Backup servers**, a non-normal server header shows an **Alerts muted**, **Expected offline**, or **Retired** badge, with a **Resume monitoring** button beside **Alerts muted** and **Expected offline** to restore **Normal monitoring** without clearing unrelated overrides.",
             "click one of its datastore rows under **Backup servers** (or the server row if it has no datastores), choose **Show server**, and open the **Manage** tab.",
             "switch to **Manage**, set **Monitoring** back to **Normal monitoring** (or restore **Active** lifecycle for a retired resource), and choose **Save overrides** (or **Clear all overrides**",

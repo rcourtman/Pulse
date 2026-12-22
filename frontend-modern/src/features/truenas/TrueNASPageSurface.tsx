@@ -29,6 +29,7 @@ import {
 } from '@/features/platformPage/sharedPlatformPage';
 import { TrueNASAppsTable } from './TrueNASAppsTable';
 import { TrueNASAlertsTable } from './TrueNASAlertsTable';
+import { TrueNASProblemsNotice } from './TrueNASProblemsNotice';
 import { TrueNASNetworkSharesTable } from './TrueNASNetworkSharesTable';
 import { TrueNASProtectionTable } from './TrueNASProtectionTable';
 import { TrueNASServicesTable } from './TrueNASServicesTable';
@@ -40,6 +41,8 @@ import {
   buildTrueNASPageModel,
   getTrueNASPageTabSpecs,
   getTrueNASStaleNotice,
+  listTrueNASFailedReplications,
+  listTrueNASServicesDown,
   type TrueNASPageModel,
   type TrueNASPageTabId,
   type TrueNASStorageKindFilter,
@@ -184,6 +187,16 @@ export function TrueNASPageSurface() {
         }
       : null,
   );
+  // Replication runs only: a page of every recovery point can be all snapshots.
+  const replicationRuns = useRecoveryPoints(() =>
+    activeTab() === 'overview' && model().systems.length > 0
+      ? { platform: TRUENAS_PLATFORM_FILTER, mode: 'remote', page: 1, limit: 200 }
+      : null,
+  );
+  const servicesDown = createMemo(() => listTrueNASServicesDown(model().services));
+  const failedReplications = createMemo(() =>
+    listTrueNASFailedReplications(replicationRuns.points()),
+  );
   const storageKindFilter = (): TrueNASStorageKindFilter => {
     const value = searchParams.kind;
     return value === 'volumes' || value === 'disks' ? value : 'all';
@@ -299,6 +312,10 @@ export function TrueNASPageSurface() {
                     </div>
                   </div>
                 </Show>
+                <TrueNASProblemsNotice
+                  servicesDown={servicesDown()}
+                  failedReplications={failedReplications()}
+                />
                 <TrueNASSystemsTable
                   systems={model().systems}
                   scope={model().resources}

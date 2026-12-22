@@ -68,7 +68,7 @@ guidance while the existing settings error withdraws destination details and con
 
 ### Platform host rows scope node alert matches by connection (4 November 2026)
 
-The Proxmox, vSphere and TrueNAS host tables pass `getAlertStyles` and the node
+The vSphere and TrueNAS host tables pass `getAlertsForResource` and the node
 drawer an `AlertNodeScope` rather than a name. The rows and drawer keep their
 existing presentation; only which alerts they admit changes (#2681). The alerts
 contract holds the matching rules.
@@ -6661,7 +6661,8 @@ resource-embedded list, and show each alert's resource name and metric beside
 its text like the other drawers. Their table rows (Docker hosts, Machines,
 Kubernetes nodes) take the platform host rows'
 red (critical) or yellow tint from the same set through
-`getUnifiedResourceAlertStyles`, only for unacknowledged alerts and never on
+`getHostRowAlertPresentation` (Kubernetes nodes through
+`getUnifiedResourceAlertStyles`), only for unacknowledged alerts and never on
 an expanded row, so a row and its drawer agree. The Alerts > Thresholds
 "Active alert" dot reads the same map by each alert's `resourceId` and
 `type`, never by rebuilding an alert-ID key; a threshold row names the
@@ -12112,6 +12113,23 @@ using existing semantic palette tokens and `MetadataBadge` primitives.
 
 `frontend-modern/src/features/infrastructureMap/` renders intensity-scaled animated connectors and directional SVG packet motion strictly on measured host uplinks, keeps hover relationship arcs static, uses neutral `Link speed` legend swatches alongside a `Live flow: light -> heavy` scale indicator, unifies combined network and disk I/O across the `Live:` header pill, `Active traffic` filter, and `Live traffic` drawer, gates live telemetry per direction at the 120-second boundary with an isolated stale-age timer, and clears search queries, network filters, hover state, and network drawers when toggling `Hide names`. Verified by the 7-file Infrastructure Map Vitest suite, `tsc --noEmit`, `npm run build`, and Playwright Chromium (dark and light, desktop and mobile) plus WebKit verification.
 
+### Host rows say why they are marked, on one line (22 December 2026)
+
+The Proxmox, Docker, vSphere, TrueNAS and Machines host rows take their tint
+and coloured left edge from `getHostRowAlertPresentation`
+(`features/platformPage/hostRowAlerts.ts`): red for an open critical alert,
+yellow for any other, grey once all are acknowledged. Rows stay one line, so
+the reason is the status dot's tooltip and accessible label, as Machines rows
+already did: the worst open alert, then how many more. An alert on a container,
+disk or storage names it, and an offline or stale host says so first
+(`describeHostRowStatus`).
+
+The TrueNAS Overview opens with `TrueNASProblemsNotice` when a service set to
+start at boot is not running or a replication task's latest run failed, naming
+up to three of each with a link to its tab. The Proxmox Overview gives offline
+nodes a red notice of their own; the stale notice no longer names them or
+counts their guests.
+
 ### Capability-aware Automatic Updates controls in Settings (30 November 2026)
 
 `UpdatesSettingsPanel.tsx`, `useSettingsSystemPanels.tsx`, and `updatesPresentation.ts` separate update channel selection from host auto-update support:
@@ -12137,9 +12155,25 @@ Availability results use the 700 shade in light mode for AA text contrast.
 
 `frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx` composes existing shared `SettingsPanel`, `FormSelect`, `FormTextarea`, `Toggle`, and `TlsVerificationWarningBanner` primitives while moving Server URL, Delivery targets, and saved API key validation directly beneath their owning controls with `aria-invalid`, `aria-describedby`, and `min-h-11 sm:min-h-0` inline quick-fix actions. Shared primitives are unchanged. Verified by `AlertAppriseDestinationsSection.test.tsx`, `SharedPrimitives.guardrails.test.ts`, `shared-template-audit.mjs`, and desktop/mobile browser captures on `/alerts/notifications`.
 
+### Phone lists keep their length and names readable
+
+A card list that can hold hundreds of items loads a page at a time on phones,
+even when it is windowed: windowing bounds the DOM, not the scroll length.
+Docker names whose siblings differ at the end render through `DockerSplitText`,
+so the head truncates and the tail stays visible.
+
 ### Telemetry failure-report timing disclosure in setup and settings catalogs (30 November 2026)
 
 `frontend-modern/src/i18n/messages.ts`, `messages.de.ts`, `messages.es.ts`, and `messages.fr.ts` disclose alongside the daily usage summary that a startup or runtime failure can send one immediate failure summary while telemetry is enabled, matching `docs/PRIVACY.md` and verified by `frontend-modern/src/i18n/__tests__/i18n.test.ts`.
+
+### Searchable select
+
+`frontend-modern/src/components/shared/SearchableSelect.tsx` owns choosing one
+item from a list too long for a native select. It is a labelled combobox that
+matches every typed word, renders at most 50 options and says how many more
+match. Arrow keys, Enter and Escape work without a pointer, and Escape or
+leaving the field restores the current choice. Short fixed lists stay on the
+native select.
 
 ### Per-guest backup freshness editor in Alerts Recovery section (19 December 2026)
 

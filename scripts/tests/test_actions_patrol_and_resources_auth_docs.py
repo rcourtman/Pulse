@@ -485,7 +485,7 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         for token in (
-            "Alert intent & grace",
+            "Alert delays and exceptions",
             "Configure policies",
             "Hide policies",
             "MAX_GRACE_SECONDS = 30 * 24 * 60 * 60",
@@ -500,10 +500,10 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
 
         for token in (
             "would_activate: 'Would activate alert'",
-            "pending_grace: 'Waiting in grace period'",
-            "expected_transient: 'Suppressed as expected transient'",
+            "pending_grace: 'Waiting before alerting'",
+            "expected_transient: 'Held back as expected'",
             "clear: 'Condition clear'",
-            "Using inherited alert behavior",
+            "Using the built-in delays",
         ):
             with self.subTest(source="alertIntentPresentation.ts", token=token):
                 self.assertIn(token, intent_pres)
@@ -528,12 +528,12 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
 
         for doc_token in (
             "## Alert intent policies and bulk threshold editing",
-            "**Alert intent & grace** card",
+            "**Alert delays and exceptions** card",
             "**Configure policies** / **Hide policies**",
-            "`Using inherited alert behavior`",
+            "`Using the built-in delays`",
             "`2,592,000` seconds",
             "**Preview current policy**",
-            "**Would activate alert**, **Waiting in grace period**, **Suppressed as expected transient**, or **Condition clear**",
+            "**Would activate alert**, **Waiting before alerting**, **Held back as expected**, or **Condition clear**",
             "**Remove override**",
             "**Confirm remove** / **Cancel**",
             "**Bulk Edit Settings**",
@@ -779,7 +779,7 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             (
                 "AlertIntentPolicyPanel.tsx",
                 alert_panel,
-                "Operator state override",
+                "Maintenance and muting",
             ),
             (
                 "ProxmoxBackupServersTable.tsx",
@@ -810,7 +810,7 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             "**Alerts muted**",
             "**Expected offline**",
             "**Retired**",
-            "**Operator state override**",
+            "**Maintenance and muting**",
             "**Resume normal monitoring**",
             "**Proxmox → Backups → Backup servers**",
             "**Resume monitoring**",

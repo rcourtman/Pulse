@@ -1,5 +1,9 @@
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
+  describeHostRowStatus,
+  getHostRowAlertPresentation,
+} from '@/features/platformPage/hostRowAlerts';
+import {
   For,
   Show,
   createMemo,
@@ -13,7 +17,7 @@ import { useAlertsActivation } from '@/stores/alertsActivation';
 import {
   getAlertsForProxmoxNode,
   getAlertsForResource,
-  getUnifiedResourceAlertStyles,
+  getAlertsForUnifiedResource,
 } from '@/utils/alerts';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { ResourceNameWithWebInterfaceLink } from '@/components/shared/WebInterfaceLink';
@@ -647,25 +651,21 @@ export const ProxmoxNodesTable: Component<{
                 // The node's own alerts, the set its drawer lists, as on every
                 // other host table. Matching on the node name would also tint
                 // the row for any guest's alert, with nothing in it to say why.
-                const alertStyles = createMemo(() =>
-                  getUnifiedResourceAlertStyles(node, activeAlerts, alertsEnabled()),
+                const nodeAlert = createMemo(() =>
+                  getHostRowAlertPresentation(
+                    node,
+                    getAlertsForUnifiedResource(node, activeAlerts, alertsEnabled()),
+                    now,
+                  ),
                 );
-                const alertAccentTone = createMemo<
-                  'critical' | 'warning' | 'acknowledged' | undefined
-                >(() => {
-                  const styles = alertStyles();
-                  if (styles.hasUnacknowledgedAlert) {
-                    return styles.severity === 'critical' ? 'critical' : 'warning';
-                  }
-                  return styles.hasAcknowledgedOnlyAlert ? 'acknowledged' : undefined;
-                });
-                const rowAlertBg = () => {
-                  const styles = alertStyles();
-                  if (!styles.hasUnacknowledgedAlert) return '';
-                  return styles.severity === 'critical'
-                    ? 'bg-red-50 dark:bg-red-950/25'
-                    : 'bg-yellow-50 dark:bg-yellow-950/25';
-                };
+                const dotLabel = () =>
+                  describeHostRowStatus(
+                    {
+                      variant: readingState().variant,
+                      label: readingState().detail ?? readingState().label,
+                    },
+                    nodeAlert().reason,
+                  );
                 const cpuSeries = () => metricHistory.getNodeMetricSeries(historyIdentity(), 'cpu');
                 const memorySeries = () =>
                   metricHistory.getNodeMetricSeries(historyIdentity(), 'memory');
@@ -720,8 +720,10 @@ export const ProxmoxNodesTable: Component<{
                             <StatusDot
                               size="sm"
                               variant={readingState().variant}
-                              title={readingState().detail ?? readingState().label}
-                              ariaLabel={showReadings() ? readingState().label : undefined}
+                              title={dotLabel()}
+                              ariaLabel={
+                                showReadings() || nodeAlert().reason ? dotLabel() : undefined
+                              }
                             />
                             <div class="min-w-0 flex-1">
                               <ResourceNameWithWebInterfaceLink
@@ -991,10 +993,10 @@ export const ProxmoxNodesTable: Component<{
                   <>
                     <TableRow
                       class={`host-row cursor-pointer text-[11px] sm:text-xs ${
-                        isSelected() ? 'bg-surface-hover' : rowAlertBg()
+                        isSelected() ? 'bg-surface-hover' : nodeAlert().backgroundClass
                       } ${showReadings() ? '' : 'opacity-60'}`}
                       data-proxmox-host-row={node.id}
-                      data-workload-alert-accent={alertAccentTone()}
+                      data-workload-alert-accent={nodeAlert().accent}
                       data-summary-row-active={isGuestFilterSelected() ? 'true' : undefined}
                       data-history-lens-active={historyLensVisible() ? 'true' : undefined}
                       onClick={rowInteraction.onClick}

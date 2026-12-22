@@ -10,7 +10,11 @@ import { StackedMemoryBar } from '@/components/Workloads/StackedMemoryBar';
 import { StackedDiskBar } from '@/components/Workloads/StackedDiskBar';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { getSimpleStatusIndicator } from '@/utils/status';
-import { getUnifiedResourceAlertStyles } from '@/utils/alerts';
+import { getAlertsForUnifiedResource } from '@/utils/alerts';
+import {
+  describeHostRowStatus,
+  getHostRowAlertPresentation,
+} from '@/features/platformPage/hostRowAlerts';
 import { useWebSocket } from '@/contexts/appRuntime';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { hostOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
@@ -262,6 +266,7 @@ export const DockerHostsTable: Component<{
   const { activeAlerts } = useWebSocket();
   const alertsActivation = useAlertsActivation();
   const alertsEnabled = alertsActivation.detectionEnabled;
+  const now = useRelativeTimeNow();
   const hostIdentities = useDockerHostIdentities();
   const tableState = createPlatformTableFilterState({
     resources: () => props.resources,
@@ -503,8 +508,12 @@ export const DockerHostsTable: Component<{
                     // The same open alerts the host's drawer lists: Docker alerts
                     // are keyed on the Docker host id and carry the hostname, so
                     // matching the row's id or display name finds none of them.
-                    const hostAlertStyles = createMemo(() =>
-                      getUnifiedResourceAlertStyles(host, activeAlerts, alertsEnabled()),
+                    const hostAlert = createMemo(() =>
+                      getHostRowAlertPresentation(
+                        host,
+                        getAlertsForUnifiedResource(host, activeAlerts, alertsEnabled()),
+                        now,
+                      ),
                     );
                     // Metrics from a host whose Docker or agent collector stopped
                     // reporting or errored are its last values, not live readings;
@@ -521,20 +530,15 @@ export const DockerHostsTable: Component<{
                         }
                       );
                     });
+                    const dotLabel = () => describeHostRowStatus(indicator(), hostAlert().reason);
                     const staleMetricClass = () => (staleness() ? 'opacity-50' : '');
-                    const hostAlertBg = () => {
-                      const s = hostAlertStyles();
-                      if (!s.hasUnacknowledgedAlert) return '';
-                      return s.severity === 'critical'
-                        ? 'bg-red-50 dark:bg-red-950/25'
-                        : 'bg-yellow-50 dark:bg-yellow-950/25';
-                    };
                     return (
                       <>
                         <TableRow
-                          class={`cursor-pointer text-[11px] sm:text-xs ${
-                            isSelected() ? 'bg-surface-hover' : hostAlertBg()
+                          class={`host-row cursor-pointer text-[11px] sm:text-xs ${
+                            isSelected() ? 'bg-surface-hover' : hostAlert().backgroundClass
                           }`}
+                          data-workload-alert-accent={hostAlert().accent}
                           data-docker-host-row={host.id}
                           data-summary-row-active={isContainerScopeSelected() ? 'true' : undefined}
                           onClick={rowInteraction.onClick}
@@ -553,8 +557,9 @@ export const DockerHostsTable: Component<{
                               <StatusDot
                                 size="sm"
                                 variant={indicator().variant}
-                                title={indicator().label}
-                                ariaHidden
+                                title={dotLabel()}
+                                ariaLabel={hostAlert().reason && dotLabel()}
+                                ariaHidden={!hostAlert().reason}
                               />
                               <div
                                 class={

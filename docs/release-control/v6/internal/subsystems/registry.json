@@ -6636,6 +6636,7 @@
               "frontend-modern/src/components/shared/ColumnPicker.test.tsx",
               "frontend-modern/src/components/shared/FilterToolbar.test.tsx",
               "frontend-modern/src/components/shared/InlineNotice.test.tsx",
+              "frontend-modern/src/components/shared/SearchableSelect.test.tsx",
               "frontend-modern/src/components/shared/SharedPrimitives.guardrails.test.ts",
               "frontend-modern/src/components/shared/TypeColumn.guardrails.test.ts",
               "frontend-modern/src/components/Workloads/__tests__/DrawerDiskListCard.readings.test.tsx",

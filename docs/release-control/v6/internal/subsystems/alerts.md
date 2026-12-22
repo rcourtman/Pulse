@@ -252,7 +252,7 @@ changes.
 ### Host rows show their own alerts, including Proxmox physical disks (2 November 2026)
 
 The Proxmox node row's alert stripe and tint read the node's own alerts
-through `getUnifiedResourceAlertStyles`, the matcher the Docker, Machines and
+through `getAlertsForUnifiedResource`, the matcher the Docker, Machines and
 Kubernetes host tables already use, instead of every alert whose `node` field
 equals the node name. A guest's alert marks its guest row, not its host's, so
 a tinted host row is explained by something on that host. The unified matcher
@@ -5744,7 +5744,7 @@ as "Memory 70% now, recovering" beside a chart showing 70%. The
 Machines/Infrastructure and Docker host
 drawers build their "Needs attention" rows from it; resources no longer embed
 an alert list, so no drawer can silently read an always-empty copy.
-`getUnifiedResourceAlertStyles` computes row highlighting from that same set,
+`getHostRowAlertPresentation` computes row highlighting from that same set,
 so the Docker hosts and Machines table rows tint for exactly the unacknowledged
 alerts their drawers list. Docker host rows previously matched the row id and
 display name against `getAlertStyles`; Docker alerts are keyed
@@ -6137,6 +6137,12 @@ card is active.
 enabled/unavailable suppression, and non-stacking with `AlertDeliveryPausedCard`.
 
 
+### Host row reasons follow the open alerts (22 December 2026)
+
+Host tables word a marked row through `getCompactAlertReason` for the worst
+unacknowledged alert its drawer lists. Matching, evaluation and delivery are
+unchanged.
+
 ### Email branding & subject customization in Destinations
 
 `EmailProviderSelect` (`frontend-modern/src/components/Alerts/EmailProviderSelect.tsx`)
@@ -6171,6 +6177,14 @@ defaults to all devices; optional `retry`/`expire` for emergency `priority: 2`).
 invalid, and redacted values alongside before/after desktop and mobile browser
 captures on `/alerts/notifications`.
 
+### Alert History cards load a page at a time
+
+Where the history shows as cards, `AlertHistoryMobileList.tsx` shows 25 alerts
+and a "Load more (N remaining)" button. A new period, severity, search, bar or
+linked alert starts again at 25; alerts arriving do not. Kiosk shows every card,
+because nobody can press the button there. The time, duration and node share
+one line under the resource name.
+
 ### Apprise destination validation, quick-fixes, and saved API key guard (19 December 2026)
 
 `frontend-modern/src/utils/alertDestinationsPresentation.ts` adds
@@ -6204,6 +6218,18 @@ Verified by `alertDestinationsPresentation.test.ts`,
 `useAlertsConfigurationState.test.tsx`, `useAlertDestinationsTabState.test.tsx`,
 `alertSettingsSave.acknowledgement.test.tsx`, and comparable desktop/mobile
 light/dark browser captures on `/alerts/notifications`.
+
+### Threshold tables and the alert delay picker
+
+The thresholds page uses its table from the width at which the table fits its
+panel. A narrower panel gets cards, and at large widths a card puts up to five
+metric tiles in one row. In a table with four or more metrics the resource name
+truncates and carries its full text as a title, and an open row editor must not
+widen the table past its panel. `AlertIntentPolicyPanel.tsx` picks a resource
+through the shared `SearchableSelect`. `buildAlertIntentResourceOptions` adds
+the parent, then the cluster, then a short id to labels that would otherwise
+repeat. The panel's visible wording describes what the user will notice (waiting,
+staying quiet, monitoring mode); API field names and stored values are unchanged.
 
 ### Top-level Availability page and inline management (24 November 2026)
 

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { getDockerImageRegistryLink, splitDockerImageReference } from '../dockerImageReference';
+import {
+  getDockerImageRegistryLink,
+  splitDockerImageReference,
+  splitDockerVolumeName,
+} from '../dockerImageReference';
 
 describe('getDockerImageRegistryLink', () => {
   it.each([
@@ -57,4 +61,20 @@ describe('splitDockerImageReference', () => {
       expect(splitDockerImageReference(reference)).toEqual({ head: reference, tail: '' });
     },
   );
+});
+
+describe('splitDockerVolumeName', () => {
+  it('keeps the part that tells volumes of one project apart', () => {
+    expect(splitDockerVolumeName('app-platform-01_cache')).toEqual({
+      head: 'app-platform-01',
+      tail: '_cache',
+    });
+    expect(splitDockerVolumeName('grafana-data')).toEqual({ head: 'grafana', tail: '-data' });
+  });
+
+  it('keeps the last characters of an anonymous volume and leaves short names whole', () => {
+    const hash = '0123456789abcdef'.repeat(4);
+    expect(splitDockerVolumeName(hash).tail).toBe('89abcdef');
+    expect(splitDockerVolumeName('pgdata')).toEqual({ head: 'pgdata', tail: '' });
+  });
 });

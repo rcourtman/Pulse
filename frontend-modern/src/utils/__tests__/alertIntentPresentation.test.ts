@@ -4,7 +4,9 @@ import type {
   AlertIntentPolicyDocument,
   AlertIntentPolicyPreview,
 } from '@/api/alertIntentPolicies';
+import type { Resource } from '@/types/resource';
 import {
+  buildAlertIntentResourceOptions,
   countAlertIntentResourceOverrides,
   formatAlertIntentPolicySource,
   formatIntentDuration,
@@ -47,15 +49,15 @@ describe('alertIntentPresentation', () => {
   });
 
   it('maps preview reasons and handles empty implicit reasons without a leading separator', () => {
-    expect(formatIntentPreviewReason('grace_period', true)).toBe('Inside grace window');
+    expect(formatIntentPreviewReason('grace_period', true)).toBe('Still within the wait');
     expect(formatIntentPreviewReason('operator_maintenance', true)).toBe(
       'Active maintenance window',
     );
     expect(formatIntentPreviewReason('backup_active', true)).toBe('Backup is active');
     expect(formatIntentPreviewReason('backup_grace_cap_exceeded', true)).toBe(
-      'Backup deferral cap exceeded',
+      'Longest backup wait exceeded',
     );
-    expect(formatIntentPreviewReason('', false)).toBe('No explicit grace policy configured');
+    expect(formatIntentPreviewReason('', false)).toBe('No wait set');
     expect(formatIntentPreviewReason('custom_backend_reason', true)).toBe('Custom backend reason');
   });
 
@@ -91,10 +93,10 @@ describe('alertIntentPresentation', () => {
 
     const result = getAlertIntentPreviewPresentation(preview);
     expect(result.tone).toBe('warning');
-    expect(result.title).toBe('Waiting in grace period');
-    expect(result.summaryLine).toBe('Inside grace window · 5m grace · 4m 5s remaining');
+    expect(result.title).toBe('Waiting before alerting');
+    expect(result.summaryLine).toBe('Still within the wait · 5m wait · 4m 5s remaining');
     expect(result.contexts).toHaveLength(1);
-    expect(result.contexts[0].label).toBe('Operator state: Planned maintenance window');
+    expect(result.contexts[0].label).toBe('Monitoring mode: Planned maintenance window');
     expect(result.contexts[0].expiresAt?.utcTitle).toBe('2026-12-06 14:00:00 UTC');
     expect(result.warnings).toEqual([
       'Availability probe failure thresholds are evaluated before alert grace.',
@@ -121,7 +123,7 @@ describe('alertIntentPresentation', () => {
     const result = getAlertIntentPreviewPresentation(preview);
     expect(result.tone).toBe('danger');
     expect(result.title).toBe('Would activate alert');
-    expect(result.summaryLine).toBe('No explicit grace policy configured · 0s grace');
+    expect(result.summaryLine).toBe('No wait set · 0s wait');
   });
 
   it('summarizes active intent policies and per-resource override counts', () => {
@@ -134,7 +136,7 @@ describe('alertIntentPresentation', () => {
         resourceTypes: {},
         resources: {},
       }),
-    ).toBe('Using inherited alert behavior');
+    ).toBe('Using the built-in delays');
 
     const doc: AlertIntentPolicyDocument = {
       schemaVersion: 1,
@@ -160,7 +162,7 @@ describe('alertIntentPresentation', () => {
     };
     expect(countAlertIntentResourceOverrides(doc)).toBe(2);
     expect(getAlertIntentPolicySummary(doc)).toBe(
-      'Guest offline grace 5m · Availability grace 1m · Honors operator state · Backup-aware deferral · 2 resource overrides',
+      'Guests wait 5m · Availability waits 1m · Quiet during maintenance · Waits longer during backups · 2 resource overrides',
     );
   });
 
@@ -206,7 +208,7 @@ describe('alertIntentPresentation', () => {
       maxDeferralSeconds: 1800,
     });
     expect(getAlertIntentPolicySummary(inheritedDoc)).toBe(
-      'Guest offline grace 2m · Ignores operator state · Backup-aware deferral',
+      'Guests wait 2m · Alerts during maintenance · Waits longer during backups',
     );
 
     const availabilityDisabledOnly: AlertIntentPolicyDocument = {
@@ -220,7 +222,7 @@ describe('alertIntentPresentation', () => {
     };
     expect(resolveAlertIntentDefaults(availabilityDisabledOnly).honorOperatorState).toBe(false);
     expect(getAlertIntentPolicySummary(availabilityDisabledOnly)).toBe(
-      'Availability ignores operator state',
+      'Availability alerts during maintenance',
     );
   });
 
@@ -236,7 +238,9 @@ describe('alertIntentPresentation', () => {
         },
         'state.offline',
       ),
-    ).toBe('Grace 3m · Ignore operator state · Extend during backups (1m 30s post, 30m max)');
+    ).toBe(
+      'Wait 3m · Alerts during maintenance · Wait longer during backups (1m 30s post, 30m max)',
+    );
     expect(
       summarizeAlertIntentRule(
         {
@@ -245,7 +249,7 @@ describe('alertIntentPresentation', () => {
         },
         'state.offline',
       ),
-    ).toBe('Honor operator state · Do not extend during backups');
+    ).toBe('Quiet during maintenance · No extra wait during backups');
 
     const overrides = listAlertIntentResourceOverrides({
       schemaVersion: 1,
@@ -267,19 +271,19 @@ describe('alertIntentPresentation', () => {
       resourceId: 'agent:host-1/sensor:tb0t',
       signal: 'metric.temperature',
       signalLabel: 'Temperature threshold',
-      summary: 'Grace 15m',
+      summary: 'Wait 15m',
     });
     expect(overrides[1]).toMatchObject({
       resourceId: 'vm-1',
       signal: 'metric.cpu',
       signalLabel: 'CPU threshold',
-      summary: 'Grace 10m',
+      summary: 'Wait 10m',
     });
     expect(overrides[2]).toMatchObject({
       resourceId: 'vm-1',
       signal: 'state.offline',
       signalLabel: 'Offline / powered off',
-      summary: 'Grace 5m · Ignore operator state',
+      summary: 'Wait 5m · Alerts during maintenance',
     });
   });
 
@@ -314,7 +318,28 @@ describe('alertIntentPresentation', () => {
     };
     const presentation = getAlertIntentPreviewPresentation(preview);
     expect(presentation.sourceSummary).toBe(
-      'Grace from resource override · Ignores operator state (guest default) · Backup deferral enabled (global default)',
+      'Wait from resource override · Alerts during maintenance (guest default) · Longer backup wait on (global default)',
     );
+  });
+
+  it('gives same-named resources distinct picker labels', () => {
+    const pod = (id: string, overrides: Partial<Resource>) =>
+      ({ id, type: 'pod', name: 'api', displayName: 'api', ...overrides }) as Resource;
+    const labels = buildAlertIntentResourceOptions(
+      [
+        pod('pod-aaa111', { parentName: 'Production' }),
+        pod('pod-bbb222', { parentName: 'Staging' }),
+        pod('pod-ccc333', { parentName: 'Staging' }),
+        pod('pod-ddd444', { name: 'web', displayName: 'web', parentName: 'Staging' }),
+      ],
+      () => null,
+    ).map((option) => option.label);
+
+    expect(labels).toEqual([
+      'api · pod · Production',
+      'api · pod · Staging · bbb222',
+      'api · pod · Staging · ccc333',
+      'web · pod',
+    ]);
   });
 });

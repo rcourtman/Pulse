@@ -245,8 +245,8 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
         for phrase in (
             "If you muted an entire resource with **Mute all attention** or marked it **Expected offline**",
             "restore **Normal monitoring** without clearing other saved operator overrides",
-            "Open **Alerts → Thresholds → Alert intent & grace → Configure policies → Per-resource override and preview**, select the resource, and choose **Resume normal monitoring** in the **Resource monitoring mode:** banner (**Alerts muted** or **Expected offline**).",
-            "**Operator state override** above that banner only controls whether alert policy evaluation honours or ignores a muted state for that signal",
+            "Open **Alerts → Thresholds → Alert delays and exceptions → Configure policies → Per-resource override and preview**, select the resource, and choose **Resume normal monitoring** in the **Resource monitoring mode:** banner (**Alerts muted** or **Expected offline**).",
+            "**Maintenance and muting** above that banner only controls whether alert policy evaluation honours or ignores a muted state for that signal",
             "For a Proxmox Backup Server under **Proxmox → Backups → Backup servers**, select **Resume monitoring** beside the **Alerts muted** or **Expected offline** badge on the server header.",
             "For a **Retired** resource (or to inspect or clear all overrides), open the resource's detail drawer (or **Show server** from a PBS datastore row), switch to **Manage**, restore **Normal monitoring** or **Active** lifecycle, and save.",
             "[per-resource monitoring modes](ALERTING.md#control-reminders-and-handle-an-incident)",
@@ -275,7 +275,7 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
                 self.assertIn(marker, operator_state_api)
         for marker in (
             "Per-resource override and preview",
-            "Operator state override",
+            "Maintenance and muting",
             "Resource monitoring mode:",
             "'Resume normal monitoring'",
         ):

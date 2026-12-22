@@ -174,7 +174,7 @@ describe('recovery transport', () => {
     }
   });
 
-  it('asks /api/recovery/points only for the page, limit and platform it was given', async () => {
+  it('asks /api/recovery/points only for the page, limit, platform and mode it was given', async () => {
     // The points endpoint accepts more filters, but the only reader sends these
     // three. A caller that casts extra filters in must not get them on the wire.
     apiFetchJSONMock.mockResolvedValue({ data: [] });
@@ -206,7 +206,7 @@ describe('recovery transport', () => {
     try {
       await vi.waitFor(() => expect(apiFetchJSONMock).toHaveBeenCalledTimes(1));
       expect(apiFetchJSONMock).toHaveBeenCalledWith(
-        '/api/recovery/points?page=2&limit=200&platform=truenas',
+        '/api/recovery/points?page=2&limit=200&platform=truenas&mode=snapshot',
       );
     } finally {
       dispose();
@@ -277,13 +277,16 @@ describe('recovery transport', () => {
     expectTypeOf<RecoveryPointDisplayTransport>().toHaveProperty('subjectType');
   });
 
-  it('keeps the recovery points query and hook result to what the Protection tab reads', () => {
-    // Enforced by the frontend type check, not at runtime. The tab sends
-    // platform, page and limit and reads the points, the loading and error
+  it('keeps the recovery points query and hook result to what the TrueNAS page reads', () => {
+    // Enforced by the frontend type check, not at runtime. The
+    // Protection tab sends platform, page and limit, and Overview adds mode for
+    // its replication runs; both read the points, the loading and error
     // state and a refetch; the aggregate page's other filters and its meta and
     // resolvedOnce members went with it, and the decoded response keeps the
     // points alone: the endpoint's pagination meta has no reader.
-    expectTypeOf<keyof RecoveryPointsQuery>().toEqualTypeOf<'page' | 'limit' | 'platform'>();
+    expectTypeOf<keyof RecoveryPointsQuery>().toEqualTypeOf<
+      'page' | 'limit' | 'platform' | 'mode'
+    >();
     type Result = ReturnType<typeof useRecoveryPoints>;
     expectTypeOf<keyof Result>().toEqualTypeOf<'response' | 'points' | 'refetch'>();
     expectTypeOf<Result>().not.toHaveProperty('meta');

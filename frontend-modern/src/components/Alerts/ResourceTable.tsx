@@ -88,8 +88,11 @@ export type OfflineState = 'off' | 'warning' | 'critical';
 export const getAlertResourceTableDesktopMinWidth = (totalColumns: number): number => {
   if (totalColumns <= 4) return 544;
   if (totalColumns <= 6) return 768;
-  if (totalColumns <= 8) return 1024;
-  if (totalColumns <= 10) return 1216;
+  if (totalColumns <= 8) return 880;
+  // Hosts and machines: four metrics and offline alerts beside a name that
+  // gives way, which fits the settings pane of a 1440px window.
+  if (totalColumns <= 9) return 940;
+  if (totalColumns <= 10) return 1080;
   if (totalColumns <= 14) return 1728;
   return Number.POSITIVE_INFINITY;
 };

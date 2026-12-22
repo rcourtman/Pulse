@@ -167,7 +167,6 @@ describe('platform overview layout guardrails', () => {
       dockerConfigsTableSource,
       dockerHostsTableSource,
       dockerImagesTableSource,
-      dockerVolumesTableSource,
       dockerNetworksTableSource,
       dockerStorageUsageTableSource,
       dockerSwarmNodesTableSource,
@@ -177,6 +176,10 @@ describe('platform overview layout guardrails', () => {
     ]) {
       expect(source).toContain('platform-table-mobile-w-30');
     }
+    // A volume name is told apart by its ending, so its column is wider.
+    expect(dockerVolumesTableSource).toMatch(
+      /sortKey="volume"[\s\S]{0,120}?class="platform-table-mobile-w-38 md:w-\[22%\]"/,
+    );
     // The images phone row keeps image, size and the update verdict; host and
     // consumers move to the row expansion so the verdict is not clipped. In
     // the tablet band and at md the Update check column keeps the ~122px its

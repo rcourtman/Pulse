@@ -6,7 +6,12 @@ import { ResponsiveMetricCell } from '@/components/shared/responsive';
 import { StackedMemoryBar } from '@/components/Workloads/StackedMemoryBar';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { getSimpleStatusIndicator } from '@/utils/status';
-import { getAlertStyles } from '@/utils/alerts';
+import { getAlertsForResource } from '@/utils/alerts';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import {
+  describeHostRowStatus,
+  getHostRowAlertPresentation,
+} from '@/features/platformPage/hostRowAlerts';
 import { useWebSocket } from '@/contexts/appRuntime';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { unifiedPlatformOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
@@ -256,6 +261,7 @@ export const VsphereHostsTable: Component<{
     tableState.filtered().some((host) => getVmwareStaleNotice(host)?.lastReadingMs !== undefined),
   );
   const readStaleNow = createLiveStaleClock(hasLiveStaleHosts);
+  const now = useRelativeTimeNow();
 
   return (
     <Show
@@ -482,27 +488,30 @@ export const VsphereHostsTable: Component<{
                       onToggle: () =>
                         props.vmScope ? props.vmScope.onShow(host) : drawer.toggle(host),
                     });
-                    const hostAlertStyles = createMemo(() =>
-                      getAlertStyles(host.id, activeAlerts, alertsEnabled(), {
-                        node: name(),
-                        instances: [
-                          host.vmware?.connectionName?.trim() ||
-                            host.vmware?.vcenterHost?.trim() ||
-                            'vSphere',
-                        ],
-                      }),
+                    const hostAlert = createMemo(() =>
+                      getHostRowAlertPresentation(
+                        host,
+                        getAlertsForResource([host.id], activeAlerts, alertsEnabled(), {
+                          node: name(),
+                          instances: [
+                            host.vmware?.connectionName?.trim() ||
+                              host.vmware?.vcenterHost?.trim() ||
+                              'vSphere',
+                          ],
+                        }),
+                        now,
+                      ),
                     );
-                    const hostAlertBg = () => {
-                      const s = hostAlertStyles();
-                      if (!s.hasUnacknowledgedAlert) return '';
-                      return s.severity === 'critical'
-                        ? 'bg-red-50 dark:bg-red-950/25'
-                        : 'bg-yellow-50 dark:bg-yellow-950/25';
-                    };
+                    const dotLabel = () =>
+                      describeHostRowStatus(
+                        { variant: indicator().variant, label: displayStatus() || 'unknown' },
+                        hostAlert().reason,
+                      );
                     return (
                       <>
                         <TableRow
-                          class={`${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs ${hostAlertBg()}`}
+                          class={`host-row ${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs ${hostAlert().backgroundClass}`}
+                          data-workload-alert-accent={hostAlert().accent}
                           data-vsphere-host-row={host.id}
                           data-vsphere-host-metrics-stale={
                             staleNotice()
@@ -528,8 +537,9 @@ export const VsphereHostsTable: Component<{
                               <StatusDot
                                 size="sm"
                                 variant={indicator().variant}
-                                title={displayStatus() || 'unknown'}
-                                ariaHidden
+                                title={dotLabel()}
+                                ariaLabel={hostAlert().reason && dotLabel()}
+                                ariaHidden={!hostAlert().reason}
                               />
                               <div class="min-w-0">
                                 <span

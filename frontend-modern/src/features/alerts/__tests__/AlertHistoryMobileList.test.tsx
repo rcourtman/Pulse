@@ -144,6 +144,31 @@ describe('AlertHistoryMobileList', () => {
     expect(screen.getAllByRole('heading', { name: 'Resource incidents' })).toHaveLength(1);
   });
 
+  it('shows one page of cards, adds more on request and starts over for a new filter', async () => {
+    const { state, setGroupedAlerts } = createState();
+    const [severity, setSeverity] = createSignal('all');
+    const [first] = state.groupedAlerts();
+    const alerts = Array.from({ length: 60 }, (_, index) => ({
+      ...first.alerts[0],
+      id: `alert-${index}`,
+      resourceName: `host-${index}`,
+    }));
+    setGroupedAlerts([
+      { ...first, alerts: alerts.slice(0, 20) },
+      { label: 'Yesterday', fullLabel: 'Yesterday, August 3rd 2026', alerts: alerts.slice(20) },
+    ] as never);
+    Object.assign(state, { severityFilter: severity });
+    render(() => <AlertHistoryMobileList state={state} />);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Load more (35 remaining)' }));
+    expect(screen.getByRole('button', { name: 'Load more (10 remaining)' })).toBeVisible();
+    await fireEvent.click(screen.getByRole('button', { name: 'Load more (10 remaining)' }));
+    expect(screen.queryByRole('button', { name: /^Load more/ })).toBeNull();
+
+    setSeverity('critical');
+    expect(screen.getByRole('button', { name: 'Load more (35 remaining)' })).toBeVisible();
+  });
+
   it('leads an open threshold alert with its live reading and keeps the breach visible', () => {
     const { state, setGroupedAlerts } = createState();
     const observedAt = new Date(Date.now() - 10_000).toISOString();

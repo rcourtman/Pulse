@@ -385,6 +385,46 @@ describe('ProxmoxPageSurface contract', () => {
     );
   });
 
+  it('calls an offline VE node offline, not stale, and does not count its guests again', () => {
+    const lastSeen = new Date(Date.now() - 2.1 * 3_600_000).toISOString();
+    const stale = { proxmox: { status: 'stale', lastSeen } };
+    const node = (name: string, status: string) =>
+      makeResource({
+        id: `agent:${name}`,
+        name,
+        type: 'agent',
+        status: status as Resource['status'],
+        proxmox: { nodeName: name, instance: 'lab' },
+        sourceStatus: stale,
+      });
+    const guest = makeResource({
+      id: 'vm:100',
+      type: 'vm',
+      parentId: 'agent:pve1',
+      proxmox: { nodeName: 'pve1', instance: 'lab' },
+      sourceStatus: stale,
+    });
+    const [resources, setSnapshot] = createSignal<Resource[]>([node('pve1', 'offline'), guest]);
+    mockUseUnifiedResources.mockReturnValue({
+      resources,
+      loading: () => false,
+      error: () => null,
+      refetch: vi.fn(),
+    });
+    renderSurface();
+
+    const offline = () => screen.queryByTestId('pve-overview-offline-notice');
+    expect(offline()).toHaveTextContent('pve1 is offline.');
+    expect(offline()).toHaveTextContent('Last Proxmox VE reading: pve1 2 hours ago.');
+    expect(screen.queryByTestId('pve-overview-stale-notice')).not.toBeInTheDocument();
+
+    setSnapshot([node('pve1', 'offline'), node('pve2', 'offline'), node('pve3', 'online')]);
+    expect(offline()).toHaveTextContent('2 Proxmox VE nodes are offline.');
+    expect(screen.getByTestId('pve-overview-stale-detail')).toHaveTextContent(
+      'Last Proxmox VE reading: pve3 2 hours ago.',
+    );
+  });
+
   it('keeps VE collection failures and stale readings separate as sources recover', () => {
     const node = makeResource({
       id: 'pve-node-1',

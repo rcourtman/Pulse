@@ -3429,7 +3429,11 @@ describe('Docker native tables', () => {
       expect(screen.getByText(emptyTitle)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
       expect(search).toHaveValue('');
-      expect(screen.getByText(restoredText)).toBeInTheDocument();
+      // Image references and volume names render in two parts; the title holds
+      // the whole name.
+      expect(
+        screen.queryByText(restoredText) ?? screen.getAllByTitle(restoredText)[0],
+      ).toBeInTheDocument();
     };
 
     // 1. DockerImagesTable
