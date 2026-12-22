@@ -1709,6 +1709,7 @@ func TestSilentLinkedAgentStopsRefreshingNodeTemperatureAlert(t *testing.T) {
 	alertConfig := manager.GetConfig()
 	alertConfig.Enabled = true
 	alertConfig.TimeThresholds = map[string]int{}
+	alertConfig.MetricTimeThresholds = map[string]map[string]int{"node": {"temperature": 0}}
 	alertConfig.SuppressionWindow = 0
 	alertConfig.NodeDefaults.Temperature = &alerts.HysteresisThreshold{Trigger: 80, Clear: 75}
 	manager.UpdateConfig(alertConfig)

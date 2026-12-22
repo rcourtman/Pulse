@@ -1194,6 +1194,14 @@ func TestMergeHostAgentSMARTIntoDisksMarksDisksTheAgentReports(t *testing.T) {
 	}
 }
 
+// alertOnFirstDiskTemperature drops the stability window a disk temperature
+// waits out, for tests about which reading is judged rather than for how long.
+func alertOnFirstDiskTemperature(manager *alerts.Manager) {
+	cfg := manager.GetConfig()
+	cfg.MetricTimeThresholds = map[string]map[string]int{"all": {"diskTemperature": 0}}
+	manager.UpdateConfig(cfg)
+}
+
 // checkPhysicalDiskAlerts raises a Proxmox disk's temperature alert from a
 // reading collected this poll, under the disk temperature policy, and leaves
 // alone a retained reading, a disk the linked agent reports and an excluded
@@ -1202,6 +1210,7 @@ func TestCheckPhysicalDiskAlertsRaisesProxmoxDiskTemperatureAlerts(t *testing.T)
 	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(manager.Stop)
+	alertOnFirstDiskTemperature(manager)
 	m := &Monitor{alertManager: manager}
 	const instance, node = "pve1", "node1"
 	alertID := func(devPath string) string {
@@ -1215,8 +1224,6 @@ func TestCheckPhysicalDiskAlertsRaisesProxmoxDiskTemperatureAlerts(t *testing.T)
 		}
 		return false
 	}
-	// 70C is critical for SATA (trigger 55, critical 65), which fires without
-	// the stability delay a warning waits out.
 	sata := func(devPath string) models.PhysicalDisk {
 		return models.PhysicalDisk{Instance: instance, Node: node, DevPath: devPath, Model: "Test SATA", Type: "sata", Health: "PASSED", Wearout: -1, Temperature: 70}
 	}
@@ -1370,6 +1377,7 @@ func TestOperatorSplitKeepsAgentSMARTOffTheProxmoxDisk(t *testing.T) {
 				}
 				t.Cleanup(func() { _ = store.Close() })
 				alertManager := alerts.NewManager()
+				alertOnFirstDiskTemperature(alertManager)
 				t.Cleanup(alertManager.Stop)
 				adapter := unifiedresources.NewMonitorAdapter(unifiedresources.NewRegistry(store))
 				m := &Monitor{
