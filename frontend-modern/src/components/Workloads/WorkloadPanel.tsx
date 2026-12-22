@@ -33,6 +33,7 @@ type WorkloadPanelProps = Pick<
   | 'guestParentNodeMap'
   | 'groupingMode'
   | 'handleCustomUrlUpdate'
+  | 'handleIgnoredMetricsUpdate'
   | 'handleTagClick'
   | 'activeSummaryWorkloadId'
   | 'nestedWorkloadContextByGuestId'
@@ -171,6 +172,7 @@ export function WorkloadPanel(props: WorkloadPanelProps) {
                           props.alertsEnabled(),
                         )}
                         customUrl={metadata()?.customUrl}
+                        ignoredMetrics={metadata()?.ignoredMetrics}
                         onTagClick={props.handleTagClick}
                         activeSearch={props.search()}
                         parentNodeOnline={parentNodeOnline()}
@@ -209,8 +211,10 @@ export function WorkloadPanel(props: WorkloadPanelProps) {
                             onClose={() => props.setSelectedGuestId(null)}
                             metadataId={metadataIdCandidates()[0] || guestId()}
                             customUrl={metadata()?.customUrl}
+                            ignoredMetrics={metadata()?.ignoredMetrics}
                             nestedWorkloadContext={nestedWorkloadContext()}
                             onCustomUrlChange={props.handleCustomUrlUpdate}
+                            onIgnoredMetricsChange={props.handleIgnoredMetricsUpdate}
                             parentNodeOnline={parentNodeOnline()}
                             parentMemoryTotal={parentNode()?.memory?.total}
                             memoryDisplayBasis={props.workloadMemoryDisplayBasis()}

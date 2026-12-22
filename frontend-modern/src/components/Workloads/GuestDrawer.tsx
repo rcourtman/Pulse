@@ -1,5 +1,6 @@
 import { Component, Show, createMemo } from 'solid-js';
 import ExternalLinkIcon from 'lucide-solid/icons/external-link';
+import { normalizeGuestIgnoredMetrics, type GuestIgnoredMetric } from '@/api/guestMetadata';
 import { getDrawerHeaderActionButtonClass } from '@/components/shared/buttonModel';
 import { DrawerSubjectHeading } from '@/components/shared/DrawerSubjectHeading';
 import { ObjectDrawerCollapseButton } from '@/components/shared/ObjectDrawerHeader';
@@ -62,23 +63,37 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
     if (!stale) return null;
     return resolveWorkloadStalePresentation(stale, now());
   });
+  const ignoredMetricSet = createMemo(
+    () => new Set<GuestIgnoredMetric>(normalizeGuestIgnoredMetrics(props.ignoredMetrics)),
+  );
   const baseCurrentMetrics = createMemo(() => getGuestDrawerCurrentMetrics(props.guest));
   const historyCurrentMetrics = createMemo(() => {
-    const current = baseCurrentMetrics();
+    const base = baseCurrentMetrics();
+    const ignored = ignoredMetricSet();
+    const current: Record<string, number | undefined> = {};
+    for (const [metric, value] of Object.entries(base)) {
+      if (ignored.has(metric as GuestIgnoredMetric)) continue;
+      current[metric] = value;
+    }
     if (!props.guest.telemetryStale) return current;
     return props.guest.disksFromAgent && current.disk !== undefined ? { disk: current.disk } : {};
   });
   const historyDeferredMetrics = createMemo(() => {
+    const ignored = ignoredMetricSet();
     const deferred = getGuestDrawerDeferredMetrics(props.guest);
     const stale = liveTelemetryStale();
-    if (!stale) return deferred;
-    const staleMessage = stale.deferredMetricMessage;
     const next: Record<string, GuestDrawerHistoryDeferredMetric> = { ...deferred };
-    for (const [metric, lastKnownValue] of Object.entries(baseCurrentMetrics())) {
-      if (metric === 'disk' && props.guest.disksFromAgent) continue;
-      if (!next[metric] && lastKnownValue !== undefined) {
-        next[metric] = { lastKnownValue, message: staleMessage };
+    if (stale) {
+      const staleMessage = stale.deferredMetricMessage;
+      for (const [metric, lastKnownValue] of Object.entries(baseCurrentMetrics())) {
+        if (metric === 'disk' && props.guest.disksFromAgent) continue;
+        if (!next[metric] && lastKnownValue !== undefined) {
+          next[metric] = { lastKnownValue, message: staleMessage };
+        }
       }
+    }
+    for (const metric of ignored) {
+      delete next[metric];
     }
     return next;
   });
@@ -207,6 +222,7 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
           historyEnabled={activeTab() === 'overview'}
           currentMetrics={historyCurrentMetrics()}
           deferredMetrics={historyDeferredMetrics()}
+          ignoredMetrics={props.ignoredMetrics}
         />
       </div>
 
@@ -218,7 +234,9 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
             metadataId={webInterfaceMetadataId()}
             targetLabel={webInterfaceTargetLabel()}
             customUrl={props.customUrl}
+            ignoredMetrics={props.ignoredMetrics}
             onCustomUrlChange={props.onCustomUrlChange}
+            onIgnoredMetricsChange={props.onIgnoredMetricsChange}
           />
         </Show>
       </div>

@@ -1,5 +1,6 @@
 import { createMemo, createSignal, Show, splitProps, type JSX } from 'solid-js';
 import BoxIcon from 'lucide-solid/icons/box';
+import { normalizeGuestIgnoredMetrics, type GuestIgnoredMetric } from '@/api/guestMetadata';
 import type { VM } from '@/types/api';
 import type { WorkloadGuest, WorkloadTelemetryStaleNotice } from '@/types/workloads';
 import { resolveWorkloadStalePresentation } from '@/hooks/useWorkloads';
@@ -171,6 +172,26 @@ export function GuestRow(props: GuestRowProps) {
   } = useGuestRowState(props);
 
   const cpuPercent = createMemo(() => getWorkloadCPUPercent(props.guest.cpu) ?? 0);
+  const ignoredMetricSet = createMemo(
+    () => new Set<GuestIgnoredMetric>(normalizeGuestIgnoredMetrics(props.ignoredMetrics)),
+  );
+  const isMetricIgnored = (metric: GuestIgnoredMetric): boolean => ignoredMetricSet().has(metric);
+  const renderIgnoredMetricCell = (metric: GuestIgnoredMetric) => {
+    const label = metric === 'cpu' ? 'CPU' : metric === 'memory' ? 'Memory' : 'Disk';
+    const title = `${label} display ignored for this workload. Monitoring and alerts continue normally. Manage in row details.`;
+    return (
+      <div class="flex justify-center">
+        <span
+          data-workload-metric-ignored={metric}
+          class="inline-flex items-center rounded-sm border border-border bg-surface-muted/60 px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted whitespace-nowrap"
+          title={title}
+          aria-label={`${label} display ignored`}
+        >
+          Ignored
+        </span>
+      </div>
+    );
+  };
   const metricDisplayMode = createMemo(() => props.metricDisplayMode ?? 'bars');
   const isSparklineMode = createMemo(() => metricDisplayMode() === 'sparklines');
   const rowHistoryPreviewEnabled = createMemo(
@@ -244,6 +265,7 @@ export function GuestRow(props: GuestRowProps) {
     return getMetricSeverity(percent, 'memory', memoryThresholds()) !== 'normal';
   });
   const memoryReadStatus = createMemo(() => {
+    if (isMetricIgnored('memory')) return undefined;
     const reading = memoryReading();
     if (!reading) return undefined;
     // With no number shown for another reason (memory telemetry off, no host
@@ -428,6 +450,7 @@ export function GuestRow(props: GuestRowProps) {
   // Other unavailable reads (VM stopped, no guest agent) already show a dash,
   // so their reason stays in the title, assistive text and drawer.
   const diskReadStatus = createMemo(() => {
+    if (isMetricIgnored('disk')) return undefined;
     const read = diskUsageRead();
     if (read.state === 'current') return undefined;
     const retained = read.state === 'last-known';
@@ -683,34 +706,36 @@ export function GuestRow(props: GuestRowProps) {
         {/* CPU */}
         <Show when={isColVisible('cpu')}>
           <td class="px-1.5 sm:px-2 py-0.5 align-middle" data-workload-col="cpu">
-            <Show
-              when={telemetryAvailable('cpu')}
-              fallback={<div class="text-center text-xs text-muted">—</div>}
-            >
+            <Show when={!isMetricIgnored('cpu')} fallback={renderIgnoredMetricCell('cpu')}>
               <Show
-                when={isSparklineMode()}
-                fallback={
-                  <div class="h-4">
-                    <Show
-                      when={historyLensVisible()}
-                      fallback={
-                        <EnhancedCPUBar
-                          usage={cpuPercent()}
-                          cores={isMobile() ? undefined : props.guest.cpus || undefined}
-                          resourceId={metricsKey()}
-                          anomaly={cpuAnomaly()}
-                          thresholds={cpuThresholds()}
-                        />
-                      }
-                    >
-                      <div class="h-4 animate-in fade-in-0 duration-100 motion-reduce:animate-none">
-                        {renderCpuSparkline()}
-                      </div>
-                    </Show>
-                  </div>
-                }
+                when={telemetryAvailable('cpu')}
+                fallback={<div class="text-center text-xs text-muted">—</div>}
               >
-                {renderCpuSparkline()}
+                <Show
+                  when={isSparklineMode()}
+                  fallback={
+                    <div class="h-4">
+                      <Show
+                        when={historyLensVisible()}
+                        fallback={
+                          <EnhancedCPUBar
+                            usage={cpuPercent()}
+                            cores={isMobile() ? undefined : props.guest.cpus || undefined}
+                            resourceId={metricsKey()}
+                            anomaly={cpuAnomaly()}
+                            thresholds={cpuThresholds()}
+                          />
+                        }
+                      >
+                        <div class="h-4 animate-in fade-in-0 duration-100 motion-reduce:animate-none">
+                          {renderCpuSparkline()}
+                        </div>
+                      </Show>
+                    </div>
+                  }
+                >
+                  {renderCpuSparkline()}
+                </Show>
               </Show>
             </Show>
           </td>
@@ -723,113 +748,120 @@ export function GuestRow(props: GuestRowProps) {
             data-workload-col="memory"
             title={memoryReadStatus()?.message}
           >
-            {/* The bar and any reading cue share one line, so a caveat never
-                adds a second line under the bar. */}
-            <div class={`flex items-center ${usesCompactTableLayout() ? 'gap-0.5' : 'gap-1'}`}>
-              <div class="min-w-0 flex-1">
-                <Show
-                  when={isSparklineMode()}
-                  fallback={
-                    <div class="h-4">
-                      <Show
-                        when={historyLensVisible()}
-                        fallback={
-                          <Show
-                            when={!memoryDisplayUnavailable()}
-                            fallback={
-                              <div class="flex justify-center">
-                                <span class="text-xs text-muted" title={memoryUnavailableTooltip()}>
-                                  -
-                                </span>
-                              </div>
-                            }
-                          >
-                            <div
-                              title={
-                                isHostMemoryBasis() ? undefined : (memoryTooltip() ?? undefined)
+            <Show when={!isMetricIgnored('memory')} fallback={renderIgnoredMetricCell('memory')}>
+              {/* The bar and any reading cue share one line, so a caveat never
+                  adds a second line under the bar. */}
+              <div class={`flex items-center ${usesCompactTableLayout() ? 'gap-0.5' : 'gap-1'}`}>
+                <div class="min-w-0 flex-1">
+                  <Show
+                    when={isSparklineMode()}
+                    fallback={
+                      <div class="h-4">
+                        <Show
+                          when={historyLensVisible()}
+                          fallback={
+                            <Show
+                              when={!memoryDisplayUnavailable()}
+                              fallback={
+                                <div class="flex justify-center">
+                                  <span
+                                    class="text-xs text-muted"
+                                    title={memoryUnavailableTooltip()}
+                                  >
+                                    -
+                                  </span>
+                                </div>
                               }
                             >
-                              <StackedMemoryBar
-                                used={props.guest.memory?.used || 0}
-                                total={memoryDisplayTotal()}
-                                unavailable={memoryDisplayUnavailable()}
-                                reading={memoryReading()}
-                                percentOnly={isHostMemoryBasis() ? undefined : memoryPercentOnly()}
-                                cache={isHostMemoryBasis() ? 0 : (props.guest.memory?.cache ?? 0)}
-                                cacheInclusiveLabel={
-                                  isHostMemoryBasis() ? undefined : 'Shown in Proxmox'
+                              <div
+                                title={
+                                  isHostMemoryBasis() ? undefined : (memoryTooltip() ?? undefined)
                                 }
-                                balloon={
-                                  isHostMemoryBasis() ? 0 : (props.guest.memory?.balloon ?? 0)
-                                }
-                                swapUsed={
-                                  isHostMemoryBasis() ? 0 : (props.guest.memory?.swapUsed ?? 0)
-                                }
-                                swapTotal={
-                                  isHostMemoryBasis() ? 0 : (props.guest.memory?.swapTotal ?? 0)
-                                }
-                                resourceId={metricsKey()}
-                                anomaly={isHostMemoryBasis() ? null : memoryAnomaly()}
-                                thresholds={memoryThresholds()}
-                                severityPercent={
-                                  isHostMemoryBasis()
-                                    ? usagePercent(
-                                        props.guest.memory?.used,
-                                        props.guest.memory?.total,
-                                        props.guest.memory?.usage,
-                                      )
-                                    : undefined
-                                }
-                                comparisonTotalLabel={
-                                  isHostMemoryBasis() ? 'Host total' : undefined
-                                }
-                                tooltipTitle={
-                                  isHostMemoryBasis()
-                                    ? `${props.parentNodeName?.trim() || 'Host'} memory share`
-                                    : undefined
-                                }
-                              />
-                            </div>
-                          </Show>
-                        }
-                      >
-                        <div class="h-4 animate-in fade-in-0 duration-100 motion-reduce:animate-none">
-                          {renderMemorySparkline()}
-                        </div>
-                      </Show>
-                    </div>
-                  }
-                >
-                  {renderMemorySparkline()}
-                </Show>
-              </div>
-              <Show when={memoryReadStatus()}>
-                {(status) => (
-                  <Show
-                    when={status().label}
-                    fallback={
-                      <span data-workload-memory-read-status class="sr-only">
-                        {status().message}
-                      </span>
+                              >
+                                <StackedMemoryBar
+                                  used={props.guest.memory?.used || 0}
+                                  total={memoryDisplayTotal()}
+                                  unavailable={memoryDisplayUnavailable()}
+                                  reading={memoryReading()}
+                                  percentOnly={
+                                    isHostMemoryBasis() ? undefined : memoryPercentOnly()
+                                  }
+                                  cache={isHostMemoryBasis() ? 0 : (props.guest.memory?.cache ?? 0)}
+                                  cacheInclusiveLabel={
+                                    isHostMemoryBasis() ? undefined : 'Shown in Proxmox'
+                                  }
+                                  balloon={
+                                    isHostMemoryBasis() ? 0 : (props.guest.memory?.balloon ?? 0)
+                                  }
+                                  swapUsed={
+                                    isHostMemoryBasis() ? 0 : (props.guest.memory?.swapUsed ?? 0)
+                                  }
+                                  swapTotal={
+                                    isHostMemoryBasis() ? 0 : (props.guest.memory?.swapTotal ?? 0)
+                                  }
+                                  resourceId={metricsKey()}
+                                  anomaly={isHostMemoryBasis() ? null : memoryAnomaly()}
+                                  thresholds={memoryThresholds()}
+                                  severityPercent={
+                                    isHostMemoryBasis()
+                                      ? usagePercent(
+                                          props.guest.memory?.used,
+                                          props.guest.memory?.total,
+                                          props.guest.memory?.usage,
+                                        )
+                                      : undefined
+                                  }
+                                  comparisonTotalLabel={
+                                    isHostMemoryBasis() ? 'Host total' : undefined
+                                  }
+                                  tooltipTitle={
+                                    isHostMemoryBasis()
+                                      ? `${props.parentNodeName?.trim() || 'Host'} memory share`
+                                      : undefined
+                                  }
+                                />
+                              </div>
+                            </Show>
+                          }
+                        >
+                          <div class="h-4 animate-in fade-in-0 duration-100 motion-reduce:animate-none">
+                            {renderMemorySparkline()}
+                          </div>
+                        </Show>
+                      </div>
                     }
                   >
-                    {(label) => (
-                      <WorkloadReadingStatus
-                        metric="Memory"
-                        compact={usesCompactTableLayout()}
-                        guestId={guestId()}
-                        guestName={props.guest.name}
-                        label={label()}
-                        message={status().message}
-                        kind={
-                          status().valueLabelContext === 'last known' ? 'retained' : 'uncertain'
-                        }
-                      />
-                    )}
+                    {renderMemorySparkline()}
                   </Show>
-                )}
-              </Show>
-            </div>
+                </div>
+                <Show when={memoryReadStatus()}>
+                  {(status) => (
+                    <Show
+                      when={status().label}
+                      fallback={
+                        <span data-workload-memory-read-status class="sr-only">
+                          {status().message}
+                        </span>
+                      }
+                    >
+                      {(label) => (
+                        <WorkloadReadingStatus
+                          metric="Memory"
+                          compact={usesCompactTableLayout()}
+                          guestId={guestId()}
+                          guestName={props.guest.name}
+                          label={label()}
+                          message={status().message}
+                          kind={
+                            status().valueLabelContext === 'last known' ? 'retained' : 'uncertain'
+                          }
+                        />
+                      )}
+                    </Show>
+                  )}
+                </Show>
+              </div>
+            </Show>
           </td>
         </Show>
 
@@ -840,76 +872,78 @@ export function GuestRow(props: GuestRowProps) {
             data-workload-col="disk"
             title={diskReadStatus()?.message}
           >
-            {/* The bar and any reading cue share one line, so a caveat never
-                adds a second line under the bar. */}
-            <div class={`flex items-center ${usesCompactTableLayout() ? 'gap-0.5' : 'gap-1'}`}>
-              <div class="min-w-0 flex-1">
-                <Show when={isSparklineMode()}>{renderDiskSparkline()}</Show>
-                <Show when={!isSparklineMode()}>
-                  <Show
-                    when={hasDiskUsage()}
-                    fallback={
-                      <div class="flex justify-center">
-                        <span class="text-xs text-muted" title={getDiskStatusTooltip()}>
-                          -
-                        </span>
-                      </div>
-                    }
-                  >
-                    <div class="h-4">
-                      <Show
-                        when={historyLensVisible()}
-                        fallback={
-                          <StackedDiskBar
-                            mode={usesCompactTableLayout() ? 'aggregate' : undefined}
-                            disks={props.guest.disks}
-                            aggregateDisk={props.guest.disk}
-                            anomaly={diskAnomaly()}
-                            thresholds={diskThresholds()}
-                            reading={diskUsageRead()}
-                          />
-                        }
-                      >
-                        <div class="h-4 animate-in fade-in-0 duration-100 motion-reduce:animate-none">
-                          {renderDiskSparkline()}
+            <Show when={!isMetricIgnored('disk')} fallback={renderIgnoredMetricCell('disk')}>
+              {/* The bar and any reading cue share one line, so a caveat never
+                  adds a second line under the bar. */}
+              <div class={`flex items-center ${usesCompactTableLayout() ? 'gap-0.5' : 'gap-1'}`}>
+                <div class="min-w-0 flex-1">
+                  <Show when={isSparklineMode()}>{renderDiskSparkline()}</Show>
+                  <Show when={!isSparklineMode()}>
+                    <Show
+                      when={hasDiskUsage()}
+                      fallback={
+                        <div class="flex justify-center">
+                          <span class="text-xs text-muted" title={getDiskStatusTooltip()}>
+                            -
+                          </span>
                         </div>
-                      </Show>
-                    </div>
+                      }
+                    >
+                      <div class="h-4">
+                        <Show
+                          when={historyLensVisible()}
+                          fallback={
+                            <StackedDiskBar
+                              mode={usesCompactTableLayout() ? 'aggregate' : undefined}
+                              disks={props.guest.disks}
+                              aggregateDisk={props.guest.disk}
+                              anomaly={diskAnomaly()}
+                              thresholds={diskThresholds()}
+                              reading={diskUsageRead()}
+                            />
+                          }
+                        >
+                          <div class="h-4 animate-in fade-in-0 duration-100 motion-reduce:animate-none">
+                            {renderDiskSparkline()}
+                          </div>
+                        </Show>
+                      </div>
+                    </Show>
                   </Show>
+                </div>
+                <Show when={diskReadStatus()}>
+                  {(status) => (
+                    <Show
+                      when={status().label}
+                      fallback={
+                        <span data-workload-disk-read-status class="sr-only">
+                          {status().message}
+                        </span>
+                      }
+                    >
+                      {(label) => (
+                        <WorkloadReadingStatus
+                          metric="Disk"
+                          compact={usesCompactTableLayout()}
+                          guestId={guestId()}
+                          guestName={props.guest.name}
+                          label={label()}
+                          message={status().message}
+                          kind={
+                            status().valueLabelContext === 'last known'
+                              ? 'retained'
+                              : status().needsAction
+                                ? 'error'
+                                : 'uncertain'
+                          }
+                          needsAction={status().needsAction}
+                        />
+                      )}
+                    </Show>
+                  )}
                 </Show>
               </div>
-              <Show when={diskReadStatus()}>
-                {(status) => (
-                  <Show
-                    when={status().label}
-                    fallback={
-                      <span data-workload-disk-read-status class="sr-only">
-                        {status().message}
-                      </span>
-                    }
-                  >
-                    {(label) => (
-                      <WorkloadReadingStatus
-                        metric="Disk"
-                        compact={usesCompactTableLayout()}
-                        guestId={guestId()}
-                        guestName={props.guest.name}
-                        label={label()}
-                        message={status().message}
-                        kind={
-                          status().valueLabelContext === 'last known'
-                            ? 'retained'
-                            : status().needsAction
-                              ? 'error'
-                              : 'uncertain'
-                        }
-                        needsAction={status().needsAction}
-                      />
-                    )}
-                  </Show>
-                )}
-              </Show>
-            </div>
+            </Show>
           </td>
         </Show>
 

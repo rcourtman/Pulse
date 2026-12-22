@@ -1,5 +1,9 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { GuestMetadataAPI, type GuestMetadata } from '../guestMetadata';
+import {
+  GuestMetadataAPI,
+  normalizeGuestIgnoredMetrics,
+  type GuestMetadata,
+} from '../guestMetadata';
 import { apiFetchJSON } from '@/utils/apiClient';
 
 vi.mock('@/utils/apiClient', () => ({
@@ -51,25 +55,42 @@ describe('GuestMetadataAPI', () => {
     });
   });
 
+  describe('normalizeGuestIgnoredMetrics', () => {
+    it('normalizes, deduplicates, sorts, and drops unknown metric keys', () => {
+      expect(normalizeGuestIgnoredMetrics(undefined)).toEqual([]);
+      expect(normalizeGuestIgnoredMetrics(null)).toEqual([]);
+      expect(normalizeGuestIgnoredMetrics([])).toEqual([]);
+      expect(
+        normalizeGuestIgnoredMetrics([' Memory ', 'CPU', 'memory', 'disk', 'network', '']),
+      ).toEqual(['cpu', 'disk', 'memory']);
+    });
+  });
+
   describe('updateMetadata', () => {
-    it('updates metadata for a guest', async () => {
+    it('updates metadata including ignoredMetrics for a guest', async () => {
       const updatedMetadata: GuestMetadata = {
         id: 'guest-1',
         description: 'Updated description',
         tags: ['updated'],
+        ignoredMetrics: ['memory'],
       };
       vi.mocked(apiFetchJSON).mockResolvedValueOnce(updatedMetadata);
 
       const result = await GuestMetadataAPI.updateMetadata('guest-1', {
         description: 'Updated description',
         tags: ['updated'],
+        ignoredMetrics: ['memory'],
       });
 
       expect(apiFetchJSON).toHaveBeenCalledWith(
         '/api/guests/metadata/guest-1',
         expect.objectContaining({
           method: 'PUT',
-          body: JSON.stringify({ description: 'Updated description', tags: ['updated'] }),
+          body: JSON.stringify({
+            description: 'Updated description',
+            tags: ['updated'],
+            ignoredMetrics: ['memory'],
+          }),
         }),
       );
       expect(result).toEqual(updatedMetadata);

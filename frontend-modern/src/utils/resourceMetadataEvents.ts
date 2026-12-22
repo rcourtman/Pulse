@@ -4,6 +4,7 @@ export type ResourceMetadataChangedDetail = {
   metadataKind: 'agent' | 'guest' | 'docker' | 'docker-host';
   metadataId: string;
   customUrl?: string;
+  ignoredMetrics?: string[];
 };
 
 export const dispatchResourceMetadataChanged = (detail: ResourceMetadataChangedDetail): void => {

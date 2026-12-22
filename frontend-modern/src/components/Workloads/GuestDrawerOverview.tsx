@@ -1,6 +1,8 @@
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { For, Show, Suspense, createMemo, lazy } from 'solid-js';
 
+import { normalizeGuestIgnoredMetrics, type GuestIgnoredMetric } from '@/api/guestMetadata';
+
 import {
   compactDetailRows,
   compactDetailSections,
@@ -102,10 +104,26 @@ interface GuestDrawerOverviewProps {
   historyEnabled?: boolean;
   currentMetrics?: Record<string, number | undefined>;
   deferredMetrics?: Record<string, GuestDrawerHistoryDeferredMetric | undefined>;
+  ignoredMetrics?: readonly GuestIgnoredMetric[];
 }
+
+const IGNORED_METRIC_LABELS: Record<GuestIgnoredMetric, string> = {
+  cpu: 'CPU',
+  memory: 'Memory',
+  disk: 'Disk',
+};
 
 export function GuestDrawerOverview(props: GuestDrawerOverviewProps) {
   const now = useRelativeTimeNow();
+  const normalizedIgnoredMetrics = createMemo(() =>
+    normalizeGuestIgnoredMetrics(props.ignoredMetrics),
+  );
+  const ignoredMetricSet = createMemo(
+    () => new Set<GuestIgnoredMetric>(normalizedIgnoredMetrics()),
+  );
+  const ignoredMetricLabels = createMemo(() =>
+    normalizedIgnoredMetrics().map((metric) => IGNORED_METRIC_LABELS[metric]),
+  );
   const protectionPresentation = () =>
     getWorkloadsGuestProtectionPresentation({
       ageLabel: props.backupPresentation?.ageLabel,
@@ -195,6 +213,13 @@ export function GuestDrawerOverview(props: GuestDrawerOverviewProps) {
               </>
             ),
           }),
+          makeDetailRow(
+            'Ignored metrics',
+            ignoredMetricLabels().length > 0
+              ? `${ignoredMetricLabels().join(', ')} (hidden from display, monitoring and alerts unchanged)`
+              : null,
+            { wrap: true },
+          ),
           makeDetailRow(
             'Backup activity',
             props.guest.backupInProgress ? 'Running · not completed yet' : null,
@@ -394,6 +419,9 @@ export function GuestDrawerOverview(props: GuestDrawerOverviewProps) {
   // shows no bytes either, the same decision as its percentage.
   const memoryFact = () => {
     const memory = props.guest.memory;
+    if (ignoredMetricSet().has('memory')) {
+      return memory && (memory.total ?? 0) > 0 ? `${formatBytes(memory.total ?? 0)} RAM` : '';
+    }
     const hasReading =
       typeof props.currentMetrics?.memory === 'number' ||
       typeof props.deferredMetrics?.memory?.lastKnownValue === 'number';
@@ -410,6 +438,11 @@ export function GuestDrawerOverview(props: GuestDrawerOverviewProps) {
   };
   const diskFact = () => {
     const disk = props.guest.disk;
+    if (ignoredMetricSet().has('disk')) {
+      return disk && typeof disk.total === 'number' && Number.isFinite(disk.total) && disk.total > 0
+        ? `${formatBytes(disk.total)} disk`
+        : '';
+    }
     const hasReading =
       typeof props.currentMetrics?.disk === 'number' ||
       typeof props.deferredMetrics?.disk?.lastKnownValue === 'number';
@@ -440,6 +473,7 @@ export function GuestDrawerOverview(props: GuestDrawerOverviewProps) {
       props.guest.cpus ? `${props.guest.cpus} vCPU` : '',
       memoryFact(),
       diskFact(),
+      ignoredMetricLabels().length > 0 ? `${ignoredMetricLabels().join(', ')} display ignored` : '',
       props.ipAddresses[0] ?? '',
       // A late or missing backup is listed under Worth checking instead.
       protectionPresentation().tone === 'success'

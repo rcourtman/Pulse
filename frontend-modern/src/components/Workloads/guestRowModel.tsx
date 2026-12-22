@@ -1,5 +1,6 @@
 import type { JSX } from 'solid-js';
 
+import type { GuestIgnoredMetric } from '@/api/guestMetadata';
 import type { ColumnDef } from '@/hooks/useColumnVisibility';
 import {
   PLATFORM_TABLE_NARROW_IDENTITY_WIDTH_PERCENT,
@@ -102,6 +103,7 @@ export interface GuestRowProps {
     hasAcknowledgedOnlyAlert?: boolean;
   };
   customUrl?: string;
+  ignoredMetrics?: readonly GuestIgnoredMetric[];
   onTagClick?: (tag: string) => void;
   activeSearch?: string;
   parentNodeOnline?: boolean;

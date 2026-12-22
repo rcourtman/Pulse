@@ -1,4 +1,5 @@
 import type { Accessor, Setter } from 'solid-js';
+import type { GuestIgnoredMetric } from '@/api/guestMetadata';
 import type { WorkloadGuest } from '@/types/workloads';
 import type { Alert, VM } from '@/types/api';
 import type {
@@ -41,7 +42,9 @@ export interface GuestDrawerProps {
   onClose: () => void;
   metadataId?: string;
   customUrl?: string;
+  ignoredMetrics?: readonly GuestIgnoredMetric[];
   onCustomUrlChange?: (guestId: string, url: string) => void;
+  onIgnoredMetricsChange?: (guestId: string, ignoredMetrics: GuestIgnoredMetric[]) => void;
   parentNodeOnline?: boolean;
   parentMemoryTotal?: number;
   memoryDisplayBasis?: WorkloadsMemoryDisplayBasis;
