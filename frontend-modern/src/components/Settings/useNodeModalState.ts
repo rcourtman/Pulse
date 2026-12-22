@@ -115,6 +115,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
     cacheKey: string;
     response: ProxmoxSetupCommandResponse;
   } | null>(null);
+  const [quickSetupOutdated, setQuickSetupOutdated] = createSignal(false);
   const [quickSetupTokenHint, setQuickSetupTokenHint] = createSignal('');
   const [quickSetupExpiry, setQuickSetupExpiry] = createSignal<number | null>(null);
   const [agentInstallCommand, setAgentInstallCommand] = createSignal('');
@@ -149,6 +150,13 @@ export const useNodeModalState = (props: NodeModalProps) => {
     typeof props.temperatureMonitoringEnabled === 'boolean';
   const temperatureMonitoringEnabledValue = () => props.temperatureMonitoringEnabled ?? true;
   const isEditingExistingNode = () => Boolean(props.editingNode?.id);
+  // Assisted setup adds the node itself, so the form has no save step. Fields
+  // the chosen path cannot apply are left out instead of being ignored.
+  const guidedSetupMode = (): 'auto' | 'agent' | null => {
+    const { authType, setupMode } = formData();
+    if (isEditingExistingNode() || props.nodeType === 'pmg') return null;
+    return authType === 'token' && setupMode !== 'manual' ? setupMode : null;
+  };
   const quickSetupCommandReady = () => quickSetupBootstrap() !== null;
 
   const quickSetupExpiryLabel = () => {
@@ -164,6 +172,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
   };
 
   const clearQuickSetupState = () => {
+    setQuickSetupOutdated(false);
     setQuickSetupBootstrap(null);
     setQuickSetupTokenHint('');
     setQuickSetupExpiry(null);
@@ -226,8 +235,25 @@ export const useNodeModalState = (props: NodeModalProps) => {
     }
   };
 
+  // The choices the setup token carries to the connection it creates. An edit
+  // saves these directly instead, so a repair command never carries them.
+  const quickSetupSettings = (): Partial<NodeConfig> | undefined => {
+    if (isEditingExistingNode()) return undefined;
+    const guestURL = formData().guestURL.trim();
+    return {
+      ...(guestURL ? { guestURL } : {}),
+      ...buildNodeModalMonitoringPayload(props.nodeType, formData()),
+    };
+  };
+
   const quickSetupCacheKey = (type: 'pve' | 'pbs', backupPerms: boolean) =>
-    `${type}:${backupPerms ? 'backup' : 'standard'}:${formData().host?.trim() ?? ''}:${formData().name?.trim() ?? ''}`;
+    JSON.stringify([
+      type,
+      backupPerms,
+      formData().host?.trim() ?? '',
+      formData().name?.trim() ?? '',
+      quickSetupSettings(),
+    ]);
 
   const loadQuickSetupBootstrap = async (
     type: 'pve' | 'pbs',
@@ -254,10 +280,12 @@ export const useNodeModalState = (props: NodeModalProps) => {
       host,
       backupPerms,
       name: formData().name?.trim() || undefined,
+      settings: quickSetupSettings(),
     });
     if (!bootstrapActive(generation) || quickSetupCacheKey(type, backupPerms) !== cacheKey)
       return null;
     setQuickSetupBootstrap({ cacheKey, response });
+    setQuickSetupOutdated(false);
     setQuickSetupTokenHint(response.tokenHint);
     setQuickSetupExpiry(response.expires);
     return response;
@@ -522,14 +550,10 @@ export const useNodeModalState = (props: NodeModalProps) => {
     event.preventDefault();
     const data = formData();
 
-    if (
-      !isEditingExistingNode() &&
-      props.nodeType !== 'pmg' &&
-      data.authType === 'token' &&
-      data.setupMode !== 'manual'
-    ) {
+    const guidedSetup = guidedSetupMode();
+    if (guidedSetup) {
       const setupPath =
-        data.setupMode === 'agent' ? 'Host Telemetry Agent command' : 'API Inventory setup command';
+        guidedSetup === 'agent' ? 'Host Telemetry Agent command' : 'API Inventory setup command';
       notificationStore.info(
         `Run the ${setupPath} on the host. Pulse will add the node automatically.`,
       );
@@ -619,6 +643,15 @@ export const useNodeModalState = (props: NodeModalProps) => {
     }
 
     setFormData((prev) => ({ ...prev, [field]: value }));
+    const bootstrap = quickSetupBootstrap();
+    if (bootstrap && guidedSetupMode() === 'auto') {
+      const { type } = bootstrap.response;
+      if (bootstrap.cacheKey !== quickSetupCacheKey(type, type === 'pve')) {
+        // The copied command still carries the earlier choices.
+        clearQuickSetupState();
+        setQuickSetupOutdated(true);
+      }
+    }
     if (field === 'setupMode') {
       if (value !== 'auto') {
         clearQuickSetupState();
@@ -827,7 +860,9 @@ export const useNodeModalState = (props: NodeModalProps) => {
     loadingAgentCommand,
     quickSetupExpiry,
     quickSetupExpiryLabel,
+    guidedSetupMode,
     quickSetupCommandReady,
+    quickSetupOutdated,
     quickSetupTokenHint,
     setAgentInstallEnableCommands,
     setAgentInstallInsecure,

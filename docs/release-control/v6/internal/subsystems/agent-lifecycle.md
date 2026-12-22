@@ -12674,6 +12674,19 @@ The additive `autoUpdatePreviewConsent` and `autoUpdateCapability` fields on ser
 
 Adding the read-only boolean `hasPassword` field to `GET /api/notifications/email` (`internal/api/alerting/notifications.go`) affects only alert notification settings and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
 
+### Assisted Proxmox setup applies the add-form choices (22 December 2026)
+
+The `Connect via API` setup command now carries the guest URL and collection
+scope shown in the add form. If a choice changes after the command is copied,
+the command is withdrawn and the operator is asked to copy it again. Certificate
+fields are not shown on this path, because registration pins the certificate it
+sees.
+
+The `Host Telemetry Agent` path cannot carry these choices, so the form does not
+offer them there. It says that the name, guest URL, scope and certificate checks
+can be edited after the host connects. `guidedSetupMode` is the one owner of
+which path applies. Repair commands for a saved connection carry no choices.
+
 ### Notification test failureClass error projection unchanged for agents (20 December 2026)
 
 Adding `failureClass` to `400` error responses on `POST /api/notifications/test` and `POST /api/notifications/webhooks/test` (`internal/api/alerting/notifications.go`) affects only alert destination test diagnostics and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.

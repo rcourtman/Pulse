@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "23337d86f74f22a69e3a9944aafeba034b3cba83",
+  "verified_at": "2026-12-22T15:52:59Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/nodes.ts",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/NodeCredentialSlot.tsx",
+    "frontend-modern/src/components/Settings/NodeModalBasicInfoSection.tsx",
+    "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx",
+    "frontend-modern/src/components/Settings/NodeModalSetupGuideSection.tsx",
+    "frontend-modern/src/components/Settings/NodeModalStatusFooter.tsx",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/nodes.ts": "f422a949236a191a1bcb45fbd8420dd0b2517a207fe2f0adcdb51005981f8510",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/NodeCredentialSlot.tsx": "164829688a5e69bbe897427981c7c6df5afe2d737bb58380c4d017a624d14652",
+    "frontend-modern/src/components/Settings/NodeModalBasicInfoSection.tsx": "f5239e75236bcc15aee9d2bfd173421c4bb6c101f966bb24554226788f02c8ce",
+    "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx": "37f6a0a9d146deba273d0d279dc10af594473feb69c96157c96195e971336e1a",
+    "frontend-modern/src/components/Settings/NodeModalSetupGuideSection.tsx": "2e9fe44005e63e84dc5f5ba954668dd3ab20b1ffee91f7db62c3bb52fcc4a45c",
+    "frontend-modern/src/components/Settings/NodeModalStatusFooter.tsx": "d04101f0c1a0501d1a2664f2895ea9092000463499ff5fcfb28091cbd7b94555",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts": "7f252ec6503026a38258e5bab63e1f77d8e73d5d556fe98f9fb8de0a7ca00f98"
+  },
+  "routes": [
+    "/settings/infrastructure?add=pve"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Connect via API: name, guest URL and collection scope shown, certificate fields absent, note beside the command.",
+    "Command copied and then Containers unticked: the command is withdrawn and a warning asks for a new copy.",
+    "Host Telemetry Agent: basic fields and scope are replaced by a note that they are edited after the host connects.",
+    "Manual Token Setup: all fields, certificate settings and Add node are still present."
+  ],
+  "interactions": [
+    "Filled in the endpoint and guest URL and copied the command; the request to the running server carried the choices and returned 200.",
+    "Unticked Containers, saw the warning, copied again; the second request carried monitorContainers false.",
+    "Switched between all three setup paths at both sizes with no sideways scroll. No node was registered."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the running app with demo data"
+}

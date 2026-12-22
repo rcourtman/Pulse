@@ -6,6 +6,7 @@ import {
 import type { NodeModalState } from '@/components/Settings/useNodeModalState';
 import type { NodeModalNodeType, NodeModalSetupMode } from '@/utils/nodeModalPresentation';
 import { getUnifiedAgentCommandAccessOptionLabel } from '@/utils/unifiedAgentInventoryPresentation';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { getPulseBaseUrl } from '@/utils/url';
 
 interface NodeModalSetupGuideSectionProps {
@@ -101,6 +102,21 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
         Manual Token Setup
       </button>
     </div>
+  );
+
+  const quickSetupChoicesNote = () => (
+    <Show when={!state.isEditingExistingNode()}>
+      <p class="text-xs text-muted">
+        The command includes the name, guest URL and collection scope on this page, so choose those
+        before you copy it. Pulse pins the certificate it sees when the node registers. You can
+        change that later by editing the connection.
+      </p>
+      <Show when={state.quickSetupOutdated()}>
+        <InlineNotice tone="warning" role="status">
+          Your choices changed after you copied the command. Copy it again so they apply.
+        </InlineNotice>
+      </Show>
+    </Show>
   );
 
   const renderAgentPreGenerationControls = (nodeType: 'pve' | 'pbs') => {
@@ -369,6 +385,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                   <p class="text-blue-800 dark:text-blue-200">
                     Just copy and run this one command on your Proxmox VE server:
                   </p>
+                  {quickSetupChoicesNote()}
 
                   <div class="space-y-3">
                     <div class="relative bg-page rounded-md p-3 font-mono text-xs overflow-x-auto">
@@ -839,6 +856,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                   <p class="text-blue-800 dark:text-blue-200">
                     Just copy and run this one command on your Proxmox Backup Server:
                   </p>
+                  {quickSetupChoicesNote()}
 
                   <div class="space-y-3">
                     <div class="relative bg-page rounded-md p-3 font-mono text-xs overflow-x-auto">

@@ -64,6 +64,18 @@ describe('settings architecture guardrails', () => {
     expect(nodeModalStateSource).toContain('insecure: agentInstallInsecure()');
   });
 
+  it('uses one owner for which Proxmox add fields an assisted setup can apply', () => {
+    for (const file of [
+      'NodeModalBasicInfoSection',
+      'NodeModalMonitoringSection',
+      'NodeModalStatusFooter',
+    ]) {
+      expect(settingsRuntimeSources[`../${file}.tsx`], file).toContain('state.guidedSetupMode()');
+    }
+    expect(nodeModalStateSource).toContain('settings: quickSetupSettings()');
+    expect(nodeModalSetupGuideSectionSource).toContain('state.quickSetupOutdated()');
+  });
+
   it('gates the Infrastructure nav item on the served infrastructureRead capability', () => {
     // The nav gate itself is exercised in infrastructureNavCapabilityGate.test.ts.
     // DEFAULT_SETTINGS_TAB points at the tab that gate made blockable, so the

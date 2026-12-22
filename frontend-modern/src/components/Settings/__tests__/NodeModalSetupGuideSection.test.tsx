@@ -45,6 +45,7 @@ const renderSetupGuide = (
       quickSetupExpiry: () => null,
       quickSetupExpiryLabel: () => '',
       quickSetupCommandReady: () => Boolean(options.quickSetupCommandReady),
+      quickSetupOutdated: () => false,
       quickSetupTokenHint: () => options.quickSetupTokenHint ?? '',
       setAgentInstallEnableCommands,
       setAgentInstallInsecure,

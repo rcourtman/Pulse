@@ -27,6 +27,8 @@ interface NodeModalMonitoringSectionProps {
 export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionProps> = (props) => {
   const { modalProps, state } = props;
   const descriptionId = createUniqueId();
+  // The agent registers with default coverage, so its scope is edited later.
+  const agentSetup = () => state.guidedSetupMode() === 'agent';
   const customDiskInterval = createMemo(() => {
     const minutes = state.formData().physicalDiskPollingMinutes;
     return minutes > 0 && ![5, 15, 30, 60, 180, 360, 720, 1440].includes(minutes)
@@ -102,61 +104,68 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
 
   return (
     <>
-      <section aria-label="TLS trust">
-        <SectionHeader title="SSL settings" size="sm" class="mb-4" titleClass="text-base-content" />
-        <div class="space-y-3">
-          <label class="flex min-h-11 items-center gap-2 text-sm text-base-content">
-            <input
-              type="checkbox"
-              checked={state.formData().verifySSL}
-              onChange={(event) => state.updateField('verifySSL', event.currentTarget.checked)}
-              aria-describedby={`${descriptionId}-tls-policy`}
-              class={formCheckbox}
-            />
-            Verify SSL certificate
-          </label>
-
-          <div class={formField}>
-            <label for={`${descriptionId}-ssl-fingerprint`} class={labelClass()}>
-              SSL Fingerprint (optional)
+      <Show when={!state.guidedSetupMode()}>
+        <section aria-label="TLS trust">
+          <SectionHeader
+            title="SSL settings"
+            size="sm"
+            class="mb-4"
+            titleClass="text-base-content"
+          />
+          <div class="space-y-3">
+            <label class="flex min-h-11 items-center gap-2 text-sm text-base-content">
+              <input
+                type="checkbox"
+                checked={state.formData().verifySSL}
+                onChange={(event) => state.updateField('verifySSL', event.currentTarget.checked)}
+                aria-describedby={`${descriptionId}-tls-policy`}
+                class={formCheckbox}
+              />
+              Verify SSL certificate
             </label>
-            <input
-              id={`${descriptionId}-ssl-fingerprint`}
-              type="text"
-              value={state.formData().fingerprint}
-              onInput={(event) => state.updateField('fingerprint', event.currentTarget.value)}
-              aria-describedby={`${descriptionId}-fingerprint-help ${descriptionId}-tls-policy`}
-              placeholder="AA:BB:CC:DD:EE:FF:..."
-              class={controlClass('font-mono')}
-            />
-            <p id={`${descriptionId}-fingerprint-help`} class={formHelpText}>
-              Pins the SHA-256 fingerprint of this endpoint's certificate instead of checking its
-              certificate chain. Certificate renewal can change the fingerprint, including with ACME
-              or Let's Encrypt. Independently verify the replacement through an already-trusted
-              administration channel before updating a pin. Do not disable verification or clear a
-              pin to bypass an error.
+
+            <div class={formField}>
+              <label for={`${descriptionId}-ssl-fingerprint`} class={labelClass()}>
+                SSL Fingerprint (optional)
+              </label>
+              <input
+                id={`${descriptionId}-ssl-fingerprint`}
+                type="text"
+                value={state.formData().fingerprint}
+                onInput={(event) => state.updateField('fingerprint', event.currentTarget.value)}
+                aria-describedby={`${descriptionId}-fingerprint-help ${descriptionId}-tls-policy`}
+                placeholder="AA:BB:CC:DD:EE:FF:..."
+                class={controlClass('font-mono')}
+              />
+              <p id={`${descriptionId}-fingerprint-help`} class={formHelpText}>
+                Pins the SHA-256 fingerprint of this endpoint's certificate instead of checking its
+                certificate chain. Certificate renewal can change the fingerprint, including with
+                ACME or Let's Encrypt. Independently verify the replacement through an
+                already-trusted administration channel before updating a pin. Do not disable
+                verification or clear a pin to bypass an error.
+              </p>
+            </div>
+            <InlineNotice
+              tone={tlsPolicy().tone}
+              role="status"
+              aria-label="Form TLS policy"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              <p class="font-medium">{tlsPolicy().title}</p>
+              <p id={`${descriptionId}-tls-policy`}>{tlsPolicy().description}</p>
+            </InlineNotice>
+            <p class={formHelpText}>
+              Form settings only, not a connection-test result.
+              <Show when={modalProps.nodeType === 'pve'}>
+                {' '}
+                This fingerprint applies only to the primary endpoint. Other members retain their
+                own trust settings in Cluster members.
+              </Show>
             </p>
           </div>
-          <InlineNotice
-            tone={tlsPolicy().tone}
-            role="status"
-            aria-label="Form TLS policy"
-            aria-live="polite"
-            aria-atomic="true"
-          >
-            <p class="font-medium">{tlsPolicy().title}</p>
-            <p id={`${descriptionId}-tls-policy`}>{tlsPolicy().description}</p>
-          </InlineNotice>
-          <p class={formHelpText}>
-            Form settings only, not a connection-test result.
-            <Show when={modalProps.nodeType === 'pve'}>
-              {' '}
-              This fingerprint applies only to the primary endpoint. Other members retain their own
-              trust settings in Cluster members.
-            </Show>
-          </p>
-        </div>
-      </section>
+        </section>
+      </Show>
 
       {/* PVE and PBS describe coverage next to their collector controls below. */}
       <Show when={modalProps.nodeType === 'pmg'}>
@@ -171,7 +180,7 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
         </div>
       </Show>
 
-      <Show when={modalProps.nodeType === 'pve'}>
+      <Show when={modalProps.nodeType === 'pve' && !agentSetup()}>
         <section aria-label="Collection scope" class="space-y-3">
           <SectionHeader
             title="Collection scope"
@@ -346,7 +355,14 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
             </Show>
           </div>
         </section>
+      </Show>
 
+      <Show
+        when={
+          modalProps.nodeType === 'pve' &&
+          (!agentSetup() || state.showTemperatureMonitoringSection())
+        }
+      >
         <div class="space-y-4">
           <SectionHeader
             title="Advanced monitoring"
@@ -354,63 +370,65 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
             class="mb-3"
             titleClass="text-base-content"
           />
-          <div class="rounded-md border border-border bg-surface p-3 text-sm shadow-xs">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <p class="font-medium text-base-content">Monitor physical disk health (SMART)</p>
-                <p id={`${descriptionId}-physical-disks-help`} class="mt-1 text-xs text-muted">
-                  This will spin up idle HDDs. Leave disabled if you rely on drive standby.
-                </p>
-              </div>
-              <TogglePrimitive
-                ariaDescribedBy={`${descriptionId}-physical-disks-help`}
-                checked={state.formData().monitorPhysicalDisks}
-                onChange={(event) =>
-                  state.updateField('monitorPhysicalDisks', event.currentTarget.checked)
-                }
-                ariaLabel={
-                  state.formData().monitorPhysicalDisks
-                    ? 'Disable physical disk monitoring'
-                    : 'Enable physical disk monitoring'
-                }
-              />
-            </div>
-            <Show when={state.formData().monitorPhysicalDisks}>
-              <div class="mt-3 flex items-center gap-2 border-t border-border pt-3">
-                <span class="text-xs text-muted">Poll every</span>
-                <FormSelect
-                  label="Physical disk health polling interval"
-                  labelClass="sr-only"
-                  fieldBaseClass="contents"
-                  selectBaseClass="rounded-sm border bg-surface px-2 py-1 text-xs text-base-content"
-                  aria-describedby={`${descriptionId}-physical-disks-help`}
-                  value={
-                    state.formData().physicalDiskPollingMinutes > 0
-                      ? state.formData().physicalDiskPollingMinutes
-                      : 5
-                  }
+          <Show when={!agentSetup()}>
+            <div class="rounded-md border border-border bg-surface p-3 text-sm shadow-xs">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <p class="font-medium text-base-content">Monitor physical disk health (SMART)</p>
+                  <p id={`${descriptionId}-physical-disks-help`} class="mt-1 text-xs text-muted">
+                    This will spin up idle HDDs. Leave disabled if you rely on drive standby.
+                  </p>
+                </div>
+                <TogglePrimitive
+                  ariaDescribedBy={`${descriptionId}-physical-disks-help`}
+                  checked={state.formData().monitorPhysicalDisks}
                   onChange={(event) =>
-                    state.updateField(
-                      'physicalDiskPollingMinutes',
-                      parseInt(event.currentTarget.value, 10),
-                    )
+                    state.updateField('monitorPhysicalDisks', event.currentTarget.checked)
                   }
-                >
-                  <option value={5}>5 minutes</option>
-                  <option value={15}>15 minutes</option>
-                  <option value={30}>30 minutes</option>
-                  <option value={60}>1 hour</option>
-                  <option value={180}>3 hours</option>
-                  <option value={360}>6 hours</option>
-                  <option value={720}>12 hours</option>
-                  <option value={1440}>24 hours</option>
-                  <Show when={customDiskInterval()}>
-                    {(minutes) => <option value={minutes()}>{minutes()} minutes (saved)</option>}
-                  </Show>
-                </FormSelect>
+                  ariaLabel={
+                    state.formData().monitorPhysicalDisks
+                      ? 'Disable physical disk monitoring'
+                      : 'Enable physical disk monitoring'
+                  }
+                />
               </div>
-            </Show>
-          </div>
+              <Show when={state.formData().monitorPhysicalDisks}>
+                <div class="mt-3 flex items-center gap-2 border-t border-border pt-3">
+                  <span class="text-xs text-muted">Poll every</span>
+                  <FormSelect
+                    label="Physical disk health polling interval"
+                    labelClass="sr-only"
+                    fieldBaseClass="contents"
+                    selectBaseClass="rounded-sm border bg-surface px-2 py-1 text-xs text-base-content"
+                    aria-describedby={`${descriptionId}-physical-disks-help`}
+                    value={
+                      state.formData().physicalDiskPollingMinutes > 0
+                        ? state.formData().physicalDiskPollingMinutes
+                        : 5
+                    }
+                    onChange={(event) =>
+                      state.updateField(
+                        'physicalDiskPollingMinutes',
+                        parseInt(event.currentTarget.value, 10),
+                      )
+                    }
+                  >
+                    <option value={5}>5 minutes</option>
+                    <option value={15}>15 minutes</option>
+                    <option value={30}>30 minutes</option>
+                    <option value={60}>1 hour</option>
+                    <option value={180}>3 hours</option>
+                    <option value={360}>6 hours</option>
+                    <option value={720}>12 hours</option>
+                    <option value={1440}>24 hours</option>
+                    <Show when={customDiskInterval()}>
+                      {(minutes) => <option value={minutes()}>{minutes()} minutes (saved)</option>}
+                    </Show>
+                  </FormSelect>
+                </div>
+              </Show>
+            </div>
+          </Show>
 
           <Show when={state.showTemperatureMonitoringSection()}>
             <div class="rounded-md border border-border bg-surface p-3 text-sm shadow-xs">
@@ -453,7 +471,7 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
         </div>
       </Show>
 
-      <Show when={modalProps.nodeType === 'pbs'}>
+      <Show when={modalProps.nodeType === 'pbs' && !agentSetup()}>
         <section aria-label="Collection scope" class="space-y-2 sm:space-y-3">
           <SectionHeader
             title="Collection scope"
