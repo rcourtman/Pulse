@@ -228,7 +228,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 						{"name": "Instance", "value": "{{.Instance | jsonString}}"}
 					],
 					"markdown": true
-				}],
+				}]{{if .AlertURL}},
 				"potentialAction": [{
 					"@type": "OpenUri",
 					"name": "View in Pulse",
@@ -236,7 +236,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 						"os": "default",
 						"uri": "{{.AlertURL | jsonString}}"
 					}]
-				}]
+				}]{{end}}
 			}`,
 			ResolvedPayloadTemplate: `{
 				"@type": "MessageCard",
@@ -326,7 +326,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 						"body": [
 							{
 								"type": "TextBlock",
-								"text": "Pulse Alert: {{.Level | title}}",
+								"text": "Pulse Alert: {{.Level | title | jsonString}}",
 								"weight": "Bolder",
 								"size": "Large",
 								"color": "{{if eq .Level "critical"}}Attention{{else if eq .Level "warning"}}Warning{{else}}Good{{end}}"
@@ -349,12 +349,12 @@ func GetWebhookTemplates() []WebhookTemplate {
 									{"title": "Alert Identifier", "value": "{{.ID | jsonString}}"}
 								]
 							}
-						],
+						]{{if .AlertURL}},
 						"actions": [{
 							"type": "Action.OpenUrl",
 							"title": "View in Pulse",
 							"url": "{{.AlertURL | jsonString}}"
-						}]
+						}]{{end}}
 					}
 				}]
 			}`,
@@ -438,7 +438,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 			Method:      "POST",
 			Headers:     map[string]string{"Content-Type": "application/json"},
 			PayloadTemplate: `{
-				"message": "**{{if eq .Level "critical"}}CRITICAL{{else if eq .Level "warning"}}WARNING{{else}}INFO{{end}}**: **{{.ResourceName | jsonString}}** on **{{.Node | jsonString}}**\n\n{{.Message | jsonString}}\n\n**Alert Details:**\n- **Resource:** {{.ResourceName | jsonString}}\n- **Node:** {{.Node | jsonString}}\n- **Type:** {{.Type | title | jsonString}}\n- **Current:** {{.ValueFormatted | jsonString}}\n- **Threshold:** {{.ThresholdFormatted | jsonString}}\n- **Duration:** {{.Duration | jsonString}}\n- **Alert Identifier:** {{.ID | jsonString}}\n\n[View in Pulse]({{.AlertURL | jsonString}})",
+				"message": "**{{if eq .Level "critical"}}CRITICAL{{else if eq .Level "warning"}}WARNING{{else}}INFO{{end}}**: **{{.ResourceName | jsonString}}** on **{{.Node | jsonString}}**\n\n{{.Message | jsonString}}\n\n**Alert Details:**\n- **Resource:** {{.ResourceName | jsonString}}\n- **Node:** {{.Node | jsonString}}\n- **Type:** {{.Type | title | jsonString}}\n- **Current:** {{.ValueFormatted | jsonString}}\n- **Threshold:** {{.ThresholdFormatted | jsonString}}\n- **Duration:** {{.Duration | jsonString}}\n- **Alert Identifier:** {{.ID | jsonString}}{{if .AlertURL}}\n\n[View in Pulse]({{.AlertURL | jsonString}}){{end}}",
 				"title": "{{.ResourceName | jsonString}} - {{.Type | title | jsonString}} {{.Level | upper | jsonString}} Alert",
 				"priority": {{if eq .Level "critical"}}10{{else if eq .Level "warning"}}5{{else}}2{{end}},
 				"extras": {
@@ -519,7 +519,7 @@ View in Pulse: {{.AlertURL}}`,
 			PayloadTemplate: `{
 				"username": "Pulse Monitoring",
 				"icon_url": "https://raw.githubusercontent.com/rcourtman/Pulse/main/frontend-modern/public/android-chrome-192x192.png",
-				"text": "{{if eq .Level "critical"}}:rotating_light: **CRITICAL ALERT**{{else if eq .Level "warning"}}:warning: **WARNING ALERT**{{else}}:information_source: **INFO**{{end}}\n\n**{{.ResourceName | jsonString}}** on **{{.Node | jsonString}}**\n\n{{.Message | jsonString}}\n\n| Detail | Value |\n|:-------|:------|\n| Resource | {{.ResourceName | jsonString}} |\n| Node | {{.Node | jsonString}} |\n| Type | {{.Type | title | jsonString}} |\n| Current | {{.ValueFormatted | jsonString}} |\n| Threshold | {{.ThresholdFormatted | jsonString}} |\n| Duration | {{.Duration | jsonString}} |\n| Alert Identifier | {{.ID | jsonString}} |\n\n[View in Pulse]({{.AlertURL | jsonString}})"
+				"text": "{{if eq .Level "critical"}}:rotating_light: **CRITICAL ALERT**{{else if eq .Level "warning"}}:warning: **WARNING ALERT**{{else}}:information_source: **INFO**{{end}}\n\n**{{.ResourceName | jsonString}}** on **{{.Node | jsonString}}**\n\n{{.Message | jsonString}}\n\n| Detail | Value |\n|:-------|:------|\n| Resource | {{.ResourceName | jsonString}} |\n| Node | {{.Node | jsonString}} |\n| Type | {{.Type | title | jsonString}} |\n| Current | {{.ValueFormatted | jsonString}} |\n| Threshold | {{.ThresholdFormatted | jsonString}} |\n| Duration | {{.Duration | jsonString}} |\n| Alert Identifier | {{.ID | jsonString}} |{{if .AlertURL}}\n\n[View in Pulse]({{.AlertURL | jsonString}}){{end}}"
 			}`,
 			ResolvedPayloadTemplate: `{
 				"username": "Pulse Monitoring",

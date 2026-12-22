@@ -196,12 +196,12 @@ func (n *NotificationManager) SendEnhancedWebhook(webhook EnhancedWebhookConfig,
 		return err
 	}
 
-	if !n.checkWebhookRateLimit(webhook.URL) {
+	if retryAt := n.takeWebhookRateSlot(webhook.URL); !retryAt.IsZero() {
 		log.Warn().
 			Str("webhook", webhook.Name).
 			Str("url", RedactWebhookURLSecrets(webhook.URL)).
 			Msg("webhook request dropped due to rate limiting")
-		return FailfWithClass(NotificationFailureRateLimited, "rate limit exceeded for webhook %s", webhook.Name)
+		return localWebhookRateLimitError(webhook.Name, retryAt)
 	}
 
 	eventID := webhookEventID(alert.ID, "alert")

@@ -276,6 +276,24 @@ func (n *NotificationManager) renderWebhookPayloadJSON(webhook WebhookConfig, da
 		// here so ntfy receives valid UTF-8 within its 4,096-byte message limit
 		// and publishes it as a message, not as an attachment or a 400.
 		return fitNtfyBody(jsonData), nil
+	case "teams":
+		// Every Teams MessageCard send passes here so invalid/empty OpenUri
+		// targets are stripped, summary is non-empty, and the body fits within
+		// Microsoft Teams' 28 KB webhook payload limit.
+		return fitTeamsPayload(jsonData), nil
+	case "teams-adaptive":
+		// Every Teams Adaptive Card / Workflows send passes here so
+		// invalid/empty Action.OpenUrl actions are stripped and the card fits
+		// within Microsoft Teams' 28 KB webhook payload limit.
+		return fitTeamsAdaptivePayload(jsonData), nil
+	case "mattermost":
+		// Every Mattermost send passes here so post text stays non-empty and
+		// within Mattermost's 16,383-rune post ceiling.
+		return fitMattermostPayload(jsonData), nil
+	case "gotify":
+		// Every Gotify send passes here so message is never blank (Gotify binds
+		// message as required and rejects empty strings with HTTP 400).
+		return fitGotifyPayload(jsonData), nil
 	default:
 		return jsonData, nil
 	}
@@ -405,6 +423,10 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 				primaryAlert.Message = slackGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
 			} else if webhook.Service == "pagerduty" {
 				primaryAlert.Message = pagerDutyGroupedSummary(primaryAlert.Message, len(alertList), otherAlerts)
+			} else if webhook.Service == "teams" || webhook.Service == "teams-adaptive" {
+				primaryAlert.Message = teamsGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
+			} else if webhook.Service == "mattermost" {
+				primaryAlert.Message = mattermostGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
 			} else {
 				primaryAlert.Message = fmt.Sprintf("%s\n\nAll %d alerts:\n%s", primaryAlert.Message, len(alertList), strings.Join(otherAlerts, "\n"))
 			}
@@ -523,6 +545,10 @@ func (n *NotificationManager) sendResolvedWebhook(webhook WebhookConfig, alertLi
 			data.Message = pushoverGroupedResolvedMessage(len(alertList), names, pushoverMessageLimit-detailsLen)
 		} else if webhook.Service == "slack" && strings.TrimSpace(webhook.Template) == "" {
 			data.Message = slackGroupedResolvedMessage(len(alertList), names)
+		} else if (webhook.Service == "teams" || webhook.Service == "teams-adaptive") && strings.TrimSpace(webhook.Template) == "" {
+			data.Message = teamsGroupedResolvedMessage(len(alertList), names)
+		} else if webhook.Service == "mattermost" && strings.TrimSpace(webhook.Template) == "" {
+			data.Message = mattermostGroupedResolvedMessage(len(alertList), names)
 		} else {
 			data.Message = fmt.Sprintf("%d alerts resolved: %s", len(alertList), strings.Join(names, "; "))
 		}
@@ -580,8 +606,8 @@ func (n *NotificationManager) sendResolvedWebhookNtfy(webhook WebhookConfig, ale
 		return fmt.Errorf("webhook URL validation failed: %w", err)
 	}
 
-	if !n.checkWebhookRateLimit(webhook.URL) {
-		return FailfWithClass(NotificationFailureRateLimited, "rate limit exceeded for webhook %s", webhook.Name)
+	if retryAt := n.takeWebhookRateSlot(webhook.URL); !retryAt.IsZero() {
+		return localWebhookRateLimitError(webhook.Name, retryAt)
 	}
 
 	// Build plain-text body and title. A single alert that moved rather than
@@ -683,6 +709,21 @@ func (n *NotificationManager) sendResolvedWebhookNtfy(webhook WebhookConfig, ale
 		Bool("responseIncomplete", result.responseIncomplete).
 		Msg("resolved ntfy webhook response did not complete successfully")
 	return fmt.Errorf("ntfy %w", err)
+}
+
+// localWebhookRateLimitError builds a NotificationFailureRateLimited error
+// carrying a RetryAfter delay past the local rate-limit window reset so the
+// notification queue waits for the window to clear instead of retrying inside
+// the same exhausted window.
+func localWebhookRateLimitError(webhookName string, retryAt time.Time) error {
+	retryAfter := time.Until(retryAt).Truncate(time.Second) + 2*time.Second
+	if retryAfter < time.Second {
+		retryAfter = time.Second
+	}
+	if retryAfter > maxNotificationRetryAfter {
+		retryAfter = maxNotificationRetryAfter
+	}
+	return FailfWithClassAndRetryAfter(NotificationFailureRateLimited, retryAfter, "rate limit exceeded for webhook %s", webhookName)
 }
 
 // checkWebhookRateLimit checks if a webhook can be sent based on rate limits
@@ -859,7 +900,7 @@ func (n *NotificationManager) sendWebhookRequest(webhook WebhookConfig, jsonData
 			Str("webhook", webhook.Name).
 			Str("url", RedactWebhookURLSecrets(webhook.URL)).
 			Msg("Webhook request dropped due to rate limiting")
-		return FailfWithClass(NotificationFailureRateLimited, "rate limit exceeded for webhook %s", webhook.Name)
+		return localWebhookRateLimitError(webhook.Name, retryAt)
 	}
 
 	result, err := n.executeWebhookRequest(webhook, jsonData, webhookRequestOptions{

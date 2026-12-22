@@ -92,13 +92,20 @@ func fitGroupedAlertLines(primary string, total int, others []string, limit, omi
 // When every entry fits it returns the ordinary semicolon-separated list
 // unchanged; otherwise it keeps whole entries and states how many were omitted.
 func slackGroupedResolvedMessage(total int, entries []string) string {
+	return fitGroupedResolvedEntries(total, entries, slackSectionTextLimit, slackGroupedOmissionBuffer)
+}
+
+// fitGroupedResolvedEntries builds a semicolon-separated grouped recovery
+// summary within limit Unicode code points, keeping whole entries and stating
+// how many were omitted when the full list exceeds limit.
+func fitGroupedResolvedEntries(total int, entries []string, limit, omissionBuffer int) string {
 	head := fmt.Sprintf("%d alerts resolved: ", total)
 	full := head + strings.Join(entries, "; ")
-	if utf8.RuneCountInString(full) <= slackSectionTextLimit {
+	if utf8.RuneCountInString(full) <= limit {
 		return full
 	}
 
-	used := utf8.RuneCountInString(head) + slackGroupedOmissionBuffer
+	used := utf8.RuneCountInString(head) + omissionBuffer
 	var b strings.Builder
 	b.WriteString(head)
 	shown := 0
@@ -107,7 +114,7 @@ func slackGroupedResolvedMessage(total int, entries []string) string {
 		if shown > 0 {
 			cost += 2 // "; "
 		}
-		if used+cost > slackSectionTextLimit {
+		if used+cost > limit {
 			break
 		}
 		if shown > 0 {
