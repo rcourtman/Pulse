@@ -11821,3 +11821,12 @@ Verified by `TestPVEInstancePhysicalDiskAgentOnlyCopyMergeAndPersistence`,
 `TestMaybePollPhysicalDisksAsync_AgentOnlyUsesLinkedAgentSMARTWithoutPVEDiskCalls`,
 `TestMaybePollPhysicalDisksAsync_AgentOnlyPopulatesOnceAgentLinksWithinInterval`, and
 `TestMaybePollPhysicalDisksAsync_AgentOnlyRespectsDisabledMasterSwitch`.
+
+### Per-guest ignoredMetrics metadata preservation (22 December 2026)
+
+`config.GuestMetadata.IgnoredMetrics` (`internal/config/guest_metadata.go`) is
+deep-copied in `cloneGuestMetadata` so monitor-owned `RememberIdentity` updates
+preserve operator-configured display-ignore keys (`cpu`, `memory`, `disk`,
+`Pulse#2639`). Raw guest metric polling and alert evaluation remain unchanged
+(alerts keep their own per-guest disable controls). Verified by
+`TestGuestMetadataStore_IgnoredMetricsCloneRememberIdentityAndRoundTrip`.

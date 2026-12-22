@@ -100,6 +100,7 @@ func handleMetadataUpdateRequest[M any](
 	customURL func(*M) string,
 	get func(ctx context.Context, id string) *M,
 	merge func(id string, existing, incoming *M, fields map[string]json.RawMessage) *M,
+	validate func(meta *M, fields map[string]json.RawMessage) string,
 	set func(ctx context.Context, id string, meta *M) error,
 ) {
 	if r.Method != http.MethodPut && r.Method != http.MethodPost {
@@ -129,6 +130,13 @@ func handleMetadataUpdateRequest[M any](
 	// when this patch actually authors customUrl.
 	if metadataPatchHasField(fields, "customUrl") {
 		if errMsg := validateCustomURL(customURL(meta)); errMsg != "" {
+			http.Error(w, errMsg, http.StatusBadRequest)
+			return
+		}
+	}
+
+	if validate != nil {
+		if errMsg := validate(meta, fields); errMsg != "" {
 			http.Error(w, errMsg, http.StatusBadRequest)
 			return
 		}

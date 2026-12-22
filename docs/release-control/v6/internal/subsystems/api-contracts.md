@@ -15597,3 +15597,18 @@ and `internal/api/configapi/config_node_handlers.go` add optional PVE-only
 - `GET /api/config/nodes` projects `physicalDiskAgentOnly` when enabled.
 
 Verified by `TestPVEPhysicalDiskAgentOnlyCRUD`.
+
+### Per-guest display-ignored metrics on `/api/guests/metadata` (22 December 2026)
+
+`config.GuestMetadata` (`internal/config/guest_metadata.go`) and
+`GuestMetadataHandler` (`internal/api/guest_metadata.go`,
+`internal/api/metadata_handlers_shared.go`) add optional
+`ignoredMetrics` (`[]string`, `json:"ignoredMetrics,omitempty"`, `Pulse#2639`):
+
+- `PUT`/`POST /api/guests/metadata/{id}` validates `ignoredMetrics` when present via `config.NormalizeGuestIgnoredMetrics`: allowlist `cpu`, `memory`, `disk` (case-insensitive, trimmed, deduplicated, sorted, max 32 entries, rejecting unknown keys, blanks, and NUL/CR/LF control characters with HTTP `400` without mutating stored metadata).
+- Partial updates omitting `ignoredMetrics` preserve existing saved values; sending `[]` or `null` clears `ignoredMetrics` (`omitempty` omits it from serialized JSON).
+- `GET /api/guests/metadata` and `GET /api/guests/metadata/{id}` return the normalized persisted array when non-empty.
+
+Verified by `TestNormalizeGuestIgnoredMetrics`,
+`TestGuestMetadataStore_IgnoredMetricsCloneRememberIdentityAndRoundTrip`, and
+`TestGuestMetadataHandler_IgnoredMetricsCRUDValidationAndPartialUpdates`.

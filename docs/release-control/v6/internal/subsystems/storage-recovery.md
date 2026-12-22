@@ -10531,3 +10531,15 @@ requiring no schema migration and loading legacy records without the field as
 paths, and encrypted config key handling are unchanged. Verified by
 `TestPVEInstancePhysicalDiskAgentOnlyCopyMergeAndPersistence` and
 `TestPVEPhysicalDiskAgentOnlyCRUD`.
+
+### Per-guest ignoredMetrics persistence and export/import compatibility (22 December 2026)
+
+`config.GuestMetadata.IgnoredMetrics` (`internal/config/guest_metadata.go`)
+persists as optional `ignoredMetrics` (`omitempty`) in `guest_metadata.json` and
+in encrypted config backup/export archives (`ExportData.GuestMetadata`),
+deep-copied through `cloneGuestMetadata`, `Set`, `RememberIdentity`,
+`ExportConfig`, and transactional `commitImport` (`Pulse#2639`). Legacy
+`guest_metadata.json` files without `ignoredMetrics` load with `nil` without a
+schema migration. Verified by
+`TestGuestMetadataStore_IgnoredMetricsCloneRememberIdentityAndRoundTrip` and
+`TestGuestMetadataHandler_IgnoredMetricsCRUDValidationAndPartialUpdates`.
