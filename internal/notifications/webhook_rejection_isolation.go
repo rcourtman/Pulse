@@ -168,7 +168,7 @@ func (nq *NotificationQueue) isolateRejectedGroupedWebhookLocked(
 	if err != nil {
 		return false, fmt.Errorf("begin webhook isolation partition: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	var childCount int
 	if err := tx.QueryRow(
