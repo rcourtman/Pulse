@@ -5,6 +5,7 @@ import { expect, test as base, type Page } from "@playwright/test";
 
 import {
   createAuthenticatedStorageState,
+  openPatrolAlertReview,
   primaryNavigation,
   primaryNavigationLink,
 } from "./helpers";
@@ -641,7 +642,7 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
     ).toBeVisible();
     await expect(
       desktopNav.getByRole("link", {
-        name: /Patrol: 1 (?:action awaits approval|active attention item)/,
+        name: /Patrol: 1 (?:action awaits approval|open Patrol finding)/,
       }),
     ).toBeVisible();
     await expect(
@@ -696,9 +697,12 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
       page.getByRole("heading", { level: 1, name: "Patrol" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: "No issues to review" }),
+      page.getByRole("heading", { level: 2, name: "Open work" }),
     ).toBeVisible();
-    await expect(page.getByText("Nothing needs you right now")).toBeVisible();
+    await expect(page.getByText("No current issues")).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Open Alerts", exact: true }),
+    ).toHaveAttribute("href", "/alerts");
     await expect(
       page.getByRole("list", { name: "Patrol protection posture" }),
     ).toHaveCount(0);
@@ -741,6 +745,15 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
 
     await primaryNavigationLink(page, /Patrol/).click();
     await expect(page).toHaveURL(/\/patrol$/);
+    await expect(
+      page.getByRole("button", {
+        name: "Review issue for High CPU pressure on pve-main",
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("1 active alert is listed in Alerts.", { exact: true }),
+    ).toBeVisible();
+    await openPatrolAlertReview(page);
     await expect(
       page.getByRole("heading", { level: 2, name: "1 issue to review" }),
     ).toBeVisible();

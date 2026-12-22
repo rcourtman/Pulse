@@ -1434,7 +1434,7 @@ export async function getMockMode(page: Page) {
  * The desktop shell's primary navigation. Since the navigation became links
  * (`<nav aria-label="Primary navigation">` with one `<a>` per destination),
  * destinations are addressed by link role; the utility links carry their
- * count in the accessible name ("Patrol: 2 active attention items"), so pass a
+ * count in the accessible name ("Patrol: 2 open Patrol findings"), so pass a
  * regular expression when the count is not under test.
  */
 export function primaryNavigation(page: Page): Locator {
@@ -1446,6 +1446,16 @@ export function primaryNavigationLink(page: Page, name: string | RegExp): Locato
     name,
     exact: typeof name === "string",
   });
+}
+
+/**
+ * Open the alert review from Patrol's Inbox. The Inbox itself lists Patrol's
+ * own findings.
+ */
+export async function openPatrolAlertReview(page: Page) {
+  await page
+    .getByRole("button", { name: "Review alerts with Patrol", exact: true })
+    .click();
 }
 
 /**

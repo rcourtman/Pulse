@@ -161,8 +161,9 @@ function getAttentionSuppressionEndPresentation(reviewed: boolean) {
     ? {
         durationLabel: 'End suppression after',
         actionLabel: 'End suppression',
-        successLabel: 'Suppression ended. It stays reviewed',
-        countdownLabel: (remaining: string) => `Suppression ends ${remaining}. It stays reviewed.`,
+        successLabel: 'Suppression ended. It stays acknowledged',
+        countdownLabel: (remaining: string) =>
+          `Suppression ends ${remaining}. It stays acknowledged.`,
       }
     : {
         durationLabel: 'Return it to active attention after',
@@ -369,8 +370,8 @@ export function PatrolAttentionWorkbench(
     if (patrolAttentionStore.loading() && !summary()) return 'Building your current briefing';
     const count = headlineCount();
     if (attentionView() === 'handled') {
-      if (count === 0) return 'No reviewed or suppressed issues';
-      return `${count} reviewed or suppressed ${count === 1 ? 'issue' : 'issues'}`;
+      if (count === 0) return 'No acknowledged or suppressed issues';
+      return `${count} acknowledged or suppressed ${count === 1 ? 'issue' : 'issues'}`;
     }
     if (count === 0) {
       if (typeof props.patrolCheckState === 'object') return 'Latest check';
@@ -676,7 +677,7 @@ export function PatrolAttentionWorkbench(
               }
             >
               <Button variant="secondary" size="sm" onClick={() => switchAttentionView('handled')}>
-                Reviewed and suppressed ({handledCount()})
+                Acknowledged and suppressed ({handledCount()})
               </Button>
             </Show>
             <Show when={(props.pendingActionCount ?? 0) > 0}>
@@ -832,7 +833,7 @@ export function PatrolAttentionWorkbench(
               onAcknowledge={(itemId) =>
                 changeLifecycle(() => acknowledgePatrolAttention(itemId), {
                   advanceAfter: true,
-                  successLabel: 'Marked reviewed',
+                  successLabel: 'Acknowledged',
                 })
               }
               onUnacknowledge={(itemId) =>
@@ -940,7 +941,7 @@ function AttentionList(props: {
             class="divide-y divide-border"
             aria-label={
               props.view === 'handled'
-                ? 'Reviewed and suppressed Patrol items'
+                ? 'Acknowledged and suppressed Patrol items'
                 : 'Patrol attention items'
             }
           >
@@ -1004,7 +1005,7 @@ function AttentionList(props: {
                             </Show>
                             <Show when={props.view === 'handled'}>
                               <MetadataBadge tone="neutral" size="xs" shape="rounded">
-                                {item.state === 'acknowledged' ? 'Reviewed' : 'Suppressed'}
+                                {item.state === 'acknowledged' ? 'Acknowledged' : 'Suppressed'}
                               </MetadataBadge>
                             </Show>
                             <span class="min-w-0 flex-1 truncate text-sm font-semibold text-base-content">
@@ -1751,7 +1752,7 @@ function AttentionLifecycleControls(props: {
               isLoading={props.busy}
               onClick={() => void props.onAcknowledge(props.detail.item.id)}
             >
-              Mark reviewed
+              Acknowledge
             </Button>
           </Show>
           <Show when={state() === 'acknowledged'}>
@@ -1790,7 +1791,7 @@ function AttentionLifecycleControls(props: {
           </Show>
         </div>
         <p class="mt-3 text-xs leading-5 text-muted">
-          Both of these are short-term. Mark reviewed hides this occurrence until it resolves or you
+          Both of these are short-term. Acknowledge hides this occurrence until it resolves or you
           return it to the inbox. Suppression hides it only until the time you pick. Lasting
           decisions are below.
         </p>

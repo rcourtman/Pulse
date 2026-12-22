@@ -566,7 +566,7 @@ describe('PatrolAttentionWorkbench', () => {
     expect(
       within(detailRegion).getByRole('button', { name: 'Close attention detail' }),
     ).toHaveClass('h-8', 'w-8');
-    expect(within(detailRegion).getByRole('button', { name: 'Mark reviewed' })).toHaveClass(
+    expect(within(detailRegion).getByRole('button', { name: 'Acknowledge' })).toHaveClass(
       'min-h-11',
       'sm:min-h-0',
     );
@@ -667,7 +667,9 @@ describe('PatrolAttentionWorkbench', () => {
 
     try {
       renderWorkbench();
-      fireEvent.click(await screen.findByRole('button', { name: 'Reviewed and suppressed (1)' }));
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Acknowledged and suppressed (1)' }),
+      );
       fireEvent.click(await screen.findByRole('button', { name: /Database VM · Disk pressure/ }));
       const detailRegion = await screen.findByRole('complementary', {
         name: 'Database VM · Disk pressure',
@@ -695,12 +697,12 @@ describe('PatrolAttentionWorkbench', () => {
     }
   });
 
-  it('says a reviewed issue stays reviewed when its suppression ends', () => {
+  it('says an acknowledged issue stays acknowledged when its suppression ends', () => {
     const now = Date.parse('2026-07-19T08:10:00Z');
     // Expiry restores Acknowledged for a reviewed alert, which is not active
     // attention, so only an unreviewed issue "returns to active attention".
     expect(getAttentionSuppressionExpiryLabel('2026-07-20T08:10:00Z', true, now)).toBe(
-      'Suppression ends in 1d. It stays reviewed.',
+      'Suppression ends in 1d. It stays acknowledged.',
     );
     expect(getAttentionSuppressionExpiryLabel('2026-07-19T11:10:00Z', false, now)).toBe(
       'Returns to active attention in 3h.',
@@ -830,7 +832,7 @@ describe('PatrolAttentionWorkbench', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('marks an item reviewed and advances through the decision queue', async () => {
+  it('acknowledges an item and advances through the decision queue', async () => {
     const active = item();
     const next = item({ id: 'record-2', title: 'Database replication is delayed' });
     const reviewed = item({ state: 'acknowledged' });
@@ -888,11 +890,11 @@ describe('PatrolAttentionWorkbench', () => {
       await screen.findByRole('complementary', { name: 'Database VM · Disk pressure' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Decision 1 of 2')).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: 'Mark reviewed' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Acknowledge' }));
 
     await waitFor(() => expect(apiMocks.acknowledge).toHaveBeenCalledWith('record-1'));
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Marked reviewed. 1 decision remains.',
+      'Acknowledged. 1 decision remains.',
     );
     expect(
       await screen.findByRole('complementary', { name: 'Database replication is delayed' }),
@@ -901,10 +903,10 @@ describe('PatrolAttentionWorkbench', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Review handled issues' }));
     expect(
-      await screen.findByRole('heading', { name: '1 reviewed or suppressed issue' }),
+      await screen.findByRole('heading', { name: '1 acknowledged or suppressed issue' }),
     ).toBeInTheDocument();
     expect(apiMocks.getList).toHaveBeenLastCalledWith('all');
-    expect(screen.getByText('Reviewed', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('Acknowledged', { exact: true })).toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole('button', {
@@ -918,7 +920,7 @@ describe('PatrolAttentionWorkbench', () => {
       'Returned to decision inbox. No other handled issues remain.',
     );
     expect(
-      screen.getByRole('heading', { name: 'No reviewed or suppressed issues' }),
+      screen.getByRole('heading', { name: 'No acknowledged or suppressed issues' }),
     ).toBeInTheDocument();
   });
 
@@ -1030,7 +1032,7 @@ describe('PatrolAttentionWorkbench', () => {
     });
     renderWorkbench();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Reviewed and suppressed (1)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Acknowledged and suppressed (1)' }));
     fireEvent.click(
       await screen.findByRole('button', {
         name: /Database VM · Disk pressure/,
@@ -1065,12 +1067,12 @@ describe('PatrolAttentionWorkbench', () => {
     await waitFor(() => expect(apiMocks.unsuppress).toHaveBeenCalledWith('record-1'));
     await waitFor(() =>
       expect(screen.getByRole('status')).toHaveTextContent(
-        'Suppression ended. It stays reviewed. 1 handled issue remains.',
+        'Suppression ended. It stays acknowledged. 1 handled issue remains.',
       ),
     );
     expect(screen.getByRole('status')).not.toHaveTextContent('decision inbox');
     expect(
-      screen.getByRole('heading', { name: '1 reviewed or suppressed issue' }),
+      screen.getByRole('heading', { name: '1 acknowledged or suppressed issue' }),
     ).toBeInTheDocument();
     expect(
       await screen.findByRole('button', { name: 'Return to decision inbox' }),
@@ -1107,7 +1109,7 @@ describe('PatrolAttentionWorkbench', () => {
     });
     renderWorkbench();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Reviewed and suppressed (1)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Acknowledged and suppressed (1)' }));
     fireEvent.click(
       await screen.findByRole('button', {
         name: /Database VM · Disk pressure/,
@@ -1124,7 +1126,7 @@ describe('PatrolAttentionWorkbench', () => {
       'Returned to decision inbox. No other handled issues remain.',
     );
     expect(
-      screen.getByRole('heading', { name: 'No reviewed or suppressed issues' }),
+      screen.getByRole('heading', { name: 'No acknowledged or suppressed issues' }),
     ).toBeInTheDocument();
   });
 
@@ -1158,7 +1160,7 @@ describe('PatrolAttentionWorkbench', () => {
     });
     renderWorkbench();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Reviewed and suppressed (1)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Acknowledged and suppressed (1)' }));
     fireEvent.click(
       await screen.findByRole('button', {
         name: /Database VM · Disk pressure/,

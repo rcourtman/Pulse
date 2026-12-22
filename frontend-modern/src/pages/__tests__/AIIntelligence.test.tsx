@@ -709,9 +709,9 @@ describe('AIIntelligence entitlement gating', () => {
     expect(screen.queryByRole('link', { name: 'View plans' })).not.toBeInTheDocument();
     expect(patrolControlAnchor).toContainElement(operationsLoopAnchor);
     expect(screen.queryByTestId('patrol-current-work')).not.toBeInTheDocument();
-    expect(screen.queryByText('Current Patrol issues appear here.')).not.toBeInTheDocument();
+    expect(screen.getByText('Current Patrol issues appear here.')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Inbox' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('region', { name: 'Patrol decision inbox' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Patrol findings' })).toBeInTheDocument();
     expect(
       screen.queryByText('Issues Patrol found. Infrastructure stays unchanged.'),
     ).not.toBeInTheDocument();
@@ -1574,7 +1574,7 @@ describe('AIIntelligence entitlement gating', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Patrol' })).toBeInTheDocument();
-      expect(screen.getByRole('region', { name: 'Patrol decision inbox' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Patrol findings' })).toBeInTheDocument();
     });
 
     expect(screen.queryByText('Loading view...')).not.toBeInTheDocument();
@@ -1594,7 +1594,7 @@ describe('AIIntelligence entitlement gating', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Patrol' })).toBeInTheDocument();
       expect(screen.getByText('Patrol could not refresh')).toBeInTheDocument();
-      expect(screen.getByRole('region', { name: 'Patrol decision inbox' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Patrol findings' })).toBeInTheDocument();
     });
 
     expect(screen.queryByText('Loading view...')).not.toBeInTheDocument();
@@ -2093,7 +2093,7 @@ describe('AIIntelligence entitlement gating', () => {
     expect(screen.queryByTestId('patrol-status-bar')).not.toBeInTheDocument();
 
     expect(screen.queryByRole('heading', { name: 'Open work' })).not.toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Patrol decision inbox' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Patrol findings' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Active' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'All' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resolved' })).not.toBeInTheDocument();
@@ -2142,7 +2142,7 @@ describe('AIIntelligence entitlement gating', () => {
     await waitFor(() => {
       expect(screen.getByText('Patrol model issue')).toBeInTheDocument();
     });
-    expect(screen.getByRole('region', { name: 'Patrol decision inbox' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Patrol findings' })).toBeInTheDocument();
     const providerActions = screen.getAllByRole('link', { name: /Check Patrol model/i });
     expect(providerActions.length).toBeGreaterThan(0);
     expect(providerActions[0]).toHaveAttribute('href', '/settings/pulse-intelligence/patrol');

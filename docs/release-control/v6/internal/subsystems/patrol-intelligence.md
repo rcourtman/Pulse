@@ -277,7 +277,8 @@ sources, and retains the note as operator context.
 The first-party Patrol page is an outcome and exception surface, not a mirror of
 the internal lifecycle. After the effective background posture it exposes three
 mutually exclusive operator modes: `Inbox`, `Protection`, and `Activity`.
-`Inbox` is the default and mounts only genuine operator decisions;
+`Inbox` is the default and lists Patrol's open findings, with the alert review
+one step away;
 `Protection` owns retained objectives; `Activity` owns verified receipts plus
 the subordinate action-audit and finding/run-record handoffs. Active decisions,
 objective configuration, receipts, and operational records must not all render
@@ -1234,13 +1235,15 @@ clear`, `Found N new issues`, `Fixed N issues`, `N issues still open`, or
 
 ### Canonical operational attention workbench
 
-The primary Patrol workspace is now
-`frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx`. It consumes
+The alert review inside Patrol's Inbox is
+`frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx`. The Inbox itself
+lists Patrol's own findings (see "Patrol's Inbox holds what Patrol found"). The
+review consumes
 `frontend-modern/src/stores/patrolAttention.ts` and the typed attention API; it
 must not derive lifecycle state from legacy Patrol findings. Active, open,
 acknowledged, suppressed, stale/unknown, recent-resolved, calm, partial, and
-unavailable states all come from the same backend projection. Navigation and
-the queue consume the same active summary. Those six fixed lifecycle views are
+unavailable states all come from the same backend projection. The Inbox's
+alert line and the queue consume the same active summary. Those six fixed lifecycle views are
 frequent operator triage choices: wide layouts retain one-click segmented
 choices with the backend-projected count in every label, while narrower
 layouts use the shared labeled select fallback. The control must not become a
@@ -1376,7 +1379,7 @@ The Patrol 2.0 frontend now uses a one-task-at-a-time, decision-first
 information hierarchy. The compact, borderless command row owns enabled
 posture, effective mode, last/next check context, manual check, settings, and
 the secondary mode disclosure without presenting a second primary CTA card.
-The typed attention workbench is the only substantial default page surface on
+The open findings list is the only substantial default page surface on
 desktop and mobile. `Protection` deliberately swaps in retained objectives;
 `Activity` swaps in proof-constrained verified outcomes and the subordinate
 `Review and history` handoff for universal governed actions and Patrol-specific
@@ -1444,20 +1447,20 @@ arbitrarily. Position copy is a live projection of the selected identity and
 loaded queue length, not a one-time string captured when detail first mounts.
 The session retains its review order while fresh list responses
 remove settled items and append genuinely new work. Acknowledging an occurrence
-is presented as `Mark reviewed`: on success the item leaves the active inbox,
+is presented as `Acknowledge`, the word Alerts uses: on success the item leaves the active inbox,
 Patrol announces the remaining decision count, and advances to the next current
 item. Temporary suppression uses the same advancement loop and explicitly says
 when it ends and which state it hands the occurrence back to. Clearing the
 final item returns to the calm inbox with an honest completion announcement.
 Ending a suppression, early or at its expiry, puts the alert in Acknowledged
 when it is acknowledged and in Open otherwise (`unsuppressOperationalAlert`),
-and Acknowledged is not active attention. So for an issue marked reviewed
+and Acknowledged is not active attention. So for an acknowledged issue
 (`operationalRecord.acknowledgement` present) the suppression form's duration
 reads `End suppression after` and the early-end control reads `End
-suppression`; an unreviewed issue keeps `Return it to active attention after`
+suppression`; any other issue keeps `Return it to active attention after`
 and `Return to active attention`. The handled-view notice after ending it reads
 the state the post-change reload reports for the item, `Suppression ended. It
-stays reviewed.` for Acknowledged and `Returned to decision inbox` otherwise,
+stays acknowledged.` for Acknowledged and `Returned to decision inbox` otherwise,
 so a detail read before the review changed elsewhere cannot misstate the
 outcome; it falls back to the detail's acknowledgement only when the item is
 gone from the reload. `getAttentionSuppressionEndPresentation` owns that copy
@@ -2966,6 +2969,26 @@ unless it has since resolved or been dismissed.
 `aiFindingPresentation.ts` own the findings copy.
 `PatrolAttentionWorkbench.test.tsx`, `FindingsPanel.links.test.tsx` and
 `FindingsPanel.test.ts` pin it.
+
+### Patrol's Inbox holds what Patrol found (22 December 2026)
+
+Alerts and Patrol no longer list the same items. `/patrol` lists Patrol's own
+open findings through `PatrolIntelligenceWorkspace`, with their existing review,
+options and history. One line above them states how many alerts are active and
+links to Alerts. That count is the attention summary, so an unread summary shows
+no number and never reads as zero.
+
+The alert review (`PatrolAttentionWorkbench`) stays, because it is where governed
+alert actions and suppression live. It opens from `Review alerts with Patrol` or
+an `?attention=` link, and `Back to Patrol findings` closes it and drops the
+link. The API, its lifecycle and its mobile use are unchanged.
+
+The Patrol navigation count is `aiIntelligenceStore.patrolOpenWorkCount`. Alerts
+are counted on the Alerts tab only. Entering the Inbox clears a check selected in
+Activity, so an old run cannot stand in for open findings.
+
+A finding row is named by its visible content, with `aria-expanded` for its
+state, and its buttons sit under the text on phones.
 
 ### This week card answers what Patrol did for the customer
 

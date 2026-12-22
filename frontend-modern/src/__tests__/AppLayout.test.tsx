@@ -28,19 +28,19 @@ function setViewportWidth(width: number) {
   window.dispatchEvent(new Event('resize'));
 }
 
-const patrolAttentionMockState = vi.hoisted(() => ({
-  activeCount: 0,
+const patrolFindingMockState = vi.hoisted(() => ({
+  openCount: 0,
 }));
 const actionInboxMockState = vi.hoisted(() => ({
   pendingActionCount: 0,
 }));
 const preloadRouteModuleMock = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 
-vi.mock('@/stores/patrolAttention', () => ({
-  patrolAttentionStore: {
-    summary: () => ({
-      activeCount: patrolAttentionMockState.activeCount,
-    }),
+vi.mock('@/stores/aiIntelligence', () => ({
+  aiIntelligenceStore: {
+    get patrolOpenWorkCount() {
+      return patrolFindingMockState.openCount;
+    },
   },
 }));
 
@@ -154,7 +154,7 @@ describe('AppLayout navigation icons', () => {
     setViewportWidth(1440);
     window.history.replaceState({}, '', '/settings/infrastructure');
     resetPrimaryNavigationRouteMemory();
-    patrolAttentionMockState.activeCount = 0;
+    patrolFindingMockState.openCount = 0;
     actionInboxMockState.pendingActionCount = 0;
     preloadRouteModuleMock.mockReset();
     preloadRouteModuleMock.mockResolvedValue(undefined);
@@ -327,8 +327,8 @@ describe('AppLayout navigation icons', () => {
     after.forEach((link, index) => expect(link).toBe(links[index]));
   });
 
-  it('surfaces canonical Patrol attention as a count without renaming Patrol', () => {
-    patrolAttentionMockState.activeCount = 2;
+  it('counts open Patrol findings without renaming Patrol', () => {
+    patrolFindingMockState.openCount = 2;
     renderLayout();
 
     const desktopNav = screen.getByRole('navigation', { name: 'Primary navigation' });
@@ -336,14 +336,14 @@ describe('AppLayout navigation icons', () => {
     expect(systemGroup).toBeTruthy();
 
     const desktopPatrolTab = within(systemGroup as HTMLElement).getByRole('link', {
-      name: 'Patrol: 2 active attention items',
+      name: 'Patrol: 2 open Patrol findings',
     });
     expect(desktopPatrolTab.textContent?.trim()).toBe('Patrol 2');
     expect(within(systemGroup as HTMLElement).queryByText('Needs Attention')).toBeNull();
 
     const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
     const mobilePatrolTab = within(mobileNav).getByRole('link', {
-      name: 'Patrol: 2 active attention items',
+      name: 'Patrol: 2 open Patrol findings',
     });
     expect(mobilePatrolTab).toHaveTextContent('Patrol');
     expect(mobilePatrolTab).toHaveTextContent('2');
@@ -645,7 +645,7 @@ describe('AppLayout Issue1650 kiosk scope containment', () => {
   beforeEach(() => {
     window.history.replaceState({}, '', '/settings/infrastructure');
     resetPrimaryNavigationRouteMemory();
-    patrolAttentionMockState.activeCount = 0;
+    patrolFindingMockState.openCount = 0;
     aiAvailabilityStore.setEnabled(false);
   });
 

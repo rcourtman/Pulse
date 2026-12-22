@@ -1024,11 +1024,10 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
         }`}
       >
         {/* Finding header */}
-        <div class="flex items-start justify-between gap-2">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
           <div
             role="button"
             tabIndex={0}
-            aria-label={`${expandedId() === finding.id ? 'Close issue details' : 'Open issue details'} for ${title.label}`}
             aria-expanded={expandedId() === finding.id}
             aria-controls={`finding-${finding.id}-details`}
             onClick={toggleExpanded}

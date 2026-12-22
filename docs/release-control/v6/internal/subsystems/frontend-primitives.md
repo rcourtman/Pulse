@@ -12132,6 +12132,13 @@ using existing semantic palette tokens and `MetadataBadge` primitives.
 
 `BackupGuestFreshnessOverridesCard.tsx`, `ThresholdsTableProxmoxBackupsSection.tsx`, `guestBackupFreshnessModel.ts`, `useThresholdsOverrideMutations.ts`, `useThresholdsTableState.ts`, `alertsConfigurationModel.ts`, and `useAlertsConfigurationState.ts` expose per-guest `Fresh Hours` and `Stale Hours` overrides inside **Alerts → Thresholds → Proxmox → Recovery** using existing `Card`, `Button`, `FormSelect`, and `ThresholdPairValidationBanner` primitives with responsive desktop/mobile touch-target sizing and read-only session gating. Shared primitive contracts are unchanged; verified by `SharedPrimitives.guardrails.test.ts`, `guestBackupFreshnessModel.test.ts`, `BackupGuestFreshnessOverridesCard.test.tsx`, `alertsConfigurationModel.test.ts`, and before/after Playwright browser captures.
 
+### Patrol Inbox composition (22 December 2026)
+
+Patrol's Inbox is a one-line alert summary with shared `Button` and `ButtonLink`
+controls above the shared findings workspace. The attention workbench shell rules
+still govern the alert review when it is open. Finding rows take their accessible
+name from visible content, and stack their buttons below the text under `sm`.
+
 ### Email destination inline validation and saved-password re-entry controls (20 December 2026)
 
 `frontend-modern/src/components/Alerts/EmailProviderSelect.tsx` and the alerts destination hooks (`helpers.ts`, `types.ts`, `useAlertDestinationsState.ts`, `useAlertDestinationsTabState.ts`, `useAlertsConfigurationState.ts`) reuse existing `FormSelect`, `FormTextarea`, `TagInput`, and form control primitives while presenting inline red `role="alert"` validation beneath `SMTP server`, `SMTP port`, `From address`, `Password / API key`, and `Recipients (one per line)` with `aria-invalid`, `aria-describedby`, and `min-h-11 sm:min-h-0` quick-fix buttons, plus explicit saved vs unset password placeholders. Shared primitives are unchanged; verified by `EmailProviderSelect.test.tsx`, `alertEmailPresentation.test.ts`, `SharedPrimitives.guardrails.test.ts`, and desktop/mobile browser captures on `/alerts/notifications`.

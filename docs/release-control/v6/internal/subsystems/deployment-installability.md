@@ -4938,6 +4938,12 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+### Integration helper for the alert review (22 December 2026)
+
+`openPatrolAlertReview` in `tests/integration/tests/helpers.ts` opens the alert
+review from Patrol's Inbox. Specs that exercise alert review call it, because the
+Inbox now lists Patrol's findings. No install or deployment behavior changed.
+
 Packaged feature availability comes from the embedded `frontend-modern/src/utils/featureReleases.json` and the stamped binary identity. Docker and native servers use `scripts/release_ldflags.sh`. Only a numbered alpha or beta qualifies for Preview. RC and stable share feature visibility. The update channel is unchanged. No stage changes here.
 
 The native and container builds use the same Go registry beside the JSON list. Secure runtime qualification binds both files and the release policy package without scanning frontend build output or dependencies.

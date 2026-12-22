@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { primaryNavigationLink } from "./helpers";
+import { openPatrolAlertReview, primaryNavigationLink } from "./helpers";
 
 type AttentionMode = "active" | "calm" | "failed";
 
@@ -739,6 +739,13 @@ test("starts from the normal monitor shell and reaches the canonical attention q
 
   await expect(page).toHaveURL(/\/patrol/);
   await expect(
+    page.getByRole("heading", { name: "Open work", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("2 active alerts are listed in Alerts.", { exact: true }),
+  ).toBeVisible();
+  await openPatrolAlertReview(page);
+  await expect(
     page.getByRole("region", { name: "Patrol decision inbox" }),
   ).toBeVisible();
   await expect(
@@ -784,14 +791,8 @@ test("makes active operational work primary and preserves the evidence boundary"
 }, testInfo) => {
   await mockAttention(page, "active");
   await page.goto("/patrol", { waitUntil: "domcontentloaded" });
+  await openPatrolAlertReview(page);
 
-  await expect(
-    page.getByRole("link", { name: "Patrol: 2 active attention items" }).or(
-      page.getByRole("button", {
-        name: "Patrol: 2 active attention items",
-      }),
-    ),
-  ).toBeVisible();
   const queue = page.getByRole("region", { name: "Patrol decision inbox" });
   const attentionList = queue.getByRole("list", {
     name: "Patrol attention items",
@@ -859,9 +860,9 @@ test("makes active operational work primary and preserves the evidence boundary"
   );
 
   await expect(detailPanel.getByText("Issue 1 of 2", { exact: true })).toBeVisible();
-  await detailPanel.getByRole("button", { name: "Mark reviewed" }).click();
+  await detailPanel.getByRole("button", { name: "Acknowledge" }).click();
   await expect(queue.getByRole("status")).toContainText(
-    "Marked reviewed. 1 issue remains.",
+    "Acknowledged. 1 issue remains.",
   );
   await expect(
     queue.getByRole("complementary", {
@@ -897,6 +898,7 @@ test("puts the selected detail in view on a phone without page overflow", async 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mockAttention(page, "active");
   await page.goto("/patrol", { waitUntil: "domcontentloaded" });
+  await openPatrolAlertReview(page);
 
   const itemButton = page.getByRole("button", {
     name: /pve-main · CPU pressure/,
@@ -955,6 +957,7 @@ test("shows calm only with current coverage and never converts failure into heal
 }) => {
   const fixture = await mockAttention(page, "calm");
   await page.goto("/patrol", { waitUntil: "domcontentloaded" });
+  await openPatrolAlertReview(page);
 
   const calm = page.getByRole("heading", { name: "Nothing needs you right now" });
   const noIssues = page.getByText(/^No active issues found\./);
@@ -1392,6 +1395,7 @@ for (const verification of [
     }
     const fixture = await mockGovernedAttentionAction(page, verification);
     await page.goto("/patrol", { waitUntil: "domcontentloaded" });
+    await openPatrolAlertReview(page);
 
     const itemButton = page.getByRole("button", {
       name: /API container is unhealthy/,

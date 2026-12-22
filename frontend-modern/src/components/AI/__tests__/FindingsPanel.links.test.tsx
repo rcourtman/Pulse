@@ -805,18 +805,21 @@ describe('FindingsPanel resource links', () => {
       await waitFor(() => expect(mockState.loadFindings).toHaveBeenCalled());
       const impact = 'Nextcloud is unreachable for users until readiness recovers.';
 
-      const title = 'Nextcloud failed readiness checks';
-      fireEvent.keyDown(screen.getByRole('button', { name: `Open issue details for ${title}` }), {
-        key: 'Enter',
-      });
+      // The row is named by what it shows, so speech control can target it.
+      const row = (expanded: boolean) => {
+        const found = screen
+          .getAllByRole('button', { name: /Nextcloud failed readiness checks/, expanded })
+          .find((element) => element.getAttribute('aria-controls')?.endsWith('-details'));
+        if (!found) throw new Error('finding row is missing');
+        return found;
+      };
+      fireEvent.keyDown(row(false), { key: 'Enter' });
       expect(screen.getByText(impact)).toBeInTheDocument();
 
-      fireEvent.keyDown(screen.getByRole('button', { name: `Close issue details for ${title}` }), {
-        key: ' ',
-      });
+      fireEvent.keyDown(row(true), { key: ' ' });
       expect(screen.queryByText(impact)).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: `Open issue details for ${title}` }));
+      fireEvent.click(row(false));
       expect(screen.getByText(impact)).toBeInTheDocument();
     });
 
