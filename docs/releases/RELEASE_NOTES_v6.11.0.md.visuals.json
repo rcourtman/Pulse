@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "decision": "Selected 6 focused captures covering the three stable v6.11.0 highlights (Map, Machines VMs, Pulse Business plan) plus the docked Map inspector, a Before/Now comparison of the more compact resource detail drawer charts, and throughput-coloured Workloads I/O rates.",
+  "captures": [
+    {
+      "id": "infrastructure-map",
+      "title": "Infrastructure Map on the stable channel",
+      "description": "See Proxmox hosts, workloads, grouped guest Docker apps, networks, storage and backups with live traffic flows directly on the stable channel.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/map",
+        "steps": [],
+        "ready": {
+          "kind": "testid",
+          "value": "infrastructure-map-viewport",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "machines-vms",
+      "title": "Machines VMs for Libvirt/KVM and XCP-ng",
+      "description": "Inspect Libvirt/KVM and XCP-ng virtual machines reported by standalone agents with live CPU, memory and I/O metrics on the stable channel.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/standalone/vms",
+        "steps": [],
+        "ready": {
+          "kind": "text",
+          "value": "kvm-app-prod-01",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "plans-billing-business",
+      "title": "Pulse Business plan in Plans & Billing",
+      "description": "Plans & Billing now includes Pulse Business with unlimited seats, custom app and PDF branding, and next-business-day support.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/settings/pulse-intelligence/billing/plan",
+        "steps": [],
+        "ready": {
+          "kind": "role",
+          "role": "region",
+          "name": "Pulse Business plan",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "role",
+          "role": "region",
+          "name": "Pulse Business plan",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "map-docked-inspector",
+      "title": "Docked inspector beside the Map diagram",
+      "description": "Inspect networks, hosts or workloads in a docked split pane beside the topology diagram without covering the rest of the map.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/map",
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "testid",
+              "value": "infrastructure-map-viewport",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "testid",
+              "value": "infrastructure-map-networks-summary",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "infrastructure-map-network-list",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    },
+    {
+      "id": "resource-drawer-charts",
+      "title": "Resource detail charts open closer to the top",
+      "description": "Expanding a Proxmox, Docker or Storage row now merges the subject heading, tabs and time range selector into one bar so charts appear immediately.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": {
+        "route": "/proxmox/overview",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Expand",
+              "exact": false,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "guest-history-plot",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "node-drawer",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "after": {
+        "route": "/proxmox/overview",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Expand",
+              "exact": false,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "guest-history-plot",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "node-drawer",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    },
+    {
+      "id": "workloads-io-rate-colours",
+      "title": "Throughput-coloured I/O rates in Workloads",
+      "description": "Open View on Workloads and switch I/O values to By rate to colour disk and network throughput by activity level.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/proxmox/overview",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Show guests on",
+              "exact": false,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "View",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "By rate",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "io-rate-legend",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    }
+  ]
+}
