@@ -150,7 +150,7 @@ describe('Alerts thresholds & schedule write-scope gating', () => {
       const showDelayBtn = screen.getByLabelText('Show alert delay settings');
       expect(showDelayBtn).not.toBeDisabled();
       fireEvent.click(showDelayBtn);
-      const delayInputs = screen.getAllByPlaceholderText('5') as HTMLInputElement[];
+      const delayInputs = screen.getAllByPlaceholderText('300') as HTMLInputElement[];
       expect(delayInputs.length).toBeGreaterThan(0);
       for (const input of delayInputs) {
         expect(input).toBeDisabled();
