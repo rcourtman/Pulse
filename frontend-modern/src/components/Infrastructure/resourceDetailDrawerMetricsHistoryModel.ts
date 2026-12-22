@@ -29,6 +29,7 @@ import {
   ensureStaleNoticeSentence,
   getResourceStaleness,
 } from '@/features/platformPage/resourceStaleness';
+import { getDockerContainerStaleNotice } from '@/features/docker/dockerPageModel';
 import {
   getStandaloneMachineStaleness,
   getStandaloneVMStaleness,
@@ -352,16 +353,41 @@ const getRetainedStandaloneAgentReading = (
   return null;
 };
 
-export const hasLiveResourceMetricsHistoryStaleAge = (resource: Resource): boolean =>
+const isDockerContainerResource = (resource: Resource): boolean =>
+  resource.type === 'app-container' &&
+  (resource.platformType === 'docker' ||
+    Boolean(resource.docker) ||
+    resource.sources?.includes('docker') === true);
+
+const getRetainedDockerContainerReading = (
+  resource: Resource,
+  parentHost?: Resource,
+  nowMs?: number,
+): { message: string; hasLiveAge: boolean } | null => {
+  if (!isDockerContainerResource(resource)) return null;
+  const stale = getDockerContainerStaleNotice(resource, parentHost, nowMs);
+  if (!stale) return null;
+  return {
+    message: ensureStaleNoticeSentence(stale.detail),
+    hasLiveAge: typeof stale.lastReadingMs === 'number',
+  };
+};
+
+export const hasLiveResourceMetricsHistoryStaleAge = (
+  resource: Resource,
+  parentHost?: Resource,
+): boolean =>
   Boolean(
     getRetainedVcenterReading(resource)?.hasLiveAge ||
     getRetainedTrueNASReading(resource)?.hasLiveAge ||
-    getRetainedStandaloneAgentReading(resource)?.hasLiveAge,
+    getRetainedStandaloneAgentReading(resource)?.hasLiveAge ||
+    getRetainedDockerContainerReading(resource, parentHost)?.hasLiveAge,
   );
 
 export const getResourceMetricsHistoryDeferredMetrics = (
   resource: Resource,
   nowMs?: number,
+  parentHost?: Resource,
 ): Record<string, GuestDrawerHistoryDeferredMetric> => {
   const metrics: Record<string, GuestDrawerHistoryDeferredMetric> = {};
   const memory = memoryReading(resource);
@@ -461,6 +487,24 @@ export const getResourceMetricsHistoryDeferredMetrics = (
       }
     }
   }
+  const retainedDockerContainer = getRetainedDockerContainerReading(resource, parentHost, nowMs);
+  if (retainedDockerContainer) {
+    const { message } = retainedDockerContainer;
+    const entries: Record<string, number | undefined> = {
+      cpu: finiteMetric(resource.cpu?.current),
+      memory: resource.memory ? finiteMetric(getMemoryPercent(resource)) : undefined,
+      netin: finiteMetric(resource.network?.rxBytes),
+      netout: finiteMetric(resource.network?.txBytes),
+      diskread: finiteMetric(resource.diskIO?.readRate),
+      diskwrite: finiteMetric(resource.diskIO?.writeRate),
+    };
+    for (const [metric, lastKnownValue] of Object.entries(entries)) {
+      if (metrics[metric]) continue;
+      if (metric === 'cpu' || metric === 'memory' || lastKnownValue !== undefined) {
+        metrics[metric] = { lastKnownValue, message };
+      }
+    }
+  }
   if (!isResourceTemperatureCurrent(resource)) {
     const temperature = resourceTemperature(resource);
     const retained = getPhysicalDiskTemperaturePresentation({
@@ -479,15 +523,18 @@ export const getResourceMetricsHistoryDeferredMetrics = (
 
 export const getResourceMetricsHistoryCurrentMetrics = (
   resource: Resource,
+  parentHost?: Resource,
 ): Record<string, number | undefined> => {
   if (getAgentFirstReportStatusIndicator(resource)) return {};
   const retainedVcenter = getRetainedVcenterReading(resource);
   const retainedTrueNAS = getRetainedTrueNASReading(resource);
   const retainedStandaloneAgent = getRetainedStandaloneAgentReading(resource);
+  const retainedDockerContainer = getRetainedDockerContainerReading(resource, parentHost);
   const hideHost =
     retainedVcenter?.isHost === true ||
     retainedTrueNAS?.kind === 'system' ||
-    Boolean(retainedStandaloneAgent);
+    Boolean(retainedStandaloneAgent) ||
+    Boolean(retainedDockerContainer);
   const hideStorage =
     (retainedVcenter !== null && !retainedVcenter.isHost) || retainedTrueNAS?.kind === 'storage';
   const hideDisk = retainedTrueNAS?.kind === 'disk';
