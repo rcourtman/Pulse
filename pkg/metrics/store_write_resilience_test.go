@@ -675,7 +675,7 @@ func TestProgressWithinCoalescedProcessingGroupDoesNotFalseStall(t *testing.T) {
 	if _, stalled := store.IngestionStall(time.Now(), 10*time.Millisecond); stalled {
 		t.Fatal("idle store reported stalled immediately after coalesced group completed")
 	}
-	if raw, _, _, err := store.AvailabilityHistoryRowCounts("target-group"); err != nil || raw != len(requests) {
+	if raw, _, _, err := store.AvailabilityHistoryRowCounts("target-group"); err != nil || raw != int64(len(requests)) {
 		t.Fatalf("expected %d persisted availability rows after coalesced group, got raw=%d err=%v", len(requests), raw, err)
 	}
 }
