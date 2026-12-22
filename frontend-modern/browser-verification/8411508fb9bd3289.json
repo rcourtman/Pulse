@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "9329a3ee7d3e38ee2e675b066592c9b97150d453",
+  "verified_at": "2026-12-22T23:34:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts",
+    "frontend-modern/src/content/help/alerts.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx": "ed67e2be9b800c8222b8d7ed233f50fa00b9ac032dffbcc1e6dace1382cb88db",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx": "53de103885d26a49839686c3f5f310ac9c03983c732f4a50a1c3bc5a11041755",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts": "90c26a735ea9bf3589750b397e4e84ff31ed532edaeeee0a946cd0cf47094384",
+    "frontend-modern/src/content/help/alerts.ts": "8604db18eabbe4ede6d493f122fad786fb2dbebeae2962eed735367f17eb4cda"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Alert Delay row open for hosts, VMs and containers, storage and Backup Server, in the table and card layouts: empty CPU, memory and temperature fields show 300, everything else shows 5.",
+    "CPU delay saved as 5 on hosts and on VMs and containers, then cleared back to the grey 300.",
+    "Alert Delay help open, with no text cut off, at both sizes."
+  ],
+  "interactions": [
+    "Typed 5 for CPU on hosts and on guests, saved and reloaded: both kept 5.",
+    "Cleared both fields, saved and reloaded: both were empty and showed 300.",
+    "Opened the Alert Delay help from its icon and closed it with Escape."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the built app with demo data"
+}

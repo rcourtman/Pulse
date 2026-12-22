@@ -2502,6 +2502,33 @@ describe('ResourceTable', () => {
       fireEvent.click(screen.getByLabelText('Hide alert delay settings'));
       expect(screen.queryByText('Alert Delay (s)')).not.toBeInTheDocument();
     });
+
+    it.each([
+      { typeDelay: 5, shown: ['300', '300', '300', '300', '5'] },
+      { typeDelay: 60, shown: ['60', '60', '60', '60', '60'] },
+    ])('shows the wait the server applies when the type delay is $typeDelay', (testCase) => {
+      const onMetricDelayChange = vi.fn();
+      const props = makeProps({
+        columns: ['CPU %', 'Memory %', 'Temp °C', 'Disk Temp °C', 'Disk %'],
+        showDelayColumn: true,
+        onMetricDelayChange,
+        globalDefaults: { cpu: 80 },
+        setGlobalDefaults: vi.fn(),
+        setHasUnsavedChanges: vi.fn(),
+        globalDelaySeconds: testCase.typeDelay,
+      });
+      render(() => <ResourceTable {...props} />);
+      fireEvent.click(screen.getByLabelText('Show alert delay settings'));
+
+      const inputs = Array.from(
+        screen.getByText('Alert Delay (s)').closest('tr')!.querySelectorAll('input'),
+      );
+      expect(inputs.map((input) => input.placeholder)).toEqual(testCase.shown);
+      fireEvent.input(inputs[0], { target: { value: '5' } });
+      expect(onMetricDelayChange).toHaveBeenLastCalledWith('cpu', 5);
+      fireEvent.input(inputs[0], { target: { value: testCase.shown[0] } });
+      expect(onMetricDelayChange).toHaveBeenLastCalledWith('cpu', null);
+    });
   });
 
   describe('editing thresholds in desktop view', () => {

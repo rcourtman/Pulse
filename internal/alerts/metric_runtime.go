@@ -14,7 +14,7 @@ const (
 
 func defaultMetricStabilityDelay(metricType string) int {
 	switch strings.ToLower(strings.TrimSpace(metricType)) {
-	case "memory", "temperature", "disktemperature", "disk_temperature":
+	case "cpu", "memory", "temperature", "disktemperature", "disk_temperature":
 		return defaultNoisyGaugeStabilitySeconds
 	default:
 		return 0
@@ -26,8 +26,8 @@ func defaultMetricStabilityDelay(metricType string) int {
 // stability window on both lifecycle edges.
 //
 // Only critical memory opens without waiting, because a guest near its limit
-// can be killed within the window. Temperature waits at every level: a loaded
-// processor or NVMe drive touches critical readings for seconds as normal
+// can be killed within the window. CPU and temperature wait at every level: a
+// busy processor or NVMe drive touches critical readings briefly as normal
 // behaviour, and opening on each one repeated the same alert all day. The
 // bypass covers only the legacy/default activation delay, never an explicit
 // intent policy.
@@ -41,7 +41,7 @@ func metricStabilityFor(metricType string, delaySeconds int) metricStabilityPoli
 			CriticalBypassesDelay: true,
 			RecoveryDelaySeconds:  delaySeconds,
 		}
-	case "temperature", "disktemperature", "disk_temperature":
+	case "cpu", "temperature", "disktemperature", "disk_temperature":
 		return metricStabilityPolicy{RecoveryDelaySeconds: delaySeconds}
 	default:
 		return metricStabilityPolicy{}

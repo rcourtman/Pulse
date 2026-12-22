@@ -1,6 +1,7 @@
 import type { AlertIntentSignal } from '@/api/alertIntentPolicies';
 import type { Resource as UnifiedResource, ResourcePolicy } from '@/types/resource';
 import type { PlatformTableColumnKind } from '@/features/platformPage/columnAlignment';
+import { DEFAULT_DELAY_SECONDS } from '@/features/alerts/helpers';
 import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity';
 import { getPulseRelaxedGuestTrigger, type MetricType } from '@/utils/metricThresholds';
 
@@ -306,6 +307,22 @@ export function getAlertResourceMetricDelayOverride(
     return undefined;
   }
   return value;
+}
+
+// Matches defaultMetricStabilityDelay in internal/alerts/metric_runtime.go: while
+// a type keeps the factory delay, these readings wait five minutes instead.
+const STEADY_METRIC_DELAY_SECONDS = 300;
+const STEADY_METRICS = new Set(['cpu', 'memory', 'temperature', 'disktemperature']);
+
+/** The delay the server applies to a metric when its field is left empty. */
+export function getAlertResourceMetricDefaultDelay(
+  typeDelaySeconds: number | undefined,
+  metric: string,
+): number {
+  const typeDelay = typeDelaySeconds ?? DEFAULT_DELAY_SECONDS;
+  return typeDelay === DEFAULT_DELAY_SECONDS && STEADY_METRICS.has(metric.trim().toLowerCase())
+    ? STEADY_METRIC_DELAY_SECONDS
+    : typeDelay;
 }
 
 export function getAlertResourceColumnHeaderTooltip(column: string): string | undefined {

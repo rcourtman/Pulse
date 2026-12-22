@@ -592,9 +592,22 @@ func TestFactoryCPUWindowFiresAndRecoversForDockerContainer(t *testing.T) {
 		return nil
 	}
 	reference := alerts.DockerContainerResourceID(host.ID, containerID, metricWindowContainerName)
-	policy := m.alertManager.ResolveEffectiveIntentPolicy(reference, "app-container", alerts.MetricAlertIntentSignal("cpu"))
-	if policy.GraceSeconds != 5 {
-		t.Fatalf("factory CPU grace = %ds, want 5", policy.GraceSeconds)
+	resolveCPU := func() alerts.EffectiveAlertIntentPolicy {
+		return m.alertManager.ResolveEffectiveIntentPolicy(reference, "app-container", alerts.MetricAlertIntentSignal("cpu"))
+	}
+	if grace := resolveCPU().GraceSeconds; grace != 300 {
+		t.Fatalf("factory CPU grace = %ds, want 300", grace)
+	}
+	// This test is about the rolling window. A one-second wait keeps both
+	// lifecycle edges in play without sleeping through the factory five minutes.
+	cfg.MetricTimeThresholds = map[string]map[string]int{"all": {"cpu": 1}}
+	m.alertManager.UpdateConfig(cfg)
+	policy := resolveCPU()
+	if policy.GraceSeconds != 1 {
+		t.Fatalf("configured CPU grace = %ds, want 1", policy.GraceSeconds)
+	}
+	waitOutGrace := func() {
+		time.Sleep(time.Duration(policy.GraceSeconds)*time.Second + 100*time.Millisecond)
 	}
 	proof := func(phase string) {
 		t.Helper()
@@ -640,10 +653,10 @@ func TestFactoryCPUWindowFiresAndRecoversForDockerContainer(t *testing.T) {
 	seed(busy)
 	applyMetricWindowDockerReport(t, m, containerID, 380, 0)
 	if alert := cpuAlert(); alert != nil {
-		t.Fatalf("CPU alert bypassed the factory grace: %+v", alert)
+		t.Fatalf("CPU alert bypassed the grace: %+v", alert)
 	}
 	proof("pending")
-	time.Sleep(time.Duration(policy.GraceSeconds)*time.Second + 100*time.Millisecond)
+	waitOutGrace()
 	applyMetricWindowDockerReport(t, m, containerID, 380, 0)
 	alert := cpuAlert()
 	if alert == nil {
@@ -671,6 +684,11 @@ func TestFactoryCPUWindowFiresAndRecoversForDockerContainer(t *testing.T) {
 	proof("unknown")
 
 	seed(10)
+	applyMetricWindowDockerReport(t, m, containerID, 0, 0)
+	if alert := cpuAlert(); alert == nil || alert.ID != incidentID {
+		t.Fatalf("CPU alert closed before the recovery wait ended: %+v", alert)
+	}
+	waitOutGrace()
 	applyMetricWindowDockerReport(t, m, containerID, 0, 0)
 	if alert := cpuAlert(); alert != nil {
 		t.Fatalf("CPU alert did not recover after a quiet five-minute window: %+v", alert)
