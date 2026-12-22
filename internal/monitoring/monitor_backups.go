@@ -1264,6 +1264,19 @@ func (m *Monitor) pollPVEBackupsAndSnapshots(parentCtx context.Context, instance
 	m.pollGuestSnapshots(parentCtx, instanceName, client)
 }
 
+func filterGuestSnapshotsForInstance(instanceCfg *config.PVEInstance, snapshots []models.GuestSnapshot) []models.GuestSnapshot {
+	if instanceCfg == nil || !instanceCfg.HasNodeFilter() || len(snapshots) == 0 {
+		return snapshots
+	}
+	filtered := make([]models.GuestSnapshot, 0, len(snapshots))
+	for _, snap := range snapshots {
+		if instanceCfg.AllowsNode(snap.Node) {
+			filtered = append(filtered, snap)
+		}
+	}
+	return filtered
+}
+
 func applyEffectiveStatusToPVENodes(nodes []proxmox.Node, effective map[string]string) []proxmox.Node {
 	if len(nodes) == 0 || len(effective) == 0 {
 		return nodes
@@ -1317,7 +1330,7 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 
 	var previousSnapshots []models.GuestSnapshot
 	if m.state != nil {
-		previousSnapshots = m.state.GetPVEGuestSnapshotsForInstance(instanceName)
+		previousSnapshots = filterGuestSnapshotsForInstance(instanceCfg, m.state.GetPVEGuestSnapshotsForInstance(instanceName))
 	}
 
 	guestKey := func(instance, node string, vmid int) string {

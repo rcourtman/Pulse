@@ -436,7 +436,8 @@ func TestPVEClusterNodeFilterBackupTaskHistoryRestrictedToken(t *testing.T) {
 	m.recoveryManager = recoveryMgr
 	m.pveClients = map[string]PVEClientInterface{instanceName: client}
 	m.lastPhysicalDiskPoll[instanceName] = time.Now()
-	// Seed a prior excluded-node backup task to verify UpdateBackupTasksForInstance drops it.
+	// Seed a prior excluded-node backup task and guest snapshot to verify both are dropped
+	// instead of carried forward or queried by collectSnapshotSizes.
 	m.state.UpdateBackupTasksForInstance(instanceName, []models.BackupTask{
 		{
 			ID:        instanceName + "-UPID:pve2:00001:00002:67000000:vzdump:202:root@pam:",
@@ -447,6 +448,17 @@ func TestPVEClusterNodeFilterBackupTaskHistoryRestrictedToken(t *testing.T) {
 			Status:    "OK",
 			StartTime: now.Add(-time.Hour),
 			EndTime:   now.Add(-59 * time.Minute),
+		},
+	})
+	m.state.UpdateGuestSnapshotsForInstance(instanceName, []models.GuestSnapshot{
+		{
+			ID:       instanceName + "-pve2-202-stale",
+			Name:     "stale",
+			Node:     "pve2",
+			Instance: instanceName,
+			Type:     "qemu",
+			VMID:     202,
+			Time:     now.Add(-time.Hour),
 		},
 	})
 
@@ -477,10 +489,13 @@ func TestPVEClusterNodeFilterBackupTaskHistoryRestrictedToken(t *testing.T) {
 	}
 	mu.Unlock()
 
-	// 2. Live state contains only pve1's backup task; prior pve2 task was dropped.
+	// 2. Live state contains only pve1's backup task; prior pve2 task and snapshot were dropped.
 	liveTasks := m.state.GetBackupTasks()
 	if len(liveTasks) != 1 || liveTasks[0].Node != "pve1" || liveTasks[0].VMID != 101 {
 		t.Fatalf("GetBackupTasks() = %+v, want only pve1 VM 101", liveTasks)
+	}
+	if liveSnapshots := m.state.GetPVEGuestSnapshotsForInstance(instanceName); len(liveSnapshots) != 0 {
+		t.Fatalf("GetPVEGuestSnapshotsForInstance() = %+v, want excluded pve2 snapshot dropped", liveSnapshots)
 	}
 
 	// 3. BackupHistoryCollection is Complete=true (not poisoned by pve2's 403) and only pve1 points persisted.
