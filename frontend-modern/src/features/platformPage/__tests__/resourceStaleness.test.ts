@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Resource } from '@/types/resource';
 import { observeServerDateHeader, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import {
+  getKubernetesSourceFreshnessNotice,
   getPlatformResourceStaleNotice,
   hasUnrelatedImpairedSourceFor,
   resolveResourceStaleAge,
@@ -397,5 +398,36 @@ describe('getPlatformResourceStaleNotice', () => {
       resetServerClockOffset();
       vi.useRealTimers();
     }
+  });
+
+  it('treats pending Kubernetes errors as Collection error and prevents borrowing unrelated stale ages', () => {
+    const now = Date.UTC(2026, 11, 22, 6, 30, 0);
+    const pendingWithError = makeResource({
+      platformType: 'kubernetes',
+      sourceStatus: {
+        kubernetes: { status: 'pending', error: 'dial tcp 10.0.0.10:6443: connection refused' },
+      },
+    });
+    expect(getKubernetesSourceFreshnessNotice(pendingWithError, now)).toEqual({
+      kind: 'error',
+      label: 'Collection error',
+      detail:
+        'Kubernetes collection error — showing the last report received. Last error: dial tcp 10.0.0.10:6443: connection refused',
+      error: 'dial tcp 10.0.0.10:6443: connection refused',
+    });
+
+    const staleK8sZeroTimeWithStaleAgent = makeResource({
+      platformType: 'kubernetes',
+      sourceStatus: {
+        kubernetes: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+        agent: { status: 'stale', lastSeen: new Date(now - 43 * 60_000).toISOString() },
+      },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '43m' }] },
+    });
+    expect(getKubernetesSourceFreshnessNotice(staleK8sZeroTimeWithStaleAgent, now)).toEqual({
+      kind: 'stale',
+      label: 'Stale data',
+      detail: 'Showing the last Kubernetes report — no fresh update received recently.',
+    });
   });
 });

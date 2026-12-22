@@ -371,12 +371,12 @@ export const KubernetesPodsTable: Component<{
                         </span>
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content${freshness() ? ' opacity-50' : ''}`}
                       >
                         {readySummary(resource)}
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content platform-table-narrow-hidden`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content platform-table-narrow-hidden${freshness() ? ' opacity-50' : ''}`}
                       >
                         <PlatformTableNumberValue value={restartCount(resource)} />
                       </TableCell>
@@ -395,7 +395,7 @@ export const KubernetesPodsTable: Component<{
                         </span>
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('text')} text-base-content platform-table-narrow-hidden`}
+                        class={`${getPlatformTableCellClassForKind('text')} text-base-content platform-table-narrow-hidden${freshness() ? ' opacity-50' : ''}`}
                       >
                         {age()}
                       </TableCell>

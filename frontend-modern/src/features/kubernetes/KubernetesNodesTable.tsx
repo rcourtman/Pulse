@@ -5,6 +5,7 @@ import { TableCell, TableRow } from '@/components/shared/Table';
 import { ResourceNameWithWebInterfaceLink } from '@/components/shared/WebInterfaceLink';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { getAlertsForUnifiedResource } from '@/utils/alerts';
+import { getResourceSourceHealth } from '@/utils/resourceSourceHealth';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getCompactAlertReason } from '@/features/alerts/metricAlertPresentation';
 import { getResourceHealthIssuePresentation } from '@/components/Infrastructure/resourceHealthPresentation';
@@ -328,6 +329,9 @@ export const KubernetesNodesTable: Component<{
                 };
                 const indicator = () => mapKubernetesNodeStatus(node);
                 const freshness = useLiveKubernetesFreshness(() => node);
+                const hasFreshHostAgent = () =>
+                  node.type === 'agent' && getResourceSourceHealth(node, 'agent') === 'connected';
+                const dimRetainedMetrics = () => Boolean(freshness()) && !hasFreshHostAgent();
                 const isFreshnessStatus = () => {
                   const notice = freshness();
                   return Boolean(notice) && indicator().label === notice?.label;
@@ -468,10 +472,11 @@ export const KubernetesNodesTable: Component<{
                       <KubernetesCpuMemoryCells
                         resource={node}
                         canRenderMetrics={canRenderMetrics()}
+                        dimmed={dimRetainedMetrics()}
                         memoryFallback={<PlatformTableMetricFallback />}
                       />
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content md:table-cell`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content md:table-cell${dimRetainedMetrics() ? ' opacity-50' : ''}`}
                       >
                         {formatPlatformTableUptimeValue(node.uptime)}
                       </TableCell>

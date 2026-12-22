@@ -501,4 +501,55 @@ describe('KubernetesNodesTable', () => {
       vi.useRealTimers();
     }
   });
+
+  it('dims retained CPU, Memory, and Uptime on stale pure k8s nodes while keeping live Pulse Agent metrics undimmed on hybrid nodes', () => {
+    const pureStaleNode = makeNodeResource({
+      id: 'node-pure-stale',
+      name: 'worker-pure-stale',
+      type: 'k8s-node',
+      sourceStatus: {
+        kubernetes: { status: 'stale', lastSeen: '2026-12-22T06:00:00Z' },
+      },
+      kubernetes: { ...makeNodeResource().kubernetes, nodeName: 'worker-pure-stale', ready: true },
+    });
+    const hybridLiveAgentNode = makeNodeResource({
+      id: 'node-hybrid-live-agent',
+      name: 'worker-hybrid-live-agent',
+      type: 'agent',
+      sources: ['agent', 'kubernetes'],
+      sourceStatus: {
+        agent: { status: 'connected', lastSeen: '2026-12-22T06:29:00Z' },
+        kubernetes: { status: 'stale', lastSeen: '2026-12-22T06:00:00Z' },
+      },
+      kubernetes: {
+        ...makeNodeResource().kubernetes,
+        nodeName: 'worker-hybrid-live-agent',
+        ready: true,
+      },
+    });
+
+    const { container } = render(() => (
+      <KubernetesNodesTable
+        resources={[pureStaleNode, hybridLiveAgentNode]}
+        emptyIcon={<span />}
+        emptyTitle="No nodes"
+        emptyDescription="No nodes"
+        showToolbar={false}
+      />
+    ));
+
+    const pureCells = Array.from(
+      container.querySelectorAll('[data-kubernetes-node-row="node-pure-stale"] td'),
+    );
+    const hybridCells = Array.from(
+      container.querySelectorAll('[data-kubernetes-node-row="node-hybrid-live-agent"] td'),
+    );
+
+    // Columns: Node(0), Status(1), Cluster(2), Roles(3), Kubelet(4), Runtime(5), CPU(6), Memory(7), Uptime(8), Capacity(9)
+    for (const idx of [6, 7, 8]) {
+      expect(pureCells[idx]).toHaveClass('opacity-50');
+      expect(hybridCells[idx]).not.toHaveClass('opacity-50');
+    }
+    expect(pureCells[0]).not.toHaveClass('opacity-50');
+  });
 });

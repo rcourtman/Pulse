@@ -492,4 +492,45 @@ describe('KubernetesClustersTable', () => {
       vi.useRealTimers();
     }
   });
+
+  it('dims retained CPU, Memory, and child health count cells on stale clusters while keeping healthy clusters full brightness', () => {
+    const healthyCluster = makeClusterResource({
+      id: 'cluster:healthy-us',
+      name: 'healthy-us',
+      sourceStatus: { kubernetes: { status: 'connected' } },
+      kubernetes: { clusterId: 'healthy-us', clusterName: 'healthy-us' },
+    });
+    const staleCluster = makeClusterResource({
+      id: 'cluster:stale-eu',
+      name: 'stale-eu',
+      sourceStatus: { kubernetes: { status: 'stale', lastSeen: '2026-12-22T06:00:00Z' } },
+      kubernetes: { clusterId: 'stale-eu', clusterName: 'stale-eu' },
+    });
+
+    const { container } = render(() => (
+      <KubernetesClustersTable
+        clusters={[healthyCluster, staleCluster]}
+        scope={[healthyCluster, staleCluster]}
+        emptyIcon={<span />}
+        emptyTitle="No clusters"
+        emptyDescription="No clusters"
+        showToolbar={false}
+      />
+    ));
+
+    const healthyRow = container.querySelector(
+      '[data-kubernetes-cluster-row="cluster:healthy-us"]',
+    )!;
+    const staleRow = container.querySelector('[data-kubernetes-cluster-row="cluster:stale-eu"]')!;
+
+    const healthyCells = within(healthyRow as HTMLElement).getAllByRole('cell');
+    const staleCells = within(staleRow as HTMLElement).getAllByRole('cell');
+
+    // Columns: Cluster(0), Context(1), Version(2), CPU(3), Memory(4), Nodes(5), Pods(6), Deployments(7)
+    for (const idx of [3, 4, 5, 6, 7]) {
+      expect(healthyCells[idx]).not.toHaveClass('opacity-50');
+      expect(staleCells[idx]).toHaveClass('opacity-50');
+    }
+    expect(staleCells[0]).not.toHaveClass('opacity-50');
+  });
 });

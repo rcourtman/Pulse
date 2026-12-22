@@ -202,5 +202,14 @@ describe('KubernetesDeploymentsTable', () => {
     expect(brokenRow?.querySelector('[data-kubernetes-stale="deployment"]')).toHaveTextContent(
       'Stale data',
     );
+
+    // Retained replica counts and age cells dim on stale deployments.
+    const readyCells = Array.from(
+      container.querySelectorAll('[data-kubernetes-deployment-row="stale-ready"] td'),
+    );
+    for (const idx of [3, 4, 5, 6, 7]) {
+      expect(readyCells[idx]).toHaveClass('opacity-50');
+    }
+    expect(readyCells[0]).not.toHaveClass('opacity-50');
   });
 });

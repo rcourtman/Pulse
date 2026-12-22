@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "base_sha": "ef3e8c4b093249401138d31d46118d5a963a1203",
+  "verified_at": "2026-12-22T06:56:19Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/features/kubernetes/KubernetesClustersTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesDeploymentsTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesNodesTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesPodsTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesRecordDetail.tsx",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts": "a2f53ba7978ee71838bdf99f727b2246db53cbec80bd5ba90d1fc5e466fa341a",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "9a2f81701ae4bfc5d948998c5e206e785fd2a68b40c32de10da8a70907101c7e",
+    "frontend-modern/src/features/kubernetes/KubernetesClustersTable.tsx": "fc55a97c3672d6822094f14634aabbf47c3ee45453b4d5f0c861a71c066e6f07",
+    "frontend-modern/src/features/kubernetes/KubernetesDeploymentsTable.tsx": "f4bac605131817427f3602f5603acca410d45069b68e57bb699fb5bc8e9bad24",
+    "frontend-modern/src/features/kubernetes/KubernetesNodesTable.tsx": "74cac265da3624a36cd5547a5370513fc8af9bdc3c245c2df05859bff090cf68",
+    "frontend-modern/src/features/kubernetes/KubernetesPodsTable.tsx": "5ed287c0a28bbde5f0cc4158ad22c3dfa26cbc4bb90f4d539a5ac0426ade38a9",
+    "frontend-modern/src/features/kubernetes/KubernetesRecordDetail.tsx": "2963a9997f5248b7142efab86722d4258b487636289a8758b677573028560704",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "de73f9b685c0828ab6119881111cf5b0f12d2f8168eb2f71d54adbc7d37deafd",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts": "9ef7abf5550be5791982347d32ac3d2393f001d1152be2caaf0cf657627b88ed"
+  },
+  "routes": [
+    "/kubernetes/overview",
+    "/kubernetes/nodes"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 1280,
+      "height": 960,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Verified paired BEFORE (ef3e8c4b09) vs AFTER builds on /kubernetes/overview in light (1280x900), dark (1280x900), and mobile (390x844): BEFORE ignored explicit errors on pending Kubernetes sources (edge-ap lacked a Collection error cue and top-banner attribution) and rendered stale cluster, node, and deployment metrics/counts at full brightness; AFTER labels edge-ap Collection error, attributes it in the degraded banner, dims retained CPU/Memory/child-count/replica cells (opacity-50) on stale clusters, pure nodes, and deployments, and keeps healthy prod-us and hybrid live-agent worker-eu-hybrid readings undimmed with 0px horizontal overflow.",
+    "Verified paired BEFORE vs AFTER expanded staging-eu cluster drawer on /kubernetes/overview at desktop (1280x960 light) and mobile (390x844 light): BEFORE showed zero deferred chart qualification inside Utilization history; AFTER renders CPU reading and Memory reading deferred last-known notices ('No Kubernetes report for 25m \u2014 showing the last values received.') wrapped cleanly with 0px horizontal overflow.",
+    "Verified paired BEFORE vs AFTER /kubernetes/nodes and expanded worker-eu-pure drawer (1280x960 light): BEFORE rendered pure errored node and hybrid live-agent node at identical brightness with zero deferred history qualification; AFTER dims worker-eu-pure CPU/Memory/Uptime (3 cells) while keeping worker-eu-hybrid live Pulse Agent metrics undimmed (0 cells) and displays deferred Collection error notices ('Last Kubernetes report: 18m ago.') inside the pure node Utilization card. All 12 paired PNG captures were directly pixel-reviewed via read_file."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served matching BEFORE (ef3e8c4b09) and AFTER Vite production builds in headless Chromium via pulse-worker-browser with deterministic REST/WebSocket/metrics-history fixtures.",
+    "Inspected /kubernetes/overview in desktop light/dark and 390px mobile light, verifying Collection error attribution on pending-with-error cluster edge-ap and opacity-50 dimming on stale cluster/node/deployment retained cells.",
+    "Expanded staging-eu cluster drawer in /kubernetes/overview (1280x960 and 390x844) and worker-eu-pure node drawer in /kubernetes/nodes (1280x960), verifying deferred last-known CPU/Memory history card notices, 0 console/page/network errors, and 0px horizontal overflow."
+  ],
+  "browser": "Playwright Chromium via pulse-worker-browser"
+}

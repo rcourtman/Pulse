@@ -92,6 +92,7 @@ import { buildVMwareDetailSections } from './resourceDetailDrawerVmwareModel';
 import { buildTrueNASDetailSections } from './resourceDetailDrawerTrueNASModel';
 import { buildKubernetesDetailSections } from './resourceDetailDrawerKubernetesModel';
 import { getResourceHealthIssuePresentation } from './resourceHealthPresentation';
+import { getKubernetesSourceFreshnessNotice } from '@/features/platformPage/resourceStaleness';
 import { getTrueNASStaleNotice } from '@/utils/truenasDatasetState';
 import { getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 
@@ -128,15 +129,31 @@ export const useResourceDetailDrawerDerivedState = (
   );
   // A container's dot reads its run state, health check, and Docker source
   // freshness, the same mapper its table row uses, so a stale or unhealthy
-  // container is not green here while amber/red in the row above.
-  const statusIndicator = createMemo(() =>
-    resource().type === 'app-container'
-      ? applyDockerSourceFreshness(resource(), mapDockerContainerStatus(resource()), () =>
-          dockerContainerStaleNoticeBase(),
-        )
-      : (getAgentFirstReportStatusIndicator(resource()) ??
-        getAgentStatusIndicator({ status: resource().status })),
-  );
+  // container is not green here while amber/red in the row above. Kubernetes
+  // resources opened directly without a table-supplied indicator likewise avoid
+  // reading green when Kubernetes collection is stale, degraded, or errored.
+  const statusIndicator = createMemo(() => {
+    const current = resource();
+    if (current.type === 'app-container') {
+      return applyDockerSourceFreshness(current, mapDockerContainerStatus(current), () =>
+        dockerContainerStaleNoticeBase(),
+      );
+    }
+    const base =
+      getAgentFirstReportStatusIndicator(current) ??
+      getAgentStatusIndicator({ status: current.status });
+    const isKubernetesDirectResource =
+      current.type.startsWith('k8s-') ||
+      current.type === 'pod' ||
+      current.platformType === 'kubernetes';
+    if (isKubernetesDirectResource && base.variant !== 'danger' && base.variant !== 'warning') {
+      const k8sFreshness = getKubernetesSourceFreshnessNotice(current);
+      if (k8sFreshness) {
+        return { variant: 'warning' as const, label: k8sFreshness.label };
+      }
+    }
+    return base;
+  });
   const healthIssue = createMemo(() => getResourceHealthIssuePresentation(resource()));
   // An open drawer keeps its rows while a resource's timestamps stay the same,
   // which is exactly when a silent resource's Last seen must keep aging, so

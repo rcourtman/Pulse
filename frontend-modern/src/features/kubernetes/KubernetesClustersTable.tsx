@@ -26,7 +26,6 @@ import {
   buildKubernetesClusterChildCounts,
   emptyKubernetesClusterChildCounts,
   filterKubernetesResources,
-  getKubernetesSourceFreshnessNotice,
   mapKubernetesClusterStatus,
   type KubernetesClusterChildCount,
   type KubernetesResourceStatusFilter,
@@ -39,6 +38,7 @@ import {
   KubernetesTableFrame,
   createKubernetesDetailState,
   getKubernetesMemorySortValue,
+  useLiveKubernetesFreshness,
 } from './KubernetesRecordDetail';
 
 // Kubernetes clusters are control-plane aggregates, not single processes —
@@ -257,7 +257,8 @@ export const KubernetesClustersTable: Component<{
                 const counts = () =>
                   countsByCluster().get(cluster.id) ?? emptyKubernetesClusterChildCounts();
                 const indicator = () => mapKubernetesClusterStatus(cluster);
-                const freshness = () => getKubernetesSourceFreshnessNotice(cluster);
+                const freshness = useLiveKubernetesFreshness(() => cluster);
+                const dimRetainedReadings = () => Boolean(freshness());
                 const canRenderMetrics = () => indicator().variant !== 'muted';
                 const isExpanded = () => drawer.isExpanded(cluster);
                 const isSelected = () =>
@@ -356,20 +357,21 @@ export const KubernetesClustersTable: Component<{
                       <KubernetesCpuMemoryCells
                         resource={cluster}
                         canRenderMetrics={canRenderMetrics()}
+                        dimmed={dimRetainedReadings()}
                         memoryFallback={<PlatformTableMetricFallback />}
                       />
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content${dimRetainedReadings() ? ' opacity-50' : ''}`}
                       >
                         <KubernetesChildHealth count={counts().nodes} />
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content platform-table-narrow-hidden`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content platform-table-narrow-hidden${dimRetainedReadings() ? ' opacity-50' : ''}`}
                       >
                         <KubernetesChildHealth count={counts().pods} />
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content md:table-cell`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content md:table-cell${dimRetainedReadings() ? ' opacity-50' : ''}`}
                       >
                         <KubernetesChildHealth
                           count={counts().deployments}
