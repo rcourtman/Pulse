@@ -277,9 +277,9 @@ func TestCheckPBSDisableConnectivityForgetsPendingConfirmations(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
-		name      string
-		disable   func(*Manager, string)
-		reenable  func(*Manager, string)
+		name     string
+		disable  func(*Manager, string)
+		reenable func(*Manager, string)
 	}{
 		{
 			name:     "global DisableAllPBSOffline",
@@ -626,8 +626,10 @@ func TestHandleDockerHostOfflineDisabledForgetsPendingConfirmations(t *testing.T
 			reenable: func(m *Manager, id string) { delete(m.config.Overrides, id) },
 		},
 		{
-			name:     "per-host Disabled by canonical resource ID",
-			disable:  func(m *Manager, id string) { m.config.Overrides[DockerHostResourceID(id)] = ThresholdConfig{Disabled: true} },
+			name: "per-host Disabled by canonical resource ID",
+			disable: func(m *Manager, id string) {
+				m.config.Overrides[DockerHostResourceID(id)] = ThresholdConfig{Disabled: true}
+			},
 			reenable: func(m *Manager, id string) { delete(m.config.Overrides, DockerHostResourceID(id)) },
 		},
 	} {
