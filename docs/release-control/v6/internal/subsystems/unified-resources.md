@@ -68,6 +68,10 @@ complete ordered names, including reconnect-only and stopped clients.
 Changing selection changes the action digest. No group metadata grants
 permission to run the single-container update on a shared provider.
 
+During development a provider can carry a `networkUpdateBlock` instead
+of a group. Keep the image update visible. Present the update action's
+readiness refusal until a fresh report clears the ownership conflict.
+
 Load `NetworkUpdateReview` only for a supported group request. Keep approval
 and execution unavailable while the review loads, when the build excludes
 it or when the selection cannot be matched to the ordered members. Never

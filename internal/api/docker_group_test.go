@@ -56,6 +56,17 @@ func TestDockerNetworkUpdateReview(t *testing.T) {
 		}
 	}
 	check(true, r, client)
+	r.Docker.NetworkUpdateBlock = docker.CASelected
+	ready := e.CheckActionAvailable(context.Background(), unified.ActionRequest{CapabilityName: "update"}, r)
+	if ready.Available || ready.Reason != docker.CASelected.Error() {
+		t.Fatalf("missing CA refusal: %+v", ready)
+	}
+	for _, p := range []map[string]any{nil, params} {
+		if _, err := dockerContainerUpdateRequest("attempt", "action", "docker", r, p); err != docker.CASelected {
+			t.Fatalf("CA refusal bypassed: %v", err)
+		}
+	}
+	r.Docker.NetworkUpdateBlock = ""
 	check(false, r)
 	client.Docker.AgentID = "different"
 	check(false, r, client)

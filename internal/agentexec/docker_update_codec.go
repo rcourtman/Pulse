@@ -13,9 +13,10 @@ import (
 const (
 	DockerContainerUpdateOperationVersion = 1
 	DockerComposeUpdateOperationVersion   = 2
-	DockerNetworkUpdateOperationVersion   = 3
-	DockerContainerUpdateReceiptKind      = "pulse.docker_container_update_result"
-	DockerContainerUpdateReceiptVersion   = 1
+	// Older agents cannot check for an overlapping CA Auto Update job.
+	DockerNetworkUpdateOperationVersion = 4
+	DockerContainerUpdateReceiptKind    = "pulse.docker_container_update_result"
+	DockerContainerUpdateReceiptVersion = 1
 
 	maxDockerContainerNameLength = 256
 	maxDockerImageDigestLength   = 256

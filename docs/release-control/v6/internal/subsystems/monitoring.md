@@ -7398,6 +7398,12 @@ Copy it on ingestion and snapshot cloning. Never reconstruct membership
 from visible rows or accept Compose ownership for this path.
 `TestDockerNetworkUpdateReport` covers mixed builds and copy isolation.
 
+An Unraid provider blocked by CA Auto Update reports a bounded
+`networkUpdateBlock` instead of a plan. Only development reporters can
+send this refusal. It takes precedence over a conflicting plan and reaches
+the existing update readiness explanation. Keep registry status intact.
+Never forward plugin settings, command lines or custom hook contents.
+
 ### Docker VPN readiness
 
 A cached healthy status can outlive the tunnel. Require a fresh probe

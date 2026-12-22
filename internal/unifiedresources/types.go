@@ -1214,6 +1214,7 @@ type DockerData struct {
 	Filesystems             []filesystem.Observation         `json:"filesystems,omitempty"`
 	ComposeSourceRegistered bool                             `json:"composeSourceRegistered,omitempty"`
 	NetworkUpdate           *agentsdocker.NetworkGroup       `json:"networkUpdate,omitempty"`
+	NetworkUpdateBlock      agentsdocker.NetworkUpdateBlock  `json:"networkUpdateBlock,omitempty"`
 	VPNStart                agentsdocker.VPNStart            `json:"vpnStart,omitempty"`
 	ComposeUpdate           *agentsdocker.ComposeImageChange `json:"composeUpdate,omitempty"`
 	UpdateStatus            *DockerUpdateStatusMeta          `json:"updateStatus,omitempty"`

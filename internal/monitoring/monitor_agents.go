@@ -2964,8 +2964,17 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			NetworkRXBytes:     payload.NetworkRXBytes,
 			NetworkTXBytes:     payload.NetworkTXBytes,
 		}
-		if payload.NetworkUpdate.Valid(container.ID) && featurerelease.DockerNetworkReporter(report.Agent.Version) && !payload.ComposeSourceRegistered && payload.ComposeUpdate == nil && runtime == "docker" {
-			container.NetworkUpdate = payload.NetworkUpdate.Clone()
+		if featurerelease.DockerNetworkReporter(report.Agent.Version) && !payload.ComposeSourceRegistered && payload.ComposeUpdate == nil && runtime == "docker" {
+			switch payload.NetworkUpdateBlock {
+			case "":
+				if payload.NetworkUpdate.Valid(container.ID) {
+					container.NetworkUpdate = payload.NetworkUpdate.Clone()
+				}
+			case agentsdocker.CASelected, agentsdocker.CARunning:
+				container.NetworkUpdateBlock = payload.NetworkUpdateBlock
+			default:
+				container.NetworkUpdateBlock = agentsdocker.CAUnknown
+			}
 		}
 		container.ComposeSourceRegistered = payload.ComposeSourceRegistered || payload.ComposeUpdate != nil
 		if payload.VPNStart.Valid() && container.State == "exited" && runtime == "docker" &&
