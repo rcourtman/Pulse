@@ -4,7 +4,13 @@ import type { StorageGroupedRecords } from '../useStorageModel';
 import { StorageGroupRow } from '../StorageGroupRow';
 
 vi.mock('../EnhancedStorageBar', () => ({
-  EnhancedStorageBar: () => <div data-testid="enhanced-storage-bar" />,
+  EnhancedStorageBar: (props: { stale?: boolean; staleDetail?: string }) => (
+    <div
+      data-testid="enhanced-storage-bar"
+      data-stale={props.stale ? 'true' : 'false'}
+      data-stale-detail={props.staleDetail ?? ''}
+    />
+  ),
 }));
 
 const makeGroup = (): StorageGroupedRecords => ({
@@ -93,5 +99,38 @@ describe('StorageGroupRow', () => {
     expect(toggleButton).toHaveClass('sm:not-sr-only');
     fireEvent.click(toggleButton);
     expect(onToggle).toHaveBeenCalledTimes(2);
+  });
+
+  it('dims group aggregate usage only when every pool in the group is stale', () => {
+    const staleGroup: StorageGroupedRecords = {
+      ...makeGroup(),
+      items: [
+        { id: 'pool-1', freshness: 'stale', freshnessWarning: 'collection' },
+        { id: 'pool-2', freshness: 'stale', freshnessWarning: 'collection' },
+      ] as any[],
+    };
+
+    const { container } = render(() => (
+      <table>
+        <tbody>
+          <StorageGroupRow
+            group={staleGroup}
+            summaryGroupId={null}
+            expanded={false}
+            onToggle={() => {}}
+          />
+        </tbody>
+      </table>
+    ));
+
+    expect(screen.getByTestId('enhanced-storage-bar')).toHaveAttribute('data-stale', 'true');
+    expect(screen.getByTestId('enhanced-storage-bar')).toHaveAttribute(
+      'data-stale-detail',
+      'Poll failed. Retained last-known storage values for every item in this group.',
+    );
+    const label = container.querySelector('[data-group-usage-reading="last-known"]');
+    expect(label).not.toBeNull();
+    expect(label).toHaveClass('opacity-50');
+    expect(label).toHaveTextContent('40%, last known');
   });
 });

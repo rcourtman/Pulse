@@ -82,6 +82,8 @@ export const StoragePoolDetail: Component<StoragePoolDetailProps> = (props) => {
   const diskThresholds = (disk: StoragePoolDetailLinkedDisk) =>
     getDiskTemperatureThresholds(disk.diskType, disk.alertResourceIds);
 
+  const staleNow = () => (props.record.freshness === 'stale' ? now() : undefined);
+
   const exceptionRows = createMemo(() =>
     buildStoragePoolDrawerExceptionRows({
       record: props.record,
@@ -89,7 +91,7 @@ export const StoragePoolDetail: Component<StoragePoolDetailProps> = (props) => {
       linkedDisks: linkedDisks(),
       getDiskHeat: (disk) =>
         getLinkedDiskTemperatureSeverity(disk.temperature, diskThresholds(disk)),
-      nowMs: props.record.freshness === 'stale' ? now() : undefined,
+      nowMs: staleNow(),
     }),
   );
 
@@ -202,7 +204,7 @@ export const StoragePoolDetail: Component<StoragePoolDetailProps> = (props) => {
           enabled={props.historyEnabled ?? true}
           groups={STORAGE_POOL_DRAWER_HISTORY_GROUPS}
           currentMetrics={getStoragePoolDrawerCurrentMetrics(props.record)}
-          deferredMetrics={getStoragePoolDrawerDeferredMetrics(props.record)}
+          deferredMetrics={getStoragePoolDrawerDeferredMetrics(props.record, staleNow())}
           alerts={chartAlerts()}
         />
       </Suspense>
