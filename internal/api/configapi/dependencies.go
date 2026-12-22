@@ -230,11 +230,16 @@ func defaultPublicURL(req *http.Request, cfg *config.Config, hostedMode bool) st
 	if cfg == nil {
 		return ""
 	}
-	if agentURL := strings.TrimSpace(cfg.AgentConnectURL); agentURL != "" {
+	config.Mu.RLock()
+	agentURL := strings.TrimSpace(cfg.AgentConnectURL)
+	publicURL := strings.TrimSpace(cfg.PublicURL)
+	publicURLAutoDetected := cfg.PublicURLAutoDetected
+	frontendPort := cfg.FrontendPort
+	config.Mu.RUnlock()
+	if agentURL != "" {
 		return strings.TrimRight(agentURL, "/")
 	}
-	publicURL := strings.TrimSpace(cfg.PublicURL)
-	if publicURL != "" && (!cfg.PublicURLAutoDetected || hostedMode) {
+	if publicURL != "" && (!publicURLAutoDetected || hostedMode) {
 		return strings.TrimRight(publicURL, "/")
 	}
 	if hostedMode {
@@ -250,8 +255,8 @@ func defaultPublicURL(req *http.Request, cfg *config.Config, hostedMode bool) st
 	if publicURL != "" {
 		return strings.TrimRight(publicURL, "/")
 	}
-	if cfg.FrontendPort > 0 {
-		return "http://localhost:" + fmt.Sprint(cfg.FrontendPort)
+	if frontendPort > 0 {
+		return "http://localhost:" + fmt.Sprint(frontendPort)
 	}
 	return "http://localhost:7655"
 }

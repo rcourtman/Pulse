@@ -10482,3 +10482,23 @@ and drawer context, and qualifies empty restore-point states rather than showing
 `"No backups yet"`. Verified by `proxmoxBackupInventory.test.ts`,
 `proxmoxBackupCollection.test.ts`, `ProxmoxBackupsDisabledCollection.test.tsx`,
 `ProxmoxBackupsTable.test.tsx`, and comparable Chromium captures.
+
+### Proxmox connection node include/exclude persistence compatibility (22 December 2026)
+
+`PVEInstance.IncludeNodes` and `PVEInstance.ExcludeNodes`
+(`internal/config/config.go`, `internal/api/configapi/config_handlers.go`,
+`internal/api/configapi/config_node_handlers.go`) persist as optional
+`includeNodes` / `excludeNodes` JSON fields inside `nodes.enc` (`NodesConfig`,
+`omitempty`), requiring no schema migration and loading legacy records without
+either field as empty monitor-all slices. When `MonitorBackups` is enabled, backup-task history polling scopes requests
+to allowed nodes via `GetBackupTaskHistoryForNodes` / `GetBackupTasksForNodes`
+so excluded-node 403s do not mark allowed-node `BackupHistoryCollection`
+incomplete, and excluded-node tasks are omitted from `retainUnreadBackupTasks`,
+`UpdateBackupTasksForInstance`, task-log synthesis, and durable recovery
+ingestion. Backup archives, recovery restore paths, and encrypted config key
+handling are unchanged. Verified by
+`TestPVENodeFilterPersistenceRoundTripAndBackwardCompatibility`,
+`TestPVENodeFilterCRUDAndValidation`,
+`TestBackupTaskHistoryForNodesAndGetBackupTasksForNodesScopeRequests`,
+`TestPVEClusterNodeFilterBackupTaskHistoryRestrictedToken`, and
+`TestPVEClusterNodeFilterBackupTasksFallback`.

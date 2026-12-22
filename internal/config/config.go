@@ -660,6 +660,13 @@ type PVEInstance struct {
 	ClusterEndpoints      []ClusterEndpoint        // All discovered cluster nodes
 	ClusterNodeIdentities []PVEClusterNodeIdentity // Durable presentation identities for cluster members
 
+	// Optional per-connection cluster node filtering (#2756).
+	// When IncludeNodes is non-empty, only matching nodes are monitored.
+	// ExcludeNodes omits matching nodes and takes precedence over IncludeNodes.
+	// Matching is case-insensitive and trimmed; empty lists monitor all nodes.
+	IncludeNodes []string `json:"includeNodes,omitempty"`
+	ExcludeNodes []string `json:"excludeNodes,omitempty"`
+
 	// Agent tracking
 	Source       string // "agent" or "script" - how this node was registered (empty = legacy/manual)
 	ProxyAgentID string `json:"proxyAgentId,omitempty"` // Optional connected agent ID for outbound read-only API proxying (no VPN required)

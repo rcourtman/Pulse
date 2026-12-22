@@ -29,11 +29,18 @@ type BackupTaskHistoryNode struct {
 // GetBackupTaskHistory lists retained vzdump tasks in a bounded, paginated
 // window. Bounds, offline nodes and missing audit authority are explicit.
 func (c *Client) GetBackupTaskHistory(ctx context.Context, since time.Time) (BackupTaskHistory, error) {
-	var history BackupTaskHistory
 	nodes, err := c.GetNodes(ctx)
 	if err != nil {
-		return history, err
+		return BackupTaskHistory{}, err
 	}
+	return c.GetBackupTaskHistoryForNodes(ctx, since, nodes)
+}
+
+// GetBackupTaskHistoryForNodes lists retained vzdump tasks for only the given
+// nodes, avoiding /nodes/<node>/tasks and /access/permissions calls for
+// excluded cluster members.
+func (c *Client) GetBackupTaskHistoryForNodes(ctx context.Context, since time.Time, nodes []Node) (BackupTaskHistory, error) {
+	var history BackupTaskHistory
 	until := time.Now().UTC().Unix()
 	for _, node := range nodes {
 		observation := BackupTaskHistoryNode{Node: node.Node}
@@ -115,6 +122,16 @@ func (cc *ClusterClient) GetBackupTaskHistory(ctx context.Context, since time.Ti
 	err := cc.executeWithFailover(ctx, func(client *Client) error {
 		var err error
 		result, err = client.GetBackupTaskHistory(ctx, since)
+		return err
+	})
+	return result, err
+}
+
+func (cc *ClusterClient) GetBackupTaskHistoryForNodes(ctx context.Context, since time.Time, nodes []Node) (BackupTaskHistory, error) {
+	var result BackupTaskHistory
+	err := cc.executeWithFailover(ctx, func(client *Client) error {
+		var err error
+		result, err = client.GetBackupTaskHistoryForNodes(ctx, since, nodes)
 		return err
 	})
 	return result, err

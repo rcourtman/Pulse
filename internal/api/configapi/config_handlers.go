@@ -1116,6 +1116,8 @@ type NodeConfigRequest struct {
 	MonitorBackups               *bool    `json:"monitorBackups,omitempty"`               // PVE only
 	MonitorPhysicalDisks         *bool    `json:"monitorPhysicalDisks,omitempty"`         // PVE only (nil = enabled by default)
 	PhysicalDiskPollingMinutes   *int     `json:"physicalDiskPollingMinutes,omitempty"`   // PVE only (0 = default 5m)
+	IncludeNodes                 []string `json:"includeNodes,omitempty"`                 // PVE only - cluster nodes to monitor (empty = all)
+	ExcludeNodes                 []string `json:"excludeNodes,omitempty"`                 // PVE only - cluster nodes to omit from monitoring
 	TemperatureMonitoringEnabled *bool    `json:"temperatureMonitoringEnabled,omitempty"` // All types (nil = use global setting)
 	MonitorDatastores            *bool    `json:"monitorDatastores,omitempty"`            // PBS only
 	MonitorSyncJobs              *bool    `json:"monitorSyncJobs,omitempty"`              // PBS only
@@ -1136,6 +1138,8 @@ type NodeConfigRequest struct {
 	ClusterNodeDisplayNameOverrides []ClusterNodeDisplayNameOverrideRequest `json:"clusterNodeDisplayNameOverrides,omitempty"`
 	guestURLSet                     bool                                    `json:"-"`
 	fingerprintSet                  bool                                    `json:"-"`
+	includeNodesSet                 bool                                    `json:"-"`
+	excludeNodesSet                 bool                                    `json:"-"`
 }
 
 // ClusterEndpointOverrideRequest sets or clears the connection address Pulse
@@ -1169,6 +1173,8 @@ func (r *NodeConfigRequest) UnmarshalJSON(data []byte) error {
 	*r = NodeConfigRequest(decoded)
 	_, r.guestURLSet = raw["guestURL"]
 	_, r.fingerprintSet = raw["fingerprint"]
+	_, r.includeNodesSet = raw["includeNodes"]
+	_, r.excludeNodesSet = raw["excludeNodes"]
 	return nil
 }
 
@@ -1203,6 +1209,22 @@ func (r NodeConfigRequest) hasFingerprintField() bool {
 }
 
 func (r NodeConfigRequest) HasFingerprintField() bool { return r.hasFingerprintField() }
+
+func validateAndNormalizePVENodeFilterList(field string, raw []string) ([]string, error) {
+	if len(raw) > 256 {
+		return nil, fmt.Errorf("too many %s entries (max 256)", field)
+	}
+	for _, entry := range raw {
+		if strings.ContainsAny(entry, "\x00\r\n") {
+			return nil, fmt.Errorf("invalid %s entry", field)
+		}
+		trimmed := strings.TrimSpace(entry)
+		if len(trimmed) > 255 {
+			return nil, fmt.Errorf("invalid %s entry", field)
+		}
+	}
+	return config.NormalizePVENodeFilterList(raw), nil
+}
 
 func isRedactedCredentialPlaceholder(value string) bool {
 	trimmed := strings.TrimSpace(value)
@@ -1243,6 +1265,8 @@ type NodeResponse struct {
 	MonitorBackups               bool                      `json:"monitorBackups"`
 	MonitorPhysicalDisks         *bool                     `json:"monitorPhysicalDisks,omitempty"`
 	PhysicalDiskPollingMinutes   int                       `json:"physicalDiskPollingMinutes,omitempty"`
+	IncludeNodes                 []string                  `json:"includeNodes"` // PVE only - cluster nodes to monitor (empty = all)
+	ExcludeNodes                 []string                  `json:"excludeNodes"` // PVE only - cluster nodes to omit from monitoring
 	TemperatureMonitoringEnabled *bool                     `json:"temperatureMonitoringEnabled,omitempty"`
 	MonitorDatastores            bool                      `json:"monitorDatastores"`
 	MonitorSyncJobs              bool                      `json:"monitorSyncJobs"`
@@ -1269,6 +1293,12 @@ func EmptyNodeResponse() NodeResponse {
 }
 
 func (r NodeResponse) NormalizeCollections() NodeResponse {
+	if r.IncludeNodes == nil {
+		r.IncludeNodes = []string{}
+	}
+	if r.ExcludeNodes == nil {
+		r.ExcludeNodes = []string{}
+	}
 	if r.ExcludeDatastores == nil {
 		r.ExcludeDatastores = []string{}
 	}
@@ -2157,6 +2187,8 @@ func (h *ConfigHandlers) GetAllNodesForAPI(ctx context.Context) []NodeResponse {
 			MonitorBackups:               pve.MonitorBackups,
 			MonitorPhysicalDisks:         pve.MonitorPhysicalDisks,
 			PhysicalDiskPollingMinutes:   pve.PhysicalDiskPollingMinutes,
+			IncludeNodes:                 config.NormalizePVENodeFilterList(pve.IncludeNodes),
+			ExcludeNodes:                 config.NormalizePVENodeFilterList(pve.ExcludeNodes),
 			TemperatureMonitoringEnabled: pve.TemperatureMonitoringEnabled,
 			Enabled:                      !pve.Disabled,
 			Status:                       h.getNodeStatus(ctx, "pve", pve.Name),

@@ -12649,3 +12649,7 @@ Adding `failureClass` to `400` error responses on `POST /api/notifications/test`
 ### Backup inventory collection metadata unchanged for agents (20 December 2026)
 
 Adding optional read-only `meta.collection` (`pollingEnabled`, `disabledConnections`) to `GET /api/backups/pve` (`internal/api/pve_backups.go`) and `GET /api/backups/pbs` (`internal/api/pbs_backups.go`) projects only Proxmox VE and PBS backup polling settings and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
+
+### Proxmox cluster node include/exclude filters unchanged for agents (22 December 2026)
+
+Adding optional `includeNodes` and `excludeNodes` on PVE connections (`internal/api/configapi/config_handlers.go`, `internal/api/configapi/config_node_handlers.go`) governs only server-side Proxmox VE API polling scope (`Pulse#2756`) and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.

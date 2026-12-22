@@ -55,6 +55,12 @@ func clonePVEInstances(instances []PVEInstance) []PVEInstance {
 				)
 			}
 		}
+		if instances[i].IncludeNodes != nil {
+			out[i].IncludeNodes = append([]string(nil), instances[i].IncludeNodes...)
+		}
+		if instances[i].ExcludeNodes != nil {
+			out[i].ExcludeNodes = append([]string(nil), instances[i].ExcludeNodes...)
+		}
 	}
 	return out
 }
@@ -63,6 +69,83 @@ func clonePVEInstances(instances []PVEInstance) []PVEInstance {
 // including endpoint and retained cluster-node identity metadata.
 func (instance PVEInstance) DeepCopy() PVEInstance {
 	return clonePVEInstances([]PVEInstance{instance})[0]
+}
+
+// NormalizePVENodeFilterList trims whitespace, drops empty entries, and
+// deduplicates Proxmox node filter names case-insensitively while preserving
+// first-seen casing. Returns nil when no entries remain.
+func NormalizePVENodeFilterList(raw []string) []string {
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(raw))
+	seen := make(map[string]struct{}, len(raw))
+	for _, entry := range raw {
+		trimmed := strings.TrimSpace(entry)
+		if trimmed == "" {
+			continue
+		}
+		key := strings.ToLower(trimmed)
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, trimmed)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// HasNodeFilter reports whether this PVE connection configures any non-empty
+// include or exclude node filter.
+func (instance *PVEInstance) HasNodeFilter() bool {
+	if instance == nil {
+		return false
+	}
+	for _, entry := range instance.IncludeNodes {
+		if strings.TrimSpace(entry) != "" {
+			return true
+		}
+	}
+	for _, entry := range instance.ExcludeNodes {
+		if strings.TrimSpace(entry) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// AllowsNode reports whether the named Proxmox node should be monitored for
+// this connection. ExcludeNodes takes precedence over IncludeNodes; when
+// IncludeNodes is non-empty, only listed nodes are allowed.
+func (instance *PVEInstance) AllowsNode(nodeName string) bool {
+	if instance == nil {
+		return true
+	}
+	trimmed := strings.TrimSpace(nodeName)
+	for _, excluded := range instance.ExcludeNodes {
+		excluded = strings.TrimSpace(excluded)
+		if excluded != "" && strings.EqualFold(excluded, trimmed) {
+			return false
+		}
+	}
+	hasInclude := false
+	for _, included := range instance.IncludeNodes {
+		included = strings.TrimSpace(included)
+		if included == "" {
+			continue
+		}
+		hasInclude = true
+		if strings.EqualFold(included, trimmed) {
+			return true
+		}
+	}
+	if hasInclude {
+		return false
+	}
+	return true
 }
 
 // normalizeProxmoxFingerprint reduces a TLS certificate fingerprint to a
@@ -405,6 +488,12 @@ func mergePVEInstanceData(dst *PVEInstance, src PVEInstance) {
 	}
 	if dst.PhysicalDiskPollingMinutes == 0 && src.PhysicalDiskPollingMinutes != 0 {
 		dst.PhysicalDiskPollingMinutes = src.PhysicalDiskPollingMinutes
+	}
+	if len(dst.IncludeNodes) == 0 && len(src.IncludeNodes) > 0 {
+		dst.IncludeNodes = NormalizePVENodeFilterList(src.IncludeNodes)
+	}
+	if len(dst.ExcludeNodes) == 0 && len(src.ExcludeNodes) > 0 {
+		dst.ExcludeNodes = NormalizePVENodeFilterList(src.ExcludeNodes)
 	}
 
 	switch {

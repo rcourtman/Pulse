@@ -524,6 +524,16 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 		if req.MonitorBackups != nil {
 			monitorBackups = *req.MonitorBackups
 		}
+		includeNodes, err := validateAndNormalizePVENodeFilterList("includeNodes", req.IncludeNodes)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		excludeNodes, err := validateAndNormalizePVENodeFilterList("excludeNodes", req.ExcludeNodes)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 
 		// Disambiguate name if duplicate hostnames exist (Issue #891)
 		displayName := h.disambiguateNodeName(r.Context(), req.Name, host, "pve")
@@ -549,6 +559,8 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 			IsCluster:                    isCluster,
 			ClusterName:                  clusterName,
 			ClusterEndpoints:             clusterEndpoints,
+			IncludeNodes:                 includeNodes,
+			ExcludeNodes:                 excludeNodes,
 		}
 		if req.PhysicalDiskPollingMinutes != nil {
 			pve.PhysicalDiskPollingMinutes = *req.PhysicalDiskPollingMinutes
@@ -1763,6 +1775,22 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 		}
 		if req.PhysicalDiskPollingMinutes != nil {
 			updated.PhysicalDiskPollingMinutes = *req.PhysicalDiskPollingMinutes
+		}
+		if req.includeNodesSet || req.IncludeNodes != nil {
+			includeNodes, err := validateAndNormalizePVENodeFilterList("includeNodes", req.IncludeNodes)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			updated.IncludeNodes = includeNodes
+		}
+		if req.excludeNodesSet || req.ExcludeNodes != nil {
+			excludeNodes, err := validateAndNormalizePVENodeFilterList("excludeNodes", req.ExcludeNodes)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			updated.ExcludeNodes = excludeNodes
 		}
 		if req.TemperatureMonitoringEnabled != nil {
 			updated.TemperatureMonitoringEnabled = req.TemperatureMonitoringEnabled

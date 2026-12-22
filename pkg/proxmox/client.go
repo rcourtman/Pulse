@@ -1457,14 +1457,19 @@ func (c *Client) GetBackupTasks(ctx context.Context) ([]Task, error) {
 	if err != nil {
 		return nil, err
 	}
+	return c.GetBackupTasksForNodes(ctx, nodes)
+}
 
+// GetBackupTasksForNodes gets backup tasks for only the given nodes, avoiding
+// /nodes/<node>/tasks requests for excluded cluster members.
+func (c *Client) GetBackupTasksForNodes(ctx context.Context, nodes []Node) ([]Task, error) {
 	var allTasks []Task
 	for _, node := range nodes {
 		if node.Status != "online" {
 			continue
 		}
 
-		resp, err := c.get(ctx, fmt.Sprintf("/nodes/%s/tasks?typefilter=vzdump&source=all&limit=%d", node.Node, backupTaskListLimit))
+		resp, err := c.get(ctx, fmt.Sprintf("/nodes/%s/tasks?typefilter=vzdump&source=all&limit=%d", url.PathEscape(node.Node), backupTaskListLimit))
 		if err != nil {
 			// Log error but continue with other nodes
 			continue
@@ -1482,6 +1487,9 @@ func (c *Client) GetBackupTasks(ctx context.Context) ([]Task, error) {
 		// Filter for backup tasks
 		for _, task := range result.Data {
 			if task.Type == "vzdump" {
+				if task.Node == "" {
+					task.Node = node.Node
+				}
 				allTasks = append(allTasks, task)
 			}
 		}

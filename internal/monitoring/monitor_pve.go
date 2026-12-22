@@ -507,11 +507,101 @@ func (m *Monitor) retryPVEPortFallback(ctx context.Context, instanceName string,
 	return fallbackNodes, fallbackClient, nil
 }
 
+func filterPVENodesForInstance(instanceCfg *config.PVEInstance, nodes []proxmox.Node) []proxmox.Node {
+	if instanceCfg == nil || !instanceCfg.HasNodeFilter() || len(nodes) == 0 {
+		return nodes
+	}
+	filtered := make([]proxmox.Node, 0, len(nodes))
+	for _, node := range nodes {
+		if instanceCfg.AllowsNode(node.Node) {
+			filtered = append(filtered, node)
+		}
+	}
+	return filtered
+}
+
+func filterModelNodesForInstance(instanceCfg *config.PVEInstance, nodes []models.Node) []models.Node {
+	if instanceCfg == nil || !instanceCfg.HasNodeFilter() || len(nodes) == 0 {
+		return nodes
+	}
+	filtered := make([]models.Node, 0, len(nodes))
+	for _, node := range nodes {
+		if instanceCfg.AllowsNode(node.Name) {
+			filtered = append(filtered, node)
+		}
+	}
+	return filtered
+}
+
+func filterPVEClusterResourcesForInstance(instanceCfg *config.PVEInstance, resources []proxmox.ClusterResource) []proxmox.ClusterResource {
+	if instanceCfg == nil || !instanceCfg.HasNodeFilter() || len(resources) == 0 {
+		return resources
+	}
+	filtered := make([]proxmox.ClusterResource, 0, len(resources))
+	for _, res := range resources {
+		if instanceCfg.AllowsNode(res.Node) {
+			filtered = append(filtered, res)
+		}
+	}
+	return filtered
+}
+
+func filterPreviousGuestContextForInstance(instanceCfg *config.PVEInstance, prev previousGuestContext) previousGuestContext {
+	if instanceCfg == nil || !instanceCfg.HasNodeFilter() {
+		return prev
+	}
+	filtered := previousGuestContext{
+		vms:                make([]models.VM, 0, len(prev.vms)),
+		containers:         make([]models.Container, 0, len(prev.containers)),
+		vmsByID:            make(map[string]*models.VM, len(prev.vmsByID)),
+		containersByID:     make(map[string]*models.Container, len(prev.containersByID)),
+		containerOCIByVMID: make(map[int]bool, len(prev.containerOCIByVMID)),
+		hostAgentsByVMID:   prev.hostAgentsByVMID,
+	}
+	for _, vm := range prev.vms {
+		if instanceCfg.AllowsNode(vm.Node) {
+			filtered.vms = append(filtered.vms, vm)
+		}
+	}
+	for id, vm := range prev.vmsByID {
+		if vm != nil && instanceCfg.AllowsNode(vm.Node) {
+			filtered.vmsByID[id] = vm
+		}
+	}
+	for _, ct := range prev.containers {
+		if instanceCfg.AllowsNode(ct.Node) {
+			filtered.containers = append(filtered.containers, ct)
+			if prev.containerOCIByVMID[ct.VMID] {
+				filtered.containerOCIByVMID[ct.VMID] = true
+			}
+		}
+	}
+	for id, ct := range prev.containersByID {
+		if ct != nil && instanceCfg.AllowsNode(ct.Node) {
+			filtered.containersByID[id] = ct
+		}
+	}
+	return filtered
+}
+
+func filterPhysicalDisksForInstance(instanceCfg *config.PVEInstance, disks []models.PhysicalDisk) []models.PhysicalDisk {
+	if instanceCfg == nil || !instanceCfg.HasNodeFilter() || len(disks) == 0 {
+		return disks
+	}
+	filtered := make([]models.PhysicalDisk, 0, len(disks))
+	for _, disk := range disks {
+		if instanceCfg.AllowsNode(disk.Node) {
+			filtered = append(filtered, disk)
+		}
+	}
+	return filtered
+}
+
 func (m *Monitor) fetchPVENodes(ctx context.Context, instanceName string, instanceCfg *config.PVEInstance, client PVEClientInterface) ([]proxmox.Node, PVEClientInterface, error) {
 	nodes, err := client.GetNodes(ctx)
 	if err != nil {
 		if fallbackNodes, fallbackClient, fallbackErr := m.retryPVEPortFallback(ctx, instanceName, instanceCfg, client, err); fallbackErr == nil {
-			return fallbackNodes, fallbackClient, nil
+			return filterPVENodesForInstance(instanceCfg, fallbackNodes), fallbackClient, nil
 		}
 
 		monErr := errors.WrapConnectionError("poll_nodes", instanceName, err)
@@ -527,7 +617,7 @@ func (m *Monitor) fetchPVENodes(ctx context.Context, instanceName string, instan
 
 	// Reset auth failures on successful connection
 	m.resetAuthFailures(instanceName, "pve")
-	return nodes, client, nil
+	return filterPVENodesForInstance(instanceCfg, nodes), client, nil
 }
 
 func (m *Monitor) refreshPVETagColors(ctx context.Context, instanceName string, client PVEClientInterface) {
@@ -681,7 +771,8 @@ func (m *Monitor) pollPVENodesParallel(
 // leaves the last successful snapshot in state forever, so a shut-down host
 // keeps showing its final online status (#1441).
 func (m *Monitor) markPVEInstanceNodesUnreachable(instanceName string) {
-	prevInstanceNodes := m.snapshotPrevNodes(instanceName)
+	instanceCfg := m.getInstanceConfig(instanceName)
+	prevInstanceNodes := filterModelNodesForInstance(instanceCfg, m.snapshotPrevNodes(instanceName))
 	if len(prevInstanceNodes) == 0 {
 		// Never polled successfully this process lifetime (e.g. Pulse
 		// started while the host was already down). Synthesize offline
@@ -690,6 +781,8 @@ func (m *Monitor) markPVEInstanceNodesUnreachable(instanceName string) {
 		// until its first successful poll (#1433).
 		if placeholders := m.placeholderNodesForInstance(instanceName); len(placeholders) > 0 {
 			m.state.UpdateNodesForInstance(instanceName, placeholders)
+		} else if instanceCfg != nil && instanceCfg.HasNodeFilter() {
+			m.state.UpdateNodesForInstance(instanceName, []models.Node{})
 		}
 		return
 	}
@@ -736,13 +829,16 @@ func (m *Monitor) placeholderNodesForInstance(instanceName string) []models.Node
 			if nodeName == "" {
 				continue
 			}
+			if !instanceCfg.AllowsNode(nodeName) {
+				continue
+			}
 			if _, dup := seen[strings.ToLower(nodeName)]; dup {
 				continue
 			}
 			seen[strings.ToLower(nodeName)] = struct{}{}
 			nodes = append(nodes, m.placeholderNodeForInstance(instanceName, instanceCfg, nodeName))
 		}
-		if len(nodes) > 0 {
+		if len(nodes) > 0 || instanceCfg.HasNodeFilter() {
 			return nodes
 		}
 	}
@@ -750,6 +846,9 @@ func (m *Monitor) placeholderNodesForInstance(instanceName string) []models.Node
 	nodeName := strings.TrimSpace(instanceCfg.Name)
 	if nodeName == "" {
 		nodeName = instanceName
+	}
+	if !instanceCfg.AllowsNode(nodeName) {
+		return nil
 	}
 	return []models.Node{m.placeholderNodeForInstance(instanceName, instanceCfg, nodeName)}
 }
@@ -856,7 +955,8 @@ func (m *Monitor) pollGuestsWithFallback(
 	// Always try the efficient cluster/resources endpoint first
 	// This endpoint works on both clustered and standalone nodes
 	// Testing confirmed it works on standalone nodes like pimox
-	useClusterEndpoint := m.pollVMsAndContainersEfficient(ctx, instanceName, instanceCfg.ClusterName, instanceCfg.IsCluster, client, nodes, nodeEffectiveStatus)
+	nodes = filterPVENodesForInstance(instanceCfg, nodes)
+	useClusterEndpoint := m.pollVMsAndContainersEfficientWithConfig(ctx, instanceName, instanceCfg, client, nodes, nodeEffectiveStatus)
 
 	if !useClusterEndpoint {
 		if ctx.Err() != nil {
@@ -880,7 +980,7 @@ func (m *Monitor) pollGuestsWithFallback(
 		}
 
 		// Use optimized parallel polling for better performance
-		previous := m.previousGuestContextForInstance(instanceName)
+		previous := filterPreviousGuestContextForInstance(instanceCfg, m.previousGuestContextForInstance(instanceName))
 		retention := newGuestRetention(nodeEffectiveStatus)
 		if retention != nil && len(nodes) == 0 && len(nodeEffectiveStatus) == 0 {
 			retention.retainAll(previous)
@@ -958,17 +1058,23 @@ func (m *Monitor) maybePollPhysicalDisksAsync(
 		readState := m.GetUnifiedReadStateOrSnapshot()
 		existing := physicalDisksForInstanceFromReadState(readState, instanceName)
 		if len(existing) > 0 {
-			nodes := nodesForInstanceFromReadState(readState, instanceName)
-			hosts := hostsFromReadState(readState)
-			updated := mergeNVMeTempsIntoDisks(existing, nodes)
-			updated = mergeHostAgentSMARTIntoDisks(updated, nodes, hosts, m.proxmoxDiskAgentSplits())
-			m.state.UpdatePhysicalDisks(instanceName, updated)
+			filtered := filterPhysicalDisksForInstance(instanceCfg, existing)
+			if len(filtered) > 0 {
+				nodes := nodesForInstanceFromReadState(readState, instanceName)
+				hosts := hostsFromReadState(readState)
+				updated := mergeNVMeTempsIntoDisks(filtered, nodes)
+				updated = mergeHostAgentSMARTIntoDisks(updated, nodes, hosts, m.proxmoxDiskAgentSplits())
+				m.state.UpdatePhysicalDisks(instanceName, updated)
+			} else {
+				m.state.UpdatePhysicalDisks(instanceName, []models.PhysicalDisk{})
+			}
 		}
 		return
 	}
 
 	// Run physical disk polling in background to avoid blocking the main task
-	go func(inst string, pveClient PVEClientInterface, nodeList []proxmox.Node, nodeStatus map[string]string, modelNodesCopy []models.Node) {
+	instanceCfgCopy := instanceCfg.DeepCopy()
+	go func(inst string, cfgCopy config.PVEInstance, pveClient PVEClientInterface, nodeList []proxmox.Node, nodeStatus map[string]string, modelNodesCopy []models.Node) {
 		defer recoverFromPanic(fmt.Sprintf("pollPhysicalDisks-%s", inst))
 
 		// Use a generous timeout for disk polling. Each node gets its own
@@ -1003,7 +1109,7 @@ func (m *Monitor) maybePollPhysicalDisksAsync(
 		splits := m.proxmoxDiskAgentSplits()
 		existingDisksMap := make(map[string]models.PhysicalDisk, len(existingDisks))
 		for _, disk := range existingDisks {
-			if disk.Instance == inst {
+			if disk.Instance == inst && cfgCopy.AllowsNode(disk.Node) {
 				existingDisksMap[disk.ID] = disk
 			}
 		}
@@ -1263,7 +1369,7 @@ func (m *Monitor) maybePollPhysicalDisksAsync(
 			allDisks[i].ExpectedUpdateInterval = pollingInterval
 		}
 		m.state.UpdatePhysicalDisks(inst, allDisks)
-	}(instanceName, client, nodes, nodeEffectiveStatus, modelNodes)
+	}(instanceName, instanceCfgCopy, client, nodes, nodeEffectiveStatus, modelNodes)
 }
 
 // normalizeProxmoxDiskHealth maps the raw health strings the Proxmox disks API

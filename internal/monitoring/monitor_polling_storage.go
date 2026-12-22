@@ -196,6 +196,7 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 	startTime := time.Now()
 
 	instanceCfg := m.getInstanceConfig(instanceName)
+	nodes = filterPVENodesForInstance(instanceCfg, nodes)
 
 	// Determine the storage instance name - use cluster name for clustered setups
 	// This must match what is set in each storage item's Instance field
@@ -683,8 +684,8 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 	preservedCount := 0
 	for _, i := range existingStorageByID {
 		existingStorage := priorStorage[i]
-		// Only preserve if we didn't poll this node
-		if !polledNodes[existingStorage.Node] && existingStorage.Node != "cluster" {
+		// Only preserve if we didn't poll this node and the node is still allowed
+		if !polledNodes[existingStorage.Node] && existingStorage.Node != "cluster" && (instanceCfg == nil || instanceCfg.AllowsNode(existingStorage.Node)) {
 			allStorage = append(allStorage, existingStorage)
 			preservedCount++
 			log.Debug().

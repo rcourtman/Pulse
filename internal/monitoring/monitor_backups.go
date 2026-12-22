@@ -1231,8 +1231,19 @@ func (m *Monitor) pollPVEBackupsAndSnapshots(parentCtx context.Context, instance
 
 	backupCtx, cancel := context.WithTimeout(parentCtx, timeout)
 
+	// Scope nodes to this connection's include/exclude filter before querying backup endpoints.
+	instanceCfg := m.getInstanceConfig(instanceName)
+	hasScopedNodes := nodes != nil
+	if hasScopedNodes {
+		nodes = filterPVENodesForInstance(instanceCfg, nodes)
+	}
+
 	// Poll backup tasks
-	m.pollBackupTasks(backupCtx, instanceName, client)
+	backupTaskNodes := nodes
+	if hasScopedNodes && len(nodeEffectiveStatus) > 0 {
+		backupTaskNodes = applyEffectiveStatusToPVENodes(nodes, nodeEffectiveStatus)
+	}
+	m.pollBackupTasksWithNodes(backupCtx, instanceName, client, backupTaskNodes, hasScopedNodes)
 
 	// Poll storage backups - pass nodes to avoid duplicate API calls
 	m.pollStorageBackupsWithNodes(backupCtx, instanceName, client, nodes, nodeEffectiveStatus)
@@ -1253,6 +1264,35 @@ func (m *Monitor) pollPVEBackupsAndSnapshots(parentCtx context.Context, instance
 	m.pollGuestSnapshots(parentCtx, instanceName, client)
 }
 
+func filterGuestSnapshotsForInstance(instanceCfg *config.PVEInstance, snapshots []models.GuestSnapshot) []models.GuestSnapshot {
+	if instanceCfg == nil || !instanceCfg.HasNodeFilter() || len(snapshots) == 0 {
+		return snapshots
+	}
+	filtered := make([]models.GuestSnapshot, 0, len(snapshots))
+	for _, snap := range snapshots {
+		if instanceCfg.AllowsNode(snap.Node) {
+			filtered = append(filtered, snap)
+		}
+	}
+	return filtered
+}
+
+func applyEffectiveStatusToPVENodes(nodes []proxmox.Node, effective map[string]string) []proxmox.Node {
+	if len(nodes) == 0 || len(effective) == 0 {
+		return nodes
+	}
+	out := make([]proxmox.Node, len(nodes))
+	for i, node := range nodes {
+		if node.Status == "" {
+			if status := effective[node.Node]; status != "" {
+				node.Status = status
+			}
+		}
+		out[i] = node
+	}
+	return out
+}
+
 // pollGuestSnapshots polls snapshots for all VMs and containers
 func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, client PVEClientInterface) {
 	if ctx.Err() != nil {
@@ -1266,9 +1306,13 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 	// network interfaces. Tags below still use the view's detached accessor.
 	scope := m.mockModeFence.begin()
 	readState := m.backupReadStateForInstance(instanceName)
+	instanceCfg := m.getInstanceConfig(instanceName)
 	var vms []*unifiedresources.VMView
 	for _, vm := range readState.VMs() {
 		if vm == nil || vm.Instance() != instanceName {
+			continue
+		}
+		if instanceCfg != nil && !instanceCfg.AllowsNode(vm.Node()) {
 			continue
 		}
 		vms = append(vms, vm)
@@ -1278,12 +1322,15 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 		if ct == nil || ct.Instance() != instanceName {
 			continue
 		}
+		if instanceCfg != nil && !instanceCfg.AllowsNode(ct.Node()) {
+			continue
+		}
 		containers = append(containers, ct)
 	}
 
 	var previousSnapshots []models.GuestSnapshot
 	if m.state != nil {
-		previousSnapshots = m.state.GetPVEGuestSnapshotsForInstance(instanceName)
+		previousSnapshots = filterGuestSnapshotsForInstance(instanceCfg, m.state.GetPVEGuestSnapshotsForInstance(instanceName))
 	}
 
 	guestKey := func(instance, node string, vmid int) string {
@@ -2790,12 +2837,17 @@ func appendPBSBackupsWithinLimit(backups []models.PBSBackup, additions []models.
 
 // pollBackupTasks polls backup tasks from a PVE instance
 func (m *Monitor) pollBackupTasks(ctx context.Context, instanceName string, client PVEClientInterface) {
+	m.pollBackupTasksWithNodes(ctx, instanceName, client, nil, false)
+}
+
+func (m *Monitor) pollBackupTasksWithNodes(ctx context.Context, instanceName string, client PVEClientInterface, scopedNodes []proxmox.Node, hasScopedNodes bool) {
 	if ctx.Err() != nil {
 		return
 	}
 	log.Debug().Str("instance", instanceName).Msg("polling backup tasks")
 
-	history, collection, err := m.readBackupTaskHistory(ctx, instanceName, client)
+	instanceCfg := m.getInstanceConfig(instanceName)
+	history, collection, err := m.readBackupTaskHistoryWithNodes(ctx, instanceName, client, instanceCfg, scopedNodes, hasScopedNodes)
 	if err != nil {
 		if unlock, current := m.beginPVEBackupPublication(ctx, instanceName); current {
 			m.persistBackupTaskHistory(ctx, nil, collection)
@@ -3418,7 +3470,13 @@ func (m *Monitor) pollPVEBackupsAsync(
 	// Core-cycle cancellation must not cancel optional background inventory.
 	ctx := context.WithValue(owner.ctx, pveBackupPollContextKey{}, owner)
 	// The caller may reuse its inventory slices/maps on the next core cycle.
-	nodes = append([]proxmox.Node(nil), nodes...)
+	// Preserve non-nil empty slices so a filter that excludes every cluster
+	// member remains distinct from an unscoped nil node list.
+	if nodes != nil {
+		copiedNodes := make([]proxmox.Node, len(nodes))
+		copy(copiedNodes, nodes)
+		nodes = copiedNodes
+	}
 	statuses := make(map[string]string, len(nodeEffectiveStatus))
 	for node, status := range nodeEffectiveStatus {
 		statuses[node] = status

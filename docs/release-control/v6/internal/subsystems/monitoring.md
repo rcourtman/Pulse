@@ -11759,3 +11759,24 @@ configured PVE/PBS connections whose backup collection is skipped
 `runtimePollingMu` first as a leaf lock, then acquire `config.Mu` before `m.mu`,
 matching the repository's lock ordering with no nested re-acquisition. Verified
 by `TestHandleListBackupCollectionStatusReflectsConfigAndRuntimeOverrides`.
+
+### Per-connection Proxmox cluster node include/exclude filtering (22 December 2026)
+
+`PVEInstance.IncludeNodes` and `PVEInstance.ExcludeNodes` (`internal/config/config.go`,
+`internal/config/pve_instances.go`) let operators restrict which members of a
+shared Proxmox VE cluster a connection monitors (`Pulse#2756`). Matching is
+case-insensitive and trimmed, `ExcludeNodes` takes precedence over `IncludeNodes`,
+and empty lists preserve the default monitor-all behavior.
+
+- `fetchPVENodes` (`internal/monitoring/monitor_pve.go`) filters `/nodes` results before per-node telemetry, guest, storage, physical-disk, and backup polling so excluded cluster members receive zero per-node API calls (eliminating 403 permission spam on restricted department tokens).
+- `pollPVEBackupsAndSnapshots` and `pollBackupTasksWithNodes` (`internal/monitoring/monitor_backups.go`, `internal/monitoring/backup_task_history.go`) pass the filtered allowed nodes into `(*proxmox.Client).GetBackupTaskHistoryForNodes` / `(*proxmox.ClusterClient).GetBackupTaskHistoryForNodes` (`pkg/proxmox/backup_history.go`) and `GetBackupTasksForNodes` (`pkg/proxmox/client.go`, `pkg/proxmox/cluster_client.go`), avoiding `/nodes/<excluded>/tasks` and `/access/permissions` queries and preventing excluded-node 403s from poisoning `BackupHistoryCollection` for allowed nodes; fallback `GetBackupTasks` adapters, `retainUnreadBackupTasks`, and `UpdateBackupTasksForInstance` also filter out excluded nodes before task-log synthesis and durable ingestion.
+- `reconcilePVENodeInventory`, `reconcileUncertainPVENodeInventory` (`internal/monitoring/monitor_pve_cluster.go`), and `markPVEInstanceNodesUnreachable` (`internal/monitoring/monitor_pve.go`) preserve unfiltered `ClusterEndpoints` for failover and UI node selection while omitting excluded nodes from published and unreachable/grace-retained node inventory; `placeholderNodesForInstance` mirrors the same rule without synthesizing a cluster-named fallback when all endpoints are excluded.
+- Cluster-wide `GetClusterResources(ctx, "vm")` (`internal/monitoring/monitor_pve_guest_poll.go`), `pollReplicationStatusOwned` (`internal/monitoring/monitor_pve_replication.go`), `maybePollPhysicalDisksAsync` (`internal/monitoring/monitor_pve.go`), and `pollStorageWithNodes` (`internal/monitoring/monitor_polling_storage.go`) filter live and carried-forward/prior-state records through `PVEInstance.AllowsNode` so newly excluded members' guests, replication jobs, disks, and storage drop immediately instead of being retained across grace or skip windows.
+
+Verified by `TestPVEInstanceNodeFilterHelpers`,
+`TestPVENodeFilterPersistenceRoundTripAndBackwardCompatibility`,
+`TestPVENodeFilterCRUDAndValidation`,
+`TestBackupTaskHistoryForNodesAndGetBackupTasksForNodesScopeRequests`,
+`TestPVEClusterNodeIncludeExcludeFiltering`,
+`TestPVEClusterNodeFilterBackupTaskHistoryRestrictedToken`, and
+`TestPVEClusterNodeFilterBackupTasksFallback`.

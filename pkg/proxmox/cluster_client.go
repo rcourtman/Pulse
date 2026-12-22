@@ -1461,6 +1461,19 @@ func (cc *ClusterClient) GetBackupTasks(ctx context.Context) ([]Task, error) {
 	return result, err
 }
 
+func (cc *ClusterClient) GetBackupTasksForNodes(ctx context.Context, nodes []Node) ([]Task, error) {
+	var result []Task
+	err := cc.executeWithFailover(ctx, func(client *Client) error {
+		tasks, err := client.GetBackupTasksForNodes(ctx, nodes)
+		if err != nil {
+			return err
+		}
+		result = tasks
+		return nil
+	})
+	return result, err
+}
+
 func (cc *ClusterClient) GetTaskLog(ctx context.Context, node, upid string) ([]TaskLogLine, error) {
 	var result []TaskLogLine
 	err := cc.executeWithFailover(ctx, func(client *Client) error {
