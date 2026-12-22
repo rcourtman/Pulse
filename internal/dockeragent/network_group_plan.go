@@ -55,13 +55,16 @@ func networkMember(in ct.InspectResponse, target string) (docker.NetworkMember, 
 	return docker.NetworkMember{StartupRuntime: runtime, ID: in.ID, Name: strings.TrimPrefix(in.Name, "/"), Image: in.Config.Image, ImageID: in.Image, Target: target, Running: s.Running, RestartPolicy: containerRestartPolicyName(h), ConfigHash: fmt.Sprintf("sha256:%x", sha256.Sum256(b))}, nil
 }
 
+func refusedVPNStart(in ct.InspectResponse) bool {
+	return in.State != nil && in.State.Status == "exited" && !in.State.Running && !in.State.Restarting &&
+		in.HostConfig != nil && in.HostConfig.Runtime == docker.GluetunRuntime &&
+		strings.Contains(in.State.Error, docker.GluetunStartRefusal)
+}
+
 // Only a refusal from our enrolled runtime distinguishes a failed start
 // from an operator's deliberate stop. Never send the daemon error to Pulse.
 func (a *Agent) vpnStart(ctx context.Context, in ct.InspectResponse) docker.VPNStart {
-	if !featurerelease.DockerNetworkUpdate() || a.runtime != RuntimeDocker ||
-		in.State == nil || in.State.Status != "exited" || in.State.Running ||
-		in.HostConfig == nil || in.HostConfig.Runtime != docker.GluetunRuntime ||
-		!strings.Contains(in.State.Error, docker.GluetunStartRefusal) {
+	if !featurerelease.DockerNetworkUpdate() || a.runtime != RuntimeDocker || !refusedVPNStart(in) {
 		return ""
 	}
 	client, err := networkMember(in, "")
@@ -90,6 +93,17 @@ func (a *Agent) vpnStart(ctx context.Context, in ct.InspectResponse) docker.VPNS
 	}
 	if !a.liveTunnel(probe, root) {
 		return docker.VPNWaiting
+	}
+	// Docker may have started the client itself during the TLS check.
+	// A new attempt, a changed attachment or a cleared refusal invalidates
+	// the stopped-client review, even if the provider stayed healthy.
+	current, err := a.docker.ContainerInspect(probe, client.ID)
+	if err != nil || probe.Err() != nil || !refusedVPNStart(current) || current.RestartCount != in.RestartCount {
+		return docker.VPNUnavailable
+	}
+	again, err := networkMember(current, "")
+	if err != nil || again != client {
+		return docker.VPNUnavailable
 	}
 	return docker.VPNReady
 }

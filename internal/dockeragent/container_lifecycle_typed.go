@@ -32,8 +32,8 @@ func (a *Agent) InspectDockerContainerLifecycle(ctx context.Context, runtime, co
 		return agentexec.DockerContainerLifecycleSnapshot{}, fmt.Errorf("container inspect returned no state")
 	}
 	health := agentexec.DockerContainerHealthNone
-	if inspect.State.Health != nil {
-		health = strings.ToLower(strings.TrimSpace(string(inspect.State.Health.Status)))
+	if observed := inspectedHealth(inspect); observed != "" || (inspect.State.Health != nil && !inspect.State.Restarting) {
+		health = strings.ToLower(strings.TrimSpace(observed))
 		if !agentexec.IsDockerContainerHealth(health) {
 			return agentexec.DockerContainerLifecycleSnapshot{}, fmt.Errorf("container inspect returned unsupported health status")
 		}

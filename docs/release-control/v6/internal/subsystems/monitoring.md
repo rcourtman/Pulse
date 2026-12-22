@@ -7441,6 +7441,17 @@ none, and must not infer a shared network from missing attachments or ports:
 an empty value means the agent did not say. No alert, status, metric or
 History coordinate reads the field.
 
+### Docker inventory during automatic recovery (22 December 2026)
+
+Use the newer Docker inspection when a client changes state after the
+list call. Discard conflicting list text. During restart backoff Docker
+can report a running process flag while the application is absent. Skip
+process statistics, uptime and health from the previous start. If the
+per-container inspection times out while Docker lists a restarting
+client, retain its listed identity, state and network mode. This limited
+observation supplies no retry or update evidence. A cancelled collection
+cycle still preserves the last complete inventory.
+
 ### Host default gateways and DNS servers are host-authored evidence (18 November 2026)
 
 Host report ingest keeps the agent's `routing` block through

@@ -2934,6 +2934,16 @@ actual namespace at process start. The local refusal flag stays out of the
 version 1 receipt. Each retry requires a new review of one stopped client.
 Never infer consent from provider recovery or retry an image transaction.
 
+Docker can retry an enrolled client on its own. Refuse a manual Start
+while Docker is restarting the client, even when the requested state
+matches. Reinspect the refused client after the tunnel check. A changed
+identity, attachment, restart count or configuration, or a cleared
+refusal, invalidates readiness. An autostart log line cannot establish
+that a client ran. Use daemon state and fresh application health for
+readback. For enrolled Byparr clients with the stock check, require the
+same positive result from this start for inventory, typed Start and
+group recovery. A missing result cannot verify a running application.
+
 The digest binds the review to the membership, local configuration hashes,
 running states, images, update targets and selected client upgrades.
 `network_group.go` stops clients first, retains the originals, creates the

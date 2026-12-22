@@ -39,6 +39,28 @@ func (s *stubDockerLifecycleOperator) MutateDockerContainerLifecycle(_ context.C
 	return s.mutationError
 }
 
+func TestDockerLifecycleStartCannotCompeteWithRecovery(t *testing.T) {
+	for _, state := range []string{"running", "restarting", "paused", "removing", "exited"} {
+		t.Run(state, func(t *testing.T) {
+			before := time.Now().UTC()
+			req := dockerLifecycleTestRequest(t, before)
+			req.Operation, req.ExpectedState = agentexec.DockerContainerOperationStart, state
+			if err := agentexec.BindDockerContainerLifecyclePayload(&req); err != nil {
+				t.Fatal(err)
+			}
+			s := agentexec.DockerContainerLifecycleSnapshot{ContainerID: req.ContainerID, StartedAt: before, State: state, Running: state == "running" || state == "exited"}
+			op := &stubDockerLifecycleOperator{snapshots: []agentexec.DockerContainerLifecycleSnapshot{s, s}}
+			m := newLocalDockerLifecycleManager(op)
+			if ok, _ := m.Preflight(context.Background(), req); ok {
+				t.Fatal("accepted a non-startable client")
+			}
+			if r := m.Apply(context.Background(), req); r.MutationStarted || len(op.mutations) != 0 || r.ReasonCode != agentexec.ActionRefusalTargetStateChanged {
+				t.Fatalf("invalid start was not refused: %+v", r)
+			}
+		})
+	}
+}
+
 func TestDockerLifecycleVPNStartRechecksBeforeDispatch(t *testing.T) {
 	before := time.Now().UTC()
 	req := dockerLifecycleTestRequest(t, before)
