@@ -3,7 +3,9 @@ import { cleanup, render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 
 type LeaveEvent = { to: string | number; from: { pathname: string }; preventDefault: () => void };
-const router = vi.hoisted(() => ({ leave: undefined as ((event: LeaveEvent) => void) | undefined }));
+const router = vi.hoisted(() => ({
+  leave: undefined as ((event: LeaveEvent) => void) | undefined,
+}));
 
 vi.mock('@solidjs/router', () => ({
   useBeforeLeave: (handler: (event: LeaveEvent) => void) => {
