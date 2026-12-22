@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"math/big"
@@ -610,6 +611,19 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 	requestSize := a.cfg.CollectDiskMetrics
 	inspect, err := a.inspectContainer(containerCtx, summary, requestSize)
 	if err != nil {
+		// Docker can hold the inspect lock throughout the runtime's start
+		// check. Keep the listed client and its network dependency visible
+		// without inferring health, a refusal or permission to retry.
+		if a.runtime == RuntimeDocker && summary.State == containertypes.StateRestarting &&
+			errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+			return agentsdocker.Container{
+				ID: summary.ID, Name: trimLeadingSlash(summary.Names),
+				Image: summary.Image, ImageDigest: summary.ImageID,
+				State: string(summary.State), Status: summary.Status,
+				CreatedAt: time.Unix(summary.Created, 0), Labels: cloneStringMap(summary.Labels),
+				NetworkMode: strings.TrimSpace(summary.HostConfig.NetworkMode),
+			}, nil
+		}
 		return agentsdocker.Container{}, fmt.Errorf("inspect: %w", err)
 	}
 
@@ -623,7 +637,9 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 		networkTX  uint64
 	)
 
-	if inspect.State.Running || inspect.State.Paused {
+	// Docker can report Running during restart backoff, before there is
+	// an application process to sample. Keep that row in the inventory.
+	if (inspect.State.Running || inspect.State.Paused) && !inspect.State.Restarting {
 		statsResp, err := a.docker.ContainerStatsOneShot(containerCtx, summary.ID)
 		if err != nil {
 			return agentsdocker.Container{}, fmt.Errorf("stats: %w", err)
@@ -670,16 +686,22 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 	finishedAt := parseTime(inspect.State.FinishedAt)
 
 	uptimeSeconds := int64(0)
-	if !startedAt.IsZero() && inspect.State.Running {
+	if !startedAt.IsZero() && inspect.State.Running && !inspect.State.Restarting {
 		uptimeSeconds = int64(time.Since(startedAt).Seconds())
 		if uptimeSeconds < 0 {
 			uptimeSeconds = 0
 		}
 	}
 
-	health := ""
-	if inspect.State.Health != nil {
-		health = string(inspect.State.Health.Status)
+	// A daemon retry can finish between list and inspect. Use the same
+	// observation for state, health and action eligibility.
+	if a.runtime == RuntimeDocker && inspect.State.Status != "" && inspect.State.Status != summary.State {
+		summary.State = inspect.State.Status
+		summary.Status = ""
+	}
+	health := inspectedHealth(inspect)
+	if inspect.State.Health != nil && health != string(inspect.State.Health.Status) {
+		summary.Status = ""
 	}
 	healthcheckTargets := []string(nil)
 	if inspect.Config != nil && inspect.Config.Healthcheck != nil {

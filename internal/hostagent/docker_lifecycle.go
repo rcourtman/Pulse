@@ -275,8 +275,17 @@ func (m *localDockerLifecycleManager) currentTime() time.Time {
 }
 
 func dockerLifecycleBeforeMatches(req agentexec.DockerContainerLifecyclePayload, before agentexec.DockerContainerLifecycleSnapshot) bool {
-	if req.Operation == agentexec.DockerContainerOperationStart && before.StartBlocked {
-		return false
+	if req.Operation == agentexec.DockerContainerOperationStart {
+		// Even an exact match for a stale or malformed plan must never
+		// compete with Docker's own restart or claim its recovery.
+		if before.StartBlocked || before.Running {
+			return false
+		}
+		switch strings.ToLower(before.State) {
+		case "created", "exited", "dead", "stopped":
+		default:
+			return false
+		}
 	}
 	if !strings.EqualFold(req.ContainerID, before.ContainerID) || !strings.EqualFold(req.ExpectedState, before.State) {
 		return false
