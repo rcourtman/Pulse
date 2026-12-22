@@ -60,7 +60,7 @@ deinem Proxmox-Host aus: Er prüft die signierte Installer-Datei und startet ers
 dann den Installer:
 
 ```bash
-export PULSE_VERSION=v6.10.0
+export PULSE_VERSION=v6.11.0
 curl -fsSLO "https://github.com/rcourtman/Pulse/releases/download/${PULSE_VERSION}/install.sh" &&
 curl -fsSLO "https://github.com/rcourtman/Pulse/releases/download/${PULSE_VERSION}/install.sh.sshsig" &&
 ssh-keygen -Y verify \
@@ -89,7 +89,7 @@ docker run -d \
   -p 7655:7655 \
   -v pulse_data:/data \
   --restart unless-stopped \
-  rcourtman/pulse:v6.10.0
+  rcourtman/pulse:v6.11.0
 ```
 
 Öffne danach Pulse unter `http://<your-ip>:7655`.
@@ -100,7 +100,7 @@ verwenden, wenn sie die `PULSE_IMAGE`-Variable nutzt:
 ```yaml
 services:
   pulse:
-    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.10.0}
+    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.11.0}
     container_name: pulse
     restart: unless-stopped
     ports:
