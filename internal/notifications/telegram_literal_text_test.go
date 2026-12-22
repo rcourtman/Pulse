@@ -222,9 +222,9 @@ func TestTelegramDeliveryPathsKeepReportedTextLiteral(t *testing.T) {
 
 func TestTelegramGroupedLiteralTextSettlesWithoutDeadLetter(t *testing.T) {
 	t.Parallel()
-	for _, status := range []int{http.StatusOK, http.StatusBadRequest} {
+	for _, status := range []int{http.StatusOK, http.StatusNotFound, http.StatusBadRequest} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
-			requests := make(chan telegramLiteralPayload, 2)
+			requests := make(chan telegramLiteralPayload, 16)
 			server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var payload telegramLiteralPayload
 				err := json.NewDecoder(r.Body).Decode(&payload)
@@ -257,12 +257,23 @@ func TestTelegramGroupedLiteralTextSettlesWithoutDeadLetter(t *testing.T) {
 			require.Len(t, pending[0].Alerts, len(batch))
 			// Deferred construction deliberately has no processor until startup.
 			// Attach the production processor without waking the background worker
-			// so this synchronous queue witness owns the single delivery attempt.
+			// so this synchronous queue witness owns every delivery attempt.
 			m.queue.installProcessor(m.ProcessQueuedNotification)
 			m.queue.processNotification(pending[0])
+			if status == http.StatusBadRequest {
+				// HTTP 400 payload rejections bisect grouped webhooks boundedly
+				// and wake the queue worker; wait until every isolation part
+				// reaches a terminal state before stopping.
+				require.Eventually(t, func() bool {
+					stats, statsErr := m.queue.GetQueueStats()
+					return statsErr == nil && stats[string(QueueStatusPending)] == 0 && stats[string(QueueStatusSending)] == 0
+				}, 10*time.Second, 5*time.Millisecond)
+			}
 			m.Stop()
 
-			require.Len(t, requests, 1, "a rejected provider request is not split or replayed")
+			if status != http.StatusBadRequest {
+				require.Len(t, requests, 1, "accepted and non-payload-rejected requests are not split or replayed")
+			}
 			payload := <-requests
 			content, err := parseTelegramLiteralContent(payload)
 			require.NoError(t, err)
@@ -276,13 +287,24 @@ func TestTelegramGroupedLiteralTextSettlesWithoutDeadLetter(t *testing.T) {
 			var auditCount, successes int
 			require.NoError(t, reopened.queue.db.QueryRow(`SELECT count(*), coalesce(sum(success),0) FROM notification_audit WHERE notification_id = ?`, row.ID).Scan(&auditCount, &successes))
 			require.Equal(t, 1, auditCount)
-			if status == http.StatusOK {
+			switch status {
+			case http.StatusOK:
 				require.Equal(t, QueueStatusSent, row.Status)
 				require.Equal(t, 1, successes)
 				require.True(t, reopened.DeliveryHealth().Healthy)
-			} else {
-				require.Equal(t, QueueStatusDLQ, row.Status, "real provider rejection remains terminal, not false success")
+			case http.StatusNotFound:
+				require.Equal(t, QueueStatusDLQ, row.Status, "non-payload 4xx rejection dead-letters once without splitting")
 				require.Zero(t, successes)
+				require.False(t, reopened.DeliveryHealth().Healthy)
+			default:
+				require.Equal(t, QueueStatusCancelled, row.Status, "rejected grouped batch is superseded by bounded isolation parts")
+				require.Zero(t, successes)
+				var totalSuccesses int
+				require.NoError(t, reopened.queue.db.QueryRow(`SELECT coalesce(sum(success),0) FROM notification_audit`).Scan(&totalSuccesses))
+				require.Zero(t, totalSuccesses, "all-rejected isolation must not fabricate acceptance")
+				dlq, dlqErr := reopened.queue.GetDLQ(20)
+				require.NoError(t, dlqErr)
+				require.Len(t, dlq, len(batch), "every rejected alert settles terminally in DLQ")
 				require.False(t, reopened.DeliveryHealth().Healthy)
 			}
 		})
