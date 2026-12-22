@@ -5,9 +5,31 @@ package gluetunprobe
 import (
 	"context"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
+
+func TestProbeThreadKeepsProcessLeaderInHostNamespace(t *testing.T) {
+	// A single scheduler slot makes reuse of the initial thread likely.
+	previous := runtime.GOMAXPROCS(1)
+	defer runtime.GOMAXPROCS(previous)
+	for i := range 32 {
+		var before, after int
+		want := i%2 == 0
+		got := onProbeThread(func() bool {
+			before = unix.Gettid()
+			runtime.Gosched()
+			after = unix.Gettid()
+			return want
+		})
+		if before == os.Getpid() || before != after || got != want {
+			t.Fatalf("probe %d: leader %d, worker %d to %d, result %v", i, os.Getpid(), before, after, got)
+		}
+	}
+}
 
 func TestProbeTarget(t *testing.T) {
 	addr, name, ok := target("198.51.100.77 probe.example.org\n")
