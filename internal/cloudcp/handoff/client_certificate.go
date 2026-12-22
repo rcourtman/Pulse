@@ -19,7 +19,8 @@ import (
 
 const (
 	// Issuance normally finishes within seconds of a client turning healthy.
-	clientCertificateWait = 20 * time.Second
+	clientCertificateWait         = 20 * time.Second
+	clientCertificateProbeTimeout = 3 * time.Second
 	// Traefik does not retry a refused order on its own. Restarting it asks again
 	// for every name it lacks, without touching any client runtime, but it briefly
 	// interrupts every client. Let's Encrypt allows 5 failed checks per name per
@@ -66,7 +67,7 @@ const (
 // state asks Traefik for host's certificate and verifies it as a browser would.
 func (g *ClientCertificateGate) state(ctx context.Context, host string) clientCertificateState {
 	dialer := &tls.Dialer{
-		NetDialer: &net.Dialer{Timeout: 3 * time.Second},
+		NetDialer: &net.Dialer{Timeout: clientCertificateProbeTimeout},
 		Config:    &tls.Config{ServerName: host, RootCAs: g.RootCAs, Time: g.now, MinVersion: tls.VersionTLS12},
 	}
 	conn, err := dialer.DialContext(ctx, "tcp", g.IngressAddr)
@@ -104,22 +105,36 @@ func (g *ClientCertificateGate) wait() time.Duration {
 }
 
 // await returns as soon as the certificate is served, otherwise the last answer
-// when the wait ends.
+// when the wait ends. The first check always gets a full probe timeout (bounded
+// by the caller's context) so a short Wait never turns an in-flight handshake
+// into clientCertificateUnknown under scheduling jitter.
 func (g *ClientCertificateGate) await(ctx context.Context, host string) clientCertificateState {
-	ctx, cancel := context.WithTimeout(ctx, g.wait())
+	waitCtx, cancel := context.WithTimeout(ctx, g.wait())
 	defer cancel()
 	last := clientCertificateUnknown
-	for {
-		if state := g.state(ctx, host); ctx.Err() == nil {
+	for first := true; ; first = false {
+		probeParent := waitCtx
+		if first {
+			probeParent = ctx
+		}
+		probeCtx, probeCancel := context.WithTimeout(probeParent, clientCertificateProbeTimeout)
+		state := g.state(probeCtx, host)
+		probeCancel()
+		if ctx.Err() == nil && (state != clientCertificateUnknown || waitCtx.Err() == nil) {
 			last = state
 		}
 		if last == clientCertificateReady {
 			return last
 		}
-		select {
-		case <-ctx.Done():
+		if waitCtx.Err() != nil {
 			return last
-		case <-time.After(time.Second):
+		}
+		timer := time.NewTimer(time.Second)
+		select {
+		case <-waitCtx.Done():
+			timer.Stop()
+			return last
+		case <-timer.C:
 		}
 	}
 }

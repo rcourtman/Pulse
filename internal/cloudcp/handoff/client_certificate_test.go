@@ -26,6 +26,11 @@ import (
 // TLS alert, as Traefik does with sniStrict.
 func ingressWithCertificateFor(t *testing.T, name string, notAfter time.Time) (string, *x509.CertPool) {
 	t.Helper()
+	return ingressWithDelayedCertificateFor(t, name, notAfter, 0)
+}
+
+func ingressWithDelayedCertificateFor(t *testing.T, name string, notAfter time.Time, delay time.Duration) (string, *x509.CertPool) {
+	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -50,6 +55,9 @@ func ingressWithCertificateFor(t *testing.T, name string, notAfter time.Time) (s
 	certificate := tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
 	listener, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
 		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			if delay > 0 {
+				time.Sleep(delay)
+			}
 			if hello.ServerName == name {
 				return &certificate, nil
 			}
@@ -217,8 +225,12 @@ func TestClientCertificateGateGivesANewClientTimeBeforeRetrying(t *testing.T) {
 		Wait:           50 * time.Millisecond,
 		RestartIngress: func(context.Context) error { restarts.Add(1); return nil },
 	}
-	if _, passed := gatedRequest(t, gate, tenant.AccountID, tenant.ID); passed {
+	rec, passed := gatedRequest(t, gate, tenant.AccountID, tenant.ID)
+	if passed {
 		t.Fatal("handoff must wait")
+	}
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "has not issued this client's certificate") {
+		t.Fatalf("expected missing-certificate wait page, got code=%d:\n%s", rec.Code, rec.Body.String())
 	}
 	time.Sleep(50 * time.Millisecond)
 	if restarts.Load() != 0 {
@@ -306,36 +318,83 @@ func TestClientCertificateGateBacksOffAndOnlyTheStuckClientResetsIt(t *testing.T
 		Now:            func() time.Time { return now },
 		RestartIngress: func(context.Context) error { restarted <- struct{}{}; return nil },
 	}
-	hit := func() bool {
+	requestMissing := func() {
 		t.Helper()
-		gatedRequest(t, gate, tenant.AccountID, tenant.ID)
+		rec, passed := gatedRequest(t, gate, tenant.AccountID, tenant.ID)
+		if passed || rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("handoff must wait while certificate is missing: passed=%v code=%d", passed, rec.Code)
+		}
+		if !strings.Contains(rec.Body.String(), "has not issued this client's certificate") {
+			t.Fatalf("expected missing-certificate wait page, got:\n%s", rec.Body.String())
+		}
+	}
+	expectRetry := func(msg string, args ...any) {
+		t.Helper()
+		requestMissing()
 		select {
 		case <-restarted:
-			return true
-		case <-time.After(100 * time.Millisecond):
-			return false
+		case <-time.After(2 * time.Second):
+			t.Fatalf(msg, args...)
 		}
 	}
-	if !hit() {
-		t.Fatal("first miss must retry")
+	expectNoRetry := func(msg string, args ...any) {
+		t.Helper()
+		requestMissing()
+		select {
+		case <-restarted:
+			t.Fatalf(msg, args...)
+		case <-time.After(50 * time.Millisecond):
+		}
 	}
+	expectRetry("first miss must retry")
 	for _, gap := range []time.Duration{15, 30, 60, 120, 240, 360, 360} {
 		now = now.Add((gap - 1) * time.Minute)
-		if hit() {
-			t.Fatalf("retried before the %d minute gap ended", gap)
-		}
+		expectNoRetry("retried before the %d minute gap ended", gap)
 		gate.issued("t-SOMEONE-ELSE")
-		if hit() {
-			t.Fatal("another client's certificate must not shorten the gap")
-		}
+		expectNoRetry("another client's certificate must not shorten the gap")
 		now = now.Add(time.Minute)
-		if !hit() {
-			t.Fatalf("expected a retry after the %d minute gap", gap)
-		}
+		expectRetry("expected a retry after the %d minute gap", gap)
 	}
 	gate.issued(tenant.ID)
-	if !hit() {
-		t.Fatal("once the stuck client is issued, a later miss may retry straight away")
+	expectRetry("once the stuck client is issued, a later miss may retry straight away")
+}
+
+func TestClientCertificateGateCompletesFirstProbeWhenHandshakeExceedsWait(t *testing.T) {
+	reg, tenant := gateFixture(t, time.Now().Add(-time.Hour))
+	addr, roots := ingressWithDelayedCertificateFor(t, "some-other-client.example.test", time.Now().Add(time.Hour), 40*time.Millisecond)
+	restarted := make(chan struct{}, 4)
+	gate := &ClientCertificateGate{
+		Registry:       reg,
+		IngressAddr:    addr,
+		RootCAs:        roots,
+		Wait:           5 * time.Millisecond,
+		RestartIngress: func(context.Context) error { restarted <- struct{}{}; return nil },
+	}
+	rec, passed := gatedRequest(t, gate, tenant.AccountID, tenant.ID)
+	if passed || rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("handoff must wait while certificate is missing: passed=%v code=%d", passed, rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "has not issued this client's certificate") {
+		t.Fatalf("first probe must complete even when handshake exceeds Wait:\n%s", rec.Body.String())
+	}
+	select {
+	case <-restarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("a slow initial TLS alert must still trigger an issuance retry")
+	}
+
+	// Cancelling the caller's request mid-handshake must still abort without retrying.
+	gate.issued(tenant.ID)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancel()
+	_, passed = gatedRequestWithContext(t, ctx, gate, tenant.AccountID, tenant.ID)
+	if passed {
+		t.Fatal("a cancelled request must not continue to the handoff")
+	}
+	select {
+	case <-restarted:
+		t.Fatal("a cancelled request must not start a retry")
+	case <-time.After(60 * time.Millisecond):
 	}
 }
 
@@ -348,35 +407,33 @@ func TestClientCertificateGateBackoffStaysWithTheClientThatStartedIt(t *testing.
 		Now:            func() time.Time { return now },
 		RestartIngress: func(context.Context) error { restarted <- struct{}{}; return nil },
 	}
-	retried := func(tenant *registry.Tenant) bool {
+	expectRetry := func(tenant *registry.Tenant, msg string) {
 		t.Helper()
 		gate.retryIssuance(tenant)
 		select {
 		case <-restarted:
-			return true
-		case <-time.After(100 * time.Millisecond):
-			return false
+		case <-time.After(2 * time.Second):
+			t.Fatal(msg)
 		}
 	}
-	if !retried(first) {
-		t.Fatal("first miss must retry")
+	expectNoRetry := func(tenant *registry.Tenant, msg string) {
+		t.Helper()
+		gate.retryIssuance(tenant)
+		select {
+		case <-restarted:
+			t.Fatal(msg)
+		case <-time.After(50 * time.Millisecond):
+		}
 	}
+	expectRetry(first, "first miss must retry")
 	now = now.Add(15 * time.Minute)
-	if !retried(second) {
-		t.Fatal("a second stuck client may use the next retry")
-	}
+	expectRetry(second, "a second stuck client may use the next retry")
 	gate.issued(second.ID)
-	if retried(first) {
-		t.Fatal("the second client's certificate must not end the first client's backoff")
-	}
+	expectNoRetry(first, "the second client's certificate must not end the first client's backoff")
 	now = now.Add(30 * time.Minute)
-	if !retried(first) {
-		t.Fatal("expected a retry after the doubled gap")
-	}
+	expectRetry(first, "expected a retry after the doubled gap")
 	gate.issued(first.ID)
-	if !retried(second) {
-		t.Fatal("the client that started the backoff ends it")
-	}
+	expectRetry(second, "the client that started the backoff ends it")
 }
 
 // Who may enter which client stays with the handoff handler: the gate must not
