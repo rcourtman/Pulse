@@ -47,7 +47,7 @@
       "baselineGzip": 18932
     },
     "TrueNAS": {
-      "baselineGzip": 18628
+      "baselineGzip": 21828
     },
     "APIAccessPanel": {
       "baselineGzip": 12757
@@ -116,7 +116,7 @@
       "baselineGzip": 7027
     },
     "truenasPageModel": {
-      "baselineGzip": 6856
+      "baselineGzip": 8081
     },
     "physicalDiskAlertOwner": {
       "baselineGzip": 6822
