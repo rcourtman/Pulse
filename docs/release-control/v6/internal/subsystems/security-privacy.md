@@ -5999,3 +5999,14 @@ size limits, and do not alter authentication, TLS pinning, or outbound SSRF
 boundaries. Verified by `TestPVEInstanceNodeFilterHelpers`,
 `TestPVENodeFilterPersistenceRoundTripAndBackwardCompatibility`, and
 `TestPVENodeFilterCRUDAndValidation`.
+
+### Proxmox agent-only physical disk mode preserves security boundaries (22 December 2026)
+
+`PVEInstance.PhysicalDiskAgentOnly` (`internal/config/config.go`,
+`internal/config/pve_instances.go`) is a plain boolean preference (no
+credentials, tokens, or network targets) that reduces outbound Proxmox API calls
+by omitting `/nodes/{node}/disks/list` and ZFS pool detail calls in favor of
+already-authenticated linked host-agent SMART inventory (`Pulse#4504`). It does
+not alter authentication, authorization, TLS pinning, or outbound SSRF
+boundaries. Verified by `TestPVEInstancePhysicalDiskAgentOnlyCopyMergeAndPersistence`
+and `TestPVEPhysicalDiskAgentOnlyCRUD`.

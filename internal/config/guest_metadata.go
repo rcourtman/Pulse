@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,14 +18,50 @@ import (
 
 // GuestMetadata holds additional metadata for a guest (VM/container)
 type GuestMetadata struct {
-	ID          string   `json:"id"`          // Guest ID (e.g., "node:vmid" format)
-	CustomURL   string   `json:"customUrl"`   // Custom URL for the guest
-	Description string   `json:"description"` // Optional description
-	Tags        []string `json:"tags"`        // Optional tags for categorization
-	Notes       []string `json:"notes"`       // User annotations for AI context (e.g., "Runs PBS in Docker")
+	ID             string   `json:"id"`                       // Guest ID (e.g., "node:vmid" format)
+	CustomURL      string   `json:"customUrl"`                // Custom URL for the guest
+	Description    string   `json:"description"`              // Optional description
+	Tags           []string `json:"tags"`                     // Optional tags for categorization
+	Notes          []string `json:"notes"`                    // User annotations for AI context (e.g., "Runs PBS in Docker")
+	IgnoredMetrics []string `json:"ignoredMetrics,omitempty"` // Optional display-ignored metric keys ("cpu", "memory", "disk") (#2639)
 	// Last-known identity (persisted even after guest deletion)
 	LastKnownName string `json:"lastKnownName,omitempty"` // Last known guest name
 	LastKnownType string `json:"lastKnownType,omitempty"` // Last known guest type (qemu, lxc)
+}
+
+const maxGuestIgnoredMetricEntries = 32
+
+// NormalizeGuestIgnoredMetrics validates and canonicalizes per-guest display-ignored
+// metric keys. Allowed values are "cpu", "memory", and "disk" (case-insensitive,
+// trimmed). Returns a sorted, deduplicated slice (or nil when empty), or an error
+// if any entry is unknown, blank, or contains control characters.
+func NormalizeGuestIgnoredMetrics(raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	if len(raw) > maxGuestIgnoredMetricEntries {
+		return nil, fmt.Errorf("too many ignoredMetrics entries (max %d)", maxGuestIgnoredMetricEntries)
+	}
+	seen := make(map[string]struct{}, 3)
+	normalized := make([]string, 0, 3)
+	for _, entry := range raw {
+		if strings.ContainsAny(entry, "\x00\r\n") {
+			return nil, fmt.Errorf("invalid ignored metric %q: allowed values are cpu, memory, disk", entry)
+		}
+		key := strings.ToLower(strings.TrimSpace(entry))
+		switch key {
+		case "cpu", "memory", "disk":
+		default:
+			return nil, fmt.Errorf("invalid ignored metric %q: allowed values are cpu, memory, disk", entry)
+		}
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		normalized = append(normalized, key)
+	}
+	slices.Sort(normalized)
+	return normalized, nil
 }
 
 // GuestMetadataStore manages guest metadata
@@ -286,6 +323,10 @@ func cloneGuestMetadata(meta *GuestMetadata) *GuestMetadata {
 	if meta.Notes != nil {
 		clone.Notes = make([]string, len(meta.Notes))
 		copy(clone.Notes, meta.Notes)
+	}
+	if meta.IgnoredMetrics != nil {
+		clone.IgnoredMetrics = make([]string, len(meta.IgnoredMetrics))
+		copy(clone.IgnoredMetrics, meta.IgnoredMetrics)
 	}
 	return &clone
 }

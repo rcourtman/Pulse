@@ -1116,6 +1116,7 @@ type NodeConfigRequest struct {
 	MonitorBackups               *bool    `json:"monitorBackups,omitempty"`               // PVE only
 	MonitorPhysicalDisks         *bool    `json:"monitorPhysicalDisks,omitempty"`         // PVE only (nil = enabled by default)
 	PhysicalDiskPollingMinutes   *int     `json:"physicalDiskPollingMinutes,omitempty"`   // PVE only (0 = default 5m)
+	PhysicalDiskAgentOnly        *bool    `json:"physicalDiskAgentOnly,omitempty"`        // PVE only (false = default Proxmox API polling)
 	IncludeNodes                 []string `json:"includeNodes,omitempty"`                 // PVE only - cluster nodes to monitor (empty = all)
 	ExcludeNodes                 []string `json:"excludeNodes,omitempty"`                 // PVE only - cluster nodes to omit from monitoring
 	TemperatureMonitoringEnabled *bool    `json:"temperatureMonitoringEnabled,omitempty"` // All types (nil = use global setting)
@@ -1265,6 +1266,7 @@ type NodeResponse struct {
 	MonitorBackups               bool                      `json:"monitorBackups"`
 	MonitorPhysicalDisks         *bool                     `json:"monitorPhysicalDisks,omitempty"`
 	PhysicalDiskPollingMinutes   int                       `json:"physicalDiskPollingMinutes,omitempty"`
+	PhysicalDiskAgentOnly        bool                      `json:"physicalDiskAgentOnly,omitempty"`
 	IncludeNodes                 []string                  `json:"includeNodes"` // PVE only - cluster nodes to monitor (empty = all)
 	ExcludeNodes                 []string                  `json:"excludeNodes"` // PVE only - cluster nodes to omit from monitoring
 	TemperatureMonitoringEnabled *bool                     `json:"temperatureMonitoringEnabled,omitempty"`
@@ -2187,6 +2189,7 @@ func (h *ConfigHandlers) GetAllNodesForAPI(ctx context.Context) []NodeResponse {
 			MonitorBackups:               pve.MonitorBackups,
 			MonitorPhysicalDisks:         pve.MonitorPhysicalDisks,
 			PhysicalDiskPollingMinutes:   pve.PhysicalDiskPollingMinutes,
+			PhysicalDiskAgentOnly:        pve.PhysicalDiskAgentOnly,
 			IncludeNodes:                 config.NormalizePVENodeFilterList(pve.IncludeNodes),
 			ExcludeNodes:                 config.NormalizePVENodeFilterList(pve.ExcludeNodes),
 			TemperatureMonitoringEnabled: pve.TemperatureMonitoringEnabled,

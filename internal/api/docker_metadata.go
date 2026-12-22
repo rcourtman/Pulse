@@ -106,6 +106,7 @@ func (h *DockerMetadataHandler) HandleUpdateMetadata(w http.ResponseWriter, r *h
 			return h.getStore(ctx).Get(id)
 		},
 		mergeDockerMetadataPatch,
+		nil,
 		func(ctx context.Context, id string, meta *config.DockerMetadata) error {
 			return h.getStore(ctx).Set(id, meta)
 		},

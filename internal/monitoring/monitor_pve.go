@@ -1049,27 +1049,35 @@ func (m *Monitor) maybePollPhysicalDisksAsync(
 	m.mu.Unlock()
 
 	if !shouldPoll {
-		log.Debug().
-			Str("instance", instanceName).
-			Dur("sinceLastPoll", time.Since(lastPoll)).
-			Dur("interval", pollingInterval).
-			Msg("Skipping physical disk poll - interval not elapsed")
 		// Refresh NVMe temperatures using the latest sensor data even when we skip the disk poll
 		readState := m.GetUnifiedReadStateOrSnapshot()
 		existing := physicalDisksForInstanceFromReadState(readState, instanceName)
-		if len(existing) > 0 {
-			filtered := filterPhysicalDisksForInstance(instanceCfg, existing)
-			if len(filtered) > 0 {
-				nodes := nodesForInstanceFromReadState(readState, instanceName)
-				hosts := hostsFromReadState(readState)
-				updated := mergeNVMeTempsIntoDisks(filtered, nodes)
-				updated = mergeHostAgentSMARTIntoDisks(updated, nodes, hosts, m.proxmoxDiskAgentSplits())
-				m.state.UpdatePhysicalDisks(instanceName, updated)
-			} else {
-				m.state.UpdatePhysicalDisks(instanceName, []models.PhysicalDisk{})
+		splits := m.proxmoxDiskAgentSplits()
+		if instanceCfg.PhysicalDiskAgentOnly && hasUnpopulatedLinkedAgentSMART(readState, instanceName, instanceCfg, nodes, nodeEffectiveStatus, existing, splits) {
+			m.mu.Lock()
+			m.lastPhysicalDiskPoll[instanceName] = time.Now()
+			m.mu.Unlock()
+			shouldPoll = true
+		} else {
+			log.Debug().
+				Str("instance", instanceName).
+				Dur("sinceLastPoll", time.Since(lastPoll)).
+				Dur("interval", pollingInterval).
+				Msg("Skipping physical disk poll - interval not elapsed")
+			if len(existing) > 0 {
+				filtered := filterPhysicalDisksForInstance(instanceCfg, existing)
+				if len(filtered) > 0 {
+					stateNodes := nodesForInstanceFromReadState(readState, instanceName)
+					hosts := hostsFromReadState(readState)
+					updated := mergeNVMeTempsIntoDisks(filtered, stateNodes)
+					updated = mergeHostAgentSMARTIntoDisks(updated, stateNodes, hosts, splits)
+					m.state.UpdatePhysicalDisks(instanceName, updated)
+				} else {
+					m.state.UpdatePhysicalDisks(instanceName, []models.PhysicalDisk{})
+				}
 			}
+			return
 		}
-		return
 	}
 
 	// Run physical disk polling in background to avoid blocking the main task
@@ -1167,9 +1175,37 @@ func (m *Monitor) maybePollPhysicalDisksAsync(
 			default:
 			}
 
+			// Respect per-connection node include/exclude filters (#2756).
+			if !cfgCopy.AllowsNode(node.Node) {
+				continue
+			}
+
 			// Skip offline nodes but preserve their existing disk data
 			if nodeStatus[node.Node] != "online" {
 				log.Debug().Str("node", node.Node).Msg("skipping disk poll for offline node - preserving existing data")
+				continue
+			}
+
+			// Agent-only physical disk mode (#4504): populate disks strictly from
+			// linked host-agent SMART inventory without calling Proxmox
+			// /nodes/{node}/disks/list (or ZFS pool details) so spun-down HDDs
+			// stay in standby.
+			if cfgCopy.PhysicalDiskAgentOnly {
+				if len(smartByNode[node.Node]) > 0 {
+					polledNodes[node.Node] = true
+					agentDisks := unsplitPhysicalDisksFromHostAgentSMART(inst, node.Node, linkedHostByNode[node.Node], smartByNode[node.Node], splits)
+					allDisks = append(allDisks, agentDisks...)
+					log.Debug().
+						Str("instance", inst).
+						Str("node", node.Node).
+						Int("diskCount", len(agentDisks)).
+						Msg("Populated physical disks from linked host agent SMART inventory (agent-only mode)")
+				} else {
+					log.Debug().
+						Str("instance", inst).
+						Str("node", node.Node).
+						Msg("Agent-only physical disk mode active - skipping Proxmox disks API because linked host agent has no SMART inventory")
+				}
 				continue
 			}
 
@@ -1370,6 +1406,67 @@ func (m *Monitor) maybePollPhysicalDisksAsync(
 		}
 		m.state.UpdatePhysicalDisks(inst, allDisks)
 	}(instanceName, instanceCfgCopy, client, nodes, nodeEffectiveStatus, modelNodes)
+}
+
+// hasUnpopulatedLinkedAgentSMART reports whether any allowed online node on an
+// agent-only PVE connection has usable linked host-agent SMART inventory but no
+// existing physical disk records yet. This lets startup/reload catch up as soon
+// as pulse-agent links without waiting for a multi-hour polling interval and
+// without ever calling the Proxmox disks API (#4504).
+func hasUnpopulatedLinkedAgentSMART(
+	readState unifiedresources.ReadState,
+	instanceName string,
+	instanceCfg *config.PVEInstance,
+	nodes []proxmox.Node,
+	nodeEffectiveStatus map[string]string,
+	existing []models.PhysicalDisk,
+	splits diskAgentSplitStore,
+) bool {
+	if len(nodes) == 0 {
+		return false
+	}
+	existingNodes := make(map[string]struct{}, len(existing))
+	for _, disk := range existing {
+		if disk.Instance == instanceName && instanceCfg.AllowsNode(disk.Node) {
+			existingNodes[disk.Node] = struct{}{}
+		}
+	}
+	hosts := hostsFromReadState(readState)
+	if len(hosts) == 0 {
+		return false
+	}
+	hostByID := make(map[string]models.Host, len(hosts))
+	for _, h := range hosts {
+		hostByID[h.ID] = h
+	}
+	linkedHostByNode := make(map[string]models.Host)
+	for _, n := range nodesForInstanceFromReadState(readState, instanceName) {
+		if n.LinkedAgentID == "" || n.Instance != instanceName {
+			continue
+		}
+		if linkedHost, ok := hostByID[n.LinkedAgentID]; ok && len(linkedHost.Sensors.SMART) > 0 {
+			linkedHostByNode[n.Name] = linkedHost
+		}
+	}
+	if len(linkedHostByNode) == 0 {
+		return false
+	}
+	for _, node := range nodes {
+		if !instanceCfg.AllowsNode(node.Node) || nodeEffectiveStatus[node.Node] != "online" {
+			continue
+		}
+		if _, alreadyPopulated := existingNodes[node.Node]; alreadyPopulated {
+			continue
+		}
+		linkedHost, ok := linkedHostByNode[node.Node]
+		if !ok {
+			continue
+		}
+		if len(unsplitPhysicalDisksFromHostAgentSMART(instanceName, node.Node, linkedHost, linkedHost.Sensors.SMART, splits)) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // normalizeProxmoxDiskHealth maps the raw health strings the Proxmox disks API

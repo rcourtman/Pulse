@@ -21,6 +21,7 @@ func mergeGuestMetadataPatch(
 		*result = *existing
 		result.Tags = cloneStringSlice(existing.Tags)
 		result.Notes = cloneStringSlice(existing.Notes)
+		result.IgnoredMetrics = cloneStringSlice(existing.IgnoredMetrics)
 	}
 	result.ID = id
 	if metadataPatchHasField(fields, "customUrl") {
@@ -34,6 +35,9 @@ func mergeGuestMetadataPatch(
 	}
 	if metadataPatchHasField(fields, "notes") {
 		result.Notes = cloneStringSlice(incoming.Notes)
+	}
+	if metadataPatchHasField(fields, "ignoredMetrics") {
+		result.IgnoredMetrics = cloneStringSlice(incoming.IgnoredMetrics)
 	}
 	if metadataPatchHasField(fields, "lastKnownName") {
 		result.LastKnownName = incoming.LastKnownName
@@ -116,6 +120,17 @@ func (h *GuestMetadataHandler) HandleUpdateMetadata(w http.ResponseWriter, r *ht
 			return h.getStore(ctx).Get(id)
 		},
 		mergeGuestMetadataPatch,
+		func(meta *config.GuestMetadata, fields map[string]json.RawMessage) string {
+			if !metadataPatchHasField(fields, "ignoredMetrics") {
+				return ""
+			}
+			normalized, err := config.NormalizeGuestIgnoredMetrics(meta.IgnoredMetrics)
+			if err != nil {
+				return err.Error()
+			}
+			meta.IgnoredMetrics = normalized
+			return ""
+		},
 		func(ctx context.Context, id string, meta *config.GuestMetadata) error {
 			return h.getStore(ctx).Set(id, meta)
 		},

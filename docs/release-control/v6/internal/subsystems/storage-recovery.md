@@ -10519,3 +10519,27 @@ handling are unchanged. Verified by
 `TestBackupTaskHistoryForNodesAndGetBackupTasksForNodesScopeRequests`,
 `TestPVEClusterNodeFilterBackupTaskHistoryRestrictedToken`, and
 `TestPVEClusterNodeFilterBackupTasksFallback`.
+
+### Proxmox agent-only physical disk mode persistence compatibility (22 December 2026)
+
+`PVEInstance.PhysicalDiskAgentOnly` (`internal/config/config.go`,
+`internal/api/configapi/config_handlers.go`,
+`internal/api/configapi/config_node_handlers.go`) persists as optional boolean
+`physicalDiskAgentOnly` (`omitempty`) inside `nodes.enc` (`NodesConfig`),
+requiring no schema migration and loading legacy records without the field as
+`false` (existing Proxmox API disk polling). Backup archives, recovery restore
+paths, and encrypted config key handling are unchanged. Verified by
+`TestPVEInstancePhysicalDiskAgentOnlyCopyMergeAndPersistence` and
+`TestPVEPhysicalDiskAgentOnlyCRUD`.
+
+### Per-guest ignoredMetrics persistence and export/import compatibility (22 December 2026)
+
+`config.GuestMetadata.IgnoredMetrics` (`internal/config/guest_metadata.go`)
+persists as optional `ignoredMetrics` (`omitempty`) in `guest_metadata.json` and
+in encrypted config backup/export archives (`ExportData.GuestMetadata`),
+deep-copied through `cloneGuestMetadata`, `Set`, `RememberIdentity`,
+`ExportConfig`, and transactional `commitImport` (`Pulse#2639`). Legacy
+`guest_metadata.json` files without `ignoredMetrics` load with `nil` without a
+schema migration. Verified by
+`TestGuestMetadataStore_IgnoredMetricsCloneRememberIdentityAndRoundTrip` and
+`TestGuestMetadataHandler_IgnoredMetricsCRUDValidationAndPartialUpdates`.

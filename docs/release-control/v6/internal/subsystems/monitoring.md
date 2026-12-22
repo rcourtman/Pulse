@@ -11803,3 +11803,30 @@ Verified by `TestPVEInstanceNodeFilterHelpers`,
 `TestPVEClusterNodeIncludeExcludeFiltering`,
 `TestPVEClusterNodeFilterBackupTaskHistoryRestrictedToken`, and
 `TestPVEClusterNodeFilterBackupTasksFallback`.
+
+### Per-connection Proxmox agent-only physical disk SMART mode (22 December 2026)
+
+`PVEInstance.PhysicalDiskAgentOnly` (`internal/config/config.go`,
+`internal/config/pve_instances.go`) adds an opt-in physical disk collection mode
+(`false` by default) for Proxmox VE connections whose nodes run a linked
+`pulse-agent` (`Pulse#4504`):
+
+- When `PhysicalDiskAgentOnly` is `true` and `MonitorPhysicalDisks` is not explicitly `false`, `maybePollPhysicalDisksAsync` (`internal/monitoring/monitor_pve.go`) populates per-node physical disks exclusively from linked host-agent SMART inventory via `unsplitPhysicalDisksFromHostAgentSMART`, followed by the existing `mergeNVMeTempsIntoDisks`, `mergeHostAgentSMARTIntoDisks`, unavailable-evidence preservation, `checkPhysicalDiskAlerts` (honoring host `DiskExclude`), and SMART metric writes.
+- Neither `pveClient.GetDisks` (`/nodes/{node}/disks/list`) nor `pveClient.GetZFSPoolsWithDetails` is called in agent-only mode, keeping spun-down rotational HDDs in standby on startup, reload, and every poll.
+- `AllowsNode` (`IncludeNodes`/`ExcludeNodes`) continues to gate both population and retained disk state.
+- `hasUnpopulatedLinkedAgentSMART` allows an allowed online node with no existing physical disk records to populate immediately as soon as its linked `pulse-agent` reports usable SMART entries, even inside a multi-hour `PhysicalDiskPollingMinutes` interval.
+
+Verified by `TestPVEInstancePhysicalDiskAgentOnlyCopyMergeAndPersistence`,
+`TestPVEPhysicalDiskAgentOnlyCRUD`,
+`TestMaybePollPhysicalDisksAsync_AgentOnlyUsesLinkedAgentSMARTWithoutPVEDiskCalls`,
+`TestMaybePollPhysicalDisksAsync_AgentOnlyPopulatesOnceAgentLinksWithinInterval`, and
+`TestMaybePollPhysicalDisksAsync_AgentOnlyRespectsDisabledMasterSwitch`.
+
+### Per-guest ignoredMetrics metadata preservation (22 December 2026)
+
+`config.GuestMetadata.IgnoredMetrics` (`internal/config/guest_metadata.go`) is
+deep-copied in `cloneGuestMetadata` so monitor-owned `RememberIdentity` updates
+preserve operator-configured display-ignore keys (`cpu`, `memory`, `disk`,
+`Pulse#2639`). Raw guest metric polling and alert evaluation remain unchanged
+(alerts keep their own per-guest disable controls). Verified by
+`TestGuestMetadataStore_IgnoredMetricsCloneRememberIdentityAndRoundTrip`.
