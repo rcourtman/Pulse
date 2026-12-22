@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSignal, Show, type JSX } from 'solid-js';
 import { ContainerUpdateReviewProvider } from '../ContainerUpdateReviewProvider';
+import NetworkUpdateDialog from '../NetworkUpdateDialog';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import {
   ContainerUpdateBadge,
@@ -196,6 +197,36 @@ describe('ContainerUpdateBadge', () => {
     setRevision('second');
     expect(review).toBeDisabled();
     expect(ResourceActionsAPI.planAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows demo selections without exposing a plan or approval', () => {
+    const close = vi.fn();
+    const members = ['gluetun', 'client'].map((name) => ({
+      id: name,
+      name,
+      image: name,
+      imageId: 'old',
+      target: 'new',
+      running: true,
+    }));
+    render(() => (
+      <NetworkUpdateDialog
+        demo
+        group={{ revision: 'example', members }}
+        loading={false}
+        changed={false}
+        error=""
+        onClose={close}
+        returnFocus={() => undefined}
+      />
+    ));
+    const choice = screen.getByRole('checkbox', { name: 'Update client image' });
+    fireEvent.click(choice);
+    expect(choice).toBeChecked();
+    expect(screen.queryByRole('button', { name: 'Review update' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(close).toHaveBeenCalledOnce();
+    expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
   });
 
   it('keeps the group action visible when Docker replaces the provider row', async () => {

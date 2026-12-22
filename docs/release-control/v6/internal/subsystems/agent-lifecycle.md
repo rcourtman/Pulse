@@ -2901,14 +2901,23 @@ CA does not share a lock with Pulse. Do not change selections, run another
 updater or apply template edits until the transaction has finished. Pulse
 cannot prevent an external writer from changing Docker between checks.
 
-For the development trial on Linux, build `./cmd/pulse-gluetun-runtime`
-without the release tag. On a disposable Docker host with `/usr/bin/runc`
-and a local Docker socket, install the binary as root at
-`/usr/local/sbin/pulse-gluetun-runtime-v2`. Register it as an additional
-Docker runtime named `pulse-gluetun-v2` with that path and no arguments.
-Keep the default runtime unchanged. The administrator must protect the
-binary and daemon configuration. The agent checks Docker's registration,
-not a cryptographic attestation of the host.
+For the development trial, build `./cmd/pulse-gluetun-runtime` and
+`./cmd/pulse-gluetun-admin` from the same trusted Linux checkout without
+the release tag. Use a disposable host with `/usr/bin/runc`, the standard
+local Docker socket and a durable, private agent state directory. Stop
+Docker and its socket. Protect both binaries and the probe file below as
+root. In that directory run
+`./pulse-gluetun-admin enroll --runtime ./pulse-gluetun-runtime --probe ./probe.target`.
+This validates Docker's configuration, installs the runtime at
+`/usr/local/sbin/pulse-gluetun-runtime-v2` and registers it as
+`pulse-gluetun-v2`. It refuses conflicting files. It leaves Docker stopped.
+Verify the default runtime is unchanged after starting Docker. The agent
+checks the registration. The administrator is responsible for the binaries.
+
+On Unraid the root filesystem is temporary. Keep a protected copy of
+the trusted inputs, stage them on an executable filesystem and repeat
+enrollment before Docker starts on each boot. Stop startup on error.
+The command does not change flash startup scripts, templates or CA settings.
 
 Leave the provider named `gluetun` on its usual bridge. Set
 `--runtime=pulse-gluetun-v2` in every client's Docker Manager template
@@ -2919,7 +2928,7 @@ mixed enrollment or a changed review blocks the coordinated update.
 
 Run the agent on the Linux host with access to the local Docker socket,
 host process IDs and permission to enter network namespaces. Before
-starting Docker, provision a root-owned `/etc/pulse-gluetun-probe` with
+enrollment, prepare `probe.target` for `/etc/pulse-gluetun-probe` with
 two whitespace-separated fields, a fixed IPv4 address reachable through
 the VPN and the server name on its trusted TLS certificate. Use a reliable
 endpoint that accepts repeated TLS connections on port 443. Restore the

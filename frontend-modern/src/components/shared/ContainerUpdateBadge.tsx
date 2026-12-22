@@ -2,6 +2,14 @@ import { Component, JSX, Match, Show, Suspense, Switch, createMemo, lazy } from 
 import LockIcon from 'lucide-solid/icons/lock';
 import { showPressedTooltip, showTooltip, hideTooltip } from '@/components/shared/Tooltip';
 import { ActionReviewDialog } from '@/features/actions/ActionReviewDialog';
+import { presentationPolicyIsDemoMode } from '@/stores/sessionPresentationPolicy';
+import { isFeatureAvailable } from '@/utils/featureReleases';
+import type { ResourceDockerMeta } from '@/types/resource';
+const DockerNetworkDemo = lazy(() =>
+  import('./NetworkUpdateDialog').then((module) => ({
+    default: module.DockerNetworkDemo,
+  })),
+);
 const NetworkUpdateDialog = lazy(() => import('./NetworkUpdateDialog'));
 const EnableRemoteCommandsDialog = lazy(() => import('./EnableRemoteCommandsDialog'));
 import {
@@ -273,7 +281,28 @@ export const UpdateIcon: Component<UpdateIconProps> = (props) => {
  * While system settings are loading, the button displays in a disabled/loading state
  * to prevent premature clicks before the server configuration is known.
  */
-export const UpdateButton: Component<UpdateButtonProps> = (props) => {
+export const UpdateButton: Component<
+  UpdateButtonProps & Pick<ResourceDockerMeta, 'networkUpdateBlock'>
+> = (props) => (
+  <Show
+    when={
+      isFeatureAvailable('dockerNetworkUpdate') &&
+      presentationPolicyIsDemoMode() &&
+      (props.networkUpdate || props.networkUpdateBlock === 'ca-selected')
+    }
+    fallback={<ContainerUpdateAction {...props} />}
+  >
+    <Suspense>
+      <DockerNetworkDemo
+        networkUpdate={props.networkUpdate}
+        networkUpdateBlock={props.networkUpdateBlock}
+        hostName={props.hostName}
+      />
+    </Suspense>
+  </Show>
+);
+
+const ContainerUpdateAction: Component<UpdateButtonProps> = (props) => {
   let trigger: HTMLButtonElement | undefined;
   const returnFocus = () =>
     trigger?.isConnected && !trigger.disabled

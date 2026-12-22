@@ -1168,6 +1168,11 @@ change may globally weaken the Task 03 lifecycle-state idempotency invariant.
 
 ## Extension Points
 
+The Docker VPN demo reuses a fixed number of inventory rows. Compute the
+review once when creating the host. Metric ticks use a label lookup to
+retain the reviewed states without scanning dependencies or rebuilding
+the group for each container. Release builds keep the existing inventory.
+
 1. Add performance budgets through SLO or contract tests
 2. Add query-plan guardrails for DB-backed hot paths
 3. Optimize hot paths only when backed by benchmarks or proven query issues

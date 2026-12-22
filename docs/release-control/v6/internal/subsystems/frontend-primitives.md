@@ -3466,6 +3466,11 @@ AGENT_SURFACE_ID_PULSE_MCP)` and `getAgentSurfaceToolPosturePresentation`,
 
 ## Extension Points
 
+The Docker network update dialog has a read-only development demo mode.
+Reuse the normal selection and digest details. In demo mode omit the
+review callback and submit control. Closing discards all selections and
+returns focus to the button in the Updates column.
+
 The planning-document status audit is a repository-governance support boundary
 owned here because it runs through the frontend lint entrypoint. It must derive
 its input set from Git-tracked `docs/` files, skip separately governed subsystem

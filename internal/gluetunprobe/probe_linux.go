@@ -24,6 +24,12 @@ import (
 // on its publicly trusted certificate. No DNS, proxy, URL or command.
 const configPath = "/etc/pulse-gluetun-probe"
 
+// ValidTarget checks the same input accepted by the runtime before installation.
+func ValidTarget(raw []byte) bool {
+	_, _, ok := target(string(raw))
+	return len(raw) <= 512 && ok
+}
+
 func target(raw string) (string, string, bool) {
 	fields := strings.Fields(raw)
 	if len(fields) != 2 || len(fields[1]) > 253 || strings.ContainsAny(fields[1], "/:[]@%*") {

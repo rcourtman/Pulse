@@ -2,11 +2,13 @@ package dockeragent
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -79,6 +81,23 @@ func (tx *networkTransaction) record(step, id string) error {
 	return tx.journal.Sync()
 }
 
+// The review hash includes live state and cannot be compared after a
+// stop. Bind the configuration separately without persisting credentials.
+type recoveryMember struct {
+	Config string `json:"originalConfig"`
+	Image  string `json:"replacementImage"`
+}
+
+func recoveryConfig(in ct.InspectResponse) (string, error) {
+	mounts := slices.Clone(in.Mounts)
+	slices.SortFunc(mounts, func(a, b ct.MountPoint) int { return strings.Compare(a.Destination, b.Destination) })
+	data, err := json.Marshal([]any{in.ID, in.Image, in.Config, in.HostConfig, mounts})
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(data)), nil
+}
+
 func syncNetworkDirectory(path string) error {
 	dir, err := os.Open(path)
 	if err != nil {
@@ -115,14 +134,28 @@ func (a *Agent) TypedNetworkUpdate(ctx context.Context, req agentexec.DockerCont
 		return result, errors.New("cannot reserve group recovery record. Check for an interrupted update")
 	}
 	tx.journal = f
+	if err := lockNetworkJournal(f); err != nil {
+		_ = f.Close()
+		return result, errors.New("cannot lock group recovery record")
+	}
 	keep := false
 	defer func() {
-		_ = f.Close()
 		if !keep {
 			_ = os.Remove(path)
+			_ = syncNetworkDirectory(stateDir)
 		}
+		_ = f.Close()
 	}()
-	if err := json.NewEncoder(f).Encode(req); err != nil || f.Sync() != nil || syncNetworkDirectory(stateDir) != nil {
+	manifest := make([]recoveryMember, len(before))
+	for i, in := range before {
+		hash, err := recoveryConfig(in)
+		if err != nil {
+			return result, errors.New("cannot bind original configuration")
+		}
+		manifest[i] = recoveryMember{Config: hash, Image: tx.slots[i].imageID}
+	}
+	enc := json.NewEncoder(f)
+	if err := enc.Encode(req); err != nil || enc.Encode(manifest) != nil || f.Sync() != nil || syncNetworkDirectory(stateDir) != nil {
 		return result, errors.New("cannot save group recovery record")
 	}
 	root := &tx.slots[0]
@@ -460,7 +493,9 @@ func (tx *networkTransaction) stopClients(ctx context.Context) bool {
 func (tx *networkTransaction) restore(ctx context.Context) error {
 	d := tx.agent.docker
 	tx.providerStarted = ""
-	_ = tx.record("recover", tx.slots[0].member.ID)
+	if err := tx.record("recover", tx.slots[0].member.ID); err != nil && !tx.mutated {
+		return err
+	}
 	// Never take down a provider while a replacement client might still run.
 	for i := len(tx.slots) - 1; i >= 0; i-- {
 		s := tx.slots[i]

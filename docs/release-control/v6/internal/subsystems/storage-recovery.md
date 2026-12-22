@@ -8945,6 +8945,18 @@ network reference, then start only previously running clients. Archive the
 record outside that path only after verifying the whole group. Retained
 containers do not undo writes to mounted data.
 
+On a development Linux host, pause other Docker writers. As root run
+`pulse-gluetun-admin recover --state-dir /absolute/path/to/agent/state`.
+Check the original IDs, desired running states and every proposed removal.
+Repeat with `--restore` and the printed fingerprint only after review.
+The agent and recovery command lock the same record. A stale review,
+foreign attachment, changed original configuration, unknown replacement
+or incomplete journal requires fresh inspection. Never infer an ID from
+a name. Resolve CA ownership before confirming. Recovery restores the
+original IDs, checks restart policies, health and tunnel attachments and
+archives the record only after verification. An interrupted receipt stays
+interrupted. A new update needs a new review.
+
 If CA Auto Update takes ownership during a change, keep the same recovery
 rules. A refusal before disruption needs no rollback. Once a member has
 been stopped, verify the original group by ID before reporting recovery.

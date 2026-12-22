@@ -72,6 +72,15 @@ During development a provider can carry a `networkUpdateBlock` instead
 of a group. Keep the image update visible. Present the update action's
 readiness refusal until a fresh report clears the ownership conflict.
 
+In a development demo the same provider fields open a read-only group
+review or an ownership explanation. The demo has no approval callback.
+Never derive membership from adjacent rows or submit a demo selection.
+
+The REST resource adapter must keep the same server-advertised
+`capabilities` as a hydrated WebSocket snapshot. A later REST response
+without a capability removes it. A recovered VPN alone never grants a
+client start. Both the current list and the readiness checks apply.
+
 Load `NetworkUpdateReview` only for a supported group request. Keep approval
 and execution unavailable while the review loads, when the build excludes
 it or when the selection cannot be matched to the ordered members. Never

@@ -12,6 +12,19 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+func TestEnrollmentTargetMatchesRuntimeLimit(t *testing.T) {
+	target := "192.0.2.1 example.org"
+	full := []byte(target + strings.Repeat(" ", 512-len(target)))
+	if !ValidTarget(full) || ValidTarget(append(full, ' ')) {
+		t.Fatal("enrollment disagrees with the runtime file limit")
+	}
+	for _, raw := range []string{"", "localhost example.org", "127.0.0.1 example.org", "192.0.2.1 https://example.org", "192.0.2.1 example.org extra"} {
+		if ValidTarget([]byte(raw)) {
+			t.Fatal("accepted invalid probe target", raw)
+		}
+	}
+}
+
 func TestProbeThreadKeepsProcessLeaderInHostNamespace(t *testing.T) {
 	// A single scheduler slot makes reuse of the initial thread likely.
 	previous := runtime.GOMAXPROCS(1)

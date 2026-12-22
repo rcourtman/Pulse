@@ -3,19 +3,21 @@ import { For, Show, createSignal, type Component } from 'solid-js';
 import { Dialog } from './Dialog';
 import { Button } from './Button';
 import type { UpdateButtonProps } from './containerUpdateBadgeModel';
+import type { ResourceDockerMeta } from '@/types/resource';
 
 type Group = NonNullable<UpdateButtonProps['networkUpdate']>;
 
-const NetworkUpdateDialog: Component<{
-  group: Group;
-  host?: string;
-  changed: boolean;
-  loading: boolean;
-  error: string;
-  onClose: () => void;
-  onReview: (clients: string[]) => void;
-  returnFocus: () => HTMLElement | undefined;
-}> = (props) => {
+const NetworkUpdateDialog: Component<
+  {
+    group: Group;
+    host?: string;
+    changed: boolean;
+    loading: boolean;
+    error: string;
+    onClose: () => void;
+    returnFocus: () => HTMLElement | undefined;
+  } & ({ demo: true; onReview?: never } | { demo?: false; onReview: (clients: string[]) => void })
+> = (props) => {
   const [selected, setSelected] = createSignal<string[]>([]);
   const clients = () =>
     props.group.members
@@ -36,6 +38,11 @@ const NetworkUpdateDialog: Component<{
       <header class="border-b border-border px-5 py-4">
         <p class="break-words text-xs text-muted">{props.host}</p>
         <h2 class="text-lg font-semibold">Update together</h2>
+        <Show when={props.demo}>
+          <p class="mt-1 text-sm font-medium">
+            Demo only. Your choices won’t change any containers.
+          </p>
+        </Show>
         <p class="mt-1 text-sm">{networkUpdateDowntime}</p>
       </header>
       <div class="min-h-0 overflow-y-auto px-5 py-2 text-sm">
@@ -97,18 +104,78 @@ const NetworkUpdateDialog: Component<{
       </div>
       <footer class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-5 py-3">
         <Button variant="secondary" disabled={props.loading} onClick={close}>
-          Cancel
+          {props.demo ? 'Close' : 'Cancel'}
         </Button>
-        <Button
-          variant="primary"
-          disabled={props.changed || props.loading}
-          isLoading={props.loading}
-          onClick={() => props.onReview(clients())}
-        >
-          Review update
-        </Button>
+        <Show when={!props.demo}>
+          <Button
+            variant="primary"
+            disabled={props.changed || props.loading}
+            isLoading={props.loading}
+            onClick={() => props.onReview?.(clients())}
+          >
+            Review update
+          </Button>
+        </Show>
       </footer>
     </Dialog>
   );
 };
 export default NetworkUpdateDialog;
+
+// Load the read-only example with the existing review chunk. Keep it out
+// of the Docker route on hosts that cannot use the development demo.
+export const DockerNetworkDemo: Component<
+  Pick<ResourceDockerMeta, 'networkUpdate' | 'networkUpdateBlock'> & { hostName?: string }
+> = (props) => {
+  const [open, setOpen] = createSignal(false);
+  let trigger: HTMLButtonElement | undefined;
+  const controls = { onClose: () => setOpen(false), returnFocus: () => trigger };
+  return (
+    <>
+      <button
+        type="button"
+        ref={trigger}
+        class="cursor-pointer whitespace-nowrap rounded-full bg-blue-100 px-1.5 py-0.5 text-xs font-medium text-blue-700 hover:underline focus-visible:ring-2 dark:bg-blue-900/25 dark:text-blue-300"
+        aria-haspopup="dialog"
+        onClick={(event) => {
+          event.stopPropagation();
+          setOpen(true);
+        }}
+      >
+        {props.networkUpdateBlock ? 'Why blocked?' : 'Try review'}
+      </button>
+      <Show when={open()}>
+        <Show
+          when={!props.networkUpdateBlock && props.networkUpdate}
+          keyed
+          fallback={
+            <Dialog isOpen {...controls} ariaLabel="Update blocked" panelClass="max-w-md">
+              <div class="space-y-3 p-5 text-sm">
+                <h2 class="text-lg font-semibold">Update blocked</h2>
+                <p>
+                  In this demo, CA Auto Update manages part of the VPN group. To use Pulse, exclude
+                  Gluetun and all its clients in CA Auto Update, then refresh.
+                </p>
+                <Button variant="secondary" onClick={controls.onClose}>
+                  Close
+                </Button>
+              </div>
+            </Dialog>
+          }
+        >
+          {(group) => (
+            <NetworkUpdateDialog
+              demo
+              group={group}
+              host={props.hostName}
+              changed={false}
+              loading={false}
+              error=""
+              {...controls}
+            />
+          )}
+        </Show>
+      </Show>
+    </>
+  );
+};

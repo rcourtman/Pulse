@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "fd29e0f41540a3d694939510909d0e65b4f9362d",
+  "verified_at": "2026-12-22T15:39:58Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx",
+    "frontend-modern/src/components/shared/NetworkUpdateDialog.tsx",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx",
+    "frontend-modern/src/hooks/useUnifiedResources.ts",
+    "frontend-modern/src/types/resource.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx": "4f442bce34bac8cdec9ae7084a0520a4de93702390cc4055d29c51d7f8e1f58a",
+    "frontend-modern/src/components/shared/NetworkUpdateDialog.tsx": "7c40bd7bf4c879e92b482e38184e305958e25cd4206e669bdf6c6aef113272fa",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx": "50da6fe28f46b44a7df51124d1b7bdbfeb74ba89bb9b1af9261d73aa5a347041",
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "6baa6add80255a3c19cfb8001c33458b27b239052cdbb10a5e0841d1d5737bae",
+    "frontend-modern/src/types/resource.ts": "131e1bcf21ba03e1b348ecd70e4c4492d13045bf5b90dcf054b66cf09c98af8f"
+  },
+  "routes": [
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 820,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium and WebKit with an eligible group, stopped client, optional update and CA ownership refusal in a read-only development demo.",
+    "Release suppression, recovery readiness, CA refusal and a signed-in group review with fixture responses. Both engines also used the default development inventory from the unified resource snapshot."
+  ],
+  "interactions": [
+    "Reloaded at all three widths. Hovered and focused the demo controls, opened with Enter and verified the row stayed collapsed. Inspected wrapping and the reachability of controls.",
+    "Selected and cleared an image update, disclosed digests, dismissed with Escape, outside click and Close. Verified focus return, a fresh selection on reopen and no action submissions.",
+    "Searched for Gluetun, opened both the generated group and CA explanation, verified the stopped client and selected the optional update. Checked normal selection and approval, client retry and absence of demo controls in the release view. Five repeated WebKit retries and eight Chromium cold loads passed. A prior Chromium page error and scrolling timeout did not recur in the full rerun."
+  ]
+}

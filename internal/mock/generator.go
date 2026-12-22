@@ -2848,10 +2848,14 @@ func generateDockerHosts(config MockConfig) []models.DockerHost {
 		}
 
 		containers := generateDockerContainers(hostname, i, config, isPodman)
+		seedVPNGroup(hostname, i, isPodman, containers, now)
 
 		// Keep one host mildly degraded so the demo still shows issue handling.
 		if i == 1 && len(containers) > 0 && hostCount > 1 {
 			idx := rand.Intn(len(containers))
+			if demoVPNMember(containers[idx]) {
+				idx = len(containers) - 1
+			}
 			containers[idx].Health = "unhealthy"
 			containers[idx].CPUPercent = clampFloat(containers[idx].CPUPercent+18, 5, 190)
 		}
@@ -7189,6 +7193,13 @@ func updateDockerHosts(data *models.StateSnapshot, config MockConfig, now time.T
 
 		for j := range host.Containers {
 			container := &host.Containers[j]
+			// Keep the reviewed state and its fingerprint in sync across ticks.
+			if demoVPNMember(*container) {
+				if container.State == "running" {
+					running++
+				}
+				continue
+			}
 			metricID := unifiedresources.DockerContainerMetricID(host.ID, container.ID)
 			state := strings.ToLower(container.State)
 			health := strings.ToLower(container.Health)
