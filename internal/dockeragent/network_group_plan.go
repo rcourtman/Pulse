@@ -149,8 +149,12 @@ func (a *Agent) projectNetworkGroups(ctx context.Context, rows []docker.Containe
 			return "", true
 		})
 		cancel()
+		var block docker.NetworkUpdateBlock
+		root.NetworkUpdate, root.NetworkUpdateBlock = nil, ""
 		if err == nil {
 			root.NetworkUpdate = group
+		} else if errors.As(err, &block) {
+			root.NetworkUpdateBlock = block
 		}
 	}
 }
@@ -225,6 +229,12 @@ func (a *Agent) inspectNetworkGroup(ctx context.Context, id string, target func(
 	if !a.liveTunnel(ctx, root, clients...) {
 		return nil, nil, errors.New("cannot verify traffic through the shared VPN tunnel")
 	}
+	// Observation and recovery must still work when ownership changes.
+	if target != nil {
+		if err := checkNetworkOwnership("/", group.Members); err != nil {
+			return nil, nil, err
+		}
+	}
 	return group, inspections, nil
 }
 
@@ -264,6 +274,10 @@ func (a *Agent) reviewedGroup(ctx context.Context, req agentexec.DockerContainer
 		targets[m.ID] = m.Target
 	}
 	live, inspections, err := a.inspectNetworkGroup(ctx, req.ContainerID, func(id string) (string, bool) { d, ok := targets[id]; return d, ok })
+	var block docker.NetworkUpdateBlock
+	if errors.As(err, &block) {
+		return nil, agentexec.NewActionPreflightError(agentexec.ActionRefusalDockerNetworkShared, block)
+	}
 	if err != nil || live.Revision != req.Network.Group.Revision {
 		return nil, agentexec.NewActionPreflightError(agentexec.ActionRefusalTargetStateChanged, errors.New("VPN membership, health or configuration changed. Review the group again."))
 	}

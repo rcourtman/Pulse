@@ -8945,6 +8945,11 @@ network reference, then start only previously running clients. Archive the
 record outside that path only after verifying the whole group. Retained
 containers do not undo writes to mounted data.
 
+If CA Auto Update takes ownership during a change, keep the same recovery
+rules. A refusal before disruption needs no rollback. Once a member has
+been stopped, verify the original group by ID before reporting recovery.
+Never let a plugin setting suppress observation or remove a recovery record.
+
 The unified Docker field `vpnStart` describes the last refused start
 and current readiness. It grants no recovery authority. A retry requests
 one new Start and remains subject to the same journal lock. It cannot

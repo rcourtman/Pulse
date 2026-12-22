@@ -2872,7 +2872,7 @@ before a direct update and again after the pull. A new client blocks the
 stop with `docker_network_shared`. Both checks use the reference matching rules in
 `pkg/agents/docker/network.go`. A single-container approval never grants
 permission to recreate other containers. Only development builds can report,
-approve or execute a version 3 update. The agent, server and frontend share
+approve or execute a version 4 update. The agent, server and frontend share
 the `dockerNetworkUpdate` stage. Release builds and stamped agents drop the
 group and reject the command.
 
@@ -2887,6 +2887,19 @@ not prevent a separate host autostart command. Treat unguarded autostart
 as unsupported. The provider itself may use `unless-stopped`. Never change
 a client's persistent restart policy to make a group eligible. Rebuild
 from the daemon after pulls.
+
+On Unraid, give one updater control of the entire group. Exclude Gluetun
+and every client from CA Auto Update before using Pulse. Leave restart
+policies and Docker Manager autostart intact. Wait for any existing CA job
+to finish, then refresh. Pulse reads the plugin settings and checks for
+running Docker update jobs during review, after pulls and during replacement.
+Unreadable settings or overlap block the update. Ownership drift during
+replacement triggers recovery. Observation and rollback stay available.
+Version 4 prevents dispatch to older agents that lack these checks.
+
+CA does not share a lock with Pulse. Do not change selections, run another
+updater or apply template edits until the transaction has finished. Pulse
+cannot prevent an external writer from changing Docker between checks.
 
 For the development trial on Linux, build `./cmd/pulse-gluetun-runtime`
 without the release tag. On a disposable Docker host with `/usr/bin/runc`

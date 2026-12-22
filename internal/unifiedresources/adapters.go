@@ -2651,6 +2651,10 @@ func resourceFromDockerContainer(ct models.DockerContainer, host models.DockerHo
 		CollectionMode:          host.CollectionMode,
 		Security:                cloneDockerHostSecurity(host.Security),
 	}
+	if featurerelease.DockerNetworkUpdate() && runtime == "docker" && ct.NetworkUpdateBlock != "" {
+		docker.NetworkUpdateBlock = ct.NetworkUpdateBlock
+		docker.NetworkUpdate = nil
+	}
 	if featurerelease.DockerNetworkUpdate() && runtime == "docker" && ct.State == "exited" && ct.VPNStart.Valid() {
 		docker.VPNStart = ct.VPNStart
 	}

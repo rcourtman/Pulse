@@ -15,6 +15,27 @@ import (
 
 const NetworkJournal = "docker-network-update.json"
 
+// NetworkUpdateBlock carries a bounded refusal, never host configuration
+// or the contents of the updater's command line.
+type NetworkUpdateBlock string
+
+const (
+	CASelected NetworkUpdateBlock = "ca-selected"
+	CARunning  NetworkUpdateBlock = "ca-running"
+	CAUnknown  NetworkUpdateBlock = "ca-unknown"
+)
+
+func (b NetworkUpdateBlock) Error() string {
+	switch b {
+	case CASelected:
+		return "CA Auto Update manages part of this VPN group. To update with Pulse, exclude Gluetun and all its clients in CA Auto Update, then refresh."
+	case CARunning:
+		return "CA Auto Update is running. Wait for it to finish, then refresh."
+	default:
+		return "Pulse cannot verify CA Auto Update settings. Check the plugin and host access on Unraid, then refresh."
+	}
+}
+
 // v1 checked cached health only. Require explicit host enrollment in the
 // version that also proves a live path through the shared network.
 const GluetunRuntime = "pulse-gluetun-v2"

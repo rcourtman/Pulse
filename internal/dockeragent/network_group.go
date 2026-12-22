@@ -186,6 +186,10 @@ func (a *Agent) TypedNetworkUpdate(ctx context.Context, req agentexec.DockerCont
 }
 
 func (tx *networkTransaction) replace(ctx context.Context) error {
+	members := make([]docker.NetworkMember, len(tx.slots))
+	for i := range tx.slots {
+		members[i] = tx.slots[i].member
+	}
 	d := tx.agent.docker
 	for i := len(tx.slots) - 1; i >= 0; i-- {
 		s := &tx.slots[i]
@@ -205,12 +209,18 @@ func (tx *networkTransaction) replace(ctx context.Context) error {
 		if err := tx.record("backup", s.member.ID); err != nil {
 			return errors.New("cannot record backup")
 		}
+		if err := checkNetworkOwnership("/", members); err != nil {
+			return err
+		}
 		tx.mutated = true
 		if s.member.Running {
 			timeout := 30
 			if d.ContainerStop(ctx, s.member.ID, dockerContainerStopOptions{Timeout: &timeout}) != nil {
 				return fmt.Errorf("could not stop %s", s.member.Name)
 			}
+		}
+		if err := checkNetworkOwnership("/", members); err != nil {
+			return err
 		}
 		if d.ContainerRename(ctx, s.member.ID, s.backup) != nil {
 			return fmt.Errorf("could not back up %s", s.member.Name)
@@ -223,6 +233,9 @@ func (tx *networkTransaction) replace(ctx context.Context) error {
 		}
 		if err := tx.record("create", s.member.Name); err != nil {
 			return errors.New("cannot record replacement")
+		}
+		if err := checkNetworkOwnership("/", members); err != nil {
+			return err
 		}
 		created, err := d.ContainerCreate(ctx, s.plan.config, s.plan.hostConfig, s.plan.networkingConfig, nil, s.member.Name)
 		if err != nil || created.ID == "" {
@@ -250,7 +263,10 @@ func (tx *networkTransaction) replace(ctx context.Context) error {
 			return fmt.Errorf("failed to restore restart policy for %s", s.member.Name)
 		}
 	}
-	return tx.stableReadback(ctx, false)
+	if err := tx.stableReadback(ctx, false); err != nil {
+		return err
+	}
+	return checkNetworkOwnership("/", members)
 }
 
 func (tx *networkTransaction) checkStoppedClients(ctx context.Context) error {

@@ -2198,7 +2198,11 @@ review path. See `TestDockerReadinessSharedNetworkUpdate`.
 
 Only in development, the existing update capability can require a full
 `networkMembers` array and `networkRevision` with optional `upgradeClients`.
-Compare all public rows with the agent review before binding version 3.
+Compare all public rows with the agent review before binding version 4.
+Earlier group commands lack the CA Auto Update ownership check. Refuse
+an update when the provider reports `networkUpdateBlock`, including an
+old approval or a request without group parameters. Use the existing
+`docker_network_shared` readiness refusal with the reason for the operator.
 Every client must belong to the same host and command identity and support
 the required lifecycle operation. Only the reviewed upgrades may change
 images. Require per-member observations for completion and restoration.

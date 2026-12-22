@@ -280,6 +280,9 @@ func (e dockerContainerActionExecutor) executeDockerContainerUpdate(ctx context.
 }
 
 func dockerContainerUpdateRequest(attemptID, actionID, runtime string, resource unified.Resource, params map[string]any) (agentexec.DockerContainerUpdatePayload, error) {
+	if resource.Docker != nil && resource.Docker.NetworkUpdateBlock != "" {
+		return agentexec.DockerContainerUpdatePayload{}, resource.Docker.NetworkUpdateBlock
+	}
 	expectedDigest := ""
 	if resource.Docker != nil && resource.Docker.UpdateStatus != nil {
 		expectedDigest = strings.ToLower(strings.TrimSpace(resource.Docker.UpdateStatus.CurrentDigest))
@@ -412,6 +415,9 @@ func (e dockerContainerActionExecutor) CheckActionAvailable(ctx context.Context,
 		return unavailableDockerActionReadiness(operation, "command_agent_unavailable", "Docker / Podman command execution is not available.")
 	}
 	if isDockerContainerUpdateOperation(operation) {
+		if resource.Docker != nil && resource.Docker.NetworkUpdateBlock != "" {
+			return unavailableDockerActionReadiness(operation, agentexec.ActionRefusalDockerNetworkShared, resource.Docker.NetworkUpdateBlock.Error())
+		}
 		if _, ok := e.agents.(dockerContainerUpdateAgentCommander); !ok {
 			return unavailableDockerActionReadiness(operation, "typed_operation_unavailable", "Typed Docker / Podman update execution is not available.")
 		}

@@ -108,6 +108,8 @@ func TestDockerNetworkUpdateReport(t *testing.T) {
 			g.Revision = g.Fingerprint()
 			report.Containers = []agentsdocker.Container{
 				{ID: id, Name: "vpn", NetworkUpdate: g, State: "running", NetworkMode: "bridge", ImageDigest: hash},
+				{ID: "blocked", Name: "blocked", NetworkUpdateBlock: agentsdocker.CASelected, State: "running"},
+				{ID: "unknown", Name: "unknown", NetworkUpdateBlock: "raw host error", State: "running"},
 				{ID: client, Name: "app", State: "exited", NetworkMode: "container:" + id, ImageDigest: hash},
 			}
 			host, err := m.ApplyDockerReport(report, &config.APITokenRecord{ID: "group", CreatedAt: time.Now().Add(-time.Hour)})
@@ -115,6 +117,17 @@ func TestDockerNetworkUpdateReport(t *testing.T) {
 				t.Fatal(err)
 			}
 			g.Members[1].Name = "changed"
+			blocks := map[string]agentsdocker.NetworkUpdateBlock{}
+			for _, row := range host.Containers {
+				blocks[row.ID] = row.NetworkUpdateBlock
+			}
+			if featurerelease.DockerNetworkUpdate() && version == "dev" {
+				if blocks["blocked"] != agentsdocker.CASelected || blocks["unknown"] != agentsdocker.CAUnknown {
+					t.Fatal("lost or unbounded CA refusal")
+				}
+			} else if blocks["blocked"] != "" || blocks["unknown"] != "" {
+				t.Fatal("CA refusal crossed the build gate")
+			}
 			for _, row := range host.Containers {
 				if row.ID != id {
 					continue

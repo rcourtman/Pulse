@@ -14,7 +14,7 @@ const group = { revision: digest("a"), members };
 
 // Exercise the shipped Docker route and its shared review components. Only
 // the inventory and the action responses are fixtures. Never run a live action.
-async function openDocker(page: Page, development: boolean) {
+async function openDocker(page: Page, development: boolean, refusal?: string) {
   await ensureAuthenticated(page);
   if (development) {
     const version = await (await page.request.get("/api/version")).json();
@@ -34,6 +34,10 @@ async function openDocker(page: Page, development: boolean) {
     lastSeen: Date.now(),
     status: m.running ? "running" : "stopped",
     capabilities: [{ name: i === 2 ? "start" : "update" }],
+    actionReadiness:
+      i === 0 && refusal
+        ? [{ name: "update", available: false, reason: refusal }]
+        : undefined,
     docker: {
       agentId: "agent-lab",
       hostSourceId: "lab",
@@ -48,12 +52,23 @@ async function openDocker(page: Page, development: boolean) {
         latestDigest: m.target,
         lastChecked: new Date().toISOString(),
       },
-      networkUpdate: i === 0 ? group : undefined,
+      networkUpdate: i === 0 && !refusal ? group : undefined,
       vpnStart: i === 2 ? "ready" : undefined,
     },
   }));
   await page.routeWebSocket("**/ws*", (ws) =>
-    ws.send(JSON.stringify({ type: "initialState", data: { resources } })),
+    ws.send(
+      JSON.stringify({
+        type: "initialState",
+        data: {
+          resources: resources.map(({ actionReadiness, ...resource }) => ({
+            ...resource,
+            actionReadinessRef: actionReadiness ? "blocked" : undefined,
+          })),
+          actionReadinessCatalog: { blocked: resources[0].actionReadiness },
+        },
+      }),
+    ),
   );
   await page.route(/\/api\/resources(?:\?.*)?$/, (route) =>
     route.fulfill({ json: { data: resources } }),
@@ -79,6 +94,18 @@ test("the production Docker overview has no group action during Build", async ({
   await expect(
     row.getByRole("button", { name: /Update together/ }),
   ).toHaveCount(0);
+});
+
+test("CA Auto Update ownership blocks both group and individual replacement", async ({
+  page,
+}) => {
+  const row = await openDocker(
+    page,
+    true,
+    "CA Auto Update manages part of this VPN group. To update with Pulse, exclude Gluetun and all its clients in CA Auto Update, then refresh.",
+  );
+  await expect(row).toHaveAccessibleName(/CA Auto Update manages/);
+  await expect(row.getByRole("button", { name: /Update/i })).toHaveCount(0);
 });
 
 test("a recovered client needs an explicit, single-container start review", async ({
