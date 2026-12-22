@@ -29,11 +29,13 @@ import {
   type ProxmoxBackupsView,
 } from '@/routing/resourceLinks';
 import { apiFetch } from '@/utils/apiClient';
+import { AlertsAPI } from '@/api/alerts';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import {
   sessionCanReadInfrastructureSettings,
   sessionCanReadSystemSettings,
+  sessionCanWriteAlertPolicy,
 } from '@/stores/sessionSettingsCapabilities';
 import {
   PlatformErrorState,
@@ -91,6 +93,7 @@ import {
 } from './proxmoxBackupsTableShared';
 import { getProxmoxBackupSourcePresentation } from './proxmoxBackupSourcePresentation';
 import { ProxmoxBackupsCoverageStrip } from './ProxmoxBackupsCoverageStrip';
+import { buildCoverageExclusionAlertConfig } from './proxmoxBackupCoverageExclusion';
 import { backupExceptionGroupKey, buildBackupVerdict } from './proxmoxBackupVerdict';
 import {
   collectUnreadBackupSources,
@@ -331,6 +334,49 @@ export const ProxmoxBackupsTable: Component<{
     !presentationPolicyIsReadOnly() && sessionCanReadSystemSettings();
   const canOpenInfrastructureSettings = () =>
     !presentationPolicyIsReadOnly() && sessionCanReadInfrastructureSettings();
+  const canManageCoverageExclusion = () =>
+    !presentationPolicyIsReadOnly() && sessionCanWriteAlertPolicy();
+  const [savingExclusionKey, setSavingExclusionKey] = createSignal<string | null>(null);
+  const [exclusionError, setExclusionError] = createSignal<{
+    key: string;
+    message: string;
+  } | null>(null);
+  const handleToggleCoverageExclusion = async (
+    row: WorkloadCoverageRow,
+    nextExcluded: boolean,
+  ): Promise<void> => {
+    if (
+      !canManageCoverageExclusion() ||
+      row.isOrphaned ||
+      !row.workload.resourceId ||
+      savingExclusionKey() === row.key
+    ) {
+      return;
+    }
+    setSavingExclusionKey(row.key);
+    setExclusionError((current) => (current?.key === row.key ? null : current));
+    try {
+      const currentConfig = await AlertsAPI.getConfig();
+      const nextConfig = buildCoverageExclusionAlertConfig(
+        currentConfig,
+        row.workload,
+        nextExcluded,
+      );
+      await AlertsAPI.updateConfig(nextConfig);
+      await protectionPostures.refetch();
+    } catch (error) {
+      const detail =
+        error instanceof Error && error.message.trim()
+          ? error.message.trim()
+          : 'Try again after verifying alert-policy permissions.';
+      setExclusionError({
+        key: row.key,
+        message: `Could not update Recovery Coverage exclusion. ${detail}`,
+      });
+    } finally {
+      setSavingExclusionKey((current) => (current === row.key ? null : current));
+    }
+  };
   // The protection read also carries provider completeness evidence. A
   // failed or first pending read can leave both inventories readable without
   // telling us whether the collector missed anything. Do not invent a
@@ -486,7 +532,8 @@ export const ProxmoxBackupsTable: Component<{
     return value === 'attention' ||
       value === 'protected' ||
       value === 'unprotected' ||
-      value === 'unknown'
+      value === 'unknown' ||
+      value === 'excluded'
       ? value
       : 'all';
   };
@@ -592,8 +639,10 @@ export const ProxmoxBackupsTable: Component<{
       setRecoverableSortDirection(RECOVERABLE_SORT_DEFAULT_DIRECTION[key]);
     }
   };
-  const toggleCoverageExpansion = (key: string) =>
+  const toggleCoverageExpansion = (key: string) => {
+    setExclusionError((current) => (current && current.key !== key ? null : current));
     setExpandedCoverageKey((current) => (current === key ? null : key));
+  };
 
   // Retain readable observations while a retry is pending, but never treat a
   // settled failed read as a complete inventory or expose its old artifacts.
@@ -1603,6 +1652,11 @@ export const ProxmoxBackupsTable: Component<{
                 Boolean(protectionPostures.response.error)
               }
               staleNoticeForRow={coverageRowStaleNotice}
+              onToggleExclude={
+                canManageCoverageExclusion() ? handleToggleCoverageExclusion : undefined
+              }
+              savingExclusionKey={savingExclusionKey()}
+              exclusionError={exclusionError()}
               onResetFilters={hasActiveBackupsFilters() ? resetBackupsFilters : undefined}
             />
 

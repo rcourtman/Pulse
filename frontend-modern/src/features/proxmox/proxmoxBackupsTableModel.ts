@@ -2,7 +2,8 @@ import type { PBSBackup } from '@/types/api';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { getWorkloadTypePresentation } from '@/utils/workloadTypePresentation';
 
-export type CoverageFilterValue = 'all' | 'attention' | 'protected' | 'unprotected' | 'unknown';
+export type CoverageFilterValue =
+  'all' | 'attention' | 'protected' | 'unprotected' | 'unknown' | 'excluded';
 export type RecoverableFilterValue =
   'all' | 'pbs' | 'archive' | 'snapshot' | 'verified' | 'unverified';
 export type SnapshotFilterValue = 'all' | 'recent' | 'stale' | 'with-ram';

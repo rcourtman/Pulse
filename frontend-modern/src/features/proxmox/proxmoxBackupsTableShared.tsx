@@ -122,6 +122,11 @@ export const COVERAGE_FILTERS: FilterOption<CoverageFilterValue>[] = [
     label: 'Unknown',
     leading: filterChipStatusDot('bg-base-content/40'),
   },
+  {
+    value: 'excluded',
+    label: 'Excluded',
+    leading: filterChipStatusDot('bg-slate-400/70'),
+  },
 ];
 
 const recoverableSourceFilterOption = (

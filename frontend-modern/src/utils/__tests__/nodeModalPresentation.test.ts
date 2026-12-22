@@ -90,6 +90,7 @@ describe('nodeModalPresentation', () => {
       monitorVerifyJobs: true,
       monitorPruneJobs: true,
       monitorGarbageJobs: true,
+      verificationExpected: true,
       excludeDatastores: [],
     });
 
@@ -127,6 +128,7 @@ describe('nodeModalPresentation', () => {
       monitorVerifyJobs: true,
       monitorPruneJobs: false,
       monitorGarbageJobs: false,
+      verificationExpected: false,
       excludeDatastores: 'external-*, *removable*',
     };
     expect(buildNodeModalMonitoringPayload('pbs', form)).toMatchObject({
@@ -136,6 +138,7 @@ describe('nodeModalPresentation', () => {
       monitorVerifyJobs: true,
       monitorPruneJobs: false,
       monitorGarbageJobs: false,
+      verificationExpected: false,
       excludeDatastores: ['external-*', '*removable*'],
     });
   });

@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "base_sha": "3296a53316a9d11ae72659f4010bb2287dfdbba3",
+  "verified_at": "2026-12-22T04:50:19Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts",
+    "frontend-modern/src/features/alerts/thresholds/guestBackupFreshnessModel.ts",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsCoverageStrip.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupCoverageExclusion.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupRecoveryModel.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupVerdict.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTableModel.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTablePresentation.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTableShared.tsx",
+    "frontend-modern/src/types/alerts.ts",
+    "frontend-modern/src/types/nodes.ts",
+    "frontend-modern/src/types/recovery.ts",
+    "frontend-modern/src/utils/nodeModalPresentation.ts",
+    "frontend-modern/src/utils/protectionPostureResponse.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx": "6fdd9b0401e58fa2d4b4e0ec1732681bc6a84f099c1dfa939cc78b76943260b4",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts": "6ef0125f94fa3d4a1ddff0f18c9b6ffdc75e44b43fab966c26a813d004814148",
+    "frontend-modern/src/features/alerts/thresholds/guestBackupFreshnessModel.ts": "e00c76064dc3619acbf88126ff66e570d34c3d07890f0fbf13b9f88e88f94d26",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts": "5a3a2d171c9c9432cdbc041322cde5f1cab08f0c910ec7f014e72282acee4f03",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsCoverageStrip.tsx": "6f8ff7c1dab2ef3311d025c7359a2699d87f935bb6221e1d094b697e53b0042b",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "de6202078b4f2b24c799ae4882c824a8debf6cf52b36a659765a1ef2d183a411",
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx": "dc50b3dfb63f81e11caad204cdf254c5aeb968cfe6ae9271fd77b0b6e27dddc9",
+    "frontend-modern/src/features/proxmox/proxmoxBackupCoverageExclusion.ts": "0962184fe285116d4287a75ed9fb0c3815658b0c7696512c9fcd2655e62071fe",
+    "frontend-modern/src/features/proxmox/proxmoxBackupRecoveryModel.ts": "c22cbc29158c0efa4a92917006c5ccb90dfd5602c63891abefdb7a4e014c917b",
+    "frontend-modern/src/features/proxmox/proxmoxBackupVerdict.ts": "5747d2cb65f9224a91a968b45b889b756fb349a633220b4a8623163cf1ea41c2",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTableModel.ts": "1a2f3bd81a188342972b3465dbb4b300cd8642318faf49583c05e9d633aa84ac",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTablePresentation.ts": "4c29760ac73126389e0b874b833c27f8ea6dec6b342af4601b8a45c209a39f36",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTableShared.tsx": "9281d798fe4b0926cc2cc3320f720430ec51662979d053d87d2f3c64044058dc",
+    "frontend-modern/src/types/alerts.ts": "bc159bc5be9b73ee30b23baf1df4eaca0e8080b7aece2633cd3befa13e360473",
+    "frontend-modern/src/types/nodes.ts": "24b79078c149bfaa16078daaf8bf9a00460160886b6ad2aca4bf7161f7978075",
+    "frontend-modern/src/types/recovery.ts": "d90173b0a6b06db6a11f8852ef6a6a85ae351c15eb41b52b4a6bd3e02b08db61",
+    "frontend-modern/src/utils/nodeModalPresentation.ts": "8fdb7a993a4dc96bab52025b698bc1d3ab61e578362a93a4dd9af6bc09f9d64d",
+    "frontend-modern/src/utils/protectionPostureResponse.ts": "5857bea00814a22acdd4d5385c8ba195a382a88c546e616009cbabea215b7bea"
+  },
+  "routes": [
+    "/proxmox/backups/coverage",
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 1280,
+      "height": 960,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Verified paired BEFORE (3296a53316) vs AFTER builds on /proxmox/backups/coverage in light (1280x900) and dark (1280x900) desktop themes: BEFORE failed parseProtectionPostureBatches on state=excluded and fell back to 0/3 unknown; AFTER renders green 2 / 2 protected · 1 excluded, neutral Excluded row below protected rows, and Excluded filter chip.",
+    "Verified paired BEFORE vs AFTER expanded pbs-appliance drawer (1280x960 light): BEFORE showed Unprotected (Only guest snapshots) with no exclusion control; AFTER shows Exclude from coverage button, persists excludeFromCoverage=true via PUT /api/alerts/config, refetches postures to green 2 / 2 protected · 1 excluded, keeps existing Snapshot restore point visible, and switches the button to Include in coverage.",
+    "Verified paired BEFORE vs AFTER mobile Coverage drawer (390x844 light): neutral Excluded posture, wrapped Include in coverage + Open buttons, preserved Snapshot restore point, 0px horizontal overflow.",
+    "Verified paired BEFORE vs AFTER PBS connection editor on /settings/infrastructure at desktop (1280x960 light) and mobile (390x844 light): BEFORE lacked the verification expectation control; AFTER shows Expect backup verification checkbox reflecting saved verificationExpected=false and toggles cleanly with 0px horizontal overflow. All 12 paired PNG captures were directly pixel-reviewed via read_file."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served matching BEFORE and AFTER Vite production builds in headless Chromium via pulse-worker-browser with deterministic REST/WebSocket fixtures.",
+    "Expanded pbs-appliance in /proxmox/backups/coverage, clicked Exclude from coverage, verified PUT /api/alerts/config recorded guest:cluster-a:103 backup.excludeFromCoverage=true, verified /api/recovery/postures refetch updated Backup health to protected (2 / 2 protected · 1 excluded) and flipped button to Include in coverage.",
+    "Opened Manage dialog for PBS connection pbs-s3-wasabi on /settings/infrastructure, verified Expect backup verification loaded unchecked (verificationExpected=false), toggled checked -> true and back -> false, and measured 0px horizontal overflow at 1280px and 390px."
+  ],
+  "browser": "Playwright Chromium via pulse-worker-browser"
+}

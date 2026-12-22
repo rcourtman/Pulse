@@ -102,6 +102,11 @@ describe('patrolControlPresentation', () => {
       rowLabel: 'Not protected',
       tone: 'danger',
     });
+    expect(getPatrolAttentionProtectionPresentation('excluded')).toEqual({
+      detailLabel: 'Excluded from coverage',
+      rowLabel: 'Excluded from coverage',
+      tone: 'muted',
+    });
     expect(getPatrolAttentionProtectionPresentation('unknown')).toEqual({
       detailLabel: 'Protection status unavailable',
       tone: 'muted',

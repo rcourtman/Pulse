@@ -234,4 +234,24 @@ describe('Backup health unrated counts', () => {
     expect(protectedRow?.children[3]).toHaveTextContent(/^50%$/);
     expect(screen.getByRole('button', { name: '1 no successful backup' })).toBe(exception);
   });
+
+  it('shows excluded count beside a green protected verdict without qualifying it as rated-only', () => {
+    const view = render(() => (
+      <ProxmoxBackupsCoverageStrip
+        title="Backup health"
+        verdict={verdict(
+          row('app-1', 'protected'),
+          row('app-2', 'protected'),
+          row('pbs-vm', 'excluded'),
+        )}
+      />
+    ));
+    const header = view.container.querySelector('[data-backup-verdict="protected"]');
+    expect(header).toHaveTextContent('2 / 2 protected');
+    expect(header).not.toHaveTextContent('(rated only)');
+    expect(view.container.querySelector('[data-backup-excluded-count]')).toHaveTextContent(
+      '· 1 excluded',
+    );
+    expect(view.container.querySelector('[data-backup-protected-row]')).toHaveTextContent('100%');
+  });
 });

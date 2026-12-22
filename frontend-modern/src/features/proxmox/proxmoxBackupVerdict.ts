@@ -22,6 +22,7 @@ export interface BackupVerdict {
   tone: BackupVerdictTone;
   rated: number;
   protected: number;
+  excluded?: number;
   checking: number;
   notEvaluated: number;
   exceptions: BackupExceptionGroup[];
@@ -118,6 +119,7 @@ export function buildBackupVerdict(
   policy: ProtectionPosturePolicy | null,
 ): BackupVerdict {
   let protectedCount = 0;
+  let excluded = 0;
   let checking = 0;
   let notEvaluated = 0;
   let hasUnprotected = false;
@@ -126,6 +128,7 @@ export function buildBackupVerdict(
   for (const row of rows) {
     if (row.isOrphaned) continue;
     if (row.posture === 'protected') protectedCount += 1;
+    else if (row.posture === 'excluded') excluded += 1;
     else if (row.posture === 'checking') checking += 1;
     else if (row.posture === 'not-evaluated') notEvaluated += 1;
     const key = backupExceptionGroupKey(row);
@@ -162,7 +165,14 @@ export function buildBackupVerdict(
   let headline: string;
   let tone: BackupVerdictTone;
   if (rated === 0) {
-    headline = checking > 0 ? 'Checking backups…' : 'Nothing to rate yet';
+    headline =
+      checking > 0
+        ? 'Checking backups…'
+        : excluded > 0 && notEvaluated === 0
+          ? excluded === 1
+            ? '1 excluded from coverage'
+            : `All ${excluded} excluded`
+          : 'Nothing to rate yet';
     tone = checking > 0 ? 'checking' : 'unknown';
   } else if (exceptionCount === 0 && !hasUnrated) {
     headline = rated === 1 ? '1 of 1 protected' : `All ${rated} protected`;
@@ -186,6 +196,7 @@ export function buildBackupVerdict(
     tone,
     rated,
     protected: protectedCount,
+    excluded,
     checking,
     notEvaluated,
     exceptions,

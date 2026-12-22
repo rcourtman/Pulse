@@ -121,6 +121,7 @@ export interface ProxmoxBackupRecoveryModel {
     attention: number;
     unprotected: number;
     unknown: number;
+    excluded: number;
     withPBS: number;
     /** Completed restore points only; completion is not a successful restore or thaw. */
     recoverableArtifacts: number;
@@ -663,7 +664,8 @@ function protectionPostureRank(posture: WorkloadRecoveryPosture): number {
   if (posture === 'unknown') return 2;
   if (posture === 'checking') return 3;
   if (posture === 'protected') return 4;
-  return 5;
+  if (posture === 'excluded') return 5;
+  return 6;
 }
 
 export function getWorkloadRecoveryPostureLabel(posture: WorkloadRecoveryPosture): string {
@@ -676,6 +678,8 @@ export function getWorkloadRecoveryPostureLabel(posture: WorkloadRecoveryPosture
       return 'Unprotected';
     case 'unknown':
       return 'Unknown';
+    case 'excluded':
+      return 'Excluded';
     case 'checking':
       return 'Checking';
     case 'not-evaluated':
@@ -918,6 +922,7 @@ export function buildProxmoxBackupRecoveryModel(
       attention: coverageRows.filter((row) => isCoverageAttention(row.posture)).length,
       unprotected: coverageRows.filter((row) => row.posture === 'unprotected').length,
       unknown: coverageRows.filter((row) => row.posture === 'unknown').length,
+      excluded: coverageRows.filter((row) => row.posture === 'excluded').length,
       withPBS: coverageRows.filter((row) =>
         row.artifacts.some(
           (artifact) => artifact.sourceKind === 'pbs' && isCompletedRecoveryArtifact(artifact),

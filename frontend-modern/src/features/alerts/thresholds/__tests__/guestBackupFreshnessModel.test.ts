@@ -304,6 +304,61 @@ describe('guestBackupFreshnessModel', () => {
     expect(reset.overrides).toEqual([]);
   });
 
+  it('preserves excludeFromCoverage when updating or resetting per-guest freshness hours', () => {
+    const target = {
+      storageId: 'guest:pve1:105',
+      resourceId: 'pve1:node1:105',
+      candidateIds: ['guest:pve1:105', 'pve1:node1:105'],
+      name: 'pbs-vm',
+      resourceType: 'VM' as const,
+      vmid: 105,
+      node: 'node1',
+      instance: 'pve1',
+    };
+
+    const existingRaw: Record<string, RawOverrideConfig> = {
+      'guest:pve1:105': {
+        backup: {
+          enabled: true,
+          warningDays: 0,
+          criticalDays: 0,
+          excludeFromCoverage: true,
+        },
+      },
+    };
+
+    const updated = applyGuestBackupFreshnessUpdate({
+      overrides: [],
+      rawOverridesConfig: existingRaw,
+      backupDefaults: globalDefaults,
+      target,
+      freshHours: 192,
+      staleHours: undefined,
+    });
+    expect(updated.rawOverridesConfig['guest:pve1:105']?.backup).toEqual({
+      enabled: true,
+      warningDays: 0,
+      criticalDays: 0,
+      freshHours: 192,
+      excludeFromCoverage: true,
+    });
+
+    const reset = applyGuestBackupFreshnessUpdate({
+      overrides: updated.overrides,
+      rawOverridesConfig: updated.rawOverridesConfig,
+      backupDefaults: globalDefaults,
+      target,
+      freshHours: undefined,
+      staleHours: undefined,
+    });
+    expect(reset.rawOverridesConfig['guest:pve1:105']?.backup).toEqual({
+      enabled: true,
+      warningDays: 0,
+      criticalDays: 0,
+      excludeFromCoverage: true,
+    });
+  });
+
   it('flags an explicit per-guest Fresh Hours greater than Stale Hours', () => {
     expect(
       getGuestBackupFreshnessOverrideValidationError({

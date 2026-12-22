@@ -102,6 +102,7 @@ interface PBSNodeConfig {
   monitorVerifyJobs: boolean;
   monitorPruneJobs: boolean;
   monitorGarbageJobs: boolean;
+  verificationExpected?: boolean;
   excludeDatastores: string[];
 }
 

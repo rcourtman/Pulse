@@ -173,6 +173,7 @@ export const ProxmoxBackupsCoverageStrip: Component<CoverageStripProps> = (props
       props.verdict.checking > 0 ? `${props.verdict.checking} checking` : null,
       props.verdict.notEvaluated > 0 ? `${props.verdict.notEvaluated} not evaluated` : null,
     ].filter(Boolean) as string[];
+  const excludedCount = () => props.verdict.excluded ?? 0;
   const rated = () => props.verdict.rated;
   const staleAdjustedTone = (): BackupVerdictTone =>
     props.staleNotice && props.verdict.tone === 'protected' ? 'attention' : props.verdict.tone;
@@ -245,6 +246,14 @@ export const ProxmoxBackupsCoverageStrip: Component<CoverageStripProps> = (props
                 </span>
               )}
             </For>
+            <Show when={excludedCount() > 0 && (rated() > 0 || asides().length > 0)}>
+              <span
+                class="whitespace-nowrap font-medium normal-case tracking-normal text-muted"
+                data-backup-excluded-count
+              >
+                · {excludedCount()} excluded
+              </span>
+            </Show>
           </span>
         }
         actions={

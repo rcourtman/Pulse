@@ -428,6 +428,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
             monitorVerifyJobs?: boolean;
             monitorPruneJobs?: boolean;
             monitorGarbageJobs?: boolean;
+            verificationExpected?: boolean;
             excludeDatastores?: string[];
           })
         : undefined;
@@ -470,6 +471,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
       monitorVerifyJobs: pbsConfig?.monitorVerifyJobs ?? true,
       monitorPruneJobs: pbsConfig?.monitorPruneJobs ?? true,
       monitorGarbageJobs: pbsConfig?.monitorGarbageJobs ?? true,
+      verificationExpected: pbsConfig?.verificationExpected ?? true,
       excludeDatastores: pbsConfig?.excludeDatastores?.join(', ') ?? '',
       monitorMailStats: pmgConfig?.monitorMailStats ?? true,
       monitorQueues: pmgConfig?.monitorQueues ?? true,
