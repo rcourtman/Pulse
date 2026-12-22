@@ -16,11 +16,16 @@ type steadyAlertRig struct {
 	delivered atomic.Int32
 	fired     atomic.Int32
 	flapping  atomic.Int32
+	notify    chan struct{}
 }
 
 func newSteadyAlertRig(t *testing.T, activation ActivationState, reminderMinutes int) *steadyAlertRig {
 	t.Helper()
-	rig := &steadyAlertRig{t: t, m: NewManagerWithDataDir(t.TempDir())}
+	rig := &steadyAlertRig{
+		t:      t,
+		m:      NewManagerWithDataDir(t.TempDir()),
+		notify: make(chan struct{}, 1),
+	}
 	t.Cleanup(rig.m.Stop)
 
 	cfg := rig.m.GetConfig()
@@ -42,10 +47,58 @@ func newSteadyAlertRig(t *testing.T, activation ActivationState, reminderMinutes
 	rig.m.config.MinimumDelta = 0
 	rig.m.mu.Unlock()
 
-	rig.m.SetAlertCallback(func(*Alert) { rig.delivered.Add(1) })
-	rig.m.SubscribeAlertFiringCallback(func(*Alert) { rig.fired.Add(1) })
-	rig.m.SetFlappingDetectedCallback(func(*Alert, string) { rig.flapping.Add(1) })
+	rig.m.SetAlertCallback(func(*Alert) {
+		rig.delivered.Add(1)
+		rig.signal()
+	})
+	rig.m.SubscribeAlertFiringCallback(func(*Alert) {
+		rig.fired.Add(1)
+		rig.signal()
+	})
+	rig.m.SetFlappingDetectedCallback(func(*Alert, string) {
+		rig.flapping.Add(1)
+		rig.signal()
+	})
 	return rig
+}
+
+func (r *steadyAlertRig) signal() {
+	select {
+	case r.notify <- struct{}{}:
+	default:
+	}
+}
+
+// waitFor synchronizes on asynchronous alert callbacks without fixed sleeps so
+// assertions remain deterministic under -race CPU contention.
+func (r *steadyAlertRig) waitFor(desc string, pred func() bool) {
+	r.t.Helper()
+	if pred() {
+		return
+	}
+	timer := time.NewTimer(5 * time.Second)
+	defer timer.Stop()
+	for {
+		select {
+		case <-r.notify:
+			if pred() {
+				return
+			}
+		case <-timer.C:
+			if pred() {
+				return
+			}
+			r.t.Fatalf("timed out waiting for %s (delivered=%d fired=%d flapping=%d)",
+				desc, r.delivered.Load(), r.fired.Load(), r.flapping.Load())
+		}
+	}
+}
+
+// drain stops the manager (idempotently) so every admitted async callback has
+// completed before checking exact and zero callback counts.
+func (r *steadyAlertRig) drain() {
+	r.t.Helper()
+	r.m.Stop()
 }
 
 func (r *steadyAlertRig) poll(usage float64) {
@@ -54,9 +107,6 @@ func (r *steadyAlertRig) poll(usage float64) {
 		ID: "pve1-local", Name: "local", Node: "pve1", Instance: "pve1", Status: "available",
 		Total: 1000, Used: int64(usage * 10), Free: int64(1000 - usage*10), Usage: usage,
 	})
-	// Callbacks run on their own goroutines. Let them land before the next
-	// poll so counts are read in order.
-	time.Sleep(20 * time.Millisecond)
 }
 
 func (r *steadyAlertRig) activeAlertID() string {
@@ -110,6 +160,8 @@ func TestSteadyAlertIsNotDeclaredFlapping(t *testing.T) {
 			rig.poll(90)
 		}
 		diagnosis := rig.diagnosis()
+		rig.waitFor("initial delivery callback", func() bool { return rig.delivered.Load() >= 1 })
+		rig.drain()
 		if rig.flapping.Load() != 0 || diagnosis.FlappingActive || diagnosis.FlappingHistoryInWindow != 1 {
 			t.Errorf("steady alert, delivery on: flapping callbacks=%d active=%v state changes counted=%d, want 0, false, 1",
 				rig.flapping.Load(), diagnosis.FlappingActive, diagnosis.FlappingHistoryInWindow)
@@ -126,15 +178,13 @@ func TestSteadyAlertIsNotDeclaredFlapping(t *testing.T) {
 			rig.poll(90)
 		}
 		diagnosis := rig.diagnosis()
+		rig.waitFor("firing subscriber callback", func() bool { return rig.fired.Load() >= 1 })
 		if rig.flapping.Load() != 0 || diagnosis.FlappingActive || diagnosis.FlappingHistoryInWindow != 1 {
 			t.Errorf("steady alert, delivery pending: flapping callbacks=%d active=%v state changes counted=%d, want 0, false, 1",
 				rig.flapping.Load(), diagnosis.FlappingActive, diagnosis.FlappingHistoryInWindow)
 		}
 		if rig.delivered.Load() != 0 {
 			t.Errorf("delivery pending: %d notifications sent, want 0", rig.delivered.Load())
-		}
-		if rig.fired.Load() == 0 {
-			t.Error("delivery pending: firing subscribers never heard the alert")
 		}
 
 		// The operator turns delivery on. The alert that is already active
@@ -143,7 +193,11 @@ func TestSteadyAlertIsNotDeclaredFlapping(t *testing.T) {
 		rig.m.config.ActivationState = ActivationActive
 		rig.m.mu.Unlock()
 		rig.m.NotifyExistingAlert(rig.activeAlertID())
-		time.Sleep(20 * time.Millisecond)
+		rig.waitFor("post-activation delivery callback", func() bool { return rig.delivered.Load() >= 1 })
+		rig.drain()
+		if rig.flapping.Load() != 0 {
+			t.Errorf("after delivery was turned on: flapping callbacks=%d, want 0", rig.flapping.Load())
+		}
 		if rig.delivered.Load() != 1 {
 			t.Errorf("after delivery was turned on: %d notifications for the active alert, want 1", rig.delivered.Load())
 		}
@@ -173,6 +227,8 @@ func TestSteadyAlertIsNotDeclaredFlapping(t *testing.T) {
 			rig.poll(90)
 		}
 		diagnosis := rig.diagnosis()
+		rig.waitFor("initial plus reminder deliveries", func() bool { return rig.delivered.Load() >= 1+reminders })
+		rig.drain()
 		if rig.flapping.Load() != 0 || diagnosis.FlappingActive {
 			t.Errorf("reminders for a steady alert were counted as flapping: callbacks=%d active=%v state changes counted=%d",
 				rig.flapping.Load(), diagnosis.FlappingActive, diagnosis.FlappingHistoryInWindow)
@@ -196,6 +252,10 @@ func TestAlertThatKeepsFiringAndClearingIsStillFlapping(t *testing.T) {
 					t.Fatalf("firing %d: %d active alerts, want 1", firing, got)
 				}
 				if firing < 5 {
+					if activation == ActivationActive {
+						wantDelivered := int32(firing)
+						rig.waitFor("pre-flapping delivery callback", func() bool { return rig.delivered.Load() >= wantDelivered })
+					}
 					if rig.flapping.Load() != 0 {
 						t.Fatalf("flapping declared after %d firings, want it at the fifth", firing)
 					}
@@ -206,6 +266,11 @@ func TestAlertThatKeepsFiringAndClearingIsStillFlapping(t *testing.T) {
 				}
 			}
 			diagnosis := rig.diagnosis()
+			rig.waitFor("flapping detected callback", func() bool { return rig.flapping.Load() >= 1 })
+			if activation == ActivationActive {
+				rig.waitFor("four pre-flapping delivery callbacks", func() bool { return rig.delivered.Load() >= 4 })
+			}
+			rig.drain()
 			if rig.flapping.Load() != 1 || !diagnosis.FlappingActive {
 				t.Fatalf("five firings in the window: flapping callbacks=%d active=%v, want 1, true",
 					rig.flapping.Load(), diagnosis.FlappingActive)
