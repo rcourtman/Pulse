@@ -1,6 +1,9 @@
 import fs from "node:fs";
 import { expect, test } from "@playwright/test";
-import { createAuthenticatedStorageState } from "./helpers";
+import {
+  createAuthenticatedStorageState,
+  waitForAuthenticatedAppShell,
+} from "./helpers";
 
 const path = "/software-updates";
 const name = "Software updates";
@@ -106,10 +109,15 @@ test("upgrades stay quiet and explain optional checks in Infrastructure settings
     }),
   );
   await page.goto("/infrastructure");
+  // Wait for the workspace entry redirect to settle before checking that the
+  // retired global banner stays absent and navigating away; an in-flight
+  // replaceState from /infrastructure can race the next goto in WebKit.
+  await waitForAuthenticatedAppShell(page);
   const message = page.getByText("APT checks are off on 1 upgraded agent.");
   await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
   await expect(message).toHaveCount(0);
   await page.goto("/settings/infrastructure");
+  await expect(page).toHaveURL(/\/settings\/infrastructure$/);
   const help = page.getByTestId("apt-permission");
   const summary = help.getByRole("button", { name: /Package update checks/ });
   await expect(summary).toBeVisible();
