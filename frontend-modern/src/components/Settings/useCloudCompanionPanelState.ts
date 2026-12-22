@@ -7,6 +7,7 @@ import {
 } from '@/api/companion';
 import { LicenseAPI, type LicenseStatus } from '@/api/license';
 import { eventBus } from '@/stores/events';
+import { registerSettingsPanelDraft } from './settingsUnsavedChanges';
 import { hasFeature, loadRuntimeCapabilities, runtimeCapabilitiesLoaded } from '@/stores/license';
 import { presentationPolicyHidesCommercialSurfaces } from '@/stores/sessionPresentationPolicy';
 import { getOrgID } from '@/utils/apiClient';
@@ -84,6 +85,20 @@ export function useCloudCompanionPanelState(props: CloudCompanionPanelProps) {
   };
 
   const activeOrgID = () => normalizeOrgScope(getOrgID());
+
+  const hasUnsavedChanges = createMemo(() => {
+    const saved = state();
+    if (!saved) return false;
+    return (
+      watchdogEnabled() !== saved.watchdog_enabled ||
+      graceSeconds() !== (saved.grace_seconds || 300) ||
+      webhookFormat() !== (saved.webhook_format || 'generic') ||
+      webhookUrlDraft().trim() !== '' ||
+      instanceLabel() !== (saved.instance_label ?? '') ||
+      browserRemoteEnabled() !== saved.browser_remote_enabled
+    );
+  });
+  registerSettingsPanelDraft(hasUnsavedChanges);
 
   let loadGeneration = 0;
   let trialStatusGeneration = 0;

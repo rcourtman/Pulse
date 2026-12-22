@@ -1,5 +1,4 @@
 import { createSignal, Show, For, createMemo, createEffect, onCleanup } from 'solid-js';
-import { useBeforeLeave } from '@solidjs/router';
 import type { JSX } from 'solid-js';
 
 import { useLocation, useNavigate } from '@solidjs/router';
@@ -8,6 +7,7 @@ import { t } from '@/i18n';
 import { Card } from '@/components/shared/Card';
 import { Button } from '@/components/shared/Button';
 import { PageHeader } from '@/components/shared/PageHeader';
+import { useUnsavedChangesGuard } from '@/components/shared/useUnsavedChangesGuard';
 import { useActiveHorizontalRailItemVisibility } from '@/components/shared/useActiveHorizontalRailItemVisibility';
 
 import { notificationStore } from '@/stores/notifications';
@@ -211,29 +211,13 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
     localStorage.setItem('hideAlertsQuickTip', 'true');
   };
 
-  // Add beforeunload listener to warn about unsaved changes
-  createEffect(() => {
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedChanges()) {
-        e.preventDefault();
-        e.returnValue = ''; // Standard way to show confirmation dialog
-      }
-    };
-
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    onCleanup(() => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-    });
-  });
-
-  // Warn when navigating within the app. Narrowing the same page (the
-  // thresholds search lives in `?q=`, sections in `#`) keeps the edits, so it
-  // must not ask on every keystroke.
-  useBeforeLeave((e) => {
-    if (!shouldConfirmAlertsLeave(e.to, e.from.pathname, hasUnsavedChanges())) return;
-    if (!confirm(getAlertConfigLeaveConfirmation())) {
-      e.preventDefault();
-    }
+  // Narrowing the same page (the thresholds search lives in `?q=`, sections in
+  // `#`) keeps the edits, so it must not ask on every keystroke.
+  useUnsavedChangesGuard({
+    hasUnsavedChanges,
+    shouldConfirmLeave: (to, fromPathname) =>
+      shouldConfirmAlertsLeave(to, fromPathname, hasUnsavedChanges()),
+    confirmation: getAlertConfigLeaveConfirmation,
   });
 
   const tabGroups = createMemo<

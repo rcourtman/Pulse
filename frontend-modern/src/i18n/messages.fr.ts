@@ -532,6 +532,8 @@ export const FR_MESSAGE_OVERRIDES = {
   'settings.shell.collapseSidebarLabel': 'Réduire la navigation des paramètres',
   'settings.shell.configurationLoading': 'Chargement de la configuration...',
   'settings.shell.discardLabel': 'Abandonner',
+  'settings.shell.leaveConfirmation':
+    'Vos modifications non enregistrées seront perdues. Les abandonner et quitter la page ?',
   'settings.shell.expandSidebarLabel': 'Développer la navigation des paramètres',
   'settings.shell.loading': 'Chargement des paramètres...',
   'settings.shell.mobileBackLabel': 'Paramètres',

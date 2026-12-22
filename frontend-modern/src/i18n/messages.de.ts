@@ -537,6 +537,8 @@ export const DE_MESSAGE_OVERRIDES = {
   'settings.shell.collapseSidebarLabel': 'Einstellungsnavigation einklappen',
   'settings.shell.configurationLoading': 'Konfiguration wird geladen...',
   'settings.shell.discardLabel': 'Verwerfen',
+  'settings.shell.leaveConfirmation':
+    'Nicht gespeicherte Änderungen gehen verloren. Änderungen verwerfen und Seite verlassen?',
   'settings.shell.expandSidebarLabel': 'Einstellungsnavigation ausklappen',
   'settings.shell.loading': 'Einstellungen werden geladen...',
   'settings.shell.mobileBackLabel': 'Einstellungen',

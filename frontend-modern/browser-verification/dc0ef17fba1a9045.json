@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "base_sha": "23337d86f74f22a69e3a9944aafeba034b3cba83",
+  "verified_at": "2026-12-22T15:38:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/Settings.tsx",
+    "frontend-modern/src/components/Settings/settingsUnsavedChanges.ts",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts",
+    "frontend-modern/src/components/Settings/useCloudCompanionPanelState.ts",
+    "frontend-modern/src/components/Settings/useOrganizationOverviewPanelState.ts",
+    "frontend-modern/src/components/Settings/useSettingsNavigation.ts",
+    "frontend-modern/src/components/shared/useUnsavedChangesGuard.ts",
+    "frontend-modern/src/i18n/messages.de.ts",
+    "frontend-modern/src/i18n/messages.es.ts",
+    "frontend-modern/src/i18n/messages.fr.ts",
+    "frontend-modern/src/i18n/messages.ts",
+    "frontend-modern/src/pages/Alerts.tsx",
+    "frontend-modern/src/utils/settingsShellPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/Settings.tsx": "657595ff4114bf3b1035bed6f591deb83192180517b96f4f39de18e610104aae",
+    "frontend-modern/src/components/Settings/settingsUnsavedChanges.ts": "3deb2506cfb05c386b332b66aadb48808cdec0833790caf9baee2a2c5ab7a5c7",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts": "5087b79a4629a505ebea2271999b2e1950f5c914e10d25b6efda26c8bd44baf8",
+    "frontend-modern/src/components/Settings/useCloudCompanionPanelState.ts": "e3cd4ad1deaa2bc0b3f593e1f47318b7176925297662da33ea4d5c15388ee8f4",
+    "frontend-modern/src/components/Settings/useOrganizationOverviewPanelState.ts": "d47599cb905375b8be04cecd4aeb9f99c6ee1f15c479fc9a3634b381c1453629",
+    "frontend-modern/src/components/Settings/useSettingsNavigation.ts": "39bb838ef69a3ca4899c8351893947f5608f7fa778e114779135949669ddf9f3",
+    "frontend-modern/src/components/shared/useUnsavedChangesGuard.ts": "50878333b33a32baa8bb15f0d4d51fb3d7b44f4fca044509af00c82dc695d858",
+    "frontend-modern/src/i18n/messages.de.ts": "e0fb19e5ed13605a4f72f7864b23da01de630c8968684a025cca6788ebaef33f",
+    "frontend-modern/src/i18n/messages.es.ts": "cc08803b00cb50a6a2479bac19632894943136545b0a6b1d52c907c4200f6757",
+    "frontend-modern/src/i18n/messages.fr.ts": "b90845627d9adf33471e63f0416cfe0d135c826112be9b0e874a34ab5f51359b",
+    "frontend-modern/src/i18n/messages.ts": "89faf754fae14f209fd8bfcb6a2f1f51d5b2cb9cef7f7a8c1551834b89eb4d90",
+    "frontend-modern/src/pages/Alerts.tsx": "34f492af4a2649c8b07e311a58b566ac85c3ba606feec2a99a3c95df344f3f99",
+    "frontend-modern/src/utils/settingsShellPresentation.ts": "80a2c9d92a52c91d3d5749c1b1e15d36b8bf88ad6727c6a40b69858c5f9b24ca"
+  },
+  "routes": [
+    "/settings/pulse-intelligence/patrol",
+    "/settings/system-general",
+    "/settings/system-network",
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Patrol settings with no edits: opening General asks nothing.",
+    "Patrol schedule edited: opening General asks. Cancel keeps the page and the edited schedule; accept leaves.",
+    "Network settings edited: opening General asks nothing and keeps the draft; opening Alerts asks."
+  ],
+  "interactions": [
+    "Changed the Patrol schedule, then clicked General twice, cancelling and then accepting the warning.",
+    "Edited a Network field, moved to General, then clicked Alerts and cancelled.",
+    "Pressed Discard in the unsaved changes banner: the page reloaded with no second prompt.",
+    "Repeated the Patrol schedule check with the phone menu; cancelling returns to the edited page."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the running app with demo data"
+}

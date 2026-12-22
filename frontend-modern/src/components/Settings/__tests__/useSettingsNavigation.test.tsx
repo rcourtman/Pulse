@@ -27,6 +27,7 @@ function renderHarness(pathname = '/settings', search = '', hash = '') {
         <button type="button" onClick={() => navigation.setActiveTab('infrastructure-systems')}>
           open infrastructure settings
         </button>
+        <div data-testid="active-tab">{navigation.activeTab()}</div>
         <div data-testid="selected-agent">{navigation.selectedAgent()}</div>
       </>
     );
@@ -201,5 +202,14 @@ describe('useSettingsNavigation', () => {
         expect(navigateSpy).not.toHaveBeenCalled();
       });
     }
+  });
+
+  it('keeps the current panel until the route changes, so a leave warning can cancel', () => {
+    renderHarness('/settings/system-general');
+
+    fireEvent.click(screen.getByRole('button', { name: 'open infrastructure settings' }));
+
+    expect(navigateSpy).toHaveBeenCalledWith('/settings/infrastructure', { scroll: false });
+    expect(screen.getByTestId('active-tab')).toHaveTextContent('system-general');
   });
 });

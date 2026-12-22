@@ -62,12 +62,16 @@ export function useSettingsNavigation({ navigate, location }: UseSettingsNavigat
   };
 
   const setActiveTab = (tab: SettingsTab) => {
-    if (currentTab() !== tab) {
-      setCurrentTab(tab);
-    }
     const targetPath = resolveTabPath(tab);
+    // The route effect below follows the new location. Switching here first
+    // would unmount the panel, and its unsaved draft, before a leave
+    // confirmation could keep the operator on the page.
     if (location.pathname !== targetPath) {
       navigate(targetPath, { scroll: false });
+      return;
+    }
+    if (currentTab() !== tab) {
+      setCurrentTab(tab);
     }
   };
 

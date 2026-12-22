@@ -24,6 +24,10 @@ export function getSettingsUnsavedChangesBanner(locale?: SupportedLocale) {
   } as const;
 }
 
+export function getSettingsLeaveConfirmation(locale?: SupportedLocale) {
+  return t('settings.shell.leaveConfirmation', {}, locale);
+}
+
 export function getSettingsSearchEmptyState(searchQuery: string, locale?: SupportedLocale) {
   return {
     text: t('settings.shell.searchEmpty', { query: searchQuery }, locale),
