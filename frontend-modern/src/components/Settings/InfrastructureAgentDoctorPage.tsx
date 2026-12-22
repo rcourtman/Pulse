@@ -41,6 +41,7 @@ import {
   buildSafeCollectorApplyCommand,
   buildSafeCollectorInspectCommand,
   getInfrastructureAgentDoctorUninstallHandoff,
+  getInfrastructureAgentServiceCheck,
   summarizeInfrastructureAgentDoctorTargets,
   type InfrastructureAgentDoctorStatus,
   type InfrastructureAgentDoctorTarget,
@@ -602,10 +603,14 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                   const detailRowId = () => doctorDetailRowId(target());
                   const expectedVersionDisplay = () =>
                     formatAlignedExpectedVersion(target().currentVersion, target().expectedVersion);
+                  const serviceCheck = () => getInfrastructureAgentServiceCheck(target());
+                  // Hardening is not a repair, so it stays folded away while the
+                  // agent is healthy and while it is silent.
                   const collapseSecurityDetails = () =>
-                    target().status === 'healthy' &&
-                    target().reasons.length === 0 &&
-                    !target().actionRunnerCredentialEligible &&
+                    ((target().status === 'healthy' &&
+                      target().reasons.length === 0 &&
+                      !target().actionRunnerCredentialEligible) ||
+                      serviceCheck() !== null) &&
                     !runnerCredentialReveal();
                   const agentFactSection = (): DetailSection => ({
                     label: 'Agent',
@@ -780,6 +785,53 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                                 </InlineNotice>
                               )}
                             </For>
+
+                            <Show when={serviceCheck()}>
+                              {(check) => (
+                                <div class="space-y-2" data-testid="agent-doctor-service-check">
+                                  <InlineNotice tone="info">
+                                    <p class="font-medium">Get this agent reporting again</p>
+                                    <p class="mt-0.5">
+                                      Make sure the host is powered on, then check the Pulse agent
+                                      service on that host and restart it if it has stopped. If it
+                                      is running, check that the host can reach{' '}
+                                      <span class="wrap-anywhere">
+                                        {operations.selectedAgentUrl()}
+                                      </span>
+                                      .
+                                    </p>
+                                    <Show when={target().commandPlatform === 'linux'}>
+                                      <p class="mt-1 text-xs">
+                                        These commands are for systemd. On Unraid, Synology or QNAP,
+                                        use the system's own service controls or restart the host.
+                                      </p>
+                                    </Show>
+                                  </InlineNotice>
+                                  <For each={check().commands}>
+                                    {(entry) => (
+                                      <div>
+                                        <div class="mb-1 text-xs font-medium text-base-content">
+                                          {entry.label}
+                                        </div>
+                                        <div class="relative">
+                                          <CommandCopyButton
+                                            onClick={() => void copyCommand(entry.command)}
+                                            title="Copy host-local service command"
+                                            label={`Copy command: ${entry.label.toLowerCase()} on ${target().displayName}`}
+                                          />
+                                          <pre
+                                            tabIndex={0}
+                                            class="overflow-x-auto rounded-md bg-page p-3 pr-12 text-xs text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+                                          >
+                                            <code>{entry.command}</code>
+                                          </pre>
+                                        </div>
+                                      </div>
+                                    )}
+                                  </For>
+                                </div>
+                              )}
+                            </Show>
 
                             <Show when={target().needsUpdate || target().needsCredentialRepair}>
                               <Show

@@ -12670,6 +12670,16 @@ compatible. Verified by `TestReadActivePeersFrom_FiltersPrivacyAndDetectsDirecti
 
 The additive `autoUpdatePreviewConsent` and `autoUpdateCapability` fields on server system settings (`internal/api/system_settings.go`, `internal/api/router.go`, `internal/api/configapi/config_system_handlers.go`) govern only server unattended updates and do not alter agent update endpoints, registration, or command scopes.
 
+### Agent Doctor leads a silent agent to its service (22 December 2026)
+
+When an agent has stopped or never started reporting and its credential is not
+the known fault, its drawer leads with checking and restarting the agent service
+on that host. `getInfrastructureAgentServiceCheck` owns the platform commands.
+They are read-only or restart-only, carry no credential, and are copied by the
+operator. Pulse never runs them. An unknown platform gets the written steps with
+no guessed command. While an agent is silent, the safe-collector commands stay
+in the folded security details, because hardening does not restore reporting.
+
 ### Notification email config read projection unchanged for agents (20 December 2026)
 
 Adding the read-only boolean `hasPassword` field to `GET /api/notifications/email` (`internal/api/alerting/notifications.go`) affects only alert notification settings and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.

@@ -14,6 +14,7 @@ import {
   diagnosticConnectionID,
   formatInfrastructureAgentDoctorReport,
   getInfrastructureAgentDoctorUninstallHandoff,
+  getInfrastructureAgentServiceCheck,
   resolveKnownAgentCommandPlatform,
   type InfrastructureAgentDoctorTarget,
 } from '../infrastructureAgentUpdateCommandsModel';
@@ -927,6 +928,35 @@ describe('Agent Doctor model', () => {
 
     expect(target.status).not.toBe('removed');
     expect(getInfrastructureAgentDoctorUninstallHandoff(target)).toBeNull();
+  });
+
+  it('leads a silent agent to its own service, never past a credential repair', () => {
+    const silent = (overrides: Partial<InfrastructureAgentDoctorTarget> = {}) =>
+      ({
+        status: 'critical',
+        needsCredentialRepair: false,
+        commandPlatform: 'linux',
+        reasons: [{ code: 'agent_disconnected', severity: 'critical', message: 'Silent' }],
+        ...overrides,
+      }) as InfrastructureAgentDoctorTarget;
+    const commands = (target: InfrastructureAgentDoctorTarget) =>
+      getInfrastructureAgentServiceCheck(target)?.commands.map((entry) => entry.command);
+
+    expect(commands(silent())).toEqual([
+      'systemctl status pulse-agent',
+      'sudo systemctl restart pulse-agent',
+    ]);
+    expect(commands(silent({ commandPlatform: 'windows' }))?.[1]).toBe(
+      'Restart-Service PulseAgent',
+    );
+    expect(commands(silent({ commandPlatform: null }))).toEqual([]);
+    expect(getInfrastructureAgentServiceCheck(silent({ needsCredentialRepair: true }))).toBeNull();
+    expect(getInfrastructureAgentServiceCheck(silent({ status: 'removed' }))).toBeNull();
+    expect(
+      getInfrastructureAgentServiceCheck(
+        silent({ reasons: [{ code: 'agent_version_stale', severity: 'warning', message: 'Old' }] }),
+      ),
+    ).toBeNull();
   });
 
   it('keeps integration-monitored machines out of the doctor', () => {

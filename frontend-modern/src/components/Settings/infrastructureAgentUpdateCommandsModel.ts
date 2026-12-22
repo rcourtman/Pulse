@@ -1092,3 +1092,55 @@ export const formatInfrastructureAgentDoctorReport = (
   }
   return lines.join('\n');
 };
+
+type InfrastructureAgentServiceCheck = {
+  commands: { label: string; command: string }[];
+};
+
+const SILENT_AGENT_REASON_CODES = new Set([
+  'agent_disconnected',
+  'agent_never_reported',
+  'ledger_stale',
+  'ledger_unreachable',
+  'ledger_pending',
+]);
+
+const SERVICE_COMMANDS: Record<AgentCommandPlatform, { check: string; restart: string }> = {
+  linux: {
+    check: 'systemctl status pulse-agent',
+    restart: 'sudo systemctl restart pulse-agent',
+  },
+  macos: {
+    check: 'sudo launchctl print system/com.pulse.agent',
+    restart: 'sudo launchctl kickstart -k system/com.pulse.agent',
+  },
+  freebsd: {
+    check: 'service pulse-agent status',
+    restart: 'service pulse-agent restart',
+  },
+  windows: {
+    check: 'Get-Service PulseAgent',
+    restart: 'Restart-Service PulseAgent',
+  },
+};
+
+/**
+ * A silent agent's first repair is its own service. An invalid credential is
+ * not: the authentication repair already reinstalls and restarts the agent.
+ * An unrecognized platform gets the written steps without a guessed command.
+ */
+export const getInfrastructureAgentServiceCheck = (
+  target: InfrastructureAgentDoctorTarget,
+): InfrastructureAgentServiceCheck | null => {
+  if (target.status === 'removed' || target.needsCredentialRepair) return null;
+  if (!target.reasons.some((reason) => SILENT_AGENT_REASON_CODES.has(reason.code))) return null;
+  const service = target.commandPlatform ? SERVICE_COMMANDS[target.commandPlatform] : null;
+  return {
+    commands: service
+      ? [
+          { label: 'Check the service', command: service.check },
+          { label: 'Restart the service', command: service.restart },
+        ]
+      : [],
+  };
+};
