@@ -3709,7 +3709,9 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    approval latency, downloads the signed result for the recorded request,
    verifies it, and writes evidence. A collection timeout must fail with
    operator re-run guidance, and re-running the failed collection job must
-   reuse the recorded request rather than rebuilding or resubmitting.
+   reuse the recorded request rather than rebuilding or resubmitting. The
+   compiled payload, secure-runtime packet and signed macOS binaries must be
+   retained as long as the recorded request, or a late approval cannot finish.
    macOS command-line agent notarization must fail closed unless
    `notarytool --wait --output-format json` reports `Accepted`, then verify the
    exact candidate bytes with strict `codesign`. Bare Mach-O command-line

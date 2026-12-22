@@ -782,6 +782,22 @@ class ReleasePromotionPolicyTest(unittest.TestCase):
         create = yaml.safe_load(read(".github/workflows/create-release.yml"))["jobs"]
         self.assertNotIn("environment", create["release_smoke"])
 
+    def test_candidate_inputs_outlive_a_late_windows_signing_approval(self) -> None:
+        # Re-running the collection job after a late approval also assembles the
+        # candidate, but never repeats the jobs that produced these artifacts.
+        retention = {}
+        for path in (".github/workflows/build-release-candidate.yml",
+                     ".github/workflows/compile-release-payload.yml"):
+            for job in yaml.safe_load(read(path))["jobs"].values():
+                for step in job.get("steps", []):
+                    if step.get("uses", "").startswith("actions/upload-artifact@"):
+                        name = step["with"]["name"].split("-${{")[0]
+                        retention[name] = step["with"]["retention-days"]
+        for name in ("windows-signing-request", "signed-macos-agent",
+                     "release-compiled", "secure-runtime-qualification"):
+            with self.subTest(artifact=name):
+                self.assertEqual(7, retention[name])
+
     def test_activation_recovery_admits_snapshot_runs_only_with_merged_provenance(self) -> None:
         # Execute the recovery's source-run admission. Release-train runs are
         # dispatched on release-candidate/ or release-dispatch/ snapshot refs,
