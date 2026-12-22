@@ -63,9 +63,20 @@ export const StorageGroupRow: Component<StorageGroupRowProps> = (props) => {
                 used={props.group.stats.usedBytes}
                 total={props.group.stats.totalBytes}
                 free={Math.max(0, props.group.stats.totalBytes - props.group.stats.usedBytes)}
+                stale={row().allStale}
+                staleDetail={row().staleSummary || undefined}
               />
             </div>
-            <span class={STORAGE_GROUP_ROW_USAGE_LABEL_CLASS}>{row().usagePercentLabel}</span>
+            <span
+              class={`${STORAGE_GROUP_ROW_USAGE_LABEL_CLASS} ${row().allStale ? 'opacity-50' : ''}`.trim()}
+              title={row().staleSummary || undefined}
+              data-group-usage-reading={row().allStale ? 'last-known' : 'current'}
+            >
+              {row().usagePercentLabel}
+              <Show when={row().allStale}>
+                <span class="sr-only">, last known</span>
+              </Show>
+            </span>
           </Show>
 
           {/* Pool count */}

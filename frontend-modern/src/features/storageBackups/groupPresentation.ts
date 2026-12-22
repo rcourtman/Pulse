@@ -18,6 +18,8 @@ interface StorageGroupHealthCountPresentation {
 interface StorageGroupRowPresentation {
   label: string;
   showUsage: boolean;
+  allStale: boolean;
+  staleSummary: string;
   usagePercentLabel: string;
   poolCountLabel: string;
   healthCounts: StorageGroupHealthCountPresentation[];
@@ -73,13 +75,26 @@ export const getStorageGroupHealthCountPresentation = (
 
 export const buildStorageGroupRowPresentation = (
   group: StorageGroupedRecords,
-): StorageGroupRowPresentation => ({
-  label: group.key,
-  showUsage: group.stats.totalBytes > 0,
-  usagePercentLabel: getStorageGroupUsagePercentLabel(group.stats.usagePercent),
-  poolCountLabel: getStorageGroupPoolCountLabel(group.items.length),
-  healthCounts: getStorageGroupHealthCountPresentation(group.stats.byHealth),
-});
+): StorageGroupRowPresentation => {
+  const allStale =
+    group.items.length > 0 && group.items.every((item) => item.freshness === 'stale');
+  const allCollectionFailed =
+    allStale && group.items.every((item) => item.freshnessWarning === 'collection');
+  const staleSummary = allStale
+    ? allCollectionFailed
+      ? 'Poll failed. Retained last-known storage values for every item in this group.'
+      : 'Retained last-known storage values for every item in this group.'
+    : '';
+  return {
+    label: group.key,
+    showUsage: group.stats.totalBytes > 0,
+    allStale,
+    staleSummary,
+    usagePercentLabel: getStorageGroupUsagePercentLabel(group.stats.usagePercent),
+    poolCountLabel: getStorageGroupPoolCountLabel(group.items.length),
+    healthCounts: getStorageGroupHealthCountPresentation(group.stats.byHealth),
+  };
+};
 
 export const getStorageGroupChevronClass = (expanded: boolean): string =>
   `${STORAGE_GROUP_ROW_CHEVRON_BASE_CLASS} ${expanded ? 'rotate-90' : ''}`.trim();

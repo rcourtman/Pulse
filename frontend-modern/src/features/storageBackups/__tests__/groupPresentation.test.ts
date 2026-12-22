@@ -87,4 +87,38 @@ describe('storage group presentation', () => {
     });
     expect(getStorageGroupChevronClass(true)).toContain('rotate-90');
   });
+
+  it('marks group usage stale only when every item in the group is stale', () => {
+    const baseStats = {
+      totalBytes: 100,
+      usedBytes: 40,
+      usagePercent: 40,
+      byHealth: { healthy: 0, warning: 2, critical: 0, offline: 0, unknown: 0 },
+    };
+
+    expect(
+      buildStorageGroupRowPresentation({
+        key: 'pve2',
+        items: [
+          { id: 'p1', freshness: 'stale' },
+          { id: 'p2', freshness: 'fresh' },
+        ] as any,
+        stats: baseStats,
+      } as any),
+    ).toMatchObject({ allStale: false, staleSummary: '' });
+
+    expect(
+      buildStorageGroupRowPresentation({
+        key: 'pve2',
+        items: [
+          { id: 'p1', freshness: 'stale' },
+          { id: 'p2', freshness: 'stale' },
+        ] as any,
+        stats: baseStats,
+      } as any),
+    ).toMatchObject({
+      allStale: true,
+      staleSummary: 'Retained last-known storage values for every item in this group.',
+    });
+  });
 });
