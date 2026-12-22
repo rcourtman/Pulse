@@ -1370,7 +1370,16 @@ export function ProxmoxBackupServersTable(props: {
                               data-backup-server-jobs={compactState().jobs}
                               data-backup-server-forecast={compactState().forecast}
                             >
-                              {compactState().label}
+                              <span
+                                class={
+                                  row.pollStale &&
+                                  (row.online || row.connectionStale || compactState().forecast)
+                                    ? 'opacity-50'
+                                    : undefined
+                                }
+                              >
+                                {compactState().label}
+                              </span>
                               <Show when={compactState().forecast && row.pollStale}>
                                 <span class={STALE_NOTE_CLASS}>Last forecast</span>
                               </Show>
@@ -1402,7 +1411,9 @@ export function ProxmoxBackupServersTable(props: {
                           >
                             {(datastore) => (
                               <>
-                                <div class="flex items-center justify-end gap-2">
+                                <div
+                                  class={`flex items-center justify-end gap-2 ${row.pollStale ? 'opacity-50' : ''}`}
+                                >
                                   <Show
                                     when={layoutMode() !== 'compact' && layoutMode() !== 'basic'}
                                   >
@@ -1459,7 +1470,9 @@ export function ProxmoxBackupServersTable(props: {
                             title={describeDatastoreJobs(row.jobs)}
                             data-backup-server-jobs={row.jobs.state}
                           >
-                            {row.jobs.label}
+                            <span class={row.pollStale ? 'opacity-50' : undefined}>
+                              {row.jobs.label}
+                            </span>
                             <Show when={row.pollStale && row.jobs.state !== 'none'}>
                               <span class={STALE_NOTE_CLASS}>{STALE_JOB_NOTE}</span>
                             </Show>
@@ -1488,10 +1501,18 @@ export function ProxmoxBackupServersTable(props: {
                                 }
                                 fallback={
                                   <>
-                                    {row.datastore
-                                      ? (pendingInventory() ??
-                                        formatListedBackupEntries(row.backupCount))
-                                      : '—'}
+                                    <span
+                                      class={
+                                        row.pollStale && row.datastore && !pendingInventory()
+                                          ? 'opacity-50'
+                                          : undefined
+                                      }
+                                    >
+                                      {row.datastore
+                                        ? (pendingInventory() ??
+                                          formatListedBackupEntries(row.backupCount))
+                                        : '—'}
+                                    </span>
                                     <Show
                                       when={
                                         row.datastore && !pendingInventory() && rowCollectionOff()
@@ -1535,7 +1556,7 @@ export function ProxmoxBackupServersTable(props: {
                         </Show>
                         <Show when={columnVisible('dedup')}>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('numeric-value')} text-muted tabular-nums text-[11px]`}
+                            class={`${getPlatformTableCellClassForKind('numeric-value')} text-muted tabular-nums text-[11px] ${row.pollStale ? 'opacity-50' : ''}`}
                           >
                             {deduplication()}
                           </TableCell>

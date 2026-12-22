@@ -13,6 +13,7 @@ import {
 import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   getResourceStaleness,
+  hasUnrelatedImpairedSourceFor,
   parseValidStaleTimestampMs,
 } from '@/features/platformPage/resourceStaleness';
 import {
@@ -41,9 +42,15 @@ export const getCephReadingTime = (resource: Resource) => {
   // The producer dates the displayed pool-health observation itself. A shared
   // Proxmox source receipt or overall resource health can refer to other data.
   const observedAt = parseValidStaleTimestampMs(resource.ceph?.poolHealth?.observedAt);
+  const unrelatedImpaired = hasUnrelatedImpairedSourceFor(resource, 'proxmox', {
+    countSourceErrors: true,
+  });
   return {
     lastReadingMs: observedAt ?? getSourceLastReadingMs(resource, 'proxmox'),
-    reportedAge: observedAt === null ? (getResourceStaleness(resource)?.age ?? null) : null,
+    reportedAge:
+      observedAt === null && !unrelatedImpaired
+        ? (getResourceStaleness(resource)?.age ?? null)
+        : null,
   };
 };
 
@@ -63,13 +70,16 @@ export const getCephClusterStaleNotice = (
   const error = asTrimmedString(entry?.error);
   if (status === 'pending' && !error) return null;
 
-  const healthStale = getResourceStaleness(resource);
+  const unrelatedImpaired = hasUnrelatedImpairedSourceFor(resource, 'proxmox', {
+    countSourceErrors: true,
+  });
+  const healthStale = !unrelatedImpaired ? getResourceStaleness(resource) : null;
   const impairedSource = Boolean(entry) && status !== 'pending' && status !== 'unknown';
   if (!impairedSource && !error && !healthStale) return null;
 
   const isCollectionFailure =
     ERROR_SOURCE_STATUS.test(status) ||
-    (Boolean(error) && (status === '' || status === 'unknown') && !healthStale);
+    (Boolean(error) && (status === '' || status === 'unknown' || status === 'pending'));
   const kind: CephFreshnessKind = isCollectionFailure ? 'collection-error' : 'stale';
 
   const { lastReadingMs, reportedAge } = getCephReadingTime(resource);

@@ -435,28 +435,31 @@ export const getMailGatewayStaleNotice = (
 
   if (!explicitTopLevelStale && status === 'pending' && !error) return null;
 
-  const healthStale = getResourceStaleness(resource);
+  const unrelatedImpaired = hasUnrelatedImpairedSourceFor(resource, 'pmg', {
+    countSourceErrors: true,
+  });
+  const healthStale = !unrelatedImpaired ? getResourceStaleness(resource) : null;
   const impairedSource =
     explicitTopLevelStale ||
     (Boolean(entry) && status !== 'pending' && status !== 'unknown' && status !== '');
-  const staleFromHealth = Boolean(healthStale) && !hasUnrelatedImpairedSourceFor(resource, 'pmg');
+  const staleFromHealth = Boolean(healthStale);
   if (!impairedSource && !error && !staleFromHealth) return null;
 
   const explicitFailure = ERROR_PMG_SOURCE_STATUS.test(status);
+  const unestablishedError =
+    Boolean(error) &&
+    !explicitTopLevelStale &&
+    (status === '' || status === 'unknown' || status === 'pending');
   const kind: MailGatewayFreshnessKind =
-    explicitFailure ||
-    (Boolean(error) &&
-      !explicitTopLevelStale &&
-      (status === '' || status === 'unknown') &&
-      !healthStale)
-      ? 'collection-error'
-      : 'stale';
+    explicitFailure || unestablishedError ? 'collection-error' : 'stale';
 
   const lastReadingMs = getSourceLastReadingMs(resource, 'pmg');
   const age = resolveStaleSourceAge(lastReadingMs, healthStale?.age ?? null, nowMs);
   const ageSuffix = age ? ` (last report ${age} ago)` : '';
   const prefix =
-    error && explicitFailure ? 'PMG collection error' : 'PMG has not updated this gateway recently';
+    error && (explicitFailure || unestablishedError)
+      ? 'PMG collection error'
+      : 'PMG has not updated this gateway recently';
   const detail = error
     ? `${prefix}: ${error}${ageSuffix}`
     : status === 'unauthorized'

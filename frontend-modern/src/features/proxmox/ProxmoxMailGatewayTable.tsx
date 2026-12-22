@@ -567,6 +567,7 @@ export const ProxmoxMailGatewayTable: Component<{
                       return getMailGatewayStaleNotice(instance, readStaleNow()());
                     };
                     const readingsStale = () => Boolean(staleNotice());
+                    const staleMetricClass = () => (readingsStale() ? 'opacity-50' : '');
                     // Offline and open alerts keep their severity, even while
                     // the mail readings are stale. The drawer repeats the dot.
                     const indicator = createMemo((): StatusIndicator => {
@@ -677,26 +678,26 @@ export const ProxmoxMailGatewayTable: Component<{
                             </TableCell>
                           </Show>
                           <Show when={showNodes()}>
-                            <TableCell class={NUMERIC_CELL_CLASS}>
+                            <TableCell class={`${NUMERIC_CELL_CLASS} ${staleMetricClass()}`}>
                               <PlatformTableNumberValue
                                 value={pmg()?.nodeCount}
                                 format={formatPlatformTableIntegerValue}
                               />
                             </TableCell>
                           </Show>
-                          <TableCell class={NUMERIC_CELL_CLASS}>
+                          <TableCell class={`${NUMERIC_CELL_CLASS} ${staleMetricClass()}`}>
                             {formatPlatformTableUptimeValue(
                               instance.uptime ?? pmg()?.uptimeSeconds,
                             )}
                           </TableCell>
-                          <TableCell class={NUMERIC_CELL_CLASS}>
+                          <TableCell class={`${NUMERIC_CELL_CLASS} ${staleMetricClass()}`}>
                             <PlatformTableNumberValue
                               value={resolveMailGatewayMailIn(instance)}
                               format={formatPlatformTableIntegerValue}
                             />
                           </TableCell>
                           <Show when={showOperational()}>
-                            <TableCell class={NUMERIC_CELL_CLASS}>
+                            <TableCell class={`${NUMERIC_CELL_CLASS} ${staleMetricClass()}`}>
                               <AlertedMetric alerts={columnAlerts('spam')} column="spam">
                                 <PlatformTableNumberValue
                                   value={pmg()?.spamIn}
@@ -706,7 +707,7 @@ export const ProxmoxMailGatewayTable: Component<{
                             </TableCell>
                           </Show>
                           <Show when={showVirus()}>
-                            <TableCell class={NUMERIC_CELL_CLASS}>
+                            <TableCell class={`${NUMERIC_CELL_CLASS} ${staleMetricClass()}`}>
                               <AlertedMetric alerts={columnAlerts('virus')} column="virus">
                                 <PlatformTableNumberValue
                                   value={pmg()?.virusIn}
@@ -716,7 +717,7 @@ export const ProxmoxMailGatewayTable: Component<{
                             </TableCell>
                           </Show>
                           <Show when={showOperational()}>
-                            <TableCell class={NUMERIC_CELL_CLASS}>
+                            <TableCell class={`${NUMERIC_CELL_CLASS} ${staleMetricClass()}`}>
                               <AlertedMetric
                                 alerts={columnAlerts('quarantine')}
                                 column="quarantine"
@@ -728,7 +729,7 @@ export const ProxmoxMailGatewayTable: Component<{
                               </AlertedMetric>
                             </TableCell>
                           </Show>
-                          <TableCell class={NUMERIC_CELL_CLASS}>
+                          <TableCell class={`${NUMERIC_CELL_CLASS} ${staleMetricClass()}`}>
                             <AlertedMetric alerts={columnAlerts('queue')} column="queue">
                               <PlatformTableNumberValue
                                 value={queue().total}
@@ -736,7 +737,7 @@ export const ProxmoxMailGatewayTable: Component<{
                               />
                             </AlertedMetric>
                           </TableCell>
-                          <TableCell class={NUMERIC_CELL_CLASS}>
+                          <TableCell class={`${NUMERIC_CELL_CLASS} ${staleMetricClass()}`}>
                             <AlertedMetric alerts={columnAlerts('deferred')} column="deferred">
                               <PlatformTableNumberValue
                                 value={queue().deferred}

@@ -245,7 +245,7 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
 
     setSnapshot(withReadings(resource, 'stale'));
     await waitFor(() => expect(screen.getByText('Last report')).toBeVisible());
-    expect(job()).toContainElement(screen.getByText('Last report'));
+    expect(job().closest('td')).toContainElement(screen.getByText('Last report'));
     const noJobs = screen.getByText('no-jobs').closest('tr')!;
     expect(within(noJobs).queryByText('Last report')).toBeNull();
 
@@ -279,7 +279,7 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
       expect(screen.getByText('PBS data stale · 2h')).toBeVisible();
       const failure = screen.getByText('Verify failed', { exact: true });
       expect(failure).toBeVisible();
-      expect(failure).toContainElement(screen.getByText('Last report'));
+      expect(failure.closest('td')).toContainElement(screen.getByText('Last report'));
       expect(connection(container)).toHaveClass(toneClass.danger);
       expect(usedCell(container).textContent).toBe('Unavailable');
     } finally {
@@ -557,5 +557,41 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('dims retained datastore metrics while PBS poll is stale and restores crisp rendering on recovery', async () => {
+    const resource = server('healthy', 'online');
+    resource.pbs!.datastores![0].deduplicationFactor = 2.4;
+    resource.pbs!.jobHealthEvidence = [
+      {
+        id: 'verify-production',
+        family: 'verify',
+        store: 'production',
+        enabled: true,
+        confidence: 'config-last-run',
+        posture: 'healthy',
+      },
+    ];
+    const [snapshot, setSnapshot] = createSignal(withReadings(resource, 'stale'));
+    render(() => <ProxmoxBackupServersTable servers={[snapshot()]} layoutWidth={() => width} />);
+
+    const datastoreRow = screen.getByText('production').closest('tr')!;
+    const pctElement = within(datastoreRow).getByText('94.0%');
+    expect(pctElement.closest('.opacity-50')).not.toBeNull();
+    expect(within(datastoreRow).getByText('Last reading').closest('.opacity-50')).toBeNull();
+    expect(
+      within(datastoreRow).getByText('OK', { exact: true }).closest('.opacity-50'),
+    ).not.toBeNull();
+    expect(within(datastoreRow).getByText('Last report').closest('.opacity-50')).toBeNull();
+    if (width >= 1200) {
+      expect(within(datastoreRow).getByText('0 listed').closest('.opacity-50')).not.toBeNull();
+      expect(within(datastoreRow).getByText('2.4×').closest('.opacity-50')).not.toBeNull();
+    }
+
+    setSnapshot(withReadings(resource, 'online'));
+    await waitFor(() => expect(within(datastoreRow).queryByText('Last reading')).toBeNull());
+    expect(within(datastoreRow).queryByText('Last report')).toBeNull();
+    expect(within(datastoreRow).getByText('94.0%').closest('.opacity-50')).toBeNull();
+    expect(within(datastoreRow).getByText('OK', { exact: true }).closest('.opacity-50')).toBeNull();
   });
 });
