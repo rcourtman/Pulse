@@ -484,16 +484,34 @@ export const DockerResourceNameCell: Component<{
   // longer freshness cues (such as "Collection error · 18m") stay readable
   // without collapsing the resource name, while desktop rows remain one line.
   stackDetailOnMobile?: boolean;
+  // Stack the detail below the resource name at all viewports (matching
+  // DockerHostsTable) when the column is narrow enough that a freshness cue
+  // beside the name would truncate container names on desktop.
+  stackDetail?: boolean;
 }> = (props) => {
   const resolvedIndicator = (): StatusIndicator =>
     props.indicator ??
     applyDockerSourceFreshness(props.resource, getSimpleStatusIndicator(props.resource.status));
+  const stackClass = () =>
+    props.stackDetail
+      ? 'flex-col items-start gap-0.5'
+      : props.stackDetailOnMobile
+        ? 'flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-1.5'
+        : 'items-center gap-1.5';
+  const dotClass = () =>
+    props.stackDetail ? 'mt-1' : props.stackDetailOnMobile ? 'mt-1 sm:mt-0' : undefined;
+  const rowAlign = () =>
+    props.stackDetail
+      ? 'items-start'
+      : props.stackDetailOnMobile
+        ? 'items-start sm:items-center'
+        : 'items-center';
   const name = () => dockerResourceName(props.resource);
   const nameLink = () => (
     <ResourceNameWithWebInterfaceLink
       name={name()}
       url={props.resource.customUrl}
-      class={`min-w-0 max-[359px]:[&>a]:hidden${props.stackDetailOnMobile ? ' max-w-full' : ''}`}
+      class={`min-w-0 max-[359px]:[&>a]:hidden${props.stackDetail || props.stackDetailOnMobile ? ' max-w-full' : ''}`}
       nameClass={`${props.imageReference ? 'flex min-w-0' : 'truncate'} font-semibold text-base-content`}
     >
       {props.imageReference ? <DockerImageReferenceText reference={name()} /> : undefined}
@@ -502,26 +520,18 @@ export const DockerResourceNameCell: Component<{
 
   return (
     <TableCell class={getPlatformTableCellClassForKind('name')}>
-      <div
-        class={`flex min-w-0 gap-2 ${props.stackDetailOnMobile ? 'items-start sm:items-center' : 'items-center'}`}
-      >
+      <div class={`flex min-w-0 gap-2 ${rowAlign()}`}>
         {props.detailToggle}
         <StatusDot
           size="sm"
           variant={resolvedIndicator().variant}
           title={resolvedIndicator().label}
-          class={props.stackDetailOnMobile ? 'mt-1 sm:mt-0' : undefined}
+          class={dotClass()}
           ariaHidden
         />
         <Show when={props.detail} fallback={nameLink()}>
           {(detail) => (
-            <div
-              class={
-                props.stackDetailOnMobile
-                  ? 'flex min-w-0 flex-1 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-1.5'
-                  : 'flex min-w-0 flex-1 items-center gap-1.5'
-              }
-            >
+            <div class={`flex min-w-0 flex-1 ${stackClass()}`}>
               {nameLink()}
               {detail()}
             </div>

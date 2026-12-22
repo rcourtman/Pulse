@@ -11,7 +11,12 @@ import {
   hasPulseAgentSourceEvidence,
   isTrueNASSystemResource,
 } from '@/utils/agentResources';
-import { mapDockerContainerStatus } from '@/features/docker/dockerPageModel';
+import {
+  applyDockerSourceFreshness,
+  getDockerContainerStaleNotice,
+  mapDockerContainerStatus,
+  resolveDockerStaleNoticeAt,
+} from '@/features/docker/dockerPageModel';
 import {
   dedupeResourceBadges,
   getInfrastructureSystemIdentityBadges,
@@ -94,6 +99,7 @@ type DrawerTab = 'overview' | 'manage' | 'mail' | 'namespaces' | 'debug';
 
 interface UseResourceDetailDrawerDerivedStateOptions {
   resource: Resource;
+  parentHost?: Resource;
   resolveResourceLabel?: (resourceId: string) => string | null | undefined;
   debugEnabled: Accessor<boolean>;
   resourceIntelligence: Accessor<ResourceIntelligence | null>;
@@ -104,6 +110,7 @@ export const useResourceDetailDrawerDerivedState = (
   options: UseResourceDetailDrawerDerivedStateOptions,
 ) => {
   const resource = () => options.resource;
+  const parentHost = () => options.parentHost;
   const {
     resolveResourceLabel: resolveResourceLabelInput,
     debugEnabled,
@@ -114,12 +121,19 @@ export const useResourceDetailDrawerDerivedState = (
   const kubernetesClusterName = createMemo(() => getPreferredResourceClusterName(resource()) ?? '');
   const resolveResourceLabel = (resourceId: string): string =>
     resolveResourceLabelInput?.(resourceId)?.trim() || resourceId;
-  // A container's dot reads its run state and health check, the same mapper
-  // its table row uses, so a running but unhealthy container is not green here
-  // while red in the row above.
+  const dockerContainerStaleNoticeBase = createMemo(() =>
+    resource().type === 'app-container'
+      ? getDockerContainerStaleNotice(resource(), parentHost())
+      : null,
+  );
+  // A container's dot reads its run state, health check, and Docker source
+  // freshness, the same mapper its table row uses, so a stale or unhealthy
+  // container is not green here while amber/red in the row above.
   const statusIndicator = createMemo(() =>
     resource().type === 'app-container'
-      ? mapDockerContainerStatus(resource())
+      ? applyDockerSourceFreshness(resource(), mapDockerContainerStatus(resource()), () =>
+          dockerContainerStaleNoticeBase(),
+        )
       : (getAgentFirstReportStatusIndicator(resource()) ??
         getAgentStatusIndicator({ status: resource().status })),
   );
@@ -128,6 +142,21 @@ export const useResourceDetailDrawerDerivedState = (
   // which is exactly when a silent resource's Last seen must keep aging, so
   // the drawer's ages read the shared clock.
   const now = useRelativeTimeNow();
+  const dockerContainerStaleNotice = createMemo(() => {
+    const notice = dockerContainerStaleNoticeBase();
+    if (!notice) return null;
+    if (typeof notice.lastReadingMs === 'number') {
+      const resolved = resolveDockerStaleNoticeAt(notice, now());
+      return {
+        label: resolved.label,
+        detail: resolved.detail,
+      };
+    }
+    return {
+      label: notice.label,
+      detail: notice.detail,
+    };
+  });
   const lastSeen = createMemo(() => formatRelativeTime(resource().lastSeen, { now: now() }));
   const lastSeenAbsolute = createMemo(() => formatAbsoluteTime(resource().lastSeen));
 
@@ -392,15 +421,16 @@ export const useResourceDetailDrawerDerivedState = (
   const kubernetesDetailSections = createMemo(() => buildKubernetesDetailSections(resource()));
   const metricsHistoryTarget = createMemo(() => getResourceMetricsHistoryTarget(resource()));
   const metricsHistoryCurrentMetrics = createMemo(() =>
-    getResourceMetricsHistoryCurrentMetrics(resource()),
+    getResourceMetricsHistoryCurrentMetrics(resource(), parentHost()),
   );
   const hasLiveDeferredMetricsStaleAge = createMemo(() =>
-    hasLiveResourceMetricsHistoryStaleAge(resource()),
+    hasLiveResourceMetricsHistoryStaleAge(resource(), parentHost()),
   );
   const metricsHistoryDeferredMetrics = createMemo(() =>
     getResourceMetricsHistoryDeferredMetrics(
       resource(),
       hasLiveDeferredMetricsStaleAge() ? now() : undefined,
+      parentHost(),
     ),
   );
   const metricsHistoryGroups = createMemo(() => getResourceMetricsHistoryGroups(resource()));
@@ -452,6 +482,7 @@ export const useResourceDetailDrawerDerivedState = (
     kubernetesClusterName,
     resolveResourceLabel,
     statusIndicator,
+    dockerContainerStaleNotice,
     healthIssue,
     lastSeen,
     lastSeenAbsolute,

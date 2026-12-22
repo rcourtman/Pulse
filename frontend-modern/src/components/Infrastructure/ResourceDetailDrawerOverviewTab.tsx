@@ -448,6 +448,17 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
           </InlineNotice>
         )}
       </Show>
+      <Show when={drawer.dockerContainerStaleNotice()}>
+        {(stale) => (
+          <div data-testid="docker-stale-readings-notice">
+            <InlineNotice tone="warning" role="status">
+              <span aria-live="off">
+                <span class="font-medium">{stale().label}.</span> {stale().detail}
+              </span>
+            </InlineNotice>
+          </div>
+        )}
+      </Show>
       <DrawerAttentionSection items={attentionItems()} drawerSubject={drawer.displayName()} />
       <DrawerExceptionList
         testId="resource-drawer-exceptions"

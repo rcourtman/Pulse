@@ -280,7 +280,7 @@ describe('DockerContainersTable host groups', () => {
     const hostB = container.querySelector('tr[data-docker-host-group="host-b"]')!;
     expect(hostA).toHaveTextContent('docker 27.5.1');
     expect(hostA.querySelector('[data-docker-host-group-stale]')).toHaveTextContent(
-      'No report for 1h',
+      'Stale data · 1h',
     );
     expect(hostB.querySelector('[data-docker-host-group-stale]')).toBeNull();
     expect(screen.queryByRole('columnheader', { name: /^Host/ })).not.toBeInTheDocument();

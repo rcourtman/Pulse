@@ -1169,7 +1169,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
 
   return (
     <section
-      class={`flex min-h-[142px] flex-col rounded-xs border border-border bg-surface px-2.5 py-2 ${props.hiddenOnPhone ? 'max-sm:hidden' : ''}`}
+      class={`flex min-h-[142px] min-w-0 flex-col rounded-xs border border-border bg-surface px-2.5 py-2 ${props.hiddenOnPhone ? 'max-sm:hidden' : ''}`}
       data-testid="guest-history-group-chart"
       data-phone-collapsed={props.hiddenOnPhone ? 'true' : undefined}
       data-history-group={props.group.id}
@@ -1680,7 +1680,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
                     id={item().descriptionId}
                     class={
                       item().visible
-                        ? 'mt-1 truncate text-[10px] leading-tight text-muted'
+                        ? 'mt-1 break-words text-[10px] leading-tight text-muted'
                         : 'sr-only'
                     }
                     title={fullText()}
@@ -2442,9 +2442,9 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
           <Show when={!historyQuery.error() || hasHistoryPoints()} fallback={liveReadings()}>
             <div
               id={gridId}
-              class={`grid gap-3 ${
+              class={`grid grid-cols-1 gap-3 ${
                 groups().length === 1
-                  ? 'grid-cols-1 max-w-3xl'
+                  ? 'max-w-3xl'
                   : groups().length === 2
                     ? 'md:grid-cols-2'
                     : groups().length > 3

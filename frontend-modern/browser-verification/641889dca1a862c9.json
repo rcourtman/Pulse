@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "base_sha": "1107cbdc89ea8efbfaad9c5780e1d00ef6078fec",
+  "verified_at": "2026-12-21T21:57:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx",
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerState.ts",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx",
+    "frontend-modern/src/features/docker/dockerPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx": "16c60667865b0e7c52376ae7ce02e62138a519c9dd4cc1ccfa09ab8bfcf9763d",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx": "29645d12019065bc75f15f61c365c7ac295fceb32db146c208f1e5fe4c6d2f56",
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts": "b737a4938760e44bfb0425dd2c4749c4804b0b63bc97b426ce2a7e8d9f9967f9",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "57305d50d34a0efe52f10dcea4561199f0784605e0269b73cc28c0a115d59e34",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerState.ts": "c9d422eff366cb7afa6cd1deeb258cd694888ec078712df39c7982f69e6647aa",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "167db8834cdded9a2986bfc2726e88daab215603a492fb4afb327fcd338df66f",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx": "2c4851a1fbc4af35516e4690181a3eae206a7938c713816ecf7d676d41ae35e7",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx": "8856334d65a030a1e682334d4bb4b783eb9faa7f72836f5c1a720d3a10dbbddb",
+    "frontend-modern/src/features/docker/dockerPageModel.ts": "dafcae91b4e03c6901590a8952e98a1ef748f3afadfc99bc089b8d4efab9974e"
+  },
+  "routes": [
+    "/docker/overview",
+    "/docker/overview?host=docker-err-03"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 1280,
+      "height": 960
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired Chromium captures (pulse-worker-browser) on production builds of base 1107cbdc89ea8efbfaad9c5780e1d00ef6078fec (before) and this candidate (after) with identical deterministic fixtures (2026-12-21T20:15:00Z), themes, and viewports",
+    "Docker Containers grouped table at 1280x900 light and 1280x900 dark: removes false stale badge (No report for 22m) from unified host group docker-unified-01 (healthy Docker + agent with stale Proxmox); updates docker-err-03 group header from false-green Online to amber Collection error · 12m and docker-stale-02 from false-green Online to amber Stale data · 25m; switches stale/errored running containers (redis, postgres) from false-green Running dots to amber Collection error / Stale data dots while keeping worker's red Unhealthy dot ahead of staleness; stacks freshness cues beneath container names (matching DockerHostsTable with no name truncation); dims retained CPU, Memory, Restarts, and Uptime cells (opacity-50) on impaired rows while keeping live caddy crisp; updates filter chips from Healthy 2 / Degraded 2 to Healthy 1 / Degraded 3",
+    "Docker Containers flat mode (dockerContainersGroupingMode=flat) at 1280x900 light: severity sorting incorporates parentHost Docker freshness so order updates from [worker, caddy, postgres, redis] before to [worker, postgres, redis, caddy] after, placing stale/errored containers ahead of live unified-host caddy",
+    "Docker Containers host-scoped view (?host=docker-err-03) at 1280x900 light: updates status chips from Healthy 1 / Degraded 0 to Healthy 0 / Degraded 1 and shows amber Collection error · 12m on both group header and redis container row with dimmed retained telemetry",
+    "Docker Containers grouped table at 390x844 phone light: amber dots, stacked Collection error · 12m and Stale · 25m cues beneath container names, and dimmed CPU/Memory bars render with 0px horizontal overflow",
+    "Expanded Docker container drawers (postgres stale at 1280x960 and 390x844 light; redis collection error at 1280x960 light): switch header dots from false-green to amber, render inline Stale data and Collection error notices naming the exact age and Docker daemon socket error, qualify CPU and Memory chart readings as last-known instead of live, and wrap deferred notes cleanly without clipping; at 390x844 the UTILIZATION card measures width 346px / right 363px inside drawerRight 371px and viewportWidth 390px (0px card/drawer/viewport overflow)",
+    "Zero console errors, zero page errors, zero unexpected failed requests, zero layout/bounding-rect failures, and 0px horizontal overflow across all eight scenarios; direct pixel review completed via read_file on all eight before/after pairs"
+  ],
+  "interactions": [
+    "Loaded /docker/overview in grouped mode (1280x900 light/dark, 390x844 light), flat mode (1280x900 light), and host-scoped mode (?host=docker-err-03, 1280x900 light), verifying status chip counts, severity row order, host group headers, container dots, stacked cues, and metric cell dimming",
+    "Expanded postgres (stale) and redis (collection error) container rows via row clicks at desktop (1280x960) and mobile (390x844) viewports, asserting chart-card and deferred-note bounding rects fit within drawer and viewport bounds"
+  ]
+}
