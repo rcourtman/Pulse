@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "23337d86f74f22a69e3a9944aafeba034b3cba83",
+  "verified_at": "2026-12-22T16:39:43Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertHistoryMobileList.tsx",
+    "frontend-modern/src/features/docker/DockerImageReferenceText.tsx",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx",
+    "frontend-modern/src/features/docker/DockerSplitText.tsx",
+    "frontend-modern/src/features/docker/DockerVolumesTable.tsx",
+    "frontend-modern/src/features/docker/dockerImageReference.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertHistoryMobileList.tsx": "b727ee13df187afc23e851eef9dc9fe8663552ddfe9fe35cc997cea7c6855b68",
+    "frontend-modern/src/features/docker/DockerImageReferenceText.tsx": "bb6471ff9eff40a09a28cd2a03d18dffe1faa4d0e1393c76dc10d7b341711760",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx": "9dd7fdad2d68d3e358446843613c7e44ed9db62c22926e7d3059153c7c0e1cfc",
+    "frontend-modern/src/features/docker/DockerSplitText.tsx": "8855d8bad38834c378d01b3a4b698935fe5b1b148ca386a25ba3acecac4880cc",
+    "frontend-modern/src/features/docker/DockerVolumesTable.tsx": "a8c3e374f2c470e2534522ac996017be80c16d12a8728511b1deb0b4f0898b14",
+    "frontend-modern/src/features/docker/dockerImageReference.ts": "a66eda0151480fabe7b395760cabc321794bbe60c1b55187a286de6211bf57f8"
+  },
+  "routes": [
+    "/alerts/history",
+    "/docker/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Alert History cards on a phone, first page with more remaining.",
+    "Docker volumes on a phone with the end of every name visible, including rows with stale data.",
+    "Desktop history table and volumes table."
+  ],
+  "interactions": [
+    "Pressed Load more: 25 cards were added and the remaining count dropped.",
+    "Opened and closed an alert timeline from a card.",
+    "No console errors or sideways page scroll at phone size."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the running app with demo data"
+}

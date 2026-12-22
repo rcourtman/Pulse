@@ -12155,6 +12155,13 @@ Availability results use the 700 shade in light mode for AA text contrast.
 
 `frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx` composes existing shared `SettingsPanel`, `FormSelect`, `FormTextarea`, `Toggle`, and `TlsVerificationWarningBanner` primitives while moving Server URL, Delivery targets, and saved API key validation directly beneath their owning controls with `aria-invalid`, `aria-describedby`, and `min-h-11 sm:min-h-0` inline quick-fix actions. Shared primitives are unchanged. Verified by `AlertAppriseDestinationsSection.test.tsx`, `SharedPrimitives.guardrails.test.ts`, `shared-template-audit.mjs`, and desktop/mobile browser captures on `/alerts/notifications`.
 
+### Phone lists keep their length and names readable
+
+A card list that can hold hundreds of items loads a page at a time on phones,
+even when it is windowed: windowing bounds the DOM, not the scroll length.
+Docker names whose siblings differ at the end render through `DockerSplitText`,
+so the head truncates and the tail stays visible.
+
 ### Telemetry failure-report timing disclosure in setup and settings catalogs (30 November 2026)
 
 `frontend-modern/src/i18n/messages.ts`, `messages.de.ts`, `messages.es.ts`, and `messages.fr.ts` disclose alongside the daily usage summary that a startup or runtime failure can send one immediate failure summary while telemetry is enabled, matching `docs/PRIVACY.md` and verified by `frontend-modern/src/i18n/__tests__/i18n.test.ts`.

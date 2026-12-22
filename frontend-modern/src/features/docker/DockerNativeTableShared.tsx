@@ -51,6 +51,8 @@ import {
   type DockerStaleNotice,
 } from './dockerPageModel';
 import { DockerImageReferenceText } from './DockerImageReferenceText';
+import { DockerSplitText } from './DockerSplitText';
+import { splitDockerVolumeName } from './dockerImageReference';
 import { makeDetailTimestampRow } from '@/features/platformPage/platformDetailTimestampRow';
 
 export type DockerNativeTableProps = {
@@ -477,6 +479,9 @@ export const DockerResourceNameCell: Component<{
   // Image rows name the resource by its reference, so a narrow cell keeps the
   // repository and tag visible instead of the shared registry prefix.
   imageReference?: boolean;
+  // Volume rows of one project share the start of their name, so a narrow cell
+  // keeps the end visible.
+  volumeName?: boolean;
   // Words that join the name on its line, for a field the layout has no
   // column for. The row stays one line tall; the name truncates first.
   detail?: JSX.Element;
@@ -512,9 +517,17 @@ export const DockerResourceNameCell: Component<{
       name={name()}
       url={props.resource.customUrl}
       class={`min-w-0 max-[359px]:[&>a]:hidden${props.stackDetail || props.stackDetailOnMobile ? ' max-w-full' : ''}`}
-      nameClass={`${props.imageReference ? 'flex min-w-0' : 'truncate'} font-semibold text-base-content`}
+      nameClass={`${props.imageReference || props.volumeName ? 'flex min-w-0' : 'truncate'} font-semibold text-base-content`}
     >
-      {props.imageReference ? <DockerImageReferenceText reference={name()} /> : undefined}
+      {props.imageReference ? (
+        <DockerImageReferenceText reference={name()} />
+      ) : props.volumeName ? (
+        <DockerSplitText
+          text={name()}
+          parts={splitDockerVolumeName(name())}
+          data-docker-volume-name
+        />
+      ) : undefined}
     </ResourceNameWithWebInterfaceLink>
   );
 

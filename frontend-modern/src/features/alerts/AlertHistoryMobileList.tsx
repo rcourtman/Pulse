@@ -1,4 +1,6 @@
 import { Show, createEffect, createMemo, createSignal, on, type Accessor } from 'solid-js';
+import { Button } from '@/components/shared/Button';
+import { useKioskMode } from '@/hooks/useKioskMode';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 import { getAlertHistoryResourceTypeBadgeClass } from '@/utils/alertHistoryPresentation';
@@ -58,18 +60,48 @@ function LiveMobileAlertDuration(props: { alert: AlertHistoryAlert }) {
   return <>{resolveAlertHistoryRowDuration(props.alert, now)}</>;
 }
 
+// Cards shown before the reader asks for more, and added each time they do.
+const ALERT_HISTORY_CARD_PAGE_SIZE = 25;
+
 export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
   const [investigation, setInvestigation] = createSignal<MobileAlertHistoryInvestigation | null>(
     null,
   );
 
+  const kioskMode = useKioskMode();
+  const [cardLimit, setCardLimit] = createSignal(ALERT_HISTORY_CARD_PAGE_SIZE);
+  // Another period, severity, search or alert is another list, so it starts at
+  // its first page. New alerts arriving keep the cards already opened.
+  createEffect(
+    on(
+      () => [
+        props.state.timeFilter?.(),
+        props.state.severityFilter?.(),
+        props.state.searchTerm?.(),
+        props.state.selectedBarIndex?.(),
+        props.state.focusedAlertId?.(),
+      ],
+      () => setCardLimit(ALERT_HISTORY_CARD_PAGE_SIZE),
+      { defer: true },
+    ),
+  );
+  const alertCount = createMemo(() =>
+    props.state.groupedAlerts().reduce((total, group) => total + group.alerts.length, 0),
+  );
+  // Nobody can press Load more on a kiosk wall display.
+  const visibleLimit = () => (kioskMode() ? Number.POSITIVE_INFINITY : cardLimit());
+  const remainingCount = () => Math.max(0, alertCount() - visibleLimit());
+
   const mobileItems = createMemo<AlertHistoryMobileItem[]>(() => {
     const items: AlertHistoryMobileItem[] = [];
+    let room = visibleLimit();
     for (const [groupIndex, group] of props.state.groupedAlerts().entries()) {
+      if (room <= 0) break;
       items.push({ kind: 'group', key: `group:${groupIndex}:${group.fullLabel}`, group });
-      for (const alert of group.alerts) {
+      for (const alert of group.alerts.slice(0, room)) {
         items.push({ kind: 'alert', key: `alert:${alert.id}:${alert.startTime}`, alert });
       }
+      room -= group.alerts.length;
     }
     return items;
   });
@@ -224,7 +256,7 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
       >
         <PlatformWindowedList
           items={mobileItems}
-          estimatedItemHeight={260}
+          estimatedItemHeight={170}
           enableThreshold={18}
           windowSize={24}
         >
@@ -255,27 +287,46 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
                 class={`overflow-hidden rounded-lg border border-border bg-surface p-3 ${status().rowClassName}`}
                 data-alert-history-row-key={rowKey()}
               >
-                <div class="flex items-start justify-between gap-3">
-                  <div class="min-w-0">
-                    <h4
-                      class="truncate text-sm font-semibold text-base-content"
-                      title={alert.resourceName}
-                    >
-                      {alert.resourceName}
-                    </h4>
-                    <span
-                      class={`${getAlertHistoryResourceTypeBadgeClass(alert.resourceType)} mt-1 inline-flex`}
-                      title={alert.resourceType}
-                    >
-                      {alert.title}
-                    </span>
-                  </div>
-                  <div class="flex shrink-0 flex-col items-end gap-1">
-                    <span class={getAlertIncidentLevelBadgeClass(alert.severity)}>
-                      {alert.severity}
-                    </span>
-                    <span class={status().className}>{status().label}</span>
-                  </div>
+                <div class="flex items-center gap-1.5">
+                  <h4
+                    class="min-w-0 flex-1 truncate text-sm font-semibold text-base-content"
+                    title={alert.resourceName}
+                  >
+                    {alert.resourceName}
+                  </h4>
+                  <span class={`shrink-0 ${getAlertIncidentLevelBadgeClass(alert.severity)}`}>
+                    {alert.severity}
+                  </span>
+                  <span class={`shrink-0 ${status().className}`}>{status().label}</span>
+                </div>
+                <div class="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
+                  <span
+                    class={`${getAlertHistoryResourceTypeBadgeClass(alert.resourceType)} inline-flex`}
+                    title={alert.resourceType}
+                  >
+                    {alert.title}
+                  </span>
+                  <time
+                    class="font-mono"
+                    dateTime={alert.startTime}
+                    title={props.state.formatAlertRowTimestamp(alert.startTime)}
+                  >
+                    {props.state.formatAlertRowTime(alert.startTime)}
+                  </time>
+                  <span data-alert-history-cell="duration">
+                    <span class="sr-only">Duration </span>
+                    <Show when={alert.status === 'active'} fallback={alert.duration}>
+                      <LiveMobileAlertDuration alert={alert} />
+                    </Show>
+                  </span>
+                  <Show when={alert.nodeDisplayName || alert.node}>
+                    {(node) => (
+                      <span class="max-w-full truncate" title={node()}>
+                        <span class="sr-only">Node </span>
+                        {node()}
+                      </span>
+                    )}
+                  </Show>
                 </div>
 
                 <Show
@@ -292,41 +343,10 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
                   {(detail) => <p class="mt-1 text-xs leading-relaxed text-muted">{detail()}</p>}
                 </Show>
 
-                <dl class="mt-3 grid grid-cols-3 gap-2 text-[10px] text-muted">
-                  <div>
-                    <dt class="uppercase tracking-wide">Time</dt>
-                    <dd class="mt-0.5 font-mono text-base-content">
-                      <time
-                        dateTime={alert.startTime}
-                        title={props.state.formatAlertRowTimestamp(alert.startTime)}
-                      >
-                        {props.state.formatAlertRowTime(alert.startTime)}
-                      </time>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt class="uppercase tracking-wide">Duration</dt>
-                    <dd class="mt-0.5 text-base-content" data-alert-history-cell="duration">
-                      <Show when={alert.status === 'active'} fallback={alert.duration}>
-                        <LiveMobileAlertDuration alert={alert} />
-                      </Show>
-                    </dd>
-                  </div>
-                  <div class="min-w-0">
-                    <dt class="uppercase tracking-wide">Node</dt>
-                    <dd
-                      class="mt-0.5 truncate text-base-content"
-                      title={alert.nodeDisplayName || alert.node || ''}
-                    >
-                      {alert.nodeDisplayName || alert.node || '—'}
-                    </dd>
-                  </div>
-                </dl>
-
                 <AlertHistoryItemActions
                   alert={alert}
                   state={props.state}
-                  class="mt-3"
+                  class="mt-2"
                   touchSized
                   timelineOpen={
                     investigation()?.kind === 'timeline' && investigation()?.rowKey === rowKey()
@@ -338,6 +358,18 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
             );
           }}
         </PlatformWindowedList>
+        <Show when={remainingCount() > 0}>
+          <div class="flex justify-center">
+            <Button
+              variant="secondary"
+              size="sm"
+              class="min-h-11"
+              onClick={() => setCardLimit((limit) => limit + ALERT_HISTORY_CARD_PAGE_SIZE)}
+            >
+              Load more ({remainingCount()} remaining)
+            </Button>
+          </div>
+        </Show>
       </div>
 
       <Show when={investigation()}>

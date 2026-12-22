@@ -11459,6 +11459,12 @@ unified resource fields:
 Verified by the 7-file Infrastructure Map Vitest suite, `tsc --noEmit`,
 `vite build`, and Playwright browser verification.
 
+### Docker volume names keep their end visible
+
+`DockerVolumesTable.tsx` splits names with `splitDockerVolumeName`: the last
+`_` or `-` segment when it is at most 16 characters, otherwise the last eight
+characters. The full name stays in the title, search and sort.
+
 ### Infrastructure Map link utilization, active traffic filter, Kubernetes/TrueNAS/Swarm ports, and network hover rings (27 November 2026)
 
 `frontend-modern/src/features/infrastructureMap/` extends the map model,
