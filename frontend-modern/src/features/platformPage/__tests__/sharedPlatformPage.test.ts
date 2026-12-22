@@ -572,6 +572,14 @@ describe('PlatformTableToolbar', () => {
       }),
     );
 
+    // With no view options of its own the table offers one switch, not a menu.
+    expect(screen.queryByRole('button', { name: 'View' })).not.toBeInTheDocument();
+    const hideTotals = screen.getByRole('button', { name: 'Hide inventory totals' });
+    fireEvent.click(hideTotals);
+    expect(screen.queryByText('3 rows')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show inventory totals' }));
+    expect(screen.getByText('3 rows')).toBeInTheDocument();
+
     const action = screen.getByRole('button', { name: 'Review attention' });
     expect(action.closest('.filter-bar')).not.toBeNull();
     expect(action.closest('.filter-bar')).toContainElement(screen.getByText('3 rows'));

@@ -174,7 +174,7 @@ describe('WorkloadsFilter', () => {
         within(inlineFilterGroup('Type')).getByRole('button', { name: 'LXCs, 325' }),
       ).toHaveTextContent('325');
       expect(
-        within(inlineFilterGroup('Status')).getByRole('button', { name: 'Degraded, 12' }),
+        within(inlineFilterGroup('Status')).getByRole('button', { name: 'Attention, 12' }),
       ).toHaveTextContent('12');
     });
 

@@ -12118,6 +12118,19 @@ using existing semantic palette tokens and `MetadataBadge` primitives.
 - Supported Community systemd and Proxmox VE hosts with the updated helper can enable Automatic Updates on Preview, while unsupported hosts (Docker, Pulse Pro, source builds, missing or disabled timer, missing or outdated helper) render the toggle disabled with a specific explanation and keep the header check-mode label aligned.
 - The unchecked toggle track uses high-contrast neutral classes (`bg-slate-300 dark:bg-slate-600`) against the `bg-surface-alt` card background.
 
+### One filter word, one totals switch and trouble-first status sorting
+
+A platform status filter calls the rows that need a look **Attention**; row
+badges keep the state itself (Degraded, Warning, Stale). Provider words such as
+Ceph's Warning stay where a filter mirrors the provider's own levels.
+`PlatformTableToolbar` shows the View menu only when the table has presentation
+options of its own. Otherwise the inventory totals preference is one button
+beside the counter, with the same stored preference. Status columns sort through
+`getPlatformTableStatusSortValue`, so the first press puts danger on top.
+Replication, Ceph, Docker Networks and Availability checks sort through
+`createPlatformTableSortState`; Storage pool headings stay presentation-only.
+Availability results use the 700 shade in light mode for AA text contrast.
+
 ### Apprise destination inline validation and quick-fix controls (19 December 2026)
 
 `frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx` composes existing shared `SettingsPanel`, `FormSelect`, `FormTextarea`, `Toggle`, and `TlsVerificationWarningBanner` primitives while moving Server URL, Delivery targets, and saved API key validation directly beneath their owning controls with `aria-invalid`, `aria-describedby`, and `min-h-11 sm:min-h-0` inline quick-fix actions. Shared primitives are unchanged. Verified by `AlertAppriseDestinationsSection.test.tsx`, `SharedPrimitives.guardrails.test.ts`, `shared-template-audit.mjs`, and desktop/mobile browser captures on `/alerts/notifications`.

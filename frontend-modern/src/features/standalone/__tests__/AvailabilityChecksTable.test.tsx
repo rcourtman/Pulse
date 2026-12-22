@@ -243,6 +243,15 @@ describe('AvailabilityChecksTable', () => {
       'offline',
       'healthy',
     ]);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Check$/ }));
+    const names = [...view.container.querySelectorAll('[data-availability-check-row]')];
+    expect(names.map((row) => row.getAttribute('data-availability-check-row'))).toEqual([
+      'healthy',
+      'offline',
+    ]);
+    window.localStorage.removeItem('availabilityChecksSortKey');
+    window.localStorage.removeItem('availabilityChecksSortDirection');
   });
 
   it('chips probe-reported results with the agent host that produced them', () => {

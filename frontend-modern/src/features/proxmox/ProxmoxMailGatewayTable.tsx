@@ -328,7 +328,7 @@ export const ProxmoxMailGatewayTable: Component<{
   });
   const openAlertsFor = (resource: Resource): Alert[] => openAlertsById().get(resource.id) ?? [];
   // Filtering keeps the provider's buckets: an alerted, reachable gateway
-  // or a gateway with stale readings counts under Degraded. Offline stays offline.
+  // or a gateway with stale readings counts under Attention. Offline stays offline.
   const effectiveStatus = (resource: Resource): string | undefined => {
     if (!hasStaleMailGatewayReadings(resource) && openAlertsFor(resource).length === 0)
       return resource.status;

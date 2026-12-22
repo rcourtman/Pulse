@@ -185,10 +185,16 @@ describe('getGuestPowerIndicator', () => {
     expect(result.label).toBe('Running');
   });
 
-  it('returns danger for stopped guest', () => {
-    const result = getGuestPowerIndicator({ status: 'stopped' }, true);
-    expect(result.variant).toBe('danger');
-    expect(result.label).toBe('Stopped');
+  it('keeps a stopped guest grey until its powered-off alert is open', () => {
+    expect(getGuestPowerIndicator({ status: 'stopped' }, true)).toEqual({
+      variant: 'muted',
+      label: 'Stopped',
+    });
+    expect(getGuestPowerIndicator({ status: 'stopped' }, true, true)).toEqual({
+      variant: 'danger',
+      label: 'Stopped, alert open',
+    });
+    expect(getGuestPowerIndicator({ status: 'running' }, true, true).variant).toBe('success');
   });
 
   it('returns danger when parent node is offline', () => {
@@ -292,7 +298,7 @@ describe('getGuestHealthIndicator', () => {
       label: stale.detail,
     });
     expect(getGuestHealthIndicator({ status: 'stopped', telemetryStale: stale }, true)).toEqual({
-      variant: 'danger',
+      variant: 'muted',
       label: `Stopped · ${stale.detail}`,
     });
     expect(

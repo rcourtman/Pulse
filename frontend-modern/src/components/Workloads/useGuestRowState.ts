@@ -239,7 +239,13 @@ export function useGuestRowState(props: GuestRowProps) {
 
   const parentOnline = createMemo(() => props.parentNodeOnline !== false);
   const isRunning = createMemo(() => isGuestRunning(props.guest, parentOnline()));
-  const guestStatus = createMemo(() => getGuestHealthIndicator(props.guest, parentOnline()));
+  const guestStatus = createMemo(() =>
+    getGuestHealthIndicator(
+      props.guest,
+      parentOnline(),
+      Boolean(props.alertStyles?.hasPoweredOffAlert),
+    ),
+  );
   const lockLabel = createMemo(() => (props.guest.lock || '').trim());
 
   const hasUnacknowledgedAlert = createMemo(() => !!props.alertStyles?.hasUnacknowledgedAlert);

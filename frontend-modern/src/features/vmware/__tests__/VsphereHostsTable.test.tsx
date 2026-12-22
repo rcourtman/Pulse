@@ -154,7 +154,7 @@ describe('VsphereHostsTable', () => {
 
     await fireEvent.click(
       within(screen.getByRole('group', { name: 'Status' })).getByRole('button', {
-        name: /^Degraded, \d+$/,
+        name: /^Attention, \d+$/,
       }),
     );
 

@@ -14,7 +14,7 @@ import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import type { StatusIndicatorVariant } from '@/utils/status';
-import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
+import { TableCell, TableRow } from '@/components/shared/Table';
 import { apiErrorFromResponse, apiFetch } from '@/utils/apiClient';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -31,11 +31,14 @@ import {
   formatPlatformTableRelativeTimeValue,
   getPlatformTableCellClassForKind,
   getPlatformTableContainerLayout,
-  getPlatformTableHeadClassForKind,
   getPlatformTableRowClass,
   type PlatformTableContainerLayout,
   type PlatformTableFilterOption,
   PlatformTableEmptyState,
+  PlatformSortableTableHead,
+  createPlatformTableSortState,
+  getPlatformTableStatusSortValue,
+  type PlatformTableSortValue,
   PlatformTableLoadingState,
   PlatformTableShell,
   PlatformWindowedRows,
@@ -511,6 +514,24 @@ export function readReplicationSyncTime(
   }
   return { state: 'known', ms };
 }
+
+const REPLICATION_SORT_KEYS = [
+  'guest',
+  'status',
+  'job',
+  'route',
+  'schedule',
+  'lastSync',
+  'nextSync',
+  'duration',
+  'fails',
+  'error',
+] as const;
+
+type ReplicationSortKey = (typeof REPLICATION_SORT_KEYS)[number];
+
+const replicationSyncSortValue = (time: ReplicationSyncTime): number | null =>
+  time.state === 'known' ? time.ms : null;
 
 function lastSyncFor(job: ReplicationJob, now: number) {
   const time = readReplicationSyncTime(job.lastSyncTime, job.lastSyncUnix, now);
@@ -1017,6 +1038,48 @@ export const ProxmoxReplicationTable: Component<{
       ? matchingJobs()
       : matchingJobs().filter((job) => classifyJob(job, staleNoticeFor(job)) === want);
   const filtered = createMemo(() => filterByStatus(status()));
+  const getReplicationSortValue = (
+    job: ReplicationJob,
+    key: ReplicationSortKey,
+  ): PlatformTableSortValue => {
+    switch (key) {
+      case 'guest':
+        return job.guestName?.trim() || formatGuestLabel(job);
+      case 'status':
+        return getPlatformTableStatusSortValue(
+          indicatorFor(classifyJob(job, staleNoticeFor(job))).variant,
+        );
+      case 'job':
+        return job.jobId || job.id;
+      case 'route':
+        return `${job.sourceNode?.trim() ?? ''} ${job.targetNode?.trim() ?? ''}`.trim() || null;
+      case 'schedule':
+        return job.schedule || null;
+      case 'lastSync':
+        return replicationSyncSortValue(
+          readReplicationSyncTime(job.lastSyncTime, job.lastSyncUnix),
+        );
+      case 'nextSync':
+        return job.enabled
+          ? replicationSyncSortValue(readReplicationSyncTime(job.nextSyncTime, job.nextSyncUnix))
+          : null;
+      case 'duration':
+        return job.lastSyncDurationSeconds ?? null;
+      case 'fails':
+        return replicationFailCount(job) ?? null;
+      case 'error':
+        return job.error?.trim() || null;
+      default:
+        key satisfies never;
+        return null;
+    }
+  };
+  const sort = createPlatformTableSortState({
+    storageKey: 'proxmoxReplication',
+    sortKeys: REPLICATION_SORT_KEYS,
+    descendingFirst: ['lastSync', 'duration', 'fails'],
+  });
+  const sortedRows = createMemo(() => sort.sortRows(filtered(), getReplicationSortValue));
   const hasStaleDisplayedJobs = createMemo(() =>
     filtered().some((job) => Boolean(staleNoticeByJobId().get(job.id))),
   );
@@ -1297,72 +1360,102 @@ export const ProxmoxReplicationTable: Component<{
                 }
                 header={
                   <>
-                    <TableHead
-                      class={`${getPlatformTableHeadClassForKind('name')} ${columnWidthClass('guest')} ${mobileHeadClass()}`}
+                    <PlatformSortableTableHead
+                      kind="name"
+                      sort={sort}
+                      sortKey="guest"
+                      class={`${columnWidthClass('guest')} ${mobileHeadClass()}`}
                     >
                       Guest
-                    </TableHead>
-                    <TableHead
-                      class={`${getPlatformTableHeadClassForKind('text')} ${columnWidthClass('status')} ${mobileHeadClass()}`}
+                    </PlatformSortableTableHead>
+                    <PlatformSortableTableHead
+                      kind="text"
+                      sort={sort}
+                      sortKey="status"
+                      class={`${columnWidthClass('status')} ${mobileHeadClass()}`}
                     >
                       {isCompact() ? 'State' : 'Status'}
-                    </TableHead>
+                    </PlatformSortableTableHead>
                     <Show when={showJob()}>
-                      <TableHead
-                        class={`${getPlatformTableHeadClassForKind('text')} ${columnWidthClass('job')} ${mobileHeadClass()}`}
+                      <PlatformSortableTableHead
+                        kind="text"
+                        sort={sort}
+                        sortKey="job"
+                        class={`${columnWidthClass('job')} ${mobileHeadClass()}`}
                       >
                         Job
-                      </TableHead>
+                      </PlatformSortableTableHead>
                     </Show>
-                    <TableHead
-                      class={`${getPlatformTableHeadClassForKind('text')} ${columnWidthClass('route')} ${mobileHeadClass()}`}
+                    <PlatformSortableTableHead
+                      kind="text"
+                      sort={sort}
+                      sortKey="route"
+                      class={`${columnWidthClass('route')} ${mobileHeadClass()}`}
                       title="Source → target"
                     >
                       Route
-                    </TableHead>
+                    </PlatformSortableTableHead>
                     <Show when={showSchedule()}>
-                      <TableHead
-                        class={`${getPlatformTableHeadClassForKind('text')} ${columnWidthClass('schedule')}`}
+                      <PlatformSortableTableHead
+                        kind="text"
+                        sort={sort}
+                        sortKey="schedule"
+                        class={columnWidthClass('schedule')}
                       >
                         Schedule
-                      </TableHead>
+                      </PlatformSortableTableHead>
                     </Show>
-                    <TableHead
-                      class={`${getPlatformTableHeadClassForKind('numeric-value')} ${columnWidthClass('lastSync')} ${mobileHeadClass()} ${mobileLastSyncClass()}`}
+                    <PlatformSortableTableHead
+                      kind="numeric-value"
+                      sort={sort}
+                      sortKey="lastSync"
+                      class={`${columnWidthClass('lastSync')} ${mobileHeadClass()} ${mobileLastSyncClass()}`}
                     >
                       {layout() === 'compact' ? 'Ago' : 'Last sync'}
-                    </TableHead>
+                    </PlatformSortableTableHead>
                     <Show when={showNext()}>
-                      <TableHead
-                        class={`${getPlatformTableHeadClassForKind('numeric-value')} ${columnWidthClass('nextSync')} ${mobileHeadClass()}`}
+                      <PlatformSortableTableHead
+                        kind="numeric-value"
+                        sort={sort}
+                        sortKey="nextSync"
+                        class={`${columnWidthClass('nextSync')} ${mobileHeadClass()}`}
                       >
                         {layout() === 'compact' ? 'Next' : 'Next sync'}
-                      </TableHead>
+                      </PlatformSortableTableHead>
                     </Show>
                     <Show when={showOperational()}>
-                      <TableHead
-                        class={`${getPlatformTableHeadClassForKind('numeric-value')} ${columnWidthClass('duration')}`}
+                      <PlatformSortableTableHead
+                        kind="numeric-value"
+                        sort={sort}
+                        sortKey="duration"
+                        class={columnWidthClass('duration')}
                       >
                         Duration
-                      </TableHead>
-                      <TableHead
-                        class={`${getPlatformTableHeadClassForKind('numeric-value')} ${columnWidthClass('fails')}`}
+                      </PlatformSortableTableHead>
+                      <PlatformSortableTableHead
+                        kind="numeric-value"
+                        sort={sort}
+                        sortKey="fails"
+                        class={columnWidthClass('fails')}
                       >
                         Fails
-                      </TableHead>
+                      </PlatformSortableTableHead>
                     </Show>
                     <Show when={showError()}>
-                      <TableHead
-                        class={`${getPlatformTableHeadClassForKind('text')} ${columnWidthClass('error')}`}
+                      <PlatformSortableTableHead
+                        kind="text"
+                        sort={sort}
+                        sortKey="error"
+                        class={columnWidthClass('error')}
                       >
                         Error
-                      </TableHead>
+                      </PlatformSortableTableHead>
                     </Show>
                   </>
                 }
                 body={
                   <>
-                    <PlatformWindowedRows items={filtered} estimatedRowHeight={32}>
+                    <PlatformWindowedRows items={sortedRows} estimatedRowHeight={32}>
                       {(job) => {
                         const staleNotice = () => staleNoticeFor(job);
                         const unconfirmedSchedule = () => Boolean(staleNotice());

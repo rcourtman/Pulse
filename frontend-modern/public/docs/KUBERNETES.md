@@ -641,7 +641,7 @@ presenting retained healthy states as current.
   degraded** means collection reported a warning. Each cue shows the live age of
   the last Kubernetes report when Pulse knows it.
 - **Filters, search and overview placement.** Stale and collection-errored
-  Kubernetes resources leave **Healthy** and appear under **Degraded**. Stale
+  Kubernetes resources leave **Healthy** and appear under **Attention**. Stale
   and collection-errored nodes also appear in **Nodes needing attention** on
   **Kubernetes → Overview**. Inventory table search matches the **Stale data**
   label and recorded Kubernetes source error text, as well as **Collection

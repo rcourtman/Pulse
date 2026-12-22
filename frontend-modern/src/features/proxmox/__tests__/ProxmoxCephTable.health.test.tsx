@@ -46,6 +46,25 @@ const table = (resources: () => Resource[]) => (
 describe('Ceph reported health', () => {
   afterEach(cleanup);
 
+  it('puts clusters that need a look on top when Health is pressed', async () => {
+    window.localStorage.clear();
+    render(() =>
+      table(() => [
+        cluster('Birch', 'online', 'HEALTH_OK'),
+        cluster('Cedar', 'degraded', 'HEALTH_WARN'),
+        cluster('Dogwood', 'offline', 'ERR'),
+      ]),
+    );
+    const names = () =>
+      screen
+        .getAllByRole('button', { name: /details for/ })
+        .map((button) => button.getAttribute('aria-label')?.split(' ').pop());
+    expect(names()).toEqual(['Birch', 'Cedar', 'Dogwood']);
+    await fireEvent.click(screen.getByRole('button', { name: 'Health' }));
+    expect(names()).toEqual(['Dogwood', 'Cedar', 'Birch']);
+    window.localStorage.clear();
+  });
+
   it('does not count missing or unrecognized health as healthy when topology is present', async () => {
     const resources = [
       cluster('Alder', 'unknown', ''),

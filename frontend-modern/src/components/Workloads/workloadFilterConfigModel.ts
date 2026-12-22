@@ -23,7 +23,7 @@ export const WORKLOAD_STATUS_FILTER_OPTIONS: Array<{ value: WorkloadsStatusMode;
   [
     { value: 'all', label: 'All' },
     { value: 'running', label: 'Running' },
-    { value: 'degraded', label: 'Degraded' },
+    { value: 'degraded', label: 'Attention' },
     { value: 'stopped', label: 'Stopped' },
   ];
 

@@ -392,7 +392,7 @@ describe('AgentsMachinesTable stale telemetry presentation', () => {
       /Telemetry is stale for edge-nas \(16m\)/,
     );
     expect(screen.getByRole('button', { name: 'Healthy, 1' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Degraded, 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Attention, 1' })).toBeInTheDocument();
     expect(document.querySelectorAll('[data-agent-machine-stale-cue]')).toHaveLength(1);
 
     // Search matches stale error text
@@ -463,7 +463,7 @@ describe('AgentsMachinesTable stale telemetry presentation', () => {
     await fireEvent.click(screen.getByLabelText('Temp'));
 
     expect(screen.getByRole('button', { name: 'Healthy, 1' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Degraded, 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Attention, 1' })).toBeInTheDocument();
     expect(screen.getByTestId('agent-machines-stale-banner')).toHaveTextContent(/stale-temp/);
     expect(screen.getByTestId('agent-machines-stale-banner')).not.toHaveTextContent(
       /live-with-stale-probe/,

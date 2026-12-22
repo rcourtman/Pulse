@@ -3,6 +3,8 @@ import ChevronDownIcon from 'lucide-solid/icons/chevron-down';
 import ChevronLeftIcon from 'lucide-solid/icons/chevron-left';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import ChevronUpIcon from 'lucide-solid/icons/chevron-up';
+import EyeIcon from 'lucide-solid/icons/eye';
+import EyeOffIcon from 'lucide-solid/icons/eye-off';
 import RotateCcwIcon from 'lucide-solid/icons/rotate-ccw';
 import TriangleAlertIcon from 'lucide-solid/icons/triangle-alert';
 import {
@@ -18,7 +20,7 @@ import {
   type Component,
   type JSX,
 } from 'solid-js';
-import { Button } from '@/components/shared/Button';
+import { ActionIconButton, Button } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { type FilterOption as PlatformTableFilterOption } from '@/components/shared/FilterButtonGroup';
 import { FilterBar, filterChipStatusDot, type FilterDef } from '@/components/shared/FilterBar';
@@ -47,6 +49,7 @@ import {
   splitSearchExclusions,
   type SearchTermSplit,
 } from '@/utils/searchQuery';
+import type { StatusIndicatorVariant } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { formatTemperature } from '@/utils/temperature';
 import { formatVmwareClusterServices } from '@/utils/vmwareDisplay';
@@ -561,6 +564,14 @@ export const getPlatformTableDateTimeSortValue = (
   return parsed ? parsed.getTime() : null;
 };
 
+// Status columns sort by how much the row needs a look, so the first click on
+// the header puts trouble on top.
+export const getPlatformTableStatusSortValue = (variant: StatusIndicatorVariant): number => {
+  if (variant === 'danger') return 0;
+  if (variant === 'warning') return 1;
+  return variant === 'success' ? 3 : 2;
+};
+
 export type PlatformTableSortState<SortKey extends string> = {
   sortKey: () => SortKey | null;
   sortDirection: () => PlatformTableSortDirection;
@@ -656,6 +667,7 @@ export function PlatformSortableTableHead<SortKey extends string>(props: {
   class?: string;
   // Percent width for the tablet band (see platformTableBandWidthStyle).
   bandWidth?: number;
+  title?: string;
   children: JSX.Element;
 }) {
   // Resolve once: sort changes must not recreate a responsive label's DOM
@@ -678,6 +690,7 @@ export function PlatformSortableTableHead<SortKey extends string>(props: {
         .trim()}
       aria-sort={props.sortKey !== undefined ? props.sort.getAriaSort(props.sortKey) : undefined}
       style={platformTableBandWidthStyle(props.bandWidth)}
+      title={props.title}
       onClick={handleClick}
     >
       <Show when={props.sortKey !== undefined} fallback={label()}>
@@ -1166,7 +1179,7 @@ export const PLATFORM_HEALTH_FILTER_OPTIONS: PlatformTableFilterOption<PlatformR
   [
     { value: 'all', label: 'All' },
     { value: 'online', label: 'Healthy', tone: 'success', leading: statusDot('bg-emerald-500') },
-    { value: 'degraded', label: 'Degraded', tone: 'warning', leading: statusDot('bg-amber-500') },
+    { value: 'degraded', label: 'Attention', tone: 'warning', leading: statusDot('bg-amber-500') },
     { value: 'offline', label: 'Offline', tone: 'danger', leading: statusDot('bg-red-500') },
   ];
 
@@ -1431,6 +1444,12 @@ export function PlatformTableToolbar<T extends string | number>(props: {
     { deserialize: deserializePlatformEstateCountsVisibility },
   );
 
+  // A View menu holding only the inventory totals preference hid one switch
+  // behind a menu on most pages. Tables without view options of their own show
+  // that switch beside the counter instead.
+  const featureViewOptions = children(() => props.viewOptions);
+  const hasFeatureViewOptions = createMemo(() => featureViewOptions.toArray().some(Boolean));
+
   // Migrated onto the shared FilterBar so every platform table inherits the
   // same combinable-filter UX (chip rail, saved-view scaffolding, mobile
   // collapse) instead of a bespoke search + segmented-status row. The public
@@ -1484,32 +1503,52 @@ export function PlatformTableToolbar<T extends string | number>(props: {
       showAddFilterLabel={false}
       leadingControls={props.leadingControls}
       viewOptions={
-        <>
-          {props.viewOptions}
-          <div>
-            <div class="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
-              Inventory totals
+        hasFeatureViewOptions() ? (
+          <>
+            {featureViewOptions()}
+            <div>
+              <div class="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
+                Inventory totals
+              </div>
+              <FilterSegmentedControl
+                aria-label="Inventory totals visibility"
+                value={inventoryCountsVisible() ? 'shown' : 'hidden'}
+                onChange={(value) => setInventoryCountsVisible(value === 'shown')}
+                options={[
+                  { value: 'shown', label: 'Show' },
+                  { value: 'hidden', label: 'Hide' },
+                ]}
+              />
             </div>
-            <FilterSegmentedControl
-              aria-label="Inventory totals visibility"
-              value={inventoryCountsVisible() ? 'shown' : 'hidden'}
-              onChange={(value) => setInventoryCountsVisible(value === 'shown')}
-              options={[
-                { value: 'shown', label: 'Show' },
-                { value: 'hidden', label: 'Hide' },
-              ]}
-            />
-          </div>
-        </>
+          </>
+        ) : undefined
       }
       trailingControls={
-        <Show when={inventoryCountsVisible()}>
-          <PlatformResourceCounter
-            visible={props.visible}
-            total={props.total}
-            rowNoun={props.rowNoun}
-          />
-        </Show>
+        <>
+          <Show when={inventoryCountsVisible()}>
+            <PlatformResourceCounter
+              visible={props.visible}
+              total={props.total}
+              rowNoun={props.rowNoun}
+            />
+          </Show>
+          <Show when={!hasFeatureViewOptions()}>
+            <ActionIconButton
+              tone="muted"
+              size="sm"
+              class={inventoryCountsVisible() ? '' : 'ml-auto'}
+              label={inventoryCountsVisible() ? 'Hide inventory totals' : 'Show inventory totals'}
+              onClick={() => setInventoryCountsVisible(!inventoryCountsVisible())}
+            >
+              <Show
+                when={inventoryCountsVisible()}
+                fallback={<EyeIcon class="h-3.5 w-3.5" aria-hidden="true" />}
+              >
+                <EyeOffIcon class="h-3.5 w-3.5" aria-hidden="true" />
+              </Show>
+            </ActionIconButton>
+          </Show>
+        </>
       }
       showClearAll={() => Boolean(props.hasActiveFilters) || props.search().trim().length > 0}
       onClearAll={props.onResetFilters}

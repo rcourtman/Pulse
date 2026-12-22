@@ -1772,7 +1772,7 @@ describe('Storage', () => {
     setStorageFilter('Status', 'Warning');
     expect(rowIds()).toEqual(['storage-alert-stale', 'storage-stale']);
 
-    setStorageFilter('Status', 'Needs attention');
+    setStorageFilter('Status', 'Attention');
     expect(rowIds()).toEqual(['storage-alert-stale', 'storage-faulted-stale', 'storage-stale']);
 
     setStorageFilter('Status', 'All');

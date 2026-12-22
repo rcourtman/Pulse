@@ -610,7 +610,7 @@ describe('DockerApplications', () => {
       expect(dot('chk-unknown-freshness').className).toContain('bg-amber-500');
       expect(result('chk-unknown-freshness')).toHaveTextContent('/metrics: 11 ms');
       expect(result('chk-unknown-freshness').className).toContain('text-amber-700');
-      expect(result('chk-unknown-freshness').className).not.toContain('text-emerald-600');
+      expect(result('chk-unknown-freshness').className).not.toContain('text-emerald-700');
       expect(cue('chk-unknown-freshness')).toHaveAttribute(
         'data-endpoint-check-attention-cue',
         'freshness-unknown',
@@ -633,7 +633,7 @@ describe('DockerApplications', () => {
 
       // Fresh passing control: stays green with no cue.
       expect(dot('chk-fresh-pass').className).toContain('bg-emerald-500');
-      expect(result('chk-fresh-pass').className).toContain('text-emerald-600');
+      expect(result('chk-fresh-pass').className).toContain('text-emerald-700');
       expect(cue('chk-fresh-pass')).toBeNull();
 
       // Unchecked and disabled controls: stay muted with no cue.
@@ -657,7 +657,7 @@ describe('DockerApplications', () => {
         })),
       );
       expect(dot('chk-stale-pass').className).toContain('bg-emerald-500');
-      expect(result('chk-stale-pass').className).toContain('text-emerald-600');
+      expect(result('chk-stale-pass').className).toContain('text-emerald-700');
       expect(cue('chk-stale-pass')).toBeNull();
     } finally {
       vi.useRealTimers();

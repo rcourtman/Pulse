@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "base_sha": "23337d86f74f22a69e3a9944aafeba034b3cba83",
+  "verified_at": "2026-12-22T21:09:08Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/AvailabilityProbeStatusCard.tsx",
+    "frontend-modern/src/components/Storage/storagePageState.ts",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx",
+    "frontend-modern/src/components/Workloads/useGuestRowState.ts",
+    "frontend-modern/src/components/Workloads/workloadFilterConfigModel.ts",
+    "frontend-modern/src/features/docker/DockerNetworksTable.tsx",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx",
+    "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx",
+    "frontend-modern/src/utils/availabilityProbePresentation.ts",
+    "frontend-modern/src/utils/status.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/AvailabilityProbeStatusCard.tsx": "1a85eac1823e73688a03bf755a22e4cf33d6925e7b54338594e8c52c75a21948",
+    "frontend-modern/src/components/Storage/storagePageState.ts": "7b8e0df68e4e375255b8cd9980ae825dfb7995b41c8266b150bc18e14fc71cb7",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx": "349b04858617cf4cb562268cc46b9931ea1c9a8d7146938c11f662ed69233337",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx": "79bd4abd91a83a8db2f58c8e76e86f76254e92dc875db905c38655cadc3e6936",
+    "frontend-modern/src/components/Workloads/useGuestRowState.ts": "179da4f5fd8f55a229d057a38554a22c63d36790c24713201dc7ca47e616e646",
+    "frontend-modern/src/components/Workloads/workloadFilterConfigModel.ts": "585ae3aed9e8a88e766bfe83dd13a089f918f431da93af07e77474425ab55777",
+    "frontend-modern/src/features/docker/DockerNetworksTable.tsx": "a075e0699dc9a5433095bb1045c68e376bc37960d38267f322b221f217c3a73c",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx": "377f79cc57acdcf551c57cdbf42192ab24488b985c4381a76b145d4227088273",
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx": "006d1e7edca9ce62e895144a0ad2d36dc0de95c83c062cc5b56917760d116448",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx": "5bf1be6fe30ba32f0e55efb7b0caa782fd7ba59bfbea93c74065150b429df0e9",
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "16064cd6ccebb0475ce2cb70acfd11f2f2c96beb0717ce5ae4f2493315cb2394",
+    "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx": "0231de86520b737e4f7415e036fe8dcff149119f6d05cc971ba442eec1b057dd",
+    "frontend-modern/src/utils/availabilityProbePresentation.ts": "36160d7455fc1e6646bafd7b82be8096a36ace75824e9427887357ba107c2f0f",
+    "frontend-modern/src/utils/status.ts": "391dbbba05db4ae26a1d65239f7f97c4b29a7a0900795b087c20ae36672481a7"
+  },
+  "routes": [
+    "/proxmox/guests",
+    "/proxmox/replication",
+    "/proxmox/ceph",
+    "/docker",
+    "/docker/networks",
+    "/availability"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Stopped guests grey, and the four with an open powered-off alert red.",
+    "Attention filter with counts.",
+    "Tables with no view options show one totals switch; Docker Overview keeps its View menu.",
+    "Availability table and fleet views in light and dark with no contrast failures."
+  ],
+  "interactions": [
+    "Pressed one column header on Replication, Ceph, Networks and Availability at both sizes: rows reordered and aria-sort updated.",
+    "Hid and showed the inventory totals.",
+    "Filtered guests to Stopped.",
+    "No console errors, clipped headers or sideways page scroll."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the running app with demo data"
+}

@@ -348,11 +348,11 @@ describe('AvailabilityChecksTable stale-readings banner', () => {
     );
 
     // Filtering to Healthy hides stale checks and removes the banner.
-    fireEvent.click(screen.getByRole('button', { name: /Healthy/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Healthy/ }));
     expect(screen.queryByTestId('availability-checks-stale-banner')).not.toBeInTheDocument();
 
     // Filtering to Degraded restores the banner.
-    fireEvent.click(screen.getByRole('button', { name: /Degraded/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Attention/ }));
     expect(screen.getByTestId('availability-checks-stale-banner')).toBeInTheDocument();
 
     // Searching narrows the banner to the matching stale check.
@@ -517,7 +517,7 @@ describe('AvailabilityChecksTable stale-readings banner', () => {
 
     // Backend-stale check leaves Healthy and joins Degraded with an amber Stale indicator and cue.
     expect(screen.getByRole('button', { name: 'Healthy, 0' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Degraded, 2' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Attention, 2' })).toBeInTheDocument();
 
     const row = container.querySelector('[data-availability-check-row="backend-stale"]')!;
     expect(row.querySelector('[data-availability-attention-cue="stale"]')).toHaveTextContent(

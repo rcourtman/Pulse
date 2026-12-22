@@ -65,7 +65,7 @@ export const DEFAULT_STORAGE_SORT_OPTIONS: Array<{ value: StorageSortKey; label:
 
 export const STORAGE_STATUS_FILTER_OPTIONS: StorageOption[] = [
   { value: 'all', label: 'All' },
-  { value: 'attention', label: 'Needs attention' },
+  { value: 'attention', label: 'Attention' },
   { value: 'available', label: 'Healthy' },
   { value: 'warning', label: 'Warning' },
   { value: 'critical', label: 'Critical' },

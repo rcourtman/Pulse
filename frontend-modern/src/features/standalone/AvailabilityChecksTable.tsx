@@ -20,20 +20,24 @@ import { InlineNotice } from '@/components/shared/InlineNotice';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { FilterSegmentedControl } from '@/components/shared/FilterToolbar';
 import { StatusDot } from '@/components/shared/StatusDot';
-import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
+import { TableCell, TableRow } from '@/components/shared/Table';
 import { describeStaleSourceItems } from '@/features/platformPage/staleSourceSummary';
 import {
   PLATFORM_HEALTH_FILTER_OPTIONS,
   PlatformResponsiveTableLabel,
   PlatformTableDurationValue,
   PlatformTableEmptyState,
+  PlatformSortableTableHead,
+  createPlatformTableSortState,
+  getPlatformTableStatusSortValue,
+  type PlatformTableSortValue,
+  getPlatformTableDateTimeSortValue,
   PlatformTableRelativeTimeValue,
   PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   filterPlatformResources,
   getPlatformTableCellClassForKind,
-  getPlatformTableHeadClassForKind,
   type PlatformResourceStatusFilter,
   PlatformTableShell,
   PlatformWindowedRows,
@@ -71,6 +75,7 @@ import {
   AVAILABILITY_HISTORY_RANGE_OPTIONS,
   getAvailabilityHistoryRangeMeta,
   getAvailabilityUptimeCell,
+  getAvailabilityUptimeVerdict,
 } from '@/utils/availabilityHistoryPresentation';
 
 // Loaded only when Fleet view is selected so Table view does not ship the fleet grid chunk.
@@ -120,8 +125,6 @@ export const resolveAvailabilityChecksView = (
 const settingsLinkClass =
   'inline-flex min-h-11 sm:min-h-8 items-center justify-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500';
 
-const textHeadClass = getPlatformTableHeadClassForKind('text');
-const numericHeadClass = getPlatformTableHeadClassForKind('numeric-value');
 const textCellClass = getPlatformTableCellClassForKind('text');
 const numericCellClass = getPlatformTableCellClassForKind('numeric-value');
 
@@ -147,6 +150,20 @@ const formatFailures = (
       : undefined;
   return { label: `${failures} in a row`, title };
 };
+
+const AVAILABILITY_SORT_KEYS = [
+  'check',
+  'method',
+  'target',
+  'result',
+  'uptime',
+  'checked',
+  'lastHealthy',
+  'failures',
+  'interval',
+] as const;
+
+type AvailabilitySortKey = (typeof AVAILABILITY_SORT_KEYS)[number];
 
 const AVAILABILITY_HISTORY_REFRESH_MS = 5 * 60 * 1000;
 const AVAILABILITY_SEARCH_LABEL = 'Search availability checks';
@@ -288,6 +305,46 @@ export const AvailabilityChecksTable: Component<{
           .map((target) => [target.targetId, target]),
       ),
   );
+  const getCheckSortValue = (check: Resource, key: AvailabilitySortKey): PlatformTableSortValue => {
+    const availability = availabilityFor(check);
+    switch (key) {
+      case 'check':
+        return check.name;
+      case 'method':
+        return (
+          getAvailabilityProbePresentation(check)?.methodLabel ?? availability?.protocol ?? null
+        );
+      case 'target':
+        return formatTarget(check);
+      case 'result':
+        return getPlatformTableStatusSortValue(
+          getAvailabilityCheckStatusIndicator(check, now()).variant,
+        );
+      case 'uptime': {
+        const summary = historyByTarget().get(availability?.targetId ?? '')?.summary;
+        const verdict = summary && getAvailabilityUptimeVerdict(summary);
+        return verdict && 'percent' in verdict ? verdict.percent : null;
+      }
+      case 'checked':
+        return getPlatformTableDateTimeSortValue(availability?.lastChecked);
+      case 'lastHealthy':
+        return getPlatformTableDateTimeSortValue(availability?.lastSuccess);
+      case 'failures':
+        return availability?.consecutiveFailures || null;
+      case 'interval':
+        return availability?.pollIntervalSeconds ?? null;
+      default:
+        key satisfies never;
+        return null;
+    }
+  };
+  const sort = createPlatformTableSortState({
+    storageKey: 'availabilityChecks',
+    sortKeys: AVAILABILITY_SORT_KEYS,
+    descendingFirst: ['checked', 'lastHealthy', 'failures'],
+  });
+  // Until a header is pressed, checks that need attention lead.
+  const sortedChecks = createMemo(() => sort.sortRows(orderedChecks(), getCheckSortValue));
   const drawer = createPlatformResourceDetailState({ idPrefix: 'availability-check-detail' });
   useEscapeToClosePlatformResourceDetail(drawer);
   const resolveResourceLabel = createPlatformResourceLabelResolver(() => props.resources);
@@ -488,46 +545,83 @@ export const AvailabilityChecksTable: Component<{
               tableClass="min-w-full table-fixed text-xs md:min-w-[900px]"
               header={
                 <>
-                  <TableHead
-                    class={`${getPlatformTableHeadClassForKind('name')} platform-table-mobile-w-30 md:w-[20%]`}
+                  <PlatformSortableTableHead
+                    kind="name"
+                    sort={sort}
+                    sortKey="check"
+                    class="platform-table-mobile-w-30 md:w-[20%]"
                   >
                     Check
-                  </TableHead>
-                  <TableHead
-                    class={`${textHeadClass} platform-table-phone-hidden platform-table-mobile-w-15 md:w-[12%]`}
+                  </PlatformSortableTableHead>
+                  <PlatformSortableTableHead
+                    kind="text"
+                    sort={sort}
+                    sortKey="method"
+                    class="platform-table-phone-hidden platform-table-mobile-w-15 md:w-[12%]"
                   >
                     Method
-                  </TableHead>
-                  <TableHead
-                    class={`${textHeadClass} platform-table-phone-hidden platform-table-mobile-w-25 md:w-[22%]`}
+                  </PlatformSortableTableHead>
+                  <PlatformSortableTableHead
+                    kind="text"
+                    sort={sort}
+                    sortKey="target"
+                    class="platform-table-phone-hidden platform-table-mobile-w-25 md:w-[22%]"
                   >
                     Target
-                  </TableHead>
-                  <TableHead class={`${numericHeadClass} platform-table-mobile-w-15 md:w-[12%]`}>
+                  </PlatformSortableTableHead>
+                  <PlatformSortableTableHead
+                    kind="numeric-value"
+                    sort={sort}
+                    sortKey="result"
+                    class="platform-table-mobile-w-15 md:w-[12%]"
+                  >
                     Result
-                  </TableHead>
-                  <TableHead
-                    class={`${numericHeadClass} hidden lg:table-cell lg:w-[9%]`}
+                  </PlatformSortableTableHead>
+                  <PlatformSortableTableHead
+                    kind="numeric-value"
+                    sort={sort}
+                    sortKey="uptime"
+                    class="hidden lg:table-cell lg:w-[9%]"
                     title={historyRangeMeta().headerTitle}
                   >
                     {historyRangeMeta().columnLabel}
-                  </TableHead>
-                  <TableHead class={`${numericHeadClass} platform-table-mobile-w-15 md:w-[10%]`}>
+                  </PlatformSortableTableHead>
+                  <PlatformSortableTableHead
+                    kind="numeric-value"
+                    sort={sort}
+                    sortKey="checked"
+                    class="platform-table-mobile-w-15 md:w-[10%]"
+                  >
                     <PlatformResponsiveTableLabel compact="Seen" full="Checked" />
-                  </TableHead>
-                  <TableHead class={`${numericHeadClass} hidden lg:table-cell lg:w-[10%]`}>
+                  </PlatformSortableTableHead>
+                  <PlatformSortableTableHead
+                    kind="numeric-value"
+                    sort={sort}
+                    sortKey="lastHealthy"
+                    class="hidden lg:table-cell lg:w-[10%]"
+                  >
                     Last healthy
-                  </TableHead>
-                  <TableHead class={`${numericHeadClass} hidden lg:table-cell lg:w-[8%]`}>
+                  </PlatformSortableTableHead>
+                  <PlatformSortableTableHead
+                    kind="numeric-value"
+                    sort={sort}
+                    sortKey="failures"
+                    class="hidden lg:table-cell lg:w-[8%]"
+                  >
                     Failures
-                  </TableHead>
-                  <TableHead class={`${numericHeadClass} hidden 2xl:table-cell 2xl:w-[7%]`}>
+                  </PlatformSortableTableHead>
+                  <PlatformSortableTableHead
+                    kind="numeric-value"
+                    sort={sort}
+                    sortKey="interval"
+                    class="hidden 2xl:table-cell 2xl:w-[7%]"
+                  >
                     Interval
-                  </TableHead>
+                  </PlatformSortableTableHead>
                 </>
               }
               body={
-                <PlatformWindowedRows items={orderedChecks} estimatedRowHeight={32}>
+                <PlatformWindowedRows items={sortedChecks} estimatedRowHeight={32}>
                   {(check) => {
                     const row = createMemo(() => {
                       const nowMs = now();

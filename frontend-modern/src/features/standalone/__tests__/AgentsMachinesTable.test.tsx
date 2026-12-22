@@ -289,21 +289,21 @@ describe('AgentsMachinesTable', () => {
       vi.advanceTimersByTime(RELATIVE_TIME_TICK_MS);
       expect(rows()).toHaveLength(0);
       expect(chip('Healthy', 0)).toHaveAttribute('aria-pressed', 'true');
-      expect(chip('Degraded', 1)).toBeInTheDocument();
+      expect(chip('Attention', 1)).toBeInTheDocument();
       expect(chip('Offline', 0)).toBeInTheDocument();
       expect(document.activeElement).toBe(healthy);
       expect(search()).toBe('silent');
       expect(status()).toBe('online');
       expect(JSON.stringify(machines)).toBe(original);
 
-      fireEvent.click(chip('Degraded', 1));
+      fireEvent.click(chip('Attention', 1));
       expect(rows()).toHaveLength(1);
       expect(rows()[0].querySelector('span[role="img"]')).toHaveClass('bg-amber-500');
       expect(screen.getByRole('img', { name: 'Stale' })).toHaveAttribute('title', 'Stale');
       expect(screen.getByTestId('agent-machine-cpu-bar')).toHaveAttribute('data-usage', '24');
       setMachines(0, 'lastSeen', Date.now());
       expect(rows()).toHaveLength(0);
-      expect(chip('Degraded', 0)).toHaveAttribute('aria-pressed', 'true');
+      expect(chip('Attention', 0)).toHaveAttribute('aria-pressed', 'true');
       expect(chip('Healthy', 1)).toBeInTheDocument();
 
       fireEvent.click(chip('Healthy', 1));
@@ -311,7 +311,7 @@ describe('AgentsMachinesTable', () => {
       setMachines(0, 'lastSeen', 0);
       setMachines(0, 'agent', 'stale', true);
       expect(rows()).toHaveLength(0);
-      fireEvent.click(chip('Degraded', 1));
+      fireEvent.click(chip('Attention', 1));
       expect(rows()).toHaveLength(1);
       expect(machines[0].status).toBe('online');
 
@@ -355,7 +355,7 @@ describe('AgentsMachinesTable', () => {
     expect(ids()).toHaveLength(4);
     fireEvent.click(screen.getByRole('button', { name: 'Healthy, 1' }));
     expect(ids()).toEqual(['fresh']);
-    fireEvent.click(screen.getByRole('button', { name: 'Degraded, 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Attention, 1' }));
     expect(ids()).toEqual(['unknown']);
     fireEvent.click(screen.getByRole('button', { name: 'Offline, 1' }));
     expect(ids()).toEqual(['offline']);

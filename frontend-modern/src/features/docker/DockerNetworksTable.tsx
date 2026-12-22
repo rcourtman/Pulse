@@ -8,18 +8,21 @@ import {
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
 import { StatusDot } from '@/components/shared/StatusDot';
-import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
+import { TableCell, TableRow } from '@/components/shared/Table';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
 import {
   PlatformResponsiveTableLabel,
   type PlatformTableFilterOption,
   PlatformTableEmptyState,
+  PlatformSortableTableHead,
+  createPlatformTableSortState,
+  getPlatformTableStatusSortValue,
+  type PlatformTableSortValue,
   PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   getPlatformTableCellClassForKind,
   getPlatformTableContainerLayout,
-  getPlatformTableHeadClassForKind,
   type PlatformTableContainerLayout,
   PlatformTableShell,
   PlatformWindowedRows,
@@ -58,6 +61,17 @@ import {
   type DockerNetworkAttachmentRow,
   type DockerStaleNotice,
 } from './dockerPageModel';
+
+const DOCKER_NETWORK_SORT_KEYS = [
+  'network',
+  'attached',
+  'state',
+  'subnets',
+  'driver',
+  'host',
+] as const;
+
+type DockerNetworkSortKey = (typeof DOCKER_NETWORK_SORT_KEYS)[number];
 
 type DockerNetworkFilter = 'all' | 'attention' | 'in-use' | 'unused';
 
@@ -616,6 +630,36 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
     }
     return [...byId.values()];
   });
+  const getNetworkSortValue = (
+    resource: Resource,
+    key: DockerNetworkSortKey,
+  ): PlatformTableSortValue => {
+    switch (key) {
+      case 'network':
+        return dockerResourceName(resource);
+      case 'attached':
+        return networkAttachments(resource).length;
+      case 'state':
+        return getPlatformTableStatusSortValue(
+          networkRowIndicator(resource, attachmentAttention(networkAttachments(resource))).variant,
+        );
+      case 'subnets':
+        return asTrimmedString(resource.docker?.subnets?.[0]?.subnet) || null;
+      case 'driver':
+        return asTrimmedString(resource.docker?.driver) || null;
+      case 'host':
+        return hostIdentities().labelFor(resource) || null;
+      default:
+        key satisfies never;
+        return null;
+    }
+  };
+  const sort = createPlatformTableSortState({
+    storageKey: 'dockerNetworks',
+    sortKeys: DOCKER_NETWORK_SORT_KEYS,
+    descendingFirst: ['attached'],
+  });
+  const sortedRows = createMemo(() => sort.sortRows(tableState.filtered(), getNetworkSortValue));
   const drawer = createPlatformResourceDetailState({ idPrefix: 'docker-network-drawer' });
   const observedWidth = useObservedElementWidth();
   const layout = createMemo(() =>
@@ -687,47 +731,65 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
             tableClass="min-w-0 table-fixed text-xs"
             header={
               <>
-                <TableHead
-                  class={`${getPlatformTableHeadClassForKind('name')} platform-table-mobile-w-30 ${columnWidthClass('network')}`}
+                <PlatformSortableTableHead
+                  kind="name"
+                  sort={sort}
+                  sortKey="network"
+                  class={`platform-table-mobile-w-30 ${columnWidthClass('network')}`}
                 >
                   Network
-                </TableHead>
-                <TableHead
-                  class={`${getPlatformTableHeadClassForKind('text')} ${columnWidthClass('attached')}`}
+                </PlatformSortableTableHead>
+                <PlatformSortableTableHead
+                  kind="text"
+                  sort={sort}
+                  sortKey="attached"
+                  class={columnWidthClass('attached')}
                 >
                   <PlatformResponsiveTableLabel compact="Attached" full="Attached workloads" />
-                </TableHead>
-                <TableHead
-                  class={`${getPlatformTableHeadClassForKind('text')} ${columnWidthClass('attention')}`}
+                </PlatformSortableTableHead>
+                <PlatformSortableTableHead
+                  kind="text"
+                  sort={sort}
+                  sortKey="state"
+                  class={columnWidthClass('attention')}
                 >
                   State
-                </TableHead>
+                </PlatformSortableTableHead>
                 <Show when={showSubnet()}>
-                  <TableHead
-                    class={`${getPlatformTableHeadClassForKind('text')} ${columnWidthClass('subnet')}`}
+                  <PlatformSortableTableHead
+                    kind="text"
+                    sort={sort}
+                    sortKey="subnets"
+                    class={columnWidthClass('subnet')}
                   >
                     Subnets
-                  </TableHead>
+                  </PlatformSortableTableHead>
                 </Show>
                 <Show when={showDriver()}>
-                  <TableHead
-                    class={`${getPlatformTableHeadClassForKind('text')} ${columnWidthClass('driver')}`}
+                  <PlatformSortableTableHead
+                    kind="text"
+                    sort={sort}
+                    sortKey="driver"
+                    class={columnWidthClass('driver')}
                   >
                     Driver
-                  </TableHead>
+                  </PlatformSortableTableHead>
                 </Show>
                 <Show when={showHost()}>
-                  <TableHead
-                    class={`${getPlatformTableHeadClassForKind('text')} ${columnWidthClass('host')}`}
+                  <PlatformSortableTableHead
+                    kind="text"
+                    sort={sort}
+                    sortKey="host"
+                    class={columnWidthClass('host')}
                   >
                     Host
-                  </TableHead>
+                  </PlatformSortableTableHead>
                 </Show>
               </>
             }
             body={
               <>
-                <PlatformWindowedRows items={tableState.filtered} estimatedRowHeight={32}>
+                <PlatformWindowedRows items={sortedRows} estimatedRowHeight={32}>
                   {(resource) => {
                     const detailRowId = () => drawer.detailRowId(resource);
                     const isExpanded = () => drawer.isExpanded(resource);

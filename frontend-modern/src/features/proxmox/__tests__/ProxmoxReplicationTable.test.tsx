@@ -476,6 +476,37 @@ describe('ProxmoxReplicationTable relative times', () => {
 
   afterEach(() => vi.useRealTimers());
 
+  it('sorts jobs by a pressed header and returns to the reported order', async () => {
+    window.localStorage.clear();
+    renderInRouter(() => (
+      <ProxmoxReplicationTable
+        jobs={[
+          replicationJob({ id: 'a', jobId: '100-0', failCount: 0 }),
+          replicationJob({ id: 'b', jobId: '101-0', failCount: 4 }),
+        ]}
+        error={undefined}
+        onRetry={() => undefined}
+        emptyIcon={<span />}
+        emptyTitle="No replication jobs"
+        emptyDescription="Replication jobs appear here."
+      />
+    ));
+    const jobs = () =>
+      screen
+        .getAllByRole('button', { name: /details for replication job/ })
+        .map((button) => button.getAttribute('aria-label')?.match(/job (\S+)/)?.[1]);
+    const fails = () => screen.getByRole('button', { name: /^Fails/ });
+    await fireEvent.click(fails());
+    expect(jobs()).toEqual(['101-0', '100-0']);
+    expect(screen.getByRole('columnheader', { name: /^Fails/ })).toHaveAttribute(
+      'aria-sort',
+      'descending',
+    );
+    await fireEvent.click(fails());
+    await fireEvent.click(fails());
+    expect(jobs()).toEqual(['100-0', '101-0']);
+  });
+
   it('keeps the compact Last sync and Next sync moving while the job does not change', () => {
     vi.useFakeTimers({ now: start });
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
