@@ -331,3 +331,32 @@ func TestDiscreteRefireRecordConsumedOnce(t *testing.T) {
 		t.Fatalf("StartedAt = %v, want original start carried through %v", incident.StartedAt, t0)
 	}
 }
+
+func TestDropPendingForResourceExcept(t *testing.T) {
+	state := NewState()
+	confirmRule := DiscreteRule{Confirmations: 3}
+	immediateRule := DiscreteRule{Confirmations: 1}
+
+	// Pending connectivity confirmation to preserve, pending anomaly to drop,
+	// firing incident to preserve, and another resource's pending incident to preserve.
+	state.ApplyDiscrete(DiscreteSignal{ResourceID: "pmg-1", Key: "connectivity", Matched: true, Severity: SeverityCritical, ObservedAt: t0}, confirmRule)
+	state.ApplyDiscrete(DiscreteSignal{ResourceID: "pmg-1", Key: "anomaly-spam", Matched: true, Severity: SeverityWarning, ObservedAt: t0}, confirmRule)
+	state.ApplyDiscrete(DiscreteSignal{ResourceID: "pmg-1", Key: "queue-depth", Matched: true, Severity: SeverityWarning, ObservedAt: t0}, immediateRule)
+	state.ApplyDiscrete(DiscreteSignal{ResourceID: "pmg-2", Key: "anomaly-spam", Matched: true, Severity: SeverityWarning, ObservedAt: t0}, confirmRule)
+
+	if dropped := state.DropPendingForResourceExcept("pmg-1", "connectivity"); dropped != 1 {
+		t.Fatalf("dropped = %d, want 1", dropped)
+	}
+	if _, ok := state.Incident("pmg-1", "anomaly-spam"); ok {
+		t.Fatal("expected pending anomaly-spam to be dropped")
+	}
+	if inc, ok := state.Incident("pmg-1", "connectivity"); !ok || inc.State != StatePending || inc.Confirmations != 1 {
+		t.Fatalf("connectivity incident = %+v (ok=%v), want pending with 1 confirmation preserved", inc, ok)
+	}
+	if inc, ok := state.Incident("pmg-1", "queue-depth"); !ok || inc.State != StateFiring {
+		t.Fatalf("queue-depth incident = %+v (ok=%v), want firing preserved", inc, ok)
+	}
+	if inc, ok := state.Incident("pmg-2", "anomaly-spam"); !ok || inc.State != StatePending {
+		t.Fatalf("pmg-2 anomaly incident = %+v (ok=%v), want other resource preserved", inc, ok)
+	}
+}
