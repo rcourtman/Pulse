@@ -275,9 +275,19 @@ func TestMetricObservationGapRestartsRecovery(t *testing.T) {
 				t.Parallel()
 				m, elapsed := continuityManager(t, false)
 				id, metric, observe := continuityObserver(t, m, route, gap)
-				observe(95, false) // Critical evidence retains its legacy immediate activation.
+				if route == "host-disk-temperature" {
+					// Temperature waits out the delay at every level, so start
+					// the breach one delay before the clock reaches zero.
+					elapsed.Store(-int64(time.Minute))
+					observe(95, false)
+					if len(m.GetActiveAlerts()) != 0 {
+						t.Fatal("critical disk temperature fired before its delay")
+					}
+					elapsed.Store(0)
+				}
+				observe(95, false) // Other critical evidence activates at once.
 				if len(m.GetActiveAlerts()) != 1 {
-					t.Fatal("critical control did not fire immediately")
+					t.Fatal("critical control did not fire")
 				}
 				if err := m.AcknowledgeAlert(m.GetActiveAlerts()[0].ID, "operator"); err != nil {
 					t.Fatal(err)

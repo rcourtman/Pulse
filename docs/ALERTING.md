@@ -67,6 +67,12 @@ is open, it also clears only after the reading has stayed at or below its
 clear value for the same delay. A resource with its own grace override,
 below, uses that override instead.
 
+Starting in `v6.12.0`, a temperature reading waits out the delay even at the
+critical level, so a processor or drive that is hot for a few seconds does not
+raise an alert. Heat that stays above the trigger for the whole delay still
+does, as a critical alert if the reading is that high. Earlier versions alerted
+on the first critical reading.
+
 Starting in `v6.12.0` (not in `v6.10.0` or `v6.11.0`), when a host agent's
 reporting lease expires, Pulse treats the silence as a gap in evidence and
 restarts pending CPU, memory, and filesystem usage alert runs as well as

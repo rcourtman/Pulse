@@ -23,18 +23,26 @@ func defaultMetricStabilityDelay(metricType string) int {
 
 // metricStabilityFor keeps noisy gauges trustworthy without adding a second
 // operator-facing policy surface. The configured alert delay is the one
-// stability window on both lifecycle edges; critical evidence bypasses only
-// the legacy/default activation delay, never an explicit intent policy.
+// stability window on both lifecycle edges.
+//
+// Only critical memory opens without waiting, because a guest near its limit
+// can be killed within the window. Temperature waits at every level: a loaded
+// processor or NVMe drive touches critical readings for seconds as normal
+// behaviour, and opening on each one repeated the same alert all day. The
+// bypass covers only the legacy/default activation delay, never an explicit
+// intent policy.
 func metricStabilityFor(metricType string, delaySeconds int) metricStabilityPolicy {
 	if delaySeconds <= 0 {
 		return metricStabilityPolicy{}
 	}
 	switch strings.ToLower(strings.TrimSpace(metricType)) {
-	case "memory", "temperature", "disktemperature", "disk_temperature":
+	case "memory":
 		return metricStabilityPolicy{
 			CriticalBypassesDelay: true,
 			RecoveryDelaySeconds:  delaySeconds,
 		}
+	case "temperature", "disktemperature", "disk_temperature":
+		return metricStabilityPolicy{RecoveryDelaySeconds: delaySeconds}
 	default:
 		return metricStabilityPolicy{}
 	}
