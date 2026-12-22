@@ -3383,7 +3383,10 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    separately dispatched GitHub Actions workflow run. The release
    candidate and SignPath workflow run must contain only GitHub-hosted jobs;
    its hosted handoff job may dispatch and wait for the isolated compiler run,
-   and compilation must remain separate from signing authority. The compiler
+   and compilation must remain separate from signing authority. GitHub can
+   answer 404 for a run it has only just created, so that wait must tolerate
+   failed run reads for up to ten minutes in a row within its own deadline, and
+   must still verify the exact run identity and result afterwards. The compiler
    workflow must execute from the same exact workflow SHA as the parent release
    and must produce one exact-version, exact-source-SHA manifest
    covering the complete frontend and binary payload. That manifest may cover
