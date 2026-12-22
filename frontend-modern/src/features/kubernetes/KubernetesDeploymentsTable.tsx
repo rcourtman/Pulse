@@ -25,7 +25,6 @@ import type { Resource } from '@/types/resource';
 import {
   compareKubernetesDeployments,
   filterKubernetesResources,
-  getKubernetesSourceFreshnessNotice,
   kubernetesClusterLabel,
   mapKubernetesDeploymentStatus,
   type KubernetesResourceStatusFilter,
@@ -36,6 +35,7 @@ import {
   KubernetesStaleDataCue,
   KubernetesTableFrame,
   createKubernetesDetailState,
+  useLiveKubernetesFreshness,
 } from './KubernetesRecordDetail';
 
 // Kubernetes Deployments are scheduling abstractions over their controlled
@@ -231,7 +231,7 @@ export const KubernetesDeploymentsTable: Component<{
                 const ns = () => formatPlatformTableTextValue(deployment.kubernetes?.namespace);
                 const cluster = () => kubernetesClusterLabel(deployment) || '—';
                 const indicator = () => mapKubernetesDeploymentStatus(deployment);
-                const freshness = () => getKubernetesSourceFreshnessNotice(deployment);
+                const freshness = useLiveKubernetesFreshness(() => deployment);
                 const isExpanded = () => drawer.isExpanded(deployment);
                 return (
                   <>
@@ -276,14 +276,14 @@ export const KubernetesDeploymentsTable: Component<{
                         {cluster()}
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content md:table-cell`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content md:table-cell${freshness() ? ' opacity-50' : ''}`}
                       >
                         <PlatformTableNumberValue
                           value={deployment.kubernetes?.desiredReplicas ?? 0}
                         />
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-phone-hidden text-base-content`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-phone-hidden text-base-content${freshness() ? ' opacity-50' : ''}`}
                       >
                         <PlatformTableNumberValue
                           value={deployment.kubernetes?.updatedReplicas ?? 0}
@@ -291,7 +291,7 @@ export const KubernetesDeploymentsTable: Component<{
                       </TableCell>
                       {/* Ready is the count behind the dot's replica verdict. */}
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} ${getPlatformStatusTextToneClass(indicator().variant) || 'text-base-content'}`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} ${getPlatformStatusTextToneClass(indicator().variant) || 'text-base-content'}${freshness() ? ' opacity-50' : ''}`}
                         data-kubernetes-deployment-ready={indicator().variant}
                       >
                         <PlatformTableNumberValue
@@ -302,14 +302,14 @@ export const KubernetesDeploymentsTable: Component<{
                         </span>
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-phone-hidden text-base-content`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-phone-hidden text-base-content${freshness() ? ' opacity-50' : ''}`}
                       >
                         <PlatformTableNumberValue
                           value={deployment.kubernetes?.availableReplicas ?? 0}
                         />
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content platform-table-narrow-hidden`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content platform-table-narrow-hidden${freshness() ? ' opacity-50' : ''}`}
                       >
                         <span title={deployment.kubernetes?.createdAt || ''}>
                           <PlatformTableRelativeTimeValue

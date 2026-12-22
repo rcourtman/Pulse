@@ -580,14 +580,23 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
         k8s_model = doc_text(
             "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
         )
+        k8s_staleness = doc_text(
+            "frontend-modern/src/features/platformPage/resourceStaleness.ts"
+        )
         for marker in (
             "KUBERNETES_COLLECTION_DEGRADED_LABEL",
             "KUBERNETES_COLLECTION_ERROR_LABEL",
-            "const lastReadingMs = getSourceLastReadingMs(resource, 'kubernetes');",
-            "Last Kubernetes report: ${age} ago.",
+            "getKubernetesSourceFreshnessNotice,",
         ):
             with self.subTest(k8s_marker=marker):
                 self.assertIn(marker, k8s_model)
+        for marker in (
+            "getResourceSourceStatus(resource, 'kubernetes')?.lastSeen",
+            "resolveResourceStaleAge(k8sLastSeen, null, nowMs)",
+            "Last Kubernetes report: ${age} ago.",
+        ):
+            with self.subTest(k8s_staleness_marker=marker):
+                self.assertIn(marker, k8s_staleness)
 
     def test_unified_resources_documents_docker_collection_error_banners_and_cues(self):
         doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))

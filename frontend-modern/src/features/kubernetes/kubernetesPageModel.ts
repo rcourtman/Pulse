@@ -11,25 +11,19 @@ import {
   type StatusIndicatorVariant,
 } from '@/utils/status';
 import { getUnifiedResourceAlertStyles } from '@/utils/alerts';
-import { getServerNow } from '@/utils/relativeTimeClock';
 import {
-  ensureStaleNoticeSentence,
   getKubernetesSourceError,
-  getKubernetesSourceFreshnessNotice as getBaseKubernetesSourceFreshnessNotice,
+  getKubernetesSourceFreshnessNotice,
   hasStaleKubernetesReadings,
   KUBERNETES_STALE_READINGS_LABEL,
-  type KubernetesSourceFreshnessNotice,
 } from '@/features/platformPage/resourceStaleness';
-import {
-  getSourceLastReadingMs,
-  resolveStaleSourceAge,
-} from '@/features/platformPage/staleSourceSummary';
 import { hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
 
 export {
   getKubernetesSourceFreshnessKind,
+  getKubernetesSourceFreshnessNotice,
   hasStaleKubernetesReadings,
   KUBERNETES_COLLECTION_DEGRADED_LABEL,
   KUBERNETES_COLLECTION_ERROR_LABEL,
@@ -186,28 +180,6 @@ export const kubernetesScopeDisplayLabel = (resource: Resource, singleCluster: b
 
 const hasImpairedKubernetesSource = (resource: Resource): boolean =>
   hasImpairedResourceSource(resource, 'kubernetes');
-
-export const getKubernetesSourceFreshnessNotice = (
-  resource: Resource,
-  nowMs = getServerNow(),
-): KubernetesSourceFreshnessNotice | null => {
-  const notice = getBaseKubernetesSourceFreshnessNotice(resource, nowMs);
-  if (!notice || notice.kind === 'stale') return notice;
-
-  // Collection errors and degraded collection can coexist with staleness on a
-  // linked host agent or health check; date them only from the Kubernetes
-  // source's own lastSeen timestamp.
-  const lastReadingMs = getSourceLastReadingMs(resource, 'kubernetes');
-  const age = resolveStaleSourceAge(lastReadingMs, null, nowMs);
-  return {
-    ...notice,
-    detail: age
-      ? `${ensureStaleNoticeSentence(notice.detail)} Last Kubernetes report: ${age} ago.`
-      : notice.detail,
-    ...(age ? { age } : {}),
-    ...(lastReadingMs !== null ? { lastReadingMs } : {}),
-  };
-};
 
 export const describeKubernetesStaleReadings = (resource: Resource): string =>
   getKubernetesSourceFreshnessNotice(resource)?.detail ?? '';

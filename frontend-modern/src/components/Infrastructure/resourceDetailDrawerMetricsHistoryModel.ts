@@ -27,6 +27,7 @@ import {
 } from '@/utils/agentResources';
 import {
   ensureStaleNoticeSentence,
+  getKubernetesSourceFreshnessNotice,
   getResourceStaleness,
 } from '@/features/platformPage/resourceStaleness';
 import { getDockerContainerStaleNotice } from '@/features/docker/dockerPageModel';
@@ -359,6 +360,43 @@ const isDockerContainerResource = (resource: Resource): boolean =>
     Boolean(resource.docker) ||
     resource.sources?.includes('docker') === true);
 
+const KUBERNETES_METRICS_RESOURCE_TYPES = new Set([
+  'k8s-cluster',
+  'k8s-node',
+  'pod',
+  'k8s-deployment',
+]);
+
+const isKubernetesMetricsResource = (resource: Resource): boolean =>
+  KUBERNETES_METRICS_RESOURCE_TYPES.has(resource.type) ||
+  (resource.type === 'agent' &&
+    (resource.platformType === 'kubernetes' ||
+      resource.platformScopes?.includes('kubernetes') === true ||
+      resource.sources?.includes('kubernetes') === true ||
+      Boolean(resource.kubernetes?.nodeUid) ||
+      Boolean(resource.kubernetes?.kubeletVersion)));
+
+const getRetainedKubernetesReading = (
+  resource: Resource,
+  nowMs?: number,
+): { isNode: boolean; message: string; hasLiveAge: boolean } | null => {
+  if (!isKubernetesMetricsResource(resource)) return null;
+  const stale = getKubernetesSourceFreshnessNotice(resource, nowMs);
+  if (!stale) return null;
+  const isHybridAgentHost = resource.type === 'agent';
+  // On a merged host carrying both Pulse Agent and Kubernetes node metadata,
+  // keep live host CPU/memory/disk/network metrics flowing while the Pulse
+  // Agent source is connected.
+  if (isHybridAgentHost && getResourceSourceHealth(resource, 'agent') === 'connected') {
+    return null;
+  }
+  return {
+    isNode: isHybridAgentHost || resource.type === 'k8s-node',
+    message: ensureStaleNoticeSentence(stale.detail),
+    hasLiveAge: typeof stale.lastReadingMs === 'number',
+  };
+};
+
 const getRetainedDockerContainerReading = (
   resource: Resource,
   parentHost?: Resource,
@@ -381,6 +419,7 @@ export const hasLiveResourceMetricsHistoryStaleAge = (
     getRetainedVcenterReading(resource)?.hasLiveAge ||
     getRetainedTrueNASReading(resource)?.hasLiveAge ||
     getRetainedStandaloneAgentReading(resource)?.hasLiveAge ||
+    getRetainedKubernetesReading(resource)?.hasLiveAge ||
     getRetainedDockerContainerReading(resource, parentHost)?.hasLiveAge,
   );
 
@@ -487,6 +526,33 @@ export const getResourceMetricsHistoryDeferredMetrics = (
       }
     }
   }
+  const retainedKubernetes = getRetainedKubernetesReading(resource, nowMs);
+  if (retainedKubernetes) {
+    const { isNode, message } = retainedKubernetes;
+    const entries: Record<string, number | undefined> = {
+      cpu: finiteMetric(resource.cpu?.current),
+      memory: resource.memory ? finiteMetric(getMemoryPercent(resource)) : undefined,
+      disk: resource.disk ? finiteMetric(getDiskPercent(resource)) : undefined,
+      netin: finiteMetric(resource.network?.rxBytes),
+      netout: finiteMetric(resource.network?.txBytes),
+      diskread: finiteMetric(resource.diskIO?.readRate),
+      diskwrite: finiteMetric(resource.diskIO?.writeRate),
+      ...(isNode
+        ? {
+            temperature: finiteMetric(resourceTemperature(resource)),
+            gpu: getResourceGPUUtilizationPercent(resource),
+            gpu_memory: getResourceGPUMemoryPercent(resource),
+            gpu_temperature: getResourceGPUTemperatureCelsius(resource),
+          }
+        : {}),
+    };
+    for (const [metric, lastKnownValue] of Object.entries(entries)) {
+      if (metrics[metric]) continue;
+      if (metric === 'cpu' || metric === 'memory' || lastKnownValue !== undefined) {
+        metrics[metric] = { lastKnownValue, message };
+      }
+    }
+  }
   const retainedDockerContainer = getRetainedDockerContainerReading(resource, parentHost, nowMs);
   if (retainedDockerContainer) {
     const { message } = retainedDockerContainer;
@@ -529,11 +595,13 @@ export const getResourceMetricsHistoryCurrentMetrics = (
   const retainedVcenter = getRetainedVcenterReading(resource);
   const retainedTrueNAS = getRetainedTrueNASReading(resource);
   const retainedStandaloneAgent = getRetainedStandaloneAgentReading(resource);
+  const retainedKubernetes = getRetainedKubernetesReading(resource);
   const retainedDockerContainer = getRetainedDockerContainerReading(resource, parentHost);
   const hideHost =
     retainedVcenter?.isHost === true ||
     retainedTrueNAS?.kind === 'system' ||
     Boolean(retainedStandaloneAgent) ||
+    Boolean(retainedKubernetes) ||
     Boolean(retainedDockerContainer);
   const hideStorage =
     (retainedVcenter !== null && !retainedVcenter.isHost) || retainedTrueNAS?.kind === 'storage';

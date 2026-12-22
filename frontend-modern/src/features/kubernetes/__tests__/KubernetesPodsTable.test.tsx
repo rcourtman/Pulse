@@ -486,4 +486,56 @@ describe('KubernetesPodsTable', () => {
       'platform-table-mobile-w-10',
     );
   });
+
+  it('dims retained Ready, Restarts, and Age cells on stale pods while keeping healthy pods undimmed', () => {
+    const healthyPod = makeResource({
+      id: 'pod-healthy',
+      name: 'web-healthy-0',
+      status: 'online',
+      sourceStatus: { kubernetes: { status: 'connected' } },
+      kubernetes: {
+        clusterName: 'prod',
+        namespace: 'apps',
+        podName: 'web-healthy-0',
+        podPhase: 'Running',
+        podContainers: [{ name: 'web', ready: true, state: 'running', restartCount: 0 }],
+      },
+    });
+    const stalePod = makeResource({
+      id: 'pod-stale',
+      name: 'web-stale-0',
+      status: 'online',
+      sourceStatus: { kubernetes: { status: 'stale', lastSeen: '2026-12-22T06:00:00Z' } },
+      kubernetes: {
+        clusterName: 'prod',
+        namespace: 'apps',
+        podName: 'web-stale-0',
+        podPhase: 'Running',
+        podContainers: [{ name: 'web', ready: true, state: 'running', restartCount: 2 }],
+      },
+    });
+
+    const { container } = render(() => (
+      <KubernetesPodsTable
+        resources={[healthyPod, stalePod]}
+        emptyIcon={<span />}
+        emptyTitle="No pods"
+        emptyDescription="No pods"
+        showToolbar={false}
+      />
+    ));
+
+    // Columns: Pod(0), Scope(1), Node(2), Status(3), Ready(4), Restarts(5), Owner(6), Image(7), Age(8)
+    const healthyCells = Array.from(
+      container.querySelectorAll('[data-kubernetes-pod-row="pod-healthy"] td'),
+    );
+    const staleCells = Array.from(
+      container.querySelectorAll('[data-kubernetes-pod-row="pod-stale"] td'),
+    );
+    for (const idx of [4, 5, 8]) {
+      expect(healthyCells[idx]).not.toHaveClass('opacity-50');
+      expect(staleCells[idx]).toHaveClass('opacity-50');
+    }
+    expect(staleCells[0]).not.toHaveClass('opacity-50');
+  });
 });

@@ -59,6 +59,7 @@ export const getKubernetesMemorySortValue = (resource: Resource): number | null 
 export const KubernetesCpuMemoryCells: Component<{
   resource: Resource;
   canRenderMetrics: boolean;
+  dimmed?: boolean;
   memoryFallback: JSX.Element;
 }> = (props) => {
   const alertsActivation = useAlertsActivation();
@@ -68,10 +69,11 @@ export const KubernetesCpuMemoryCells: Component<{
   const memoryUsed = () => getPlatformTableFiniteMetric(props.resource.memory?.used) ?? 0;
   const memoryPercentOnly = () =>
     memoryTotal() > 0 ? undefined : getPlatformTableFiniteMetric(props.resource.memory?.current);
-  const metricCellClass = `${getPlatformTableCellClassForKind('metric-bar')} w-[20%] md:w-auto`;
+  const metricCellClass = () =>
+    `${getPlatformTableCellClassForKind('metric-bar')} w-[20%] md:w-auto${props.dimmed ? ' opacity-50' : ''}`;
   return (
     <>
-      <TableCell class={metricCellClass}>
+      <TableCell class={metricCellClass()}>
         <ResponsiveMetricCell
           class="w-full"
           value={cpuPercent() ?? 0}
@@ -82,7 +84,7 @@ export const KubernetesCpuMemoryCells: Component<{
           thresholds={alertsActivation.getMetricThresholds('kubernetes', 'cpu', alertResourceIds())}
         />
       </TableCell>
-      <TableCell class={metricCellClass}>
+      <TableCell class={metricCellClass()}>
         <Show
           when={props.canRenderMetrics && (memoryTotal() > 0 || memoryPercentOnly() !== undefined)}
           fallback={props.memoryFallback}
