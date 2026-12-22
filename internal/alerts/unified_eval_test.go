@@ -1716,16 +1716,57 @@ func TestCriticalNodeTemperatureWaitsOutStabilityWindow(t *testing.T) {
 	}
 }
 
+// CPU is judged on a rolling average that a short burst can push over the
+// trigger for a few minutes. It opens and closes on the same window as memory
+// and temperature, so a burst raises nothing and one busy spell is one alert.
+func TestCPUWaitsOutStabilityWindowOnBothEdges(t *testing.T) {
+	t.Parallel()
+	m, clock := newMetricStatusTestManager(t)
+	threshold := &HysteresisThreshold{Trigger: 80, Clear: 75}
+	observe := func(percent float64) bool {
+		m.checkMetric("vm-busy", "database", "node-1", "pve-1", "VM", "cpu", percent, threshold, nil)
+		m.mu.RLock()
+		defer m.mu.RUnlock()
+		_, active := m.getActiveAlertNoLock(buildCanonicalStateID("vm-busy", "metric-threshold:cpu"))
+		return active
+	}
+	window := defaultNoisyGaugeStabilitySeconds * time.Second
+
+	observe(95)
+	clock.advance(window - time.Second)
+	if observe(95) {
+		t.Fatal("CPU alert opened before the stability window ended")
+	}
+	observe(40)
+	clock.advance(time.Minute)
+	if observe(85) {
+		t.Fatal("a new burst reused the wait of the one before it")
+	}
+	clock.advance(window)
+	if !observe(85) {
+		t.Fatal("CPU that stayed over its trigger for the whole window did not alert")
+	}
+	observe(40)
+	clock.advance(window - time.Second)
+	if !observe(40) {
+		t.Fatal("CPU alert closed before the recovery window ended")
+	}
+	clock.advance(time.Second)
+	if observe(40) {
+		t.Fatal("CPU alert stayed open after a full healthy window")
+	}
+}
+
 func TestOnlyMemoryBypassesStabilityWindowWhenCritical(t *testing.T) {
 	t.Parallel()
 	for metric, want := range map[string]bool{
-		"memory": true, "temperature": false, "diskTemperature": false, "disk_temperature": false, "cpu": false,
+		"memory": true, "cpu": false, "temperature": false, "diskTemperature": false, "disk_temperature": false, "disk": false,
 	} {
 		got := metricStabilityFor(metric, defaultNoisyGaugeStabilitySeconds)
 		if got.CriticalBypassesDelay != want {
 			t.Errorf("%s critical bypass = %v, want %v", metric, got.CriticalBypassesDelay, want)
 		}
-		if gauge := metric != "cpu"; gauge != (got.RecoveryDelaySeconds == defaultNoisyGaugeStabilitySeconds) {
+		if gauge := metric != "disk"; gauge != (got.RecoveryDelaySeconds == defaultNoisyGaugeStabilitySeconds) {
 			t.Errorf("%s recovery window = %ds", metric, got.RecoveryDelaySeconds)
 		}
 	}

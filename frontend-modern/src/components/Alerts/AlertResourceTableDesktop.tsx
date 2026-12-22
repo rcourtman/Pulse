@@ -40,6 +40,7 @@ import {
 import {
   getAlertResourceColumnKind,
   getAlertResourceColumnHeaderTooltip,
+  getAlertResourceMetricDefaultDelay,
   getAlertResourceMetricDelayOverride,
   normalizeAlertResourceMetricKey,
 } from './alertResourceTableModel';
@@ -473,7 +474,10 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
               <For each={props.table.columns}>
                 {(column) => {
                   const metric = normalizeAlertResourceMetricKey(column);
-                  const typeDefaultDelay = props.table.globalDelaySeconds ?? 5;
+                  const defaultDelay = getAlertResourceMetricDefaultDelay(
+                    props.table.globalDelaySeconds,
+                    metric,
+                  );
                   const overrideDelay = getAlertResourceMetricDelayOverride(
                     props.table.metricDelaySeconds,
                     metric,
@@ -489,7 +493,7 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
                           min="0"
                           disabled={isReadOnly()}
                           value={overrideDelay !== undefined ? overrideDelay : ''}
-                          placeholder={String(typeDefaultDelay)}
+                          placeholder={String(defaultDelay)}
                           class={`w-16 rounded-sm border border-border bg-surface px-2 py-0.5 text-sm text-center text-base-content focus:border-blue-500 focus:ring-1 focus:ring-blue-500 ${isReadOnly() ? 'cursor-not-allowed opacity-70' : ''}`.trim()}
                           onInput={(e) => {
                             if (isReadOnly()) return;
@@ -508,7 +512,7 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
                             const sanitized = Math.max(0, parsed);
                             props.table.onMetricDelayChange?.(
                               metric,
-                              sanitized === typeDefaultDelay ? null : sanitized,
+                              sanitized === defaultDelay ? null : sanitized,
                             );
                             props.table.setHasUnsavedChanges?.(true);
                           }}

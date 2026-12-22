@@ -44,8 +44,9 @@ to make a test alert fire.
 
 ### Wait before a CPU or memory alert fires
 
-Unless you change it, a CPU reading has to stay above its trigger for 5 seconds
-before a new alert fires, and a memory or temperature reading for 5 minutes.
+Unless you change it, a CPU, memory or temperature reading has to stay above its
+trigger for 5 minutes before a new alert fires. Before `v6.12.0`, CPU waited
+only 5 seconds.
 
 To make every Proxmox node, or every VM and container, wait longer, open
 **Alerts → Thresholds** and find the **Virtualization Hosts** or **VMs &
@@ -55,16 +56,16 @@ settings** (the down arrow). In the **Alert Delay (s)** row that opens, enter
 Changes**. Do the same in the other table if you want both to wait. The **VMs
 & Containers** delay also applies to Docker containers, and the **Docker
 Containers** table edits the same setting. An empty field uses the delay
-shown in grey. Where that is `5`, the built-in delays above apply, so memory
-and temperature still wait 5 minutes. Any other grey number is a delay already
-saved for the whole type, and it applies to memory and temperature too. Typing
-the grey number leaves the field empty. The row is also on the phone layout.
+shown in grey: `300` for CPU, memory and temperature and `5` for everything
+else, unless a different delay is already saved for the whole type. To go back
+to the earlier CPU wait, enter `5`. Typing the grey number leaves the field
+empty. The row is also on the phone layout.
 
 That type-wide delay does not hold every memory alert. A memory reading at or
 above the critical level, 10 points above the trigger (95% with the default
-85% trigger, and never above 99%), still alerts at once. Once a memory alert
-is open, it also clears only after the reading has stayed at or below its
-clear value for the same delay. A resource with its own wait,
+85% trigger, and never above 99%), still alerts at once. Once a CPU, memory or
+temperature alert is open, it clears only after the reading has stayed at or
+below its clear value for the same delay. A resource with its own wait,
 below, uses that override instead.
 
 Starting in `v6.12.0`, a temperature reading waits out the delay even at the

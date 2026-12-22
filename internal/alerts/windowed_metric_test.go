@@ -98,7 +98,7 @@ func TestWindowedMetricSpikeDoesNotFireAndMetadataExplainsAverage(t *testing.T) 
 		}, nil
 	})
 	m.checkMetric("vm-1", "web-1", "node-1", "pve-1", "vm", "cpu", 90, threshold, nil)
-	now = now.Add(6 * time.Second)
+	now = now.Add(defaultNoisyGaugeStabilitySeconds * time.Second)
 	m.checkMetric("vm-1", "web-1", "node-1", "pve-1", "vm", "cpu", 90, threshold, nil)
 	active := m.GetActiveAlerts()
 	if len(active) != 1 {
@@ -136,7 +136,7 @@ func TestWindowedMetricUnknownHistoryPreservesActiveIncident(t *testing.T) {
 	})
 	threshold := &HysteresisThreshold{Trigger: 80, Clear: 75}
 	m.checkMetric("vm-1", "web-1", "node-1", "pve-1", "vm", "cpu", 90, threshold, nil)
-	now = now.Add(6 * time.Second)
+	now = now.Add(defaultNoisyGaugeStabilitySeconds * time.Second)
 	m.checkMetric("vm-1", "web-1", "node-1", "pve-1", "vm", "cpu", 90, threshold, nil)
 	complete = false
 	now = now.Add(time.Minute)

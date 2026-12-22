@@ -211,6 +211,43 @@ describe('AlertResourceTable usability and semantic tokens', () => {
     expect(toggleSelection).toHaveBeenCalledWith('vm-102', true);
   });
 
+  it('shows the wait the server applies and saves a shorter one in card layout', () => {
+    const onMetricDelayChange = vi.fn();
+    const [showDelayRow, setShowDelayRow] = createSignal(true);
+    render(() => (
+      <AlertResourceTableMobile
+        table={makeTableProps({
+          resources: [makeResource({ id: 'vm-101', name: 'web-edge-01' })],
+          columns: ['CPU %', 'Disk %'],
+          globalDefaults: { cpu: 80, disk: 90 },
+          showDelayColumn: true,
+          globalDelaySeconds: 5,
+          metricDelaySeconds: {},
+          onMetricDelayChange,
+        })}
+        hasRows={() => true}
+        hasCustomGlobalDefaults={() => false}
+        activeMetricInput={() => null}
+        setActiveMetricInput={vi.fn()}
+        showDelayRow={showDelayRow}
+        setShowDelayRow={setShowDelayRow}
+      />
+    ));
+
+    const cpu = screen.getByLabelText('CPU % alert delay in seconds') as HTMLInputElement;
+    const disk = screen.getByLabelText('Disk % alert delay in seconds') as HTMLInputElement;
+    expect(cpu.placeholder).toBe('300');
+    expect(disk.placeholder).toBe('5');
+
+    // 5 is no longer the CPU default, so it has to be saved, not dropped.
+    fireEvent.input(cpu, { target: { value: '5' } });
+    expect(onMetricDelayChange).toHaveBeenLastCalledWith('cpu', 5);
+    fireEvent.input(cpu, { target: { value: '300' } });
+    expect(onMetricDelayChange).toHaveBeenLastCalledWith('cpu', null);
+    fireEvent.input(disk, { target: { value: '5' } });
+    expect(onMetricDelayChange).toHaveBeenLastCalledWith('disk', null);
+  });
+
   it('respects editable=false, shows dockerHost revert, and renders empty filter state in card layout', () => {
     const onRemoveOverride = vi.fn();
 

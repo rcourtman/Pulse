@@ -30,6 +30,7 @@ import {
   alertResourceSupportsMetric,
   buildAlertResourceEditPayload,
   getAlertResourceLabel,
+  getAlertResourceMetricDefaultDelay,
   getAlertResourceMetricDelayOverride,
   getAlertResourceName,
   getAlertResourceInitialEditMetric,
@@ -221,7 +222,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
 
   const handleDelayInput = (metric: string, raw: string) => {
     if (isReadOnly()) return;
-    const typeDefaultDelay = props.table.globalDelaySeconds ?? 5;
+    const defaultDelay = getAlertResourceMetricDefaultDelay(props.table.globalDelaySeconds, metric);
     if (raw === '') {
       props.table.onMetricDelayChange?.(metric, null);
       props.table.setHasUnsavedChanges?.(true);
@@ -232,7 +233,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
       return;
     }
     const sanitized = Math.max(0, parsed);
-    props.table.onMetricDelayChange?.(metric, sanitized === typeDefaultDelay ? null : sanitized);
+    props.table.onMetricDelayChange?.(metric, sanitized === defaultDelay ? null : sanitized);
     props.table.setHasUnsavedChanges?.(true);
   };
 
@@ -413,7 +414,8 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                 <For each={numericDefaultColumns()}>
                   {(column) => {
                     const metric = normalizeAlertResourceMetricKey(column);
-                    const typeDefaultDelay = () => props.table.globalDelaySeconds ?? 5;
+                    const defaultDelay = () =>
+                      getAlertResourceMetricDefaultDelay(props.table.globalDelaySeconds, metric);
                     const overrideDelay = () =>
                       getAlertResourceMetricDelayOverride(props.table.metricDelaySeconds, metric);
                     return (
@@ -425,7 +427,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                           disabled={isReadOnly()}
                           aria-label={`${column} alert delay in seconds`}
                           value={overrideDelay() !== undefined ? overrideDelay() : ''}
-                          placeholder={String(typeDefaultDelay())}
+                          placeholder={String(defaultDelay())}
                           class={`min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-center text-sm text-base-content focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500 sm:min-h-0 ${isReadOnly() ? 'cursor-not-allowed opacity-70' : ''}`.trim()}
                           onInput={(event) => handleDelayInput(metric, event.currentTarget.value)}
                         />

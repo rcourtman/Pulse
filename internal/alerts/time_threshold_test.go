@@ -101,8 +101,11 @@ func TestGetTimeThresholdUsesTrustStableNoisyGaugeDefaults(t *testing.T) {
 	if got := manager.getTimeThreshold("node-1", "Node", "temperature"); got != defaultNoisyGaugeStabilitySeconds {
 		t.Fatalf("default temperature stability = %d, want %d", got, defaultNoisyGaugeStabilitySeconds)
 	}
-	if got := manager.getTimeThreshold("vm-resource", "VM", "cpu"); got != defaultLegacyMetricDelaySeconds {
-		t.Fatalf("default CPU delay = %d, want %d", got, defaultLegacyMetricDelaySeconds)
+	if got := manager.getTimeThreshold("vm-resource", "VM", "cpu"); got != defaultNoisyGaugeStabilitySeconds {
+		t.Fatalf("default CPU stability = %d, want %d", got, defaultNoisyGaugeStabilitySeconds)
+	}
+	if got := manager.getTimeThreshold("vm-resource", "VM", "disk"); got != defaultLegacyMetricDelaySeconds {
+		t.Fatalf("default disk delay = %d, want %d", got, defaultLegacyMetricDelaySeconds)
 	}
 
 	manager.mu.Lock()

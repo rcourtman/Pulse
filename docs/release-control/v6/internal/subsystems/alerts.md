@@ -5178,19 +5178,25 @@ backend APIs with route mocks.
 
 ### Noisy gauges use one trust-stable lifecycle
 
-Memory, temperature, and disk-temperature alerts use one continuous
+CPU, memory, temperature, and disk-temperature alerts use one continuous
 stability window on both lifecycle edges: an unchanged factory configuration
 requires five minutes above the trigger to open and five minutes at or below
 the recovery threshold to close. A return to the hysteresis band or a renewed
 breach resets the recovery run. Critical memory evidence may bypass only this
 factory or legacy activation delay; an explicit alert-intent policy remains
-authoritative. Temperature and disk temperature wait at every level, because
-processors and NVMe drives touch critical readings for seconds under normal
-load, and opening on each one repeated one condition as many alerts.
-`TestCriticalNodeTemperatureWaitsOutStabilityWindow` and
+authoritative. CPU, temperature and disk temperature wait at every level,
+because processors and NVMe drives touch critical readings briefly under normal
+load, and opening on each one repeated one condition as many alerts. For CPU
+the window applies to the rolling average, which a burst can carry over the
+trigger for a few minutes after the load has ended.
+`TestCriticalNodeTemperatureWaitsOutStabilityWindow`,
+`TestCPUWaitsOutStabilityWindowOnBothEdges` and
 `TestOnlyMemoryBypassesStabilityWindowWhenCritical` pin that split. A
 metric-specific delay, including zero, remains the simple operator override and
-becomes the matching recovery window for these gauges.
+becomes the matching recovery window for these gauges. The Alert Delay fields
+take their grey default from `getAlertResourceMetricDefaultDelay`, which must
+match `defaultMetricStabilityDelay`: a field drops only a value equal to the
+wait the server would apply anyway, so a typed `5` for CPU is saved.
 
 Recovery timing uses the reducer's monotonic runtime evidence when supplied,
 so wall-clock changes cannot prematurely close an incident. Missing or unknown
