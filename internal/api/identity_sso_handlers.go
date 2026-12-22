@@ -868,13 +868,15 @@ func ssoResponseBaseURL(publicURL string, req *http.Request) string {
 }
 
 // ssoPublicURL reads the captured/configured public base without racing the
-// first authenticated request's public-URL detection.
+// first authenticated request's public-URL detection or config.Mu writers.
 func (r *Router) ssoPublicURL() string {
 	if r == nil || r.config == nil {
 		return ""
 	}
 	r.publicURLMu.Lock()
 	defer r.publicURLMu.Unlock()
+	config.Mu.RLock()
+	defer config.Mu.RUnlock()
 	return r.config.PublicURL
 }
 

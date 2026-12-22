@@ -2764,10 +2764,6 @@ func (r *Router) capturePublicURL(req *http.Request) {
 		return
 	}
 
-	if r.config.EnvOverrides != nil && r.config.EnvOverrides["publicURL"] {
-		return
-	}
-
 	origin, ok := resolveRequestOrigin(req)
 	if !ok {
 		return
@@ -2778,8 +2774,17 @@ func (r *Router) capturePublicURL(req *http.Request) {
 
 	normalizedCandidate := origin.baseURL()
 
+	// Preserve consistent lock order (publicURLMu -> config.Mu) with ssoPublicURL
+	// while synchronizing shared Config fields with system_settings/reload writers.
 	r.publicURLMu.Lock()
 	if r.publicURLDetected {
+		r.publicURLMu.Unlock()
+		return
+	}
+
+	config.Mu.Lock()
+	if r.config.EnvOverrides != nil && r.config.EnvOverrides["publicURL"] {
+		config.Mu.Unlock()
 		r.publicURLMu.Unlock()
 		return
 	}
@@ -2788,6 +2793,7 @@ func (r *Router) capturePublicURL(req *http.Request) {
 	if current != "" {
 		// If explicitly configured, never overwrite from request
 		r.publicURLDetected = true
+		config.Mu.Unlock()
 		r.publicURLMu.Unlock()
 		return
 	}
@@ -2795,6 +2801,7 @@ func (r *Router) capturePublicURL(req *http.Request) {
 	r.config.PublicURL = normalizedCandidate
 	r.config.PublicURLAutoDetected = true
 	r.publicURLDetected = true
+	config.Mu.Unlock()
 	r.publicURLMu.Unlock()
 
 	log.Info().
@@ -3823,17 +3830,24 @@ func resolveConfiguredPublicBaseURL(req *http.Request, cfg *config.Config, hoste
 		return ""
 	}
 
+	config.Mu.RLock()
+	agentConnectURLRaw := cfg.AgentConnectURL
+	publicURLRaw := cfg.PublicURL
+	publicURLAutoDetected := cfg.PublicURLAutoDetected
+	frontendPort := cfg.FrontendPort
+	config.Mu.RUnlock()
+
 	// Hosted mode must never fall back to request host or localhost.
 	// A canonical externally-reachable URL must be configured via PublicURL / AgentConnectURL.
 	if hostedMode {
-		if agentConnectURL := strings.TrimSpace(cfg.AgentConnectURL); agentConnectURL != "" {
+		if agentConnectURL := strings.TrimSpace(agentConnectURLRaw); agentConnectURL != "" {
 			normalized, err := securityutil.NormalizePulseHTTPBaseURL(agentConnectURL)
 			if err != nil {
 				return ""
 			}
 			return strings.TrimRight(normalized.String(), "/")
 		}
-		if publicURL := strings.TrimSpace(cfg.PublicURL); publicURL != "" && !cfg.PublicURLAutoDetected {
+		if publicURL := strings.TrimSpace(publicURLRaw); publicURL != "" && !publicURLAutoDetected {
 			normalized, err := securityutil.NormalizePulseHTTPBaseURL(publicURL)
 			if err != nil {
 				return ""
@@ -3843,7 +3857,7 @@ func resolveConfiguredPublicBaseURL(req *http.Request, cfg *config.Config, hoste
 		return ""
 	}
 
-	if agentConnectURL := strings.TrimSpace(cfg.AgentConnectURL); agentConnectURL != "" {
+	if agentConnectURL := strings.TrimSpace(agentConnectURLRaw); agentConnectURL != "" {
 		return strings.TrimRight(agentConnectURL, "/")
 	}
 
@@ -3851,8 +3865,8 @@ func resolveConfiguredPublicBaseURL(req *http.Request, cfg *config.Config, hoste
 	// is only a guess (boot-time LAN IP probe or first-request capture), so the
 	// live request's own origin outranks it: the URL the admin is browsing
 	// right now is fresher evidence of how this instance is reached (#1692).
-	publicURL := strings.TrimSpace(cfg.PublicURL)
-	if publicURL != "" && !cfg.PublicURLAutoDetected {
+	publicURL := strings.TrimSpace(publicURLRaw)
+	if publicURL != "" && !publicURLAutoDetected {
 		return strings.TrimRight(publicURL, "/")
 	}
 
@@ -3864,8 +3878,8 @@ func resolveConfiguredPublicBaseURL(req *http.Request, cfg *config.Config, hoste
 		return strings.TrimRight(publicURL, "/")
 	}
 
-	if cfg.FrontendPort > 0 {
-		return fmt.Sprintf("http://localhost:%d", cfg.FrontendPort)
+	if frontendPort > 0 {
+		return fmt.Sprintf("http://localhost:%d", frontendPort)
 	}
 	return "http://localhost:7655"
 }

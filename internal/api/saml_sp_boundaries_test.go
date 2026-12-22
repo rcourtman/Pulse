@@ -356,6 +356,58 @@ func TestSSOAdminPublicURLConcurrentCapture(t *testing.T) {
 	}
 }
 
+func TestCapturePublicURLSynchronizesWithConfigMu(t *testing.T) {
+	const token = "synthetic-capture-token.87654321"
+	record, err := config.NewAPITokenRecord(token, "capture", []string{config.ScopeSettingsWrite})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 25; i++ {
+		cfg := &config.Config{
+			APITokens:    []config.APITokenRecord{*record},
+			EnvOverrides: map[string]bool{},
+		}
+		r := &Router{config: cfg, samlManager: NewSAMLServiceManager("")}
+		req := httptest.NewRequest("GET", "https://pulse.example.test/api/health", nil)
+		req.Header.Set("X-API-Token", token)
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		wg.Add(4)
+		go func() {
+			defer wg.Done()
+			<-start
+			r.capturePublicURLFromRequest(req)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			for j := 0; j < 50; j++ {
+				config.Mu.Lock()
+				cfg.PublicURL = "https://configured.example.test"
+				cfg.PublicURLAutoDetected = false
+				cfg.EnvOverrides["publicURL"] = false
+				config.Mu.Unlock()
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			for j := 0; j < 50; j++ {
+				_ = r.ssoPublicURL()
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			for j := 0; j < 50; j++ {
+				_ = r.resolvePublicURL(req)
+			}
+		}()
+		close(start)
+		wg.Wait()
+	}
+}
+
 func TestSAMLSPCustomPathsMatchNativeTargets(t *testing.T) {
 	for _, base := range []string{"", "https://pulse.example.test/base/?source=setup#section"} {
 		t.Run(base, func(t *testing.T) {
