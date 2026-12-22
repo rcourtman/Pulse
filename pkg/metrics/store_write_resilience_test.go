@@ -531,7 +531,10 @@ func TestProgressWithinCoalescedProcessingGroupDoesNotFalseStall(t *testing.T) {
 		t.Fatalf("WaitForMaintenance: %v", err)
 	}
 
-	store.SetIngestionStallAfter(140 * time.Millisecond)
+	// Keep the store's background stall threshold well above a single SQLite
+	// write under -race contention; per-operation progress vs. coalesced group
+	// span is asserted directly against each operation's recorded start time.
+	store.SetIngestionStallAfter(5 * time.Second)
 
 	now := time.Now().UTC()
 	var requests []writeRequest
@@ -553,14 +556,59 @@ func TestProgressWithinCoalescedProcessingGroupDoesNotFalseStall(t *testing.T) {
 	}
 
 	// Pace each operation inside ONE single processWriteRequests(requests) call
-	// for 55ms (> 220ms total group duration > 140ms stall threshold) while each
-	// individual operation completes well under 140ms.
-	store.setBeforeWriteOpHook(func(int32) {
-		time.Sleep(55 * time.Millisecond)
+	// so the total coalesced group spans >= 150ms across 4 distinct write ops.
+	// On the final op (immediately after beginActiveWrite records the fresh
+	// activeWriteStartNano and before SQLite I/O begins), verify IngestionStall
+	// does NOT trigger for a threshold strictly smaller than the coalesced group
+	// age since op 0. This proves stall age resets per write operation without
+	// racing a tight fixed wall-clock budget against SQLite fsync under -race.
+	var (
+		hookMu                  sync.Mutex
+		opStarts                []int64
+		opPhases                []int32
+		coalescedGroupFalseTrip bool
+		checkedGroupThreshold   bool
+	)
+	store.setBeforeWriteOpHook(func(phase int32) {
+		activeNS := store.activeWriteStartNano.Load()
+		checkNow := time.Now().UTC()
+
+		hookMu.Lock()
+		opStarts = append(opStarts, activeNS)
+		opPhases = append(opPhases, phase)
+		firstNS := opStarts[0]
+		opIndex := len(opStarts) - 1
+		hookMu.Unlock()
+
+		if opIndex == len(requests)-1 && firstNS > 0 {
+			groupElapsed := checkNow.Sub(time.Unix(0, firstNS).UTC())
+			if groupElapsed >= 100*time.Millisecond {
+				// Threshold is strictly below the coalesced group age since op 0,
+				// so a group-scoped activeWriteStartNano would always trip stalled,
+				// while a freshly reset per-op timestamp has virtually zero age.
+				threshold := groupElapsed - 10*time.Millisecond
+				if _, stalled := store.IngestionStall(checkNow, threshold); stalled {
+					hookMu.Lock()
+					coalescedGroupFalseTrip = true
+					hookMu.Unlock()
+				}
+				hookMu.Lock()
+				checkedGroupThreshold = true
+				hookMu.Unlock()
+			}
+		}
+
+		// Sleep on ops 0..n-2 so each subsequent op starts measurably later than
+		// the previous op and the full coalesced group spans >= 150ms.
+		if opIndex < len(requests)-1 {
+			time.Sleep(50 * time.Millisecond)
+		}
 	})
 	defer store.setBeforeWriteOpHook(nil)
 
-	var sawFalseStall atomic.Bool
+	// Concurrently poll IngestionStall and IngestionHealth during the coalesced
+	// group so -race exercises lock-free stall probes against active writes.
+	var sawConcurrentStall atomic.Bool
 	stopPoll := make(chan struct{})
 	pollDone := make(chan struct{})
 	go func() {
@@ -572,8 +620,11 @@ func TestProgressWithinCoalescedProcessingGroupDoesNotFalseStall(t *testing.T) {
 			case <-stopPoll:
 				return
 			case <-ticker.C:
-				if _, stalled := store.IngestionStall(time.Now(), 140*time.Millisecond); stalled {
-					sawFalseStall.Store(true)
+				if _, stalled := store.IngestionStall(time.Now(), 5*time.Second); stalled {
+					sawConcurrentStall.Store(true)
+				}
+				if store.IngestionHealth().WriteStalled {
+					sawConcurrentStall.Store(true)
 				}
 			}
 		}
@@ -584,11 +635,48 @@ func TestProgressWithinCoalescedProcessingGroupDoesNotFalseStall(t *testing.T) {
 	close(stopPoll)
 	<-pollDone
 
-	if time.Since(groupStart) < 200*time.Millisecond {
-		t.Fatalf("test expected single coalesced group span >= 200ms, got %v", time.Since(groupStart))
+	if time.Since(groupStart) < 150*time.Millisecond {
+		t.Fatalf("test expected single coalesced group span >= 150ms, got %v", time.Since(groupStart))
 	}
-	if sawFalseStall.Load() {
+
+	hookMu.Lock()
+	gotStarts := append([]int64(nil), opStarts...)
+	gotPhases := append([]int32(nil), opPhases...)
+	falseTrip := coalescedGroupFalseTrip
+	checkedThreshold := checkedGroupThreshold
+	hookMu.Unlock()
+
+	if len(gotStarts) != len(requests) {
+		t.Fatalf("expected %d per-operation active-write cycles in coalesced group, got %d", len(requests), len(gotStarts))
+	}
+	for i := range gotStarts {
+		if gotStarts[i] <= 0 {
+			t.Fatalf("op %d recorded non-positive activeWriteStartNano=%d", i, gotStarts[i])
+		}
+		if gotPhases[i] != writePhaseAvailabilityBatch {
+			t.Fatalf("op %d active phase = %d, want %d", i, gotPhases[i], writePhaseAvailabilityBatch)
+		}
+		if i > 0 && gotStarts[i] <= gotStarts[i-1] {
+			t.Fatalf("op %d activeWriteStartNano (%d) did not advance past op %d (%d)", i, gotStarts[i], i-1, gotStarts[i-1])
+		}
+	}
+	if !checkedThreshold {
+		t.Fatal("expected coalesced group threshold check to execute on final operation")
+	}
+	if falseTrip {
 		t.Fatal("steady per-transaction progress inside a coalesced group triggered a false ingestion stall")
+	}
+	if sawConcurrentStall.Load() {
+		t.Fatal("concurrent stall poller reported false ingestion stall during healthy coalesced writes")
+	}
+	if active := store.activeWriteStartNano.Load(); active != 0 {
+		t.Fatalf("expected activeWriteStartNano cleared after coalesced group, got %d", active)
+	}
+	if _, stalled := store.IngestionStall(time.Now(), 10*time.Millisecond); stalled {
+		t.Fatal("idle store reported stalled immediately after coalesced group completed")
+	}
+	if raw, _, _, err := store.AvailabilityHistoryRowCounts("target-group"); err != nil || raw != int64(len(requests)) {
+		t.Fatalf("expected %d persisted availability rows after coalesced group, got raw=%d err=%v", len(requests), raw, err)
 	}
 }
 
