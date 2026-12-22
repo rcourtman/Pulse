@@ -716,11 +716,19 @@ func uniqueTrimmedCore(small *[24]string, values ...string) (int, []string) {
 	var hasNonASCII bool
 	var seen map[string]struct{}
 	var aliases []string
+	var previous string
 	for _, value := range values {
 		trimmed := strings.TrimSpace(value)
 		if trimmed == "" {
 			continue
 		}
+		// Adjacent fields often repeat an alias. Check the suffix first
+		// so numbered hosts with a common prefix need no extra scan.
+		// A miss still goes through normal Unicode key comparison.
+		if n := len(trimmed); len(previous) == n && previous[n-1] == trimmed[n-1] && equalLowerASCII(previous, trimmed) {
+			continue
+		}
+		previous = trimmed
 		if seen != nil {
 			key := strings.ToLower(trimmed)
 			if _, ok := seen[key]; ok {
