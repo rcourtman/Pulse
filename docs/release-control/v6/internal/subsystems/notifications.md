@@ -2617,3 +2617,14 @@ resolved isolation without rejoining `resolved-group`, non-splitting on
 on globally broken endpoints, direct-dispatch isolation, operational links,
 receipts, telemetry failure counts, and operator DLQ retry without sibling
 duplication.
+
+### Teams, Mattermost, and Gotify payload fitting and local rate-limit RetryAfter (22 December 2026)
+
+- **Teams (`teams` MessageCard and `teams-adaptive` Adaptive Card / Workflows), Mattermost, and Gotify payload fitting (`internal/notifications/teams_mattermost_payload_budget.go`, `webhook_templates.go`, `webhook_delivery.go`, `slack_payload_budget.go`):**
+  - Built-in `teams` and `teams-adaptive` templates now guard `potentialAction` / `actions` with `{{if .AlertURL}}` (and escape `{{.Level | title | jsonString}}` in `teams-adaptive`) so default installs without a configured `publicURL` do not send empty `OpenUri`/`Action.OpenUrl` URLs that Microsoft Teams rejects with HTTP `400`. Built-in `mattermost` and `gotify` firing templates likewise guard `[View in Pulse](...)` with `{{if .AlertURL}}`.
+  - `renderWebhookPayloadJSON` runs `fitTeamsPayload` and `fitTeamsAdaptivePayload` (stripping invalid/non-HTTP `OpenUri` / `Action.OpenUrl` actions, ensuring non-empty MessageCard `summary`, and bounding serialized JSON payloads to Microsoft Teams' 28 KB / 28,672-byte ceiling), `fitMattermostPayload` (ensuring non-empty `text` when no attachments exist and bounding `text` and attachment `text`/`fallback` to Mattermost's 16,383-rune ceiling), and `fitGotifyPayload` (ensuring non-empty `message`). Valid bodies within limits are returned unchanged byte for byte.
+  - Grouped firing and resolved Teams and Mattermost sends pre-fit alert lists line-by-line via `teamsGroupedMessage`, `teamsGroupedResolvedMessage`, `mattermostGroupedMessage`, and `mattermostGroupedResolvedMessage` (sharing `fitGroupedAlertLines` and `fitGroupedResolvedEntries`), preserving whole alert entries and stating `"… and N more not shown"`.
+- **Local webhook rate-limit `RetryAfter` propagation (`webhook_delivery.go`, `webhook_enhanced.go`):**
+  - `sendWebhookRequest` (non-Telegram), `sendResolvedWebhookNtfy`, and `SendEnhancedWebhook` now construct local per-webhook rate-limit errors via `localWebhookRateLimitError` (`FailfWithClassAndRetryAfter(NotificationFailureRateLimited, ...)`), attaching the remaining wait until the 1-minute `WebhookRateLimitWindow` clears. The notification queue therefore schedules `next_retry_at` after window reset rather than burning early `2s`/`4s` attempts inside the same exhausted window.
+
+Verified by `TestFitTeamsPayloadSanitizesURLsSummaryAndByteLimit`, `TestFitTeamsAdaptivePayloadSanitizesURLsAndByteLimit`, `TestFitMattermostAndGotifyPayloads`, `TestBuiltInTeamsMattermostGotifyTemplatesOmitEmptyAlertURLAndFitLargeGroups`, and `TestLocalWebhookRateLimitPropagatesRetryAfterAndWaitsForWindowReset` in `internal/notifications/teams_mattermost_payload_budget_test.go`.
