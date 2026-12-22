@@ -18,8 +18,8 @@ type AvailabilityProbeResource = Pick<
   'type' | 'platformType' | 'status' | 'availability' | 'platformData'
 >;
 
-const AVAILABILITY_PROBE_SUCCESS_CLASS = 'text-emerald-600 dark:text-emerald-300';
-const AVAILABILITY_PROBE_WARNING_CLASS = 'text-amber-600 dark:text-amber-300';
+const AVAILABILITY_PROBE_SUCCESS_CLASS = 'text-emerald-700 dark:text-emerald-300';
+const AVAILABILITY_PROBE_WARNING_CLASS = 'text-amber-700 dark:text-amber-300';
 const AVAILABILITY_PROBE_ERROR_CLASS = 'text-red-600 dark:text-red-300';
 const AVAILABILITY_PROBE_UNKNOWN_CLASS = 'text-muted';
 

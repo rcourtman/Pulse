@@ -197,7 +197,7 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
               <span
                 classList={{
                   'text-emerald-600 dark:text-emerald-400': !isStale(),
-                  'text-amber-600 dark:text-amber-300': isStale(),
+                  'text-amber-700 dark:text-amber-300': isStale(),
                 }}
               >
                 {latency()}
@@ -235,11 +235,11 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
                   <span
                     class="shrink-0 font-medium"
                     classList={{
-                      'text-emerald-600 dark:text-emerald-300':
+                      'text-emerald-700 dark:text-emerald-300':
                         location.outcome === 'reachable' && !location.stale,
                       'text-red-600 dark:text-red-300':
                         location.outcome === 'unreachable' && !location.stale,
-                      'text-amber-600 dark:text-amber-300': Boolean(location.stale),
+                      'text-amber-700 dark:text-amber-300': Boolean(location.stale),
                       'text-muted': !location.outcome || location.outcome === 'indeterminate',
                     }}
                   >
@@ -264,7 +264,7 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
           label="Freshness"
           value={presentation()?.freshnessLabel ?? 'freshness unknown'}
           valueClass={
-            presentation()?.freshnessLabel === 'stale' ? 'text-amber-600 dark:text-amber-300' : ''
+            presentation()?.freshnessLabel === 'stale' ? 'text-amber-700 dark:text-amber-300' : ''
           }
         />
         <Show when={transportLabel()}>
@@ -288,7 +288,7 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
             <InfoCardKeyValueRow
               label="Resource"
               value={label()}
-              valueClass="text-amber-600 dark:text-amber-300"
+              valueClass="text-amber-700 dark:text-amber-300"
             />
           )}
         </Show>
@@ -300,7 +300,7 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
                 value={certificateTrust().label}
                 valueClass={
                   certificateTrust().tone === 'success'
-                    ? 'text-emerald-600 dark:text-emerald-300'
+                    ? 'text-emerald-700 dark:text-emerald-300'
                     : certificateTrust().tone === 'danger'
                       ? 'text-red-600 dark:text-red-300'
                       : ''
@@ -329,7 +329,7 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
                 value={cert().hostnameValid ? 'Matches' : 'Mismatch'}
                 valueClass={
                   cert().hostnameValid
-                    ? 'text-emerald-600 dark:text-emerald-300'
+                    ? 'text-emerald-700 dark:text-emerald-300'
                     : 'text-red-600 dark:text-red-300'
                 }
               />

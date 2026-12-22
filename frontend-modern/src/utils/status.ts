@@ -187,17 +187,25 @@ export function getNodeStatusIndicator(node: Partial<Node> | undefined | null): 
   return defaultIndicator;
 }
 
+/**
+ * Power state of a guest. Most estates keep guests that are meant to be off,
+ * and Proxmox does not say which ones: a stopped guest is grey, and red only
+ * while its powered-off alert is open and unacknowledged, which is how Pulse
+ * knows that somebody wants it running.
+ */
 export function getGuestPowerIndicator(
   guest: Partial<VM | Container> | undefined | null,
   parentNodeOnline = true,
+  hasPoweredOffAlert = false,
 ): StatusIndicator {
   if (!guest) return defaultIndicator;
   if (!parentNodeOnline) {
     return { variant: 'danger', label: 'Node offline' };
   }
-  return isGuestRunning(guest, parentNodeOnline)
-    ? { variant: 'success', label: 'Running' }
-    : { variant: 'danger', label: 'Stopped' };
+  if (isGuestRunning(guest, parentNodeOnline)) return { variant: 'success', label: 'Running' };
+  return hasPoweredOffAlert
+    ? { variant: 'danger', label: 'Stopped, alert open' }
+    : { variant: 'muted', label: 'Stopped' };
 }
 
 /**
@@ -223,8 +231,9 @@ export function getGuestHealthIndicator(
     | undefined
     | null,
   parentNodeOnline = true,
+  hasPoweredOffAlert = false,
 ): StatusIndicator {
-  const power = getGuestPowerIndicator(guest, parentNodeOnline);
+  const power = getGuestPowerIndicator(guest, parentNodeOnline, hasPoweredOffAlert);
   if (!guest) return power;
   const stale = guest.telemetryStale;
   if (power.variant !== 'success') {

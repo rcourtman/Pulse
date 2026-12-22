@@ -549,7 +549,7 @@ describe('Docker native tables', () => {
     expect(container.querySelector('[data-docker-host-group]')).toBeNull();
   });
 
-  it('offers no layout choice in the View menu for a single-host inventory', () => {
+  it('offers no View menu for a single-host inventory', () => {
     renderInRouter(() => (
       <DockerContainersTable
         resources={[
@@ -567,14 +567,10 @@ describe('Docker native tables', () => {
       />
     ));
 
-    // The View menu always carries the shared inventory-totals toggle, but a
-    // single-host inventory must not offer host grouping.
-    fireEvent.click(screen.getByRole('button', { name: 'View' }));
-
-    const dialog = screen.getByRole('region', { name: 'View preferences' });
-    expect(within(dialog).getByText('Inventory totals')).toBeInTheDocument();
-    expect(within(dialog).queryByText('Layout')).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole('group', { name: 'Group by' })).not.toBeInTheDocument();
+    // A single-host inventory has nothing to group, so it has no View menu:
+    // the inventory-totals switch stands on its own.
+    expect(screen.queryByRole('button', { name: 'View' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hide inventory totals' })).toBeInTheDocument();
   });
 
   it('honors a persisted flat preference for multi-host fleets', () => {
@@ -2868,9 +2864,9 @@ describe('Docker native tables', () => {
       />
     ));
 
-    // Stale service moves from Healthy into Degraded and preserves replica counts.
+    // Stale service moves from Healthy into Attention and preserves replica counts.
     expect(screen.getByRole('button', { name: /^Healthy,\s*1$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Degraded,\s*1$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Attention,\s*1$/i })).toBeInTheDocument();
     const staleSvcRow = document.querySelector('[data-docker-service-row="svc-stale"]')!;
     expect(staleSvcRow.querySelector('[data-docker-stale="service"]')).toHaveTextContent(
       'Stale data',

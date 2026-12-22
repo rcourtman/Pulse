@@ -5,7 +5,7 @@ import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import type { StatusIndicatorVariant } from '@/utils/status';
-import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
+import { TableCell, TableRow } from '@/components/shared/Table';
 import { asTrimmedString } from '@/utils/stringUtils';
 import {
   PlatformTableToolbar,
@@ -13,11 +13,14 @@ import {
   formatPlatformTablePercentValue,
   getPlatformTableCellClassForKind,
   getPlatformTableContainerLayout,
-  getPlatformTableHeadClassForKind,
   getPlatformTableWeightedColumnWidthStyle,
   PlatformResponsiveTableLabel,
   type PlatformTableFilterOption,
   PlatformTableEmptyState,
+  PlatformSortableTableHead,
+  createPlatformTableSortState,
+  getPlatformTableStatusSortValue,
+  type PlatformTableSortValue,
   PlatformTableShell,
   PlatformWindowedRows,
   withPlatformStatusCounts,
@@ -127,10 +130,6 @@ const STATUS_FILTER_OPTIONS: PlatformTableFilterOption<CephStatusFilter>[] = [
   },
 ];
 
-const NAME_HEAD_CLASS = getPlatformTableHeadClassForKind('name');
-const TEXT_HEAD_CLASS = getPlatformTableHeadClassForKind('text');
-const NUMERIC_HEAD_CLASS = getPlatformTableHeadClassForKind('numeric-value');
-const NUMERIC_MOBILE_HEAD_CLASS = `${NUMERIC_HEAD_CLASS} platform-table-mobile-w-15`;
 const NAME_CELL_CLASS = getPlatformTableCellClassForKind('name');
 const TEXT_CELL_CLASS = getPlatformTableCellClassForKind('text');
 const TEXT_BODY_CELL_CLASS = `${TEXT_CELL_CLASS} text-base-content`;
@@ -198,6 +197,42 @@ function getClusterIndicator(
     return staleNotice.kind === 'collection-error' ? POLL_FAILED_INDICATOR : STALE_INDICATOR;
   }
   return HEALTH_INDICATORS[reported];
+}
+
+const CEPH_SORT_KEYS = [
+  'cluster',
+  'health',
+  'monitors',
+  'osds',
+  'pgs',
+  'pools',
+  'capacity',
+] as const;
+
+type CephSortKey = (typeof CEPH_SORT_KEYS)[number];
+
+function getCephSortValue(cluster: Resource, key: CephSortKey): PlatformTableSortValue {
+  switch (key) {
+    case 'cluster':
+      return asTrimmedString(cluster.name) || cluster.id;
+    case 'health':
+      return getPlatformTableStatusSortValue(
+        getClusterIndicator(cluster, getCephClusterStaleNotice(cluster)).variant,
+      );
+    case 'monitors':
+      return getCephMonitorCount(cluster);
+    case 'osds':
+      return cluster.ceph?.numOsds || null;
+    case 'pgs':
+      return cluster.ceph?.numPGs || null;
+    case 'pools':
+      return cluster.ceph?.pools?.length || null;
+    case 'capacity':
+      return cluster.disk?.current ?? null;
+    default:
+      key satisfies never;
+      return null;
+  }
 }
 
 function servicesCell(services: ResourceCephServiceMeta[] | undefined): JSX.Element {
@@ -380,6 +415,12 @@ export const ProxmoxCephTable: Component<{
     });
   };
   const filtered = createMemo(() => filterByStatus(status()));
+  const sort = createPlatformTableSortState({
+    storageKey: 'proxmoxCeph',
+    sortKeys: CEPH_SORT_KEYS,
+    descendingFirst: ['monitors', 'osds', 'pgs', 'pools', 'capacity'],
+  });
+  const sortedRows = createMemo(() => sort.sortRows(filtered(), getCephSortValue));
   const displayedCephFreshness = createMemo(() =>
     summarizePartitionedStaleSourceItems(
       filtered(),
@@ -505,38 +546,75 @@ export const ProxmoxCephTable: Component<{
             }
             header={
               <>
-                <TableHead class={`${NAME_HEAD_CLASS} platform-table-mobile-w-30`}>
+                <PlatformSortableTableHead
+                  kind="name"
+                  sort={sort}
+                  sortKey="cluster"
+                  class="platform-table-mobile-w-30"
+                >
                   Cluster
-                </TableHead>
-                <TableHead class={`${TEXT_HEAD_CLASS} platform-table-mobile-w-15`}>
+                </PlatformSortableTableHead>
+                <PlatformSortableTableHead
+                  kind="text"
+                  sort={sort}
+                  sortKey="health"
+                  class="platform-table-mobile-w-15"
+                >
                   Health
-                </TableHead>
+                </PlatformSortableTableHead>
                 <Show when={showMonitors()}>
-                  <TableHead
-                    class={TEXT_HEAD_CLASS}
+                  <PlatformSortableTableHead
+                    kind="text"
+                    sort={sort}
+                    sortKey="monitors"
                     title="Monitor counts do not establish quorum membership"
                   >
                     Monitors
-                  </TableHead>
+                  </PlatformSortableTableHead>
                 </Show>
-                <TableHead class={NUMERIC_MOBILE_HEAD_CLASS}>OSDs</TableHead>
+                <PlatformSortableTableHead
+                  kind="numeric-value"
+                  sort={sort}
+                  sortKey="osds"
+                  class="platform-table-mobile-w-15"
+                >
+                  OSDs
+                </PlatformSortableTableHead>
                 <Show when={showExpanded()}>
-                  <TableHead class={NUMERIC_HEAD_CLASS}>PGs</TableHead>
+                  <PlatformSortableTableHead kind="numeric-value" sort={sort} sortKey="pgs">
+                    PGs
+                  </PlatformSortableTableHead>
                 </Show>
-                <TableHead class={NUMERIC_MOBILE_HEAD_CLASS}>Pools</TableHead>
-                <TableHead class={NUMERIC_MOBILE_HEAD_CLASS}>
+                <PlatformSortableTableHead
+                  kind="numeric-value"
+                  sort={sort}
+                  sortKey="pools"
+                  class="platform-table-mobile-w-15"
+                >
+                  Pools
+                </PlatformSortableTableHead>
+                <PlatformSortableTableHead
+                  kind="numeric-value"
+                  sort={sort}
+                  sortKey="capacity"
+                  class="platform-table-mobile-w-15"
+                >
                   <PlatformResponsiveTableLabel compact="Used" full="Capacity" />
-                </TableHead>
+                </PlatformSortableTableHead>
                 <Show when={showServices()}>
-                  <TableHead class={TEXT_HEAD_CLASS}>Services</TableHead>
+                  <PlatformSortableTableHead kind="text" sort={sort}>
+                    Services
+                  </PlatformSortableTableHead>
                 </Show>
                 <Show when={showExpanded()}>
-                  <TableHead class={TEXT_HEAD_CLASS}>Detail</TableHead>
+                  <PlatformSortableTableHead kind="text" sort={sort}>
+                    Detail
+                  </PlatformSortableTableHead>
                 </Show>
               </>
             }
             body={
-              <PlatformWindowedRows items={filtered} estimatedRowHeight={32}>
+              <PlatformWindowedRows items={sortedRows} estimatedRowHeight={32}>
                 {(cluster) => {
                   // One verdict for the row's dot and the drawer header.
                   const staleNotice = () => getCephClusterStaleNotice(cluster, readStaleNow()());

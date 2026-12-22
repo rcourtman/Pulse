@@ -1009,7 +1009,7 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
             "const STALE_POOL_MESSAGE = 'Retained last-known storage values, not a current reading.';",
             drawer_pres,
         )
-        self.assertIn("{ value: 'attention', label: 'Needs attention' }", page_state)
+        self.assertIn("{ value: 'attention', label: 'Attention' }", page_state)
 
         for rel in ("docs/FAQ.md", "docs/ZFS_MONITORING.md", "docs/TRUENAS.md"):
             doc = (ROOT / rel).read_text(encoding="utf-8")

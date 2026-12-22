@@ -107,7 +107,7 @@ class PMGDocsTest(unittest.TestCase):
             "keeps the retained mail, quarantine and node queue counts visible",
             "labels the row Readings stale",
             "last-report age as Readings stale · `<age>`",
-            "out of Healthy into Degraded",
+            "out of Healthy into Attention",
             "Searching for `readings stale`, `stale data`, `poll failed`, or text from the collection error matches affected gateways",
             "Offline gateway remains under Offline",
             "open critical alerts keep their alert indicator alongside the reading warning",

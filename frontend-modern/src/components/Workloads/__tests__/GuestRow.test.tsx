@@ -3936,7 +3936,26 @@ describe('backup disclosures keep completion separate from guest safety', () => 
     expect(screen.getByTestId('status-dot')).toHaveAttribute('data-variant', 'success');
   });
 
-  it('preserves stopped danger indicator alongside the stale cue on phone layout', () => {
+  it('turns a stopped guest red only while its powered-off alert is open', () => {
+    renderGuestRow({
+      guest: makeGuest({ name: 'cache-standby', status: 'stopped' }),
+      visibleColumnIds: ['name', 'cpu', 'memory', 'disk'],
+      alertStyles: {
+        rowClass: '',
+        indicatorClass: '',
+        badgeClass: '',
+        hasAlert: true,
+        alertCount: 1,
+        severity: 'warning',
+        hasPoweredOffAlert: true,
+        hasUnacknowledgedAlert: true,
+        unacknowledgedCount: 1,
+      },
+    });
+    expect(screen.getByTestId('status-dot')).toHaveAttribute('data-variant', 'danger');
+  });
+
+  it('keeps the stopped indicator grey alongside the stale cue on phone layout', () => {
     const stale = {
       label: 'Stale data',
       detail: 'Proxmox has not updated this recently. Showing the last values received.',
@@ -3950,7 +3969,7 @@ describe('backup disclosures keep completion separate from guest safety', () => 
     const cue = container.querySelector('[data-workload-stale-cue]');
     expect(cue).not.toBeNull();
     expect(cue).toHaveTextContent('Stale data');
-    expect(screen.getByTestId('status-dot')).toHaveAttribute('data-variant', 'danger');
+    expect(screen.getByTestId('status-dot')).toHaveAttribute('data-variant', 'muted');
   });
 
   it('ticks stale workload row cue and status dot detail live from lastReadingMs', async () => {

@@ -179,7 +179,7 @@ describe('TrueNASSystemsTable', () => {
 
     await fireEvent.click(
       within(screen.getByRole('group', { name: 'Status' })).getByRole('button', {
-        name: /^Degraded, \d+$/,
+        name: /^Attention, \d+$/,
       }),
     );
 
@@ -303,7 +303,7 @@ describe('TrueNASSystemsTable', () => {
 
     await fireEvent.click(
       within(screen.getByRole('group', { name: 'Status' })).getByRole('button', {
-        name: /^Degraded, 1$/,
+        name: /^Attention, 1$/,
       }),
     );
     expect(

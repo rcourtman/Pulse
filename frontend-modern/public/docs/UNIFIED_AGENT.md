@@ -441,7 +441,7 @@ readings rather than presenting them as live:
 - On **Machines**, an inline warning banner above the table reports
   `Telemetry is stale for <host>. CPU, memory, disk, and sensor readings shown are last known values until their agents report again.`
   (naming up to three stale hosts, longest silence first, with `+<N> more` for
-  additional hosts), and affected hosts appear under **Degraded** with an
+  additional hosts), and affected hosts appear under **Attention** with an
   inline `Stale · <age>` cue (`Stale data` when no valid post-2000 report time
   or reported age is known, compact `Stale`) and drawer notice
   (`Agent has stopped reporting.` with `Last report <age>. Showing last known readings.`

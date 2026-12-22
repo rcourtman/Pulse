@@ -102,15 +102,19 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
   const historyWindow = createHistoryWindowControl();
 
   const headerIndicator = createMemo(() => {
+    const poweredOff = (props.alerts ?? []).some(
+      (alert) => alert.type === 'powered-off' && !alert.acknowledged,
+    );
     const stale = props.guest.telemetryStale;
     const live = liveTelemetryStale();
     if (stale && live) {
       return getGuestHealthIndicator(
         { ...props.guest, telemetryStale: { ...stale, detail: live.detail } },
         props.parentNodeOnline !== false,
+        poweredOff,
       );
     }
-    return getGuestHealthIndicator(props.guest, props.parentNodeOnline !== false);
+    return getGuestHealthIndicator(props.guest, props.parentNodeOnline !== false, poweredOff);
   });
 
   return (

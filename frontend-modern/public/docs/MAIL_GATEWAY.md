@@ -186,7 +186,7 @@ quarantine and node queue counts visible when available, labels the row
 the last-report age as **Readings stale · `<age>`** when known, ticking live in
 lockstep with the top banner from the gateway's own last Mail Gateway reading
 while ignoring linked-agent timestamps and unset timestamps), and takes the
-gateway out of **Healthy** into **Degraded** in the status filter. Searching for
+gateway out of **Healthy** into **Attention** in the status filter. Searching for
 `readings stale`, `stale data`, `poll failed`, or text from the collection error matches
 affected gateways:
 

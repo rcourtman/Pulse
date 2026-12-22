@@ -216,8 +216,6 @@ describe('AvailabilityPageSurface', () => {
     setMockResources([makeEndpointResource()]);
 
     const first = renderPage('/availability');
-    const viewButton = await screen.findByRole('button', { name: /View/i });
-    fireEvent.click(viewButton);
     const fleetButton = await screen.findByRole('button', { name: 'Fleet' });
     fireEvent.click(fleetButton);
 

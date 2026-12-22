@@ -63,15 +63,21 @@ const isVM = (guest: Guest): guest is VM => {
 
 // Mounted only when a workload row is stale so healthy rows never subscribe to
 // the shared relative-time clock.
-function LiveStaleStatusDot(props: { guest: WorkloadGuest; parentNodeOnline: boolean }) {
+function LiveStaleStatusDot(props: {
+  guest: WorkloadGuest;
+  parentNodeOnline: boolean;
+  hasPoweredOffAlert: boolean;
+}) {
   const now = useRelativeTimeNow();
   const status = createMemo(() => {
     const stale = props.guest.telemetryStale;
-    if (!stale) return getGuestHealthIndicator(props.guest, props.parentNodeOnline);
+    if (!stale)
+      return getGuestHealthIndicator(props.guest, props.parentNodeOnline, props.hasPoweredOffAlert);
     const live = resolveWorkloadStalePresentation(stale, now());
     return getGuestHealthIndicator(
       { ...props.guest, telemetryStale: { ...stale, detail: live.detail } },
       props.parentNodeOnline,
+      props.hasPoweredOffAlert,
     );
   });
   return (
@@ -557,6 +563,7 @@ export function GuestRow(props: GuestRowProps) {
                   <LiveStaleStatusDot
                     guest={props.guest}
                     parentNodeOnline={props.parentNodeOnline !== false}
+                    hasPoweredOffAlert={Boolean(props.alertStyles?.hasPoweredOffAlert)}
                   />
                 </Show>
                 {/* Condensed rows keep the backup shield on the name's line:

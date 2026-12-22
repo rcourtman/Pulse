@@ -38,7 +38,7 @@ describe('AvailabilityProbeCell', () => {
     const { text, className } = renderCell({ ...freshBase(), available: true, latencyMillis: 7 });
 
     expect(text).toBe('7ms');
-    expect(className).toContain('text-emerald-600');
+    expect(className).toContain('text-emerald-700');
   });
 
   // Freshness is Pulse vouching for its own probe pipeline rather than a fact

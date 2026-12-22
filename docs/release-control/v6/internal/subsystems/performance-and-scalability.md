@@ -4839,6 +4839,13 @@ the consuming TrueNAS table with ordinary keyboard/phone taps, hover parity,
 updates and dismissal, and natively inspected desktop/narrow pixels. This repairs
 composition access, not the reporter's missing native ARC or I/O/History source.
 
+### Stopped guests are grey unless their alert is open
+
+`getGuestHealthIndicator` receives the row's already computed powered-off alert
+flag. A stopped guest is muted, and danger only while that alert is open and
+unacknowledged. The drawer header derives the same flag from the alerts it lists.
+No extra alert scan or request is made per row.
+
 ### Sign-out confirms local withdrawal before provider navigation
 
 The existing app runtime starts one bounded, cookie/CSRF-bearing application

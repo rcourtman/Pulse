@@ -123,7 +123,7 @@ describe('ProxmoxMailGatewayTable stale readings notice', () => {
     expect(screen.queryByTestId('proxmox-mail-gateway-stale-notice')).toBeNull();
 
     // Filtering to Degraded displays the stale gateway and restores the notice.
-    fireEvent.click(screen.getByRole('button', { name: 'Degraded, 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Attention, 1' }));
     expect(screen.getByTestId('proxmox-mail-gateway-stale-notice')).toBeVisible();
 
     // Back on All, search narrowing to only the fresh gateway hides the notice.
@@ -234,7 +234,7 @@ describe('ProxmoxMailGatewayTable stale readings notice', () => {
     expect(screen.queryByTestId('proxmox-mail-gateway-stale-notice')).toBeNull();
     expect(screen.getByText('Readings stale · 11m')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Healthy, 1' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Degraded, 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Attention, 1' })).toBeInTheDocument();
 
     const search = screen.getByPlaceholderText('Search Mail Gateways');
     fireEvent.input(search, { target: { value: '503' } });

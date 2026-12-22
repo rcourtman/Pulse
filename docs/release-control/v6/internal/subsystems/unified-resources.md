@@ -11414,6 +11414,12 @@ omits all animation marks from exported images (`infrastructureMapExport.ts`).
 Verified by the 7-file Infrastructure Map Vitest suite, `tsc --noEmit`,
 `vite build`, and `frontend-modern/browser-verification/64a918d04bbc8fea.json`.
 
+### Docker Networks and Availability checks sort by header
+
+Docker Networks sort by name, attached count, state severity, subnet, driver and
+host. Availability checks lead with failing checks until a header is pressed.
+Missing values stay last in both directions.
+
 ### Infrastructure Map interactive connection arcs, estate traffic rollup, and check/Docker metadata (27 November 2026)
 
 `frontend-modern/src/features/infrastructureMap/` extends the map model,

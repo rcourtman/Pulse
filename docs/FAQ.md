@@ -529,7 +529,7 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   Pulse Agent stops reporting (when `agent.stale` is true, `lastSeen` is older
   than 5 minutes, the agent source records an error or an impaired status, or
   backend `health.verdict` is `stale` for the agent itself), moving the host
-  out of **Healthy** into **Degraded** with an amber **Stale** status indicator
+  out of **Healthy** into **Attention** with an amber **Stale** status indicator
   while keeping explicit **Offline** and awaiting-first-report states distinct.
   A host whose agent is still reporting is not marked **Stale** when only
   another source on it, such as an availability check or Docker, stalls. The
@@ -799,7 +799,7 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   **Collection degraded** cue (without duplicating an existing **Stale data**,
   **Collection error**, or **Collection degraded** status label), and **Events**
   rows keep their **Warning** and **Normal** severity dots alongside the **Stale
-  data** cue. Stale resources move out of **Healthy** into **Degraded** and
+  data** cue. Stale resources move out of **Healthy** into **Attention** and
   **Nodes needing attention**, inventory search matches **Stale data** and
   recorded source errors, and expanded object and record drawers (including
   ConfigMaps, Secrets, ServiceAccounts, RBAC, Policy and Events) show
@@ -834,7 +834,7 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   phone viewports, the inline **Stale data** or **Collection error** cue stacks
   below the row name so long names remain readable. Stale Compose applications
   move out of **Healthy** into **Attention**, stale Swarm resources move out of
-  **Healthy** into **Degraded**, and expanded detail panels show an inline
+  **Healthy** into **Attention**, and expanded detail panels show an inline
   warning notice
   (`Showing the last Docker report — no fresh update received recently.`,
   `No Docker report for <age> — showing the last values received.`, or

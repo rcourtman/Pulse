@@ -335,7 +335,7 @@ describe('DockerContainersTable multi-source freshness and stale dimming', () =>
     );
 
     // Toolbar status chips agree with the row: Degraded 1, Healthy 0.
-    expect(screen.getByRole('button', { name: /Degraded,\s*1/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Attention,\s*1/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Healthy,\s*0/i })).toBeInTheDocument();
   });
 
