@@ -68,7 +68,7 @@ guidance while the existing settings error withdraws destination details and con
 
 ### Platform host rows scope node alert matches by connection (4 November 2026)
 
-The Proxmox, vSphere and TrueNAS host tables pass `getAlertStyles` and the node
+The vSphere and TrueNAS host tables pass `getAlertsForResource` and the node
 drawer an `AlertNodeScope` rather than a name. The rows and drawer keep their
 existing presentation; only which alerts they admit changes (#2681). The alerts
 contract holds the matching rules.
@@ -6661,7 +6661,8 @@ resource-embedded list, and show each alert's resource name and metric beside
 its text like the other drawers. Their table rows (Docker hosts, Machines,
 Kubernetes nodes) take the platform host rows'
 red (critical) or yellow tint from the same set through
-`getUnifiedResourceAlertStyles`, only for unacknowledged alerts and never on
+`getHostRowAlertPresentation` (Kubernetes nodes through
+`getUnifiedResourceAlertStyles`), only for unacknowledged alerts and never on
 an expanded row, so a row and its drawer agree. The Alerts > Thresholds
 "Active alert" dot reads the same map by each alert's `resourceId` and
 `type`, never by rebuilding an alert-ID key; a threshold row names the
@@ -12109,6 +12110,23 @@ using existing semantic palette tokens and `MetadataBadge` primitives.
 ### Infrastructure Map live network and disk IO activity layer (27 November 2026)
 
 `frontend-modern/src/features/infrastructureMap/` renders intensity-scaled animated connectors and directional SVG packet motion strictly on measured host uplinks, keeps hover relationship arcs static, uses neutral `Link speed` legend swatches alongside a `Live flow: light -> heavy` scale indicator, unifies combined network and disk I/O across the `Live:` header pill, `Active traffic` filter, and `Live traffic` drawer, gates live telemetry per direction at the 120-second boundary with an isolated stale-age timer, and clears search queries, network filters, hover state, and network drawers when toggling `Hide names`. Verified by the 7-file Infrastructure Map Vitest suite, `tsc --noEmit`, `npm run build`, and Playwright Chromium (dark and light, desktop and mobile) plus WebKit verification.
+
+### Host rows say why they are marked, on one line (22 December 2026)
+
+The Proxmox, Docker, vSphere, TrueNAS and Machines host rows take their tint
+and coloured left edge from `getHostRowAlertPresentation`
+(`features/platformPage/hostRowAlerts.ts`): red for an open critical alert,
+yellow for any other, grey once all are acknowledged. Rows stay one line, so
+the reason is the status dot's tooltip and accessible label, as Machines rows
+already did: the worst open alert, then how many more. An alert on a container,
+disk or storage names it, and an offline or stale host says so first
+(`describeHostRowStatus`).
+
+The TrueNAS Overview opens with `TrueNASProblemsNotice` when a service set to
+start at boot is not running or a replication task's latest run failed, naming
+up to three of each with a link to its tab. The Proxmox Overview gives offline
+nodes a red notice of their own; the stale notice no longer names them or
+counts their guests.
 
 ### Capability-aware Automatic Updates controls in Settings (30 November 2026)
 

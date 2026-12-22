@@ -24,6 +24,7 @@ import {
 } from './TrueNASTableFrame';
 import { getPlatformResourceDetailRowClass } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import {
+  formatTrueNASServiceName,
   filterTrueNASServices,
   mapTrueNASServiceStatus,
   partitionTrueNASServiceWarningSystems,
@@ -46,24 +47,6 @@ const TRUENAS_SERVICE_STATUS_OPTIONS: PlatformTableFilterOption<TrueNASServiceSt
   { value: 'stopped', label: 'Stopped', tone: 'danger' },
   { value: 'disabled', label: 'Disabled' },
 ];
-
-const SERVICE_NAME_LABELS: Record<string, string> = {
-  ftp: 'FTP',
-  nfs: 'NFS',
-  rsync: 'Rsync',
-  s3: 'S3',
-  smartd: 'SMART',
-  smb: 'SMB',
-  snmp: 'SNMP',
-  ssh: 'SSH',
-  ups: 'UPS',
-};
-
-const formatServiceName = (value: string | undefined): string => {
-  const normalized = asTrimmedString(value);
-  if (!normalized) return 'Unknown';
-  return SERVICE_NAME_LABELS[normalized.toLowerCase()] ?? normalized;
-};
 
 // A service set to start at boot that is not running is the one state a red
 // dot alone cannot explain, so the State cell says so beside the raw state.
@@ -128,7 +111,7 @@ const buildServiceDetailSections = (row: TrueNASServiceRow): DetailSection[] => 
     {
       label: 'Service',
       rows: compactDetailRows([
-        detailRow('Name', formatServiceName(row.service.service)),
+        detailRow('Name', formatTrueNASServiceName(row.service.service)),
         detailRow('TrueNAS ID', asTrimmedString(row.service.id)),
         detailRow('System', row.systemName),
         detailRow('System ID', row.systemId),
@@ -171,7 +154,7 @@ const getTrueNASServiceSortValue = (
 ): PlatformTableSortValue => {
   switch (key) {
     case 'service':
-      return formatServiceName(row.service.service);
+      return formatTrueNASServiceName(row.service.service);
     case 'state':
       return asTrimmedString(row.service.state) || null;
     case 'boot':
@@ -284,13 +267,13 @@ export const TrueNASServicesTable: Component<{
                       <TrueNASRowLead
                         item={row}
                         drawer={detail}
-                        label={formatServiceName(row.service.service)}
+                        label={formatTrueNASServiceName(row.service.service)}
                         variant={serviceStatusVariant(status())}
                         dotTitle={formatPlatformTableTitleCaseValue(status())}
                       >
                         <div class="flex min-w-0 flex-1 items-center gap-1.5">
                           <div class="min-w-0 truncate font-medium text-base-content">
-                            {formatServiceName(row.service.service)}
+                            {formatTrueNASServiceName(row.service.service)}
                           </div>
                           {/* A phone hides State; a state that needs attention joins the
                                     name on its line. */}
@@ -339,7 +322,7 @@ export const TrueNASServicesTable: Component<{
                       <InlineDetailPanel
                         testId="truenas-service-detail"
                         detailFor={row.id}
-                        title={formatServiceName(row.service.service)}
+                        title={formatTrueNASServiceName(row.service.service)}
                         status={{
                           variant: serviceStatusVariant(status()),
                           label: formatPlatformTableTitleCaseValue(status()),

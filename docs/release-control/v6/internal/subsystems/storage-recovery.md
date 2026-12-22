@@ -10443,6 +10443,13 @@ adds `RelCommunicatesWith` (`communicates_with`) projected strictly between
 monitored resources. Storage, backup, and recovery persistence formats and
 read/write paths are unchanged.
 
+### TrueNAS Overview reads replication runs (22 December 2026)
+
+The TrueNAS Overview asks `/api/recovery/points` for `platform=truenas` and
+`mode=remote`, so its page is not filled by snapshots. Each run is its own
+point; `listTrueNASFailedReplications` keeps a task only when its latest run,
+by connection and task ID, failed. The Protection tab's request is unchanged.
+
 ### Preserve canonical resource relationships during REST hydration (27 November 2026)
 
 `frontend-modern/src/hooks/useUnifiedResources.ts` carries `v2.relationships`

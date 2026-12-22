@@ -75,7 +75,7 @@ import {
   getActionableAgentIdFromResource,
   getAgentFirstReportStatusIndicator,
 } from '@/utils/agentResources';
-import { getAlertsForUnifiedResource, getUnifiedResourceAlertStyles } from '@/utils/alerts';
+import { getAlertsForUnifiedResource } from '@/utils/alerts';
 import { formatAlertSeverityLabel } from '@/utils/alertSeverityPresentation';
 import { formatBytes, formatSpeed, formatObservedSpeed, normalizeDiskArray } from '@/utils/format';
 import { STORAGE_KEYS } from '@/utils/localStorage';
@@ -94,6 +94,7 @@ import {
 import { asTrimmedString } from '@/utils/stringUtils';
 import { getPreferredResourceIP } from '@/utils/resourceIdentity';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { getHostRowAlertPresentation } from '@/features/platformPage/hostRowAlerts';
 import { formatTemperature } from '@/utils/temperature';
 import {
   RESOURCE_METADATA_CHANGED_EVENT,
@@ -1869,11 +1870,15 @@ export const AgentsMachinesTable: Component<{
                     const detailRowId = () => drawer.detailRowId(machine);
                     // Tint the row for the open alerts its drawer lists, so a
                     // machine over a threshold stands out without opening it.
-                    const machineAlertStyles = createMemo(() =>
-                      getUnifiedResourceAlertStyles(
+                    const machineAlert = createMemo(() =>
+                      getHostRowAlertPresentation(
                         machine,
-                        activeAlerts,
-                        alertsActivation.detectionEnabled(),
+                        getAlertsForUnifiedResource(
+                          machine,
+                          activeAlerts,
+                          alertsActivation.detectionEnabled(),
+                        ),
+                        now,
                       ),
                     );
                     const statusDotLabel = createMemo(() => {
@@ -1897,13 +1902,6 @@ export const AgentsMachinesTable: Component<{
                       }
                       return baseLabel;
                     });
-                    const machineAlertBg = () => {
-                      const s = machineAlertStyles();
-                      if (!s.hasUnacknowledgedAlert) return '';
-                      return s.severity === 'critical'
-                        ? 'bg-red-50 dark:bg-red-950/25'
-                        : 'bg-yellow-50 dark:bg-yellow-950/25';
-                    };
                     const agentMetadataId = () => agentMetadataIdFor(machine);
                     const agentRemovalId = () => agentRemovalIdFor(machine);
                     const savedWebInterfaceUrl = () => savedAgentCustomUrlFor(agentMetadataId());
@@ -1925,8 +1923,9 @@ export const AgentsMachinesTable: Component<{
                           {...getPlatformResourceDetailRowInteractionProps({
                             expanded: isExpanded(),
                             onToggle: toggleDetails,
-                            class: `text-[11px] sm:text-xs ${isExpanded() ? '' : machineAlertBg()}`,
+                            class: `host-row text-[11px] sm:text-xs ${isExpanded() ? '' : machineAlert().backgroundClass}`,
                           })}
+                          data-workload-alert-accent={machineAlert().accent}
                           data-agents-machine-row={machine.id}
                         >
                           <TableCell

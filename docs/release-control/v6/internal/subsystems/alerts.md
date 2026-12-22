@@ -252,7 +252,7 @@ changes.
 ### Host rows show their own alerts, including Proxmox physical disks (2 November 2026)
 
 The Proxmox node row's alert stripe and tint read the node's own alerts
-through `getUnifiedResourceAlertStyles`, the matcher the Docker, Machines and
+through `getAlertsForUnifiedResource`, the matcher the Docker, Machines and
 Kubernetes host tables already use, instead of every alert whose `node` field
 equals the node name. A guest's alert marks its guest row, not its host's, so
 a tinted host row is explained by something on that host. The unified matcher
@@ -5739,7 +5739,7 @@ as "Memory 70% now, recovering" beside a chart showing 70%. The
 Machines/Infrastructure and Docker host
 drawers build their "Needs attention" rows from it; resources no longer embed
 an alert list, so no drawer can silently read an always-empty copy.
-`getUnifiedResourceAlertStyles` computes row highlighting from that same set,
+`getHostRowAlertPresentation` computes row highlighting from that same set,
 so the Docker hosts and Machines table rows tint for exactly the unacknowledged
 alerts their drawers list. Docker host rows previously matched the row id and
 display name against `getAlertStyles`; Docker alerts are keyed
@@ -6131,6 +6131,12 @@ card is active.
 `OverviewTab.emptystate.test.tsx` verifies showing, dismissing, persistence,
 enabled/unavailable suppression, and non-stacking with `AlertDeliveryPausedCard`.
 
+
+### Host row reasons follow the open alerts (22 December 2026)
+
+Host tables word a marked row through `getCompactAlertReason` for the worst
+unacknowledged alert its drawer lists. Matching, evaluation and delivery are
+unchanged.
 
 ### Email branding & subject customization in Destinations
 

@@ -271,6 +271,7 @@ export function TrueNASRowLead<T extends { id: string }>(props: {
   label: string;
   variant: StatusIndicatorVariant;
   dotTitle: string;
+  dotAriaLabel?: string;
   dotAriaHidden?: boolean;
   pulse?: boolean;
   class?: string;
@@ -293,6 +294,7 @@ export function TrueNASRowLead<T extends { id: string }>(props: {
         variant={props.variant}
         pulse={props.pulse}
         title={props.dotTitle}
+        ariaLabel={props.dotAriaLabel}
         ariaHidden={props.dotAriaHidden}
       />
       {props.children}

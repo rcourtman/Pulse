@@ -11395,6 +11395,14 @@ and result formatting (`waiting for ping`, `missed`, `failed`, `ok`, or measured
 duration) for unified availability resources backed by `protocol: "push"` checks
 without exposing ping tokens in unified resource payloads.
 
+### Host tables share one alert presentation (22 December 2026)
+
+Proxmox, Docker, vSphere, TrueNAS and Machines host rows read their alerts from
+the matcher they used before and pass them to `getHostRowAlertPresentation`
+for the row's tint, edge and status dot words. TrueNAS service names and the
+"should be running" test live in `truenasPageModel.ts`, so the Overview notice
+and the Services tab agree.
+
 ### Infrastructure Map live network telemetry and traffic view (27 November 2026)
 
 `frontend-modern/src/features/infrastructureMap/` reads already-collected

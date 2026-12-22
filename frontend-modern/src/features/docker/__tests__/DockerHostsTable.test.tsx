@@ -366,6 +366,8 @@ describe('DockerHostsTable', () => {
     const row = (id: string) => document.querySelector(`[data-docker-host-row="${id}"]`)!;
     expect(row('agent-aa22ff2b2bc3257d')).toHaveClass('bg-yellow-50');
     expect(row('agent-bb33')).toHaveClass('bg-red-50');
+    expect(row('agent-bb33')).toHaveAttribute('data-workload-alert-accent', 'critical');
+    expect(row('agent-cc44')).not.toHaveAttribute('data-workload-alert-accent');
     expect(row('agent-cc44')).not.toHaveClass('bg-yellow-50');
     expect(row('agent-cc44')).not.toHaveClass('bg-red-50');
 

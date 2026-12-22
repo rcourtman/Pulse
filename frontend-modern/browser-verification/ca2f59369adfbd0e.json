@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "base_sha": "23337d86f74f22a69e3a9944aafeba034b3cba83",
+  "verified_at": "2026-12-22T17:27:16Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx",
+    "frontend-modern/src/features/platformPage/hostRowAlerts.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx",
+    "frontend-modern/src/features/truenas/TrueNASProblemsNotice.tsx",
+    "frontend-modern/src/features/truenas/TrueNASServicesTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASSystemsTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASTableFrame.tsx",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts",
+    "frontend-modern/src/features/vmware/VsphereHostsTable.tsx",
+    "frontend-modern/src/hooks/useRecoveryPoints.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx": "57e64563d79a6a73981ad673064ea5b2dd2440162482374639e80d89dfa3aa6a",
+    "frontend-modern/src/features/platformPage/hostRowAlerts.ts": "170cbae25b0ebf9914c18e60ea12a2905d19d902a31a84afce6fddfc93303dfa",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "bff1318e0cb6c00bd1b0b809ca7f9b4e4c866742ccd24b25d341a6305d39e298",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "9650a5dcab3098852781918d33b044bbbd4e1bce572734208683a6ae0b7ebc76",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts": "55185c4710620a24493406bbb2277599027b4cafae6e957daf1ae9cef7782c22",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "aa674228399c058ac3eefe79744d51d774a141f5de8d2b5758110aed50078a31",
+    "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx": "3f0f818ad5fbf137c8447b8dd0bd4d557bbcd39269b16fdcb8dd6f5b40da5e0a",
+    "frontend-modern/src/features/truenas/TrueNASProblemsNotice.tsx": "d801c6e3ae3aa9c74e227601961a39bb9b5eaa3f791dfbd266c288afbdf8d7a7",
+    "frontend-modern/src/features/truenas/TrueNASServicesTable.tsx": "ce4e08f058960fd0867cd1de6a08f2fb3523257d0aeac2c5f7beef024d77f1f2",
+    "frontend-modern/src/features/truenas/TrueNASSystemsTable.tsx": "a74945576e43dffdb31b98e10798899dfa71af4f8db7f5290194c703f2a0e1fd",
+    "frontend-modern/src/features/truenas/TrueNASTableFrame.tsx": "d14f56ff125bc1be58f325eaf861c90f7d415464381a9abcb6381fd0ac6ece95",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts": "9e59f814626357f18090d60657d374e568ff688ad655a8051e5b773df87516fd",
+    "frontend-modern/src/features/vmware/VsphereHostsTable.tsx": "222f5df7853dcd52c40f9556c74d2f47e7ad6955bf8c953cda235e53bf1e3074",
+    "frontend-modern/src/hooks/useRecoveryPoints.ts": "e4a0c1707a34a1f12a48cf1888046a8e87ebc68ee4e6b99193e542bcee32e944"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker/overview",
+    "/truenas/overview",
+    "/truenas/services",
+    "/truenas/protection",
+    "/vmware/overview",
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Marked Proxmox, Docker, TrueNAS and vSphere rows with the coloured edge, 32-33px one-line rows except the TrueNAS phone row.",
+    "Offline Proxmox node named in its own red notice, with no stale notice.",
+    "TrueNAS notice naming the stopped SMART service and the failed replication.",
+    "Machines with no open alerts, unmarked."
+  ],
+  "interactions": [
+    "Read the status dot labels on marked rows.",
+    "Opened a marked Docker host: its drawer lists the alerts under Needs attention.",
+    "Followed Open Services and Open Protection to the matching rows.",
+    "No console errors or sideways page scroll."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the running app with demo data"
+}
