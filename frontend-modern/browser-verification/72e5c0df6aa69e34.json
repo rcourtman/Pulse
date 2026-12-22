@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "b77a06928f83195efa3c3c279c87b6086cf0612a",
+  "verified_at": "2026-12-22T22:52:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx": "157e4843db5124d5b6de50831ba248ebde1a8a9d407a12a91132f9dd9ab4bc56",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx": "f710933d2c87d4cf5603a5cdca9931a8ae763c66e1d288f055ef68b2252a9f6e",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "38bc13ec7d7c7dd137eb29e3a6171c407c577d3cba9d1a76136fb7f451174024"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/proxmox/replication",
+    "/proxmox/ceph",
+    "/proxmox/mail",
+    "/docker/overview",
+    "/docker/swarm",
+    "/truenas/vms",
+    "/kubernetes/events",
+    "/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Merged result of #7261, #7265, #7268 and #7269, which changed these three files between them.",
+    "Proxmox Overview with 50 demo nodes: the offline node leads, then critical, then warning rows, in 12 desktop and 6 phone rows. Each marked row has the coloured edge and a status label naming the alert.",
+    "Direct loads of five sections: the active tab is inside its rail at both sizes.",
+    "Patrol Inbox with 63 issues: all 63 rows remain 36 seconds after Load more, past a refresh.",
+    "Issue detail offers Acknowledge; the old Mark reviewed wording is gone."
+  ],
+  "interactions": [
+    "Sorted nodes by name: the chosen order replaced problems first.",
+    "Sorted Ceph by status at desktop width: the two warning clusters moved to the top. Sorted Replication by status at both sizes: all eight demo jobs are healthy.",
+    "Hid and showed the inventory totals on Replication at desktop width.",
+    "Expanded the Patrol Inbox, loaded the rest, opened an issue and went back to Patrol findings.",
+    "No console errors or sideways page scroll."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the running app with demo data"
+}
