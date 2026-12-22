@@ -67,6 +67,9 @@ class KubernetesClusterHealthHelpDocsTest(unittest.TestCase):
         model_src = (
             ROOT / "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
         ).read_text(encoding="utf-8")
+        staleness_src = (
+            ROOT / "frontend-modern/src/features/platformPage/resourceStaleness.ts"
+        ).read_text(encoding="utf-8")
         events_src = (
             ROOT / "frontend-modern/src/features/kubernetes/KubernetesEventsTable.tsx"
         ).read_text(encoding="utf-8")
@@ -74,13 +77,19 @@ class KubernetesClusterHealthHelpDocsTest(unittest.TestCase):
             ROOT / "frontend-modern/src/features/kubernetes/KubernetesRecordDetail.tsx"
         ).read_text(encoding="utf-8")
         for marker in (
-            "getSourceLastReadingMs(resource, 'kubernetes')",
-            "Last Kubernetes report: ${age} ago.",
+            "getKubernetesSourceFreshnessNotice,",
             "const freshness = getKubernetesSourceFreshnessNotice(resource);",
             "return { variant: 'warning', label: freshness.label };",
         ):
             with self.subTest(model_marker=marker):
                 self.assertIn(marker, model_src)
+        for marker in (
+            "getResourceSourceStatus(resource, 'kubernetes')?.lastSeen",
+            "resolveResourceStaleAge(k8sLastSeen, null, nowMs)",
+            "Last Kubernetes report: ${age} ago.",
+        ):
+            with self.subTest(staleness_marker=marker):
+                self.assertIn(marker, staleness_src)
         self.assertIn('staleScope="event"', events_src)
         self.assertIn("label={freshness()?.label}", record_detail_src)
         self.assertIn("age={freshness()?.age}", record_detail_src)
@@ -142,14 +151,14 @@ class KubernetesClusterHealthHelpDocsTest(unittest.TestCase):
     ) -> None:
         doc = (ROOT / "docs/KUBERNETES.md").read_text(encoding="utf-8")
         normalized = " ".join(doc.split())
-        model_src = (
-            ROOT / "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+        staleness_src = (
+            ROOT / "frontend-modern/src/features/platformPage/resourceStaleness.ts"
         ).read_text(encoding="utf-8")
         summary_src = (
             ROOT / "frontend-modern/src/features/platformPage/staleSourceSummary.ts"
         ).read_text(encoding="utf-8")
 
-        self.assertIn("nowMs = getServerNow()", model_src)
+        self.assertIn("nowMs = getServerNow()", staleness_src)
         self.assertIn("getServerNow()", summary_src)
 
         for phrase in (

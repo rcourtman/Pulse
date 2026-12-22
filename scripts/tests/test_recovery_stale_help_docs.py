@@ -262,11 +262,12 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
             "KUBERNETES_COLLECTION_DEGRADED_LABEL = 'Collection degraded'",
             "const KUBERNETES_COLLECTION_ERROR_STATUSES = new Set([",
             "const KUBERNETES_COLLECTION_DEGRADED_STATUSES = new Set(['degraded', 'warning'])",
+            "Last Kubernetes report: ${age} ago.",
         ):
             with self.subTest(source="resourceStaleness.ts", marker=marker):
                 self.assertIn(marker, staleness)
 
-        self.assertIn("Last Kubernetes report: ${age} ago.", page_model)
+        self.assertIn("getKubernetesSourceFreshnessNotice,", page_model)
 
         for phrase in (
             "both banners can appear together for different clusters",
