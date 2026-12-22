@@ -2961,6 +2961,7 @@ None yet.
                         "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                         "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",
                         "frontend-modern/src/components/Settings/__tests__/useAuditLogPanelState.test.tsx",
+                        "frontend-modern/src/components/Settings/__tests__/useSettingsNavigation.test.tsx",
                     ],
                 }
             ],
@@ -2988,6 +2989,7 @@ None yet.
                         "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                         "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",
                         "frontend-modern/src/components/Settings/__tests__/useAuditLogPanelState.test.tsx",
+                        "frontend-modern/src/components/Settings/__tests__/useSettingsNavigation.test.tsx",
                     ],
                 }
             ],
@@ -3015,6 +3017,7 @@ None yet.
                         "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                         "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",
                         "frontend-modern/src/components/Settings/__tests__/useAuditLogPanelState.test.tsx",
+                        "frontend-modern/src/components/Settings/__tests__/useSettingsNavigation.test.tsx",
                     ],
                 }
             ],
@@ -3186,6 +3189,7 @@ None yet.
                         "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                         "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",
                         "frontend-modern/src/components/Settings/__tests__/useAuditLogPanelState.test.tsx",
+                        "frontend-modern/src/components/Settings/__tests__/useSettingsNavigation.test.tsx",
                     ],
                 }
             ],
@@ -3257,6 +3261,7 @@ None yet.
                 "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/useAuditLogPanelState.test.tsx",
+                "frontend-modern/src/components/Settings/__tests__/useSettingsNavigation.test.tsx",
             ],
         )
 
