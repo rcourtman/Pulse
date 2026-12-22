@@ -8,6 +8,7 @@ import {
   buildStoragePoolDrawerDetailSections,
   buildStoragePoolDrawerExceptionRows,
   buildStoragePoolDrawerZfsSections,
+  getStoragePoolDrawerDeferredMetrics,
   getStoragePoolDrawerFacts,
   getStoragePoolLinkedDiskSummary,
 } from '@/features/storageBackups/storagePoolDrawerPresentation';
@@ -271,5 +272,45 @@ describe('storage pool drawer presentation', () => {
         tone: 'warning',
       }),
     );
+  });
+
+  it('includes live refresh age and poll-failed reason in deferred capacity metrics, falling back cleanly when unset', () => {
+    const nowMs = Date.UTC(2026, 11, 22, 20, 0, 0);
+
+    expect(
+      getStoragePoolDrawerDeferredMetrics(
+        record({
+          freshness: 'stale',
+          freshnessWarning: 'collection',
+          freshnessObservedAt: nowMs - 15 * 60_000,
+          freshnessError: 'PVE API timeout on pve2',
+        }),
+        nowMs,
+      ),
+    ).toEqual({
+      usage: {
+        lastKnownValue: 40,
+        message:
+          'Poll failed. Retained last-known storage values. Last successful refresh 15 mins ago. PVE API timeout on pve2',
+      },
+    });
+
+    expect(
+      getStoragePoolDrawerDeferredMetrics(
+        record({
+          freshness: 'stale',
+          freshnessObservedAt: null,
+          freshnessReportedAge: undefined,
+          freshnessError: undefined,
+          freshnessWarning: 'stale',
+        }),
+        nowMs,
+      ),
+    ).toEqual({
+      usage: {
+        lastKnownValue: 40,
+        message: 'Retained last-known storage values, not a current reading.',
+      },
+    });
   });
 });

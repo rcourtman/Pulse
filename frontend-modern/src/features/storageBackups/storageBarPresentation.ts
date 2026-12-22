@@ -17,6 +17,7 @@ type StorageBarZfsSummary = {
 };
 
 export const STORAGE_BAR_ROOT_CLASS = 'metric-text w-full h-5 flex items-center min-w-0';
+export const STORAGE_BAR_STALE_CLASS = 'opacity-50';
 export const STORAGE_BAR_PROGRESS_CLASS = 'h-full';
 export const STORAGE_BAR_PULSE_OVERLAY_CLASS = 'absolute inset-0 w-full h-full animate-pulse';
 export const STORAGE_BAR_LABEL_WRAP_CLASS =
@@ -28,6 +29,8 @@ export const STORAGE_BAR_TOOLTIP_TITLE_CLASS =
   'font-medium mb-1 text-base-content border-b border-border pb-1';
 export const STORAGE_BAR_TOOLTIP_LABEL_CLASS = 'text-muted';
 export const STORAGE_BAR_TOOLTIP_VALUE_CLASS = 'text-base-content';
+export const STORAGE_BAR_TOOLTIP_STALE_CLASS =
+  'mt-1 pt-1 border-t border-border text-[11px] font-medium text-amber-800 dark:text-amber-300 max-w-[240px] wrap-break-word';
 export const STORAGE_BAR_ZFS_SECTION_CLASS = 'mt-1 pt-1 border-t border-border';
 export const STORAGE_BAR_ZFS_HEADING_CLASS = 'font-medium mb-0.5 text-blue-700 dark:text-blue-300';
 export const STORAGE_BAR_ZFS_STATE_ROW_CLASS = 'flex justify-between gap-3 py-0.5';

@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "base_sha": "d8f7fd897c948a367b09b2f43f3dfd3546a8254d",
+  "verified_at": "2026-12-22T20:22:22Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/EnhancedStorageBar.tsx",
+    "frontend-modern/src/components/Storage/StorageGroupRow.tsx",
+    "frontend-modern/src/components/Storage/StoragePoolDetail.tsx",
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx",
+    "frontend-modern/src/features/storageBackups/groupPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storageBarPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storagePoolDrawerPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/EnhancedStorageBar.tsx": "0b018a471c7515aef870d30df7fb64f77683dbd978560eb98d1059df09593bbd",
+    "frontend-modern/src/components/Storage/StorageGroupRow.tsx": "41e4192a0e40b068802ec8d08507f6d1695986e4f2c3b688e06d66df655f5d0d",
+    "frontend-modern/src/components/Storage/StoragePoolDetail.tsx": "fed1a176573b165b2afb0e350da725852d7f61f9fb81d567112b8f1ad9fcb92c",
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx": "b203d6e38bfb192ad57341272f93efbb5c6cdff1393b675ca80672acd5490e09",
+    "frontend-modern/src/features/storageBackups/groupPresentation.ts": "e9ba2823cd8be686073b8661ad5cc76d82bd0d31ff3f6ddcfc39b764f991a47d",
+    "frontend-modern/src/features/storageBackups/storageBarPresentation.ts": "e8605f5c31ef52918f37591f4694fd7bf394dd7407b9e056750a35895e6393be",
+    "frontend-modern/src/features/storageBackups/storagePoolDrawerPresentation.ts": "1cad7ec76cb72b02ed5da7557d0074cdd4fdac204ad68d0414fac305bf1951c3"
+  },
+  "routes": [
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Paired BEFORE (d8f7fd897c) vs AFTER on /proxmox/storage at desktop light (1280x900) and desktop dark (1280x900): AFTER dims retained Usage bars (91% on poll-failed nvme-vmdata, 84% on stale tank-archive) and 24h Growth values (+30.7 GB, +92.2 GB) to opacity 0.5 with data-usage-reading=last-known and data-growth-reading=last-known while keeping State cues (Poll failed · 15m, Stale · 25m) and fresh local-zfs (Online, 46%, +30.7 GB) crisp at opacity 1.0.",
+    "Expanded poll-failed nvme-vmdata drawer at desktop light and dark (1280x900): AFTER shows live-ticking poll-failure qualification in the Capacity chart deferred notice (Used reading: Poll failed. Retained last-known storage values. Last successful refresh 15 mins ago. PVE API timeout on pve2) instead of the generic fallback message.",
+    "Paired BEFORE vs AFTER on /proxmox/storage at narrow mobile light (390x844): AFTER dims stale/poll-failed USED bars (91%, 84%) next to crisp live local-zfs (46%) while keeping Poll failed · 15m and Stale · 25m sharp with 0px horizontal overflow. All 8 paired PNG captures were directly pixel-reviewed via read_file with 0 console/page/network errors."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served matching BEFORE (d8f7fd897c) and AFTER Vite production builds in headless Chromium via pulse-worker-browser using deterministic /api/resources, WebSocket, /api/storage-charts, and /api/metrics-store/history fixtures.",
+    "Measured computed opacity and reading attributes on fresh (local-zfs), stale (tank-archive), and poll-failed (nvme-vmdata) storage pool rows, confirming 0.5 opacity dimming on stale/poll-failed Usage and Growth cells while State cues remain at 1.0.",
+    "Hovered the poll-failed nvme-vmdata EnhancedStorageBar and verified storage-bar-stale-note displays the full poll-failure detail inside the tooltip.",
+    "Expanded the nvme-vmdata StoragePoolDrawer across desktop light and dark viewports and verified the live-ticking deferred Capacity reading notice, plus verified mobile light (390x844) with 0 console/page/network errors and 0px horizontal overflow."
+  ],
+  "browser": "Playwright Chromium via pulse-worker-browser"
+}

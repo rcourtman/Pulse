@@ -13,7 +13,9 @@ import {
   STORAGE_BAR_PROGRESS_CLASS,
   STORAGE_BAR_PULSE_OVERLAY_CLASS,
   STORAGE_BAR_ROOT_CLASS,
+  STORAGE_BAR_STALE_CLASS,
   STORAGE_BAR_TOOLTIP_LABEL_CLASS,
+  STORAGE_BAR_TOOLTIP_STALE_CLASS,
   STORAGE_BAR_TOOLTIP_TITLE_CLASS,
   STORAGE_BAR_TOOLTIP_VALUE_CLASS,
   STORAGE_BAR_TOOLTIP_WRAP_CLASS,
@@ -38,6 +40,8 @@ interface EnhancedStorageBarProps {
   total: number;
   free: number;
   zfsPool?: ZFSPool;
+  stale?: boolean;
+  staleDetail?: string;
 }
 
 export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
@@ -53,7 +57,10 @@ export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
     });
 
   return (
-    <div class={STORAGE_BAR_ROOT_CLASS}>
+    <div
+      class={`${STORAGE_BAR_ROOT_CLASS} ${props.stale ? STORAGE_BAR_STALE_CLASS : ''}`.trim()}
+      data-usage-reading={props.stale ? 'last-known' : 'current'}
+    >
       <ProgressBar
         value={usagePercent()}
         class={STORAGE_BAR_PROGRESS_CLASS}
@@ -62,7 +69,7 @@ export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
         onMouseLeave={tip.onMouseLeave}
         overlays={
           <>
-            <Show when={zfsSummary()?.isScrubbing || zfsSummary()?.isResilvering}>
+            <Show when={!props.stale && (zfsSummary()?.isScrubbing || zfsSummary()?.isResilvering)}>
               <div class={STORAGE_BAR_PULSE_OVERLAY_CLASS} />
             </Show>
 
@@ -78,6 +85,9 @@ export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
                   percentage only; the used/total sublabel returns with the
                   wider container and always lives in the tooltip. */}
               <PlatformResponsiveTableLabel compact={compactLabel()} full={label()} />
+              <Show when={props.stale}>
+                <span class="sr-only">, last known</span>
+              </Show>
             </span>
           </span>
         }
@@ -96,6 +106,12 @@ export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
               </div>
             )}
           </For>
+
+          <Show when={props.stale}>
+            <div class={STORAGE_BAR_TOOLTIP_STALE_CLASS} data-testid="storage-bar-stale-note">
+              {props.staleDetail?.trim() || 'Retained last-known storage values.'}
+            </div>
+          </Show>
 
           <Show when={zfsSummary()}>
             <div class={STORAGE_BAR_ZFS_SECTION_CLASS}>

@@ -19,6 +19,7 @@ import {
   getStorageRecordTopologyLabel,
 } from '@/features/storageBackups/recordPresentation';
 import {
+  getStoragePoolStaleDetail,
   getStoragePoolStateLabel,
   getStoragePoolStateTitle,
   getStoragePoolStateTone,
@@ -63,6 +64,7 @@ const getUsagePercent = (record: StorageRecord): number | null => {
 };
 
 const STALE_POOL_MESSAGE = 'Retained last-known storage values, not a current reading.';
+const BARE_STALE_POOL_DETAIL = 'Retained last-known storage values.';
 
 /** The reading the capacity chart shows before any history is stored. */
 export function getStoragePoolDrawerCurrentMetrics(
@@ -75,10 +77,14 @@ export function getStoragePoolDrawerCurrentMetrics(
 /** A stale pool's retained usage is shown as last known, not as live. */
 export function getStoragePoolDrawerDeferredMetrics(
   record: StorageRecord,
+  nowMs?: number,
 ): Record<string, GuestDrawerHistoryDeferredMetric> | undefined {
   if (record.freshness !== 'stale') return undefined;
   const usage = getUsagePercent(record);
-  return { usage: { lastKnownValue: usage ?? undefined, message: STALE_POOL_MESSAGE } };
+  const staleDetail = getStoragePoolStaleDetail(record, nowMs);
+  const message =
+    staleDetail && staleDetail !== BARE_STALE_POOL_DETAIL ? staleDetail : STALE_POOL_MESSAGE;
+  return { usage: { lastKnownValue: usage ?? undefined, message } };
 }
 
 const titleize = (value: string): string =>

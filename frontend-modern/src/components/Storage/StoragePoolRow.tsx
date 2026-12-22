@@ -257,6 +257,8 @@ export const StoragePoolRow: Component<StoragePoolRowProps> = (props) => {
                   total={Math.max(row().totalBytes, 0)}
                   free={Math.max(row().freeBytes, 0)}
                   zfsPool={row().zfsPool || undefined}
+                  stale={isStale()}
+                  staleDetail={row().staleDetail || undefined}
                 />
               </div>
             </div>
@@ -271,10 +273,22 @@ export const StoragePoolRow: Component<StoragePoolRowProps> = (props) => {
           data-storage-column="growth"
         >
           <span
-            class={`${STORAGE_POOL_ROW_GROWTH_TEXT_CLASS} ${row().capacityDeltaToneClass}`}
-            title={row().capacityDeltaTitle}
+            class={`${STORAGE_POOL_ROW_GROWTH_TEXT_CLASS} ${row().capacityDeltaToneClass} ${
+              isStale() && row().capacityDeltaLabel !== '—' ? 'opacity-50' : ''
+            }`.trim()}
+            title={
+              isStale() && row().capacityDeltaLabel !== '—' && row().staleDetail
+                ? `${row().capacityDeltaTitle} ${row().staleDetail}`
+                : row().capacityDeltaTitle
+            }
+            data-growth-reading={
+              row().capacityDeltaLabel === '—' ? undefined : isStale() ? 'last-known' : 'current'
+            }
           >
             {row().capacityDeltaLabel}
+            <Show when={isStale() && row().capacityDeltaLabel !== '—'}>
+              <span class="sr-only">, last known</span>
+            </Show>
           </span>
         </td>
       </tr>
