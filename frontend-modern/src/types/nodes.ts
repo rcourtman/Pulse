@@ -69,6 +69,11 @@ export interface PVENodeConfig {
   monitorBackups: boolean;
   monitorPhysicalDisks: boolean;
   physicalDiskPollingMinutes?: number;
+  // Optional per-connection cluster node filtering (#2756).
+  // When includeNodes is non-empty, only matching nodes are monitored.
+  // excludeNodes omits matching nodes and takes precedence over includeNodes.
+  includeNodes?: string[];
+  excludeNodes?: string[];
   temperatureMonitoringEnabled?: boolean | null;
   // Cluster information
   isCluster?: boolean;

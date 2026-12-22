@@ -1,7 +1,7 @@
 import type { ProbeCandidate } from '@/api/connections';
 import type { MonitoredSystemLedgerPreviewRequest } from '@/api/monitoredSystemLedger';
 import type { NodeModalFormData, NodeModalNodeType } from '@/utils/nodeModalPresentation';
-import { getNodeProductName } from '@/utils/nodeModalPresentation';
+import { getNodeProductName, parsePVENodeFilterList } from '@/utils/nodeModalPresentation';
 import type { DiscoveredServer } from './infrastructureSettingsModel';
 import { deriveNameFromHost } from './nodeModalModel';
 
@@ -118,12 +118,16 @@ const credentialLabel = (formData: NodeModalFormData): string => {
 
 const coverageLabel = (nodeType: NodeModalNodeType, formData: NodeModalFormData): string => {
   if (nodeType === 'pve') {
+    const includeNodes = parsePVENodeFilterList(formData.includeNodes);
+    const excludeNodes = parsePVENodeFilterList(formData.excludeNodes);
     const enabled = [
       formData.monitorVMs ? 'VMs' : '',
       formData.monitorContainers ? 'containers' : '',
       formData.monitorStorage ? 'storage' : '',
       formData.monitorBackups ? 'backups' : '',
       formData.monitorPhysicalDisks ? 'SMART disks' : '',
+      includeNodes.length > 0 ? `include nodes: ${includeNodes.join(', ')}` : '',
+      excludeNodes.length > 0 ? `exclude nodes: ${excludeNodes.join(', ')}` : '',
     ].filter(Boolean);
     return enabled.length > 0 ? enabled.join(', ') : 'No Proxmox collectors selected';
   }

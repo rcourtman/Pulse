@@ -11,6 +11,8 @@ import {
   getNodeTokenIdPlaceholder,
   getNodeUsernameHelp,
   getNodeUsernamePlaceholder,
+  isPVENodeAllowedByFilter,
+  parsePVENodeFilterList,
 } from '@/utils/nodeModalPresentation';
 
 describe('nodeModalPresentation', () => {
@@ -20,6 +22,8 @@ describe('nodeModalPresentation', () => {
       setupMode: 'auto',
       verifySSL: true,
       monitorPhysicalDisks: false,
+      includeNodes: '',
+      excludeNodes: '',
       clusterEndpointOverrides: {},
       clusterNodeDisplayNames: {},
     });
@@ -80,6 +84,8 @@ describe('nodeModalPresentation', () => {
       monitorBackups: true,
       monitorPhysicalDisks: false,
       physicalDiskPollingMinutes: 5,
+      includeNodes: [],
+      excludeNodes: [],
     });
 
     const pbsPayload = buildNodeModalMonitoringPayload('pbs', getNodeModalDefaultFormData('pbs'));
@@ -103,20 +109,36 @@ describe('nodeModalPresentation', () => {
     });
   });
 
-  it('propagates per-surface scope toggles through the pve payload', () => {
+  it('propagates per-surface scope toggles and normalized cluster node filters through the pve payload', () => {
     const form = {
       ...getNodeModalDefaultFormData('pve'),
       monitorVMs: false,
       monitorContainers: true,
       monitorStorage: false,
       monitorBackups: true,
+      includeNodes: ' pve1, PVE1, , pve2 ',
+      excludeNodes: 'pve3, pve3\npve4',
     };
     expect(buildNodeModalMonitoringPayload('pve', form)).toMatchObject({
       monitorVMs: false,
       monitorContainers: true,
       monitorStorage: false,
       monitorBackups: true,
+      includeNodes: ['pve1', 'pve2'],
+      excludeNodes: ['pve3', 'pve4'],
     });
+  });
+
+  it('parses and evaluates PVE cluster node filters case-insensitively with exclude precedence', () => {
+    expect(parsePVENodeFilterList(' pve-a , PVE-A , , pve-b ')).toEqual(['pve-a', 'pve-b']);
+    expect(parsePVENodeFilterList(' ,  ')).toEqual([]);
+
+    expect(isPVENodeAllowedByFilter('pve1', [], [])).toBe(true);
+    expect(isPVENodeAllowedByFilter('PVE1', ['pve1', 'pve2'], [])).toBe(true);
+    expect(isPVENodeAllowedByFilter('pve3', ['pve1', 'pve2'], [])).toBe(false);
+    expect(isPVENodeAllowedByFilter('pve2', ['pve1', 'pve2'], ['PVE2'])).toBe(false);
+    expect(isPVENodeAllowedByFilter('pve1', [], ['pve3'])).toBe(true);
+    expect(isPVENodeAllowedByFilter('pve3', [], ['pve3'])).toBe(false);
   });
 
   it('propagates per-surface scope toggles through the pbs payload', () => {
