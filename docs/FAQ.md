@@ -309,10 +309,10 @@ If you muted an entire resource with **Mute all attention** or marked it
 back, you can restore **Normal monitoring** without clearing other saved
 operator overrides:
 
-- Open **Alerts → Thresholds → Alert intent & grace → Configure policies →
+- Open **Alerts → Thresholds → Alert delays and exceptions → Configure policies →
   Per-resource override and preview**, select the resource, and choose **Resume
   normal monitoring** in the **Resource monitoring mode:** banner (**Alerts
-  muted** or **Expected offline**). **Operator state override** above that
+  muted** or **Expected offline**). **Maintenance and muting** above that
   banner only controls whether alert policy evaluation honours or ignores a
   muted state for that signal. It does not change the resource's own mode.
 - For a Proxmox Backup Server under **Proxmox → Backups → Backup servers**,

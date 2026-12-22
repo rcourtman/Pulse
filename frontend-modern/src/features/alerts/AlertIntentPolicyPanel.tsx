@@ -39,6 +39,7 @@ import {
   formLabel,
 } from '@/components/shared/Form';
 import { FormSelect } from '@/components/shared/FormSelect';
+import { SearchableSelect } from '@/components/shared/SearchableSelect';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { sessionCanWriteAlertPolicy } from '@/stores/sessionSettingsCapabilities';
@@ -46,11 +47,13 @@ import type { Resource } from '@/types/resource';
 import { buildDockerHostIdentities } from '@/features/docker/dockerHostIdentity';
 import { hasDockerRuntimeHostEvidence } from '@/utils/agentResources';
 import {
+  buildAlertIntentResourceOptions,
   getAlertIntentPolicySummary,
   getAlertIntentPreviewPresentation,
   getAlertIntentSignalLabel,
   listAlertIntentResourceOverrides,
   resolveAlertIntentDefaults,
+  type AlertIntentResourceOption,
   type SavedAlertIntentOverrideItem,
 } from '@/utils/alertIntentPresentation';
 import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity';
@@ -104,11 +107,6 @@ export interface AlertIntentPolicySelectionTarget {
   requestId: number;
 }
 
-interface AlertIntentResourceOption {
-  id: string;
-  label: string;
-}
-
 export function AlertIntentPolicyPanel(props: {
   resources: readonly Resource[];
   selectionTarget?: AlertIntentPolicySelectionTarget | null;
@@ -144,16 +142,9 @@ export function AlertIntentPolicyPanel(props: {
     buildDockerHostIdentities(props.resources.filter(hasDockerRuntimeHostEvidence)),
   );
   const listedResourceOptions = createMemo<AlertIntentResourceOption[]>(() =>
-    sortedResources().map((resource) => {
-      const qualifier = hasDockerRuntimeHostEvidence(resource)
-        ? dockerHostIdentities().qualifierFor(resource)
-        : null;
-      const name = getPreferredInfrastructureDisplayName(resource);
-      return {
-        id: resource.id,
-        label: `${qualifier ? `${name} (${qualifier})` : name} · ${resource.type}`,
-      };
-    }),
+    buildAlertIntentResourceOptions(sortedResources(), (resource) =>
+      hasDockerRuntimeHostEvidence(resource) ? dockerHostIdentities().qualifierFor(resource) : null,
+    ),
   );
   const listedResourceLabelById = createMemo(
     () => new Map(listedResourceOptions().map((option) => [option.id, option.label])),
@@ -455,15 +446,15 @@ export function AlertIntentPolicyPanel(props: {
       });
       defaultAvailabilityGrace = durationSeconds(
         availabilityGrace(),
-        'Default availability grace',
+        'Wait before an availability alert',
         { allowBlank: true },
       );
       if (backupAware()) {
         postGrace =
-          durationSeconds(backupPostGrace(), 'Post-backup grace') ??
+          durationSeconds(backupPostGrace(), 'Extra wait after a backup') ??
           /* istanbul ignore next -- nonblank input is required above */ 0;
         maxDeferral =
-          durationSeconds(backupMaxDeferral(), 'Maximum backup deferral', {
+          durationSeconds(backupMaxDeferral(), 'Longest wait during a backup', {
             positive: true,
           }) ?? /* istanbul ignore next -- nonblank input is required above */ 0;
       }
@@ -503,7 +494,7 @@ export function AlertIntentPolicyPanel(props: {
       availability.graceSeconds = defaultAvailabilityGrace;
     }
     next.defaults['incident.availability'] = availability;
-    await persist(next, 'Default intent policy saved.');
+    await persist(next, 'Defaults saved.');
   };
 
   const saveOverride = async () => {
@@ -514,13 +505,13 @@ export function AlertIntentPolicyPanel(props: {
     let postGrace = 0;
     let maxDeferral = 0;
     try {
-      grace = durationSeconds(overrideGrace(), 'Grace override', { allowBlank: true });
+      grace = durationSeconds(overrideGrace(), 'Wait before alerting', { allowBlank: true });
       if (signal() === 'state.offline' && overrideBackupMode() === 'enabled') {
         postGrace =
-          durationSeconds(overrideBackupPostGrace(), 'Post-backup grace') ??
+          durationSeconds(overrideBackupPostGrace(), 'Extra wait after a backup') ??
           /* istanbul ignore next -- nonblank input is required above */ 0;
         maxDeferral =
-          durationSeconds(overrideBackupMaxDeferral(), 'Maximum deferral', {
+          durationSeconds(overrideBackupMaxDeferral(), 'Longest wait during a backup', {
             positive: true,
           }) ?? /* istanbul ignore next -- nonblank input is required above */ 0;
       }
@@ -553,7 +544,7 @@ export function AlertIntentPolicyPanel(props: {
     } else {
       next.resources[id][signal()] = rule;
     }
-    await persist(next, 'Resource intent override saved.');
+    await persist(next, 'Override saved.');
     setConfirmingRemove(false);
   };
 
@@ -566,7 +557,7 @@ export function AlertIntentPolicyPanel(props: {
     if (next.resources?.[id] && Object.keys(next.resources[id]).length === 0) {
       delete next.resources[id];
     }
-    await persist(next, 'Resource intent override removed.');
+    await persist(next, 'Override removed.');
     setConfirmingRemove(false);
   };
 
@@ -661,10 +652,10 @@ export function AlertIntentPolicyPanel(props: {
     >
       <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <div class="min-w-0">
-          <h2 class="text-sm font-semibold text-base-content">Alert intent & grace</h2>
+          <h2 class="text-sm font-semibold text-base-content">Alert delays and exceptions</h2>
           <p class="mt-0.5 text-xs text-muted">
-            Delay expected transients, honor operator maintenance state, and extend guest offline
-            grace while a backup is active.
+            Wait out short blips, stay quiet during maintenance, and wait longer while a backup
+            runs.
           </p>
           <Show when={policySummary()}>
             {(summary) => (
@@ -733,12 +724,12 @@ export function AlertIntentPolicyPanel(props: {
                 when={loading()}
                 fallback={
                   <p class="border-t border-border pt-4 text-sm text-muted">
-                    Intent policies are unavailable until the load succeeds.
+                    Alert delays are unavailable until they load.
                   </p>
                 }
               >
                 <div role="status" class="border-t border-border pt-4 text-sm text-muted">
-                  Loading intent policies…
+                  Loading alert delays…
                 </div>
               </Show>
             }
@@ -755,14 +746,14 @@ export function AlertIntentPolicyPanel(props: {
                   step="1"
                   value={offlineGrace()}
                   onInput={(event) => setOfflineGrace(event.currentTarget.value)}
-                  placeholder="Use inherited behavior"
+                  placeholder="Use the built-in delay"
                 />
                 <span class={formHelpText}>
-                  Blank inherits the existing policy. 0 alerts on the first stopped observation.
+                  Blank uses the built-in delay. 0 alerts the first time it is seen stopped.
                 </span>
               </label>
               <label class={formField}>
-                <span class={formLabel}>Default availability grace (seconds)</span>
+                <span class={formLabel}>Wait before an availability alert (seconds)</span>
                 <input
                   class={formControl}
                   type="number"
@@ -772,7 +763,7 @@ export function AlertIntentPolicyPanel(props: {
                   step="1"
                   value={availabilityGrace()}
                   onInput={(event) => setAvailabilityGrace(event.currentTarget.value)}
-                  placeholder="Use inherited behavior"
+                  placeholder="Use the built-in delay"
                 />
               </label>
               <label class="flex items-center gap-3 rounded-md border border-border px-3 py-2">
@@ -783,7 +774,7 @@ export function AlertIntentPolicyPanel(props: {
                   onChange={(event) => setHonorOperatorState(event.currentTarget.checked)}
                 />
                 <span class="text-sm text-base-content">
-                  Honor maintenance and intentionally-offline state
+                  Stay quiet during maintenance or when expected offline
                 </span>
               </label>
               <label class="flex items-center gap-3 rounded-md border border-border px-3 py-2">
@@ -794,11 +785,11 @@ export function AlertIntentPolicyPanel(props: {
                   onChange={(event) => setBackupAware(event.currentTarget.checked)}
                 />
                 <span class="text-sm text-base-content">
-                  Extend offline grace during Proxmox backups
+                  Wait longer while a Proxmox backup runs
                 </span>
               </label>
               <label class={formField}>
-                <span class={formLabel}>Post-backup grace (seconds)</span>
+                <span class={formLabel}>Extra wait after a backup (seconds)</span>
                 <input
                   class={formControl}
                   type="number"
@@ -812,7 +803,7 @@ export function AlertIntentPolicyPanel(props: {
                 />
               </label>
               <label class={formField}>
-                <span class={formLabel}>Maximum backup deferral (seconds)</span>
+                <span class={formLabel}>Longest wait during a backup (seconds)</span>
                 <input
                   class={formControl}
                   type="number"
@@ -825,13 +816,13 @@ export function AlertIntentPolicyPanel(props: {
                   onInput={(event) => setBackupMaxDeferral(event.currentTarget.value)}
                 />
                 <span class={formHelpText}>
-                  Hard cap prevents a stale backup signal from hiding a real outage.
+                  Pulse alerts after this even if the backup still looks active.
                 </span>
               </label>
             </div>
             <Show when={hasUnsavedDefaultChanges() && !isReadOnly()}>
               <p role="status" class="text-xs text-amber-700 dark:text-amber-300">
-                Default policy has unsaved edits. Save defaults to apply them to alerts and preview.
+                Defaults have unsaved edits. Save them to apply them to alerts and preview.
               </p>
             </Show>
             <Show when={!isReadOnly()}>
@@ -854,7 +845,7 @@ export function AlertIntentPolicyPanel(props: {
                   Per-resource override and preview
                 </h3>
                 <p class="mt-1 text-xs text-muted">
-                  Resource values override type and global policies field by field.
+                  A value set here replaces the default for this resource only.
                 </p>
               </div>
               <Show when={savedOverrides().length > 0}>
@@ -919,16 +910,14 @@ export function AlertIntentPolicyPanel(props: {
                 </div>
               </Show>
               <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <FormSelect
+                <SearchableSelect
                   label="Resource"
+                  optionNoun="resource"
+                  options={resourceOptions()}
                   value={resourceId()}
-                  onChange={(event) => setResourceId(event.currentTarget.value)}
+                  onChange={setResourceId}
                   fieldClass="lg:col-span-2"
-                >
-                  <For each={resourceOptions()}>
-                    {(option) => <option value={option.id}>{option.label}</option>}
-                  </For>
-                </FormSelect>
+                />
                 <FormSelect
                   label="Signal"
                   value={signal()}
@@ -939,7 +928,7 @@ export function AlertIntentPolicyPanel(props: {
                   </For>
                 </FormSelect>
                 <label class={formField}>
-                  <span class={formLabel}>Grace override (seconds)</span>
+                  <span class={formLabel}>Wait before alerting (seconds)</span>
                   <input
                     class={formControl}
                     type="number"
@@ -954,9 +943,9 @@ export function AlertIntentPolicyPanel(props: {
                   <span class={formHelpText}>Leave blank to inherit. 0 means no wait.</span>
                 </label>
                 <FormSelect
-                  label="Operator state override"
+                  label="Maintenance and muting"
                   value={overrideOperatorMode()}
-                  help="Chooses whether this signal honors or ignores the resource's monitoring mode."
+                  help="Decides whether this signal follows the resource's monitoring mode."
                   onChange={(event) =>
                     setOverrideOperatorMode(
                       event.currentTarget.value as 'inherit' | 'honor' | 'ignore',
@@ -964,12 +953,12 @@ export function AlertIntentPolicyPanel(props: {
                   }
                 >
                   <option value="inherit">Inherit</option>
-                  <option value="honor">Honor operator state</option>
-                  <option value="ignore">Ignore operator state</option>
+                  <option value="honor">Stay quiet</option>
+                  <option value="ignore">Alert anyway</option>
                 </FormSelect>
                 <Show when={signal() === 'state.offline'}>
                   <FormSelect
-                    label="Backup handling override"
+                    label="During backups"
                     value={overrideBackupMode()}
                     onChange={(event) =>
                       setOverrideBackupMode(
@@ -978,11 +967,11 @@ export function AlertIntentPolicyPanel(props: {
                     }
                   >
                     <option value="inherit">Inherit</option>
-                    <option value="enabled">Extend during backups</option>
-                    <option value="disabled">Do not extend</option>
+                    <option value="enabled">Wait longer during backups</option>
+                    <option value="disabled">No extra wait</option>
                   </FormSelect>
                   <label class={formField}>
-                    <span class={formLabel}>Post-backup grace (seconds)</span>
+                    <span class={formLabel}>Extra wait after a backup (seconds)</span>
                     <input
                       class={formControl}
                       type="number"
@@ -996,7 +985,7 @@ export function AlertIntentPolicyPanel(props: {
                     />
                   </label>
                   <label class={formField}>
-                    <span class={formLabel}>Maximum backup deferral (seconds)</span>
+                    <span class={formLabel}>Longest wait during a backup (seconds)</span>
                     <input
                       class={formControl}
                       type="number"
@@ -1032,7 +1021,7 @@ export function AlertIntentPolicyPanel(props: {
                       <p class="text-[11px] opacity-90">
                         {summary().kind === 'retired'
                           ? `${getPreferredInfrastructureDisplayName(selectedResource()!)} is retired from monitoring. Restore Active lifecycle in the resource's Manage tab to resume alerts.`
-                          : `${summary().title} Operator state override above only changes whether this signal honors or ignores it.`}
+                          : `${summary().title} Maintenance and muting above only decides whether this signal follows it.`}
                       </p>
                     </div>
                     <Show when={canEditMonitoring() && summary().canQuickResume}>
@@ -1192,10 +1181,10 @@ export function AlertIntentPolicyPanel(props: {
                       </Show>
                       <Show when={!selectedOperatorSummary() && previewOperatorSuppressionKind()}>
                         <p class="mt-1.5 text-xs opacity-90">
-                          Operator state override above only chooses whether this signal honors or
-                          ignores the resource&apos;s monitoring mode. Restore Normal monitoring in
-                          the resource&apos;s Manage tab (or under Proxmox → Backups → Backup
-                          servers for an API-only PBS server).
+                          Maintenance and muting above only decides whether this signal follows the
+                          resource&apos;s monitoring mode. Restore Normal monitoring in the
+                          resource&apos;s Manage tab (or under Proxmox → Backups → Backup servers
+                          for an API-only PBS server).
                         </p>
                       </Show>
                     </CalloutCard>

@@ -4,6 +4,9 @@ import type {
   AlertIntentRule,
 } from '@/api/alertIntentPolicies';
 
+import type { Resource } from '@/types/resource';
+import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity';
+
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 60 * SECONDS_PER_MINUTE;
 const SECONDS_PER_DAY = 24 * SECONDS_PER_HOUR;
@@ -67,8 +70,8 @@ const SIGNAL_LABELS: Record<string, string> = {
 
 const PREVIEW_STATUS_TITLES: Record<AlertIntentPolicyPreview['status'], string> = {
   would_activate: 'Would activate alert',
-  pending_grace: 'Waiting in grace period',
-  expected_transient: 'Suppressed as expected transient',
+  pending_grace: 'Waiting before alerting',
+  expected_transient: 'Held back as expected',
   clear: 'Condition clear',
 };
 
@@ -79,9 +82,9 @@ const PREVIEW_REASON_LABELS: Record<string, string> = {
   operator_muted: 'Resource alerts are muted',
   operator_expected_offline: 'Resource is marked expected offline',
   backup_active: 'Backup is active',
-  backup_grace_cap_exceeded: 'Backup deferral cap exceeded',
-  grace_period: 'Inside grace window',
-  eligible: 'Grace period satisfied',
+  backup_grace_cap_exceeded: 'Longest backup wait exceeded',
+  grace_period: 'Still within the wait',
+  eligible: 'Wait is over',
 };
 
 function formatUtcTimestamp(date: Date): string {
@@ -139,7 +142,7 @@ export function formatIntentPreviewTimestamp(value?: string): IntentPreviewTimes
 export function formatIntentPreviewReason(reason?: string, explicit?: boolean): string {
   const normalized = (reason ?? '').trim().toLowerCase();
   if (!normalized) {
-    return explicit === false ? 'No explicit grace policy configured' : 'Policy evaluated';
+    return explicit === false ? 'No wait set' : 'Policy evaluated';
   }
   const known = PREVIEW_REASON_LABELS[normalized];
   if (known) {
@@ -217,12 +220,12 @@ export function getAlertIntentSignalLabel(signal: string): string {
 export function summarizeAlertIntentRule(rule: AlertIntentRule, signal?: string): string {
   const parts: string[] = [];
   if (rule.graceSeconds !== undefined) {
-    parts.push(`Grace ${formatIntentDuration(rule.graceSeconds)}`);
+    parts.push(`Wait ${formatIntentDuration(rule.graceSeconds)}`);
   }
   if (rule.honorOperatorState === true) {
-    parts.push('Honor operator state');
+    parts.push('Quiet during maintenance');
   } else if (rule.honorOperatorState === false) {
-    parts.push('Ignore operator state');
+    parts.push('Alerts during maintenance');
   }
   const supportsBackup = signal === undefined || signal === 'state.offline' || signal === '*';
   if (supportsBackup && rule.backupOffline !== undefined) {
@@ -233,9 +236,9 @@ export function summarizeAlertIntentRule(rule: AlertIntentRule, signal?: string)
       const max = formatIntentDuration(
         rule.backupOffline.maxDeferralSeconds ?? DEFAULT_BACKUP_MAX_DEFERRAL_SECONDS,
       );
-      parts.push(`Extend during backups (${post} post, ${max} max)`);
+      parts.push(`Wait longer during backups (${post} post, ${max} max)`);
     } else {
-      parts.push('Do not extend during backups');
+      parts.push('No extra wait during backups');
     }
   }
   return parts.length > 0 ? parts.join(' · ') : 'Custom override';
@@ -293,7 +296,7 @@ export function getAlertIntentPreviewPresentation(
 
   const title = PREVIEW_STATUS_TITLES[preview.status] ?? preview.status.replace(/_/g, ' ');
   const reasonLabel = formatIntentPreviewReason(preview.reason, preview.effective.explicit);
-  const parts = [reasonLabel, `${formatIntentDuration(preview.effective.graceSeconds)} grace`];
+  const parts = [reasonLabel, `${formatIntentDuration(preview.effective.graceSeconds)} wait`];
   if (preview.remainingSeconds && preview.remainingSeconds > 0) {
     parts.push(`${formatIntentDuration(preview.remainingSeconds)} remaining`);
   }
@@ -301,22 +304,24 @@ export function getAlertIntentPreviewPresentation(
   const provenanceParts: string[] = [];
   const graceSource = formatAlertIntentPolicySource(preview.effective.sources?.graceSeconds);
   if (graceSource) {
-    provenanceParts.push(`Grace from ${graceSource}`);
+    provenanceParts.push(`Wait from ${graceSource}`);
   }
   const operatorSource = formatAlertIntentPolicySource(
     preview.effective.sources?.honorOperatorState,
   );
   if (preview.effective.honorOperatorState === false) {
     provenanceParts.push(
-      operatorSource ? `Ignores operator state (${operatorSource})` : 'Ignores operator state',
+      operatorSource
+        ? `Alerts during maintenance (${operatorSource})`
+        : 'Alerts during maintenance',
     );
   } else if (operatorSource && operatorSource !== 'built-in default') {
-    provenanceParts.push(`Honors operator state (${operatorSource})`);
+    provenanceParts.push(`Quiet during maintenance (${operatorSource})`);
   }
   const backupSource = formatAlertIntentPolicySource(preview.effective.sources?.backupOffline);
   if (preview.effective.backupOffline && backupSource) {
     provenanceParts.push(
-      `${preview.effective.backupOffline.enabled ? 'Backup deferral enabled' : 'Backup deferral disabled'} (${backupSource})`,
+      `${preview.effective.backupOffline.enabled ? 'Longer backup wait on' : 'Longer backup wait off'} (${backupSource})`,
     );
   }
 
@@ -327,7 +332,7 @@ export function getAlertIntentPreviewPresentation(
     const expiresAt = formatIntentPreviewTimestamp(context.expiresAt) ?? undefined;
     if (context.kind === 'operator_state') {
       contexts.push({
-        label: evidence ? `Operator state: ${evidence}` : 'Active operator state',
+        label: evidence ? `Monitoring mode: ${evidence}` : 'Monitoring mode is set',
         expiresAt,
       });
     } else if (context.kind === 'backup') {
@@ -382,30 +387,74 @@ export function getAlertIntentPolicySummary(document: AlertIntentPolicyDocument 
   const defaults = resolveAlertIntentDefaults(document);
 
   if (defaults.offlineGraceSeconds !== undefined) {
-    parts.push(`Guest offline grace ${formatIntentDuration(defaults.offlineGraceSeconds)}`);
+    parts.push(`Guests wait ${formatIntentDuration(defaults.offlineGraceSeconds)}`);
   }
   if (defaults.availabilityGraceSeconds !== undefined) {
-    parts.push(`Availability grace ${formatIntentDuration(defaults.availabilityGraceSeconds)}`);
+    parts.push(`Availability waits ${formatIntentDuration(defaults.availabilityGraceSeconds)}`);
   }
   if (defaults.explicitOfflineHonorOperatorState === false) {
-    parts.push('Ignores operator state');
+    parts.push('Alerts during maintenance');
   } else if (defaults.explicitOfflineHonorOperatorState === true) {
-    parts.push('Honors operator state');
+    parts.push('Quiet during maintenance');
   } else if (defaults.explicitAvailabilityHonorOperatorState === true) {
-    parts.push('Honors operator state');
+    parts.push('Quiet during maintenance');
   }
   if (
     defaults.explicitAvailabilityHonorOperatorState === false &&
     defaults.explicitOfflineHonorOperatorState !== false
   ) {
-    parts.push('Availability ignores operator state');
+    parts.push('Availability alerts during maintenance');
   }
   if (defaults.backupOffline.enabled) {
-    parts.push('Backup-aware deferral');
+    parts.push('Waits longer during backups');
   }
   const overrideCount = countAlertIntentResourceOverrides(document);
   if (overrideCount > 0) {
     parts.push(`${overrideCount} resource ${overrideCount === 1 ? 'override' : 'overrides'}`);
   }
-  return parts.length > 0 ? parts.join(' · ') : 'Using inherited alert behavior';
+  return parts.length > 0 ? parts.join(' · ') : 'Using the built-in delays';
+}
+
+export interface AlertIntentResourceOption {
+  id: string;
+  label: string;
+}
+
+const repeatedLabels = (options: readonly AlertIntentResourceOption[]): Set<string> => {
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const { label } of options) (seen.has(label) ? repeated : seen).add(label);
+  return repeated;
+};
+
+/**
+ * Label every resource so no two options read the same: by the resource it
+ * belongs to, then its cluster, and last the end of its id.
+ */
+export function buildAlertIntentResourceOptions(
+  resources: readonly Resource[],
+  qualifierFor: (resource: Resource) => string | null,
+): AlertIntentResourceOption[] {
+  let options = resources.map((resource) => {
+    const qualifier = qualifierFor(resource);
+    const name = getPreferredInfrastructureDisplayName(resource);
+    return {
+      id: resource.id,
+      label: `${qualifier ? `${name} (${qualifier})` : name} · ${resource.type}`,
+    };
+  });
+  const qualifiers: ReadonlyArray<(resource: Resource) => string | undefined> = [
+    (resource) => resource.parentName,
+    (resource) => resource.clusterId,
+    (resource) => resource.id.slice(-6),
+  ];
+  for (const qualify of qualifiers) {
+    const repeated = repeatedLabels(options);
+    if (repeated.size === 0) break;
+    options = options.map((option, index) => {
+      const suffix = repeated.has(option.label) ? qualify(resources[index])?.trim() : '';
+      return suffix ? { ...option, label: `${option.label} · ${suffix}` } : option;
+    });
+  }
+  return options;
 }

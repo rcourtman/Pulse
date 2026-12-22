@@ -428,20 +428,20 @@ Operators tuning alert sensitivity on **Alerts → Thresholds**
 (`/alerts/thresholds`) have two guardrails that work alongside per-resource
 thresholds:
 
-- **Alert intent & grace:** the collapsible **Alert intent & grace** card
+- **Alert delays and exceptions:** the collapsible **Alert delays and exceptions** card
   (**Configure policies** / **Hide policies**) shows a summary line while
   collapsed listing active guest offline grace, availability grace,
   operator-state honoring, backup-aware deferral, and resource override counts
-  (or `Using inherited alert behavior`). If loading fails, an inline **Retry**
-  action reloads the policy without reloading the page. Grace, post-backup
-  grace, and maximum backup deferral inputs take whole seconds (up to 30 days /
+  (or `Using the built-in delays`). If loading fails, an inline **Retry**
+  action reloads the policy without reloading the page. The wait inputs take
+  whole seconds (up to 30 days /
   `2,592,000` seconds).
 - **Safe policy preview and override removal:** **Preview current policy**
   evaluates the **saved** policy without mutating live alerts. An inline notice
   warns to click **Save override** first when you have unsaved edits, and
   preview applies to listed resources rather than child machine disks or
-  sensors. Preview results report **Would activate alert**, **Waiting in grace
-  period**, **Suppressed as expected transient**, or **Condition clear** with
+  sensors. Preview results report **Would activate alert**, **Waiting
+  before alerting**, **Held back as expected**, or **Condition clear** with
   effective grace and remaining durations, active operator-state or backup
   contexts (with exact UTC timestamps on hover), and any backend warnings.
   Deleting a saved per-resource override via **Remove override** requires inline
@@ -449,10 +449,10 @@ thresholds:
   [Alerts API](API.md#-alerts) for `/api/alerts/intent-policies` and
   `/api/alerts/intent-policies/preview`.
 - **Resource monitoring mode and direct restore:** in **Alerts → Thresholds →
-  Alert intent & grace → Configure policies → Per-resource override and
+  Alert delays and exceptions → Configure policies → Per-resource override and
   preview**, selecting a resource whose monitoring mode is not normal shows a
   **Resource monitoring mode:** banner (**Alerts muted**, **Expected offline**,
-  or **Retired**). **Operator state override** above that banner only chooses
+  or **Retired**). **Maintenance and muting** above that banner only chooses
   whether the selected signal honors or ignores the resource's monitoring mode.
   It does not change the resource's own mode. For **Alerts muted** or **Expected
   offline**, operators with monitoring-metadata write access can choose
