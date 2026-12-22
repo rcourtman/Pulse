@@ -3090,12 +3090,12 @@ keep alerting while its agent is silent. An
 excluded disk, or a policy switched off, closes the alert; a poll without a
 current reading holds it. Like the health and wearout alerts, a disk that
 leaves the inventory keeps its alert until the 24-hour stale sweep. The
-`proxmox-disk` alert delay defaults to the factory 5 seconds, so a warning
-waits out the same 300-second noisy-gauge stability window agent and TrueNAS
-disk temperature warnings do, and a critical reading bypasses it.
+`proxmox-disk` alert delay defaults to the factory 5 seconds, so a reading at
+any level waits out the same 300-second noisy-gauge stability window agent and
+TrueNAS disk temperatures do.
 `TestProxmoxDiskTemperatureAlertsFollowDiskTemperaturePolicy`,
 `TestProxmoxDiskTemperatureAlertOwnershipAndHolds`,
-`TestProxmoxDiskTemperatureWarningWaitsOutStabilityWindow`,
+`TestProxmoxDiskTemperatureWaitsOutStabilityWindow`,
 `TestProxmoxDiskTemperatureAlertsReevaluatePerDiskType` and
 `TestCheckDiskHealthAlertsCarryHistoryOwnershipIdentity` in
 `internal/alerts/alerts_test.go` pin the policy, ownership, holds, re-judging
@@ -5178,14 +5178,19 @@ backend APIs with route mocks.
 
 ### Noisy gauges use one trust-stable lifecycle
 
-Memory, temperature, and disk-temperature warnings use one continuous
+Memory, temperature, and disk-temperature alerts use one continuous
 stability window on both lifecycle edges: an unchanged factory configuration
 requires five minutes above the trigger to open and five minutes at or below
 the recovery threshold to close. A return to the hysteresis band or a renewed
-breach resets the recovery run. Critical metric evidence may bypass only this
+breach resets the recovery run. Critical memory evidence may bypass only this
 factory or legacy activation delay; an explicit alert-intent policy remains
-authoritative. A metric-specific delay, including zero, remains the simple
-operator override and becomes the matching recovery window for these gauges.
+authoritative. Temperature and disk temperature wait at every level, because
+processors and NVMe drives touch critical readings for seconds under normal
+load, and opening on each one repeated one condition as many alerts.
+`TestCriticalNodeTemperatureWaitsOutStabilityWindow` and
+`TestOnlyMemoryBypassesStabilityWindowWhenCritical` pin that split. A
+metric-specific delay, including zero, remains the simple operator override and
+becomes the matching recovery window for these gauges.
 
 Recovery timing uses the reducer's monotonic runtime evidence when supplied,
 so wall-clock changes cannot prematurely close an incident. Missing or unknown

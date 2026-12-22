@@ -23255,10 +23255,10 @@ func TestProxmoxDiskTemperatureAlertOwnershipAndHolds(t *testing.T) {
 	}
 }
 
-// A Proxmox disk temperature warning waits out the factory stability window for
-// a noisy gauge, as agent and TrueNAS disk temperature warnings do; a critical
-// reading bypasses it.
-func TestProxmoxDiskTemperatureWarningWaitsOutStabilityWindow(t *testing.T) {
+// A Proxmox disk temperature alert waits out the factory stability window for
+// a noisy gauge, as agent and TrueNAS disk temperature alerts do, whether the
+// reading is at the warning or the critical level.
+func TestProxmoxDiskTemperatureWaitsOutStabilityWindow(t *testing.T) {
 	t.Parallel()
 	m := newTestManager(t)
 	cfg := unifiedEvalBaseConfig()
@@ -23278,8 +23278,8 @@ func TestProxmoxDiskTemperatureWarningWaitsOutStabilityWindow(t *testing.T) {
 		t.Fatalf("a 57C SATA warning fired before its stability window")
 	}
 	m.CheckProxmoxDiskTemperature("lab", "pve1", ProxmoxDiskTemperatureReading{Disk: proxmoxTemperatureDisk("/dev/sdb", "sata"), Celsius: 70})
-	if _, firing := proxmoxDiskTemperatureAlert(t, m, "/dev/sdb"); !firing {
-		t.Fatalf("a 70C SATA critical reading waited out the stability window")
+	if _, firing := proxmoxDiskTemperatureAlert(t, m, "/dev/sdb"); firing {
+		t.Fatalf("a 70C SATA critical reading fired before its stability window")
 	}
 }
 

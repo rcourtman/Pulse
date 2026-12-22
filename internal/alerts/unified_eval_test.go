@@ -1677,6 +1677,60 @@ func TestUnifiedMetricNoisyWarningWaitsButCriticalFiresImmediately(t *testing.T)
 	}
 }
 
+// A processor at full load touches critical temperatures for seconds at a time.
+// Those readings wait out the stability window like any other, so a spike raises
+// nothing, while heat that stays still opens as a critical alert.
+func TestCriticalNodeTemperatureWaitsOutStabilityWindow(t *testing.T) {
+	t.Parallel()
+	m, clock := newMetricStatusTestManager(t)
+
+	for spike := range 5 {
+		checkMetricStatusNode(m, 97)
+		if alert := activeNodeTemperatureAlert(t, m); alert != nil {
+			t.Fatalf("spike %d to 97°C opened an alert at once: %+v", spike, alert)
+		}
+		clock.advance(30 * time.Second)
+		checkMetricStatusNode(m, 62)
+		clock.advance(2 * time.Minute)
+	}
+
+	window := defaultNoisyGaugeStabilitySeconds * time.Second
+	breachedAt := clock.now
+	checkMetricStatusNode(m, 97)
+	clock.advance(window - time.Second)
+	checkMetricStatusNode(m, 97)
+	if alert := activeNodeTemperatureAlert(t, m); alert != nil {
+		t.Fatalf("critical temperature opened before the stability window ended: %+v", alert)
+	}
+	clock.advance(time.Second)
+	checkMetricStatusNode(m, 97)
+	alert := activeNodeTemperatureAlert(t, m)
+	if alert == nil {
+		t.Fatal("temperature that stayed critical for the whole window did not alert")
+	}
+	if alert.Level != AlertLevelCritical {
+		t.Fatalf("level = %q, want %q", alert.Level, AlertLevelCritical)
+	}
+	if !alert.StartTime.Equal(breachedAt) {
+		t.Fatalf("start time = %v, want the first breach at %v", alert.StartTime, breachedAt)
+	}
+}
+
+func TestOnlyMemoryBypassesStabilityWindowWhenCritical(t *testing.T) {
+	t.Parallel()
+	for metric, want := range map[string]bool{
+		"memory": true, "temperature": false, "diskTemperature": false, "disk_temperature": false, "cpu": false,
+	} {
+		got := metricStabilityFor(metric, defaultNoisyGaugeStabilitySeconds)
+		if got.CriticalBypassesDelay != want {
+			t.Errorf("%s critical bypass = %v, want %v", metric, got.CriticalBypassesDelay, want)
+		}
+		if gauge := metric != "cpu"; gauge != (got.RecoveryDelaySeconds == defaultNoisyGaugeStabilitySeconds) {
+			t.Errorf("%s recovery window = %ds", metric, got.RecoveryDelaySeconds)
+		}
+	}
+}
+
 func TestNodeUsageDispatchPreservesSeparatelyEvaluatedTemperature(t *testing.T) {
 	t.Parallel()
 	m, elapsed := continuityManager(t, false)
