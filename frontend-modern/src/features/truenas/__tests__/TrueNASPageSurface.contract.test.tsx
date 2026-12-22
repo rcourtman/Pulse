@@ -24,6 +24,9 @@ const makeResource = (resource: Partial<Resource> & Pick<Resource, 'id' | 'type'
     ...resource,
   }) as Resource;
 
+const recoveryQueries = () =>
+  mockUseRecoveryPoints.mock.calls.map(([query]) => (query as () => unknown)()).filter(Boolean);
+
 const setResources = (resources: Resource[]) => {
   mockUseUnifiedResources.mockReturnValue({
     resources: () => resources,
@@ -403,8 +406,10 @@ describe('TrueNASPageSurface contract', () => {
         query: 'source=truenas&type=agent,vm,app-container,network-share,storage,physical_disk',
       }),
     );
-    const recoveryOptions = mockUseRecoveryPoints.mock.calls.at(-1)?.[0] as () => unknown;
-    expect(recoveryOptions()).toBeNull();
+    // Overview reads the replication runs alone, not the Protection inventory.
+    expect(recoveryQueries()).toEqual([
+      { platform: 'truenas', mode: 'remote', page: 1, limit: 200 },
+    ]);
     expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute('data-active', 'overview');
     expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute(
       'data-tabs',
@@ -431,8 +436,7 @@ describe('TrueNASPageSurface contract', () => {
 
     render(() => <TrueNASPageSurface />);
 
-    const recoveryOptions = mockUseRecoveryPoints.mock.calls.at(-1)?.[0] as () => unknown;
-    expect(recoveryOptions()).toEqual({ platform: 'truenas', page: 1, limit: 200 });
+    expect(recoveryQueries()).toEqual([{ platform: 'truenas', page: 1, limit: 200 }]);
     expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute(
       'data-active',
       'protection',

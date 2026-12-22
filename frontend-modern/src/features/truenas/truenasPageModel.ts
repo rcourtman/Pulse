@@ -1974,3 +1974,47 @@ export function filterTrueNASIncidents(
     incidentSearchHaystack,
   );
 }
+
+const TRUENAS_SERVICE_NAME_LABELS: Record<string, string> = {
+  ftp: 'FTP',
+  nfs: 'NFS',
+  rsync: 'Rsync',
+  s3: 'S3',
+  smartd: 'SMART',
+  smb: 'SMB',
+  snmp: 'SNMP',
+  ssh: 'SSH',
+  ups: 'UPS',
+};
+
+export const formatTrueNASServiceName = (value: string | undefined): string => {
+  const normalized = asTrimmedString(value);
+  if (!normalized) return 'Unknown';
+  return TRUENAS_SERVICE_NAME_LABELS[normalized.toLowerCase()] ?? normalized;
+};
+
+// Services set to start at boot that are not running, in table order.
+export const listTrueNASServicesDown = (services: readonly TrueNASServiceRow[]) =>
+  services.filter((row) => mapTrueNASServiceStatus(row) === 'stopped');
+
+// Replication tasks whose latest run failed. Each run is its own recovery
+// point, so an older failure that a later run made good is left out.
+export const listTrueNASFailedReplications = (points: readonly RecoveryPoint[]) => {
+  const latestByTask = new Map<string, RecoveryPoint>();
+  for (const point of points) {
+    if (mapTrueNASProtectionKind(point) !== 'replication') continue;
+    const task =
+      asTrimmedString(point.details?.taskId) ||
+      asTrimmedString(point.details?.taskName) ||
+      point.id;
+    const key = `${asTrimmedString(point.details?.connectionId) ?? ''}\u0000${task}`;
+    const latest = latestByTask.get(key);
+    // A run with no time has not finished, so it is the task's current one.
+    const at = getRecoveryPointTimestampMs(point) ?? Infinity;
+    const latestAt = latest ? (getRecoveryPointTimestampMs(latest) ?? Infinity) : -Infinity;
+    if (at > latestAt) latestByTask.set(key, point);
+  }
+  return [...latestByTask.values()].filter(
+    (point) => mapTrueNASProtectionStatus(point) === 'failed',
+  );
+};

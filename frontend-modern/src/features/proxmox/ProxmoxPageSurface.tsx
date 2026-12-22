@@ -81,6 +81,7 @@ import { asTrimmedString } from '@/utils/stringUtils';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   describeFailedProxmoxVeReadings,
+  describeOfflineProxmoxVeReadings,
   describeStaleProxmoxVeReadings,
   summarizeProxmoxVeReadings,
   type ProxmoxVeReadingIssue,
@@ -663,6 +664,9 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
       ? describeFailedProxmoxVeReadings(summary, relativeTimeNow())
       : null;
   });
+  const offlinePveDetail = createMemo(() =>
+    describeOfflineProxmoxVeReadings(pveReadings(), relativeTimeNow()),
+  );
   const stalePveDetail = createMemo(() => {
     const summary = pveReadings();
     return summary.nodes.length || summary.guestCount
@@ -759,6 +763,31 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
             )}
           </Show>
         </InlineNotice>
+      </Show>
+      <Show when={offlinePveDetail()}>
+        {(detail) => (
+          <InlineNotice tone="danger" data-testid="pve-overview-offline-notice">
+            <p role="status">
+              <Show
+                when={pveReadings().offlineNodes.length === 1}
+                fallback={
+                  <>
+                    <strong>
+                      {pveReadings().offlineNodes.length} Proxmox VE nodes are offline.
+                    </strong>{' '}
+                    Readings for them and their guests are the last ones Pulse received.
+                  </>
+                }
+              >
+                <strong>{pveReadings().offlineNodes[0].name} is offline.</strong> Readings for it
+                and its guests are the last ones Pulse received.
+              </Show>
+            </p>
+            <p class="mt-1 wrap-anywhere" data-testid="pve-overview-offline-detail">
+              {detail()}
+            </p>
+          </InlineNotice>
+        )}
       </Show>
       <Show when={stalePveDetail()}>
         {(detail) => (

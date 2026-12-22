@@ -832,6 +832,7 @@ describe('ProxmoxNodesTable', () => {
         resourceId: 'agent:pve-node-1',
         level: 'critical',
         type: 'cpu',
+        message: 'CPU at 97%',
         acknowledged: false,
       },
     };
@@ -880,6 +881,7 @@ describe('ProxmoxNodesTable', () => {
       node: 'pve-node-1',
       level: 'critical',
       type: 'disk-health',
+      message: 'Disk health check failed: FAILED',
       acknowledged: false,
     });
     const renderNode = () =>
@@ -911,6 +913,10 @@ describe('ProxmoxNodesTable', () => {
       'data-workload-alert-accent',
       'critical',
     );
+    // The row stays one line, so the status dot says why it is marked.
+    expect(
+      screen.getByRole('img', { name: 'Critical · Disk health check failed: FAILED' }),
+    ).toBeInTheDocument();
     cleanup();
 
     // Its own storage lives on the Storage tab; the row is the Overview's only sign of it.

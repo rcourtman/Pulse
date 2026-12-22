@@ -2,6 +2,7 @@ import type { Resource } from '@/types/resource';
 import { formatRelativeTime } from '@/utils/format';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
+import { isProxmoxChildOfNode } from './proxmoxPageModel';
 
 // Which Proxmox VE nodes the Overview stale notice is about, and when Proxmox
 // last delivered each one. The notice alone said only that "some" readings
@@ -21,7 +22,11 @@ interface ProxmoxVeReadingSummary {
   hasCollectionError: boolean;
   collectionErrorNodes: StaleProxmoxVeNode[];
   collectionErrorGuestCount: number;
+  // Down, not merely quiet. Kept apart so the notice never calls an offline
+  // node stale.
+  offlineNodes: StaleProxmoxVeNode[];
   nodes: StaleProxmoxVeNode[];
+  // Stale guests, without those an offline node already explains.
   guestCount: number;
 }
 
@@ -69,6 +74,7 @@ export const summarizeProxmoxVeReadings = (
   let hasCollectionError = false;
   const collectionErrorNodes: StaleProxmoxVeNode[] = [];
   let collectionErrorGuestCount = 0;
+  const offline: Resource[] = [];
   const staleNodes: StaleProxmoxVeNode[] = [];
   let guestCount = 0;
 
@@ -105,6 +111,8 @@ export const summarizeProxmoxVeReadings = (
     if (issue === 'collection-error') {
       hasCollectionError = true;
       collectionErrorNodes.push(toNamedNode(node));
+    } else if (node.status === 'offline') {
+      offline.push(node);
     } else if (issue === 'stale') {
       staleNodes.push(toNamedNode(node));
     }
@@ -114,16 +122,19 @@ export const summarizeProxmoxVeReadings = (
     if (issue === 'collection-error') {
       hasCollectionError = true;
       collectionErrorGuestCount++;
-    } else if (issue === 'stale') {
+    } else if (issue === 'stale' && !offline.some((node) => isProxmoxChildOfNode(guest, node))) {
       guestCount++;
     }
   }
   sortProxmoxVeNodes(collectionErrorNodes);
   sortProxmoxVeNodes(staleNodes);
+  const offlineNodes = offline.map(toNamedNode);
+  sortProxmoxVeNodes(offlineNodes);
   return {
     hasCollectionError,
     collectionErrorNodes,
     collectionErrorGuestCount,
+    offlineNodes,
     nodes: staleNodes,
     guestCount,
   };
@@ -161,6 +172,11 @@ export const describeStaleProxmoxVeReadings = (
   summary: ProxmoxVeReadingSummary,
   now: number,
 ): string | null => describeProxmoxVeReadingGroup(summary.nodes, summary.guestCount, now);
+
+export const describeOfflineProxmoxVeReadings = (
+  summary: ProxmoxVeReadingSummary,
+  now: number,
+): string | null => describeProxmoxVeReadingGroup(summary.offlineNodes, 0, now);
 
 export const describeFailedProxmoxVeReadings = (
   summary: ProxmoxVeReadingSummary,

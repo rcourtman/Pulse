@@ -8,8 +8,8 @@ const RECOVERY_POINTS_URL = '/api/recovery/points';
 const DEFAULT_LIMIT = 200;
 const REFRESH_MS = 30_000;
 
-// The TrueNAS Protection tab is the only reader and asks for one platform's
-// first page. The points endpoint accepts more filters; add one here when a
+// The TrueNAS page is the only reader: Protection asks for one platform's first
+// page, and Overview for its replication runs. The points endpoint accepts more filters; add one here when a
 // surface sends it.
 export type RecoveryPointsQuery = {
   // Paging
@@ -18,6 +18,7 @@ export type RecoveryPointsQuery = {
 
   // Filter (server-side)
   platform?: string | null;
+  mode?: string | null;
 };
 
 const normalizeQuery = (query: RecoveryPointsQuery | undefined): RecoveryPointsQuery => {
@@ -34,6 +35,7 @@ const normalizeQuery = (query: RecoveryPointsQuery | undefined): RecoveryPointsQ
     page,
     limit,
     platform: norm(q.platform) || null,
+    mode: norm(q.mode) || null,
   };
 };
 
@@ -57,6 +59,7 @@ const buildURL = (query: RecoveryPointsQuery | undefined): string => {
   params.set('limit', String(q.limit || DEFAULT_LIMIT));
 
   if (q.platform) params.set('platform', q.platform);
+  if (q.mode) params.set('mode', q.mode);
 
   return `${RECOVERY_POINTS_URL}?${params.toString()}`;
 };

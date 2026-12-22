@@ -3,13 +3,17 @@ import { ResponsiveMetricCell } from '@/components/shared/responsive';
 import { StackedMemoryBar } from '@/components/Workloads/StackedMemoryBar';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { getSimpleStatusIndicator } from '@/utils/status';
-import { getAlertStyles, TRUENAS_ALERT_INSTANCES } from '@/utils/alerts';
+import { getAlertsForResource, TRUENAS_ALERT_INSTANCES } from '@/utils/alerts';
 import { useWebSocket } from '@/contexts/appRuntime';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { unifiedPlatformOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { getTemperatureSymbol } from '@/utils/temperature';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import {
+  describeHostRowStatus,
+  getHostRowAlertPresentation,
+} from '@/features/platformPage/hostRowAlerts';
 import { getResourceSourceHealth } from '@/utils/resourceSourceHealth';
 import { buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
@@ -161,6 +165,7 @@ export const TrueNASSystemsTable: Component<{
       getTrueNASSystemSortValue(system, countsBySystem().get(system.id) ?? EMPTY_COUNTS, key),
     ),
   );
+  const now = useRelativeTimeNow();
   const hasLiveStaleAge = createMemo(() =>
     sortedRows().some((system) => typeof getTrueNASStaleNotice(system)?.lastReadingMs === 'number'),
   );
@@ -299,23 +304,26 @@ export const TrueNASSystemsTable: Component<{
               const hostMetricStaleClass = () =>
                 staleNotice() && !hasLiveAgentHostMetrics() ? 'opacity-50' : '';
               const isExpanded = () => drawer.isExpanded(system);
-              const sysAlertStyles = createMemo(() =>
-                getAlertStyles(system.id, activeAlerts, alertsEnabled(), {
-                  node: name(),
-                  instances: TRUENAS_ALERT_INSTANCES,
-                }),
+              const systemAlert = createMemo(() =>
+                getHostRowAlertPresentation(
+                  system,
+                  getAlertsForResource([system.id], activeAlerts, alertsEnabled(), {
+                    node: name(),
+                    instances: TRUENAS_ALERT_INSTANCES,
+                  }),
+                  now,
+                ),
               );
-              const sysAlertBg = () => {
-                const s = sysAlertStyles();
-                if (!s.hasUnacknowledgedAlert) return '';
-                return s.severity === 'critical'
-                  ? 'bg-red-50 dark:bg-red-950/25'
-                  : 'bg-yellow-50 dark:bg-yellow-950/25';
-              };
+              const dotLabel = () =>
+                describeHostRowStatus(
+                  { variant: indicator().variant, label: displayStatus() || 'unknown' },
+                  systemAlert().reason,
+                );
               return (
                 <>
                   <TableRow
-                    class={`${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs ${sysAlertBg()}`}
+                    class={`host-row ${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs ${systemAlert().backgroundClass}`}
+                    data-workload-alert-accent={systemAlert().accent}
                     data-truenas-system-row={system.id}
                     data-truenas-system-metrics-stale={
                       staleNotice()
@@ -332,8 +340,9 @@ export const TrueNASSystemsTable: Component<{
                         drawer={drawer}
                         label={name()}
                         variant={indicator().variant}
-                        dotTitle={displayStatus() || 'unknown'}
-                        dotAriaHidden
+                        dotTitle={dotLabel()}
+                        dotAriaLabel={systemAlert().reason && dotLabel()}
+                        dotAriaHidden={!systemAlert().reason}
                       >
                         <div class="min-w-0">
                           <div
