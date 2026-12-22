@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -245,5 +246,84 @@ func TestBackupHistoryQualifiesOnlyDisjointPages(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestBackupTaskHistoryForNodesAndGetBackupTasksForNodesScopeRequests(t *testing.T) {
+	t.Parallel()
+
+	var mu sync.Mutex
+	var requested []string
+	record := func(req string) {
+		mu.Lock()
+		requested = append(requested, req)
+		mu.Unlock()
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		record(r.URL.Path + "?" + r.URL.RawQuery)
+		switch r.URL.Path {
+		case "/api2/json/nodes":
+			fmt.Fprint(w, `{"data":[{"node":"pve1","status":"online"},{"node":"pve2","status":"online"}]}`)
+		case "/api2/json/nodes/pve1/tasks":
+			json.NewEncoder(w).Encode(map[string]any{
+				"data": []Task{
+					{UPID: "UPID:pve1:00001000:00002000:67000001:vzdump:101:root@pam:", Node: "pve1", ID: "101", Type: "vzdump", Status: "OK", StartTime: 1700000000, EndTime: 1700000060},
+				},
+			})
+		case "/api2/json/nodes/pve2/tasks":
+			w.WriteHeader(http.StatusForbidden)
+			fmt.Fprint(w, `{"data":null}`)
+		case "/api2/json/access/permissions":
+			if r.URL.Query().Get("path") == "/nodes/pve1" {
+				fmt.Fprint(w, `{"data":{"/nodes/pve1":{"Sys.Audit":1}}}`)
+				return
+			}
+			w.WriteHeader(http.StatusForbidden)
+			fmt.Fprint(w, `{"data":null}`)
+		case "/api2/json/version":
+			fmt.Fprint(w, `{"data":{"version":"8.2.2","release":"8.2"}}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	cfg := ClientConfig{Host: server.URL, TokenName: "dept@pve!monitor", TokenValue: "fixture", VerifySSL: false}
+	client, err := NewClient(cfg)
+	require.NoError(t, err)
+
+	allowed := []Node{{Node: "pve1", Status: "online"}}
+	history, err := client.GetBackupTaskHistoryForNodes(context.Background(), time.Unix(1699999000, 0), allowed)
+	require.NoError(t, err)
+	require.Len(t, history.Nodes, 1)
+	require.Equal(t, "pve1", history.Nodes[0].Node)
+	require.True(t, history.Nodes[0].Complete)
+	require.Empty(t, history.Nodes[0].Reason)
+	require.Len(t, history.Tasks, 1)
+	require.Equal(t, "pve1", history.Tasks[0].Node)
+
+	tasks, err := client.GetBackupTasksForNodes(context.Background(), allowed)
+	require.NoError(t, err)
+	require.Len(t, tasks, 1)
+	require.Equal(t, "pve1", tasks[0].Node)
+
+	cc := NewClusterClient("dept-cluster", cfg, []string{server.URL}, nil)
+	clusterHistory, err := cc.GetBackupTaskHistoryForNodes(context.Background(), time.Unix(1699999000, 0), allowed)
+	require.NoError(t, err)
+	require.Len(t, clusterHistory.Nodes, 1)
+	require.True(t, clusterHistory.Nodes[0].Complete)
+	require.Len(t, clusterHistory.Tasks, 1)
+
+	clusterTasks, err := cc.GetBackupTasksForNodes(context.Background(), allowed)
+	require.NoError(t, err)
+	require.Len(t, clusterTasks, 1)
+	require.Equal(t, "pve1", clusterTasks[0].Node)
+
+	mu.Lock()
+	defer mu.Unlock()
+	for _, req := range requested {
+		require.NotContains(t, req, "pve2", "scoped backup history/tasks must not query excluded node pve2")
 	}
 }

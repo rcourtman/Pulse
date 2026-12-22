@@ -15568,3 +15568,15 @@ payloads omitting `meta.collection` remain accepted. Verified by
 `TestHandleListBackupCollectionStatusReflectsConfigAndRuntimeOverrides`,
 `proxmoxBackupInventory.test.ts`, `docsLinks.test.ts`, and
 `scripts/tests/test_api_reference_routes.py`.
+
+### Proxmox connection node include/exclude filters (22 December 2026)
+
+`NodeConfigRequest` and `NodeResponse` in `internal/api/configapi/config_handlers.go`
+and `internal/api/configapi/config_node_handlers.go` add optional PVE-only
+`includeNodes` and `excludeNodes` string arrays (`Pulse#2756`):
+
+- `GET /api/config/nodes` always serializes normalized, non-null arrays (`[]` when unset) via `NodeResponse.NormalizeCollections()`.
+- `POST /api/config/nodes` and `PUT /api/config/nodes/{id}` validate entries (max 256 items, max 255 bytes per node name, no NUL/CR/LF control characters; invalid inputs return `400` without mutating saved config) and normalize via `config.NormalizePVENodeFilterList` (trim, drop empty, case-insensitive deduplication).
+- Omitting `includeNodes` or `excludeNodes` on `PUT` preserves existing saved filters for backward compatibility; sending `[]` or `null` explicitly clears the field.
+
+Verified by `TestPVENodeFilterCRUDAndValidation`.

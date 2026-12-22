@@ -5986,3 +5986,16 @@ user, or configuration data. `staticAssetExactAllowlist` in
 password-protected router they return 200 with their real content types
 while `/api/state` still returns 401. The existing CSP covers the manifest
 fetch (`default-src 'self'`) and icons (`img-src 'self'`) unchanged.
+
+### Scoped Proxmox cluster node filtering keeps least-privilege tokens narrow (22 December 2026)
+
+`PVEInstance.IncludeNodes` and `PVEInstance.ExcludeNodes`
+(`internal/config/config.go`, `internal/config/pve_instances.go`) let operators
+on shared multi-department Proxmox clusters restrict polling to the nodes their
+least-privilege API token is authorized to read without expanding token scope
+(`Pulse#2756`). Filter lists contain only node names (no credentials or secrets),
+are validated in `internal/api/configapi` against control characters and bounded
+size limits, and do not alter authentication, TLS pinning, or outbound SSRF
+boundaries. Verified by `TestPVEInstanceNodeFilterHelpers`,
+`TestPVENodeFilterPersistenceRoundTripAndBackwardCompatibility`, and
+`TestPVENodeFilterCRUDAndValidation`.

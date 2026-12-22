@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery/model"
@@ -39,7 +40,87 @@ type backupTaskHistoryClient interface {
 	GetBackupTaskHistory(context.Context, time.Time) (proxmox.BackupTaskHistory, error)
 }
 
+type backupTaskHistoryForNodesClient interface {
+	GetBackupTaskHistoryForNodes(context.Context, time.Time, []proxmox.Node) (proxmox.BackupTaskHistory, error)
+}
+
+type backupTasksForNodesClient interface {
+	GetBackupTasksForNodes(context.Context, []proxmox.Node) ([]proxmox.Task, error)
+}
+
+func backupTaskNodeName(node, upid string) string {
+	if trimmed := strings.TrimSpace(node); trimmed != "" {
+		return trimmed
+	}
+	if idx := strings.Index(upid, "UPID:"); idx >= 0 {
+		rest := upid[idx+len("UPID:"):]
+		if colon := strings.IndexByte(rest, ':'); colon > 0 {
+			return strings.TrimSpace(rest[:colon])
+		}
+	}
+	return ""
+}
+
+func filterBackupTaskHistoryForInstance(instanceCfg *config.PVEInstance, history proxmox.BackupTaskHistory) proxmox.BackupTaskHistory {
+	if instanceCfg == nil || !instanceCfg.HasNodeFilter() {
+		return history
+	}
+	filtered := proxmox.BackupTaskHistory{
+		Tasks: filterBackupTasksForInstance(instanceCfg, history.Tasks),
+	}
+	if len(history.Nodes) > 0 {
+		filtered.Nodes = make([]proxmox.BackupTaskHistoryNode, 0, len(history.Nodes))
+		for _, node := range history.Nodes {
+			if instanceCfg.AllowsNode(node.Node) {
+				filtered.Nodes = append(filtered.Nodes, node)
+			}
+		}
+	}
+	return filtered
+}
+
+func filterBackupTasksForInstance(instanceCfg *config.PVEInstance, tasks []proxmox.Task) []proxmox.Task {
+	if instanceCfg == nil || !instanceCfg.HasNodeFilter() || len(tasks) == 0 {
+		return tasks
+	}
+	filtered := make([]proxmox.Task, 0, len(tasks))
+	for _, task := range tasks {
+		if instanceCfg.AllowsNode(backupTaskNodeName(task.Node, task.UPID)) {
+			filtered = append(filtered, task)
+		}
+	}
+	return filtered
+}
+
+func filterModelBackupTasksForInstance(instanceCfg *config.PVEInstance, tasks []models.BackupTask) []models.BackupTask {
+	if instanceCfg == nil || !instanceCfg.HasNodeFilter() || len(tasks) == 0 {
+		return tasks
+	}
+	filtered := make([]models.BackupTask, 0, len(tasks))
+	for _, task := range tasks {
+		if instanceCfg.AllowsNode(backupTaskNodeName(task.Node, task.ID)) {
+			filtered = append(filtered, task)
+		}
+	}
+	return filtered
+}
+
+func resolveScopedBackupNodes(ctx context.Context, client PVEClientInterface, instanceCfg *config.PVEInstance, scopedNodes []proxmox.Node, hasScopedNodes bool) ([]proxmox.Node, error) {
+	if hasScopedNodes {
+		return filterPVENodesForInstance(instanceCfg, scopedNodes), nil
+	}
+	nodes, err := client.GetNodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return filterPVENodesForInstance(instanceCfg, nodes), nil
+}
+
 func (m *Monitor) readBackupTaskHistory(ctx context.Context, instance string, client PVEClientInterface) (proxmox.BackupTaskHistory, model.BackupHistoryCollection, error) {
+	return m.readBackupTaskHistoryWithNodes(ctx, instance, client, m.getInstanceConfig(instance), nil, false)
+}
+
+func (m *Monitor) readBackupTaskHistoryWithNodes(ctx context.Context, instance string, client PVEClientInterface, instanceCfg *config.PVEInstance, scopedNodes []proxmox.Node, hasScopedNodes bool) (proxmox.BackupTaskHistory, model.BackupHistoryCollection, error) {
 	observation := model.BackupHistoryCollection{Provider: recovery.ProviderProxmoxPVE, Instance: instance}
 	m.mu.RLock()
 	interval := time.Duration(0)
@@ -58,7 +139,14 @@ func (m *Monitor) readBackupTaskHistory(ctx context.Context, instance string, cl
 		interval = time.Minute
 	}
 	observation.MaxGap = 2*interval + 3*time.Minute
-	if source, ok := client.(backupTaskHistoryClient); ok {
+	hasNodeFilter := instanceCfg != nil && instanceCfg.HasNodeFilter()
+	if hasScopedNodes {
+		scopedNodes = filterPVENodesForInstance(instanceCfg, scopedNodes)
+	}
+
+	sourceForNodes, hasHistoryForNodes := client.(backupTaskHistoryForNodesClient)
+	source, hasHistory := client.(backupTaskHistoryClient)
+	if hasHistoryForNodes || hasHistory {
 		since := time.Now().UTC().Add(-90 * 24 * time.Hour)
 		m.mu.RLock()
 		manager, orgID := m.recoveryManager, m.orgID
@@ -74,7 +162,27 @@ func (m *Monitor) readBackupTaskHistory(ctx context.Context, instance string, cl
 				}
 			}
 		}
-		history, err := source.GetBackupTaskHistory(ctx, since)
+		var history proxmox.BackupTaskHistory
+		var err error
+		switch {
+		case hasHistoryForNodes && hasNodeFilter:
+			var nodes []proxmox.Node
+			nodes, err = resolveScopedBackupNodes(ctx, client, instanceCfg, scopedNodes, hasScopedNodes)
+			if err == nil && len(nodes) > 0 {
+				history, err = sourceForNodes.GetBackupTaskHistoryForNodes(ctx, since, nodes)
+			}
+		case hasHistory:
+			if !(hasScopedNodes && len(scopedNodes) == 0 && hasNodeFilter) {
+				history, err = source.GetBackupTaskHistory(ctx, since)
+			}
+		default:
+			var nodes []proxmox.Node
+			nodes, err = resolveScopedBackupNodes(ctx, client, instanceCfg, scopedNodes, hasScopedNodes)
+			if err == nil && len(nodes) > 0 {
+				history, err = sourceForNodes.GetBackupTaskHistoryForNodes(ctx, since, nodes)
+			}
+		}
+		history = filterBackupTaskHistoryForInstance(instanceCfg, history)
 		observation.ObservedAt = time.Now().UTC()
 		observation.Complete = err == nil && len(history.Nodes) > 0
 		for _, node := range history.Nodes {
@@ -97,7 +205,18 @@ func (m *Monitor) readBackupTaskHistory(ctx context.Context, instance string, cl
 	}
 	// Older provider adapters remain useful for live monitoring but cannot
 	// establish report completeness without collection-quality metadata.
-	tasks, err := client.GetBackupTasks(ctx)
+	var tasks []proxmox.Task
+	var err error
+	if tasksForNodes, ok := client.(backupTasksForNodesClient); ok && hasNodeFilter {
+		var nodes []proxmox.Node
+		nodes, err = resolveScopedBackupNodes(ctx, client, instanceCfg, scopedNodes, hasScopedNodes)
+		if err == nil && len(nodes) > 0 {
+			tasks, err = tasksForNodes.GetBackupTasksForNodes(ctx, nodes)
+		}
+	} else if !(hasScopedNodes && len(scopedNodes) == 0 && hasNodeFilter) {
+		tasks, err = client.GetBackupTasks(ctx)
+	}
+	tasks = filterBackupTasksForInstance(instanceCfg, tasks)
 	observation.ObservedAt = time.Now().UTC()
 	observation.Reason = "collection_quality_unavailable"
 	return proxmox.BackupTaskHistory{Tasks: tasks}, observation, err
@@ -109,8 +228,13 @@ func (m *Monitor) readBackupTaskHistory(ctx context.Context, instance string, cl
 // or acquire a new ObservedAt. A valid empty read, removed node or explicit
 // access denial withdraws its old live rows instead of resurrecting them.
 func (m *Monitor) retainUnreadBackupTasks(instance string, nodes []proxmox.BackupTaskHistoryNode, tasks []models.BackupTask, listedJobs map[string]string) []models.BackupTask {
+	instanceCfg := m.getInstanceConfig(instance)
+	tasks = filterModelBackupTasksForInstance(instanceCfg, tasks)
 	unread := make(map[string]struct{})
 	for _, node := range nodes {
+		if instanceCfg != nil && !instanceCfg.AllowsNode(node.Node) {
+			continue
+		}
 		if node.Reason == "collection_failed" || node.Reason == "node_offline" {
 			unread[node.Node] = struct{}{}
 		}
@@ -125,7 +249,7 @@ func (m *Monitor) retainUnreadBackupTasks(instance string, nodes []proxmox.Backu
 		seen[task.ID] = true
 		counts[task.Node]++
 	}
-	previous := m.state.GetPVEBackupTasksForNodes(instance, unread)
+	previous := filterModelBackupTasksForInstance(instanceCfg, m.state.GetPVEBackupTasksForNodes(instance, unread))
 	for _, task := range previous {
 		limits[task.Node]++
 	}

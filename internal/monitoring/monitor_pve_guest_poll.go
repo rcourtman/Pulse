@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rs/zerolog/log"
@@ -40,6 +41,24 @@ func pveGuestEnrichmentContext(ctx context.Context) (context.Context, context.Ca
 // When the instance is part of a cluster, the cluster name is used for guest IDs to prevent duplicates
 // when multiple cluster nodes are configured as separate PVE instances.
 func (m *Monitor) pollVMsAndContainersEfficient(ctx context.Context, instanceName string, clusterName string, isCluster bool, client PVEClientInterface, nodes []proxmox.Node, nodeEffectiveStatus map[string]string) bool {
+	instanceCfg := m.getInstanceConfig(instanceName)
+	if instanceCfg == nil {
+		instanceCfg = &config.PVEInstance{
+			Name:        instanceName,
+			ClusterName: clusterName,
+			IsCluster:   isCluster,
+		}
+	}
+	return m.pollVMsAndContainersEfficientWithConfig(ctx, instanceName, instanceCfg, client, nodes, nodeEffectiveStatus)
+}
+
+func (m *Monitor) pollVMsAndContainersEfficientWithConfig(ctx context.Context, instanceName string, instanceCfg *config.PVEInstance, client PVEClientInterface, nodes []proxmox.Node, nodeEffectiveStatus map[string]string) bool {
+	clusterName := ""
+	isCluster := false
+	if instanceCfg != nil {
+		clusterName = instanceCfg.ClusterName
+		isCluster = instanceCfg.IsCluster
+	}
 	log.Debug().
 		Str("instance", instanceName).
 		Str("clusterName", clusterName).
@@ -53,13 +72,14 @@ func (m *Monitor) pollVMsAndContainersEfficient(ctx context.Context, instanceNam
 		log.Debug().Err(err).Str("instance", instanceName).Msg("cluster/resources not available, falling back to traditional polling")
 		return false
 	}
+	resources = filterPVEClusterResourcesForInstance(instanceCfg, resources)
 	stagePVEGuestEffect(ctx, func() { m.updatePVEBackupTemplateSubjectsFromClusterResources(instanceName, resources) })
 	enrichmentCtx, cancelEnrichment := pveGuestEnrichmentContext(ctx)
 	defer cancelEnrichment()
 
 	// Capture previous guest state once per poll cycle so fallback and grace-period
 	// behavior is based on a consistent pre-poll snapshot.
-	prevGuests := m.previousGuestContextForInstance(instanceName)
+	prevGuests := filterPreviousGuestContextForInstance(instanceCfg, m.previousGuestContextForInstance(instanceName))
 
 	allVMs, allContainers := m.collectGuestsFromClusterResources(
 		enrichmentCtx,

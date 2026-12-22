@@ -138,6 +138,8 @@ func (m *Monitor) pollReplicationStatusOwned(ctx context.Context, instanceName s
 		vmByID[vm.VMID] = vm
 	}
 
+	instanceCfg := m.getInstanceConfig(instanceName)
+
 	converted := make([]models.ReplicationJob, 0, len(jobs))
 	now := time.Now()
 
@@ -169,6 +171,15 @@ func (m *Monitor) pollReplicationStatusOwned(ctx context.Context, instanceName s
 		}
 
 		targetNode := strings.TrimSpace(job.Target)
+		if instanceCfg != nil && instanceCfg.HasNodeFilter() {
+			checkNode := sourceNode
+			if checkNode == "" {
+				checkNode = targetNode
+			}
+			if !instanceCfg.AllowsNode(checkNode) {
+				continue
+			}
+		}
 
 		var lastSyncTime *time.Time
 		if job.LastSyncTime != nil && !job.LastSyncTime.IsZero() {

@@ -290,9 +290,18 @@ func (m *Monitor) reconcileUncertainPVENodeInventory(
 	current,
 	previous []models.Node,
 ) []models.Node {
-	reconciled := pveNodeByName(current)
+	reconciled := make(map[string]models.Node, len(current))
+	for name, node := range pveNodeByName(current) {
+		if instanceCfg != nil && !instanceCfg.AllowsNode(node.Name) {
+			continue
+		}
+		reconciled[name] = node
+	}
 	missingPrevious := make([]models.Node, 0, len(previous))
 	for _, node := range previous {
+		if instanceCfg != nil && !instanceCfg.AllowsNode(node.Name) {
+			continue
+		}
 		name := strings.ToLower(strings.TrimSpace(node.Name))
 		if name == "" {
 			continue
@@ -309,7 +318,7 @@ func (m *Monitor) reconcileUncertainPVENodeInventory(
 		for _, endpoint := range instanceCfg.ClusterEndpoints {
 			name := strings.TrimSpace(endpoint.NodeName)
 			key := strings.ToLower(name)
-			if name == "" {
+			if name == "" || !instanceCfg.AllowsNode(name) {
 				continue
 			}
 			if _, present := reconciled[key]; present {
@@ -351,13 +360,29 @@ func (m *Monitor) reconcilePVENodeInventory(
 	previous []models.Node,
 ) []models.Node {
 	if instanceCfg == nil || !instanceCfg.IsCluster {
+		if instanceCfg != nil && instanceCfg.HasNodeFilter() {
+			filteredCurrent := make([]models.Node, 0, len(current))
+			for _, node := range current {
+				if instanceCfg.AllowsNode(node.Name) {
+					filteredCurrent = append(filteredCurrent, node)
+				}
+			}
+			current = filteredCurrent
+			filteredPrevious := make([]models.Node, 0, len(previous))
+			for _, node := range previous {
+				if instanceCfg.AllowsNode(node.Name) {
+					filteredPrevious = append(filteredPrevious, node)
+				}
+			}
+			previous = filteredPrevious
+		}
 		if len(current) > 0 || len(previous) == 0 {
 			return current
 		}
 		m.setProviderConnectionHealth(InstanceTypePVE, instanceName, false)
 		return m.preserveOrExpireNodes(previous)
 	}
-	if len(current) == 0 {
+	if len(current) == 0 && !instanceCfg.HasNodeFilter() {
 		m.setProviderConnectionHealth(InstanceTypePVE, instanceName, false)
 	}
 
@@ -438,6 +463,9 @@ func (m *Monitor) reconcilePVENodeInventory(
 	previousByName := pveNodeByName(previous)
 	reconciled := make(map[string]models.Node, len(members))
 	for key, membership := range members {
+		if instanceCfg != nil && !instanceCfg.AllowsNode(membership.Name) {
+			continue
+		}
 		node, present := currentByName[key]
 		if !present {
 			node, present = previousByName[key]
