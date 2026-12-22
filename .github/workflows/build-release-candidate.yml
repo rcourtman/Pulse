@@ -142,11 +142,25 @@ jobs:
         run: |
           set -euo pipefail
           deadline="$((SECONDS + 35 * 60))"
+          # A just-dispatched run can 404 for a few seconds (v6.11.0 on
+          # 22 December 2026 failed that way). Only a lookup failing for ten
+          # minutes straight ends the wait.
+          lookup_failing_since=""
           while true; do
-            run_json="$(gh api \
-              -H 'Accept: application/vnd.github+json' \
-              -H 'X-GitHub-Api-Version: 2026-03-10' \
-              "repos/${GITHUB_REPOSITORY}/actions/runs/${COMPILER_RUN_ID}")"
+            if ! run_json="$(gh api \
+                -H 'Accept: application/vnd.github+json' \
+                -H 'X-GitHub-Api-Version: 2026-03-10' \
+                "repos/${GITHUB_REPOSITORY}/actions/runs/${COMPILER_RUN_ID}")"; then
+              lookup_failing_since="${lookup_failing_since:-${SECONDS}}"
+              if (( SECONDS - lookup_failing_since >= 600 || SECONDS >= deadline )); then
+                echo "::error::Could not read compiler workflow ${COMPILER_RUN_ID}."
+                exit 1
+              fi
+              echo "Could not read compiler workflow ${COMPILER_RUN_ID}; retrying."
+              sleep 10
+              continue
+            fi
+            lookup_failing_since=""
             status="$(jq -er '.status' <<<"${run_json}")"
             if [[ "${status}" == "completed" ]]; then
               break
