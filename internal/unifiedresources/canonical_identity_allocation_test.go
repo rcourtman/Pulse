@@ -29,12 +29,15 @@ func uniqueTrimmedMapReference(values ...string) []string {
 }
 func TestCanonicalAliasesBoundedScanMatchesOriginalMap(t *testing.T) {
 	cases := [][]string{nil, {}, {"", "  ", "\t"}, {" Host ", "host", "HOST", "other"}, {"K", "K", "k", "İ", "i", "Σ", "σ", "ς", "ſ", "S", "s"}}
-	for _, count := range []int{7, 8, 9, 16, 128, 1024} {
+	for _, count := range []int{7, 8, 9, 16, 24, 25, 128, 1024} {
 		var values []string
 		for i := 0; i < count; i++ {
 			value := fmt.Sprintf("Alias-%d", i)
 			values = append(values, " ", value, strings.ToLower(value), " "+value+" ")
 		}
+		// Repeated fields separated by empty slots, before and after
+		// switching from the stack buffer to the map.
+		values = append(values, " Node-ß ", "", "NODE-ß", "node-SS", "K", "k", "K", "ſ", "S")
 		cases = append(cases, values)
 	}
 	rng := rand.New(rand.NewSource(2199))

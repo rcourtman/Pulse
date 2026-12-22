@@ -1931,6 +1931,10 @@ isolation and replacement of a failed outcome by a newly accepted success.
 4. `internal/unifiedresources/adapters.go`
 5. `internal/unifiedresources/monitor_adapter.go`
 6. `internal/unifiedresources/canonical_identity.go`
+   Adjacent non-empty aliases that differ only by ASCII letter case
+   can skip the lookup. Preserve the first trimmed spelling and order.
+   All other comparisons retain the same lowercase key semantics across
+   the transition from the small buffer to the map.
 7. `internal/unifiedresources/policy_metadata.go`
 8. `internal/unifiedresources/metrics.go`
 9. `internal/unifiedresources/metrics_targets.go`
