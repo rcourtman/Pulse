@@ -362,7 +362,7 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
 
         for phrase in (
             "telemetry_stale even without a poll interval",
-            "leave Healthy, join Degraded",
+            "leave Healthy, join Attention",
             "Stale · <age>",
             "No recent probe report · <age>",
             "ignoring pre-2000 zero timestamps and linked host agents",

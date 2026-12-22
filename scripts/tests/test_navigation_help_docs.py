@@ -407,7 +407,7 @@ class NavigationHelpDocsTest(unittest.TestCase):
             "**Machines** (`/standalone/machines`)",
             "`sourceStatus.agent` records an error or a status other than connected, pending, unknown or offline, or backend `health.verdict` is `stale` (or `telemetry_stale` is recorded) for the agent itself",
             "A backend stale verdict counts for the agent only while the agent source is not reporting as connected and no other source on that host, such as an availability check or Docker, is impaired.",
-            "leaves **Healthy**, joins **Degraded**, and shows an amber **Stale** status indicator",
+            "leaves **Healthy**, joins **Attention**, and shows an amber **Stale** status indicator",
             "or **Collection error** when `sourceStatus.agent` reports an explicit `error`, `failed`, or `unauthorized` status",
             "Explicit **Offline** and awaiting-first-report states remain distinct.",
             "`Telemetry is stale for <host> (<age>). CPU, memory, disk, and sensor readings shown are last known values until their agents report again.`",
@@ -428,7 +428,7 @@ class NavigationHelpDocsTest(unittest.TestCase):
 
         vm_disk_norm = " ".join(vm_disk.split())
         for phrase in (
-            "**Machines** (`/standalone/machines`) moves that host out of **Healthy** into **Degraded** with an amber **Stale** status indicator",
+            "**Machines** (`/standalone/machines`) moves that host out of **Healthy** into **Attention** with an amber **Stale** status indicator",
             "`Telemetry is stale for ...`",
             "`Stale · <age>` or `Stale data` cue beneath the machine name (**Stale** on phones)",
             "`Agent has stopped reporting.` with `Showing last known readings.` and any recorded `Last error:`",

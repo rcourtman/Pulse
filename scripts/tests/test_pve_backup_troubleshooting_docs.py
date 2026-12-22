@@ -212,7 +212,7 @@ class PVEBackupTroubleshootingDocsTest(unittest.TestCase):
                         r"makeDetailRow\(\s*unconfirmed && next\.temporal === 'past' \? 'Last scheduled sync' : 'Next sync'",
                     )
                     self.assertRegex(
-                        table, r"<TableHead[^>]*>\s*\{layout\(\) === 'compact' \? 'Next' : 'Next sync'\}"
+                        table, r"<PlatformSortableTableHead[^>]*>\s*\{layout\(\) === 'compact' \? 'Next' : 'Next sync'\}"
                     )
                     continue
                 self.assertRegex(

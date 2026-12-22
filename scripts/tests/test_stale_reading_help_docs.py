@@ -240,7 +240,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "**Kubernetes clusters, nodes, pods, Deployments and controllers**",
             "**Stale data**",
             "**Offline**, **NotReady**, **Unschedulable**, **Failed**, **CrashLoopBackOff**",
-            "**Healthy** into **Degraded** and **Nodes needing attention**",
+            "**Healthy** into **Attention** and **Nodes needing attention**",
             "`Showing the last Kubernetes report — no fresh update received recently.`",
             "[stale Kubernetes readings](KUBERNETES.md#stale-kubernetes-readings)",
         ):
@@ -252,7 +252,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**Stale data**",
             "**Offline**, **NotReady**, **Unschedulable**, **Failed**, **CrashLoopBackOff**",
-            "**Healthy** and appear under **Degraded**",
+            "**Healthy** and appear under **Attention**",
             "**Nodes needing attention** on **Kubernetes → Overview**",
             "`Showing the last Kubernetes report — no fresh update received recently.`",
             "`Last error:`",
@@ -420,7 +420,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "**Stale data**",
             "**Failed**, **Rejected**, **Orphaned**, **Manager unreachable**, **Down**, **Drained**, **Update paused**, **Rolling back**, **Rollback paused**, and `0 / N running`",
             "Stale Compose applications move out of **Healthy** into **Attention**",
-            "stale Swarm resources move out of **Healthy** into **Degraded**",
+            "stale Swarm resources move out of **Healthy** into **Attention**",
             "`Showing the last Docker report — no fresh update received recently.`",
             "`No Docker report for <age> — showing the last values received.`",
             "`Docker collection error — showing the last report received.`",
@@ -982,7 +982,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "when `agent.stale` is true, `lastSeen` is older than 5 minutes, the agent source records an error or an impaired status, or backend `health.verdict` is `stale` for the agent itself",
             "A host whose agent is still reporting is not marked **Stale** when only another source on it, such as an availability check or Docker, stalls.",
             "**Temp** column shows a stale host's reading as last known without threshold colour",
-            "moving the host out of **Healthy** into **Degraded** with an amber **Stale** status indicator",
+            "moving the host out of **Healthy** into **Attention** with an amber **Stale** status indicator",
             "keeping explicit **Offline** and awaiting-first-report states distinct",
             "`Telemetry is stale for <host> (<age>). CPU, memory, disk, and sensor readings shown are last known values until their agents report again.`",
             "`Stale · <age>` or `Stale data` on desktop, and `Stale` on phones",
@@ -1075,7 +1075,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         ):
             self.assertIn(marker, guest_row)
         for marker in (
-            "getGuestHealthIndicator(props.guest, props.parentNodeOnline !== false)",
+            "getGuestHealthIndicator(props.guest, props.parentNodeOnline !== false, poweredOff)",
             'data-testid="guest-telemetry-stale-notice"',
             '<p class="font-medium">Readings are stale</p>',
             "props.guest.disksFromAgent && current.disk !== undefined ? { disk: current.disk } : {}",
