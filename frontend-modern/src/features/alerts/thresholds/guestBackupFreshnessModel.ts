@@ -243,6 +243,7 @@ export function applyGuestBackupFreshnessUpdate(args: {
 
   const nextFresh = sanitizeBackupFreshnessHours(args.freshHours);
   const nextStale = sanitizeBackupFreshnessHours(args.staleHours);
+  const preserveExcluded = existingBackup?.excludeFromCoverage === true;
 
   let nextBackup: BackupAlertConfig | undefined;
   if (nextFresh !== undefined || nextStale !== undefined) {
@@ -257,16 +258,18 @@ export function applyGuestBackupFreshnessUpdate(args: {
       criticalDays: existingBackup?.criticalDays ?? 0,
       ...(nextFresh !== undefined ? { freshHours: nextFresh } : {}),
       ...(nextStale !== undefined ? { staleHours: nextStale } : {}),
+      ...(preserveExcluded ? { excludeFromCoverage: true } : {}),
     };
   } else if (existingBackup) {
     const hasCustomDays =
       (existingBackup.warningDays ?? 0) > 0 || (existingBackup.criticalDays ?? 0) > 0;
     const differsEnabled = Boolean(existingBackup.enabled) !== Boolean(args.backupDefaults.enabled);
-    if (hasCustomDays || differsEnabled) {
+    if (hasCustomDays || differsEnabled || preserveExcluded) {
       nextBackup = {
         enabled: Boolean(existingBackup.enabled),
         warningDays: existingBackup.warningDays ?? 0,
         criticalDays: existingBackup.criticalDays ?? 0,
+        ...(preserveExcluded ? { excludeFromCoverage: true } : {}),
       };
     }
   }

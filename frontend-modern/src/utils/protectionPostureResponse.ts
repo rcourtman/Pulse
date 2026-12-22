@@ -79,7 +79,7 @@ const providerShape = {
 };
 const postureShape = {
   subjectResourceId: text,
-  state: choice('protected', 'attention', 'unprotected', 'unknown'),
+  state: choice('protected', 'attention', 'unprotected', 'unknown', 'excluded'),
   freshness: choice('current', 'stale', 'unknown'),
   verification: choice('verified', 'unverified', 'stale', 'unknown'),
   coverage: choice('complete', 'partial', 'none', 'unknown'),

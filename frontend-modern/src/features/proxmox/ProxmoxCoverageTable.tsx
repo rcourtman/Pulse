@@ -177,6 +177,8 @@ const compactPostureLabel = (posture: WorkloadCoverageRow['posture']): string =>
       return 'Attn.';
     case 'unprotected':
       return 'Unprot.';
+    case 'excluded':
+      return 'Excluded';
     case 'checking':
       return 'Check';
     case 'not-evaluated':
@@ -227,6 +229,9 @@ const postureExplanation = (
     ? ` ${unmatchedBackupsNote(row.unmatchedPBSEntries)}`
     : '';
   if (row.protectionPosture?.explanation) return `${row.protectionPosture.explanation}${unmatched}`;
+  if (row.posture === 'excluded') {
+    return `This resource is excluded from Recovery Coverage.${unmatched}`;
+  }
   if (row.posture === 'checking') return "Pulse is checking this guest's backups.";
   if (row.posture === 'not-evaluated') {
     if (guestMatchingUnavailable && row.isOrphaned)
@@ -541,6 +546,7 @@ const buildCoverageDetailSections = (row: WorkloadCoverageRow): DetailSection[] 
               `Reported outcome ${evidenceQualityLabel(provider.jobState)}`,
               `History ${evidenceQualityLabel(provider.historyCompleteness)}`,
               `Access ${evidenceQualityLabel(provider.permissions)}`,
+              ...(provider.verificationExpected === false ? ['Verification Optional'] : []),
             ].join(' · '),
             {
               layout: 'stacked',
@@ -556,6 +562,9 @@ const buildCoverageDetailSections = (row: WorkloadCoverageRow): DetailSection[] 
                     <span>Reported outcome {evidenceQualityLabel(provider.jobState)}</span>
                     <span>History {evidenceQualityLabel(provider.historyCompleteness)}</span>
                     <span>Access {evidenceQualityLabel(provider.permissions)}</span>
+                    <Show when={provider.verificationExpected === false}>
+                      <span>Verification Optional</span>
+                    </Show>
                   </span>
                 </span>
               ),
@@ -661,6 +670,12 @@ export function ProxmoxCoverageTable(props: {
   retainInspectionFocus?: (content: HTMLElement) => void;
   /** Backend-authoritative stale PVE/PBS notice affecting this workload row. */
   staleNoticeForRow?: (row: WorkloadCoverageRow) => BackupStaleNotice | null;
+  /** Toggle intentional Recovery Coverage exclusion for a live workload. */
+  onToggleExclude?: (row: WorkloadCoverageRow, excluded: boolean) => void;
+  /** Row key currently persisting a Recovery Coverage exclusion change. */
+  savingExclusionKey?: string | null;
+  /** Latest Recovery Coverage exclusion save error scoped to one row. */
+  exclusionError?: { key: string; message: string } | null;
   /** Resets active parent filters directly from the zero-match empty state. */
   onResetFilters?: () => void;
 }) {
@@ -1154,13 +1169,53 @@ export function ProxmoxCoverageTable(props: {
                             }}
                             summary={explanation()}
                             actions={
-                              <RecordOwnerLink
-                                subject={proxmoxBackupWorkloadSubject(row.workload)}
-                              />
+                              <div class="flex flex-wrap items-center gap-2">
+                                <Show
+                                  when={
+                                    props.onToggleExclude &&
+                                    !row.isOrphaned &&
+                                    Boolean(row.workload.resourceId)
+                                  }
+                                >
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={props.savingExclusionKey === row.key}
+                                    aria-busy={
+                                      props.savingExclusionKey === row.key ? 'true' : undefined
+                                    }
+                                    data-coverage-exclude-toggle={
+                                      row.posture === 'excluded' ? 'include' : 'exclude'
+                                    }
+                                    onClick={() =>
+                                      props.onToggleExclude?.(row, row.posture !== 'excluded')
+                                    }
+                                  >
+                                    {props.savingExclusionKey === row.key
+                                      ? 'Saving…'
+                                      : row.posture === 'excluded'
+                                        ? 'Include in coverage'
+                                        : 'Exclude from coverage'}
+                                  </Button>
+                                </Show>
+                                <RecordOwnerLink
+                                  subject={proxmoxBackupWorkloadSubject(row.workload)}
+                                />
+                              </div>
                             }
                             sections={[]}
                             onClose={() => props.onToggleExpand(row.key)}
                           >
+                            <Show when={props.exclusionError?.key === row.key}>
+                              <InlineNotice
+                                tone="warning"
+                                role="alert"
+                                class="text-xs whitespace-normal wrap-anywhere"
+                                data-coverage-exclusion-error
+                              >
+                                {props.exclusionError!.message}
+                              </InlineNotice>
+                            </Show>
                             <BackupStaleDrawerNotice
                               notice={staleNotice()}
                               lead={

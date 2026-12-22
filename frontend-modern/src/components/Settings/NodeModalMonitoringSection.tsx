@@ -450,6 +450,32 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
               </div>
             </label>
 
+            <label class="flex items-start gap-2 text-sm text-base-content">
+              <input
+                type="checkbox"
+                aria-labelledby={`${descriptionId}-pbs-verification-expected-label`}
+                aria-describedby={`${descriptionId}-pbs-verification-expected-help`}
+                checked={state.formData().verificationExpected}
+                onChange={(event) =>
+                  state.updateField('verificationExpected', event.currentTarget.checked)
+                }
+                class={formCheckbox + ' mt-0.5 shrink-0'}
+              />
+              <div>
+                <div id={`${descriptionId}-pbs-verification-expected-label`}>
+                  Expect backup verification
+                </div>
+                <p
+                  id={`${descriptionId}-pbs-verification-expected-help`}
+                  class="text-xs text-muted mt-1"
+                >
+                  Flag unverified backups in Recovery Coverage when no verification has run within
+                  the verification window. Turn off if you skip PBS verify jobs (for example, on
+                  S3-backed datastores).
+                </p>
+              </div>
+            </label>
+
             <Show
               when={state.formData().monitorDatastores}
               fallback={

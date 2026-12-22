@@ -84,7 +84,7 @@ export interface RecoveryPointsTransportResponse {
   data: RecoveryPointTransport[];
 }
 
-export type ProtectionState = 'protected' | 'attention' | 'unprotected' | 'unknown';
+export type ProtectionState = 'protected' | 'attention' | 'unprotected' | 'unknown' | 'excluded';
 type ProtectionFreshness = 'current' | 'stale' | 'unknown';
 type ProtectionVerification = 'verified' | 'unverified' | 'stale' | 'unknown';
 type ProtectionCoverage = 'complete' | 'partial' | 'none' | 'unknown';
@@ -102,7 +102,8 @@ type ProtectionReason =
   | 'history-unreadable'
   | 'no-history'
   | 'snapshots-only'
-  | 'no-backup';
+  | 'no-backup'
+  | 'excluded';
 export type ProtectionHistoryCompleteness = 'complete' | 'partial' | 'unavailable' | 'unknown';
 
 type ProtectionUnreadScopeKind = 'node' | 'storage' | 'datastore' | 'namespace';

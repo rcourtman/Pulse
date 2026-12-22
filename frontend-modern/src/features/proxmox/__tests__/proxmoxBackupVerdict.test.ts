@@ -150,11 +150,48 @@ describe('buildBackupVerdict', () => {
     const verdict = buildBackupVerdict([row('a', 'attention', 'stale')], null);
     expect(verdict.exceptions[0].label).toBe('Backup overdue');
   });
+
+  it('keeps excluded workloads out of rated counts and exceptions so protected fleets stay green', () => {
+    const verdict = buildBackupVerdict(
+      [
+        row('app-1', 'protected', 'recent-verified'),
+        row('app-2', 'protected', 'recent'),
+        row('pbs-vm', 'excluded', 'excluded'),
+      ],
+      protectionPolicy,
+    );
+    expect(verdict).toMatchObject({
+      headline: 'All 2 protected',
+      tone: 'protected',
+      rated: 2,
+      protected: 2,
+      excluded: 1,
+      checking: 0,
+      notEvaluated: 0,
+      exceptions: [],
+    });
+  });
+
+  it('reports all-excluded fleets cleanly without claiming nothing is monitored', () => {
+    const verdict = buildBackupVerdict(
+      [row('pbs-a', 'excluded', 'excluded'), row('pbs-b', 'excluded', 'excluded')],
+      protectionPolicy,
+    );
+    expect(verdict).toMatchObject({
+      headline: 'All 2 excluded',
+      tone: 'unknown',
+      rated: 0,
+      protected: 0,
+      excluded: 2,
+      exceptions: [],
+    });
+  });
 });
 
 describe('backupExceptionGroupKey', () => {
-  it('has no group for protected or presentation-only states', () => {
+  it('has no group for protected, excluded, or presentation-only states', () => {
     expect(backupExceptionGroupKey(row('a', 'protected', 'recent'))).toBeNull();
+    expect(backupExceptionGroupKey(row('e', 'excluded', 'excluded'))).toBeNull();
     expect(backupExceptionGroupKey(row('b', 'checking'))).toBeNull();
     expect(backupExceptionGroupKey(row('c', 'not-evaluated'))).toBeNull();
     expect(backupExceptionGroupKey(row('d', 'unprotected', 'snapshots-only'))).toBe(

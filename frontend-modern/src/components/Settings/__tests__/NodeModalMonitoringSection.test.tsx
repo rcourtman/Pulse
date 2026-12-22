@@ -9,7 +9,11 @@ function renderMonitoring(
   nodeType: NodeModalProps['nodeType'] = 'pve',
   trust: { verifySSL?: boolean; fingerprint?: string; host?: string } = {},
   disks: { enabled?: boolean; minutes?: number } = {},
-  pbs: { monitorBackups?: boolean; monitorDatastores?: boolean } = {},
+  pbs: {
+    monitorBackups?: boolean;
+    monitorDatastores?: boolean;
+    verificationExpected?: boolean;
+  } = {},
 ) {
   const onSave = vi.fn();
   const fetch = vi.fn();
@@ -46,6 +50,9 @@ function renderMonitoring(
             monitorVerifyJobs: true,
             monitorPruneJobs: true,
             monitorGarbageJobs: true,
+            ...(pbs.verificationExpected !== undefined
+              ? { verificationExpected: pbs.verificationExpected }
+              : {}),
             excludeDatastores: [],
           }
         : {
@@ -431,6 +438,38 @@ describe('NodeModalMonitoringSection collection safety', () => {
       type: 'pbs',
       monitorBackups: true,
       monitorDatastores: false,
+      verificationExpected: true,
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('defaults PBS verificationExpected to true when omitted and lets operators opt out', () => {
+    const { fetch, onSave } = renderMonitoring('pbs');
+    const scope = within(screen.getByRole('region', { name: 'Collection scope' }));
+    const verifyExpected = scope.getByRole('checkbox', { name: 'Expect backup verification' });
+    expect(verifyExpected).toBeChecked();
+    expect(verifyExpected).toHaveAccessibleDescription(/S3-backed datastores/);
+    fireEvent.click(verifyExpected);
+    expect(verifyExpected).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Save fixture' }));
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      type: 'pbs',
+      verificationExpected: false,
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('loads a saved PBS with verificationExpected off as unchecked and saves it unchanged', () => {
+    const { fetch, onSave } = renderMonitoring('pbs', {}, {}, { verificationExpected: false });
+    const scope = within(screen.getByRole('region', { name: 'Collection scope' }));
+    const verifyExpected = scope.getByRole('checkbox', { name: 'Expect backup verification' });
+    expect(verifyExpected).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Save fixture' }));
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      type: 'pbs',
+      verificationExpected: false,
     });
     expect(fetch).not.toHaveBeenCalled();
   });

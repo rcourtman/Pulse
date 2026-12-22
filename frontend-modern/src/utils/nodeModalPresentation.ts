@@ -29,6 +29,7 @@ export interface NodeModalFormData {
   monitorVerifyJobs: boolean;
   monitorPruneJobs: boolean;
   monitorGarbageJobs: boolean;
+  verificationExpected: boolean;
   excludeDatastores: string;
   monitorMailStats: boolean;
   monitorQueues: boolean;
@@ -77,6 +78,7 @@ export function getNodeModalDefaultFormData(nodeType: NodeModalNodeType): NodeMo
     monitorVerifyJobs: true,
     monitorPruneJobs: true,
     monitorGarbageJobs: true,
+    verificationExpected: true,
     excludeDatastores: '',
     monitorMailStats: true,
     monitorQueues: true,
@@ -201,6 +203,7 @@ export function buildNodeModalMonitoringPayload(
         monitorVerifyJobs: formData.monitorVerifyJobs,
         monitorPruneJobs: formData.monitorPruneJobs,
         monitorGarbageJobs: formData.monitorGarbageJobs,
+        verificationExpected: formData.verificationExpected,
         excludeDatastores: formData.excludeDatastores
           .split(',')
           .map((pattern) => pattern.trim())

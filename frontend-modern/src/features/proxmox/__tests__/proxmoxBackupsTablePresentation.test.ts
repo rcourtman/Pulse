@@ -175,7 +175,7 @@ describe('Proxmox backups responsive table presentation', () => {
 
   it('states the backup health rule from the server posture policy', () => {
     expect(getBackupPostureRuleText({ freshnessWindowSeconds: 7 * 86_400 })).toBe(
-      'Attention: the newest backup is older than 7 days, a newer backup job failed, expected verification is missing or overdue, or Pulse can see only part of the backup history. Unprotected: Pulse sees the full history and no backup it can count. Guest snapshots alone do not count. Unknown: Pulse cannot read the backup history or has no backup source linked to the guest.',
+      'Attention: the newest backup is older than 7 days, a newer backup job failed, expected verification is missing or overdue, or Pulse can see only part of the backup history. Unprotected: Pulse sees the full history and no backup it can count. Guest snapshots alone do not count. Unknown: Pulse cannot read the backup history or has no backup source linked to the guest. Excluded: intentionally left out of Recovery Coverage.',
     );
     expect(getBackupPostureRuleText({ freshnessWindowSeconds: 86_400 })).toContain(
       'older than 1 day,',

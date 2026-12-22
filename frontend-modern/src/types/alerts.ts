@@ -123,6 +123,8 @@ export interface BackupAlertConfig {
   // Global backup alert filters
   alertOrphaned?: boolean; // Alert on backups that do not match a known guest (default: true)
   ignoreVMIDs?: string[]; // Skip alerts for matching VMIDs (supports prefix*)
+  // Per-workload override only: exclude workload from Recovery Coverage.
+  excludeFromCoverage?: boolean;
 }
 
 export type ActivationState = 'pending_review' | 'active' | 'snoozed';

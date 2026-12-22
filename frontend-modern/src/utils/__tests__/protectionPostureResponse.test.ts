@@ -58,6 +58,15 @@ describe('protection posture response boundary', () => {
     expect(parseProtectionPostureBatches([response(row)]).data).toEqual([row]);
   });
 
+  it('accepts excluded recovery coverage postures while preserving backup history', () => {
+    const row = protectionPosture('vm:pbs-1');
+    row.state = 'excluded';
+    row.reason = 'excluded';
+    row.explanation =
+      'This resource is excluded from Recovery Coverage. Existing backup history is still shown.';
+    expect(parseProtectionPostureBatches([response(row)]).data).toEqual([row]);
+  });
+
   const timestampFields = [
     'evaluatedAt',
     'lastAttemptAt',

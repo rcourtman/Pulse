@@ -149,6 +149,12 @@ export function getPatrolAttentionProtectionPresentation(
       };
     case 'unprotected':
       return { detailLabel: 'Not protected', rowLabel: 'Not protected', tone: 'danger' };
+    case 'excluded':
+      return {
+        detailLabel: 'Excluded from coverage',
+        rowLabel: 'Excluded from coverage',
+        tone: 'muted',
+      };
     default:
       return { detailLabel: 'Protection status unavailable', tone: 'muted' };
   }

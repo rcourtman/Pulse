@@ -181,16 +181,26 @@ describe('NodesAPI', () => {
         monitorVerifyJobs: false,
         monitorPruneJobs: false,
         monitorGarbageJobs: false,
+        verificationExpected: false,
         excludeDatastores: [],
       } as NodeConfig;
       vi.mocked(apiFetchJSON).mockResolvedValueOnce([saved]);
       const [read] = await NodesAPI.getNodes();
-      expect(read).toMatchObject({ type: 'pbs', monitorBackups: false, monitorDatastores: true });
+      expect(read).toMatchObject({
+        type: 'pbs',
+        monitorBackups: false,
+        monitorDatastores: true,
+        verificationExpected: false,
+      });
 
       vi.mocked(apiFetchJSON).mockResolvedValueOnce({ success: true });
       await NodesAPI.updateNode('pbs-0', { ...read, name: 'Off-site PBS renamed' });
       const body = JSON.parse(vi.mocked(apiFetchJSON).mock.calls[1][1]!.body as string);
-      expect(body).toMatchObject({ monitorBackups: false, monitorDatastores: true });
+      expect(body).toMatchObject({
+        monitorBackups: false,
+        monitorDatastores: true,
+        verificationExpected: false,
+      });
     });
 
     it('preserves nodes without array clusterEndpoints', async () => {
