@@ -6166,6 +6166,14 @@ defaults to all devices; optional `retry`/`expire` for emergency `priority: 2`).
 invalid, and redacted values alongside before/after desktop and mobile browser
 captures on `/alerts/notifications`.
 
+### Alert History cards load a page at a time
+
+Where the history shows as cards, `AlertHistoryMobileList.tsx` shows 25 alerts
+and a "Load more (N remaining)" button. A new period, severity, search, bar or
+linked alert starts again at 25; alerts arriving do not. Kiosk shows every card,
+because nobody can press the button there. The time, duration and node share
+one line under the resource name.
+
 ### Apprise destination validation, quick-fixes, and saved API key guard (19 December 2026)
 
 `frontend-modern/src/utils/alertDestinationsPresentation.ts` adds

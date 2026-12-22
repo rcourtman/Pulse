@@ -93,3 +93,25 @@ export function splitDockerImageReference(reference: string): { head: string; ta
   if (cut <= 0 || cut === path.length - 1) return { head: reference, tail: '' };
   return { head: reference.slice(0, cut + 1), tail: reference.slice(cut + 1) };
 }
+
+// Longer than a last segment such as "_prometheus-data"; an anonymous volume
+// is one 64-character hash, whose last characters stand in for it.
+const MAX_VOLUME_NAME_TAIL = 16;
+const FALLBACK_VOLUME_NAME_TAIL = 8;
+
+/**
+ * Splits a volume name so its last segment stays visible when the cell is
+ * narrow. Compose names volumes project_volume, so the volumes of one project
+ * share their start and differ only at the end.
+ */
+export function splitDockerVolumeName(name: string): { head: string; tail: string } {
+  if (name.length <= FALLBACK_VOLUME_NAME_TAIL) return { head: name, tail: '' };
+  const underscore = name.lastIndexOf('_');
+  const cut = underscore > 0 ? underscore : name.lastIndexOf('-');
+  const tailLength = name.length - cut;
+  const start =
+    cut > 0 && tailLength > 1 && tailLength <= MAX_VOLUME_NAME_TAIL
+      ? cut
+      : name.length - FALLBACK_VOLUME_NAME_TAIL;
+  return { head: name.slice(0, start), tail: name.slice(start) };
+}
