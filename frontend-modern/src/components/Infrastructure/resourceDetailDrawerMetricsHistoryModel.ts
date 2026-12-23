@@ -235,9 +235,10 @@ const guestDiskReading = (resource: Resource) => {
 // temperature for a disk, which only the REST mapper copies across. The
 // reading may be a last known one kept while the current observation could
 // not collect it, such as a disk in standby or a host agent past its
-// reporting lease, and is then never current.
+// reporting lease, and is then never current. A disk sends 0 when it has no
+// reading at all.
 const resourceTemperature = (resource: Resource): number | undefined =>
-  resource.physicalDisk ? resource.physicalDisk.temperature : resource.temperature;
+  resource.physicalDisk ? resource.physicalDisk.temperature || undefined : resource.temperature;
 
 const isResourceTemperatureCurrent = (resource: Resource): boolean =>
   isPhysicalDiskTemperatureCurrent(resource.physicalDisk?.collection);

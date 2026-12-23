@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "fdbe654eae0abb6ce0ff4c1292c8427490e8ad0c",
+  "verified_at": "2026-12-23T23:29:59Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts": "c72acb4be0402f42f7b5b5b4e64761193498190cd6e3028019446acd58a85ce4"
+  },
+  "routes": [
+    "/truenas/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A TrueNAS disk without a temperature and without stored history: the Temperature chart shows no value instead of 0 °C",
+    "The same disk before the change: 0 °C, labelled current",
+    "At 1440 wide, a disk with a reading and no stored history: 52 °C, labelled current",
+    "No horizontal overflow or page errors"
+  ],
+  "interactions": [
+    "Opened the disk drawer from the storage table",
+    "At 390 wide, showed the Disk I/O and Temperature charts"
+  ]
+}
