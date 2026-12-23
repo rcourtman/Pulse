@@ -60,6 +60,19 @@ describe('App platform navigation admission', () => {
     expect(appSource).not.toContain('component={AlertsPage}');
   });
 
+  it('gives Actions one header, drawn by Alerts', () => {
+    const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
+    const audit = read('scripts/header-audit.mjs');
+    const withoutHeader = audit.slice(
+      audit.indexOf('const NON_VISUAL_PAGE_WRAPPERS'),
+      audit.indexOf('const SETTINGS_PANEL_SHIMS'),
+    );
+    expect(withoutHeader).toContain("'src/pages/Actions.tsx'");
+    expect(withoutHeader).not.toContain("'src/pages/Alerts.tsx'");
+    expect(read('src/pages/Alerts.tsx')).toContain('<PageHeader');
+    expect(read('src/pages/Actions.tsx')).not.toContain('PageHeader');
+  });
+
   const authenticatedResources = [
     makeResource({ id: 'machine-1', platformType: 'agent' }),
     makeResource({ id: 'docker-1', type: 'docker-host', platformType: 'docker' }),
