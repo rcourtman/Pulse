@@ -193,6 +193,16 @@ for (const theme of ["light", "dark"] as const) {
         .toBeLessThanOrEqual(0);
       expect(await scanForWcagViolations(page)).toEqual([]);
     }
+
+    // The Map is the other view behind the same tab.
+    await page
+      .getByRole("navigation", { name: "Summary and Map" })
+      .getByRole("link", { name: "Map", exact: true })
+      .click();
+    await expect(
+      page.locator('svg[aria-label="Infrastructure map"]'),
+    ).toBeVisible({ timeout: 30_000 });
+    expect(await scanForWcagViolations(page)).toEqual([]);
   });
 }
 

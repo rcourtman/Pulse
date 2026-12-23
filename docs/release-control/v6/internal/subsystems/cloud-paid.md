@@ -4685,3 +4685,9 @@ their spacing. The tabs, their order, their access rules, organization bootstrap
 and hosted sign-in are unchanged.
 `tests/integration/tests/83-product-trust-accessibility.spec.ts` scans the
 authenticated shell with the bar at its tightest.
+
+### Summary and the Map share one tab (23 December 2026)
+
+`AppLayout.tsx` draws one entry for Summary and the Map in builds that show
+Summary. Other tabs, access rules, organization bootstrap and hosted sign-in are
+unchanged. Proof: `AppLayout.test.tsx`.

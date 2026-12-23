@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { recordSummaryOpen } from '@/api/summaryActivity';
-import { SummarySurface } from '../SummarySurface';
+import Summary from '@/pages/Summary';
 
 const state = vi.hoisted(() => ({
   resources: (() => []) as () => unknown[],
@@ -96,7 +96,7 @@ const alert = (id: string, over: Partial<Alert> = {}): Alert =>
 const open = () =>
   render(() => (
     <MemoryRouter>
-      <Route path="*" component={SummarySurface} />
+      <Route path="*" component={Summary} />
     </MemoryRouter>
   ));
 
@@ -178,6 +178,16 @@ describe('SummarySurface', () => {
     open();
     setCpu(30);
     expect(recordSummaryOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('names itself once and switches to the Map', () => {
+    open();
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([
+      'Summary',
+    ]);
+    const views = within(screen.getByRole('navigation', { name: 'Summary and Map' }));
+    expect(views.getByRole('link', { name: 'Summary' })).toHaveAttribute('aria-current', 'page');
+    expect(views.getByRole('link', { name: 'Map' })).toHaveAttribute('href', '/map');
   });
 
   it('is the start page only for someone who asks for it', () => {

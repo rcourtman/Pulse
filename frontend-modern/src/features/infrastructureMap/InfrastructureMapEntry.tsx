@@ -2,18 +2,20 @@ import { A, useLocation } from '@solidjs/router';
 import type { LucideIcon } from 'lucide-solid';
 import LayoutListIcon from 'lucide-solid/icons/layout-list';
 import MapIcon from 'lucide-solid/icons/map';
+import { Show } from 'solid-js';
 import { INFRASTRUCTURE_MAP_PATH, SUMMARY_PATH } from '@/routing/resourceLinks';
 import { preloadRouteModule } from '@/routing/routePreload';
 import { isFeatureAvailable } from '@/utils/featureReleases';
 
 /**
- * The ways into the pages about the whole estate: Summary and the map. On
- * desktop (`lg` and above) they sit at the leftmost position of the primary
- * navigation bar so whole-estate overview leads into individual platforms. On
- * narrower screens (`< lg`, where bottom navigation takes over) they stay as
- * compact buttons in the top-left header slot so they remain one tap away
- * without crowding the mobile bottom bar or turning a single-platform install
- * into a two-item switcher.
+ * The one way into the pages about the whole estate. Summary and the map share
+ * it, and each page switches to the other. A build without Summary has only the
+ * map. On desktop (`lg` and above) it sits at the leftmost position of the
+ * primary navigation bar so whole-estate overview leads into individual
+ * platforms. On narrower screens (`< lg`, where bottom navigation takes over) it
+ * stays as a compact button in the top-left header slot so it remains one tap
+ * away without crowding the mobile bottom bar or turning a single-platform
+ * install into a two-item switcher.
  */
 
 interface EstatePage {
@@ -22,6 +24,8 @@ interface EstatePage {
   title: string;
   icon: LucideIcon;
   testId: string;
+  /** The other page reached through this one. */
+  leadsTo?: string;
 }
 
 const MAP: EstatePage = {
@@ -38,13 +42,21 @@ const SUMMARY: EstatePage = {
   title: 'Everything Pulse monitors, and what needs you',
   icon: LayoutListIcon,
   testId: 'summary',
+  leadsTo: INFRASTRUCTURE_MAP_PATH,
 };
+
+const entryPage = () => (isFeatureAvailable('summary') ? SUMMARY : MAP);
 
 const warm = (path: string) => void preloadRouteModule(path).catch(() => undefined);
 
-const useIsOpen = (path: string) => {
+/** `page` on the page itself, `true` on the page it leads to. */
+const useCurrent = ({ path, leadsTo }: EstatePage) => {
   const location = useLocation();
-  return () => location.pathname.replace(/\/+$/, '') === path;
+  return () => {
+    const here = location.pathname.replace(/\/+$/, '');
+    if (here === path) return 'page';
+    return here === leadsTo ? 'true' : undefined;
+  };
 };
 
 const DESKTOP_TAB_BASE_CLASSES =
@@ -53,16 +65,16 @@ const DESKTOP_TAB_BASE_CLASSES =
 function EstateNavTab(props: { page: EstatePage }) {
   // The page a control opens never changes while it is mounted.
   const { path, label, title, icon: Icon, testId } = props.page;
-  const isOpen = useIsOpen(path);
+  const current = useCurrent(props.page);
   return (
     <A
       href={path}
       class={`${DESKTOP_TAB_BASE_CLASSES} ${
-        isOpen()
+        current()
           ? 'bg-surface text-blue-600 dark:text-blue-400 border-border border-b border-b-surface shadow-xs font-semibold'
           : 'text-muted hover:text-base-content hover:bg-surface-hover'
       }`}
-      aria-current={isOpen() ? 'page' : undefined}
+      aria-current={current()}
       title={title}
       onMouseEnter={() => warm(path)}
       onFocus={() => warm(path)}
@@ -74,33 +86,36 @@ function EstateNavTab(props: { page: EstatePage }) {
   );
 }
 
-function EstateHeaderButton(props: { page: EstatePage; iconOnlyOnPhone?: boolean }) {
+function EstateHeaderButton(props: { page: EstatePage }) {
   const { path, label, title, icon: Icon, testId } = props.page;
-  const isOpen = useIsOpen(path);
+  const current = useCurrent(props.page);
   return (
     <A
       href={path}
       class={`inline-flex h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium whitespace-nowrap shadow-xs transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:px-3 sm:text-sm ${
-        isOpen()
+        current()
           ? 'border-blue-300 bg-blue-100 text-blue-700 hover:bg-blue-200/70 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300 dark:hover:bg-blue-900/60'
           : 'border-border bg-surface text-base-content hover:bg-surface-hover'
       }`}
-      aria-current={isOpen() ? 'page' : undefined}
+      aria-current={current()}
       title={title}
       onMouseEnter={() => warm(path)}
       onFocus={() => warm(path)}
       data-testid={`${testId}-header-button`}
     >
       <Icon class="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span class={props.iconOnlyOnPhone ? 'sr-only sm:not-sr-only' : ''}>{label}</span>
+      <span>{label}</span>
     </A>
   );
 }
 
-export const InfrastructureMapNavTab = () => <EstateNavTab page={MAP} />;
-/** A phone's header row has room for one of the two names. */
-export const InfrastructureMapHeaderButton = () => (
-  <EstateHeaderButton page={MAP} iconOnlyOnPhone={isFeatureAvailable('summary')} />
+export const EstateNavEntry = () => (
+  <Show when={entryPage()} keyed>
+    {(page) => <EstateNavTab page={page} />}
+  </Show>
 );
-export const SummaryNavTab = () => <EstateNavTab page={SUMMARY} />;
-export const SummaryHeaderButton = () => <EstateHeaderButton page={SUMMARY} />;
+export const EstateHeaderEntry = () => (
+  <Show when={entryPage()} keyed>
+    {(page) => <EstateHeaderButton page={page} />}
+  </Show>
+);

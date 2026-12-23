@@ -11693,3 +11693,15 @@ words added for screen readers where sight relies on colour or position, such as
 the status and which reading a number is. What is said and what is shown
 therefore cannot drift apart. Proof:
 `features/summary/__tests__/SummarySurface.test.tsx`.
+
+### Summary and the Map are two views behind one entry (23 December 2026)
+
+`EstateViewTabs.tsx` switches between them on both pages. They read the same
+resources and the same health verdicts, but their totals differ on purpose. The
+Map counts the tiles it draws, and Summary also counts disks, Patrol findings
+and waiting decisions. So beside Summary the Map's filter button reads "N tiles
+need attention", and the two numbers do not look like a contradiction. The Map's
+search, filters, inspectors, history and exports are unchanged, as is `/map`. A
+build without Summary draws the Map exactly as before, with its own title and
+wording. Proof:
+`features/infrastructureMap/__tests__/InfrastructureMapSurface.test.tsx`.

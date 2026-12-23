@@ -12255,20 +12255,29 @@ Proofs: `ChatGPTSignIn.test.tsx`, `settingsArchitecture.test.ts`.
 
 The command palette offers "Go to Summary" and "Go to Map" through the same
 `buildCommandPaletteCommands` list, each only where its release switch shows the
-feature. `routePreload.ts` warms the Summary route as it does the Map's. The two
-header buttons share one component, and on a phone the Map's shows its icon
-alone while Summary is beside it, keeping its accessible name. No shared
-primitive changed. Verified by `CommandPaletteModal.test.tsx` and
-`InfrastructureMapSurface.test.tsx`.
+feature. `routePreload.ts` warms the Summary route as it does the Map's. No
+shared primitive changed. Verified by `CommandPaletteModal.test.tsx`.
+
+### Summary and the Map share one tab (23 December 2026)
+
+Where Summary is shown, it and the Map are two views of the whole estate behind
+one entry named Summary, in the desktop tab bar and in a phone's header
+(`InfrastructureMapEntry.tsx`). `EstateViewTabs.tsx` switches between them with
+the section tabs the platform pages use, so both pages name themselves with the
+same visually hidden heading. The entry is marked `aria-current="page"` on
+Summary and `true` on the Map. `/map` and every link to it are unchanged. A build
+without Summary keeps the Map's own tab, button and title. Verified by
+`InfrastructureMapSurface.test.tsx`, `AppLayout.test.tsx` and, in a browser, by
+`tests/integration/tests/101-summary.spec.ts`.
 
 ### The desktop tab bar fits its tabs (23 December 2026)
 
 `components/shared/FittedTabBar.tsx` is the desktop navigation bar. How many
 tabs there are depends on what Pulse monitors, so a window width alone cannot
-set their spacing. With every platform connected the bar ran up to 220 pixels
-past the edge at common widths and hid Settings. It now keeps the roomiest of
-five spacings at which every tab is on screen, and measures again when its width
-or its tabs change. The rules sit in `index.css` under `.tabs[data-fit]`. The
+set their spacing. With every platform connected the bar ran 64 pixels past the
+edge at 1024 wide and 79 at 1280, cutting off Settings. It now keeps the
+roomiest of five spacings at which every tab is on screen, and measures again
+when its width or its tabs change. The rules sit in `index.css` under `.tabs[data-fit]`. The
 tightest drops the icons and keeps every name. An install whose tabs already fit
 gets no attribute and looks as before. Verified by `FittedTabBar.test.tsx` and,
 in a browser, by `tests/integration/tests/101-summary.spec.ts`.

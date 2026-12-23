@@ -81,10 +81,8 @@ import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentat
 import type { AppConnectionStatus, OrganizationListIssue } from '@/useAppRuntimeState';
 import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastructureWorkspaceModel';
 import {
-  InfrastructureMapHeaderButton,
-  InfrastructureMapNavTab,
-  SummaryHeaderButton,
-  SummaryNavTab,
+  EstateHeaderEntry,
+  EstateNavEntry,
 } from '@/features/infrastructureMap/InfrastructureMapEntry';
 import { PreviewTag } from '@/components/FeatureRelease';
 import { isFeatureAvailable } from '@/utils/featureReleases';
@@ -869,16 +867,11 @@ export function AppLayout(props: AppLayoutProps) {
               )}
             </Show>
             {/* The slot stays so the brand mark remains centered across viewports.
-                Desktop (`lg`+) surfaces Map in the primary tab bar, while narrower screens
-                keep the header button so mobile bottom nav stays uncluttered. */}
-            <Show when={isFeatureAvailable('summary')}>
+                Desktop (`lg`+) surfaces Summary and Map in the primary tab bar, while narrower
+                screens keep the header button so mobile bottom nav stays uncluttered. */}
+            <Show when={isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap')}>
               <div class="lg:hidden">
-                <SummaryHeaderButton />
-              </div>
-            </Show>
-            <Show when={isFeatureAvailable('infrastructureMap')}>
-              <div class="lg:hidden">
-                <InfrastructureMapHeaderButton />
+                <EstateHeaderEntry />
               </div>
             </Show>
             <Show when={isFeatureAvailable('softwareUpdates')}>
@@ -1035,12 +1028,7 @@ export function AppLayout(props: AppLayoutProps) {
         >
           <Show when={isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap')}>
             <div class="flex items-end gap-0.5 xl:gap-1" role="group" aria-label="Overview">
-              <Show when={isFeatureAvailable('summary')}>
-                <SummaryNavTab />
-              </Show>
-              <Show when={isFeatureAvailable('infrastructureMap')}>
-                <InfrastructureMapNavTab />
-              </Show>
+              <EstateNavEntry />
             </div>
             <Show when={primaryTabs().length > 0}>
               <span
