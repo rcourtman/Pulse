@@ -590,16 +590,6 @@ describe('docsLinks', () => {
     expect(agent).toContain('MIGRATION.md#configuration-transfer');
   });
 
-  it('documents that a recovery token is read from the data directory', () => {
-    for (const root of ['docs', path.join('frontend-modern', 'public', 'docs')]) {
-      const api = readFileSync(path.join(repoRoot, root, 'API.md'), 'utf8');
-      const sessions = api.split('### Recovery sessions (direct loopback)')[1].split('\n### ')[0];
-      expect(sessions).toContain('`.recovery_token`');
-      expect(sessions).toContain('never returns it in the response');
-      expect(sessions).toContain('including from loopback');
-    }
-  });
-
   it('keeps lockout and incident reporting guidance safe for the affected client', () => {
     const troubleshooting = readFileSync(path.join(repoRoot, 'docs', 'TROUBLESHOOTING.md'), 'utf8');
     const recovery = troubleshooting.split('### Recovery Mode')[1].split('\n---')[0];
@@ -760,6 +750,13 @@ describe('docsLinks', () => {
     expect(updates).toContain('Returns `402` without Pro');
     expect(apiReference).toContain('is `installed`, `checked` (looked for');
     expect(apiReference).toContain('`POST /api/ai/chatgpt/complete`');
+    // A recovery token is delivered to the data directory, never to the caller.
+    const recovery = apiReference
+      .split('### Recovery sessions (direct loopback)')[1]
+      .split('\n### ')[0];
+    expect(recovery).toContain('`.recovery_token`');
+    expect(recovery).toContain('never returns it in the response');
+    expect(recovery).toContain('including from loopback');
     const history = apiReference.split('`GET /api/metrics-store/history`')[1].split('\n---')[0];
     expect(history).toContain('Omitted or blank defaults to `24h`');
     expect(history).toContain('Maximum `365d` (`8760h`) per request');
