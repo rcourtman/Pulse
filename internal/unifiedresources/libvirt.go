@@ -62,14 +62,15 @@ func resourceFromHostLibvirtDomain(host models.Host, domain models.HostLibvirtDo
 		lastSeen = host.Libvirt.CollectedAt
 	}
 	resource := Resource{
-		Type:       ResourceTypeVM,
-		Technology: "libvirt",
-		Name:       strings.TrimSpace(domain.Name),
-		Status:     libvirtResourceStatus(domain.State),
-		LastSeen:   lastSeen,
-		UpdatedAt:  time.Now().UTC(),
-		Metrics:    metrics,
-		Tags:       []string{"libvirt", "kvm"},
+		SourceStatus: hostReportSourceStatus(host),
+		Type:         ResourceTypeVM,
+		Technology:   "libvirt",
+		Name:         strings.TrimSpace(domain.Name),
+		Status:       libvirtResourceStatus(domain.State),
+		LastSeen:     lastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Metrics:      metrics,
+		Tags:         []string{"libvirt", "kvm"},
 		VirtualMachine: &VirtualMachineData{
 			RuntimeState: strings.TrimSpace(domain.State),
 			Hypervisor:   "libvirt",

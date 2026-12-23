@@ -11589,3 +11589,16 @@ nodes from the same canonical reading state and unified-resource alert styles
 that already mark each row. The ranking adds no status, does not alter resource
 identity and never reorders the underlying collection. Lists that fit keep the
 canonical order. `ProxmoxNodesTable.test.tsx` covers both cases.
+
+### Per-collector report cadence across Docker, Kubernetes, host-backed VMs, and projected availability (22 December 2026)
+
+Extends the per-sighting cadence contract (`sourceStatus.<source>.expectedUpdateIntervalSeconds`,
+evaluated by `sourceStaleThreshold` as `max(sourceFloor, 2 * expectedInterval)`)
+beyond `models.Host` and physical disks to every configurable-cadence collector:
+
+- **Docker (`SourceDocker`):** `dockerReportSourceStatus(host)` in `internal/unifiedresources/adapters.go` carries each Docker host's positive `IntervalSeconds` onto all ten Docker resource builders (`host`, `container`, `service`, `image`, `volume`, `network`, `task`, `swarm-node`, `secret`, `config`), and `dockerContainerLifecycleCapabilities` evaluates liveness against `sourceStaleThreshold` with that cadence so slower Docker agents retain lifecycle actions across their scheduled interval.
+- **Kubernetes (`SourceK8s`):** `kubernetesReportSourceStatus(cluster)` in `internal/unifiedresources/adapters.go` carries each cluster's positive `IntervalSeconds` onto all 29 Kubernetes resource builders (`Cluster`, `Node`, `Pod`, `Deployment`, `Namespace`, `PersistentVolume`, `StorageClass`, `ClusterRole`, `ClusterRoleBinding`, `Event`, and `namespacedKubernetesResource`).
+- **Host-backed VMs (`SourceAgent`):** `resourceFromHostLibvirtDomain` (`internal/unifiedresources/libvirt.go`) and `resourceFromHostXCPNGVM` (`internal/unifiedresources/xcpng.go`) reuse `hostReportSourceStatus(host)` so Libvirt domains and XCP-ng VMs share their reporting host's cadence instead of going false-stale at the 60s default floor.
+- **Projected Availability (`SourceAvailability`):** `recomputeProjectedAvailabilitySourceStatusLocked` in `internal/unifiedresources/registry.go` derives `target.SourceStatus[SourceAvailability]` from all currently attached checks on both projection and removal, preserving each slow check's cadence without leaking it after a check is removed or shortened.
+
+Missing or non-positive cadences keep existing source defaults (`60s` for `SourceAgent`, `120s` for `SourceDocker`, `SourceK8s`, and `SourceAvailability`), sibling reporters remain isolated, and JSON/registry reconstruction preserves per-sighting cadence. Verified by `TestDockerReportCadenceFollowsAllResourcesAndCapabilities`, `TestKubernetesReportCadenceFollowsAllResourceBuilders`, `TestHostBackedVMCadenceFollowsHostReportInterval`, and `TestProjectedAvailabilityCheckCadenceRecomputesOnAddUpdateAndRemoval` in `internal/unifiedresources/collector_cadence_test.go`.

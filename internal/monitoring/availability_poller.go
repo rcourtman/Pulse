@@ -1214,7 +1214,9 @@ func availabilityResourceFromTarget(target config.AvailabilityTarget, status Ava
 		ingestedAt = status.ProbeReportReceivedAt
 	}
 	data.Evidence = availabilityEvidenceEnvelope(target, status, observedAt, ingestedAt)
+	freshnessAt := availabilityEvidenceFreshnessTime(status, observedAt)
 	resource := unifiedresources.Resource{
+		SourceStatus: availabilityReportSourceStatus(target, status, freshnessAt),
 		Type:         unifiedresources.ResourceTypeNetworkEndpoint,
 		Technology:   string(target.Protocol),
 		Name:         target.DisplayName(),
@@ -1237,6 +1239,62 @@ func availabilityResourceFromTarget(target config.AvailabilityTarget, status Ava
 		identity.Hostnames = []string{host}
 	}
 	return resource, identity
+}
+
+func availabilityEvidenceFreshnessTime(status AvailabilityProbeStatus, observedAt time.Time) time.Time {
+	freshnessAt := status.FreshnessTime()
+	if reachableAt := availabilityReachablePathFreshness(status); !reachableAt.IsZero() {
+		// An available check's claim rests on its reachable paths alone, so
+		// its evidence lasts as long as the newest of them, not as long as a
+		// fresher path that failed.
+		freshnessAt = reachableAt
+	}
+	if freshnessAt.IsZero() {
+		freshnessAt = observedAt
+	}
+	return freshnessAt
+}
+
+func availabilityValidityWindow(
+	target config.AvailabilityTarget,
+	status AvailabilityProbeStatus,
+	freshnessAt time.Time,
+) time.Duration {
+	if target.Protocol == config.AvailabilityProbePush {
+		return target.EffectivePushValidityWindow(freshnessAt)
+	}
+	if strings.TrimSpace(status.ProbeAgentID) != "" || status.ExpectedLocations > 1 {
+		return availabilityProbeStaleWindow(target)
+	}
+	return time.Duration(target.EffectivePollIntervalSecs()*2) * time.Second
+}
+
+// availabilityReportSourceStatus carries each target's effective validity
+// cadence onto SourceAvailability so unifiedresources.ResourceRegistry keeps
+// healthy slower local, remote-probe, and push checks fresh across their
+// configured window instead of demoting them at the 120s source floor.
+func availabilityReportSourceStatus(
+	target config.AvailabilityTarget,
+	status AvailabilityProbeStatus,
+	freshnessAt time.Time,
+) map[unifiedresources.DataSource]unifiedresources.SourceStatus {
+	window := availabilityValidityWindow(target, status, freshnessAt)
+	if window <= 0 {
+		return nil
+	}
+	// sourceStaleThreshold applies max(floor, 2*ExpectedUpdateIntervalSeconds).
+	// Ceiling-dividing the validity window by 2s preserves freshness across the
+	// full local, remote-probe, or push validity window while still marking the
+	// sighting stale once that window expires.
+	expectedSeconds := int64((window + 2*time.Second - 1) / (2 * time.Second))
+	if expectedSeconds <= 0 {
+		return nil
+	}
+	return map[unifiedresources.DataSource]unifiedresources.SourceStatus{
+		unifiedresources.SourceAvailability: {
+			ExpectedUpdateIntervalSeconds: expectedSeconds,
+		},
+	}
 }
 
 func availabilityEvidenceEnvelope(
@@ -1270,22 +1328,8 @@ func availabilityEvidenceEnvelope(
 		return nil
 	}
 
-	freshnessAt := status.FreshnessTime()
-	if reachableAt := availabilityReachablePathFreshness(status); !reachableAt.IsZero() {
-		// An available check's claim rests on its reachable paths alone, so
-		// its evidence lasts as long as the newest of them, not as long as a
-		// fresher path that failed.
-		freshnessAt = reachableAt
-	}
-	if freshnessAt.IsZero() {
-		freshnessAt = observedAt
-	}
-	validityWindow := time.Duration(target.EffectivePollIntervalSecs()*2) * time.Second
-	if target.Protocol == config.AvailabilityProbePush {
-		validityWindow = target.EffectivePushValidityWindow(freshnessAt)
-	} else if strings.TrimSpace(status.ProbeAgentID) != "" || status.ExpectedLocations > 1 {
-		validityWindow = availabilityProbeStaleWindow(target)
-	}
+	freshnessAt := availabilityEvidenceFreshnessTime(status, observedAt)
+	validityWindow := availabilityValidityWindow(target, status, freshnessAt)
 	validUntil := freshnessAt.Add(validityWindow)
 	completeness := operationaltrust.EvidenceComplete
 	confidence := operationaltrust.EvidenceConfirmed

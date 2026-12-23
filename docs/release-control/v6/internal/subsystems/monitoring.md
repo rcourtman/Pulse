@@ -11830,3 +11830,10 @@ preserve operator-configured display-ignore keys (`cpu`, `memory`, `disk`,
 `Pulse#2639`). Raw guest metric polling and alert evaluation remain unchanged
 (alerts keep their own per-guest disable controls). Verified by
 `TestGuestMetadataStore_IgnoredMetricsCloneRememberIdentityAndRoundTrip`.
+
+### Per-connection TrueNAS and per-target Availability cadence evidence (22 December 2026)
+
+- **TrueNAS (`internal/monitoring/truenas_poller.go`):** `rebuildCachedRecordsForOrg` stamps each connection's effective runtime poll cadence (`trueNASExpectedUpdateIntervalSeconds(p.effectiveRuntimePollInterval(instance))`) onto `SourceStatus[SourceTrueNAS].ExpectedUpdateIntervalSeconds` via `withTrueNASRecordCadence` (allocating fresh record slices and `SourceStatus` maps so concurrent readers are never mutated). Live `SyncConfig` updates that change only `PollIntervalSecs` re-stamp the connection's cached records immediately so slower connections stay fresh between scheduled polls and shortened intervals expire stale sightings without waiting for the next poll.
+- **Availability (`internal/monitoring/availability_poller.go`):** `availabilityValidityWindow` is shared between `availabilityEvidenceEnvelope` and `availabilityReportSourceStatus`, carrying `ceil(validityWindow / 2s)` onto `SourceStatus[SourceAvailability].ExpectedUpdateIntervalSeconds` for local checks (`2 * PollIntervalSecs`), remote/multi-location probes (`availabilityProbeStaleWindow`), and push checks (`EffectivePushValidityWindow`), keeping healthy slower targets fresh across their configured validity windows while still marking missed schedules stale.
+
+Verified by `TestTrueNASPollerRecordsCarryConnectionPollCadenceAndLiveUpdates` and `TestAvailabilityResourceCadenceMatchesLocalRemoteProbeAndPushWindows` in `internal/monitoring/collector_cadence_test.go`.

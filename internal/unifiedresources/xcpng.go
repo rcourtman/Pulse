@@ -80,14 +80,15 @@ func resourceFromHostXCPNGVM(host models.Host, vm models.HostXCPNGVM) (Resource,
 		}}
 	}
 	return Resource{
-		Type:       ResourceTypeVM,
-		Technology: "xcp-ng",
-		Name:       strings.TrimSpace(vm.Name),
-		Status:     xcpngResourceStatus(vm.PowerState),
-		LastSeen:   lastSeen,
-		UpdatedAt:  time.Now().UTC(),
-		Metrics:    metrics,
-		Tags:       []string{"xcp-ng", "xen"},
+		SourceStatus: hostReportSourceStatus(host),
+		Type:         ResourceTypeVM,
+		Technology:   "xcp-ng",
+		Name:         strings.TrimSpace(vm.Name),
+		Status:       xcpngResourceStatus(vm.PowerState),
+		LastSeen:     lastSeen,
+		UpdatedAt:    time.Now().UTC(),
+		Metrics:      metrics,
+		Tags:         []string{"xcp-ng", "xen"},
 		VirtualMachine: &VirtualMachineData{
 			RuntimeState: strings.TrimSpace(vm.PowerState),
 			Hypervisor:   "xcp-ng",
