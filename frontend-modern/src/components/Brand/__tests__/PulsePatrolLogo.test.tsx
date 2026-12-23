@@ -31,18 +31,19 @@ describe('PulsePatrolLogo', () => {
   });
 
   it('applies the class prop to the SVG element', () => {
-    render(() => <PulsePatrolLogo class="w-6 h-6 text-base-content" />);
+    render(() => <PulsePatrolLogo class="w-6 h-6 shrink-0" />);
 
     const svg = screen.getByLabelText('Pulse Patrol');
-    expect(svg).toHaveClass('w-6', 'h-6', 'text-base-content');
+    expect(svg).toHaveClass('w-6', 'h-6', 'shrink-0');
   });
 
-  it('renders without a class when none is provided', () => {
+  it("always carries Patrol's own colour", () => {
     render(() => <PulsePatrolLogo />);
+    expect(screen.getByLabelText('Pulse Patrol').getAttribute('class')).toBe('text-patrol');
+    cleanup();
 
-    const svg = screen.getByLabelText('Pulse Patrol');
-    const classAttr = svg.getAttribute('class');
-    expect(classAttr ?? '').toBe('');
+    render(() => <PulsePatrolLogo class="h-4 w-4" />);
+    expect(screen.getByLabelText('Pulse Patrol')).toHaveClass('text-patrol', 'h-4', 'w-4');
   });
 
   it('contains the infinity loop path element', () => {

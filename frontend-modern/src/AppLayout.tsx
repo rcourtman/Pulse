@@ -38,7 +38,7 @@ import { openWhatsNewDialog } from '@/components/WhatsNewCard';
 import { normalizeReleaseVersion } from '@/components/updateVersion';
 import { isReleaseVersion } from '@/components/whatsNewModel';
 import { PulseBrandMark } from '@/components/Brand/PulseBrandMark';
-import { PulsePatrolLogo } from '@/components/Brand/PulsePatrolLogo';
+import { DecorativePatrolIcon } from '@/components/Brand/PulsePatrolLogo';
 import { MONITORING_READ_SCOPE, SETTINGS_READ_SCOPE } from '@/constants/apiScopes';
 import type { Organization } from '@/api/orgs';
 import type { VersionInfo } from '@/api/updates';
@@ -186,10 +186,6 @@ const PRIMARY_TAB_ICONS: Record<PrimaryPlatformNavId, MobileNavBarIcon> = {
   standalone: getPlatformIcon('standalone'),
   availability: getPlatformIcon('availability'),
 };
-
-const DecorativePatrolIcon: MobileNavBarIcon = (props) => (
-  <PulsePatrolLogo class={props.class} decorative />
-);
 
 interface AppLayoutProps {
   connectionStatus: () => AppConnectionStatus;

@@ -117,7 +117,7 @@ Workload tables and drawers (VMs, system containers, and container workloads acr
 
 On Proxmox and VMware vSphere workload tables in **Bars** mode, open **View → I/O values** to switch between **Outliers** (the default, where only rates far above the other workloads stand out) and **By rate**. The choice is stored in browser storage.
 
-- **Rate bands:** In **By rate** mode, each Net I/O and Disk I/O direction is styled on its own using 1024-based units so a quiet direction never inherits its partner's emphasis. Values under `1 KB/s` (including `0 B/s`) stay muted, `1 KB/s` to under `1 MB/s` use default text, `1 MB/s` and up use teal semibold, and `10 MB/s` and up use fuchsia bold.
+- **Rate bands:** In **By rate** mode, each Net I/O and Disk I/O direction is styled on its own using 1024-based units so a quiet direction never inherits its partner's emphasis. Values under `1 KB/s` (including `0 B/s`) stay muted, `1 KB/s` to under `1 MB/s` use default text, `1 MB/s` and up use teal semibold, and `10 MB/s` and up use indigo bold.
 - **Activity, not severity:** The colour bands show throughput activity rather than an alert threshold. In a quiet cluster where both directions are under `1 MB/s`, the dominant direction still keeps its top-outlier emphasis without bolding an idle `0 B/s` partner.
 - **Stale readings stay uncoloured:** When a workload's readings are stale, **By rate** leaves the last recorded I/O values uncoloured and adds `(Stale reading, not coloured by rate)` to the hover title so retained numbers are not mistaken for live throughput.
 
