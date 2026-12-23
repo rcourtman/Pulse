@@ -1843,28 +1843,28 @@ func TestCloneStringPtr(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// t.Parallel()
 
-			result := cloneStringPtr(tc.value)
+			result := clonePtr(tc.value)
 
 			if tc.value == nil {
 				if result != nil {
-					t.Errorf("cloneStringPtr(nil) = %v, want nil", result)
+					t.Errorf("clonePtr(nil) = %v, want nil", result)
 				}
 				return
 			}
 
 			// Result should not be nil
 			if result == nil {
-				t.Fatalf("cloneStringPtr() returned nil for non-nil input")
+				t.Fatalf("clonePtr() returned nil for non-nil input")
 			}
 
 			// Result should be a different pointer
 			if result == tc.value {
-				t.Error("cloneStringPtr() returned same pointer, not a clone")
+				t.Error("clonePtr() returned same pointer, not a clone")
 			}
 
 			// Values should match
 			if *result != *tc.value {
-				t.Errorf("cloneStringPtr() value = %q, want %q", *result, *tc.value)
+				t.Errorf("clonePtr() value = %q, want %q", *result, *tc.value)
 			}
 
 			// Modifying clone should not affect original
@@ -1942,7 +1942,7 @@ func TestCloneThresholdConfig(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// t.Parallel()
 
-			result := cloneThresholdConfig(tc.config)
+			result := tc.config.Clone()
 
 			// Check disabled flags
 			if result.Disabled != tc.config.Disabled {
