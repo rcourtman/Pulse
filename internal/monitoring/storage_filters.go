@@ -29,12 +29,34 @@ func isInherentlySharedStorageType(storageType string) bool {
 	case "cifs", "smb":
 		// CIFS/SMB - network shared storage
 		return true
-	case "iscsi", "iscsidirect":
-		// iSCSI - can be shared across nodes
+	case "iscsi", "iscsidirect", "nvmeof":
+		// iSCSI and NVMe over Fabrics - can be shared across nodes
 		return true
 	default:
 		return false
 	}
+}
+
+// storageContentIncludesAny reports whether a Proxmox storage content list
+// (comma separated, as returned by the storage API) names any of the wanted types.
+func storageContentIncludesAny(content string, wants ...string) bool {
+	for _, part := range strings.Split(content, ",") {
+		part = strings.TrimSpace(part)
+		for _, want := range wants {
+			if strings.EqualFold(part, want) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// storageSupportsGuestVolumes reports whether a Proxmox storage may hold VM disks
+// or container volumes. Proxmox VE 9.3 can restrict a storage to vm-vol or ct-vol
+// and then reports only that type, not the images or rootdir type that includes it.
+// vm-state is left out because such a storage holds no guest disks.
+func storageSupportsGuestVolumes(content string) bool {
+	return storageContentIncludesAny(content, "images", "rootdir", "vm-vol", "ct-vol")
 }
 
 // storageContentQueryable reports whether it's safe to inspect the contents of a storage target.

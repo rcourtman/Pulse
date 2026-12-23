@@ -94,6 +94,21 @@ func TestStorageSupportsContainerVolumes(t *testing.T) {
 			expected: true,
 		},
 		{
+			name:     "ct-vol only",
+			content:  "ct-vol",
+			expected: true,
+		},
+		{
+			name:     "mixed with ct-vol",
+			content:  "backup,ct-vol",
+			expected: true,
+		},
+		{
+			name:     "vm-vol only",
+			content:  "vm-vol",
+			expected: false,
+		},
+		{
 			name:     "mixed with rootdir",
 			content:  "backup,rootdir,vztmpl",
 			expected: true,
@@ -608,6 +623,21 @@ func TestCollectContainerRootUsage(t *testing.T) {
 		}
 		if result[100].Used != 7777 {
 			t.Errorf("Used = %d, want 7777", result[100].Used)
+		}
+	})
+
+	t.Run("storage restricted to ct-vol", func(t *testing.T) {
+		client := &stubContainerDiskClient{
+			storages: []proxmox.Storage{
+				{Storage: "ct-pool", Content: "ct-vol", Enabled: 1, Active: 1},
+			},
+			contentByStore: map[string][]proxmox.StorageContent{
+				"ct-pool": {{Volid: "ct-pool:subvol-100-disk-0", VMID: 100, Used: 4321, Size: 8765}},
+			},
+		}
+		result := mon.collectContainerRootUsage(context.Background(), client, "node1", []int{100})
+		if len(result) != 1 || result[100].Used != 4321 {
+			t.Fatalf("root usage = %+v, want container 100 with 4321 used", result)
 		}
 	})
 

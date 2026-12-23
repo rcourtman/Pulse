@@ -24,6 +24,7 @@ func TestIsInherentlySharedStorageType(t *testing.T) {
 		{"smb is shared", "smb", true},
 		{"iscsi is shared", "iscsi", true},
 		{"iscsidirect is shared", "iscsidirect", true},
+		{"nvmeof is shared", "nvmeof", true},
 		{"dir is not shared", "dir", false},
 		{"lvm is not shared", "lvm", false},
 		{"lvmthin is not shared", "lvmthin", false},
@@ -108,5 +109,27 @@ func TestStorageContentQueryable(t *testing.T) {
 				t.Fatalf("storageContentQueryable() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestStorageSupportsGuestVolumes(t *testing.T) {
+	tests := map[string]bool{
+		"":                      false,
+		"none":                  false,
+		"backup,iso,vztmpl":     false,
+		"images":                true,
+		"rootdir":               true,
+		"images,rootdir,backup": true,
+		"vm-vol":                true,
+		"ct-vol":                true,
+		"backup, CT-VOL":        true,
+		"vm-state":              false,
+		"vm-vol,vm-state":       true,
+		"vm-volumes":            false,
+	}
+	for content, want := range tests {
+		if got := storageSupportsGuestVolumes(content); got != want {
+			t.Errorf("storageSupportsGuestVolumes(%q) = %v, want %v", content, got, want)
+		}
 	}
 }
