@@ -2032,3 +2032,165 @@ func TestProxmoxSetupFetchTokenAcceptsCoherentPrivateOrLegacyServerTransport(t *
 		}
 	}
 }
+
+func TestProxmoxSetupUnprivilegedPreprovisionedSkipsCLIAndHealthCheck(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		target    string
+		hasCLI    bool
+		useParent bool
+	}{
+		{name: "pve_with_cli", target: "pve", hasCLI: true},
+		{name: "pbs_without_cli_in_path", target: "pbs", hasCLI: false},
+		{name: "observer_fallback_to_primary_dir", target: "pve", hasCLI: true, useParent: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			primaryDir := t.TempDir()
+			setupDir := primaryDir
+			fallbackDir := ""
+			if tc.useParent {
+				setupDir = filepath.Join(primaryDir, "observers", "obs-1")
+				fallbackDir = primaryDir
+			}
+			const secret = "preplaced-super-secret-value"
+			tokenID := "pulse-monitor@" + tc.target + "!manual-ro"
+			if err := SaveLocalProxmoxProxyCredential(primaryDir, tc.target, tokenID, secret); err != nil {
+				t.Fatalf("SaveLocalProxmoxProxyCredential: %v", err)
+			}
+
+			var httpCalls, cliCalls int
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				httpCalls++
+				http.Error(w, "unexpected server call", http.StatusInternalServerError)
+			}))
+			defer server.Close()
+
+			mc := &mockCollector{
+				goos: "linux",
+				lookPathFn: func(file string) (string, error) {
+					if tc.hasCLI && file == "pvesh" {
+						return "/usr/bin/pvesh", nil
+					}
+					return "", os.ErrNotExist
+				},
+				statFn: func(string) (os.FileInfo, error) {
+					// Pretend a stale registered marker exists from an earlier root install.
+					return nil, nil
+				},
+				commandCombinedOutputFn: func(context.Context, string, ...string) (string, error) {
+					cliCalls++
+					return "", os.ErrPermission
+				},
+			}
+
+			var logs bytes.Buffer
+			setup := NewProxmoxSetup(zerolog.New(&logs).Level(zerolog.InfoLevel), server.Client(), &uidOverrideCollector{SystemCollector: mc, uid: 1000}, server.URL, "mon-only-token", "", "pve-node-1", "", setupDir, false).
+				WithFallbackStateDir(fallbackDir)
+			setup.retryBackoffs = []time.Duration{}
+
+			results, err := setup.RunAll(context.Background())
+			if err != nil {
+				t.Fatalf("RunAll() error = %v", err)
+			}
+			if len(results) != 0 {
+				t.Fatalf("RunAll() results = %#v, want empty", results)
+			}
+
+			hcResults, err := setup.RunHealthCheck(context.Background())
+			if err != nil {
+				t.Fatalf("RunHealthCheck() error = %v", err)
+			}
+			if len(hcResults) != 0 {
+				t.Fatalf("RunHealthCheck() results = %#v, want empty", hcResults)
+			}
+
+			if cliCalls != 0 {
+				t.Fatalf("expected 0 CLI calls, got %d", cliCalls)
+			}
+			if httpCalls != 0 {
+				t.Fatalf("expected 0 auto-register HTTP calls, got %d", httpCalls)
+			}
+			logText := logs.String()
+			if !strings.Contains(logText, "Using pre-provisioned local Proxmox proxy credentials") || !strings.Contains(logText, tokenID) {
+				t.Fatalf("expected Info log confirming pre-provisioned proxy credential, got:\n%s", logText)
+			}
+			if strings.Contains(logText, secret) {
+				t.Fatalf("pre-provisioned secret leaked to logs:\n%s", logText)
+			}
+		})
+	}
+}
+
+func TestProxmoxSetupUnprivilegedWithoutPreprovisionedCredentialReturnsActionableError(t *testing.T) {
+	server := combinedProxmoxHostServer(t, nil)
+	defer server.Close()
+
+	stateDir := t.TempDir()
+	var cliCalls int
+	mc := &mockCollector{
+		goos: "linux",
+		lookPathFn: func(file string) (string, error) {
+			if file == "pvesh" {
+				return "/usr/bin/pvesh", nil
+			}
+			return "", os.ErrNotExist
+		},
+		statFn: func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
+		dialTimeoutFn: func(string, string, time.Duration) (net.Conn, error) {
+			return &mockConn{localAddr: &net.UDPAddr{IP: net.ParseIP("10.0.0.1")}}, nil
+		},
+		commandCombinedOutputFn: func(_ context.Context, name string, _ ...string) (string, error) {
+			if name == "pveum" || name == "proxmox-backup-manager" {
+				cliCalls++
+			}
+			return "", os.ErrPermission
+		},
+	}
+
+	setup := NewProxmoxSetup(zerolog.Nop(), server.Client(), &uidOverrideCollector{SystemCollector: mc, uid: 1000}, server.URL, "install-token", "", "node-1", "", stateDir, false)
+	setup.retryBackoffs = []time.Duration{}
+
+	_, err := setup.RunAll(context.Background())
+	if err == nil {
+		t.Fatal("expected actionable error when running unprivileged without pre-placed credential")
+	}
+	if cliCalls != 0 {
+		t.Fatalf("expected 0 pveum calls when unprivileged, got %d", cliCalls)
+	}
+	if !strings.Contains(err.Error(), "requires root privileges") || !strings.Contains(err.Error(), "proxmox-pve-proxy.json") {
+		t.Fatalf("error = %q, want root/pre-place guidance", err.Error())
+	}
+}
+
+func TestProxmoxSetupPrivilegedStillRotatesEvenWhenLocalProxyFileExists(t *testing.T) {
+	server := combinedProxmoxHostServer(t, nil)
+	defer server.Close()
+
+	stateDir := t.TempDir()
+	if err := SaveLocalProxmoxProxyCredential(stateDir, "pve", "pulse-monitor@pve!old", "old-secret"); err != nil {
+		t.Fatalf("SaveLocalProxmoxProxyCredential: %v", err)
+	}
+
+	writes := make(map[string]string)
+	mc := combinedProxmoxHostCollector(writes)
+	mc.lookPathFn = func(file string) (string, error) {
+		if file == "pvesh" {
+			return "/usr/bin/pvesh", nil
+		}
+		return "", os.ErrNotExist
+	}
+	setup := NewProxmoxSetup(zerolog.Nop(), server.Client(), &uidOverrideCollector{SystemCollector: mc, uid: 0}, server.URL, "install-token", "", "node-1", "", stateDir, false)
+	setup.retryBackoffs = []time.Duration{}
+
+	results, err := setup.RunAll(context.Background())
+	if err != nil {
+		t.Fatalf("RunAll() privileged error = %v", err)
+	}
+	if len(results) != 1 || !results[0].Registered {
+		t.Fatalf("expected privileged RunAll to rotate and register, got %#v", results)
+	}
+	_, tokenVal, err := LoadLocalProxmoxProxyCredential(stateDir, "pve")
+	if err != nil || tokenVal != "v-pve" {
+		t.Fatalf("expected refreshed local proxy credential v-pve, got %q (err=%v)", tokenVal, err)
+	}
+}
