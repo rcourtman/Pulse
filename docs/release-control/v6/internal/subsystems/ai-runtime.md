@@ -9408,6 +9408,13 @@ as a skipped update. Looking again without anything to install keeps the last
 install as the last run. A changed schedule makes the next round due at once.
 Proofs: `patrol_updates_test.go`.
 
+### The guide describes Patrol with AI on (23 December 2026)
+
+`docs/AI.md` says that the regular checks come with AI turned on and send nothing to
+the AI provider, because release builds do not show them without AI yet
+(`patrolWithoutAI`). It also says that update schedules and instructions keep
+working after AI is turned off, and where to stop them. No runtime change.
+
 ### Patrol leaves Proxmox machines alone (23 December 2026)
 
 A schedule never installs on a machine that runs Proxmox itself, and `docs/AI.md`

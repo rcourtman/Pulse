@@ -15859,3 +15859,11 @@ seconds longer. Other preflights keep 15 and 20 seconds. `blocked` in
 as an agent that is away. `GET /api/ai/patrol/updates` adds `due`, set while the
 window is open and tries are left.
 Proof: `patrol_updates_test.go`, `server_websocket_test.go`.
+
+### Patrol without AI waits for its release (23 December 2026)
+
+No route or payload changes. `GET /api/ai/patrol/rounds` answers as before, with AI
+on or off. The browser leaves the round out where AI is off and the build does not
+show `patrolWithoutAI` (`featureReleases.json`), unless `checks` has an
+`automatic_updates` entry, which means somebody has an update schedule. Proof:
+`frontend-modern/src/stores/__tests__/patrolRounds.test.ts`.

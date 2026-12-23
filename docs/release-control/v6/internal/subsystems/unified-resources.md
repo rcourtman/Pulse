@@ -11729,6 +11729,12 @@ with settings access. What counts as a check is unchanged. Proof:
 containers. It changes no count, capability or identity. Proof:
 `patrol_updates_test.go`.
 
+### The drawer's Patrol tab follows Patrol's release (23 December 2026)
+
+`useResourceDetailDrawerDerivedState` asks `showsPatrolFor` whether a container or
+machine has a Patrol tab. Resource identity and the other tabs are unchanged.
+Proof: `stores/__tests__/patrolRounds.test.ts`.
+
 ### A record says when it was verified (23 December 2026)
 
 `LegacyActionVerificationFromV2` fills `RanAt` from the newest evidence and leaves

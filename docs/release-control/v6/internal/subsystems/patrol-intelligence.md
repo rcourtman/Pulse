@@ -3210,7 +3210,8 @@ and the Map. An instruction that tripped comes first, then an open problem from
 the round, then the instruction, then the round. The Map plays one short sweep
 when a round finishes, and none when the device asks for reduced motion.
 
-The Patrol tab in the navigation shows when AI is on or rounds are on. Its count
+The Patrol tab in the navigation shows when AI is on, or when rounds are on and
+may be shown (see **Patrol without AI waits for its release**). Its count
 is `countPatrolNeedsYou`, the same number as in the page's first sentence. Turning both off hides
 it (#905).
 
@@ -3218,6 +3219,25 @@ Proofs: `frontend-modern/src/features/patrol/__tests__/patrolRounds.test.tsx`,
 `PatrolIntelligenceSurface.test.tsx`, `PatrolWatchStrip.test.tsx`,
 `frontend-modern/src/utils/__tests__/patrolPagePresentation.test.ts` and
 `frontend-modern/src/__tests__/AppLayout.test.tsx`.
+
+### Patrol without AI waits for its release (23 December 2026)
+
+Showing Patrol where AI is off is a new idea for users, so it has a release
+switch: `patrolWithoutAI` in `featureReleases.json`, at stage `build`.
+`patrolIsOffered` (`stores/patrolAvailability.ts`) is the one answer to whether
+Pulse offers Patrol, and `patrolRoundsStore` returns no round where it may not be
+shown. Every surface that reads the store then looks as it does on a server
+without rounds: no navigation tab, marks, strips, Map sweep or **Everyday checks**
+setting. `showsPatrolFor` decides on the Patrol tab of every drawer, and Patrol's
+page opens on connecting AI. The server keeps making rounds, which notify nobody.
+
+Patrol never works out of sight. Where somebody has an update schedule the round is
+shown whatever the build and AI settings are, and something with an instruction
+keeps its drawer tab. With AI on, nothing changes.
+
+Proofs: `frontend-modern/src/stores/__tests__/patrolRounds.test.ts`,
+`PatrolIntelligenceSurface.test.tsx`, `patrolControlPresentation.test.ts` and
+`tests/integration/tests/78-monitor-first-patrol-workbench.spec.ts`.
 
 ### What Patrol keeps updated (23 December 2026)
 

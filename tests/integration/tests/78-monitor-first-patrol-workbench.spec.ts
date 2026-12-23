@@ -12,6 +12,19 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+// Where the repository's release list puts Patrol without AI today.
+const PATROL_WITHOUT_AI_STAGE = (
+  JSON.parse(
+    fs.readFileSync(
+      path.resolve(
+        __dirname,
+        "../../../frontend-modern/src/utils/featureReleases.json",
+      ),
+      "utf8",
+    ),
+  ) as Record<string, { stage: string }>
+).patrolWithoutAI?.stage;
+
 type WorkerFixtures = {
   authStorageStatePath: string;
 };
@@ -657,6 +670,77 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
     await expect(
       page.getByRole("heading", { name: /^Pulse Assistant$/ }),
     ).toHaveCount(0);
+  });
+
+  test("without AI, the build as shipped shows Patrol only when the release list says so", async ({
+    page,
+  }) => {
+    const looksAfterEverything = {
+      enabled: true,
+      completed_at: recentPatrolCompletedAt,
+      interval_seconds: 300,
+      total: 1,
+      attention: 1,
+      checks: [{ id: "backup", ok: 0, notes: 0, attention: 1, unknown: 0 }],
+      resources: [
+        {
+          resource_id: monitoredProxmoxResource.id,
+          name: "pve-main",
+          type: "agent",
+          state: "attention",
+          issues: [
+            {
+              id: "backup",
+              state: "attention",
+              summary: "The last backup is 40 days old.",
+            },
+          ],
+        },
+      ],
+    };
+    await mockMonitorFirstPatrolWorkbench(page, { findingCount: 0 });
+    await page.route("**/api/security/status", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      await route.fulfill({
+        response,
+        json: {
+          ...body,
+          sessionCapabilities: {
+            ...body.sessionCapabilities,
+            assistantEnabled: false,
+          },
+        },
+      });
+    });
+    await page.route("**/api/ai/patrol/rounds*", (route) =>
+      route.fulfill({ json: looksAfterEverything }),
+    );
+    const tab = page.getByRole("link", { name: /^Patrol/ });
+
+    const firstRound = page.waitForResponse(
+      (response) => response.url().includes("/api/ai/patrol/rounds"),
+      { timeout: 60_000 },
+    );
+    await page.goto("/proxmox/overview", { waitUntil: "domcontentloaded" });
+    await firstRound;
+    await expect(page.getByTestId("proxmox-page")).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(tab).toHaveCount(
+      PATROL_WITHOUT_AI_STAGE === "released" ? 1 : 0,
+    );
+
+    // The same page once the build may show it.
+    await page.route("**/api/version", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), featureReleaseTestBuild: true },
+      });
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(tab).toBeVisible({ timeout: 30_000 });
   });
 
   test("calm-day Patrol empty queue stays plain after infrastructure launch", async ({

@@ -6,6 +6,7 @@ import {
   type PatrolRoundResource,
   type PatrolRounds,
 } from '@/api/patrol';
+import { patrolIsOffered } from './patrolAvailability';
 
 const REFRESH_MS = 60_000;
 
@@ -13,9 +14,24 @@ const [state, setState] = createStore<{ rounds: PatrolRounds | null }>({ rounds:
 /** Rises when a round finishes while someone is looking. */
 const [finished, setFinished] = createSignal(0);
 
+/** The check that exists only where a person set an update schedule. */
+const SCHEDULED_UPDATES = 'automatic_updates';
+
+/**
+ * The last round, where Patrol may be shown. It also shows where somebody has an
+ * update schedule: Patrol never changes a system with nowhere to see it or stop it.
+ */
+const shownRounds = (): PatrolRounds | null => {
+  const rounds = state.rounds;
+  if (!rounds) return null;
+  const scheduled = rounds.checks?.some((check) => check.id === SCHEDULED_UPDATES) === true;
+  return scheduled || patrolIsOffered() ? rounds : null;
+};
+
 const byResource = createRoot(() =>
   createMemo(
-    () => new Map((state.rounds?.resources ?? []).map((item) => [item.resource_id, item] as const)),
+    () =>
+      new Map((shownRounds()?.resources ?? []).map((item) => [item.resource_id, item] as const)),
   ),
 );
 
@@ -29,7 +45,7 @@ async function apply(load: () => Promise<PatrolRounds>): Promise<void> {
   if (request !== latestRequest || !Array.isArray(next?.resources)) return;
   const previous = state.rounds?.completed_at;
   setState('rounds', reconcile(next, { key: 'resource_id' }));
-  if (previous && next.completed_at && previous !== next.completed_at) {
+  if (shownRounds() && previous && next.completed_at && previous !== next.completed_at) {
     setFinished((count) => count + 1);
   }
 }
@@ -46,9 +62,9 @@ const refreshIfVisible = () => {
  * on screen that shows it shares one request.
  */
 export const patrolRoundsStore = {
-  rounds: (): PatrolRounds | null => state.rounds,
-  /** True once Patrol is known to make rounds here. */
-  on: (): boolean => state.rounds?.enabled === true,
+  rounds: shownRounds,
+  /** True once Patrol is known to make rounds here, and may be shown. */
+  on: (): boolean => shownRounds()?.enabled === true,
   finished,
   forResource: (resourceId: string): PatrolRoundResource | undefined =>
     byResource().get(resourceId),

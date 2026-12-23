@@ -1,6 +1,6 @@
 # Pulse Intelligence
 
-Pulse Patrol is available to everyone on the Community plan. Its [regular checks](#what-patrol-checks-by-itself) need no setup and no AI, and it can do more with BYOK (your own AI provider). Pro and Business add hands-on Patrol modes, issue investigation, governed fixes, and verified outcomes, while hosted Cloud, MSP, and Enterprise plans carry those capabilities for hosted and multi-client environments. Learn more at <https://pulserelay.pro> or see [PULSE_PRO.md](PULSE_PRO.md).
+Pulse Patrol is available to everyone on the Community plan with BYOK (your own AI provider). Its [regular checks](#what-patrol-checks-by-itself) use none of your AI budget. Pro and Business add hands-on Patrol modes, issue investigation, governed fixes, and verified outcomes, while hosted Cloud, MSP, and Enterprise plans carry those capabilities for hosted and multi-client environments. Learn more at <https://pulserelay.pro> or see [PULSE_PRO.md](PULSE_PRO.md).
 
 ---
 
@@ -92,9 +92,9 @@ MaybeInvestigateFinding() ── model investigation + governed fix planning/exe
 
 ### What Patrol checks by itself
 
-Patrol looks at everything Pulse monitors every 5 minutes. It needs no AI
-provider and no setup, uses only what Pulse already collects, and changes
-nothing.
+With AI turned on, Patrol also looks at everything Pulse monitors every 5
+minutes. These checks need no setup and send nothing to your AI provider. They
+use only what Pulse already collects, and change nothing.
 
 | Check | It needs you when |
 | --- | --- |
@@ -118,6 +118,8 @@ with package update checks turned on. [How to turn them on](UNIFIED_AGENT.md).
   it or turn it off instead.
 - **Look now** checks again straight away.
 - **Turn off these checks** stops them all. Your own instructions keep working.
+- **Turning AI off** hides these checks. Update schedules and instructions you
+  already gave Patrol keep working, and stay in sight so that you can stop them.
 
 These checks don't send notifications. [Alerts](ALERTING.md) and your own
 instructions do. What Patrol noticed, what cleared up and which updates it
@@ -129,7 +131,7 @@ Open a VM, container or machine and choose the **Patrol** tab. Write what you wa
 your own words, for example “tell me if it stops, or if the disk is about to
 fill up”. Patrol shows how it understood each part before it starts anything.
 
-These work without an AI provider:
+Pulse checks these itself and sends nothing to your AI provider:
 
 | You ask about | Patrol tells you when |
 | --- | --- |
@@ -1061,7 +1063,7 @@ Config directory: `/etc/pulse` (systemd) or `/data` (Docker/Kubernetes)
 
 ## Schedule and Triggers
 
-The checks that use no AI run every few minutes. Turn them on or off with
+The regular checks run every few minutes and use none of your AI budget. Turn them on or off with
 **Everyday checks** in **Settings → Pulse Intelligence → Patrol**. AI checks run on
 their own schedule, which you set under **AI checks** on the same page:
 

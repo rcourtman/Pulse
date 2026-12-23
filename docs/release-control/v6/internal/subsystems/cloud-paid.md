@@ -4584,6 +4584,9 @@ Plan gating and upgrade prompts are unchanged. Since 23 December 2026 the tab al
 shows without AI while Patrol makes its rounds. Rounds are free on every plan, and
 switching organization clears them. Letting Patrol install updates stays Pro.
 
+Release builds show the tab without AI only once `patrolWithoutAI` is released, or
+where an update schedule exists. Neither is a plan limit.
+
 ### Top-level Availability page and inline management (24 November 2026)
 
 `frontend-modern/src/App.tsx` and `frontend-modern/src/AppLayout.tsx` expose
