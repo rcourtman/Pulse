@@ -7,6 +7,7 @@ import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
+import { PatrolResourceName } from './PatrolResourceName';
 import { patrolRoundCheckLabel } from './patrolRoundsPresentation';
 import { sessionCanActOnPatrolActions } from './patrolSessionAccess';
 import { buildPatrolWorkspacePath } from './patrolWorkspaceRouting';
@@ -42,7 +43,10 @@ const LogEntry: Component<{ entry: PatrolLogEntry }> = (props) => {
       <StatusDot variant={VARIANT[props.entry.kind]} class="mt-1.5" />
       <p class="min-w-0 flex-1 wrap-break-word text-muted">
         <Show when={props.entry.name}>
-          <span class="font-medium text-base-content">{props.entry.name}</span>:{' '}
+          <span class="font-medium text-base-content">
+            <PatrolResourceName id={props.entry.resource_id} name={props.entry.name!} />
+          </span>
+          :{' '}
         </Show>
         {describe(props.entry)}
       </p>

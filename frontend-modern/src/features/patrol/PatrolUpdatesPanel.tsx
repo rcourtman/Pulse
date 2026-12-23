@@ -1,4 +1,4 @@
-import { A, useLocation } from '@solidjs/router';
+import { useLocation } from '@solidjs/router';
 import {
   For,
   Show,
@@ -20,8 +20,6 @@ import { Button } from '@/components/shared/Button';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { UpgradeButtonLink } from '@/components/shared/UpgradeLink';
-import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
-import { useResources } from '@/hooks/useResources';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
@@ -33,13 +31,13 @@ import {
   PatrolUpdateFields,
   suggestedPatrolUpdateSchedule,
 } from './PatrolUpdateFields';
+import { PatrolResourceName } from './PatrolResourceName';
 import { PatrolUpdateGap } from './PatrolUpdateGap';
 import { patrolBehindOnSecurity } from './patrolRoundsPresentation';
 import { sessionCanActOnPatrolActions } from './patrolSessionAccess';
 import { KEEP_UPDATED_QUERY, KEEP_UPDATED_SECURITY } from './patrolWorkspaceRouting';
 
 const TOUCH = 'min-h-11 sm:min-h-0';
-const LINK_CLASS = 'text-blue-600 underline-offset-2 hover:underline dark:text-blue-400';
 
 const KINDS = [
   ['system-container', 'LXC containers'],
@@ -82,7 +80,6 @@ const scheduleOf = (schedule: Schedule): Schedule => ({
 export const PatrolUpdatesPanel: Component = () => {
   const location = useLocation();
   const now = useRelativeTimeNow();
-  const { resources } = useResources();
   const [subjects, setSubjects] = createSignal<PatrolUpdateSubject[] | null>(null);
   const [draft, setDraft] = createSignal<Draft | null>(null);
   const [progress, setProgress] = createSignal('');
@@ -96,7 +93,6 @@ export const PatrolUpdatesPanel: Component = () => {
       .catch(() => undefined);
   onMount(() => void load());
 
-  const byId = createMemo(() => new Map(resources().map((item) => [item.id, item] as const)));
   const all = createMemo(() => subjects() ?? []);
   const needsPro = createMemo(() => all().some((subject) => subject.status.needs_pro));
   const canChange = createMemo(() => sessionCanActOnPatrolActions());
@@ -213,22 +209,6 @@ export const PatrolUpdatesPanel: Component = () => {
     }
   };
 
-  const Name: Component<{ subject: PatrolUpdateSubject }> = (props) => {
-    const href = () => {
-      const resource = byId().get(props.subject.resource_id);
-      return resource && buildResourcePagePath({ id: resource.id, resource });
-    };
-    return (
-      <Show when={href()} fallback={<span>{nameOf(props.subject)}</span>}>
-        {(to) => (
-          <A href={to()} class={LINK_CLASS}>
-            {nameOf(props.subject)}
-          </A>
-        )}
-      </Show>
-    );
-  };
-
   const Planned: Component<{ subject: PatrolUpdateSubject }> = (props) => {
     const plan = () => props.subject.plan!;
     const status = () => props.subject.status;
@@ -242,7 +222,7 @@ export const PatrolUpdatesPanel: Component = () => {
             ariaLabel={trouble() ? 'Needs you' : 'Fine'}
           />
           <p class="min-w-0 wrap-break-word">
-            <Name subject={props.subject} />
+            <PatrolResourceName id={props.subject.resource_id} name={nameOf(props.subject)} />
             <span class="text-muted">
               :{' '}
               <Show

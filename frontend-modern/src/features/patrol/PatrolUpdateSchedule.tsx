@@ -149,7 +149,12 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                         <p>
                           <Show
                             when={!status().gap}
-                            fallback={<PatrolUpdateGap status={status()} />}
+                            fallback={
+                              <>
+                                Patrol can't install updates here yet.{' '}
+                                <PatrolUpdateGap status={status()} />
+                              </>
+                            }
                           >
                             {waiting(status())}
                             <Show when={!offersPro() || !presentationPolicyHidesUpgradePrompts()}>

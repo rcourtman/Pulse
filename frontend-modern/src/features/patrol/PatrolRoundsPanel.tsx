@@ -17,8 +17,6 @@ import { InlineNotice } from '@/components/shared/InlineNotice';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { StatusDot } from '@/components/shared/StatusDot';
 import type { PatrolRoundReason } from '@/api/patrol';
-import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
-import { useResources } from '@/hooks/useResources';
 import { aiIntelligenceStore, type UnifiedFinding } from '@/stores/aiIntelligence';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import {
@@ -38,6 +36,7 @@ import {
   type PatrolRoundIssueGroup,
 } from './patrolRoundsPresentation';
 import { listPatrolNeeds, patrolCheckTotals } from './patrolNeeds';
+import { PatrolResourceName } from './PatrolResourceName';
 import {
   sessionCanActOnPatrolActions,
   sessionCanManagePatrolObjectives,
@@ -63,8 +62,6 @@ export const PatrolRoundsPanel: Component<{
   showsSetup?: boolean;
 }> = (props) => {
   const location = useLocation();
-  const { resources } = useResources();
-  const byId = createMemo(() => new Map(resources().map((item) => [item.id, item] as const)));
   const [busy, setBusy] = createSignal('');
   const [error, setError] = createSignal('');
   const rounds = patrolRoundsStore.rounds;
@@ -118,22 +115,6 @@ export const PatrolRoundsPanel: Component<{
     }
   };
 
-  const Name: Component<{ id: string; name: string }> = (props) => {
-    const href = () =>
-      byId().has(props.id)
-        ? buildResourcePagePath({ id: props.id, resource: byId().get(props.id) })
-        : null;
-    return (
-      <Show when={href()} fallback={props.name}>
-        {(to) => (
-          <A href={to()} class={LINK_CLASS}>
-            {props.name}
-          </A>
-        )}
-      </Show>
-    );
-  };
-
   const Issue = (props: { issue: PatrolRoundIssue; undo?: boolean; children: JSX.Element }) => (
     <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
       <p class="min-w-0 wrap-break-word text-sm">{props.children}</p>
@@ -166,7 +147,10 @@ export const PatrolRoundsPanel: Component<{
           fallback={
             <Issue issue={props.group.issues[0]}>
               <span class="font-medium">
-                <Name id={props.group.issues[0].resourceId} name={props.group.issues[0].name} />
+                <PatrolResourceName
+                  id={props.group.issues[0].resourceId}
+                  name={props.group.issues[0].name}
+                />
               </span>
               <span class="text-base-content">: {props.group.issues[0].check.summary}</span>
             </Issue>
@@ -192,7 +176,7 @@ export const PatrolRoundsPanel: Component<{
                 {(issue) => (
                   <li>
                     <Issue issue={issue}>
-                      <Name id={issue.resourceId} name={issue.name} />
+                      <PatrolResourceName id={issue.resourceId} name={issue.name} />
                       <span class="text-muted">: {issue.check.summary}</span>
                     </Issue>
                   </li>
@@ -399,7 +383,7 @@ export const PatrolRoundsPanel: Component<{
                 {(issue) => (
                   <li>
                     <Issue issue={issue} undo>
-                      <Name id={issue.resourceId} name={issue.name} />
+                      <PatrolResourceName id={issue.resourceId} name={issue.name} />
                       <span class="text-muted">: {issue.check.summary}</span>
                     </Issue>
                   </li>

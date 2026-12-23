@@ -11,7 +11,11 @@ const api = vi.hoisted(() => ({
   changePatrolRounds: vi.fn(),
   getPatrolObjectives: vi.fn(),
 }));
-const found = vi.hoisted(() => ({ findings: [] as unknown[], error: null as string | null }));
+const found = vi.hoisted(() => ({
+  resources: [] as unknown[],
+  findings: [] as unknown[],
+  error: null as string | null,
+}));
 const access = vi.hoisted(() => ({ canManage: true }));
 
 vi.mock('@/api/patrol', () => api);
@@ -28,7 +32,9 @@ vi.mock('@/stores/aiIntelligence', () => ({
     approvalsReadState: 'ready',
   },
 }));
-vi.mock('@/hooks/useResources', () => ({ useResources: () => ({ resources: () => [] }) }));
+vi.mock('@/hooks/useResources', () => ({
+  useResources: () => ({ resources: () => found.resources }),
+}));
 vi.mock('../patrolSessionAccess', () => ({
   sessionCanActOnPatrolActions: () => access.canManage,
   sessionCanManagePatrolObjectives: () => access.canManage,
@@ -123,6 +129,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   access.canManage = true;
   found.findings = [];
+  found.resources = [];
   found.error = null;
   patrolRoundsStore.clear();
   api.getPatrolLog.mockResolvedValue([]);
@@ -403,6 +410,27 @@ describe('the log', () => {
     expect(items[0]).toHaveTextContent('Pi-hole: Updated 3 packages.');
     expect(items[1]).toHaveTextContent('Plex: Fine again. 60% full.');
     expect(items[2]).toHaveTextContent('Patrol made its first round.');
+  });
+});
+
+describe('names in the log', () => {
+  it('lead to what is still there', async () => {
+    found.resources = [{ id: 'plex', type: 'vm', name: 'Plex', platformType: 'proxmox-pve' }];
+    api.getPatrolLog.mockResolvedValue(
+      ['plex', 'gone'].map((id) => ({
+        at: '2026-12-23T10:00:00Z',
+        kind: 'problem',
+        resource_id: id,
+        name: id,
+        summary: 'Stopped.',
+      })),
+    );
+    await show(PatrolLogPanel);
+    expect(await screen.findByRole('link', { name: 'plex' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('resource=plex'),
+    );
+    expect(screen.queryByRole('link', { name: 'gone' })).toBeNull();
   });
 });
 
