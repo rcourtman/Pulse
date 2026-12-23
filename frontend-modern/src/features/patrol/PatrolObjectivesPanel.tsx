@@ -335,9 +335,7 @@ export const PatrolObjectivesPanel: Component = () => {
                       </>
                     }
                   >
-                    <p class="text-sm font-semibold text-base-content">
-                      Tell Patrol what to look after
-                    </p>
+                    <p class="text-sm font-semibold text-base-content">Nothing yet</p>
                     <p class="mt-1 max-w-2xl text-xs leading-5 text-muted">
                       Pick one below and choose where it applies. These work without an AI model.
                     </p>

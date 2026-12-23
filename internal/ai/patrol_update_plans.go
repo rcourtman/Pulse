@@ -65,6 +65,8 @@ type PatrolUpdateProgress struct {
 	// got as far as changing anything.
 	ActionID  string    `json:"action_id,omitempty"`
 	StartedAt time.Time `json:"started_at,omitzero"`
+	// Updates says what is being installed.
+	Updates string `json:"updates,omitempty"`
 }
 
 type PatrolUpdateState string

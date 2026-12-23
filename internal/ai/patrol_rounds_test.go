@@ -166,7 +166,7 @@ func TestPatrolLogFollowsProblems(t *testing.T) {
 	h.resources[0].Status = unifiedresources.StatusOnline
 	h.round(time.Hour)
 	h.patrol.logUpdate("app", PatrolUpdateRun{At: h.now, State: PatrolUpdateInstalled, Summary: "Installed 3 updates."})
-	h.patrol.logUpdate("app", PatrolUpdateRun{At: h.now, State: PatrolUpdateSkipped})
+	h.patrol.logUpdate("app", PatrolUpdateRun{At: h.now, State: PatrolUpdateChecked})
 
 	var got []string
 	for _, entry := range h.patrol.Log() {
@@ -282,6 +282,19 @@ func TestPatrolRoundDoesNotVouchForWhatNobodyChecked(t *testing.T) {
 		if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundUnknown || !strings.Contains(check.Summary, says) {
 			t.Fatalf("%s: %+v", reported, check)
 		}
+	}
+}
+
+func TestPatrolRoundSaysWhyAMachineCannotBeChecked(t *testing.T) {
+	h := newRoundHarness(t, unifiedresources.Resource{
+		ID: "pve", Name: "pve", Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusOnline,
+		Agent: &unifiedresources.AgentData{PackageUpdates: &unifiedresources.AgentPackageUpdateMeta{
+			Supported: true, Manager: "apt", Error: agentshost.APTInspectionFailed,
+		}},
+	})
+	h.round(0)
+	if check := h.check("pve", PatrolRoundSecurity); check.State != PatrolRoundUnknown || !strings.Contains(check.Summary, "The last check failed") {
+		t.Fatalf("a failed check on the machine itself: %+v", check)
 	}
 }
 

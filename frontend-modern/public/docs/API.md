@@ -2708,6 +2708,9 @@ Runs a focused investigation for an alert payload (used by the UI).
     `enabled`, `completed_at`, `next_at`, `interval_seconds`, `total`,
     `attention`, totals per check in `checks`, and `resources` with their
     `state` (`ok`, `note`, `attention` or `unknown`) and `issues`.
+  - An entry of `checks` can carry `noted` and `gaps`: what is worth knowing, and
+    why Patrol couldn't check, each as a `summary` with its `resource_ids`. The
+    check `automatic_updates` exists where a person set an update schedule.
   - `?resource_id={resource_id}` returns every check of one resource instead, in
     `checks`. `?log` returns `log`, what Patrol noticed and did, newest first.
 - `POST /api/ai/patrol/rounds` (`ai:execute`, and permission to execute actions)

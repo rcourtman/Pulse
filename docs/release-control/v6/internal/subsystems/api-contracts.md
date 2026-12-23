@@ -15805,3 +15805,20 @@ can carry the reason code `package_preflight_timed_out`. `GET
 /api/ai/patrol/updates` lists a Proxmox node and its agent once, under the ID that
 `GET /api/resources` gives the machine. Proofs: `host_apt_action_result_test.go`,
 `patrol_updates_test.go`.
+
+### Patrol page reads existing payloads (23 December 2026)
+
+The single **Needs you** list and the corrected check totals are put together in
+the browser from the rounds and findings payloads as they are. Setup reads
+`providers` and `chatgpt_connected` from the AI settings to decide whether to
+offer the ChatGPT plan. No field is added or changes meaning. Proofs:
+`patrolRounds.test.tsx` and `PatrolSetupPanel.render.test.tsx`.
+
+### Patrol says what waits and why an update did not run (23 December 2026)
+
+An entry of `checks` in `GET /api/ai/patrol/rounds` can carry `noted`, shaped like
+`gaps`, for what is worth knowing. The check `automatic_updates` exists only for a
+resource with an update schedule. Log entries gain the kind `skipped`.
+`GET /api/ai/patrol/updates` returns a `gap` instead of `waiting: 0` when the last
+check on the machine itself failed. Proofs: `patrol_updates_test.go`,
+`patrol_rounds_test.go`.

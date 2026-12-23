@@ -5,7 +5,8 @@ import { AIAPI } from '@/api/ai';
 import { getPatrolCostPreview, getPatrolModelGuidance } from '@/api/aiPatrolCost';
 import { runPatrolModelReadiness } from '@/api/patrol';
 import { settingsTabPath } from '@/components/Settings/settingsNavigationModel';
-import { getAIProviderConfig } from '@/components/Settings/aiSettingsModel';
+import { ChatGPTSignIn } from '@/components/Settings/ChatGPTSignIn';
+import { getAIProviderConfig, isChatGPTSignInOffered } from '@/components/Settings/aiSettingsModel';
 import { Button } from '@/components/shared/Button';
 import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { formControl, formHelpText, formLabel } from '@/components/shared/Form';
@@ -65,10 +66,20 @@ export function PatrolSetupPanel(props: {
     model ? getPatrolCostPreview({ model }).catch(() => null) : null,
   );
   const costLine = () => getPatrolSetupCostLine(costPreview(), costPreview()?.interval_minutes);
+  const [saved] = createResource(() => AIAPI.getSettings().catch(() => null));
+  const [signedIn, setSignedIn] = createSignal(false);
+  const options = () =>
+    isChatGPTSignInOffered(saved() ?? null)
+      ? PATROL_SETUP_PROVIDER_OPTIONS
+      : PATROL_SETUP_PROVIDER_OPTIONS.filter((option) => option.value !== 'chatgpt');
   const providerConfig = () => getAIProviderConfig(provider());
   const busy = () => phase() === 'connecting' || phase() === 'checking';
   const connectRequest = () =>
-    buildPatrolSetupConnectRequest(provider(), { apiKey: apiKey(), ollamaUrl: ollamaUrl() });
+    buildPatrolSetupConnectRequest(provider(), {
+      apiKey: apiKey(),
+      ollamaUrl: ollamaUrl(),
+      signedIn: signedIn() || Boolean(saved()?.chatgpt_connected),
+    });
 
   const selectProvider = (next: PatrolSetupProvider) => {
     setProvider(next);
@@ -99,8 +110,8 @@ export function PatrolSetupPanel(props: {
     }
   };
 
-  const connect = async (event: Event) => {
-    event.preventDefault();
+  const connect = async (event?: Event) => {
+    event?.preventDefault();
     const request = connectRequest();
     if (!request || busy()) return;
     props.onStart();
@@ -183,20 +194,31 @@ export function PatrolSetupPanel(props: {
       >
         <form class="space-y-4" onSubmit={(event) => void connect(event)}>
           <p class="text-sm leading-6 text-base-content">
-            Connect a model and Patrol starts checking your infrastructure. Pulse picks the model,
-            shows what it costs, and tests it before Patrol runs.
+            Choose where the model comes from. Pulse picks a suitable one and tests it before Patrol
+            uses it.
           </p>
           <SelectionCardGroup
-            options={PATROL_SETUP_PROVIDER_OPTIONS}
+            options={options()}
             value={provider()}
             onChange={selectProvider}
             variant="compact"
             disabled={busy()}
           />
+          <Show when={provider() === 'chatgpt'}>
+            <ChatGPTSignIn
+              connected={Boolean(saved()?.chatgpt_connected)}
+              disabled={busy()}
+              hideDismiss
+              onSignedIn={() => {
+                setSignedIn(true);
+                void connect();
+              }}
+            />
+          </Show>
           <Show
             when={provider() === 'ollama'}
             fallback={
-              <div>
+              <div hidden={provider() === 'chatgpt'}>
                 <label for="patrol-setup-api-key" class={formLabel}>
                   {providerConfig().title} API key
                 </label>
@@ -271,15 +293,18 @@ export function PatrolSetupPanel(props: {
           </Show>
 
           <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              isLoading={phase() === 'connecting'}
-              disabled={busy() || !connectRequest()}
-            >
-              {phase() === 'connecting' ? 'Connecting' : 'Connect and check'}
-            </Button>
+            {/* The ChatGPT sign-in has a button of its own and carries on from there. */}
+            <Show when={provider() !== 'chatgpt' || connectRequest()}>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                isLoading={phase() === 'connecting'}
+                disabled={busy() || !connectRequest()}
+              >
+                {phase() === 'connecting' ? 'Connecting' : 'Connect and check'}
+              </Button>
+            </Show>
             <Show when={modelId() && phase() !== 'connecting'}>
               <Button
                 type="button"
@@ -296,7 +321,7 @@ export function PatrolSetupPanel(props: {
               href={settingsTabPath('system-ai')}
               class="inline-flex min-h-11 items-center rounded-xs text-xs font-medium text-blue-700 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
             >
-              Other providers, subscriptions and model choice
+              Other providers and model choice
             </a>
           </div>
         </form>

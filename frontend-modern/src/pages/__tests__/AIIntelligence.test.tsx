@@ -709,9 +709,7 @@ describe('AIIntelligence entitlement gating', () => {
     expect(screen.queryByRole('link', { name: 'View plans' })).not.toBeInTheDocument();
     expect(patrolControlAnchor).toContainElement(operationsLoopAnchor);
     expect(screen.queryByTestId('patrol-current-work')).not.toBeInTheDocument();
-    expect(screen.getByText('Current Patrol issues appear here.')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('region', { name: 'Patrol findings' })).toBeInTheDocument();
     expect(
       screen.queryByText('Issues Patrol found. Infrastructure stays unchanged.'),
     ).not.toBeInTheDocument();
@@ -808,11 +806,11 @@ describe('AIIntelligence entitlement gating', () => {
     render(() => <AIIntelligence />);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Patrol needs setup' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'AI checks need setup' })).toBeInTheDocument();
     });
     expect(
       screen.getByText(
-        'Patrol cannot check infrastructure until its selected model passes the Patrol tool check.',
+        'AI checks start once the chosen model passes Patrol’s check. The everyday checks carry on without it.',
       ),
     ).toBeInTheDocument();
     expect(screen.getByText('Selected model cannot run Patrol tools.')).toBeInTheDocument();
@@ -1572,7 +1570,6 @@ describe('AIIntelligence entitlement gating', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Patrol' })).toBeInTheDocument();
-      expect(screen.getByRole('region', { name: 'Patrol findings' })).toBeInTheDocument();
     });
 
     expect(screen.queryByText('Loading view...')).not.toBeInTheDocument();
@@ -1592,7 +1589,6 @@ describe('AIIntelligence entitlement gating', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Patrol' })).toBeInTheDocument();
       expect(screen.getByText('Patrol could not refresh')).toBeInTheDocument();
-      expect(screen.getByRole('region', { name: 'Patrol findings' })).toBeInTheDocument();
     });
 
     expect(screen.queryByText('Loading view...')).not.toBeInTheDocument();
@@ -2032,7 +2028,7 @@ describe('AIIntelligence entitlement gating', () => {
     render(() => <AIIntelligence />);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Patrol needs setup' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'AI checks need setup' })).toBeInTheDocument();
     });
 
     expect(
@@ -2040,10 +2036,10 @@ describe('AIIntelligence entitlement gating', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        'Patrol cannot check infrastructure until its selected model passes the Patrol tool check.',
+        'AI checks start once the chosen model passes Patrol’s check. The everyday checks carry on without it.',
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Patrol cannot run yet' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "AI checks can't run yet" })).toBeInTheDocument();
     expect(
       screen.queryByText('Fix the provider connection, then Patrol can check infrastructure.'),
     ).not.toBeInTheDocument();
@@ -2085,7 +2081,7 @@ describe('AIIntelligence entitlement gating', () => {
     expect(screen.queryByTestId('patrol-status-bar')).not.toBeInTheDocument();
 
     expect(screen.queryByRole('heading', { name: 'What Patrol found' })).not.toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Patrol findings' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Patrol setup' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Active' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'All' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resolved' })).not.toBeInTheDocument();
@@ -2134,7 +2130,7 @@ describe('AIIntelligence entitlement gating', () => {
     await waitFor(() => {
       expect(screen.getByText('Patrol model issue')).toBeInTheDocument();
     });
-    expect(screen.getByRole('region', { name: 'Patrol findings' })).toBeInTheDocument();
+    expect(screen.getByText('Unraid array running without parity protection')).toBeInTheDocument();
     const providerActions = screen.getAllByRole('link', { name: /Check Patrol model/i });
     expect(providerActions.length).toBeGreaterThan(0);
     expect(providerActions[0]).toHaveAttribute('href', '/settings/pulse-intelligence/patrol');
@@ -2704,7 +2700,9 @@ describe('AIIntelligence entitlement gating', () => {
 
       await waitFor(() => {
         expect(screen.getAllByText('Patrol paused').length).toBeGreaterThan(0);
-        expect(screen.getByRole('heading', { name: 'Patrol cannot run yet' })).toBeInTheDocument();
+        expect(
+          screen.getByRole('heading', { name: "AI checks can't run yet" }),
+        ).toBeInTheDocument();
       });
       const budget = getPatrolSetupAction('budget_exhausted');
       const links = screen.getAllByRole('link', { name: budget.label });
@@ -2739,7 +2737,9 @@ describe('AIIntelligence entitlement gating', () => {
 
       const budget = getPatrolSetupAction('budget_exhausted');
       await waitFor(() => {
-        expect(screen.getByRole('heading', { name: 'Patrol cannot run yet' })).toBeInTheDocument();
+        expect(
+          screen.getByRole('heading', { name: "AI checks can't run yet" }),
+        ).toBeInTheDocument();
       });
       const link = screen.getByRole('link', { name: budget.label });
       expect(link).toHaveAttribute('href', budget.href);

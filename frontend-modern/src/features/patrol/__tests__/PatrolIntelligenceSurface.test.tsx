@@ -15,7 +15,6 @@ const patrolState = vi.hoisted(() => ({
   activeAlerts: 1,
   aiOn: true as boolean | null,
   canManage: true,
-  findings: [] as unknown[],
   deferInitialLoads: false,
   finishDigest: undefined as (() => void) | undefined,
   finishRecentWork: undefined as (() => void) | undefined,
@@ -36,7 +35,6 @@ vi.mock('../usePatrolIntelligenceState', () => ({
     patrolEnabledLocal: () => patrolState.enabled,
     autonomyLevel: () => patrolState.autonomyLevel,
     autoFixLocked: () => patrolState.autoFixLocked,
-    findingsTabBadgeFindings: () => patrolState.findings,
     setActiveTab: vi.fn(),
     setSelectedRun: vi.fn(),
     setFindingsFilterOverride: vi.fn(),
@@ -58,9 +56,25 @@ vi.mock('../patrolSessionAccess', async (importOriginal) => ({
 
 vi.mock('../PatrolPageHeader', () => ({ PatrolPageHeader: () => <h1>Patrol</h1> }));
 vi.mock('../PatrolUpdatesPanel', () => ({ PatrolUpdatesPanel: () => <div>Updates</div> }));
-vi.mock('../PatrolLogPanel', () => ({ PatrolLogPanel: () => <div>Patrol log</div> }));
+vi.mock('@/components/patrol', () => ({ ApprovalBanner: () => <div>Approvals</div> }));
+vi.mock('@/components/AI/FindingsPanel', () => ({
+  FindingsPanel: (props: { reviewOnly?: boolean; filterFindingIds?: string[] }) => (
+    <div data-testid="finding-review" data-only={String(props.reviewOnly)}>
+      {props.filterFindingIds?.join()}
+    </div>
+  ),
+}));
+vi.mock('../PatrolLogPanel', () => ({
+  PatrolLogPanel: () => <div>Patrol log</div>,
+  PatrolHandledPanel: () => <div>Done for you this week</div>,
+}));
 vi.mock('../PatrolRoundsPanel', () => ({
-  PatrolRoundsPanel: () => <div>Needs you</div>,
+  PatrolRoundsPanel: (props: { review?: (finding: { id: string }) => JSX.Element }) => (
+    <div>
+      <h2>Needs you</h2>
+      {props.review?.({ id: 'f1' })}
+    </div>
+  ),
   PatrolChecksPanel: () => <div>What Patrol checks</div>,
 }));
 
@@ -183,7 +197,6 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     patrolState.activeAlerts = 1;
     patrolState.aiOn = true;
     patrolState.canManage = true;
-    patrolState.findings = [];
     patrolState.deferInitialLoads = false;
     patrolState.finishDigest = undefined;
     patrolState.finishRecentWork = undefined;
@@ -195,14 +208,12 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     patrolState.approvalCount = count;
     window.history.replaceState(null, '', '/patrol/activity');
     renderSurface();
-    fireEvent.click(screen.getByRole('button', { name: /^Finding options and history/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Everything Patrol found/ }));
     expect(screen.getByText(/Mark a problem as solved or expected/)).toBeInTheDocument();
-    expect(
-      screen.queryByText(/Choose Finding options on an active finding/),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Finding options on an open problem/)).not.toBeInTheDocument();
     expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
     setCount(0);
-    expect(screen.getByText(/Choose Finding options on an active finding/)).toBeInTheDocument();
+    expect(screen.getByText(/Finding options on an open problem/)).toBeInTheDocument();
   });
 
   it("lists Patrol's own findings and offers the alert review apart from them", () => {
@@ -210,7 +221,10 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     renderSurface();
 
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
+    expect(screen.getByTestId('finding-review')).toHaveTextContent('f1');
+    expect(screen.getByTestId('finding-review')).toHaveAttribute('data-only', 'true');
+    // One list. The one with filters and history is in Activity.
+    expect(screen.queryByTestId('patrol-workspace')).not.toBeInTheDocument();
     expect(screen.getByText(/58 active alerts are in Alerts\./)).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Open scoped finding options' }),
@@ -218,10 +232,10 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
 
     openAlertReview();
     expect(screen.getByRole('button', { name: 'Open scoped finding options' })).toBeInTheDocument();
-    expect(screen.queryByTestId('patrol-workspace')).not.toBeInTheDocument();
+    expect(screen.queryByText('Needs you')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to Patrol findings' }));
-    expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
+    expect(screen.getByText('Needs you')).toBeInTheDocument();
   });
 
   it('opens the alert review for a linked alert and drops the link when it closes', async () => {
@@ -231,7 +245,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     expect(screen.getByRole('button', { name: 'Open scoped finding options' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back to Patrol findings' }));
     await vi.waitFor(() => expect(window.location.search).toBe(''));
-    expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
+    expect(screen.getByText('Needs you')).toBeInTheDocument();
   });
 
   it('keeps setup and the alert review reachable when Patrol is off', () => {
@@ -295,7 +309,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     window.history.replaceState(null, '', '/patrol/activity');
     renderSurface();
     const rules = document.getElementById('patrol-suppression-rules');
-    expect(rules?.querySelector('summary')).toHaveTextContent('Suppression rules');
+    expect(rules?.querySelector('summary')).toHaveTextContent('What Patrol ignores for good');
     expect(rules).not.toHaveAttribute('open');
     expect(document.getElementById('patrol-operational-records')).not.toHaveAttribute('open');
   });
@@ -435,7 +449,9 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     expect(screen.queryByRole('button', { name: 'Review alerts with Patrol' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Connect AI' }));
-    expect(screen.getByText('Patrol header')).toBeInTheDocument();
+    // Straight to choosing a model, whatever Patrol has found by then.
+    expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
+    expect(screen.queryByText('Patrol header')).not.toBeInTheDocument();
     expect(screen.queryByTestId('patrol-ai-offer')).not.toBeInTheDocument();
   });
 
@@ -444,13 +460,6 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     patrolState.canManage = false;
     renderSurface();
     expect(screen.queryByTestId('patrol-ai-offer')).not.toBeInTheDocument();
-  });
-
-  it('keeps findings on screen after AI is turned off', () => {
-    patrolState.aiOn = false;
-    patrolState.findings = [{ id: 'f1', title: 'Disk filling', source: 'ai-analysis' }];
-    renderSurface();
-    expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
   });
 
   it('passes monitor effective mode to PatrolWeeklyDigestCard when autonomy is locked', () => {

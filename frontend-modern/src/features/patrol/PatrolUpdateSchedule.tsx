@@ -149,7 +149,12 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                         <p>
                           <Show
                             when={!status().gap}
-                            fallback={<PatrolUpdateGap status={status()} />}
+                            fallback={
+                              <>
+                                Patrol can't install updates here yet.{' '}
+                                <PatrolUpdateGap status={status()} />
+                              </>
+                            }
                           >
                             {waiting(status())}
                             <Show when={!offersPro() || !presentationPolicyHidesUpgradePrompts()}>
@@ -172,7 +177,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                             {offersPro() ? 'With Pro, Patrol' : 'Patrol'} installs updates{' '}
                             {describePatrolUpdateSchedule(saved())}
                             <Show when={saved().backup_days > 0}>
-                              , with a backup from the last {patrolBackupAge(saved().backup_days)}
+                              , with a backup from {patrolBackupAge(saved().backup_days)}
                             </Show>
                             .
                           </p>

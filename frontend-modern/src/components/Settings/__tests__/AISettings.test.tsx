@@ -1656,7 +1656,9 @@ describe('AISettings provider save failure context', () => {
 
     renderComponent('patrol');
 
-    const effortSelect = (await screen.findByLabelText('Reasoning effort')) as HTMLSelectElement;
+    const effortSelect = (await screen.findByLabelText(
+      'How much the model thinks',
+    )) as HTMLSelectElement;
     expect(effortSelect.value).toBe('');
     expect(
       screen.queryByText(/Save Patrol settings before running Check Patrol model/i),
@@ -1726,7 +1728,9 @@ describe('AISettings provider save failure context', () => {
 
     renderComponent('patrol');
 
-    const effortSelect = (await screen.findByLabelText('Reasoning effort')) as HTMLSelectElement;
+    const effortSelect = (await screen.findByLabelText(
+      'How much the model thinks',
+    )) as HTMLSelectElement;
     expect(effortSelect.value).toBe('none');
 
     const scheduleSelect = screen.getByLabelText('How often') as HTMLSelectElement;

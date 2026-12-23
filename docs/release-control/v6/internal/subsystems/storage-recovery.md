@@ -10696,3 +10696,10 @@ its age is read, are unchanged. Proof: `patrol_updates_test.go`.
 `package_preflight_timed_out` in `internal/api/` is a reason why package updates were
 not installed. Backup and recovery reads, the package cache cleanup and its own
 refusal codes are unchanged.
+
+### Patrol says why an update did not run (23 December 2026)
+
+`internal/api/patrol_updates.go` and `patrol_rounds.go` name what waits and why an
+update was skipped, a missing backup included. The backup a schedule requires, how
+its age is read and the package cache cleanup are unchanged. Proof:
+`patrol_updates_test.go`.

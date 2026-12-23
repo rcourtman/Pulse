@@ -65,6 +65,26 @@ describe('PatrolUpdatesPanel', () => {
   });
   afterEach(cleanup);
 
+  it('offers the fix next to a schedule that cannot run', async () => {
+    await show([
+      subject('pve', 'agent', { gap: 'No agent here.', fix: 'agent' }, plan()),
+      subject(
+        'nas',
+        'agent',
+        {},
+        plan({
+          last_run: {
+            at: '2026-12-22T03:10:00Z',
+            state: 'installed',
+            summary: 'Installed 2 updates: a and b.',
+          },
+        }),
+      ),
+    ]);
+    expect(screen.getByRole('link', { name: 'Install the agent' })).toBeInTheDocument();
+    expect(screen.getByText(/Last time, .*: Installed 2 updates: a and b\./)).toBeInTheDocument();
+  });
+
   it('hands a whole group to Patrol at once, and asks for backups only where there can be one', async () => {
     api.savePatrolUpdates.mockResolvedValue({});
     const panel = await show([
@@ -142,6 +162,7 @@ describe('PatrolUpdatesPanel', () => {
 
   it('comes from waiting security updates with those chosen', async () => {
     mocks.rounds = {
+      checks: [],
       resources: [
         { resource_id: 'pihole', issues: [{ id: 'security_updates' }] },
         { resource_id: 'plex', issues: [{ id: 'backup' }] },

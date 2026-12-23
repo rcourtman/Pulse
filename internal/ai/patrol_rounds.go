@@ -67,6 +67,8 @@ const (
 	PatrolRoundSupport  PatrolRoundCheckID = "os_support"
 	PatrolRoundBackup   PatrolRoundCheckID = "backup"
 	PatrolRoundImage    PatrolRoundCheckID = "image"
+	// PatrolRoundUpdates is made where a person set an update schedule.
+	PatrolRoundUpdates PatrolRoundCheckID = "automatic_updates"
 )
 
 // PatrolRoundCheck is the result of one check of one resource.
@@ -151,6 +153,8 @@ const (
 	PatrolLogCleared PatrolLogKind = "cleared"
 	PatrolLogUpdated PatrolLogKind = "updated"
 	PatrolLogFailed  PatrolLogKind = "failed"
+	// PatrolLogSkipped is an update Patrol was asked to install and did not.
+	PatrolLogSkipped PatrolLogKind = "skipped"
 )
 
 // PatrolLogEntry is something Patrol noticed or did.
@@ -278,6 +282,7 @@ func (p *PatrolService) makeRound(now time.Time) {
 		interval = patrolRoundSettling
 	}
 	inside := patrolAgentsInside(resources)
+	planned := p.plannedUpdateChecks(now)
 
 	round := &PatrolRound{CompletedAt: now, NextAt: now.Add(interval)}
 	for _, resource := range resources {
@@ -288,6 +293,15 @@ func (p *PatrolService) makeRound(now time.Time) {
 		agent := inside.agents[resource.ID]
 		looked.repeats = inside.guests[resource.ID]
 		looked.Checks = p.checkOnRound(resource, agent, settling, now)
+		if check, found := planned[canonicalPatrolScopeToken(resource.ID)]; found {
+			for i := range looked.Checks {
+				// Patrol takes care of what is waiting, so nobody has to know.
+				if waits := &looked.Checks[i]; waits.ID == PatrolRoundSecurity && waits.State == PatrolRoundNote && check.State == PatrolRoundOK {
+					waits.State, waits.Summary = PatrolRoundOK, waits.Summary+" Patrol installs updates here."
+				}
+			}
+			looked.Checks = append(looked.Checks, check)
+		}
 		round.Resources = append(round.Resources, looked)
 	}
 	slices.SortFunc(round.Resources, func(a, b PatrolRoundResource) int {
@@ -503,11 +517,25 @@ func PatrolContainerCheckProblem(reported string) string {
 	return "Pulse can't check it for updates. Its package manager reports a problem."
 }
 
+// PatrolMachineCheckProblem says why a machine's own agent could not look at its
+// packages. It is empty when there was no problem.
+func PatrolMachineCheckProblem(reported string) string {
+	switch strings.TrimSpace(reported) {
+	case "":
+		return ""
+	case agentshost.APTInspectionTimedOut:
+		return "Pulse can't check it for updates. The machine took too long to answer. Pulse tries again within the hour."
+	}
+	return "Pulse can't check it for updates. The last check failed, and the Pulse agent's log on the machine has the details."
+}
+
 func (r *patrolRounds) securityUpdates(resource unifiedresources.Resource, updates *unifiedresources.AgentPackageUpdateMeta, now time.Time) (PatrolRoundState, string) {
 	if updates == nil {
 		switch agent := resource.Agent; {
 		case agent != nil && (agent.APTCheckState == "disabled" || agent.APTCheckState == "disabled-after-upgrade"):
 			return PatrolRoundUnknown, "This machine doesn't let Pulse check for updates yet. Settings > Infrastructure > Package update checks (APT) shows how to turn that on."
+		case agent != nil && agent.PackageUpdates != nil && PatrolMachineCheckProblem(agent.PackageUpdates.Error) != "":
+			return PatrolRoundUnknown, PatrolMachineCheckProblem(agent.PackageUpdates.Error)
 		case agent != nil:
 			return PatrolRoundUnknown, "Pulse can check updates on Debian, Ubuntu and other systems that use APT, and has no result here."
 		case resource.Proxmox != nil && resource.Proxmox.PackageUpdates != nil && resource.Proxmox.PackageUpdates.Error != "":
@@ -736,6 +764,8 @@ func (p *PatrolService) logUpdate(resourceID string, run PatrolUpdateRun) {
 		entry.Kind = PatrolLogUpdated
 	case PatrolUpdateFailed:
 		entry.Kind = PatrolLogFailed
+	case PatrolUpdateSkipped:
+		entry.Kind = PatrolLogSkipped
 	default:
 		return
 	}

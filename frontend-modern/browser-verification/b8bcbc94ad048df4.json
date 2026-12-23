@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "267e9830796012c4812fc9080aa4c64a26d77715",
+  "verified_at": "2026-12-23T16:42:12Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx",
+    "frontend-modern/src/features/patrol/usePatrolResourceName.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx": "ff26a4be92437e4712a0bf5a00456c20d21ad88d4f36df8edc647d48c251f9fc",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx": "3819ab3354ea0d1bda159b62dd25883d17fa22558f25faef139be11406f46d98",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "f22c7e94cafe8b061977daf7ef50fc478c6f8d74f86111e0da38fa15190fc9aa",
+    "frontend-modern/src/features/patrol/usePatrolResourceName.tsx": "c10936c597182a82de2174703de5357b2b74124e3b62903d48c1cf7d802e93c6"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection",
+    "/patrol/activity",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1440 and phone 390 wide, with no horizontal overflow and no page errors",
+    "Activity with links to what still exists",
+    "New install with nothing connected"
+  ],
+  "interactions": [
+    "Opened a container's Patrol tab, typed an instruction and saved it",
+    "Opened the update picker"
+  ]
+}

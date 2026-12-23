@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "base_sha": "0dcf6f49157dcaf94cf9f06ef40bad35af41d664",
+  "verified_at": "2026-12-23T15:09:22Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AI/FindingsPanel.tsx",
+    "frontend-modern/src/components/Settings/AIModelSelectionSection.tsx",
+    "frontend-modern/src/components/Settings/AISettings.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceWorkspace.tsx",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolPageHeader.tsx",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolSetupPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolSuppressionRules.tsx",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts",
+    "frontend-modern/src/features/patrol/patrolFindingHandoffs.ts",
+    "frontend-modern/src/features/patrol/patrolNeeds.ts",
+    "frontend-modern/src/features/patrol/patrolPresence.ts",
+    "frontend-modern/src/features/patrol/patrolRoundsPresentation.ts",
+    "frontend-modern/src/features/patrol/patrolSetupModel.ts",
+    "frontend-modern/src/utils/aiFindingPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AI/FindingsPanel.tsx": "fed3cac576cec9bc504fcde6f5f135bdc3254a72f64f52716e524daa765113da",
+    "frontend-modern/src/components/Settings/AIModelSelectionSection.tsx": "b44ff616740e6574b5db25751d3ffbda8b3344e18588e9b6c0be40a0abcf455c",
+    "frontend-modern/src/components/Settings/AISettings.tsx": "f730fd8601577e5340d0e852c8c0503a67ac960988329a6169e19f051ef1720b",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx": "8807e556b53a50dfbb12a5a364d6ee8e2344e152ec2ed801d215cf8bb06a96fc",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceWorkspace.tsx": "588331fe6d120469170d4a04ca1831510b1005bef32a007b089eff6124e75b52",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx": "80552f0c0e7c6d58b0c2fd8a6546ebcda2415f73ec0c50ab40a8e4fa0279f04e",
+    "frontend-modern/src/features/patrol/PatrolPageHeader.tsx": "add0ee6307c8ea1641c4225fa074cc78bd4f0c6c639d45cdc15e52fb4e9b33d7",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx": "2c19b29bda39cafd77db603c2e3315f95df61964fdca4d7a84e69b212faa8c3c",
+    "frontend-modern/src/features/patrol/PatrolSetupPanel.tsx": "0735b71ddf72d17d817359a7a309582fa86a57ecc420ab7be7e948be4eb1c254",
+    "frontend-modern/src/features/patrol/PatrolSuppressionRules.tsx": "5711fff0b29bd834bf6fa5c5016e3e13e4b961a2bb9652a58c129fa1f97610b9",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts": "b83f00c9099e50ec58b2186106d97a12f48c0900aea8e74b7f0c88e65b09efd0",
+    "frontend-modern/src/features/patrol/patrolFindingHandoffs.ts": "947b3d5bf4432eec905c1a7ab71e15987bd5e3420f474506e132acea801df5de",
+    "frontend-modern/src/features/patrol/patrolNeeds.ts": "53c366aa1c0774c3c291d9de9dd0fc9215e2d08e5e3d943909d66734bfabc914",
+    "frontend-modern/src/features/patrol/patrolPresence.ts": "be1d2966a5c26b8bfdb1cf2e8889cfadf43a1ac2e6b4e4daf56146c44bfd1346",
+    "frontend-modern/src/features/patrol/patrolRoundsPresentation.ts": "80a8fd0b8a5d4b979af1839e0b20442e661e860a33dc94f3a21cbbf6b29abfbb",
+    "frontend-modern/src/features/patrol/patrolSetupModel.ts": "1174c20b5545a2ce4dfb328b8891e82a2462ab1cab8854f39d2633efea9212c6",
+    "frontend-modern/src/utils/aiFindingPresentation.ts": "56ba64b0c5b9b6595ab2dc8bc3c52055cf4003aebdc53d2aba58ba15a6558dce"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection",
+    "/patrol/activity",
+    "/settings/pulse-intelligence/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1440x1000 and phone 390x844, with no horizontal overflow and no page errors",
+    "Overview with findings and everyday checks in one list, with AI on and with AI off",
+    "New install with nothing connected",
+    "Connect an AI model with the ChatGPT plan chosen"
+  ],
+  "interactions": [
+    "Opened the urgent finding and read its review",
+    "Chose Connect AI on an install without a model and picked the ChatGPT plan",
+    "Opened Your instructions, Activity and Patrol settings"
+  ]
+}

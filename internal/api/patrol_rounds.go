@@ -31,6 +31,8 @@ type patrolRoundCheckTotals struct {
 	Unknown   int                   `json:"unknown"`
 	// Gaps are the reasons Patrol couldn't check, most common first.
 	Gaps []patrolRoundGap `json:"gaps,omitempty"`
+	// Noted is what is worth knowing, and where.
+	Noted []patrolRoundGap `json:"noted,omitempty"`
 }
 
 type patrolRoundGap struct {
@@ -99,18 +101,25 @@ func (v *patrolRoundsView) count(looked ai.PatrolRoundResource) {
 			totals.Attention++
 		case check.State == ai.PatrolRoundAttention, check.State == ai.PatrolRoundNote:
 			totals.Notes++
+			totals.Noted = addPatrolRoundGap(totals.Noted, check.Summary, looked.ResourceID)
 		case check.State == ai.PatrolRoundOK:
 			totals.OK++
 		default:
 			totals.Unknown++
-			gap := slices.IndexFunc(totals.Gaps, func(gap patrolRoundGap) bool { return gap.Summary == check.Summary })
-			if gap < 0 {
-				gap = len(totals.Gaps)
-				totals.Gaps = append(totals.Gaps, patrolRoundGap{Summary: check.Summary})
-			}
-			totals.Gaps[gap].ResourceIDs = append(totals.Gaps[gap].ResourceIDs, looked.ResourceID)
+			totals.Gaps = addPatrolRoundGap(totals.Gaps, check.Summary, looked.ResourceID)
 		}
 	}
+}
+
+// addPatrolRoundGap keeps one entry for everything that says the same.
+func addPatrolRoundGap(gaps []patrolRoundGap, summary, resourceID string) []patrolRoundGap {
+	at := slices.IndexFunc(gaps, func(gap patrolRoundGap) bool { return gap.Summary == summary })
+	if at < 0 {
+		at = len(gaps)
+		gaps = append(gaps, patrolRoundGap{Summary: summary})
+	}
+	gaps[at].ResourceIDs = append(gaps[at].ResourceIDs, resourceID)
+	return gaps
 }
 
 // HandlePatrolRounds shows what Patrol found on its last round. It needs no AI

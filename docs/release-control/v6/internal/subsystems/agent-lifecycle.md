@@ -12856,3 +12856,9 @@ The check before an install asks only what APT would install and whether `dpkg` 
 healthy. Running out of its unchanged 15 seconds is refused with
 `package_preflight_timed_out`, not with `package_manager_unhealthy`. Older servers
 accept the new code by its shape. Proofs: `container_package_updates_test.go`.
+
+### A failed look at a machine is said (23 December 2026)
+
+`internal/api/patrol_updates.go` reads the inspection error that a report already
+carries for the machine itself, and shows why instead of nothing waiting. What
+agents report and how they install are unchanged. Proof: `patrol_updates_test.go`.

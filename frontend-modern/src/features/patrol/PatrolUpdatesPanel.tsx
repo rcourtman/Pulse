@@ -1,4 +1,4 @@
-import { A, useLocation } from '@solidjs/router';
+import { useLocation } from '@solidjs/router';
 import {
   For,
   Show,
@@ -20,8 +20,6 @@ import { Button } from '@/components/shared/Button';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { UpgradeButtonLink } from '@/components/shared/UpgradeLink';
-import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
-import { useResources } from '@/hooks/useResources';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
@@ -34,11 +32,12 @@ import {
   suggestedPatrolUpdateSchedule,
 } from './PatrolUpdateFields';
 import { PatrolUpdateGap } from './PatrolUpdateGap';
+import { usePatrolResourceName } from './usePatrolResourceName';
+import { patrolBehindOnSecurity } from './patrolRoundsPresentation';
 import { sessionCanActOnPatrolActions } from './patrolSessionAccess';
 import { KEEP_UPDATED_QUERY, KEEP_UPDATED_SECURITY } from './patrolWorkspaceRouting';
 
 const TOUCH = 'min-h-11 sm:min-h-0';
-const LINK_CLASS = 'text-blue-600 underline-offset-2 hover:underline dark:text-blue-400';
 
 const KINDS = [
   ['system-container', 'LXC containers'],
@@ -80,8 +79,8 @@ const scheduleOf = (schedule: Schedule): Schedule => ({
 /** Lets someone hand the updates of many things to Patrol in one go. */
 export const PatrolUpdatesPanel: Component = () => {
   const location = useLocation();
+  const Name = usePatrolResourceName();
   const now = useRelativeTimeNow();
-  const { resources } = useResources();
   const [subjects, setSubjects] = createSignal<PatrolUpdateSubject[] | null>(null);
   const [draft, setDraft] = createSignal<Draft | null>(null);
   const [progress, setProgress] = createSignal('');
@@ -95,7 +94,6 @@ export const PatrolUpdatesPanel: Component = () => {
       .catch(() => undefined);
   onMount(() => void load());
 
-  const byId = createMemo(() => new Map(resources().map((item) => [item.id, item] as const)));
   const all = createMemo(() => subjects() ?? []);
   const needsPro = createMemo(() => all().some((subject) => subject.status.needs_pro));
   const canChange = createMemo(() => sessionCanActOnPatrolActions());
@@ -156,11 +154,7 @@ export const PatrolUpdatesPanel: Component = () => {
     if (handedOver || !wanted || !subjects() || !rounds) return;
     handedOver = true;
     if (needsPro() || !canChange()) return;
-    const behind = new Set(
-      rounds.resources
-        .filter((resource) => resource.issues?.some((issue) => issue.id === KEEP_UPDATED_SECURITY))
-        .map((resource) => resource.resource_id),
-    );
+    const behind = patrolBehindOnSecurity(rounds);
     start(
       available()
         .map((subject) => subject.resource_id)
@@ -216,22 +210,6 @@ export const PatrolUpdatesPanel: Component = () => {
     }
   };
 
-  const Name: Component<{ subject: PatrolUpdateSubject }> = (props) => {
-    const href = () => {
-      const resource = byId().get(props.subject.resource_id);
-      return resource && buildResourcePagePath({ id: resource.id, resource });
-    };
-    return (
-      <Show when={href()} fallback={<span>{nameOf(props.subject)}</span>}>
-        {(to) => (
-          <A href={to()} class={LINK_CLASS}>
-            {nameOf(props.subject)}
-          </A>
-        )}
-      </Show>
-    );
-  };
-
   const Planned: Component<{ subject: PatrolUpdateSubject }> = (props) => {
     const plan = () => props.subject.plan!;
     const status = () => props.subject.status;
@@ -245,22 +223,30 @@ export const PatrolUpdatesPanel: Component = () => {
             ariaLabel={trouble() ? 'Needs you' : 'Fine'}
           />
           <p class="min-w-0 wrap-break-word">
-            <Name subject={props.subject} />
+            <Name id={props.subject.resource_id} name={nameOf(props.subject)} />
             <span class="text-muted">
               :{' '}
-              {plan().stopped
-                ? `Patrol stopped after a failed update. ${plan().last_run?.summary ?? ''}`
-                : status().gap ||
-                  [
-                    status().waiting > 0
-                      ? `${updates(status().waiting)} waiting for the next window.`
-                      : status().stale_lists
-                        ? 'Its package lists are missing or old. Patrol fetches new ones in the next window.'
-                        : 'No updates waiting.',
-                    plan().last_run
-                      ? `${plan().last_run!.summary} ${formatRelativeTime(plan().last_run!.at, { now: now() })}.`
-                      : '',
-                  ].join(' ')}
+              <Show
+                when={!plan().stopped && status().gap}
+                fallback={
+                  plan().stopped
+                    ? `Patrol stopped after a failed update. ${plan().last_run?.summary ?? ''}`
+                    : [
+                        status().waiting > 0
+                          ? `${updates(status().waiting)} waiting for the next window.`
+                          : status().stale_lists
+                            ? 'Its package lists are missing or old. Patrol fetches new ones in the next window.'
+                            : 'No updates waiting.',
+                        plan().last_run
+                          ? `Last time, ${formatRelativeTime(plan().last_run!.at, { now: now() })}: ${plan().last_run!.summary}`
+                          : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')
+                }
+              >
+                <PatrolUpdateGap status={status()} onChanged={() => void load()} />
+              </Show>
               <Show when={status().reboot_required}> It needs a restart to finish.</Show>
             </span>
           </p>
@@ -487,7 +473,7 @@ export const PatrolUpdatesPanel: Component = () => {
                           {count(group.subjects.length, 'thing', 'things')},{' '}
                           {describePatrolUpdateSchedule(group.schedule)}
                           {group.schedule.backup_days > 0
-                            ? `, with a backup from the last ${patrolBackupAge(group.schedule.backup_days)}`
+                            ? `, with a backup from ${patrolBackupAge(group.schedule.backup_days)}`
                             : ''}
                         </h3>
                         <Show when={canChange() && !needsPro()}>

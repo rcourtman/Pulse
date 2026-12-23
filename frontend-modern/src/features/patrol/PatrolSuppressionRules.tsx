@@ -188,14 +188,14 @@ export function PatrolSuppressionRules(props: { openForLink?: boolean } = {}) {
         ref={summary}
         class="min-h-11 cursor-pointer rounded-lg px-4 py-3 text-sm font-semibold text-base-content focus-visible:outline-2 focus-visible:outline-blue-500 sm:px-5"
       >
-        Suppression rules
+        What Patrol ignores for good
       </summary>
       <Show when={open()}>
         <div class="space-y-3 border-t border-border p-4 sm:p-5">
           <p class="text-sm leading-5 text-muted">
-            Review permanent rules created with Create rule. Removing one allows future matching
-            Patrol findings. It does not reopen dismissed findings or erase history. Use Reopen
-            finding in Finding options and history to undo an individual dismissal.
+            Rules you made with Create rule. Patrol stays quiet about what they match. Remove one,
+            and it speaks up again the next time. To undo a single dismissal, reopen it in
+            Everything Patrol found.
           </p>
           <Button
             variant="secondary"
@@ -269,7 +269,7 @@ export function PatrolSuppressionRules(props: { openForLink?: boolean } = {}) {
               <p class="text-xs leading-5 text-muted">
                 {otherCount()} other remembered{' '}
                 {otherCount() === 1 ? 'decision is' : 'decisions are'} not manual rules and cannot
-                be removed here. Finding dismissals remain in Finding options and history.
+                be removed here. Finding dismissals remain in Everything Patrol found.
               </p>
             </Show>
           </Show>
