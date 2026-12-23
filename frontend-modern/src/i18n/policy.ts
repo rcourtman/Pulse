@@ -126,7 +126,9 @@ export const ALERTS_OVERVIEW_ALLOWED_IDENTICAL_TRANSLATIONS = {
     'alerts.timeline.event.runbook',
   ],
   fr: [
+    'alerts.page.actions.title',
     'alerts.page.destinations.title',
+    'alerts.tabs.actions',
     'alerts.tabs.destinations',
     'alerts.tabs.group.configuration',
     'alerts.timeline.event.aiAnalysis',

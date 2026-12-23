@@ -1,8 +1,10 @@
 import type { IncidentEvent } from '@/types/api';
 import type { EmailConfig, NotificationMinimumSeverity } from '@/api/notifications';
 import type { BackupAlertConfig, SnapshotAlertConfig } from '@/types/alerts';
+import { ACTIONS_PATH } from '@/routing/resourceLinks';
 export type { HysteresisThreshold } from '@/types/alerts';
-export type AlertTab = 'overview' | 'thresholds' | 'destinations' | 'schedule' | 'history';
+export type AlertTab =
+  'overview' | 'thresholds' | 'destinations' | 'schedule' | 'history' | 'actions';
 
 export const ALERT_TAB_SEGMENTS: Record<AlertTab, string> = {
   overview: 'overview',
@@ -10,12 +12,16 @@ export const ALERT_TAB_SEGMENTS: Record<AlertTab, string> = {
   destinations: 'notifications',
   schedule: 'schedule',
   history: 'history',
+  actions: 'actions',
 };
 
 export const pathForTab = (
   tab: AlertTab,
   segments: Record<AlertTab, string> = ALERT_TAB_SEGMENTS,
 ): string => {
+  // Actions is a section of Alerts that keeps its own address, so links to an
+  // action from Patrol, Docker, MCP or a bookmark still open it.
+  if (tab === 'actions') return ACTIONS_PATH;
   const segment = segments[tab];
   return segment ? `/alerts/${segment}` : '/alerts';
 };
@@ -26,6 +32,10 @@ export const tabFromPath = (
 ): AlertTab => {
   const normalizedPath = pathname.replace(/\/+$/, '') || '/alerts';
   const parts = normalizedPath.split('/').filter(Boolean);
+
+  if (parts[0] === ACTIONS_PATH.slice(1)) {
+    return 'actions';
+  }
 
   if (parts[0] !== 'alerts') {
     return 'overview';

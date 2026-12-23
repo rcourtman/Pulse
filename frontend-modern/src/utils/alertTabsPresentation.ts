@@ -17,6 +17,7 @@ export const ALERT_TAB_GROUP_STATUS_LABEL = 'Status';
 export const ALERT_TAB_GROUP_CONFIGURATION_LABEL = 'Configuration';
 export const ALERT_TAB_OVERVIEW_LABEL = 'Overview';
 export const ALERT_TAB_HISTORY_LABEL = 'History';
+export const ALERT_TAB_ACTIONS_LABEL = 'Actions';
 export const ALERT_TAB_THRESHOLDS_LABEL = 'Thresholds';
 export const ALERT_TAB_DESTINATIONS_LABEL = 'Notifications';
 export const ALERT_TAB_SCHEDULE_LABEL = 'Schedule';
@@ -29,6 +30,7 @@ function getLocalizedAlertTabGroups(): AlertTabGroup[] {
       items: [
         { id: 'overview', label: t('alerts.tabs.overview') },
         { id: 'history', label: t('alerts.tabs.history') },
+        { id: 'actions', label: t('alerts.tabs.actions') },
       ],
     },
     {
@@ -60,6 +62,7 @@ export function getAlertsTabGroups(options?: {
   canConfigure?: boolean;
   canConfigurePolicy?: boolean;
   canConfigureDestinations?: boolean;
+  canReviewActions?: boolean;
 }): AlertTabGroup[] {
   const groups = getLocalizedAlertTabGroups();
   const canConfigure = !options?.readOnly && options?.canConfigure !== false;
@@ -71,7 +74,9 @@ export function getAlertsTabGroups(options?: {
       if (group.id !== 'configuration') {
         return {
           ...group,
-          items: [...group.items],
+          items: group.items.filter(
+            (item) => item.id !== 'actions' || options?.canReviewActions !== false,
+          ),
         };
       }
       const items = group.items.filter((item) =>

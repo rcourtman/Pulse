@@ -249,12 +249,13 @@ Pulse uses platform-shaped top-level pages:
 - **Map** (`/map`) draws your monitored estate, networks, storage, backups, and
   checks on one interactive topology view. See
   [See everything on one map](MAP.md).
-- **Availability** (`/availability`) provides website, service, device, and TLS
-  certificate checks when availability checks are enabled or configured.
+- **Availability** (`/availability`) shows your website, service, device, and
+  TLS certificate checks. It appears once you have a check. Add the first one in
+  **Settings → Monitoring → Availability checks**.
 - Storage, snapshots, backups, and replication appear inside the platform page
   they belong to.
-- **Alerts**, **Actions**, and **Patrol** provide cross-platform operational
-  views.
+- **Alerts** and **Patrol** provide cross-platform operational views. Changes
+  waiting for approval, and what past ones did, are in **Alerts → Actions**.
 
 The short-lived unified `/workloads`, `/storage`, and `/recovery` top-level
 navigation was retired during the v6 prerelease cycle. See the

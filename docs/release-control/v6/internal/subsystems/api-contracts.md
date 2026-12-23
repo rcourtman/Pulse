@@ -2589,7 +2589,8 @@ this existing status/finding/approval contract; they are not new API fields,
 prompt payloads, or alternate current-work schemas.
 Shell navigation may derive separate content-free counts from the existing read
 models. The `Patrol` badge may show the active Patrol finding count, while the
-peer `Actions` badge may show the durable action-inbox pending-approval count.
+`Alerts` tab may show the durable action-inbox pending-approval count beside its
+alert counts.
 This is presentation over existing read models, not a new API route or status
 field. It must not include finding IDs, approval IDs, resource names, commands,
 prompt text, or model output in visible chrome, and must not replace the

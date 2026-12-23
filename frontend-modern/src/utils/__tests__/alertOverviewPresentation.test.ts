@@ -247,6 +247,10 @@ describe('alertOverviewPresentation', () => {
         description:
           'Search prior alerts, review incident timelines, and inspect alert frequency over time.',
       },
+      actions: {
+        title: 'Actions',
+        description: 'Review approvals, run ready work, and see what happened.',
+      },
       default: {
         title: 'Alerts',
         description:

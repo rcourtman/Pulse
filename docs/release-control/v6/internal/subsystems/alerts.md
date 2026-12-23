@@ -6399,3 +6399,13 @@ Proof: `useNotificationDeliveryHealth.test.tsx`.
 - Closed remaining observation-gap and Docker cleanup leaks: `CheckDiskHealth` (`internal/alerts/disk_health.go`) interrupts in-flight wearout recovery confirmations when `!storagehealth.WearoutReported`; `SyncUnifiedResourceIncidents` (`internal/alerts/unified_incidents.go`) resets `unifiedIncidentRecoveries` when a resource is omitted from a sync; and `reconcileMutedDockerContainersNoLock`, `cleanupDockerContainerAlertsWithTracking`, and `clearDockerHostContainerAlerts` clear matching `intentPending` entries.
 - Removed duplicate `ThresholdConfig`/pointer-cloning helpers in `internal/alerts/config_runtime.go` in favor of `alertconfig.ThresholdConfig.Clone()`, `BackupAlertConfig.Clone()`, and generic `clonePtr`/`copyPtr`, and consolidated `applyGlobalOfflineSettingsLocked` into a single pass over `m.activeAlerts` (net `-25` production Go lines).
 - Verified by `TestInterruptAllRuns`, `TestGlobalDisableBetweenPollsInterruptsPendingActivationAndRecoveryRuns`, `TestDiskHealthWearoutGapInterruptsRecoveryConfirmations`, `TestUnifiedProviderIncidentMissingResourceRestartsRecoveryRun`, `TestDockerMuteAndRemovalClearIntentPending`, and the full `internal/alerts/...` `-race` suite.
+
+### The Alerts page holds Actions (23 December 2026)
+
+`pages/Alerts.tsx` lists Actions beside Overview and History and draws its
+heading. The section keeps the `/actions` address (`pathForTab` and `tabFromPath`
+in `features/alerts/types.ts`), its own access rule and its own data. It reads no
+alert state, and alert detection, history, thresholds, delivery and schedules are
+unchanged. Leaving unsaved alert settings for Actions asks first, as leaving for
+Overview or History does. Proofs: `Alerts.readOnly.test.tsx`,
+`Alerts.helpers.test.ts` and `alertTabsPresentation.test.ts`.

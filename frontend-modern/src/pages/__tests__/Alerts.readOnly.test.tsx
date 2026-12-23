@@ -122,6 +122,13 @@ vi.mock('@/features/alerts/AlertsConfigurationSurface', () => ({
   AlertsConfigurationSurface: configurationSurfaceSpy,
 }));
 
+vi.mock('@/pages/Actions', () => ({
+  default: () => <div data-testid="actions-section">Actions list</div>,
+}));
+
+const actionInboxMock = vi.hoisted(() => ({ pendingActionCount: 0 }));
+vi.mock('@/stores/actionInbox', () => ({ actionInboxStore: actionInboxMock }));
+
 const admittedStatus = {
   detailLevel: 'privileged',
   hasAuthentication: true,
@@ -152,6 +159,7 @@ describe('Alerts read-only presentation', () => {
     locationState.hash = '';
     locationState.search = '';
     storeFixture.alertAcknowledgementRequests = createAlertAcknowledgementRequests();
+    actionInboxMock.pendingActionCount = 0;
   });
 
   afterEach(() => {
@@ -589,5 +597,42 @@ describe('Alerts read-only presentation', () => {
     expect(screen.getAllByText('Notifications').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Schedule').length).toBeGreaterThan(0);
     expect(navigateSpy).not.toHaveBeenCalledWith('/alerts/overview', { replace: true });
+  });
+
+  it.each(['/actions', '/actions/history'])(
+    'opens the Actions section at %s without redirecting',
+    async (pathname) => {
+      locationState.pathname = pathname;
+      render(() => <Alerts securityStatus={admittedStatus} />);
+
+      expect(await screen.findByTestId('actions-section')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: 'Actions' })).toBeInTheDocument();
+      expect(screen.queryByTestId('alerts-overview')).not.toBeInTheDocument();
+      expect(navigateSpy).not.toHaveBeenCalled();
+    },
+  );
+
+  it('opens Actions from the sections list and counts what waits for approval', () => {
+    actionInboxMock.pendingActionCount = 2;
+    render(() => <Alerts securityStatus={admittedStatus} />);
+
+    const [desktop, phone] = screen.getAllByRole('button', {
+      name: /^Actions\s*, 2 actions await approval$/,
+    });
+    expect(phone).toBeInTheDocument();
+    fireEvent.click(desktop);
+    expect(navigateSpy).toHaveBeenCalledWith('/actions');
+  });
+
+  it('leaves Actions out of the sections for a session that cannot approve', () => {
+    const viewer = {
+      ...admittedStatus,
+      settingsCapabilities: { actionApprove: false },
+    } as SecurityStatus;
+    syncSessionSettingsCapabilities(viewer);
+    render(() => <Alerts securityStatus={viewer} />);
+
+    expect(screen.getAllByRole('button', { name: 'History' }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /^Actions/ })).not.toBeInTheDocument();
   });
 });

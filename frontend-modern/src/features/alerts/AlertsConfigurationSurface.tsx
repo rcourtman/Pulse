@@ -14,6 +14,7 @@ import {
 import { logger } from '@/utils/logger';
 import { notificationStore } from '@/stores/notifications';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { isAlertsConfigurationTab } from '@/utils/alertTabsPresentation';
 
 import { DestinationsTab } from './tabs/DestinationsTab';
 import { ScheduleTab } from './tabs/ScheduleTab';
@@ -62,8 +63,7 @@ export function AlertsConfigurationSurface(
   const showUnsavedChangesBar = () =>
     props.hasUnsavedChanges() &&
     canSaveAnyConfiguration() &&
-    props.activeTab() !== 'overview' &&
-    props.activeTab() !== 'history';
+    isAlertsConfigurationTab(props.activeTab());
   const canManageDestinations = () => props.canManageDestinations?.() !== false;
   const scheduleDestinationsStatus = (): 'ready' | 'loading' | 'error' | 'restricted' => {
     if (!canManageDestinations()) return 'restricted';

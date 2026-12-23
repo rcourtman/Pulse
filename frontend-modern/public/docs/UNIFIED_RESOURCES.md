@@ -83,10 +83,9 @@ The v6 UI keeps platform-shaped top-level navigation. The unified resource model
 |---|---|
 | **Map** | Interactive infrastructure map across monitored networks, hosts, workloads, storage, and checks (`/map`) |
 | **Proxmox**, **Docker**, **Kubernetes**, **TrueNAS**, **vSphere**, **Machines** | One page per platform, shown only when Pulse has resources for that platform (**Machines** includes **Machines** at `/standalone/machines` and **Machines → VMs** at `/standalone/vms` for agent-reported libvirt/KVM guests) |
-| **Availability** | Website, service, device, and TLS certificate checks (`/availability`) |
-| **Alerts** | Alerts across all platforms |
+| **Availability** | Website, service, device, and TLS certificate checks (`/availability`), shown once you have a check |
+| **Alerts** | Alerts across all platforms, and **Actions** (`/actions`): approvals, ready work and recorded outcomes |
 | **Patrol** | Patrol checks, shown only when AI is enabled |
-| **Actions** | Approvals, ready work and recorded outcomes |
 | **Settings** | Pulse configuration, shown only to users with settings access |
 
 `/infrastructure` is not a page of its own. It redirects to the first available platform page, or to Settings (or Alerts when the user has no settings access) when no platform has resources.

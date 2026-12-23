@@ -1,4 +1,13 @@
-import { createSignal, Show, For, createMemo, createEffect, onCleanup } from 'solid-js';
+import {
+  createSignal,
+  Show,
+  For,
+  Suspense,
+  createMemo,
+  createEffect,
+  lazy,
+  onCleanup,
+} from 'solid-js';
 import type { JSX } from 'solid-js';
 
 import { useLocation, useNavigate } from '@solidjs/router';
@@ -43,20 +52,27 @@ import { useAlertsActivation } from '@/stores/alertsActivation';
 import LayoutDashboard from 'lucide-solid/icons/layout-dashboard';
 import History from 'lucide-solid/icons/history';
 import Gauge from 'lucide-solid/icons/gauge';
+import ListChecks from 'lucide-solid/icons/list-checks';
 import Send from 'lucide-solid/icons/send';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import {
   sessionCanAccessAlertDestinations,
   sessionCanAccessAlertPolicyConfiguration,
+  sessionCanApproveActions,
   sessionCanWriteAlertPolicy,
 } from '@/stores/sessionSettingsCapabilities';
 import type { SecurityStatus } from '@/types/config';
 import { getOrgID } from '@/utils/apiClient';
 import { eventBus } from '@/stores/events';
+import { actionInboxStore } from '@/stores/actionInbox';
+import { getActionApprovalBadgePresentation } from '@/features/actions/actionPresentation';
+import { ACTIONS_PATH } from '@/routing/resourceLinks';
 import { AlertsConfigurationSurface } from '@/features/alerts/AlertsConfigurationSurface';
 import { OverviewTab } from '@/features/alerts/OverviewTab';
 import { HistoryTab } from '@/features/alerts/tabs/HistoryTab';
 import { pathForTab, tabFromPath, type AlertTab, type Override } from '@/features/alerts/types';
+
+const ActionsSection = lazy(() => import('@/pages/Actions'));
 
 export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
   const {
@@ -182,7 +198,10 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
     const isThresholdsSubPath =
       tab === 'thresholds' && currentPath.startsWith('/alerts/thresholds/');
 
-    if (currentPath !== expectedPath && !isThresholdsSubPath) {
+    // Actions keeps its Open and History lists at their own addresses.
+    const isActionsSubPath = tab === 'actions' && currentPath.startsWith(`${ACTIONS_PATH}/`);
+
+    if (currentPath !== expectedPath && !isThresholdsSubPath && !isActionsSubPath) {
       navigate(expectedPath, { replace: true });
     }
   });
@@ -231,6 +250,7 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
       readOnly: readOnlySession(),
       canConfigurePolicy: canConfigureAlertPolicy(),
       canConfigureDestinations: canConfigureAlertDestinations(),
+      canReviewActions: sessionCanApproveActions(),
     }).map((group) => ({
       ...group,
       items: group.items.map((item) => ({
@@ -240,6 +260,8 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
             <LayoutDashboard class="w-4 h-4" strokeWidth={2} />
           ) : item.id === 'history' ? (
             <History class="w-4 h-4" strokeWidth={2} />
+          ) : item.id === 'actions' ? (
+            <ListChecks class="w-4 h-4" strokeWidth={2} />
           ) : item.id === 'thresholds' ? (
             <Gauge class="w-4 h-4" strokeWidth={2} />
           ) : item.id === 'destinations' ? (
@@ -249,6 +271,25 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
           ),
       })),
     })),
+  );
+
+  const actionsAwaitingApproval = createMemo(() =>
+    getActionApprovalBadgePresentation(actionInboxStore.pendingActionCount),
+  );
+  const ActionsAwaitingApprovalCount = (badgeProps: { class?: string }) => (
+    <Show when={actionsAwaitingApproval()}>
+      {(waiting) => (
+        <>
+          <span
+            aria-hidden="true"
+            class={`inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-semibold text-white ${badgeProps.class ?? ''}`}
+          >
+            {waiting().count}
+          </span>
+          <span class="sr-only">, {waiting().label}</span>
+        </>
+      )}
+    </Show>
   );
 
   const flatTabs = createMemo(() => tabGroups().flatMap((group) => group.items));
@@ -370,6 +411,9 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
                             {item.icon}
                             <Show when={!sidebarCollapsed()}>
                               <span class="truncate">{item.label}</span>
+                              <Show when={item.id === 'actions'}>
+                                <ActionsAwaitingApprovalCount class="ml-auto" />
+                              </Show>
                             </Show>
                           </button>
                         )}
@@ -408,7 +452,12 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
                           label: tab.label,
                         })}
                       >
-                        <span class="w-full text-center truncate block">{tab.label}</span>
+                        <span class="flex w-full items-center justify-center gap-1">
+                          <span class="truncate">{tab.label}</span>
+                          <Show when={tab.id === 'actions'}>
+                            <ActionsAwaitingApprovalCount />
+                          </Show>
+                        </span>
                       </button>
                     )}
                   </For>
@@ -499,6 +548,18 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
 
             <Show when={activeTab() === 'history'}>
               <HistoryTab getResource={getResource} allResources={allResources} />
+            </Show>
+
+            <Show when={activeTab() === 'actions'}>
+              <Suspense
+                fallback={
+                  <p role="status" class="text-sm text-muted">
+                    Loading actions…
+                  </p>
+                }
+              >
+                <ActionsSection />
+              </Suspense>
             </Show>
           </div>
         </div>

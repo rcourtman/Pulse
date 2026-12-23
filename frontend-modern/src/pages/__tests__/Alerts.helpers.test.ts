@@ -215,6 +215,7 @@ describe('tab path helpers', () => {
     expect(pathForTab('overview')).toBe('/alerts/overview');
     expect(pathForTab('destinations')).toBe('/alerts/notifications');
     expect(pathForTab('schedule')).toBe('/alerts/schedule');
+    expect(pathForTab('actions')).toBe('/actions');
   });
 
   it('resolves tab from path', () => {
@@ -226,6 +227,8 @@ describe('tab path helpers', () => {
     expect(tabFromPath('/alerts/notifications')).toBe('destinations');
     expect(tabFromPath('/alerts/destinations')).toBe('destinations');
     expect(tabFromPath('/alerts/custom-rules')).toBe('thresholds');
+    expect(tabFromPath('/actions')).toBe('actions');
+    expect(tabFromPath('/actions/history')).toBe('actions');
     expect(tabFromPath('/foo/bar')).toBe('overview');
   });
 

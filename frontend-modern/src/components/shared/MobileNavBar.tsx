@@ -63,6 +63,11 @@ function MobileNavDestinationContent(props: {
                 {badges().warning}{' '}
               </span>
             </Show>
+            <Show when={badges().approvals > 0}>
+              <span class="inline-flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-blue-600 px-1 text-[9px] font-semibold leading-none text-white">
+                {badges().approvals}{' '}
+              </span>
+            </Show>
           </span>
         )}
       </Show>

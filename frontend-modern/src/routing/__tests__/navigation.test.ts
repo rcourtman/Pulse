@@ -30,7 +30,7 @@ describe('navigation routing helpers', () => {
   });
 
   it('keeps Actions as a stable first-class route identity', () => {
-    expect(getActiveTabForPath('/actions')).toBe('actions');
-    expect(getActiveTabForPath('/actions/history')).toBe('actions');
+    expect(getActiveTabForPath('/actions')).toBe('alerts');
+    expect(getActiveTabForPath('/actions/history')).toBe('alerts');
   });
 });

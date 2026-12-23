@@ -56,6 +56,8 @@ export function utilityNavTabEquals(a: MobileNavBarUtilityTab, b: MobileNavBarUt
     a.badge === b.badge &&
     a.count === b.count &&
     a.countLabel === b.countLabel &&
+    a.approvals?.count === b.approvals?.count &&
+    a.approvals?.label === b.approvals?.label &&
     a.icon === b.icon &&
     (a.breakdown === b.breakdown ||
       (a.breakdown !== undefined &&

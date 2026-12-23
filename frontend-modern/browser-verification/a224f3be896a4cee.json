@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "base_sha": "55c7242bd2292f724f250b4ea0d81047ce3a9b29",
+  "verified_at": "2026-12-23T12:40:16Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/components/shared/MobileNavBar.tsx",
+    "frontend-modern/src/components/shared/mobileNavBarModel.ts",
+    "frontend-modern/src/components/shared/stableNavTabs.ts",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/types.ts",
+    "frontend-modern/src/i18n/messages.de.ts",
+    "frontend-modern/src/i18n/messages.es.ts",
+    "frontend-modern/src/i18n/messages.fr.ts",
+    "frontend-modern/src/i18n/messages.ts",
+    "frontend-modern/src/i18n/policy.ts",
+    "frontend-modern/src/pages/Actions.tsx",
+    "frontend-modern/src/pages/Alerts.tsx",
+    "frontend-modern/src/routing/navigation.ts",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts",
+    "frontend-modern/src/utils/alertTabsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "6e551f4c9a17bcc9ad2fd397a04a12e1b71bcd4ed6c39cdd5913db3e6633f0b1",
+    "frontend-modern/src/AppLayout.tsx": "894826f55bb7d764ccb1e0f47edc3843c854e311f8f315159e9091d6d5150309",
+    "frontend-modern/src/components/shared/MobileNavBar.tsx": "73ede07f4a0415e82125c7f3a091904c7a59766c311197de112e70683ed69ad2",
+    "frontend-modern/src/components/shared/mobileNavBarModel.ts": "83e6c49d6a18e4b165da83c8fa7c6da46d8b06bbe9e7beea84e2750cfe508b80",
+    "frontend-modern/src/components/shared/stableNavTabs.ts": "425852ab11a165fc134442f86710e82a05de705cc28b936f04fdb6a3012e76bb",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts": "d55c0754a21c56a6c11ac28169c44fab67a27152f6fe7c628472294bb2c7d76f",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "76535484d4625efcd857ca3162d33731e02cb0c4f6c5fc8a21a77b7123d3bf81",
+    "frontend-modern/src/features/alerts/types.ts": "84e08feefa7ee5b184c4ceb5326d8bb1528ad98cb78e4477db40fecd9cd02901",
+    "frontend-modern/src/i18n/messages.de.ts": "bd2e8162c63906426205c9ec7034ba572c357bb7032ac230b9d8cece7e2e6066",
+    "frontend-modern/src/i18n/messages.es.ts": "e82a12410f98e261a59e951d38f0a8641a8fb812afe1632e2c6cb540bd31d61e",
+    "frontend-modern/src/i18n/messages.fr.ts": "6b535f5c2fb8538b2014835571633ffca610b833e721b1c3e3c73a3ebbaabc33",
+    "frontend-modern/src/i18n/messages.ts": "c1415626aac8a7c64e0eb894f9db757e29a26eac0cc7e22948275942f29442e2",
+    "frontend-modern/src/i18n/policy.ts": "501e59f233e476a1c73b360fc3934c9bcabceb2d77087f9bddc132a102ea5986",
+    "frontend-modern/src/pages/Actions.tsx": "aa2e2d591f00885d30e894c7954fb4d3f5714ab2b4ed4c5438146fb5a8922cc9",
+    "frontend-modern/src/pages/Alerts.tsx": "cf0826e1fa9a4e169d95f055dd8d6d91b48d3d8de86dbe89509c7591ad2fa469",
+    "frontend-modern/src/routing/navigation.ts": "6188fc43d49d8bc009d76bc84ab9d09234361f909e69f32d0455ddba39f61380",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts": "531b16409aa22ade4d039e9a44d354fe9fb2ca8853b01f1affd208b35f55e0e7",
+    "frontend-modern/src/utils/alertTabsPresentation.ts": "b1273a79bae975f1a6e3c53d20317a2c16cd0ec750d256df919be33ba6bb7e27"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/actions",
+    "/actions/history",
+    "/availability",
+    "/settings/monitoring/availability"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "The full mock estate: no Actions tab, and Alerts counts critical and warning alerts and one waiting approval separately.",
+    "Actions selected in the Alerts side list, with its own page title, heading, and Open and History views.",
+    "At 390x844 both Open and History show beside the refresh button, and nothing scrolls sideways.",
+    "A server with no availability check: no Availability tab, and /availability still opens with a way to add the first check.",
+    "The same server after its first check, and again with that check paused: the Availability tab is there."
+  ],
+  "interactions": [
+    "Opened Actions from the Alerts list, then History, then used Back twice to return to the Alerts overview.",
+    "Opened a recorded action, copied its address and loaded it again: the same review opened.",
+    "Saved a first availability check and saw the Availability tab appear without reloading.",
+    "Read the console: a 401 from before sign-in, and requests cut off by leaving the page."
+  ],
+  "browser": "Headless Chromium against a production build, with private mock and empty Pulse backends"
+}
