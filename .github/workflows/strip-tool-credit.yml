@@ -1,0 +1,51 @@
+name: Strip tool credit
+
+# Coding tools sign the pull requests and comments they write. This removes
+# those signatures from text the maintainer or the maintainer's bot posts, and
+# never touches anyone else's. Edits made with GITHUB_TOKEN start no new runs,
+# so it cannot loop. Fork pull requests receive a read-only token and are
+# skipped. No pull-request code, artifact, cache or secret enters this job.
+on:
+  pull_request:
+    types: [opened, edited, reopened]
+  pull_request_review:
+    types: [submitted, edited]
+  pull_request_review_comment:
+    types: [created, edited]
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  strip:
+    name: Strip tool credit
+    if: >-
+      contains(fromJSON('["rcourtman", "pulse-triage[bot]"]'),
+      (github.event.comment || github.event.review || github.event.pull_request || github.event.issue).user.login) &&
+      (github.event.pull_request == null || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out the reviewed helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Load the reviewed helper from the default branch, never the PR.
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts/strip-tool-credit.cjs
+          sparse-checkout-cone-mode: false
+
+      - name: Remove tool credit from the maintainer's own text
+        # Absent only on the pull request that introduces the helper.
+        if: hashFiles('.github/scripts/strip-tool-credit.cjs') != ''
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const credit = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/strip-tool-credit.cjs`);
+            await credit.cleanEvent({ github, context, core });

@@ -10,6 +10,17 @@ msg_file="$1"
 message=$(sed -e '/^#/d' -e '/^------------------------ >8 ------------------------$/,$d' "$msg_file")
 subject=$(printf '%s\n' "$message" | sed -n '1p')
 
+# Credit for a coding tool lands in the public contributor list, and only a
+# history rewrite takes it out again. Merge commits are checked too.
+if command -v python3 >/dev/null 2>&1; then
+  credit_file=$(mktemp)
+  printf '%s\n' "$message" > "$credit_file"
+  credit_status=0
+  python3 scripts/check_commit_credit.py --message-file "$credit_file" || credit_status=$?
+  rm -f "$credit_file"
+  [ "$credit_status" -eq 0 ] || exit 1
+fi
+
 case "$subject" in
   ""|"Merge "*|"fixup! "*|"squash! "*|"Revert \""*) exit 0 ;;
 esac
