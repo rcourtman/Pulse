@@ -10726,3 +10726,8 @@ backup checks and recovery actions are unchanged.
 A new plan in `internal/api/patrol_updates.go` follows only a plan that was refused
 before anything ran. The backup check comes before the first one and still holds.
 The storage cleanup executor only words a missing agent connection differently.
+
+### A refusal that passes is not a missing backup (23 December 2026)
+
+`internal/api/patrol_updates.go` marks refusals that can end by themselves. The
+backup check is not one of them, and is recorded at once as before.

@@ -3320,3 +3320,8 @@ visible and nobody is editing, and say when Patrol is installing. A schedule tha
 can't run has no "This is fine". It is fixed, changed or turned off.
 Proof: `PatrolUpdateSchedule.test.tsx`, `PatrolUpdatesPanel.test.tsx`,
 `patrolRounds.test.tsx`.
+
+### Waiting in an open window (23 December 2026)
+
+While a schedule is `due`, the updates page says that Patrol installs or tries again
+in a few minutes, not in the next window. Proof: `PatrolUpdatesPanel.test.tsx`.

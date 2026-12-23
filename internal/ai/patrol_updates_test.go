@@ -617,3 +617,35 @@ func TestPatrolDoesNotVouchForWhatItCannotSee(t *testing.T) {
 		t.Fatalf("%s: %s", state, summary)
 	}
 }
+
+func TestPatrolWaitsForARefusalThatPasses(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.installer.status = PatrolUpdateStatus{Waiting: 3, Blocked: "The Pulse agent on this machine is not connected.", Passing: true}
+	if plan := h.sweep(0); plan.LastRun != nil {
+		t.Fatalf("written down at once: %+v", plan.LastRun)
+	}
+	if plan := h.sweep(patrolUpdateGapGrace + time.Second); plan.LastRun == nil || plan.LastRun.State != PatrolUpdateSkipped {
+		t.Fatalf("still away: %+v", plan.LastRun)
+	}
+	h.installer.status = PatrolUpdateStatus{Waiting: 3}
+	if plan := h.sweep(patrolUpdateRetryAfter + time.Second); plan.LastRun.State != PatrolUpdateInstalled {
+		t.Fatalf("back again: %+v", plan.LastRun)
+	}
+}
+
+func TestPatrolUpdateIsDueWhileItsWindowIsOpen(t *testing.T) {
+	plan := dailyUpdatePlan()
+	open := time.Date(2026, 12, 1, 3, 30, 0, 0, time.UTC)
+	if !plan.due(open) || plan.due(open.Add(-time.Hour)) {
+		t.Fatal("due must follow the window")
+	}
+	window, _ := plan.OpenWindow(open)
+	plan.Progress = PatrolUpdateProgress{Window: window, Done: true}
+	if plan.due(open) || !plan.due(open.Add(24*time.Hour)) {
+		t.Fatal("done covers one window")
+	}
+	plan.Stopped = true
+	if plan.due(open.Add(24 * time.Hour)) {
+		t.Fatal("a stopped schedule is not due")
+	}
+}

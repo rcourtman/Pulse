@@ -12907,3 +12907,10 @@ read-only channel connect, disconnect, connection failure, and throttled local
 proxy failures at Info/Warn with destination context. Proofs:
 `internal/hostagent/proxmox_proxy_test.go`,
 `internal/hostagent/proxmox_setup_test.go`.
+
+### Time for an update preflight (23 December 2026)
+
+`handleActionPreflight` gives a host update `agentexec.HostUpdatePreflightTimeout`,
+one minute, because APT works out the whole upgrade. Other operations keep 15
+seconds. A refusal is logged with its reason code and how long it took, without any
+package or path. Proof: `package_updates_test.go`, `server_websocket_test.go`.

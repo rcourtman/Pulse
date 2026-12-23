@@ -1185,6 +1185,16 @@ func (c *CommandClient) handleHostUpdate(ctx context.Context, conn *websocket.Co
 	completeHostAPTOperation(c, conn, identity, sanitizeHostUpdateReceipt(result), agentexec.HostUpdateReceiptKind, payload.RequestID, "Failed to persist host update terminal receipt", c.sendHostUpdateResult)
 }
 
+// actionPreflightTimeout is how long a check may take before the agent refuses.
+// APT works out the whole upgrade for one, which takes a small or busy machine far
+// longer than looking at a container does.
+func actionPreflightTimeout(payload agentexec.ActionPreflightPayload) time.Duration {
+	if payload.HostUpdate != nil {
+		return agentexec.HostUpdatePreflightTimeout
+	}
+	return 15 * time.Second
+}
+
 func (c *CommandClient) handleActionPreflight(ctx context.Context, conn *websocket.Conn, payload agentexec.ActionPreflightPayload) {
 	operation, version, digest := agentexec.ActionPreflightBinding(payload)
 	result := agentexec.ActionPreflightResultPayload{
@@ -1192,7 +1202,8 @@ func (c *CommandClient) handleActionPreflight(ctx context.Context, conn *websock
 		Operation: operation, OperationVersion: version, RequestDigest: digest,
 		CheckedAt: time.Now().UTC(),
 	}
-	preflightCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	started := time.Now()
+	preflightCtx, cancel := context.WithTimeout(ctx, actionPreflightTimeout(payload))
 	defer cancel()
 	switch {
 	case payload.HostUpdate != nil:
@@ -1207,6 +1218,10 @@ func (c *CommandClient) handleActionPreflight(ctx context.Context, conn *websock
 		result.ReasonCode = agentexec.ActionRefusalContractInvalid
 	}
 	result.CheckedAt = time.Now().UTC()
+	if !result.Feasible {
+		c.logger.Info().Str("operation", operation).Str("reason_code", result.ReasonCode).
+			Dur("took", time.Since(started)).Msg("Refused an action before it started")
+	}
 	encoded, err := json.Marshal(result)
 	if err != nil {
 		return
