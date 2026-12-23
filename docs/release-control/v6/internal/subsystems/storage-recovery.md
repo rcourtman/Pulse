@@ -10584,3 +10584,8 @@ as uncovered, and a later version reinstalls it from the saved brief. The health
 lease is 30 minutes, so a healthy watch rewrites the encrypted file at most
 every 15 minutes. Findings now load when watches start, before AI is enabled,
 and load once until Patrol stops.
+
+### Patrol is visible on the pages people already use (23 December 2026)
+
+`ProxmoxPageSurface.tsx` renders the Patrol strip on Overview only. The Storage
+and Backups tabs, and what they read, are unchanged.

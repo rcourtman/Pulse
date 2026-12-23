@@ -52,6 +52,7 @@ const refreshIfVisible = () => {
 export const patrolWatchStore = {
   loaded,
   failed,
+  all: (): PatrolObjective[] => state.objectives,
   forResource: (resourceId: string): PatrolObjective[] => byResource().get(resourceId) ?? [],
   refresh,
 

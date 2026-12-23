@@ -3151,3 +3151,17 @@ see the list without controls.
 data is muted and never green. Both read `patrolWatchStore`, which makes one
 shared request while something on screen uses it and updates rows in place.
 Proof: `frontend-modern/src/features/patrol/__tests__/ResourcePatrolSection.test.tsx`.
+
+### Patrol is visible on the pages people already use (23 December 2026)
+
+`PatrolWatchStrip.tsx` states how many instructions Patrol watches among the
+resources it is given, when it last looked, and how many need attention. The
+Proxmox overview renders it. With nothing watched it shows one dismissible tip,
+and only to sessions that can add instructions.
+
+`countPatrolWatches` is the one count behind the strip, the Map chip and
+**Patrol, Watching**. An instruction without a reading is not counted as watched.
+`PatrolObjectivesPanel.tsx` lists instructions with their latest reading and
+linked resources, attention first. The route stays `/patrol/protection`; its tab
+reads "Watching". Proofs: `PatrolWatchStrip.test.tsx`,
+`PatrolObjectivesPanel.test.tsx`.

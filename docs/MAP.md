@@ -69,6 +69,10 @@ releases through `v6.10.0` do not yet include this server-clock anchoring and
 still compare timestamps against the browser clock. When there is more than one
 network, a coloured mark beside a tile matches the dot on its network's pill.
 
+Patrol's mark at the bottom right of a tile means you asked Patrol to look after
+it. It turns amber when something you asked about needs attention. Saved images
+leave the mark out.
+
 - **Hover or focus** a tile to spotlight it and its connected peers (softly
   dimming unrelated tiles) and show its details in the **bottom inspector bar**.
   The inspector bar swaps into the footer legend's exact footprint so the map

@@ -112,6 +112,12 @@ get the data, the watch says so and does not count it as healthy. Maintenance
 windows keep watches quiet, and a problem that is still there afterwards is
 reported then.
 
+You can see what Patrol is watching without opening each one. The Proxmox
+overview has a line with how many things are watched there and when Patrol last
+looked, watched guests carry Patrol's mark in the table and on the
+[Map](MAP.md), and **Patrol → Watching** lists every instruction with its latest
+reading. What needs attention comes first.
+
 With an AI model connected, Patrol can also try to work out how to watch things
 it can't read by itself. Watching never changes anything on your machines.
 

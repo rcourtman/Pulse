@@ -23,10 +23,12 @@ import TriangleAlertIcon from 'lucide-solid/icons/triangle-alert';
 import XIcon from 'lucide-solid/icons/x';
 import ZoomInIcon from 'lucide-solid/icons/zoom-in';
 import ZoomOutIcon from 'lucide-solid/icons/zoom-out';
+import { A } from '@solidjs/router';
 import {
   recordInfrastructureMapExport,
   recordInfrastructureMapOpen,
 } from '@/api/infrastructureMapActivity';
+import { PulsePatrolLogo } from '@/components/Brand/PulsePatrolLogo';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { FilterButtonGroup } from '@/components/shared/FilterButtonGroup';
@@ -39,9 +41,16 @@ import { buildAvailabilityTargetAddPath } from '@/components/Settings/availabili
 import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { useDarkMode, WebSocketContext } from '@/contexts/appRuntime';
 import { useKioskMode } from '@/hooks/useKioskMode';
+import {
+  countPatrolWatches,
+  describePatrolWatchCount,
+  summarizePatrolWatches,
+} from '@/features/patrol/patrolWatchPresentation';
+import { buildPatrolWorkspacePath } from '@/features/patrol/patrolWorkspaceRouting';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
 import { useResources } from '@/hooks/useResources';
+import { patrolWatchStore } from '@/stores/patrolWatches';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import {
   sessionCanReadAvailabilitySettings,
@@ -105,6 +114,7 @@ import {
   renderMapNetworkRings,
   renderMapSceneBody,
   renderMapTappedTile,
+  type MapPatrolTone,
 } from './infrastructureMapRender';
 import {
   buildServiceDiagram,
@@ -435,6 +445,7 @@ const buildHitInspectorSummary = (
     density: MapDensity;
     canAddCheck: boolean;
     showArrowHint: boolean;
+    patrol: { tone: MapPatrolTone; label: string } | null;
   },
 ): MapInspectorSummary => {
   const anomalies: MapInspectorField[] = [];
@@ -445,6 +456,9 @@ const buildHitInspectorSummary = (
   const push = (text: string, tone: MapInspectorField['tone'] = 'default') => {
     if (text) fields.push({ text, tone });
   };
+
+  if (options.patrol?.tone === 'attention') pushAnomaly(options.patrol.label, 'warning');
+  else if (options.patrol) push(options.patrol.label);
 
   // Priority 1: Anomalies and active warnings always lead and cannot be squeezed out.
   const poolAnomalies = formatHitPoolAnomalies(hit);
@@ -686,6 +700,7 @@ const formatSampleAge = (sampleAtMs: number, nowMs: number): string => {
 const fitChoices: FitMemory['choices'] = new Map();
 
 export function InfrastructureMapSurface(props: { navigation?: MapNavigation } = {}) {
+  patrolWatchStore.use();
   const navigation = props.navigation;
   const visit = navigation?.visit();
   const saved = visit?.filters;
@@ -1258,10 +1273,16 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
     }
     return hit ? hrefForResourceId(hit.id) : null;
   };
+  const patrolFor = (resourceId: string) =>
+    summarizePatrolWatches(patrolWatchStore.forResource(resourceId));
+  const patrolCount = createMemo(() => countPatrolWatches(patrolWatchStore.all()));
   const body = createMemo(() => {
     const current = scene();
     return current
-      ? renderMapSceneBody(current, palette(), hrefForHit, { anonymizeTileIds: namesHidden() })
+      ? renderMapSceneBody(current, palette(), hrefForHit, {
+          anonymizeTileIds: namesHidden(),
+          patrolFor,
+        })
       : '';
   });
 
@@ -1291,6 +1312,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
         density: density(),
         canAddCheck: canAddCheck(),
         showArrowHint: byKeys() && !arrowsUsed() && hits().length > 1,
+        patrol: patrolFor(hit.id),
       });
     }
     const network = hoveredNetworkInfo();
@@ -2093,6 +2115,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
       [
         found.hit.name,
         ...hitLines(found.hit, density()),
+        ...(patrolFor(found.hit.id) ? [patrolFor(found.hit.id)!.label] : []),
         !opens ? '' : found.hit.checkAddress ? 'Tap again to add a check' : 'Tap again to open',
       ]
         .filter(Boolean)
@@ -2142,6 +2165,16 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
           titleMeta={<FeaturePreviewTag feature="infrastructureMap" />}
           updateDocumentTitle={false}
         />
+        <Show when={patrolCount().active > 0 && !kioskMode()}>
+          <A
+            href={buildPatrolWorkspacePath('protection')}
+            data-testid="infrastructure-map-patrol"
+            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-blue-800 transition-colors hover:bg-blue-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2.5 sm:py-0.5 dark:border-blue-700/80 dark:bg-blue-900/30 dark:text-blue-200 dark:hover:bg-blue-900/50"
+          >
+            <PulsePatrolLogo class="h-3.5 w-3.5 shrink-0" decorative />
+            <span>{describePatrolWatchCount(patrolCount())}</span>
+          </A>
+        </Show>
         <Show when={liveModel().attentionCount > 0}>
           <button
             type="button"

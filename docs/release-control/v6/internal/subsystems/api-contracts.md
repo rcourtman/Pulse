@@ -15653,3 +15653,9 @@ After `Load more`, `PatrolAttentionWorkbench.tsx` follows each base read of
 opened, using the same `filter` and `limit`. No parameter, payload or server page
 limit changes. If one of those reads fails, the client drops the extra pages.
 `PatrolAttentionWorkbench.test.tsx` covers both paths.
+
+### Patrol is visible on the pages people already use (23 December 2026)
+
+The Patrol page, the Map and the Proxmox overview read the existing
+`GET /api/ai/patrol/objectives` response, including its optional `watch`. No
+route, field or permission changes.

@@ -35,7 +35,52 @@ export function presentPatrolWatch(objective: PatrolObjective): PatrolWatchPrese
       detail: 'Your AI model is working out how to watch this.',
     };
   }
+  if (coverage.reason_code === 'observer_proxy') {
+    return { variant: 'muted', label: 'Partly watching', detail: coverage.summary };
+  }
+  if (coverage.state === 'degraded') {
+    return { variant: 'muted', label: "Can't check", detail: coverage.summary };
+  }
   return { variant: 'muted', label: 'Not watching yet', detail: coverage.summary };
+}
+
+interface PatrolWatchCount {
+  /** Instructions Patrol has a current reading for. */
+  watching: number;
+  attention: number;
+  /** Everything that is not paused, whether or not Patrol can read it yet. */
+  active: number;
+  lastCheckedAt: string | null;
+}
+
+/** What Patrol is doing across a set of instructions. */
+export function countPatrolWatches(objectives: readonly PatrolObjective[]): PatrolWatchCount {
+  const count: PatrolWatchCount = { watching: 0, attention: 0, active: 0, lastCheckedAt: null };
+  for (const objective of objectives) {
+    if (objective.status !== 'active') continue;
+    count.active += 1;
+    const { variant } = presentPatrolWatch(objective);
+    if (variant === 'warning') count.attention += 1;
+    if (variant === 'warning' || variant === 'success' || objective.watch?.state === 'checking') {
+      count.watching += 1;
+    }
+    const checkedAt = objective.watch?.checked_at;
+    if (
+      checkedAt &&
+      (!count.lastCheckedAt || Date.parse(checkedAt) > Date.parse(count.lastCheckedAt))
+    ) {
+      count.lastCheckedAt = checkedAt;
+    }
+  }
+  return count;
+}
+
+/** "Patrol is watching 3 things here", or that it can't read any of them yet. */
+export function describePatrolWatchCount(count: PatrolWatchCount, where = ''): string {
+  const place = where ? ` ${where}` : '';
+  if (count.watching === 0) return `Patrol has no readings${place} yet`;
+  const things = `${count.watching} ${count.watching === 1 ? 'thing' : 'things'}`;
+  return `Patrol is watching ${things}${place}`;
 }
 
 /** The one-line state of everything Patrol watches on a resource. */

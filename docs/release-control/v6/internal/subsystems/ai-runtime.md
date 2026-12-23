@@ -9210,3 +9210,8 @@ that wake a model still need the loop.
 
 Proofs: `internal/ai/patrol_instructions_test.go`,
 `internal/ai/patrol_watches_test.go`.
+
+### Patrol is visible on the pages people already use (23 December 2026)
+
+The user guide describes where watches are shown. The watch runtime, its
+schedule and its evidence rules are unchanged.

@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "790b6284a1f0e6ce4f9310addc42f7226863fc18",
+  "verified_at": "2026-12-23T01:33:35Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx",
+    "frontend-modern/src/features/patrol/PatrolObjectivesPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx",
+    "frontend-modern/src/features/patrol/patrolHomePresentation.ts",
+    "frontend-modern/src/features/patrol/patrolWatchPresentation.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/stores/patrolWatches.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "4d30c31dccfeeac5c97b72aab22bf11c1d39e982e2d8c32f40da9bfe1ee0081c",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "ca7421d6f8a57578d1208ff89947561756200376e29852e3c9dd7aaff2b4de63",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx": "bfd6fb2ad212e9778272187a565029326e81da6c00060691fd14e7a7245e8079",
+    "frontend-modern/src/features/patrol/PatrolObjectivesPanel.tsx": "e24ac63aaaff380edbc1dadfeae8160b78cdc3f9e1db64f70e831606db0b24b3",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx": "90d4ed59c15cad659cbd86296a97a56ef8629903527cadbc30cb53635f563a84",
+    "frontend-modern/src/features/patrol/patrolHomePresentation.ts": "e382eba271e68a1f47cbb9611038a70a1f4b97b3c568337d8ca7bc169f7b8657",
+    "frontend-modern/src/features/patrol/patrolWatchPresentation.ts": "1cf18bb269bf3e0e164db44442b3d5ff4dba6656b2cec1aa06498c2e4c8de9df",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "8b9c765c9de5341d02a222542a01d0dc29e40eb0b2de2ef055644dcf05d78c62",
+    "frontend-modern/src/stores/patrolWatches.ts": "ad563c63bf474cb67242d3f36ac3dfbbdc54bb147afc90f4c4c8324de64c52bd"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/map",
+    "/patrol/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Desktop 1440 dark and phone 390 light on all three routes, with no horizontal overflow and no page errors",
+    "Three watches reporting OK and one waiting for fresh data after a restart",
+    "One watch needing attention (its reading overridden in the browser): amber count in the strip, first in the Patrol list, amber mark on its Map tile",
+    "Nothing watched (response overridden in the browser): one tip on the Proxmox overview, no Map chip, example instructions on the Patrol page",
+    "Instruction dialog at 1440 light"
+  ],
+  "interactions": [
+    "Dismissed the tip and reloaded: it stayed away",
+    "Followed the strip's Open Patrol link and the Map chip, both to /patrol/protection",
+    "Hovered a watched Map tile and read Patrol's state in the bar and in the tile's accessible name",
+    "Added an instruction for a searched container, then paused it and deleted it with confirmation"
+  ]
+}

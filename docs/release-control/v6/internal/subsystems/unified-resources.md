@@ -11602,3 +11602,8 @@ beyond `models.Host` and physical disks to every configurable-cadence collector:
 - **Projected Availability (`SourceAvailability`):** `recomputeProjectedAvailabilitySourceStatusLocked` in `internal/unifiedresources/registry.go` derives `target.SourceStatus[SourceAvailability]` from all currently attached checks on both projection and removal, preserving each slow check's cadence without leaking it after a check is removed or shortened.
 
 Missing or non-positive cadences keep existing source defaults (`60s` for `SourceAgent`, `120s` for `SourceDocker`, `SourceK8s`, and `SourceAvailability`), sibling reporters remain isolated, and JSON/registry reconstruction preserves per-sighting cadence. Verified by `TestDockerReportCadenceFollowsAllResourcesAndCapabilities`, `TestKubernetesReportCadenceFollowsAllResourceBuilders`, `TestHostBackedVMCadenceFollowsHostReportInterval`, and `TestProjectedAvailabilityCheckCadenceRecomputesOnAddUpdateAndRemoval` in `internal/unifiedresources/collector_cadence_test.go`.
+
+### Patrol is visible on the pages people already use (23 December 2026)
+
+The strip, the Map marks and the Patrol list match instructions to resources by
+canonical resource ID. No resource projection or identity rule changes.
