@@ -445,7 +445,7 @@ func (s *Service) patrolModelReadinessCacheKey(cfg *config.AIConfig, providerNam
 	credentialMAC := hmac.New(sha256.New, salt)
 	credentialMAC.Write([]byte(credentialMaterial))
 	credentialFingerprint := credentialMAC.Sum(nil)
-	material := fmt.Sprintf("%s\n%s\n%s\n%x\n%d\n%d\n%d",
+	material := fmt.Sprintf("%s\n%s\n%s\n%x\n%d\n%d\n%d\n%s",
 		providerName,
 		strings.TrimSpace(model),
 		endpoint,
@@ -453,6 +453,7 @@ func (s *Service) patrolModelReadinessCacheKey(cfg *config.AIConfig, providerNam
 		cfg.GetRequestTimeout().Milliseconds(),
 		cfg.GetPatrolInvestigationBudget(),
 		cfg.GetPatrolInvestigationTimeout().Milliseconds(),
+		cfg.GetPatrolReasoningEffort(),
 	)
 	sum := sha256.Sum256([]byte(material))
 	return hex.EncodeToString(sum[:])
@@ -688,6 +689,10 @@ func runPatrolModelReadinessWithProvider(ctx context.Context, cfg *config.AIConf
 	if result.Metadata != nil && result.Metadata.ContextWindow > 0 && result.Metadata.ContextWindow < probeContextTokens {
 		probeContextTokens = result.Metadata.ContextWindow
 	}
+	probeReasoningEffort := providers.ReasoningEffortLow
+	if cfg != nil {
+		probeReasoningEffort = providers.ReasoningEffort(cfg.GetPatrolReasoningEffort())
+	}
 
 	for _, scenario := range scenarios {
 		req := providers.ChatRequest{
@@ -698,6 +703,7 @@ func runPatrolModelReadinessWithProvider(ctx context.Context, cfg *config.AIConf
 			Messages:          []providers.Message{{Role: "user", Content: scenario.prompt}},
 			Tools:             tools,
 			MaxTokens:         patrolReadinessProbeMaxTokens,
+			ReasoningEffort:   probeReasoningEffort,
 			Temperature:       0,
 			TemperatureSet:    true,
 			MinContextTokens:  probeContextTokens,
@@ -774,6 +780,7 @@ func runPatrolModelReadinessWithProvider(ctx context.Context, cfg *config.AIConf
 			},
 			Tools:             []providers.Tool{patrolReadinessReceiptDefinition()},
 			MaxTokens:         patrolReadinessProbeMaxTokens,
+			ReasoningEffort:   probeReasoningEffort,
 			Temperature:       0,
 			TemperatureSet:    true,
 			MinContextTokens:  probeContextTokens,

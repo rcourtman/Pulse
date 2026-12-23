@@ -12804,3 +12804,7 @@ Proof: `container_package_updates_test.go`, `typed_action_command_test.go`.
 The `/api/ai/chatgpt` routes change only which model provider the server uses. No
 agent registers, reports or runs anything differently, and no agent ever receives
 the sign-in.
+
+### Patrol reasoning effort setting unchanged for agents (23 December 2026)
+
+Adding optional `patrol_reasoning_effort` on `/api/settings/ai` (`internal/api/ai_handlers.go`) configures only Patrol AI provider reasoning requests (`Pulse#7280`) and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.

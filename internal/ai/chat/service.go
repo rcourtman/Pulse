@@ -2803,6 +2803,11 @@ func (s *Service) ExecutePatrolStream(ctx context.Context, req PatrolRequest, ca
 	// blocking, non-blocking approvals, tool-only turns); Patrol grants
 	// no autonomous mutation authority.
 	tempLoop.SetExecutionProfile(tools.ProfilePatrolDetection)
+	if cfg != nil {
+		if effort := cfg.GetPatrolReasoningEffortOverride(); effort != "" {
+			tempLoop.SetPatrolReasoningEffort(providers.ReasoningEffort(effort))
+		}
+	}
 	tempLoop.SetExecutionID(req.ExecutionID)
 	tempLoop.SetRequestSanitizer(modelboundary.RequestSanitizerForModel(patrolModel, unifiedResourceProvider))
 	if req.MaxTurns > 0 {

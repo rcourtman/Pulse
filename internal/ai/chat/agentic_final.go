@@ -87,7 +87,7 @@ func (a *AgenticLoop) ensureFinalTextResponseWithSystemPrompt(
 		// No Tools field: this is a final narrative turn, and Pulse avoids
 		// provider-specific tool_choice transport fields.
 	}
-	applyExecutionInferenceAllowance(&summaryReq, a.currentExecutionProfile(), true, a.totalOutputTokens)
+	applyExecutionInferenceAllowance(&summaryReq, a.currentExecutionProfile(), true, a.totalOutputTokens, a.currentPatrolReasoningEffort())
 	applyExecutionRuntimeEnvelope(&summaryReq, a.currentExecutionProfile())
 	if requestSanitizer != nil {
 		summaryReq = requestSanitizer(summaryReq)

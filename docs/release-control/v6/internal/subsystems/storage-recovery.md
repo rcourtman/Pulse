@@ -10640,3 +10640,14 @@ the same key and is replaced whole through `crypto.SealedFile`. A backup of the 
 directory contains it. After an old backup is restored, OpenAI may refuse the
 replaced token, and Pulse then asks for a new sign-in. A configuration export
 doesn't contain it.
+
+### Patrol reasoning effort persistence compatibility (23 December 2026)
+
+`config.AIConfig.PatrolReasoningEffort` (`internal/config/ai.go`,
+`internal/api/ai_handlers.go`) persists as optional `patrol_reasoning_effort`
+(`omitempty`) inside `ai.enc`, requiring no schema migration and loading legacy
+records without the field as empty (default `"low"` for Patrol Watch, provider
+default for Patrol investigations). Backup archives, recovery restore paths, and
+encrypted config key handling are unchanged. Verified by
+`TestAIConfig_PatrolReasoningEffort` and
+`TestAISettingsHandler_UpdateSettings_PatrolReasoningEffort`.
