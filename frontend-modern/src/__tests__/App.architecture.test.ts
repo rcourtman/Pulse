@@ -914,4 +914,15 @@ describe('Alert History column widths', () => {
     }
     expect(trackWidths(1, 982).message).toBeGreaterThan(300);
   });
+
+  it('has a delay for every step of a Patrol round on the map', () => {
+    const steps = [
+      ...appStylesSource.matchAll(
+        /\[data-map-patrol-look='(\d+)'\] \{\s*animation-delay: (\d+)ms;/g,
+      ),
+    ];
+    expect(steps.map(([, step, delay]) => [Number(step), Number(delay)])).toEqual(
+      Array.from({ length: 20 }, (_, index) => [index + 1, (index + 1) * 120]),
+    );
+  });
 });

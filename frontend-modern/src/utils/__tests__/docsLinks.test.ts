@@ -1084,6 +1084,7 @@ describe('docsLinks', () => {
     expect(apiReference).toContain('`PATCH /api/ai/patrol/objectives/{id}`');
     expect(apiReference).toContain('`POST /api/ai/patrol/instructions/read`');
     expect(apiReference).toContain('`stale_lists`');
+    expect(apiReference).toContain('`installing` is set while Patrol installs.');
     expect(apiReference).toContain('`GET /api/ai/patrol/rounds`');
     expect(apiReference).toContain('`POST /api/ai/patrol/rounds`');
     expect(apiReference).toContain('Clients cannot submit either');

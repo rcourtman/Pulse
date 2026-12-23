@@ -15836,3 +15836,13 @@ that Patrol leaves it alone, without a `fix`. `PUT /api/ai/patrol/updates` answe
 `422` for it, and a schedule from before is skipped with that reason. The agent
 installs with `apt-get upgrade`, and Proxmox warns that this can leave its own
 machines partly upgraded. Proof: `patrol_updates_test.go`.
+
+### Planning an update again when the resource changed (23 December 2026)
+
+`InstallUpdates` makes a new plan, up to five in one try, when `ValidatePlanFresh`
+refused the last one because the resource changed before anything ran. Every plan
+has its own request and audit record, and is checked against the schedule, the
+window and every stop as the first one was. `GET /api/ai/patrol/updates` adds
+`installing`, set while an update runs. The refusal without an agent connection now
+reads "The Pulse agent on this machine is not connected."
+Proof: `patrol_updates_test.go`, `host_update_action_executor_test.go`.

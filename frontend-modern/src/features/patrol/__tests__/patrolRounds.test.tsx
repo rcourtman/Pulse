@@ -409,6 +409,14 @@ describe('one machine', () => {
     expect(within(checks).getAllByRole('button', { name: 'This is fine' })).toHaveLength(1);
   });
 
+  it('does not wave a schedule through that cannot run', async () => {
+    const stuck = issue('automatic_updates', 'Patrol could not update it. Commands are off.');
+    api.getPatrolRoundChecks.mockResolvedValue([stuck]);
+    await show(() => <ResourcePatrolChecks resourceId="pihole" />);
+    expect(await screen.findByText(/Commands are off/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'This is fine' })).toBeNull();
+  });
+
   it('is marked by the worst thing Patrol knows about it', () => {
     const [pihole, , old] = round().resources;
     expect(describePatrolPresence([], pihole)).toEqual({

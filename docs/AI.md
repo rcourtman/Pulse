@@ -114,7 +114,8 @@ never counts as fine. To check security updates, a machine needs the Pulse agent
 with package update checks turned on. [How to turn them on](UNIFIED_AGENT.md).
 
 - **This is fine** stops Patrol asking about one problem until it has cleared up
-  and come back.
+  and come back. A schedule for updates that can't run has no such button. Change
+  it or turn it off instead.
 - **Look now** checks again straight away.
 - **Turn off these checks** stops them all. Your own instructions keep working.
 
@@ -212,7 +213,8 @@ containers you choose. It is off everywhere until you turn it on.
 - **Backups first.** For a VM or LXC container you can require a recent backup.
   Without one Patrol installs nothing and says so.
 - **When something goes wrong.** If nothing was changed, Patrol tries up to 3 times
-  in the same window. If an update fails partway, Patrol tells you and stops
+  in the same window. If something about the machine changed since Patrol planned the
+  update, it plans again. If an update fails partway, Patrol tells you and stops
   updating that machine until you save the schedule again.
 - **When a schedule can't run.** If Patrol can't do what you asked, for example
   because commands were turned off or there was no recent backup, it is listed

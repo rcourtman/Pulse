@@ -3312,3 +3312,11 @@ Proofs: `NodeDrawer.test.tsx`, `patrolRounds.test.tsx`.
 The Overview still names a Proxmox machine with security updates waiting, but
 offers "Let Patrol install them" only when something else waits too.
 Proof: `patrolRounds.test.tsx`.
+
+### An update while someone is looking (23 December 2026)
+
+Both places that show a schedule read it again every 15 seconds while the page is
+visible and nobody is editing, and say when Patrol is installing. A schedule that
+can't run has no "This is fine". It is fixed, changed or turned off.
+Proof: `PatrolUpdateSchedule.test.tsx`, `PatrolUpdatesPanel.test.tsx`,
+`patrolRounds.test.tsx`.

@@ -1,4 +1,4 @@
-import { Show, createEffect, createSignal, on, type Component } from 'solid-js';
+import { Show, createEffect, createSignal, on, onCleanup, type Component } from 'solid-js';
 import {
   getPatrolUpdates,
   savePatrolUpdates,
@@ -14,6 +14,7 @@ import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentat
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
+  PATROL_UPDATES_REFRESH_MS,
   describePatrolUpdateSchedule,
   patrolBackupAge,
   PatrolUpdateFields,
@@ -53,6 +54,18 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
       },
     ),
   );
+
+  // An update can start, and end, while someone is looking.
+  const refresh = window.setInterval(() => {
+    const resourceId = props.resourceId;
+    if (!view()?.plan || draft() || busy() || document.hidden) return;
+    void getPatrolUpdates(resourceId)
+      .then((next) => {
+        if (props.resourceId === resourceId && !draft() && !busy()) setView(next);
+      })
+      .catch(() => undefined);
+  }, PATROL_UPDATES_REFRESH_MS);
+  onCleanup(() => window.clearInterval(refresh));
 
   const change = async (action: () => Promise<PatrolUpdateView>) => {
     if (busy()) return;
@@ -182,12 +195,16 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                             .
                           </p>
                           <p>
-                            {status().gap ? (
+                            {status().installing ? (
+                              'Patrol is installing updates now.'
+                            ) : status().gap ? (
                               <PatrolUpdateGap status={status()} />
                             ) : (
                               status().blocked || waiting(status())
                             )}
-                            <Show when={!saved().stopped && saved().last_run}>
+                            <Show
+                              when={!saved().stopped && !status().installing && saved().last_run}
+                            >
                               {(run) => (
                                 <>
                                   {' '}

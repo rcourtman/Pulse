@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "81ca71e2e4a0717a4d837641d3a4a8b0dc8121ca",
+  "verified_at": "2026-12-23T18:38:41Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/components/Settings/AISettings.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx",
+    "frontend-modern/src/features/patrol/ResourcePatrolChecks.tsx",
+    "frontend-modern/src/index.css"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "29f4f9ed9a92e33f388cf3bd17699a1a2fcc447ecae4f9f27f094b2f2c3c9e38",
+    "frontend-modern/src/components/Settings/AISettings.tsx": "2e8d9b8a49998cca94254ce54faf6bee9977099ebac2e6463e7994c9feb647d1",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "54feddf2cfa85c0fee9827bae7892d84fedfd0d69ed9445c4909b31994be4f2b",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx": "93b0d77bd8c4d1bcf6f461a43e32960f5c1ef3fb93d589b2d5c6dfb74ad422d3",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx": "6b6dd0157c5341ad39d83e8ae6b634e0c620b9949d9e31d456d7a38c20531cbd",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx": "6b6087f1f10516e7b88fe7f4a79cf708f8d4c99d28fd10f3fd7a81556983993c",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "c42ecf08faa72ac51b68e89a9d32ed5bd8898a57ea6501f93c172cb0f98f8a7d",
+    "frontend-modern/src/features/patrol/ResourcePatrolChecks.tsx": "3318208bdb6358ac4870dad7d1b5099123150ababa9a129d3440b36f3133b255",
+    "frontend-modern/src/index.css": "c5ec1c1d383c46f9aeb64d0ef7926932b29560807551d04d3a28e7c987a8a885"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection",
+    "/map",
+    "/settings/pulse-intelligence/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "A machine that Patrol is updating, then the same machine after the update",
+    "The map with Patrol's marks and no console errors",
+    "No horizontal overflow and no page errors"
+  ],
+  "interactions": [
+    "Left the updates page open until it showed the finished update",
+    "Opened the map and the Patrol settings"
+  ]
+}

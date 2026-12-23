@@ -128,7 +128,8 @@ export const PatrolRoundsPanel: Component<{
   const Issue = (props: { issue: PatrolRoundIssue; undo?: boolean; children: JSX.Element }) => (
     <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
       <p class="min-w-0 wrap-break-word text-sm">{props.children}</p>
-      <Show when={canChange()}>
+      {/* A schedule that can't run is fixed or turned off, not waved through. */}
+      <Show when={canChange() && (props.undo || props.issue.check.id !== 'automatic_updates')}>
         <Button
           variant="ghost"
           size="sm"

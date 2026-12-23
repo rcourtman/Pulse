@@ -310,7 +310,7 @@ func hostStorageCleanupUnavailableReason(err error, resource unified.Resource) s
 	case "storage_pressure_cleared":
 		return "The filesystem containing the package cache is no longer under storage pressure."
 	case actionlifecycle.ReasonCodeCommandAgentDisconnected:
-		return "The host command agent is not connected."
+		return "The Pulse agent on this machine is not connected."
 	default:
 		return "Typed package-cache cleanup is not currently available."
 	}

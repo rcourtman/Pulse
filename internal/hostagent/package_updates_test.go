@@ -489,3 +489,26 @@ func TestPackageUpdateLookKeepsWhatAPTSaidOnTheMachine(t *testing.T) {
 		t.Fatalf("logged %d times, want once: %s", said, log.String())
 	}
 }
+
+// An update in a container holds the lease. The machine's own report must not
+// call it a system without APT meanwhile.
+func TestPackageUpdateReportKeepsItsAnswerWhileAnUpdateRuns(t *testing.T) {
+	lease := newPackageManagerLease()
+	m := newPackageUpdateManager("linux", lease)
+	m.lookPath = func(string) (string, error) { return "/usr/bin/apt-get", nil }
+	m.stat = func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
+	m.run = func(context.Context, []string, string, ...string) packageUpdateCommandResult {
+		return packageUpdateCommandResult{stdout: "Inst openssl [1.0] (1.1 repo [amd64])\n"}
+	}
+	before := m.Snapshot(context.Background(), false)
+	release, err := lease.acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancel()
+	if during := m.Snapshot(ctx, false); !during.Supported || during.PendingCount != 1 || !during.CheckedAt.Equal(before.CheckedAt) {
+		t.Fatalf("while an update runs: %+v", during)
+	}
+}

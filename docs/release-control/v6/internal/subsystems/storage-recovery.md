@@ -10713,3 +10713,9 @@ its age is read and the package cache cleanup are unchanged. Proof:
 
 The refusal in `internal/api/patrol_updates.go` comes before any plan is made, so
 backup checks and recovery actions are unchanged.
+
+### Patrol plans an update again when the resource changed (23 December 2026)
+
+A new plan in `internal/api/patrol_updates.go` follows only a plan that was refused
+before anything ran. The backup check comes before the first one and still holds.
+The storage cleanup executor only words a missing agent connection differently.

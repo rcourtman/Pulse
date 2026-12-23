@@ -387,8 +387,28 @@ func (i *patrolUpdateInstaller) permitted(askedID, targetID, capability string, 
 	return state, nil
 }
 
+// patrolUpdatePlanTries is how often Patrol plans one update before it waits for
+// its next try. Pulse refuses a plan when anything about the resource changed
+// since, and a busy one changes all the time.
+const patrolUpdatePlanTries = 5
+
 func (i *patrolUpdateInstaller) InstallUpdates(ctx context.Context, plan ai.PatrolUpdatePlan, request ai.PatrolUpdateRequest) ai.PatrolUpdateRun {
 	ctx = i.context(ctx)
+	id := request.ID
+	for try := 2; ; try++ {
+		run, outdated := i.installUpdates(ctx, plan, request)
+		if !outdated || try > patrolUpdatePlanTries || ctx.Err() != nil {
+			return run
+		}
+		// Nobody approved that particular plan. The schedule allows whatever is
+		// waiting, so plan it again from what Pulse sees now.
+		request.ID, request.ActionID = fmt.Sprintf("%s:%d", id, try), ""
+	}
+}
+
+// installUpdates makes one plan and carries it out. It also says whether the
+// plan was refused, before anything started, because it was no longer current.
+func (i *patrolUpdateInstaller) installUpdates(ctx context.Context, plan ai.PatrolUpdatePlan, request ai.PatrolUpdateRequest) (ai.PatrolUpdateRun, bool) {
 	actionID := request.ActionID
 	if actionID == "" {
 		planned, err := i.plan(ctx, plan, request)
@@ -396,7 +416,7 @@ func (i *patrolUpdateInstaller) InstallUpdates(ctx context.Context, plan ai.Patr
 			err = request.Planned(planned)
 		}
 		if err != nil {
-			return patrolUpdateRun(unified.ActionAuditRecord{ID: planned}, err, request.CheckOnly)
+			return patrolUpdateRun(unified.ActionAuditRecord{ID: planned}, err, request.CheckOnly), false
 		}
 		actionID = planned
 	}
@@ -411,13 +431,14 @@ func (i *patrolUpdateInstaller) InstallUpdates(ctx context.Context, plan ai.Patr
 		current, found, readErr := lifecycle.Get(i.orgID, actionID)
 		if readErr != nil {
 			log.Error().Err(readErr).Str("action_id", actionID).Msg("Patrol updates: action record unavailable")
-			return ai.PatrolUpdateRun{At: time.Now().UTC(), ActionID: actionID, State: ai.PatrolUpdateRunning, Summary: "Pulse can't read the record of this update right now."}
+			return ai.PatrolUpdateRun{At: time.Now().UTC(), ActionID: actionID, State: ai.PatrolUpdateRunning, Summary: "Pulse can't read the record of this update right now."}, false
 		}
 		if found {
 			record = current
 		}
 	}
-	return patrolUpdateRun(record, err, request.CheckOnly || record.Request.CapabilityName == hostPackageCheckCapability)
+	outdated := errors.Is(err, unified.ErrActionPlanDrift) && record.State == unified.ActionStateFailed
+	return patrolUpdateRun(record, err, request.CheckOnly || record.Request.CapabilityName == hostPackageCheckCapability), outdated
 }
 
 func (i *patrolUpdateInstaller) plan(ctx context.Context, plan ai.PatrolUpdatePlan, request ai.PatrolUpdateRequest) (string, error) {

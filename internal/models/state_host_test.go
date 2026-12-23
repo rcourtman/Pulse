@@ -1829,6 +1829,20 @@ func TestUpdateNodesForInstanceHostnameMatchRejectedWhenIPContradicts(t *testing
 	}
 }
 
+// A port forward gives a loopback address. Dropping the link on every poll, for
+// the agent's next report to restore, changed the node's ID back and forth.
+func TestUpdateNodesForInstanceKeepsTheAgentBehindAPortForward(t *testing.T) {
+	for _, address := range []string{"127.0.0.1", "[::1]"} {
+		state := &State{Hosts: []Host{natAgent("host-a", "pvelab", natNodeNIC("eth0", "10.0.2.15/24"))}}
+		for poll := range 2 {
+			state.UpdateNodesForInstance("lab", []Node{natNode("lab-pvelab", "pvelab", "lab", address)})
+			if len(state.Nodes) != 1 || state.Nodes[0].LinkedAgentID != "host-a" {
+				t.Fatalf("%s, poll %d: nodes = %+v", address, poll, state.Nodes)
+			}
+		}
+	}
+}
+
 func natNodeNIC(name string, addresses ...string) HostNetworkInterface {
 	return HostNetworkInterface{Name: name, Addresses: addresses}
 }
