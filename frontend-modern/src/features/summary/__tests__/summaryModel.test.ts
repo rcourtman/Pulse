@@ -228,6 +228,38 @@ describe("Patrol's upkeep", () => {
     ]);
   });
 
+  it('puts a waiting image update there too, though an alert announces it', () => {
+    const update = (id: string, resourceId: string, extra: Partial<Alert> = {}) =>
+      alert({
+        id,
+        resourceId,
+        resourceName: { 'vm-1': 'mail', 'vm-2': 'spare' }[resourceId],
+        type: 'docker-container-update',
+        message: 'Image update available for 28 hours',
+        ...extra,
+      });
+    const waiting = build(estate(), { alerts: [update('a', 'vm-2'), update('b', 'vm-1')] });
+    expect(waiting.needs).toEqual([]);
+    expect(summaryHeadline(waiting)).toBe('Nothing urgent needs you');
+    expect(waiting.upkeep).toEqual([
+      {
+        id: 'image_update',
+        text: '2 containers have a newer image waiting',
+        things: [
+          expect.objectContaining({ id: 'vm-1', name: 'mail' }),
+          expect.objectContaining({ id: 'vm-2', name: 'spare' }),
+        ],
+      },
+    ]);
+
+    // Somebody who raised it to critical, or put it aside, is taken at their word.
+    const raised = build(estate(), { alerts: [update('a', 'vm-1', { level: 'critical' })] });
+    expect(raised.needs.map((need) => [need.id, need.tone])).toEqual([['vm-1', 'critical']]);
+    expect(raised.upkeep).toEqual([]);
+    const aside = build(estate(), { alerts: [update('a', 'vm-1', { acknowledged: true })] });
+    expect([aside.needs, aside.upkeep]).toEqual([[], []]);
+  });
+
   it('says nothing about checks that are off or have not run', () => {
     const rounds = { ...round({}), enabled: false, completed_at: undefined, total: 0 };
     expect(build(estate(), { rounds }).patrol).toBeUndefined();
@@ -400,6 +432,54 @@ describe('buildSummaryModel', () => {
     expect(listed({ alerts: [alert({ id: 'a-1', resourceId: 'pool-1' })] })).toEqual([
       'node-1',
       'pool-1',
+    ]);
+  });
+
+  it('says once that an Unraid array has no parity, though its server and disks are marked', () => {
+    // Ids as a v6.11.0 server sends them.
+    const degraded = { verdict: 'attention' as const, reasons: [{ code: 'degraded' }] };
+    const model = build(
+      [
+        resource({
+          id: 'tower',
+          type: 'agent',
+          name: 'Tower',
+          status: 'warning',
+          health: degraded,
+        }),
+        resource({
+          id: 'array',
+          type: 'storage',
+          name: 'Tower Array',
+          parentId: 'tower',
+          status: 'warning',
+          health: degraded,
+          metricsTarget: { resourceType: 'storage', resourceId: 'machine-1/storage:unraid-array' },
+        }),
+        resource({
+          id: 'disk',
+          type: 'physical_disk',
+          name: 'disk1',
+          parentId: 'array',
+          status: 'warning',
+          health: degraded,
+        }),
+      ],
+      {
+        alerts: [
+          alert({
+            id: 'a',
+            type: 'storage-topology',
+            resourceId: 'agent:machine-1/storage:unraid-array',
+            resourceName: 'Tower - Unraid Array',
+            node: 'Tower',
+            message: 'Unraid array is running without parity protection',
+          }),
+        ],
+      },
+    );
+    expect(model.needs.map((need) => [need.id, need.text, need.others])).toEqual([
+      ['array', 'Unraid array is running without parity protection', []],
     ]);
   });
 

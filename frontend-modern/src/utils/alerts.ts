@@ -221,6 +221,11 @@ const getUnifiedResourceAlertKeys = (
   resource.canonicalIdentity?.supersededIds?.forEach(add);
   add(resource.proxmox?.sourceId);
   add(resource.metricsTarget?.resourceId);
+  // An agent raises its own storage's alerts on "agent:<id>/storage:<name>",
+  // which is that storage's metrics target with the machine's prefix.
+  if (resource.type === 'storage' && resource.metricsTarget?.resourceId?.includes('/storage:')) {
+    add(`agent:${resource.metricsTarget.resourceId.trim()}`);
+  }
   // PBS and PMG alerts are keyed on the instance id (internal/alerts pmg.go,
   // pbs.go), which the platform tables match too; the drawer must not depend
   // on a metrics target being set to find them.

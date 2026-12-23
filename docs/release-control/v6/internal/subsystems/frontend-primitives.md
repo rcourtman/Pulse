@@ -12363,3 +12363,9 @@ setting is not shown. Proof:
 whether Patrol has a tab. The command palette offers Patrol wherever its rounds are
 shown. No primitive changes. Upkeep on Summary is a native `details` element.
 Proof: `AppLayout.test.tsx`, `App.architecture.test.ts`, `SummarySurface.test.tsx`.
+
+### Waiting image updates on Summary (23 December 2026)
+
+Summary lists a warning about a newer container image under **When you have time**,
+in the same row as Patrol's upkeep. No primitive changes.
+Proof: `summaryModel.test.ts`.
