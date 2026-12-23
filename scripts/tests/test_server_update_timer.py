@@ -163,7 +163,9 @@ def wait_for_fixture_exit(process, timeout=1):
             # A single read also handles disappearance during observation;
             # exists() followed by read_text() would introduce another race.
             state = process.read_text().rsplit(") ", 1)[1][0]
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):
+            # Linux answers ESRCH when the process is reaped after its stat file
+            # was opened, and ENOENT when it was gone before.
             return True
         if state == "Z":
             return True
@@ -182,7 +184,7 @@ class FixtureExitObservationTest(unittest.TestCase):
                 sleep.assert_not_called()
 
     def test_delayed_exit_is_observed_before_acceptance(self):
-        for final in (FileNotFoundError(), "123 (fixture) Z 1"):
+        for final in (FileNotFoundError(), ProcessLookupError(), "123 (fixture) Z 1"):
             with self.subTest(final=final), patch("time.monotonic", side_effect=[0, 0.01]), \
                     patch("time.sleep") as sleep:
                 process = Mock()
