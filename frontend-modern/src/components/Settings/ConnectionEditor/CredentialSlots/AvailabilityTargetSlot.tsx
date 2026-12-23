@@ -879,25 +879,27 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                 </For>
                 <For each={missingObservationLocations()}>
                   {(locationId) => (
-                    <label class="flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-3 text-sm dark:border-amber-800 dark:bg-amber-900/25">
-                      <input
-                        class={formCheckbox}
-                        type="checkbox"
-                        checked
-                        disabled={form().observationLocationIds.length === 1}
-                        onChange={(event) =>
-                          toggleObservationLocation(locationId, event.currentTarget.checked)
-                        }
-                      />
-                      <span class="min-w-0">
-                        <span class="block font-medium text-base-content">
-                          {agentIdFromObservationLocation(locationId) || locationId}
+                    <CalloutCard tone="warning" scale="compact" padding="sm">
+                      <label class="flex items-start gap-3 text-sm">
+                        <input
+                          class={formCheckbox}
+                          type="checkbox"
+                          checked
+                          disabled={form().observationLocationIds.length === 1}
+                          onChange={(event) =>
+                            toggleObservationLocation(locationId, event.currentTarget.checked)
+                          }
+                        />
+                        <span class="min-w-0">
+                          <span class="block font-medium text-base-content">
+                            {agentIdFromObservationLocation(locationId) || locationId}
+                          </span>
+                          <span class="block text-xs text-amber-700 dark:text-amber-300">
+                            Not currently connected
+                          </span>
                         </span>
-                        <span class="block text-xs text-amber-700 dark:text-amber-300">
-                          Not currently connected
-                        </span>
-                      </span>
-                    </label>
+                      </label>
+                    </CalloutCard>
                   )}
                 </For>
               </div>
