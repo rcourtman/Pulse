@@ -46,7 +46,8 @@ func awaitQueueIdle(t *testing.T, q *NotificationQueue) {
 		stats, err := q.GetQueueStats()
 		return err == nil &&
 			stats[string(QueueStatusPending)] == 0 &&
-			stats[string(QueueStatusSending)] == 0
+			stats[string(QueueStatusSending)] == 0 &&
+			continuityQueueIdle(q)
 	}, 10*time.Second, 5*time.Millisecond, "notification queue did not reach idle state")
 }
 
@@ -576,15 +577,11 @@ func TestGroupedNonWebhookRejectionDoesNotSplit(t *testing.T) {
 	require.NoError(t, q.Enqueue(row))
 
 	var calls atomic.Int32
-	q.installProcessor(func(n *QueuedNotification) error {
+	q.SetProcessor(func(n *QueuedNotification) error {
 		calls.Add(1)
 		return FailfWithClassAndHTTPStatus(NotificationFailureRejected, http.StatusBadRequest, 0, "rejected")
 	})
-
-	pending, err := q.GetPending(10)
-	require.NoError(t, err)
-	require.Len(t, pending, 1)
-	q.processNotification(pending[0])
+	awaitQueueIdle(t, q)
 
 	require.Equal(t, int32(1), calls.Load())
 	loaded := loadQuietReplay(t, q, row.ID)
