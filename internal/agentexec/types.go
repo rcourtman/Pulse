@@ -143,6 +143,10 @@ const ProxmoxGuestStartProtocolVersion = 1
 // reasons it can give are those for guest start.
 const HostPackageUpdateProtocolVersion = 1
 
+// ContainerPackageUpdateProtocolVersion is what it reports instead when it can
+// also do that for the LXC containers on its Proxmox node.
+const ContainerPackageUpdateProtocolVersion = 2
+
 // MsgTypeAgentCapabilities is sent by a collector on its live command session
 // when what it can do has changed since it registered. Its containment can become
 // ready, or fail, after a registration stopped waiting for it. A server that predates
@@ -497,7 +501,11 @@ type HostUpdatePayload struct {
 	OperationVersion      int    `json:"operation_version"`
 	RequestDigest         string `json:"request_digest"`
 	ExpectedInventoryHash string `json:"expected_inventory_hash"`
-	Timeout               int    `json:"timeout,omitempty"`
+	// ContainerVMID selects an LXC container on the agent's Proxmox node
+	// instead of the node itself. The digest covers it through the inventory
+	// hash, which the agent computes for that one container.
+	ContainerVMID int `json:"container_vmid,omitempty"`
+	Timeout       int `json:"timeout,omitempty"`
 }
 
 type HostPackageUpdate struct {

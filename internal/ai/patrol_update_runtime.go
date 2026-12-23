@@ -34,6 +34,9 @@ type PatrolUpdateStatus struct {
 	NeedsPro       bool `json:"needs_pro,omitempty"`
 	Waiting        int  `json:"waiting"`
 	RebootRequired bool `json:"reboot_required,omitempty"`
+	// CanCheck is set when nothing is waiting as far as the machine knows, and
+	// it can be asked to look again. Many never refresh their package lists.
+	CanCheck bool `json:"-"`
 	// Guest is set when a Proxmox backup could protect the resource.
 	Guest      bool      `json:"guest,omitempty"`
 	LastBackup time.Time `json:"last_backup,omitzero"`
@@ -49,6 +52,8 @@ type PatrolUpdateInstaller interface {
 // PatrolUpdateRequest is one attempt at installing updates.
 type PatrolUpdateRequest struct {
 	ID string
+	// CheckOnly asks to look for new updates and to install nothing.
+	CheckOnly bool
 	// ActionID is set to continue an attempt that Pulse lost sight of.
 	ActionID string
 	// Planned is told the action before it starts. An error stops it.
@@ -150,21 +155,23 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		}
 	}
 
+	checkOnly := false
 	if !resuming {
 		status := installer.UpdateStatus(ctx, plan.ResourceID)
 		reason := status.Gap
+		checkOnly = status.CanCheck && !progress.Checked
 		switch {
 		case reason != "":
 		case status.NeedsPro:
 			reason = "Not installed, because installing updates needs Pulse Pro."
-		case status.Waiting == 0:
+		case status.Waiting == 0 && !checkOnly:
 			// Nothing to do, and nothing worth writing down.
 			progress.NextTry = now.Add(patrolUpdateRetryAfter)
 			save(nil, false)
 			return
 		case status.Blocked != "":
 			reason = status.Blocked
-		default:
+		case !checkOnly:
 			reason = plan.backupGap(status, now)
 		}
 		if reason != "" {
@@ -184,8 +191,9 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 	}
 
 	run := installer.InstallUpdates(ctx, plan, PatrolUpdateRequest{
-		ID:       progress.RequestID,
-		ActionID: progress.ActionID,
+		ID:        progress.RequestID,
+		CheckOnly: checkOnly,
+		ActionID:  progress.ActionID,
 		Planned: func(actionID string) error {
 			progress.ActionID = actionID
 			return store.record(plan.ResourceID, func(current *PatrolUpdatePlan) { current.Progress = progress })
@@ -209,6 +217,10 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 	switch run.State {
 	case PatrolUpdateRunning:
 		progress.NextTry = now.Add(patrolUpdateRecheck)
+	case PatrolUpdateChecked:
+		// The machine's next report says whether there is something to install.
+		progress.RequestID, progress.ActionID, progress.NextTry = "", "", now.Add(patrolUpdateRecheck)
+		progress.Checked, progress.Attempt = true, 0
 	case PatrolUpdateSkipped:
 		progress.RequestID, progress.ActionID, progress.NextTry = "", "", now.Add(patrolUpdateRetryAfter)
 		progress.Done = progress.Attempt >= patrolUpdateMaxAttempts

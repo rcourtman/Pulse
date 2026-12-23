@@ -4538,6 +4538,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 			receivedAt,
 			report.Agent.IntervalSeconds,
 		)
+		m.applyAgentLXCPackageUpdates(host.LinkedNodeID, host.ID, &report, observedAt)
 	}
 
 	// If host reports Ceph data, also update the global CephClusters state,

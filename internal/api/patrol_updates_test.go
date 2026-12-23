@@ -291,3 +291,93 @@ func TestPatrolUpdateSaysHowToAllowUpdateChecks(t *testing.T) {
 		t.Fatalf("status = %+v", status)
 	}
 }
+
+func offerPackageCheck(resource *unified.Resource) {
+	resource.Agent.PackageUpdates.PendingCount = 0
+	resource.Agent.PackageUpdates.InventoryHash = testHostPackageEmptyInventoryHash
+	resource.Capabilities[0].Name = hostPackageCheckCapability
+}
+
+func TestPatrolLooksForUpdatesWithoutInstallingThem(t *testing.T) {
+	f := newUpdateInstallerFixture(t, offerPackageCheck)
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); status.Waiting != 0 || !status.CanCheck || status.Blocked != "" {
+		t.Fatalf("status = %+v", status)
+	}
+	found := f.agent.result.Before
+	f.agent.result = &agentexec.HostUpdateResultPayload{
+		ExecutionPhase: agentexec.HostUpdatePhaseRefresh, Before: found, After: found, HealthChecked: true, PackageManagerHealthy: true,
+		Verification: agentexec.HostUpdateVerificationInconclusive,
+		ReasonCode:   agentexec.ActionRefusalPackageInventoryChanged, Error: "package update inventory changed; replan required",
+	}
+	request := ai.PatrolUpdateRequest{ID: "patrol-update:look", CheckOnly: true, Planned: func(string) error { return nil }, Allowed: func(time.Time) bool { return true }}
+	run := f.installer.InstallUpdates(context.Background(), f.plan, request)
+	if run.State != ai.PatrolUpdateChecked || len(f.agent.requests) != 1 || f.agent.requests[0].ExpectedInventoryHash != testHostPackageEmptyInventoryHash {
+		t.Fatalf("run = %+v, requests %+v", run, f.agent.requests)
+	}
+	record, _, err := f.store.GetActionAudit(run.ActionID)
+	if err != nil || record.Request.CapabilityName != hostPackageCheckCapability || record.State != unified.ActionStateCompleted {
+		t.Fatalf("record = %+v, %v", record, err)
+	}
+	if summary := unified.CanonicalActionResultV2(record).Execution.Summary; summary != "Package lists refreshed. 3 updates are waiting. Nothing was installed." {
+		t.Fatalf("summary = %q", summary)
+	}
+
+	// A request to look never turns into an install, nor the other way around.
+	f = newUpdateInstallerFixture(t, nil)
+	if run := f.installer.InstallUpdates(context.Background(), f.plan, request); run.State != ai.PatrolUpdateSkipped || len(f.agent.requests) != 0 {
+		t.Fatalf("looked where updates wait: %+v", run)
+	}
+	f = newUpdateInstallerFixture(t, offerPackageCheck)
+	if run, _ := f.install(true); run.State != ai.PatrolUpdateSkipped || len(f.agent.requests) != 0 {
+		t.Fatalf("installed where nothing waits: %+v", run)
+	}
+}
+
+// The agent on a Proxmox node updates a container that has none of its own.
+func TestPatrolUpdatesAContainerThroughItsNode(t *testing.T) {
+	inside := func(resource *unified.Resource) {
+		updates := resource.Agent.PackageUpdates
+		resource.Type, resource.Agent, resource.Name = unified.ResourceTypeSystemContainer, nil, "pihole"
+		resource.Sources = []unified.DataSource{unified.SourceProxmox}
+		resource.SourceStatus = map[unified.DataSource]unified.SourceStatus{unified.SourceProxmox: {Status: "online", LastSeen: resource.LastSeen}}
+		resource.Proxmox = &unified.ProxmoxData{VMID: 105, NodeName: "node", Instance: "pve", RuntimeStatus: "running", PackageUpdates: updates, PackageUpdateAgentID: "agent-1"}
+	}
+	f := newUpdateInstallerFixture(t, inside)
+	h := f.installer.resources
+	support := func(support agentexec.HostPackageUpdateSupport) {
+		h.SetActionExecutor(newRoutedActionExecutor(h, newHostUpdateActionExecutor(h, supportingHostUpdateAgent{f.agent, support})))
+	}
+	support(agentexec.HostPackageUpdateSupport{Ready: true})
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); status.Waiting != 3 || !status.Guest || !strings.Contains(status.Blocked, "too old") {
+		t.Fatalf("an agent that can't reach into containers: %+v", status)
+	}
+	support(agentexec.HostPackageUpdateSupport{Ready: true, Containers: true})
+	run, _ := f.install(true)
+	if run.State != ai.PatrolUpdateInstalled || len(f.agent.requests) != 1 || f.agent.requests[0].ContainerVMID != 105 || f.agent.agentID != "agent-1" {
+		t.Fatalf("run = %+v, requests %+v to %q", run, f.agent.requests, f.agent.agentID)
+	}
+}
+
+func TestPatrolSaysWhatAContainerNeedsForUpdates(t *testing.T) {
+	container := unified.Resource{Type: unified.ResourceTypeSystemContainer, Proxmox: &unified.ProxmoxData{VMID: 105, NodeName: "node", Instance: "pve", RuntimeStatus: "running"}}
+	for name, test := range map[string]struct {
+		node *unified.AgentData
+		says string
+	}{
+		"no agent on the node": {says: "Install the Pulse agent on its Proxmox machine"},
+		"commands off":         {node: &unified.AgentData{AgentID: "agent-1"}, says: "Commands are not enabled"},
+		"checks off":           {node: &unified.AgentData{AgentID: "agent-1", CommandsEnabled: true, APTCheckState: "disabled"}, says: "doesn't let Pulse check"},
+		"not reported":         {node: &unified.AgentData{AgentID: "agent-1", CommandsEnabled: true}, says: "Debian and Ubuntu"},
+	} {
+		registry := unified.NewRegistry(nil)
+		if test.node != nil {
+			registry.IngestResources([]unified.Resource{{
+				ID: "agent:node", Type: unified.ResourceTypeAgent, Name: "node", LastSeen: time.Now(), Agent: test.node,
+				Proxmox: &unified.ProxmoxData{NodeName: "node", Instance: "pve"},
+			}})
+		}
+		if _, gap := patrolGuestContainerUpdateTarget(registry, container); !strings.Contains(gap, test.says) {
+			t.Errorf("%s: %q", name, gap)
+		}
+	}
+}

@@ -11643,3 +11643,11 @@ host's address and published port. No projection or identity rule changes.
 An action whose origin surface is `patrol_schedule` reads "From Patrol" and links to
 the Patrol page. No resource projection or identity rule changes. Proof:
 `frontend-modern/src/features/actions/__tests__/actionOrigin.test.ts`.
+
+### Package updates of LXC containers (23 December 2026)
+
+`ProxmoxData.PackageUpdates` holds what the node's agent found inside a container.
+`PackageUpdateAgentID` is that agent and is never serialized. A running, unlocked
+container that isn't a template offers `install_os_updates`, or `check_os_updates`
+when nothing waits, on the terms of a machine. Machines offer `check_os_updates`
+too. Proof: `adapters_test.go`.

@@ -52,9 +52,11 @@ type PatrolUpdatePlan struct {
 
 // PatrolUpdateProgress is where Patrol is within one window.
 type PatrolUpdateProgress struct {
-	Window    time.Time `json:"window,omitzero"`
-	Attempt   int       `json:"attempt,omitempty"`
-	Done      bool      `json:"done,omitempty"`
+	Window  time.Time `json:"window,omitzero"`
+	Attempt int       `json:"attempt,omitempty"`
+	Done    bool      `json:"done,omitempty"`
+	// Checked is set once Patrol has looked for new updates in this window.
+	Checked   bool      `json:"checked,omitempty"`
 	NextTry   time.Time `json:"next_try,omitzero"`
 	RequestID string    `json:"request_id,omitempty"`
 	// ActionID is known before the update starts. A request without one never
@@ -67,6 +69,8 @@ type PatrolUpdateState string
 
 const (
 	PatrolUpdateInstalled PatrolUpdateState = "installed"
+	// PatrolUpdateChecked means Patrol looked for new updates.
+	PatrolUpdateChecked PatrolUpdateState = "checked"
 	// PatrolUpdateSkipped means nothing was changed.
 	PatrolUpdateSkipped PatrolUpdateState = "skipped"
 	PatrolUpdateRunning PatrolUpdateState = "running"

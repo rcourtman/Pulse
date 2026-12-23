@@ -12782,3 +12782,19 @@ registration, commands, reports and updates are unchanged.
 
 The outbound limit on `PUT /api/ai/patrol/app` applies to the Pulse server alone. No
 agent command, registration or setup contract changes.
+
+### LXC containers are updated from their node (23 December 2026)
+
+`internal/hostagent/container_package_updates.go` checks and installs the APT
+updates of the running Debian, Devuan and Ubuntu containers on a Proxmox node. It
+exists only with both local opt-ins (APT checks and commands), root systemd
+service and ready containment. The `container-package` catalog accepts
+`pct exec <vmid> -- ` followed by one of four fixed commands and nothing else.
+Every container has its own `packageUpdateManager`, and its inventory hash is
+scoped with `lxc:<vmid>`, so a request can't match another container or the
+node, also on an agent that ignores `container_vmid`. Inspections run in the
+background, one container at a time, and never delay a report. Package work on
+one machine shares the host lease. Results travel in the existing LXC inventory,
+and queued reports lose them when APT checks are turned off. The agent registers
+protocol 2 when it can do this.
+Proof: `container_package_updates_test.go`, `typed_action_command_test.go`.

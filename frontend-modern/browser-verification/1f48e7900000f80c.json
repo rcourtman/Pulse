@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "2628e33ff8554afcdca56d4f973ef85e64bb7a68",
+  "verified_at": "2026-12-23T04:14:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/actions/actionPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "7239561e69ff9ee66c0c9d8ad5b0e45e7ad139a73b048c5e5afa122e624eefd1",
+    "frontend-modern/src/features/actions/actionPresentation.ts": "0a8ab28784600291a73c13af16ec195b0fd8f2d29b9621176561f6ca77c37309"
+  },
+  "routes": [
+    "/proxmox",
+    "/actions"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1280x900 dark and phone 390x844 light, with no horizontal overflow and no page errors",
+    "The Updates card of a real Ubuntu 24.04 LXC container without a Pulse agent, after Patrol looked for new updates and installed the one it found",
+    "Action history with Check for operating system updates and Install operating system updates for that container"
+  ],
+  "interactions": [
+    "Opened the container on the Proxmox page and its Patrol tab",
+    "Opened History on the Actions page and the record of the check"
+  ]
+}

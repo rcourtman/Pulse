@@ -640,6 +640,18 @@ collector still refuses.
   Dpkg::Options::=--force-confold upgrade`, each in the runner's transient systemd
   unit. No package name, option or path comes from Pulse. The package cache
   cleanup stays with the action runner.
+- **Looking for updates.** The regular APT check never refreshes package lists.
+  They are refreshed only when an admin approves **Check for operating system
+  updates**, when an approved update starts, or in the window of a schedule.
+  Whatever a refresh finds is not installed until it has been reviewed, or the
+  schedule covers it.
+- **LXC containers.** On a Proxmox node the same two permissions also cover the
+  running Debian, Devuan and Ubuntu containers on that node. The agent runs the same fixed
+  commands in them through `pct exec`. It checks them for updates every 30
+  minutes, without refreshing their lists, and reports the same fields as for
+  the node. An approval for one container never fits another container or the
+  node. Such a command runs in the container without the transient unit's
+  sandbox, because `pct exec` has to enter the container.
 - **Who decides.** An admin approves an update, or set a schedule for this one
   machine beforehand. The emergency stop and a lock on the resource win over both.
   The agent refuses if the waiting updates are not the ones that were reviewed.

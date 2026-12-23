@@ -158,9 +158,13 @@ Patrol may do it.
 | Where | What Patrol installs | What it needs |
 | --- | --- | --- |
 | Debian, Ubuntu and other systems that use APT | The waiting system updates. It never removes a package or restarts the machine, and tells you when a restart is needed | A current Pulse agent that runs as its systemd service, with commands and package update checks turned on. [How to turn them on](UNIFIED_AGENT.md) |
-| A VM or LXC container | The same, inside it | The Pulse agent inside it |
+| A Debian or Ubuntu LXC container | The same, inside it | The Pulse agent on its Proxmox node, set up as above. Nothing has to be installed in the container. A Pulse agent inside it works too |
+| A VM | The same, inside it | The Pulse agent inside it |
 | A Docker container | The latest version of its image | Commands turned on for the agent on its host. Containers from a registered Compose file, and containers that share a network with others, still need your review each time |
 
+- **Patrol looks first.** Many machines and containers never look for new updates
+  by themselves. When nothing seems to be waiting, Patrol refreshes the package
+  lists once in each window, then installs what turned up.
 - **One at a time.** Patrol updates one machine or container at a time, so a bad
   update can't reach all of them at once.
 - **Backups first.** For a VM or LXC container you can require a recent backup.

@@ -259,26 +259,7 @@ func resourceFromHost(host models.Host) (Resource, ResourceIdentity) {
 		LinkedContainerID:       host.LinkedContainerID,
 	}
 	if host.PackageUpdates != nil {
-		packages := make([]AgentPackageUpdate, len(host.PackageUpdates.Packages))
-		for i, pkg := range host.PackageUpdates.Packages {
-			packages[i] = AgentPackageUpdate{
-				Name:             pkg.Name,
-				InstalledVersion: pkg.InstalledVersion,
-				AvailableVersion: pkg.AvailableVersion,
-			}
-		}
-		agent.PackageUpdates = &AgentPackageUpdateMeta{
-			Supported:       host.PackageUpdates.Supported,
-			Manager:         host.PackageUpdates.Manager,
-			InventoryHash:   host.PackageUpdates.InventoryHash,
-			PendingCount:    host.PackageUpdates.PendingCount,
-			Packages:        packages,
-			CheckedAt:       host.PackageUpdates.CheckedAt,
-			KernelInventory: host.PackageUpdates.KernelInventory.Clone(),
-			ObservedAt:      host.PackageUpdates.ObservedAt,
-			RebootRequired:  host.PackageUpdates.RebootRequired,
-			Error:           host.PackageUpdates.Error,
-		}
+		agent.PackageUpdates = agentPackageUpdateMetaFromModel(host.PackageUpdates)
 		// A downgrade can restore a host last seen in a Preview build.
 		if featurerelease.SoftwareUpdates() && host.APTCheckState == "enabled" {
 			agent.PackageUpdates.APTRefreshMarkerAt = host.PackageUpdates.APTRefreshMarkerAt
@@ -674,16 +655,41 @@ func hostActionCapabilities(host models.Host) []ResourceCapability {
 }
 
 func hostPackageUpdateCapabilities(host models.Host) []ResourceCapability {
-	status := host.PackageUpdates
-	now := time.Now().UTC()
-	meta := agentPackageUpdateMetaFromModel(status)
-	if !host.CommandsEnabled || host.OperationReceiptVersion != operationreceipt.ProtocolVersion || status == nil || !status.Supported || strings.TrimSpace(status.Manager) != "apt" || strings.TrimSpace(status.InventoryHash) == "" || status.PendingCount <= 0 || strings.TrimSpace(status.Error) != "" || !HostPackageUpdateTelemetryFresh(meta, now) {
+	if !host.CommandsEnabled || host.OperationReceiptVersion != operationreceipt.ProtocolVersion {
 		return nil
+	}
+	return packageUpdateCapabilities(host.PackageUpdates, "host")
+}
+
+// containerPackageUpdateCapabilities offers the updates the agent on an LXC
+// container's node found inside it. That agent reports them only where it may
+// also install them, and it is asked again before anything is.
+func containerPackageUpdateCapabilities(ct *models.Container) []ResourceCapability {
+	if strings.TrimSpace(ct.PackageUpdateAgentID) == "" || ct.Status != "running" || ct.Template || strings.TrimSpace(ct.Lock) != "" {
+		return nil
+	}
+	return packageUpdateCapabilities(ct.PackageUpdates, "container")
+}
+
+func packageUpdateCapabilities(status *models.HostPackageUpdateStatus, system string) []ResourceCapability {
+	if status == nil || !status.Supported || strings.TrimSpace(status.Manager) != "apt" || strings.TrimSpace(status.InventoryHash) == "" || strings.TrimSpace(status.Error) != "" || !HostPackageUpdateTelemetryFresh(&AgentPackageUpdateMeta{CheckedAt: status.CheckedAt, ObservedAt: status.ObservedAt}, time.Now().UTC()) {
+		return nil
+	}
+	if status.PendingCount <= 0 {
+		return []ResourceCapability{{
+			Name:                 "check_os_updates",
+			Type:                 CapabilityTypeCommon,
+			Description:          "Refresh APT metadata to find new package updates for the " + system + ". Installs nothing.",
+			MinimumApprovalLevel: ApprovalAdmin,
+			AutoAuthorization:    AutoAuthorizeElevated,
+			Platform:             "linux",
+			InternalHandler:      hostPackageUpdateHandler,
+		}}
 	}
 	return []ResourceCapability{{
 		Name:                 "install_os_updates",
 		Type:                 CapabilityTypeCommon,
-		Description:          "Refresh APT metadata and install standard OS package upgrades without removing packages or rebooting the host.",
+		Description:          "Refresh APT metadata and install standard OS package upgrades without removing packages or rebooting the " + system + ".",
 		MinimumApprovalLevel: ApprovalAdmin,
 		AutoAuthorization:    AutoAuthorizeElevated,
 		Platform:             "linux",
@@ -732,7 +738,26 @@ func agentPackageUpdateMetaFromModel(status *models.HostPackageUpdateStatus) *Ag
 	if status == nil {
 		return nil
 	}
-	return &AgentPackageUpdateMeta{CheckedAt: status.CheckedAt, ObservedAt: status.ObservedAt}
+	packages := make([]AgentPackageUpdate, len(status.Packages))
+	for i, pkg := range status.Packages {
+		packages[i] = AgentPackageUpdate{
+			Name:             pkg.Name,
+			InstalledVersion: pkg.InstalledVersion,
+			AvailableVersion: pkg.AvailableVersion,
+		}
+	}
+	return &AgentPackageUpdateMeta{
+		Supported:       status.Supported,
+		Manager:         status.Manager,
+		InventoryHash:   status.InventoryHash,
+		PendingCount:    status.PendingCount,
+		Packages:        packages,
+		CheckedAt:       status.CheckedAt,
+		KernelInventory: status.KernelInventory.Clone(),
+		ObservedAt:      status.ObservedAt,
+		RebootRequired:  status.RebootRequired,
+		Error:           status.Error,
+	}
 }
 
 func agentStorageCleanupMetaFromModel(status *models.HostStorageCleanupStatus) *AgentStorageCleanupMeta {
@@ -2076,6 +2101,9 @@ func resourceFromContainerWithBundle(ct *models.Container, bundle *proxmoxGuestI
 		Tags:       ct.Tags,
 	}
 	resource.Capabilities = proxmoxGuestLifecycleCapabilitiesInto("ct", "lxc", ct.Status, ct.Template, ct.Lock, &bundle.capabilities)
+	bundle.proxmox.PackageUpdates = agentPackageUpdateMetaFromModel(ct.PackageUpdates)
+	bundle.proxmox.PackageUpdateAgentID = ct.PackageUpdateAgentID
+	resource.Capabilities = append(resource.Capabilities, containerPackageUpdateCapabilities(ct)...)
 	hostnames := emptyProxmoxHostnames
 	if name := strings.TrimSpace(ct.Name); name != "" {
 		bundle.hostnames[0] = name

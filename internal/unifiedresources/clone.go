@@ -195,6 +195,7 @@ func cloneProxmoxData(in *ProxmoxData) *ProxmoxData {
 	out.TemperatureMonitoringEnabled = cloneBoolPtr(in.TemperatureMonitoringEnabled)
 	out.PendingUpdatesCheckedAt = cloneTimePtr(in.PendingUpdatesCheckedAt)
 	out.SensorSetupOutdated = cloneBoolPtr(in.SensorSetupOutdated)
+	out.PackageUpdates = cloneAgentPackageUpdateMeta(in.PackageUpdates)
 	return &out
 }
 
@@ -1749,6 +1750,7 @@ func (a *resourceCloneArena) cloneProxmoxData(in *ProxmoxData) *ProxmoxData {
 	out.TemperatureMonitoringEnabled = a.cloneBoolPtr(in.TemperatureMonitoringEnabled)
 	out.PendingUpdatesCheckedAt = a.cloneTimePtr(in.PendingUpdatesCheckedAt)
 	out.SensorSetupOutdated = a.cloneBoolPtr(in.SensorSetupOutdated)
+	out.PackageUpdates = cloneAgentPackageUpdateMeta(in.PackageUpdates)
 	return out
 }
 

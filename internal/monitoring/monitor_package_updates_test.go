@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
@@ -132,5 +133,37 @@ func TestAPTInspectionIssueAdmission(t *testing.T) {
 				t.Fatalf("unexpected failure projection: %+v", got)
 			}
 		})
+	}
+}
+
+func TestAgentLXCPackageUpdatesReachOnlyTheirContainer(t *testing.T) {
+	m, inventory := livePointReadFixture(0)
+	updates := &agentshost.PackageUpdateStatus{Supported: true, Manager: "apt", InventoryHash: "sha256:" + strings.Repeat("a", 64), PendingCount: 4, CheckedAt: livePointReadTime}
+	inventory.Containers[0].PackageUpdates = updates
+	inventory.Containers = append(inventory.Containers, agentshost.ProxmoxLXCContainer{VMID: 999, Name: "not admitted", PackageUpdates: updates})
+	report := &agentshost.Report{ProxmoxLXC: inventory, Host: agentshost.HostInfo{APTChecksEnabled: new(true)}}
+	container := func() models.Container {
+		ct := models.Container{Instance: "pve-a", Node: "node-a", VMID: 100, Name: "web", Status: "running"}
+		m.enrichContainerWithAgentLXCFilesystems("pve-a", "node-a", &ct, livePointReadTime)
+		return ct
+	}
+
+	m.applyAgentLXCFilesystems("node-id", "agent-a", inventory, livePointReadTime, 30)
+	m.applyAgentLXCPackageUpdates("node-id", "agent-b", report, livePointReadTime)
+	if ct := container(); ct.PackageUpdates != nil {
+		t.Fatalf("took updates from an agent that isn't the node's: %+v", ct.PackageUpdates)
+	}
+	m.applyAgentLXCPackageUpdates("node-id", "agent-a", report, livePointReadTime)
+	ct := container()
+	if ct.PackageUpdates == nil || ct.PackageUpdates.PendingCount != 4 || ct.PackageUpdateAgentID != "agent-a" {
+		t.Fatalf("container = %+v from %q", ct.PackageUpdates, ct.PackageUpdateAgentID)
+	}
+	if len(m.proxmoxLXCFilesystemsCache) != 1 {
+		t.Fatal("updates admitted a container that its report did not")
+	}
+	report.Host.APTChecksEnabled = new(false)
+	m.applyAgentLXCPackageUpdates("node-id", "agent-a", report, livePointReadTime)
+	if ct := container(); ct.PackageUpdates != nil {
+		t.Fatal("kept updates after the machine withdrew its permission")
 	}
 }

@@ -337,7 +337,7 @@ export interface PatrolUpdatePlan extends PatrolUpdateSchedule {
   stopped?: boolean;
   last_run?: {
     at: string;
-    state: 'installed' | 'skipped' | 'running' | 'failed';
+    state: 'installed' | 'checked' | 'skipped' | 'running' | 'failed';
     summary: string;
     action_id?: string;
   };

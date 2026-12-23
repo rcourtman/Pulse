@@ -31,7 +31,11 @@ var (
 // catalog allowed to mutate OS packages. Callers select a typed operation;
 // package-manager commands and flags never cross the network boundary.
 type packageUpdateManager struct {
-	platform        string
+	platform string
+	// scope names the container this manager works in. It is part of the
+	// inventory hash, so a request for one system never matches another, not
+	// even on an agent too old to know about containers.
+	scope           string
 	now             func() time.Time
 	cacheTTL        time.Duration
 	run             func(context.Context, []string, string, ...string) packageUpdateCommandResult
@@ -137,7 +141,7 @@ func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) a
 
 	snapshot.Packages = parseAPTSimulatedUpgrades(result.stdout)
 	snapshot.PendingCount = countAPTSimulatedUpgrades(result.stdout)
-	snapshot.InventoryHash = aptUpgradeInventoryHash(result.stdout)
+	snapshot.InventoryHash = scopedAPTUpgradeInventoryHash(m.scope, result.stdout)
 	// Bind the evidence to this simulation, never to a later heartbeat.
 	if m.aptMetadata != nil && ctx.Err() == nil {
 		snapshot.APTRefreshMarkerAt, snapshot.APTMetadataIssue = m.aptMetadata(snapshot.CheckedAt)
@@ -396,6 +400,10 @@ func countAPTSimulatedUpgrades(output string) int {
 }
 
 func aptUpgradeInventoryHash(output string) string {
+	return scopedAPTUpgradeInventoryHash("", output)
+}
+
+func scopedAPTUpgradeInventoryHash(scope, output string) string {
 	lines := make([]string, 0)
 	scanner := bufio.NewScanner(strings.NewReader(output))
 	for scanner.Scan() {
@@ -405,6 +413,9 @@ func aptUpgradeInventoryHash(output string) string {
 		}
 	}
 	sort.Strings(lines)
+	if scope != "" {
+		lines = append([]string{scope}, lines...)
+	}
 	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
 	return "sha256:" + hex.EncodeToString(sum[:])
 }

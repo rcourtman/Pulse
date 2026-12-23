@@ -10625,3 +10625,10 @@ instruction, connection or schedule refers to. Both are new files without a
 migration, and an older version ignores them. Before updating a VM or LXC container
 a schedule can require a recent backup; it reads the last backup Pulse already
 knows and starts none itself.
+
+### Container updates keep the backup requirement (23 December 2026)
+
+Updates installed inside an LXC container through its node follow the same
+schedule rules as before: the required recent backup is checked before every
+install. Looking for new updates changes no package and needs no backup. The
+`ProxmoxData` fields added for this don't touch storage or recovery points.

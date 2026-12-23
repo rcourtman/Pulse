@@ -373,7 +373,9 @@ truncated or cancelled output rather than reporting zero pending updates.
 On an agent that is also allowed to run commands, this permission lets Pulse
 install the waiting updates after an admin approves them, or on a
 [schedule](AI.md#let-patrol-install-updates) you set for that machine. The agent
-must run as its systemd service. Without permission to run commands it only
+must run as its systemd service. On a Proxmox node both permissions together also
+cover the running Debian, Devuan and Ubuntu LXC containers, which the agent
+checks and updates from outside. Without permission to run commands it only
 reports. See [what runs and who decides](AGENT_SECURITY.md#package-updates-on-a-command-enabled-collector).
 
 Agent Doctor shows the reported collector service user, command-authority
