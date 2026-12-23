@@ -415,6 +415,20 @@ describe('getUnifiedResourceAlertResourceIds', () => {
       'mock-cluster-1-pve1-109',
     ]);
   });
+
+  it("lists the key an agent raises its Unraid array's alerts on", () => {
+    // Shape from a v6.11.0 /api/resources payload.
+    const array = {
+      id: 'storage-1',
+      type: 'storage',
+      name: 'Tower Array',
+      metricsTarget: { resourceType: 'storage', resourceId: 'machine-1/storage:unraid-array' },
+    } as unknown as Resource;
+
+    expect(getUnifiedResourceAlertResourceIds(array)).toContain(
+      'agent:machine-1/storage:unraid-array',
+    );
+  });
 });
 
 describe('getAlertsForUnifiedResource', () => {

@@ -209,6 +209,10 @@ const alertTone = (level: string): 'critical' | 'warning' =>
 const LOAD_ALERTS =
   /^(cpu|memory|temperature|disk-?temperature|disk-?(read|write)|network-?(in|out)|message-age|snapshot-age|custom-sensor|docker-container-memory-limit)$/i;
 
+/** A newer image is a job for a quiet evening, though an alert announces it. */
+const isWaitingUpdate = (alert: Alert): boolean =>
+  alert.type === 'docker-container-update' && alert.level !== 'critical';
+
 /** Patrol's checks that an alert of this type already speaks for. */
 const checksOfAlert = (type: string): readonly string[] => {
   if (LOAD_ALERTS.test(type)) return [];
@@ -258,7 +262,7 @@ const hasFailingCheck = (resource: Resource | undefined): boolean =>
 
 const noteFor = (
   tone: SummaryTone,
-  listed: SummaryNeed | undefined,
+  listed: { text: string } | undefined,
   reasons: readonly string[] | undefined,
 ): string | undefined => {
   if (isSummaryProblem(tone)) return listed?.text ?? reasons?.[0] ?? 'Needs attention';
@@ -321,6 +325,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   };
 
   const explained = new Set<string>();
+  const updates: SummaryUpkeepThing[] = [];
   for (const alert of input.alerts) {
     const owner = ownerOf(clean(alert.resourceId));
     if (owner) explained.add(owner.id);
@@ -328,14 +333,22 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     if (alert.acknowledged) continue;
     const subject = clean(alert.resourceName) || (owner ? resourceName(owner) : 'Pulse');
     const where = clean(alert.nodeDisplayName) || clean(alert.node);
-    add(owner?.id ?? (clean(alert.resourceId) || alert.id), {
-      tone: alertTone(alert.level),
-      subject,
+    const id = owner?.id ?? (clean(alert.resourceId) || alert.id);
+    const line = {
       // A connection's address is not a place anyone would recognise.
       ...(where && !alreadyNames(subject, where) && !where.includes('://') ? { where } : {}),
       text: withoutSubject(alertText(alert, nowMs), subject),
-      sinceMs: epoch(alert.startTime),
       href: hrefFor(owner ?? machineOf(alert)) ?? '/alerts',
+    };
+    if (isWaitingUpdate(alert)) {
+      updates.push({ id, name: subject, ...line });
+      continue;
+    }
+    add(id, {
+      tone: alertTone(alert.level),
+      subject,
+      ...line,
+      sinceMs: epoch(alert.startTime),
     });
   }
 
@@ -460,6 +473,14 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     }
   }
 
+  if (updates.length > 0) {
+    upkeep.push({
+      id: 'image_update',
+      text: `${updates.length} containers have a newer image waiting`,
+      things: updates.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
+    });
+  }
+
   const byUrgency = (a: Problem, b: Problem): number =>
     TONE_RANK[a.tone] - TONE_RANK[b.tone] || (b.sinceMs ?? 0) - (a.sinceMs ?? 0);
   const needs: SummaryNeed[] = [...problems].map(([id, list]) => {
@@ -512,7 +533,11 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       note:
         hasFailingCheck(byId.get(item.id)) && !needById.has(item.id)
           ? 'Its check is failing'
-          : noteFor(tone, needById.get(item.id), item.attentionReasons),
+          : noteFor(
+              tone,
+              needById.get(item.id) ?? updates.find((update) => update.id === item.id),
+              item.attentionReasons,
+            ),
       ...readings(item.id, isOff(item.id, tone), item),
       href: hrefFor(byId.get(item.id)),
     };

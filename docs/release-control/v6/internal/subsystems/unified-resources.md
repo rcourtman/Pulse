@@ -11755,3 +11755,13 @@ Upkeep goes below, one line for each kind of check, and never changes the tone o
 resource. A check is left out when an alert or a finding already says the same about
 the same resource. Resource identity and health verdicts are unchanged.
 Proof: `summaryModel.test.ts`, `SummarySurface.test.tsx`.
+
+A warning that a container has a newer image waiting goes with upkeep as well. The
+alert itself, its count on Alerts and the container's own verdict stay as they are,
+and one that somebody raised to critical is listed with what is broken.
+Proof: `summaryModel.test.ts`.
+
+`getUnifiedResourceAlertResourceIds` also knows the `agent:<id>/storage:<name>` key
+that an agent raises its own storage's alerts on, as `ResolveActiveAlertOwner` does
+on the server. An Unraid array now shows its own alert, and Summary says once that it
+has no parity. Proof: `utils/__tests__/alerts.test.ts`, `summaryModel.test.ts`.
