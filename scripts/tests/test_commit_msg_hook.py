@@ -37,6 +37,16 @@ class CommitMsgHookTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_rejects_tool_credit_even_in_a_merge(self) -> None:
+        for subject in ("docs: update guide", "Merge branch 'main' into guide"):
+            with self.subTest(subject=subject):
+                result = self.run_hook(
+                    f"{subject}\n\nAlign the setup steps.\n\n"
+                    "Co-Authored-By: Claude <noreply@anthropic.com>\n"
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("credits a coding tool", result.stderr)
+
     def test_rejects_em_dash_in_subject(self) -> None:
         result = self.run_hook(
             "docs: update guide \u2014 clearer steps\n\n"
