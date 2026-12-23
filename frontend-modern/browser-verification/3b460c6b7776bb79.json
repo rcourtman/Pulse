@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "base_sha": "0fd1cc30973dcdb6b02ac098dc63dce8d88cf1ac",
+  "verified_at": "2026-12-23T23:40:41Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/features/infrastructureMap/EstateViewTabs.tsx",
+    "frontend-modern/src/features/summary/SummaryRows.tsx",
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/features/summary/summaryFolds.ts",
+    "frontend-modern/src/utils/useAppShellScrollMemory.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "1c4b2ae38c94fb57259019d30de79f3fc7220428c4163a1219fe76eeb7f3c10e",
+    "frontend-modern/src/features/infrastructureMap/EstateViewTabs.tsx": "c4dcd823f1f93f1a3c0a71afc33689928bf0db44b7c46262421e12f03621e5bf",
+    "frontend-modern/src/features/summary/SummaryRows.tsx": "a211c09b4e82ce2907f347d96e69db1d35e5814b8d5ce4bb2f10f617bbcfcd86",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "dafbadd1544039c2494611e1a03e781af3c8d73732b4d181a47255adc70c1b74",
+    "frontend-modern/src/features/summary/summaryFolds.ts": "2b2e95268875b34f8f8983521ff4884117c54eb13e5216d1fbc1f6d8fcd439de",
+    "frontend-modern/src/utils/useAppShellScrollMemory.ts": "c9e9513f5bd7a354a673bf3c663fbd8a8383d4b52c4beb924842a85db78b80c6"
+  },
+  "routes": [
+    "/summary",
+    "/map",
+    "/proxmox/overview",
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 660,
+      "theme": "light"
+    },
+    {
+      "width": 385,
+      "height": 656,
+      "theme": "dark"
+    },
+    {
+      "width": 360,
+      "height": 656,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "On a real Android phone, before this change: Back from a problem returned to a folded Summary scrolled to another part of the page, and in a preview build the Map tab was cut off.",
+    "Preview build at 360, 385, 430, 768 and 1440 pixels: Summary and Map both fit with the Preview tag and either wording of the start-page button, and nothing scrolls sideways."
+  ],
+  "interactions": [
+    "At 390 pixels, followed a guest from half way down Summary to the Proxmox page and pressed Back, at normal speed and slowed six times. Summary returned to the same 544 pixels both times. An earlier build of this change ended at 0.",
+    "At 1280 pixels, pressed Back while the Proxmox page was still scrolling to the guest, three times, once slowed. Summary stayed where it was left. Before, the unfinished scroll could carry it to the bottom.",
+    "Opened Alerts from part way down Proxmox. It opened at its top, and Back returned to the same place on Proxmox."
+  ],
+  "browser": "Production builds on a private mock Pulse server, in Chromium with touch at phone width and in the browser specs on Chromium, mobile Chrome and mobile WebKit. The faults were found in Chrome on a real phone. The fixed build has not been back on that phone."
+}

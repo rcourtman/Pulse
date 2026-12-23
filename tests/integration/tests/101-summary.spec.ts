@@ -207,10 +207,13 @@ test.describe("Summary", () => {
     await job.click();
     await expect(upkeep.getByRole("link")).toHaveCount(2);
 
-    const summaryUrl = page.url();
+    // Back returns to the line as it was left, not to a folded page.
     await upkeep.getByRole("link").first().click();
     await expect(page).toHaveURL(/resource=/, { timeout: 30_000 });
-    await page.goto(summaryUrl, { waitUntil: "domcontentloaded" });
+    await page.goBack();
+    await expect(page).toHaveURL(/\/summary$/);
+    await expect(upkeep.getByRole("link")).toHaveCount(2, { timeout: 60_000 });
+    await expect(upkeep.getByRole("link").first()).toBeInViewport();
 
     await page
       .getByRole("link", { name: /^Patrol checked 40 things/ })

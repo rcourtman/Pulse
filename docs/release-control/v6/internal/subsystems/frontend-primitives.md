@@ -12369,3 +12369,9 @@ Proof: `AppLayout.test.tsx`, `App.architecture.test.ts`, `SummarySurface.test.ts
 Summary lists a warning about a newer container image under **When you have time**,
 in the same row as Patrol's upkeep. No primitive changes.
 Proof: `summaryModel.test.ts`.
+
+### The line under Summary and Map (23 December 2026)
+
+`EstateViewTabs` keeps its tabs on the same bottom line as the button beside them, which
+is taller than the tabs on a phone. `Subtabs` and `Button` do not change.
+Proof: `101-summary.spec.ts`.

@@ -44,6 +44,7 @@ import { getMetricColorClass } from '@/utils/metricThresholds';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getStartPage, setStartPage } from '@/utils/startPage';
 import { HostCard, RailRow, RowLink, ToneDot, UpkeepRow, toneTextClass } from './SummaryRows';
+import { createSummaryFold } from './summaryFolds';
 import {
   EMPTY_SUMMARY,
   buildSummaryModel,
@@ -124,7 +125,7 @@ export function SummarySurface() {
   const [model, setModel] = createStore<SummaryModel>({ ...EMPTY_SUMMARY });
   createComputed(() => setModel(reconcile(compute(), { key: 'id' })));
 
-  const [allNeeds, setAllNeeds] = createSignal(false);
+  const [allNeeds, setAllNeeds] = createSummaryFold('needs');
   const needs = () => (allNeeds() ? model.needs : model.needs.slice(0, NEEDS_SHOWN));
   const fold = () => isMobile() || model.guestCount > GUESTS_LISTED;
   const hasProxmox = () => model.groups.some((group) => group.id === 'proxmox');
@@ -160,6 +161,12 @@ export function SummarySurface() {
     setStartsHere(here);
   };
 
+  const StartPageButton = () => (
+    <Button variant="secondary" size="sm" onClick={() => chooseStart(!startsHere())}>
+      {startsHere() ? 'Stop starting here' : 'Make this my start page'}
+    </Button>
+  );
+
   return (
     <div class="space-y-2" data-testid="summary-page">
       <EstateViewTabs
@@ -167,9 +174,9 @@ export function SummarySurface() {
         actions={
           <>
             <FeaturePreviewTag feature="summary" />
-            <Button variant="secondary" size="sm" onClick={() => chooseStart(!startsHere())}>
-              {startsHere() ? 'Stop starting here' : 'Make this my start page'}
-            </Button>
+            <Show when={!isMobile()}>
+              <StartPageButton />
+            </Show>
           </>
         }
       />
@@ -460,6 +467,12 @@ export function SummarySurface() {
               </ul>
             </RailSection>
           </div>
+        </div>
+      </Show>
+      {/* On a phone the tabs need the room at the top, and this is asked once. */}
+      <Show when={isMobile() && !kioskMode()}>
+        <div class="flex justify-center pt-1">
+          <StartPageButton />
         </div>
       </Show>
     </div>

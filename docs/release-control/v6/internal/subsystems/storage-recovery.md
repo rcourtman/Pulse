@@ -10738,3 +10738,10 @@ Summary lists guests whose last backup is more than a month old in one line, fro
 Patrol's rounds, and leaves a guest out where a backup alert or finding is active.
 Its Backups box, the Backups page and how backups are rated are unchanged.
 Proof: `summaryModel.test.ts`.
+
+### The app shell keeps a page's place (23 December 2026)
+
+Back from another section returns to the same place in the storage and backup tables,
+through `useAppShellScrollMemory` in `App.tsx`. Moving between Proxmox tabs keeps the
+place as before. No storage or recovery data changes.
+Proof: `useAppShellScrollMemory.test.tsx`.

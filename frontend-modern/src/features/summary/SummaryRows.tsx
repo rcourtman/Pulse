@@ -1,5 +1,5 @@
 import { A } from '@solidjs/router';
-import { For, Show, createSignal, createUniqueId, type JSX } from 'solid-js';
+import { For, Show, createUniqueId, untrack, type JSX } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import { ProgressBar } from '@/components/shared/ProgressBar';
@@ -8,6 +8,7 @@ import { namePatrolThings } from '@/features/patrol/patrolRoundsPresentation';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { getMetricColorClass, type MetricType } from '@/utils/metricThresholds';
 import { formatTemperature } from '@/utils/temperature';
+import { createSummaryFold } from './summaryFolds';
 import {
   isSummaryProblem,
   type SummaryGuest,
@@ -115,13 +116,18 @@ function UpkeepThing(props: { thing: SummaryUpkeep['things'][number] }) {
 
 /** A job that can wait. The same job on several things is one line that opens. */
 export function UpkeepRow(props: { job: SummaryUpkeep }) {
+  const [open, setOpen] = createSummaryFold(`upkeep:${untrack(() => props.job.id)}`);
   return (
     <li data-check={props.job.id}>
       <Show
         when={props.job.things.length > 1}
         fallback={<For each={props.job.things}>{(thing) => <UpkeepThing thing={thing} />}</For>}
       >
-        <details class="group">
+        <details
+          class="group"
+          open={open()}
+          onToggle={(event) => setOpen(event.currentTarget.open)}
+        >
           <summary
             class={`${UPKEEP_ROW} cursor-pointer list-none hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 sm:grid-cols-[0.75rem_minmax(0,1fr)]! [&::-webkit-details-marker]:hidden`}
           >
@@ -252,8 +258,10 @@ function GuestRow(props: { guest: SummaryGuest }) {
  */
 export function HostCard(props: { host: SummaryHost; fold: boolean }) {
   const listId = createUniqueId();
-  const [chosen, setChosen] = createSignal<boolean>();
-  const open = () => chosen() ?? !props.fold;
+  const [open, setOpen] = createSummaryFold(
+    `host:${untrack(() => props.host.id)}`,
+    () => !props.fold,
+  );
   const shown = () =>
     open() ? props.host.guests : props.host.guests.filter((guest) => isSummaryProblem(guest.tone));
   const canFold = () => props.host.guests.some((guest) => !isSummaryProblem(guest.tone));
@@ -297,7 +305,7 @@ export function HostCard(props: { host: SummaryHost; fold: boolean }) {
                 aria-expanded={open()}
                 aria-controls={listId}
                 aria-label={`${props.host.contents} on ${props.host.name}`}
-                onClick={() => setChosen(!open())}
+                onClick={() => setOpen(!open())}
               >
                 {props.host.contents}
               </button>

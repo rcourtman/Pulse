@@ -11765,3 +11765,13 @@ Proof: `summaryModel.test.ts`.
 that an agent raises its own storage's alerts on, as `ResolveActiveAlertOwner` does
 on the server. An Unraid array now shows its own alert, and Summary says once that it
 has no parity. Proof: `utils/__tests__/alerts.test.ts`, `summaryModel.test.ts`.
+
+### Summary keeps your place (23 December 2026)
+
+Found on a real phone: opening the full list, following a problem and pressing Back
+returned to a folded page, scrolled somewhere else. What someone opens on Summary
+(the full list, a line of upkeep, a host's guests) now stays with that page's history
+entry, in `summaryFolds.ts`. A new visit still starts folded. Nothing is stored in the
+browser beyond that entry or sent anywhere. On a phone, **Make this my start page** sits
+at the foot of the page, because beside the Preview tag it pushed the Map tab off screen.
+Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.
