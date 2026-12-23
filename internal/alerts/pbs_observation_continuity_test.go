@@ -93,9 +93,6 @@ func TestPBSMetricGapRestartsActivation(t *testing.T) {
 						len(queryAlertEvents(t, m, eventlog.Filter{Types: []string{eventlog.TypeFired}})) != 1 {
 						t.Fatalf("fresh continuous evidence did not fire exactly once: %+v", active)
 					}
-					if m.ShadowDivergences() != 0 {
-						t.Fatal("PBS interruption diverged from the shadow reducer")
-					}
 				})
 			}
 		}
@@ -146,9 +143,6 @@ func TestPBSMetricGapRestartsRecovery(t *testing.T) {
 			m.CheckPBS(pbsContinuitySample(id, "memory", 0, false))
 			if len(m.GetActiveAlerts()) != 0 || len(queryAlertEvents(t, m, eventlog.Filter{Types: []string{eventlog.TypeResolved}})) != 1 {
 				t.Fatal("fresh continuous evidence must resolve the original exactly once")
-			}
-			if m.ShadowDivergences() != 0 {
-				t.Fatal("PBS recovery interruption diverged from the shadow reducer")
 			}
 		})
 	}

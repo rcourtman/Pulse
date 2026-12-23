@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/reducer"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
@@ -125,7 +124,6 @@ func TestReportedAlertOwnershipComposition(t *testing.T) {
 	for _, policy := range []string{"global", "host", "threshold"} {
 		t.Run("pending-release-"+policy, func(t *testing.T) {
 			m, _, host := setup(t)
-			m.EnableShadowFeed()
 			host.Memory = models.Memory{Total: 100, Used: 90, Free: 10, Usage: 90}
 			m.mu.Lock()
 			m.config.MetricTimeThresholds = map[string]map[string]int{"agent": {"memory": 300}}
@@ -137,15 +135,6 @@ func TestReportedAlertOwnershipComposition(t *testing.T) {
 			if !testCoreIsPending(m, resourceID, specID) {
 				m.mu.Unlock()
 				t.Fatal("control did not create a pending canonical memory run")
-			}
-			// Canonical metrics do not feed diagnostic shadow evaluation.
-			// Seed the matching diagnostic run explicitly to pin release mirroring.
-			m.shadow.state.ApplyMetric(reducer.MetricSignal{ResourceID: resourceID, Key: specID, Value: 90, ObservedAt: time.Now()}, reducer.MetricRule{Trigger: 85, Clear: 80, DelaySeconds: 300})
-			for _, state := range m.mirrorStatesNoLock() {
-				if incident, ok := state.Incident(resourceID, specID); !ok || string(incident.State) != "pending" {
-					m.mu.Unlock()
-					t.Fatal("control did not create a pending canonical/shadow memory run")
-				}
 			}
 			switch policy {
 			case "global":
@@ -160,10 +149,8 @@ func TestReportedAlertOwnershipComposition(t *testing.T) {
 			m.CheckHost(host)
 			m.mu.RLock()
 			defer m.mu.RUnlock()
-			for _, state := range m.mirrorStatesNoLock() {
-				if _, ok := state.Incident(resourceID, specID); ok {
-					t.Fatal("disabled interval retained a pending canonical/shadow memory run")
-				}
+			if _, ok := m.core.Incident(resourceID, specID); ok {
+				t.Fatal("disabled interval retained a pending canonical memory run")
 			}
 		})
 	}

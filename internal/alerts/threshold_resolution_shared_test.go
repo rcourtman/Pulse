@@ -1878,12 +1878,12 @@ func TestReleaseCanonicalMetricAlertClearsIntentPending(t *testing.T) {
 }
 
 // Missing storage observations break confirmation runs, not the occurrence.
-// Exercise the public evaluator and both live/shadow reducers, not seeded state.
+// Exercise the public evaluator and authoritative reducer core, not seeded state.
 func TestStorageConnectivityObservationGaps(t *testing.T) {
 	t.Parallel()
 	for _, gap := range []string{"", "unknown", " UNKNOWN "} {
 		t.Run("activation/"+gap, func(t *testing.T) {
-			m := newShadowFeedManager(t)
+			m := newEventLogTestManager(t)
 			s := models.Storage{ID: "storage-a", Name: "backups", Status: "offline"}
 			other := s
 			other.ID = "storage-ab"
@@ -1901,12 +1901,9 @@ func TestStorageConnectivityObservationGaps(t *testing.T) {
 			testRequireActiveAlert(t, m, canonicalConnectivityStateID(other.ID))
 			m.CheckStorage(s)
 			testRequireActiveAlert(t, m, id)
-			if m.ShadowDivergences() != 0 {
-				t.Fatal("storage interruption diverged from shadow")
-			}
 		})
 		t.Run("recovery/"+gap, func(t *testing.T) {
-			m := newShadowFeedManager(t)
+			m := newEventLogTestManager(t)
 			s := models.Storage{ID: "storage-a", Name: "backups", Status: "offline"}
 			id := canonicalConnectivityStateID(s.ID)
 			for range 2 {
@@ -1936,16 +1933,13 @@ func TestStorageConnectivityObservationGaps(t *testing.T) {
 			if resolved == nil || !resolved.StartTime.Equal(before.StartTime) {
 				t.Fatal("confirmed recovery lost original occurrence")
 			}
-			if m.ShadowDivergences() != 0 {
-				t.Fatal("storage recovery diverged from shadow")
-			}
 		})
 	}
 }
 
 func TestStorageConnectivityGapRestartsIntentGrace(t *testing.T) {
 	t.Parallel()
-	m := newShadowFeedManager(t)
+	m := newEventLogTestManager(t)
 	var tick time.Duration
 	m.intentClock = func() time.Duration { return tick }
 	doc := NewAlertIntentPolicyDocument()
@@ -1989,9 +1983,6 @@ func TestStorageConnectivityGapRestartsIntentGrace(t *testing.T) {
 	tick = 130 * time.Second
 	m.CheckStorage(s)
 	testRequireActiveAlert(t, m, id)
-	if m.ShadowDivergences() != 0 {
-		t.Fatal("intent interruption diverged from shadow")
-	}
 }
 
 // Usage has delayed activation but immediate measured recovery. Do not invent
@@ -2025,9 +2016,6 @@ func TestStorageCapacityGapHoldsOccurrence(t *testing.T) {
 			resolved := m.GetResolvedAlert(alertID)
 			if resolved == nil || !resolved.StartTime.Equal(before.StartTime) || resolved.Value != 0 {
 				t.Fatal("measured recovery lost the original occurrence or clearing value")
-			}
-			if m.ShadowDivergences() != 0 {
-				t.Fatal("capacity interruption diverged from shadow")
 			}
 		})
 	}

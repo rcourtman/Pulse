@@ -358,17 +358,6 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 	storageKey := canonicalTrackingKeyForSpec(params.Spec, params.AlertID)
 	trackingKey := storageKey
 
-	// Shadow feed: after this evaluation settles (any exit), replay the same
-	// observation through the shadow reducer and compare outcomes. Runs
-	// before the deferred unlock (LIFO), so it still holds m.mu.
-	var shadowIntent *reducer.DiscreteIntent
-	shadowEligible := false
-	defer func() {
-		if shadowEligible {
-			m.shadowObserveLifecycleNoLock(params.Spec, params.Evidence, shadowIntent, storageKey)
-		}
-	}()
-
 	var existing *Alert
 	if current, ok := m.getActiveAlertNoLock(storageKey); ok {
 		existing = current
@@ -422,7 +411,6 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 			intent.BackupPostGraceSeconds = backupOffline.PostGraceSeconds
 			intent.BackupMaxDeferralSeconds = backupOffline.MaxDeferralSeconds
 		}
-		shadowIntent = intent
 		if decision.StateChanged {
 			m.saveActiveAlertsAsync("lifecycle intent state")
 		}
@@ -446,7 +434,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 			m.core.SeedFiringIncident(
 				params.Spec.ResourceID,
 				params.Spec.ID,
-				shadowSeverityForLevel(existing.Level),
+				reducerSeverityForLevel(existing.Level),
 				existing.StartTime,
 				existing.Acknowledged,
 				existing.AckUser,
@@ -472,8 +460,6 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 	if len(events) > 0 {
 		primary = events[0].Type
 	}
-
-	shadowEligible = true
 
 	incident, hasIncident := m.core.Incident(params.Spec.ResourceID, params.Spec.ID)
 
@@ -735,7 +721,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 			if existing.AckTime != nil {
 				ackAt = *existing.AckTime
 			}
-			m.core.SeedFiringIncident(params.Spec.ResourceID, params.Spec.ID, shadowSeverityForLevel(existing.Level), existing.StartTime, existing.Acknowledged, existing.AckUser, ackAt)
+			m.core.SeedFiringIncident(params.Spec.ResourceID, params.Spec.ID, reducerSeverityForLevel(existing.Level), existing.StartTime, existing.Acknowledged, existing.AckUser, ackAt)
 		}
 	}
 

@@ -119,8 +119,8 @@ func (m *Manager) CheckStorageWithCapacityTrend(storage models.Storage, trend Ca
 // runs and any pending intent grace. Capacity remains independently observable.
 func (m *Manager) interruptStorageConnectivityRun(resourceID string) {
 	m.mu.Lock()
-	for _, state := range m.mirrorStatesNoLock() {
-		state.InterruptDiscreteRun(resourceID, canonicalConnectivitySpecID(resourceID))
+	if m.core != nil {
+		m.core.InterruptDiscreteRun(resourceID, canonicalConnectivitySpecID(resourceID))
 	}
 	intentChanged := m.clearIntentPendingNoLock(canonicalConnectivityStateID(resourceID))
 	m.mu.Unlock()

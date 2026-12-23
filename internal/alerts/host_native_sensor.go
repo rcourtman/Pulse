@@ -74,8 +74,8 @@ func (m *Manager) hostNativeSensorTrackedResourcesNoLock(hostID string) map[stri
 			add(alert.ResourceID)
 		}
 	}
-	for _, state := range m.mirrorStatesNoLock() {
-		state.CollectPendingResourceIDs(resources, func(resourceID string) bool {
+	if m.core != nil {
+		m.core.CollectPendingResourceIDs(resources, func(resourceID string) bool {
 			return strings.HasPrefix(resourceID, prefix)
 		})
 	}
@@ -94,8 +94,8 @@ type hostNativeSensorContext struct {
 
 func (m *Manager) hostNativeSensorPendingNoLock(resourceID string) bool {
 	specID := canonicalMetricSpecID(resourceID, hostNativeSensorMetric)
-	for _, state := range m.mirrorStatesNoLock() {
-		if incident, ok := state.Incident(resourceID, specID); ok && incident.State == reducer.StatePending {
+	if m.core != nil {
+		if incident, ok := m.core.Incident(resourceID, specID); ok && incident.State == reducer.StatePending {
 			return true
 		}
 	}
@@ -272,8 +272,8 @@ func (m *Manager) syncHostNativeSensorAlerts(host models.Host, nodeName, instanc
 func (m *Manager) reevaluateHostNativeSensorPendingNoLock() bool {
 	changed := false
 	resources := make(map[string]struct{})
-	for _, state := range m.mirrorStatesNoLock() {
-		state.CollectPendingResourceIDs(resources, isHostNativeSensorResourceID)
+	if m.core != nil {
+		m.core.CollectPendingResourceIDs(resources, isHostNativeSensorResourceID)
 	}
 	for _, pending := range m.intentPending {
 		resources[pending.ResourceID] = struct{}{}

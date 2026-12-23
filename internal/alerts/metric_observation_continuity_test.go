@@ -42,7 +42,6 @@ func continuityManager(t *testing.T, explicit bool) (*Manager, *atomic.Int64) {
 			t.Fatal(err)
 		}
 	}
-	m.EnableShadowFeed()
 	return m, elapsed
 }
 
@@ -250,9 +249,6 @@ func TestMetricObservationGapRestartsActivation(t *testing.T) {
 					observe(85, false)
 					if len(m.GetActiveAlerts()) != 1 {
 						t.Fatal("continuous fresh evidence did not fire exactly once after the full delay")
-					}
-					if m.ShadowDivergences() != 0 {
-						t.Fatal("timing interruption diverged from shadow")
 					}
 				})
 			}

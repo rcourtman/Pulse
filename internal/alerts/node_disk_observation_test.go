@@ -147,9 +147,6 @@ func TestNodeDiskGapRestartsActivation(t *testing.T) {
 				if len(m.GetActiveAlerts()) != 1 {
 					t.Fatal("full fresh run did not fire")
 				}
-				if m.ShadowDivergences() != 0 {
-					t.Fatal("core and shadow diverged")
-				}
 			})
 		}
 	}

@@ -222,13 +222,11 @@ func TestSuppressGuestAlertsDropsPendingAcrossMirrorStatesAndDisks(t *testing.T)
 
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	for _, state := range m.mirrorStatesNoLock() {
-		if _, ok := state.Incident(guestID, canonicalMetricSpecID(guestID, "cpu")); ok {
-			t.Fatal("expected pending guest cpu run to be dropped across all mirror states")
-		}
-		if _, ok := state.Incident(diskResourceID, canonicalMetricSpecID(diskResourceID, "disk")); ok {
-			t.Fatal("expected pending guest filesystem disk run to be dropped across all mirror states")
-		}
+	if _, ok := m.core.Incident(guestID, canonicalMetricSpecID(guestID, "cpu")); ok {
+		t.Fatal("expected pending guest cpu run to be dropped from core reducer")
+	}
+	if _, ok := m.core.Incident(diskResourceID, canonicalMetricSpecID(diskResourceID, "disk")); ok {
+		t.Fatal("expected pending guest filesystem disk run to be dropped from core reducer")
 	}
 }
 

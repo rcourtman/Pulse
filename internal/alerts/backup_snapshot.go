@@ -919,8 +919,8 @@ func (m *Manager) CheckBackupsWithInventory(
 			specID := resourceID + "-backup-age"
 			validAlerts[buildCanonicalStateID(resourceID, specID)] = struct{}{}
 			m.mu.Lock()
-			for _, state := range m.mirrorStatesNoLock() {
-				state.InterruptDiscreteRun(resourceID, specID)
+			if m.core != nil {
+				m.core.InterruptDiscreteRun(resourceID, specID)
 			}
 			m.mu.Unlock()
 			continue
