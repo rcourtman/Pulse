@@ -23,6 +23,12 @@ alerts you when something needs attention.
   Try the <a href="https://demo.pulserelay.pro">live demo</a> (Proxmox, <a href="https://demo.pulserelay.pro/docker/overview">Docker</a>, Kubernetes, Alerts). No sign-up required.
 </p>
 
+## Who makes Pulse
+
+I'm Richard Courtman. I started Pulse in early 2025 because I kept logging into the Proxmox web UI just to check resource usage. I run it on my own home lab, so I live with every decision I make about it.
+
+I set the direction, decide what reaches you, and answer for everything that ships. If something breaks, it's my problem to fix. Here's [how Pulse is built](docs/AI_TRANSPARENCY.md).
+
 ## Inside Pulse
 
 ### Built-in metric history
