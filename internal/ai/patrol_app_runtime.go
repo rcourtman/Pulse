@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -313,6 +314,7 @@ func (p *PatrolService) ConnectApp(ctx context.Context, input PatrolAppInput, no
 	connection := PatrolAppConnection{
 		ResourceID: resource.ID, App: input.App, URL: address,
 		Fingerprint: strings.ToLower(strings.TrimSpace(input.Fingerprint)), UpdatedAt: now.UTC(),
+		OutboundPolicy: securityutil.ConnectionOutboundPolicyForContext(ctx),
 	}
 	if kind.NeedsUsername {
 		connection.Username = strings.TrimSpace(input.Username)

@@ -161,7 +161,7 @@ func (r *Router) registerAIRelayRoutesGroup() {
 	// Connecting an app stores a secret and makes Pulse send requests to an
 	// address the caller chose, so it is a settings change, not a Patrol one.
 	patrolAppRead := RequirePermission(r.config, r.authorizer, auth.ActionRead, auth.ResourceSettings, RequireScope(config.ScopeSettingsRead, r.aiSettingsHandler.HandlePatrolApp))
-	patrolAppWrite := RequirePermission(r.config, r.authorizer, auth.ActionWrite, auth.ResourceSettings, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandlePatrolApp))
+	patrolAppWrite := RequirePermission(r.config, r.authorizer, auth.ActionWrite, auth.ResourceSettings, RequireScope(config.ScopeSettingsWrite, withTenantOutboundPolicy(r.config, r.aiSettingsHandler.HandlePatrolApp)))
 	r.mux.HandleFunc("/api/ai/patrol/app", RequireAuth(r.config, func(w http.ResponseWriter, req *http.Request) {
 		if req.Method == http.MethodGet {
 			patrolAppRead(w, req)

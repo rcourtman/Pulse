@@ -2710,7 +2710,9 @@ Runs a focused investigation for an alert payload (used by the UI).
     the stored one, which works only for the same app, address and user. Returns
     `422` with a `patrol_app_*` code when the app can't be read. For
     `patrol_app_certificate`, `details.fingerprint` is the certificate to send
-    back as `fingerprint` if you trust it.
+    back as `fingerprint` if you trust it. Returns `403` with
+    `destination_not_allowed` when an organization administrator names an
+    address on the Pulse server itself.
 - `DELETE /api/ai/patrol/app?resource_id={resource_id}` (`settings:write`)
 - `GET /api/ai/patrol/history`
 - `GET /api/ai/patrol/runs`

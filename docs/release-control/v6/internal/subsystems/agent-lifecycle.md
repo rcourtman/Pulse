@@ -12753,3 +12753,8 @@ and change no agent registration, command, report or update behaviour.
 `internal/api/router_routes_ai_relay.go` adds `/api/ai/patrol/app`. The Pulse
 server reads the apps itself. No request goes through an agent, and agent
 registration, commands, reports and updates are unchanged.
+
+### Patrol app requests come from Pulse, not from an agent (23 December 2026)
+
+The outbound limit on `PUT /api/ai/patrol/app` applies to the Pulse server alone. No
+agent command, registration or setup contract changes.

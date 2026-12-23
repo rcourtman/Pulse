@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	internalsecurity "github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 )
 
 func connectTestApp(t *testing.T, h *watchHarness, app PatrolApp, address, username, secret string) error {
@@ -307,6 +309,53 @@ func TestPatrolAppKeepsTheSecretWhereItBelongs(t *testing.T) {
 	}
 	if err := connectTestApp(t, h, PatrolAppRadarr, "http://169.254.169.254", "", "key"); !errors.As(err, &appErr) || appErr.Code != PatrolAppUnreachable {
 		t.Fatalf("link-local: %v", err)
+	}
+}
+
+// An organization's administrator doesn't run the machine Pulse is on, so its
+// own addresses are not theirs to reach, now or when Patrol checks later.
+func TestPatrolAppStaysWhereItsOwnerMayConnect(t *testing.T) {
+	reached := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		reached = true
+		_, _ = io.WriteString(w, `[]`)
+	}))
+	defer server.Close()
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+	h := newWatchHarness(t)
+	h.patrol.SetAppStore(NewInMemoryPatrolAppStore())
+	secret := "key"
+	for _, private := range []bool{true, false} {
+		ctx := internalsecurity.WithTenantOutboundPolicy(context.Background(), internalsecurity.TenantOutboundPolicy{AllowPrivateNetworks: private})
+		for _, address := range []string{server.URL, "http://localhost:" + port} {
+			var appErr *PatrolAppError
+			err := h.patrol.ConnectApp(ctx, PatrolAppInput{ResourceID: h.resource.ID, App: PatrolAppRadarr, URL: address, Secret: &secret}, h.now)
+			if !errors.As(err, &appErr) || appErr.Code != PatrolAppUnreachable || !strings.Contains(appErr.Message, "may not connect") {
+				t.Errorf("private=%v %s: %v", private, address, err)
+			}
+		}
+	}
+	for _, policy := range []internalsecurity.ConnectionOutboundPolicy{
+		internalsecurity.ConnectionOutboundTenantLAN, internalsecurity.ConnectionOutboundTenantPublic, "from-a-newer-version",
+	} {
+		client := newPatrolAppClient(PatrolAppConnection{App: PatrolAppRadarr, URL: server.URL, OutboundPolicy: policy})
+		if _, err := client.read(context.Background()); err == nil {
+			t.Errorf("%s: a saved connection reached this machine", policy)
+		}
+		if _, err := client.http.Get(server.URL); err == nil {
+			t.Errorf("%s: the connection itself is not guarded", policy)
+		}
+		client.close()
+	}
+	if reached {
+		t.Fatal("a refused address was contacted")
+	}
+	for policy, lan := range map[internalsecurity.ConnectionOutboundPolicy]bool{
+		"": true, internalsecurity.ConnectionOutboundTenantLAN: true, internalsecurity.ConnectionOutboundTenantPublic: false,
+	} {
+		if _, err := internalsecurity.ValidateOutboundFetchURL(context.Background(), "http://192.168.1.5:7878", patrolAppOutbound(policy)); (err == nil) != lan {
+			t.Errorf("%q on a home network: %v", policy, err)
+		}
 	}
 }
 

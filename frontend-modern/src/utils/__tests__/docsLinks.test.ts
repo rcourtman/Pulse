@@ -741,6 +741,9 @@ describe('docsLinks', () => {
     const app = apiReference.split('`GET /api/ai/patrol/app?resource_id={resource_id}`')[1];
     expect(app.split('\n- `PUT')[0]).toContain('The secret is never returned');
     expect(app).toContain('- `PUT /api/ai/patrol/app` (`settings:write`)');
+    expect(app.split('- `DELETE')[0]).toContain(
+      '`destination_not_allowed` when an organization administrator',
+    );
     const history = apiReference.split('`GET /api/metrics-store/history`')[1].split('\n---')[0];
     expect(history).toContain('Omitted or blank defaults to `24h`');
     expect(history).toContain('Maximum `365d` (`8760h`) per request');

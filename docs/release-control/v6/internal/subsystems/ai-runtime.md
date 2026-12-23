@@ -9234,3 +9234,11 @@ what to connect.
 - The adapters only read. Signing in and out is the only write they send.
 
 Proof: `internal/ai/patrol_apps_test.go`.
+
+### Where a connected app may live (23 December 2026)
+
+`patrolAppOutbound` in `internal/ai/patrol_apps.go` applies the shared restricted
+outbound policy to every request, each new connection and the Pi-hole DNS question,
+on the address a name resolves to and before connecting. The certificate shown to a
+person comes from the refused handshake, never from a second connection. Proof:
+`TestPatrolAppStaysWhereItsOwnerMayConnect`.

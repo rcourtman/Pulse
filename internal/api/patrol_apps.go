@@ -39,6 +39,9 @@ func (h *AISettingsHandler) HandlePatrolApp(w http.ResponseWriter, r *http.Reque
 			writeJSONError(w, http.StatusBadRequest, "patrol_app_invalid", "Invalid request")
 			return
 		}
+		if refuseTenantOutboundDestination(w, r, request.URL) {
+			return
+		}
 		err := patrol.ConnectApp(r.Context(), ai.PatrolAppInput{
 			ResourceID: request.ResourceID, App: request.App, URL: request.URL,
 			Username: request.Username, Secret: request.Secret, Fingerprint: request.Fingerprint,

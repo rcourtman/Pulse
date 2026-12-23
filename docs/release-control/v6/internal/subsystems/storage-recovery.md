@@ -10611,3 +10611,8 @@ and Backups tabs, and what they read, are unchanged.
 `ai_patrol_apps.enc` in the data directory holds app connections, encrypted with
 the installation key like other credentials. Older versions ignore the file.
 Losing it loses only the connections: their watches then say what to connect.
+
+### Patrol app connections record their outbound policy (23 December 2026)
+
+`ai_patrol_apps.enc` gains an optional `outbound_policy` per connection. No released
+version has written this file, so there is no older record to migrate.

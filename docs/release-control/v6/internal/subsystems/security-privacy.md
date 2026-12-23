@@ -6046,3 +6046,12 @@ requests to an address the caller chose, so writes need `settings:write`, not
 Private addresses are allowed, because that is where these apps run. Proofs:
 `patrol_apps_test.go` in `internal/ai` and `internal/api`, and
 `security_regression_test.go`.
+
+### Patrol app connections keep the saving actor's outbound boundary (23 December 2026)
+
+`PUT /api/ai/patrol/app` carries the tenant outbound policy, and the connection saves
+it as `outbound_policy`, as TrueNAS and VMware connections do. An organization
+administrator can't point Patrol at loopback, link-local or metadata addresses, nor
+at private networks on Pulse Cloud, and later background checks keep that limit. The
+instance's own administrator may use loopback, because the app can run beside Pulse.
+Tenant connections use no proxy. An unknown saved policy gets the narrowest rules.

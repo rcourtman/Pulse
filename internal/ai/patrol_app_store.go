@@ -33,8 +33,10 @@ type PatrolAppConnection struct {
 	Fingerprint string `json:"fingerprint,omitempty"`
 	// AnswersDNS records that the app answered a DNS question when it was
 	// connected. Without that, silence says nothing about its DNS.
-	AnswersDNS bool      `json:"answers_dns,omitempty"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	AnswersDNS bool `json:"answers_dns,omitempty"`
+	// OutboundPolicy limits where URL may lead, by who connected the app.
+	OutboundPolicy securityutil.ConnectionOutboundPolicy `json:"outbound_policy,omitempty"`
+	UpdatedAt      time.Time                             `json:"updated_at"`
 }
 
 type patrolAppDocument struct {

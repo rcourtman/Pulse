@@ -15688,3 +15688,9 @@ the app before it saves and answers `422` with a `patrol_app_*` code and a messa
 Pulse wrote; nothing the app sent is repeated. `details.fingerprint` is present
 only for a certificate Pulse does not trust. Proof:
 `internal/api/patrol_apps_test.go`.
+
+### Patrol app destinations (23 December 2026)
+
+`PUT /api/ai/patrol/app` answers `403 destination_not_allowed` when an organization
+administrator names an address outside their boundary, as the other connection
+routes do. Proof: `tenant_outbound_policy_test.go`.

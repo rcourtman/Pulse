@@ -3,8 +3,10 @@ package ai
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,9 +18,12 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
+	internalsecurity "github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 )
 
@@ -160,24 +165,27 @@ func newPatrolAppClient(connection PatrolAppConnection) *patrolAppClient {
 	// A redirect could carry the secret to another server.
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	if transport, ok := client.Transport.(*http.Transport); ok {
-		transport.DialContext = dialPatrolApp
+		transport.DialContext = securityutil.NewValidatedOutboundDialer(patrolAppOutbound(connection.OutboundPolicy), patrolAppTimeout)
+		if connection.OutboundPolicy != "" {
+			// A proxy would connect for us, to an address nothing here checked.
+			transport.Proxy = nil
+		}
 	}
 	client.Jar, _ = cookiejar.New(nil)
 	return &patrolAppClient{connection: connection, http: client}
 }
 
-// dialPatrolApp refuses link-local addresses, where cloud machines publish
-// their own credentials. No app Patrol reads lives there.
-func dialPatrolApp(ctx context.Context, network, address string) (net.Conn, error) {
-	conn, err := tlsutil.DialContextWithCache(ctx, network, address)
-	if err != nil {
-		return nil, err
+// patrolAppOutbound says where an app may live. Cloud metadata and link-local
+// addresses never qualify. Whoever runs the instance may use the rest,
+// including Pulse's own machine. An organization's administrator may not reach
+// that machine, nor private networks on Pulse Cloud. A saved policy this
+// version doesn't know gets the narrowest rules.
+func patrolAppOutbound(policy internalsecurity.ConnectionOutboundPolicy) securityutil.RestrictedOutboundHTTPOptions {
+	return securityutil.RestrictedOutboundHTTPOptions{
+		AllowLoopback:            policy == "",
+		AllowPrivateIPs:          policy == "" || policy == internalsecurity.ConnectionOutboundTenantLAN,
+		TreatSpecialUseAsPrivate: true,
 	}
-	if remote, ok := conn.RemoteAddr().(*net.TCPAddr); ok && (remote.IP.IsLinkLocalUnicast() || remote.IP.IsMulticast()) {
-		_ = conn.Close()
-		return nil, errors.New("link-local addresses are not allowed")
-	}
-	return conn, nil
 }
 
 func (c *patrolAppClient) name() string {
@@ -186,7 +194,11 @@ func (c *patrolAppClient) name() string {
 }
 
 func (c *patrolAppClient) do(ctx context.Context, method, endpoint string, header http.Header, body []byte) (int, []byte, error) {
-	request, err := http.NewRequestWithContext(ctx, method, c.connection.URL+endpoint, bytes.NewReader(body))
+	target, err := internalsecurity.ValidateOutboundFetchURL(ctx, c.connection.URL+endpoint, patrolAppOutbound(c.connection.OutboundPolicy))
+	if err != nil {
+		return 0, nil, c.connectionError(err)
+	}
+	request, err := http.NewRequestWithContext(ctx, method, target.String(), bytes.NewReader(body))
 	if err != nil {
 		return 0, nil, &PatrolAppError{Code: PatrolAppInvalid, Message: "Patrol can't use that address."}
 	}
@@ -196,12 +208,12 @@ func (c *patrolAppClient) do(ctx context.Context, method, endpoint string, heade
 	request.Header.Set("Accept", "application/json")
 	response, err := c.http.Do(request)
 	if err != nil {
-		return 0, nil, c.connectionError(ctx, err)
+		return 0, nil, c.connectionError(err)
 	}
 	defer response.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(response.Body, patrolAppMaxResponseBytes+1))
 	if err != nil {
-		return 0, nil, c.connectionError(ctx, err)
+		return 0, nil, c.connectionError(err)
 	}
 	if len(data) > patrolAppMaxResponseBytes {
 		return 0, nil, &PatrolAppError{Code: PatrolAppUnexpected, Message: c.name() + " sent more than Patrol can read."}
@@ -209,7 +221,7 @@ func (c *patrolAppClient) do(ctx context.Context, method, endpoint string, heade
 	return response.StatusCode, data, nil
 }
 
-func (c *patrolAppClient) connectionError(ctx context.Context, err error) error {
+func (c *patrolAppClient) connectionError(err error) error {
 	var (
 		mismatch  *tlsutil.FingerprintMismatchError
 		authority x509.UnknownAuthorityError
@@ -217,12 +229,16 @@ func (c *patrolAppClient) connectionError(ctx context.Context, err error) error 
 		invalid   x509.CertificateInvalidError
 		verify    *tls.CertificateVerificationError
 	)
-	if errors.As(err, &mismatch) || errors.As(err, &authority) || errors.As(err, &hostname) || errors.As(err, &invalid) || errors.As(err, &verify) {
+	// First, because it wraps the others and carries the certificate.
+	if errors.As(err, &verify) || errors.As(err, &mismatch) || errors.As(err, &authority) || errors.As(err, &hostname) || errors.As(err, &invalid) {
 		result := &PatrolAppError{Code: PatrolAppCertificate, Message: "Pulse doesn't trust " + c.name() + "'s certificate."}
 		if mismatch != nil {
 			result.Message = c.name() + "'s certificate has changed since it was connected."
+			result.Fingerprint = mismatch.Actual
+		} else if verify != nil && len(verify.UnverifiedCertificates) > 0 {
+			leaf := sha256.Sum256(verify.UnverifiedCertificates[0].Raw)
+			result.Fingerprint = hex.EncodeToString(leaf[:])
 		}
-		result.Fingerprint, _ = tlsutil.FetchFingerprintContext(ctx, c.connection.URL)
 		return result
 	}
 	reason := "could not connect"
@@ -235,6 +251,8 @@ func (c *patrolAppClient) connectionError(ctx context.Context, err error) error 
 		reason = "it did not answer in time"
 	case strings.Contains(err.Error(), "connection refused"):
 		reason = "the connection was refused"
+	case strings.Contains(err.Error(), "not allowed"):
+		reason = "Patrol may not connect to that address"
 	}
 	return &PatrolAppError{Code: PatrolAppUnreachable, Message: fmt.Sprintf("Pulse can't reach %s: %s.", c.name(), reason)}
 }
@@ -389,7 +407,15 @@ func (c *patrolAppClient) answersDNS(ctx context.Context) bool {
 	}
 	server := net.JoinHostPort(parsed.Hostname(), patrolAppDNSPort)
 	resolver := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, network, server)
+		// Checked here, on the address the name turned out to have.
+		dialer := net.Dialer{Timeout: 3 * time.Second, ControlContext: func(ctx context.Context, _, address string, _ syscall.RawConn) error {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				return err
+			}
+			return securityutil.ValidateOutboundHost(ctx, host, patrolAppOutbound(c.connection.OutboundPolicy))
+		}}
+		return dialer.DialContext(ctx, network, server)
 	}}
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
