@@ -1,16 +1,28 @@
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, render, screen } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PatrolObjective } from '@/api/patrol';
 import { PatrolWatchStrip } from '../PatrolWatchStrip';
 
-const mocks = vi.hoisted(() => ({ all: [] as unknown[], canManage: true }));
+const mocks = vi.hoisted(() => ({
+  all: [] as PatrolObjective[],
+  rounds: {} as Record<string, { state: string; issues?: unknown[] }>,
+}));
 
 vi.mock('@/stores/patrolWatches', () => ({
-  patrolWatchStore: { use: () => {}, loaded: () => true, all: () => mocks.all },
+  patrolWatchStore: {
+    use: () => {},
+    all: () => mocks.all,
+    forResource: (id: string) =>
+      mocks.all.filter((objective) => objective.scope.resource_ids.includes(id)),
+  },
 }));
-vi.mock('../patrolSessionAccess', () => ({
-  sessionCanManagePatrolObjectives: () => mocks.canManage,
+vi.mock('@/stores/patrolRounds', () => ({
+  patrolRoundsStore: {
+    use: () => {},
+    rounds: () => ({ completed_at: new Date().toISOString() }),
+    forResource: (id: string) => mocks.rounds[id],
+  },
 }));
 
 const watch = (id: string, resourceId: string, state: string) =>
@@ -32,9 +44,8 @@ const renderStrip = () =>
 
 describe('PatrolWatchStrip', () => {
   beforeEach(() => {
-    localStorage.clear();
     mocks.all = [];
-    mocks.canManage = true;
+    mocks.rounds = {};
   });
   afterEach(cleanup);
 
@@ -48,11 +59,8 @@ describe('PatrolWatchStrip', () => {
     expect(screen.getByTestId('patrol-watch-strip')).toHaveTextContent(
       'Patrol is watching 2 things here.',
     );
-    expect(screen.getByText('1 needs attention.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open Patrol' })).toHaveAttribute(
-      'href',
-      '/patrol/protection',
-    );
+    expect(screen.getByText('1 needs you.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Patrol' })).toHaveAttribute('href', '/patrol');
   });
 
   it('does not claim to watch what it cannot read', () => {
@@ -61,17 +69,24 @@ describe('PatrolWatchStrip', () => {
     expect(screen.getByText('Patrol has no readings here yet.')).toBeInTheDocument();
   });
 
-  it('says how to start until the tip is dismissed', () => {
+  it('says how much Patrol looks after without being asked', () => {
+    mocks.rounds = {
+      'vm-1': { state: 'ok' },
+      'vm-2': {
+        state: 'attention',
+        issues: [{ check: 'disk', state: 'attention', summary: 'The disk is 95% full.' }],
+      },
+      elsewhere: { state: 'attention' },
+    };
     renderStrip();
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Patrol tip' }));
-    expect(screen.queryByTestId('patrol-watch-strip')).toBeNull();
-    cleanup();
-    renderStrip();
-    expect(screen.queryByTestId('patrol-watch-strip')).toBeNull();
+    expect(screen.getByTestId('patrol-watch-strip')).toHaveTextContent(
+      'Patrol is looking after 2 things here.',
+    );
+    expect(screen.getByText('1 needs you.')).toBeInTheDocument();
   });
 
-  it('does not offer to start to someone who cannot', () => {
-    mocks.canManage = false;
+  it('is not there when Patrol looks after nothing here', () => {
+    mocks.rounds = { 'vm-1': { state: 'unknown' } };
     renderStrip();
     expect(screen.queryByTestId('patrol-watch-strip')).toBeNull();
   });

@@ -391,7 +391,7 @@ describe('aiIntelligenceStore', () => {
     await aiIntelligenceStore.loadPatrolFindings();
     await aiIntelligenceStore.loadPendingApprovals();
 
-    expect(aiIntelligenceStore.patrolOpenWorkCount).toBe(3);
+    expect(aiIntelligenceStore.patrolOpenWorkSubjects).toHaveLength(3);
   });
 
   it('promotes auto_resolved to camelCase autoResolved on the unified-finding store record', async () => {

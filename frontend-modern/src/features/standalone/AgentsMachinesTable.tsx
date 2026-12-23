@@ -14,6 +14,7 @@ import {
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { AgentMetadataAPI, type AgentMetadata } from '@/api/agentMetadata';
+import { PatrolWatchMark } from '@/features/patrol/PatrolWatchMark';
 import { MonitoringAPI } from '@/api/monitoring';
 import { HOST_AGENT_STOPPED_REPORTING_REASON } from '@/components/Infrastructure/resourceDetailMappers';
 import { getResourceHealthIssuePresentation } from '@/components/Infrastructure/resourceHealthPresentation';
@@ -1955,6 +1956,7 @@ export const AgentsMachinesTable: Component<{
                                     class="min-w-0"
                                     nameClass="truncate font-semibold text-base-content"
                                   />
+                                  <PatrolWatchMark resourceId={machine.id} />
                                   <Show
                                     when={(props.vmCountByMachineId?.().get(machine.id) ?? 0) > 0}
                                   >

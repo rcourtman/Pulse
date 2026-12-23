@@ -2,10 +2,13 @@ package hostagent
 
 import (
 	"context"
+	"errors"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
@@ -15,9 +18,14 @@ import (
 // fakeContainerNode is a Proxmox node whose containers 105 (Ubuntu) and 106
 // (Alpine) are running. pending is what each package list shows as waiting.
 type fakeContainerNode struct {
-	updates  *containerPackageUpdates
-	pending  string
-	found    string
+	updates *containerPackageUpdates
+	pending string
+	found   string
+	listing string
+	hangs   bool
+	// hangsAt is the command from which nothing answers any more.
+	hangsAt  string
+	noLists  bool
 	commands []string
 }
 
@@ -25,7 +33,7 @@ func newFakeContainerNode(t *testing.T) *fakeContainerNode {
 	t.Helper()
 	node := &fakeContainerNode{}
 	typed := &collectorTypedActions{ready: true, hasGuests: func() bool { return true }}
-	typed.run = func(_ context.Context, supervisor typedActionSupervisor, _ []string, catalog typedActionCatalog, name string, args ...string) typedActionCommandResult {
+	typed.run = func(ctx context.Context, supervisor typedActionSupervisor, _ []string, catalog typedActionCatalog, name string, args ...string) typedActionCommandResult {
 		if err := validateTypedActionInvocation(catalog, name, args); err != nil {
 			t.Errorf("%s %v: %v", name, args, err)
 		}
@@ -35,6 +43,13 @@ func newFakeContainerNode(t *testing.T) *fakeContainerNode {
 		command := strings.Join(args, " ")
 		node.commands = append(node.commands, command)
 		switch {
+		case node.hangs, node.hangsAt != "" && strings.Contains(command, node.hangsAt):
+			<-ctx.Done()
+			return typedActionCommandResult{exitCode: -1, err: ctx.Err()}
+		case strings.Contains(command, " ls ") && node.noLists:
+			return typedActionCommandResult{exitCode: 2, err: errors.New("typed action exited with status 2")}
+		case strings.Contains(command, " ls "):
+			return typedActionCommandResult{stdout: node.listing}
 		case strings.Contains(command, " -s "):
 			return typedActionCommandResult{stdout: node.pending}
 		case strings.HasSuffix(command, "apt-get update"):
@@ -157,5 +172,94 @@ func TestContainerPackageUpdatesNeedAReadyProxmoxNode(t *testing.T) {
 		if feasible, _ := updates.preflight(context.Background(), containerUpdateRequest(105, aptUpgradeInventoryHash(""))); feasible {
 			t.Errorf("%s: feasible", name)
 		}
+	}
+}
+
+func TestParseOSRelease(t *testing.T) {
+	id, version := parseOSRelease("PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nID=debian\nVERSION_ID=\"12\"\n")
+	if id != "debian" || version != "12" {
+		t.Fatalf("got %q, %q", id, version)
+	}
+	if id, version = parseOSRelease("ID=$(reboot)\nVERSION_ID=<b>12</b>\n"); id != "" || version != "" {
+		t.Fatalf("kept %q, %q", id, version)
+	}
+}
+
+// A container that never fetched its package lists has nothing waiting as far
+// as APT knows. That is not the same as being up to date.
+func TestContainerPackageUpdatesSayWhenTheListsAreOld(t *testing.T) {
+	now := time.Now()
+	entry := func(size string, at time.Time, name string) string {
+		return "drwxr-xr-x 3 0 0 " + size + " " + strconv.FormatInt(at.Unix(), 10) + " " + name + "\n"
+	}
+	fetched := entry("812", now, "deb.debian.org_debian_dists_bookworm_main_binary-amd64_Packages")
+	for name, test := range map[string]struct {
+		listing string
+		pending string
+		stale   bool
+	}{
+		"never fetched":    {listing: "total 8\n" + entry("4096", now, ".") + entry("0", now, "lock"), stale: true},
+		"a month ago":      {listing: entry("4096", now.Add(-40*24*time.Hour), ".") + fetched, stale: true},
+		"yesterday":        {listing: entry("4096", now.Add(-24*time.Hour), ".") + fetched},
+		"can't tell":       {listing: "ls: unrecognized option\n"},
+		"updates do wait":  {listing: "total 0\n" + entry("4096", now, "."), pending: containerFixtureUpdate},
+		"no usable answer": {},
+	} {
+		node := newFakeContainerNode(t)
+		node.listing, node.pending = test.listing, test.pending
+		node.updates.inspect(context.Background(), 105)
+		inventory := &agentshost.ProxmoxLXCInventory{Containers: []agentshost.ProxmoxLXCContainer{{VMID: 105}}}
+		node.updates.annotate(inventory)
+		if got := inventory.Containers[0].PackageUpdates.StaleLists; got != test.stale {
+			t.Errorf("%s: stale = %t", name, got)
+		}
+	}
+}
+
+func TestSlowContainerIsNotReportedAsBroken(t *testing.T) {
+	node := newFakeContainerNode(t)
+	node.hangs = true
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if snapshot := node.updates.manager(105).Snapshot(ctx, true); snapshot.Error != agentshost.APTInspectionTimedOut {
+		t.Fatalf("error = %q", snapshot.Error)
+	}
+}
+
+// Nothing seems to wait in a container whose lists were never fetched. When
+// the node is too slow to look at the lists, that is not known to be good news.
+func TestContainerIsNotUpToDateWhenItsListsCouldNotBeRead(t *testing.T) {
+	node := newFakeContainerNode(t)
+	node.hangsAt = " ls "
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	manager := node.updates.manager(105)
+	if snapshot := manager.Snapshot(ctx, false); snapshot.Error != agentshost.APTInspectionTimedOut {
+		t.Fatalf("error = %q", snapshot.Error)
+	}
+
+	node = newFakeContainerNode(t)
+	node.noLists = true
+	if snapshot := node.updates.manager(105).Snapshot(context.Background(), false); !snapshot.StaleLists || snapshot.Error != "" {
+		t.Fatalf("without the directory: %+v", snapshot)
+	}
+}
+
+func TestSlowPreflightDoesNotBlameThePackageManager(t *testing.T) {
+	for _, slow := range []string{" -s ", "dpkg --audit"} {
+		node := newFakeContainerNode(t)
+		node.pending, node.hangsAt = containerFixtureUpdate, slow
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		feasible, reason := node.updates.preflight(ctx, containerUpdateRequest(105, scopedAPTUpgradeInventoryHash("lxc:105", node.pending)))
+		cancel()
+		if feasible || reason != agentexec.ActionRefusalPackagePreflightTimedOut {
+			t.Errorf("slow at %q: feasible = %t, reason = %q", slow, feasible, reason)
+		}
+	}
+	// It has seconds, so it starts only what it needs to decide.
+	node := newFakeContainerNode(t)
+	node.updates.preflight(context.Background(), containerUpdateRequest(105, scopedAPTUpgradeInventoryHash("lxc:105", "")))
+	if len(node.commands) != 2 {
+		t.Fatalf("ran %v", node.commands)
 	}
 }

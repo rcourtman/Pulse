@@ -1,5 +1,6 @@
 import WifiOffIcon from 'lucide-solid/icons/wifi-off';
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import { PatrolWatchMark } from '@/features/patrol/PatrolWatchMark';
 import { Show, createMemo, createSignal, type Component, type JSX } from 'solid-js';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
 import { ResourceNameWithWebInterfaceLink } from '@/components/shared/WebInterfaceLink';
@@ -590,6 +591,7 @@ export const DockerHostsTable: Component<{
                                     </Show>
                                   </ResourceNameWithWebInterfaceLink>
                                   <DockerHostQualifier value={rowName().qualifier} />
+                                  <PatrolWatchMark resourceId={host.id} />
                                 </div>
                                 <Show when={showInlineCue()}>
                                   <DockerStaleDataCue notice={staleNotice()} scope="host" />

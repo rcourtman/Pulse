@@ -269,7 +269,10 @@ compile_tree_binaries() {
     seen_bases["${pkg_base}"]="${package}"
   done
   mkdir -p "${bin_dir}"
-  (cd "${tree}" && go test -c -o "${bin_dir}/" "$@")
+  # The linker packs functions at 32-byte boundaries, so any added code can move
+  # an unchanged function by half a 64-byte cache line. That alone changed tight
+  # loops by 12 to 27%. Start every function of both trees on a line of its own.
+  (cd "${tree}" && go test -c -o "${bin_dir}/" -ldflags=-funcalign=64 "$@")
   for package in "$@"; do
     bin_path="$(compiled_binary_path "${label}" "${package}")"
     if [[ ! -x "${bin_path}" ]]; then

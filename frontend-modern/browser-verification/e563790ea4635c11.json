@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "b0ec99d70f87d1d156f6eda0d5e58baabd94c2a7",
+  "verified_at": "2026-12-23T12:41:15Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx",
+    "frontend-modern/src/index.css"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "07c09859d4f5b65ef7a27e3f19d191fa3c809d613f0ad2b8ea9adeafc44ef084",
+    "frontend-modern/src/AppLayout.tsx": "0a88201943ab8b60b9ec672f05c59bb3e0f914748e1a35342f5317b8895a51ef",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "683c2905e4a2143862e3ec388c93784416294730ac29f16286851f79b7c53a34",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx": "f2f1899870587ba9bf78a1710e06c67820a05218e431ce2e427532d535a32584",
+    "frontend-modern/src/index.css": "7c9c31493a3b30dcfa307795ea45beaf4bd43718fc3d89018dca41f02361da3a"
+  },
+  "routes": [
+    "/map",
+    "/patrol",
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Map with Patrol's chip after merging main",
+    "Patrol overview with grouped problems, closed and open"
+  ],
+  "interactions": [
+    "Opened Patrol from the Map's chip",
+    "Opened a group of problems",
+    "Ran the Map and Summary browser journeys, which switch between the two"
+  ]
+}

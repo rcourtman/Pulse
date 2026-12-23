@@ -22,7 +22,7 @@ Conf openssl (3.0.12-1 Debian-Security:12/stable-security [amd64])`
 
 	got := parseAPTSimulatedUpgrades(output)
 	want := []agentexec.HostPackageUpdate{
-		{Name: "openssl", InstalledVersion: "3.0.11-1", AvailableVersion: "3.0.12-1"},
+		{Name: "openssl", InstalledVersion: "3.0.11-1", AvailableVersion: "3.0.12-1", Security: true},
 		{Name: "linux-image-amd64", InstalledVersion: "6.1.0-18", AvailableVersion: "6.1.0-19"},
 	}
 	if !reflect.DeepEqual(got, want) {

@@ -74,6 +74,7 @@ describe('patrolSetupModel', () => {
     expect(PATROL_SETUP_PROVIDER_OPTIONS.map((option) => option.value)).toEqual([
       'anthropic',
       'openai',
+      'chatgpt',
       'gemini',
       'deepseek',
       'openrouter',

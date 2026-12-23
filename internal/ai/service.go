@@ -279,6 +279,7 @@ type Service struct {
 	patrolAppStore           *PatrolAppStore
 	patrolContainers         *patrolContainerFollower
 	patrolUpdatePlans        *PatrolUpdatePlanStore
+	patrolRounds             *patrolRounds
 	patrolService            *PatrolService        // Background AI monitoring service
 	thresholdProvider        ThresholdProvider     // User-configured alert thresholds; nil means factory defaults
 	metadataProvider         MetadataProvider      // Enables AI to update resource URLs
@@ -362,6 +363,7 @@ func NewService(persistence *config.ConfigPersistence, agentServer AgentServer) 
 	appStore := NewInMemoryPatrolAppStore()
 	containers := newPatrolContainerFollower()
 	updatePlans := NewInMemoryPatrolUpdatePlanStore()
+	var rounds *patrolRounds
 	if persistence != nil {
 		var err error
 		knowledgeStore, err = knowledge.NewStore(persistence.DataDir())
@@ -386,6 +388,10 @@ func NewService(persistence *config.ConfigPersistence, agentServer AgentServer) 
 		} else {
 			log.Error().Err(err).Msg("failed to initialize encrypted Patrol container store")
 		}
+		if rounds, err = openPatrolRounds(persistence.DataDir()); err != nil {
+			rounds = nil
+			log.Error().Err(err).Msg("failed to open what Patrol remembers of its rounds")
+		}
 		updatePlans, err = NewPatrolUpdatePlanStore(persistence.DataDir())
 		if err != nil {
 			updatePlans = nil
@@ -404,6 +410,7 @@ func NewService(persistence *config.ConfigPersistence, agentServer AgentServer) 
 		patrolAppStore:       appStore,
 		patrolContainers:     containers,
 		patrolUpdatePlans:    updatePlans,
+		patrolRounds:         rounds,
 		limits: executionLimits{
 			chatSlots:   make(chan struct{}, 4),
 			patrolSlots: make(chan struct{}, 1),
@@ -597,6 +604,9 @@ func (s *Service) initPatrolServiceLocked() {
 	s.patrolService.SetAppStore(s.patrolAppStore)
 	s.patrolService.containerFollower = s.patrolContainers
 	s.patrolService.SetUpdatePlanStore(s.patrolUpdatePlans)
+	if s.patrolRounds != nil {
+		s.patrolService.rounds = s.patrolRounds
+	}
 	if s.thresholdProvider != nil {
 		s.patrolService.SetThresholdProvider(s.thresholdProvider)
 	}

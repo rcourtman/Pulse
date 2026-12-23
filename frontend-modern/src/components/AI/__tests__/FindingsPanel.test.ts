@@ -69,17 +69,6 @@ describe('FindingsPanel source wiring', () => {
     expect(patrolWorkspaceSource).toContain('coverageStale={coverageStale()}');
   });
 
-  // The panel renders what it is handed (FindingsPanel.links.test.tsx covers the
-  // rendering); only the workspace decides to hand the Pro handoff and the
-  // Watch-only nudge over, and which findings source to read.
-  it('hands the Pro handoff, the Watch-only nudge and the Patrol source from the Patrol workspace', () => {
-    expect(patrolWorkspaceSource).toContain('getPatrolProInvestigationHandoff');
-    expect(patrolWorkspaceSource).toContain('patrolProHandoff=');
-    expect(patrolWorkspaceSource).toContain('getPatrolWatchOnlyInvestigationNudge');
-    expect(patrolWorkspaceSource).toContain("handleAutonomyChange('approval')");
-    expect(patrolWorkspaceSource).toContain('findingsSource="patrol"');
-  });
-
   it('surfaces only actionable Patrol workflow states from the shared presentation model', () => {
     // Collapsed Patrol rows should stay issue-focused. Workflow state can
     // drive a direct approval action, but it must not add process badges such
@@ -677,7 +666,7 @@ describe('aiFindingPresentation', () => {
       expect(findingsPanelSource).toMatch(/\{' · '\}\s*\{reminder\(\)\.label\}/);
     });
 
-    it('keeps the Open work heading free of a duplicate count badge', () => {
+    it('keeps the What Patrol found heading free of a duplicate count badge', () => {
       expect(patrolWorkspaceSource).toContain('queueAffectedResourceCount');
       expect(patrolWorkspaceSource).not.toContain('getPatrolQueueBadgeLabel');
       expect(patrolWorkspaceSource).not.toContain('{queueBadgeLabel()}');

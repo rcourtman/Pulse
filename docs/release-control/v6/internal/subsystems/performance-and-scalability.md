@@ -4991,6 +4991,14 @@ Each connected app adds one short background read a minute, only while an active
 watch uses it. Opening a Patrol tab adds one `GET /api/ai/patrol/app`. Nothing is
 added to the guest table or to resource polling.
 
+### Patrol's rounds (23 December 2026)
+
+A round reads the resource registry once every 5 minutes, on the server, and every
+minute while agents settle after a start. In the browser `patrolRoundsStore` makes
+one `GET /api/ai/patrol/rounds` a minute for everything on screen, and none while
+the page is hidden. Table rows look their resource up in one shared map. Opening a
+drawer's Patrol tab adds one request for that resource.
+
 ### Summary route loading (23 December 2026)
 
 `routePreload.ts` lists Summary as its own lazily loaded route, warmed on hover
@@ -5002,3 +5010,12 @@ two reads when it opens: protection postures through the cached hook the Backups
 page uses, and alert delivery health for sessions allowed to read it. Once per
 browser session it also tells its own server that it was opened. It draws ten
 list rows and only the guests with a problem until asked for more.
+
+### Benchmarks compare functions at the same alignment (23 December 2026)
+
+`scripts/run-ci-benchmarks.sh` links the baseline and the candidate with every
+function at the start of a 64-byte cache line. Before, adding code elsewhere could
+move an unchanged function by half a line, and the gate reported it as a
+regression. Samples, thresholds and the choice of packages are unchanged.
+`scripts/BENCHMARK_EVIDENCE.md` describes what this does and doesn't control.
+Proof: `scripts/tests/test-ci-benchmarks.sh`.

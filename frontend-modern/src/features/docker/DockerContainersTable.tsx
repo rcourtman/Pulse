@@ -1,5 +1,6 @@
 import TriangleAlertIcon from 'lucide-solid/icons/triangle-alert';
 import { hideTooltip, showPressedTooltip, showTooltip } from '@/components/shared/Tooltip';
+import { PatrolWatchMark } from '@/features/patrol/PatrolWatchMark';
 import CheckIcon from 'lucide-solid/icons/check';
 import {
   getPlatformInlineStateClass,
@@ -711,6 +712,7 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
               indicator={indicator()}
               detail={
                 <>
+                  <PatrolWatchMark resourceId={resource.id} />
                   <Show when={rowAlerts()}>
                     {(alerts) => <ContainerAlertIndicator alerts={alerts()} />}
                   </Show>

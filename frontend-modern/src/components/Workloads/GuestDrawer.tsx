@@ -29,6 +29,7 @@ import { GuestDrawerOverview } from './GuestDrawerOverview';
 import { GuestDrawerManage } from './GuestDrawerManage';
 import { PatrolTabLabel } from '@/features/patrol/PatrolTabLabel';
 import { ResourcePatrolSection } from '@/features/patrol/ResourcePatrolSection';
+import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { sessionCanExecuteAI } from '@/stores/sessionCapabilities';
 
 const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
@@ -120,6 +121,9 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
     return getGuestHealthIndicator(props.guest, props.parentNodeOnline !== false, poweredOff);
   });
 
+  const showsPatrol = () =>
+    sessionCanExecuteAI() || patrolRoundsStore.forResource(guestId()) !== undefined;
+
   return (
     <section class="space-y-2.5" aria-labelledby={headingId()}>
       {/* Phone rows hide the adjacent web link so names stay distinguishable;
@@ -132,7 +136,7 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
         onChange={(value) => switchTab(value as Parameters<typeof switchTab>[0])}
         tabs={[
           { value: 'overview', label: 'Overview' },
-          ...(sessionCanExecuteAI() ? [{ value: 'patrol', label: <PatrolTabLabel /> }] : []),
+          ...(showsPatrol() ? [{ value: 'patrol', label: <PatrolTabLabel /> }] : []),
           { value: 'manage', label: 'Manage' },
         ]}
         leading={

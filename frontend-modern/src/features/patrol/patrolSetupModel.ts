@@ -21,7 +21,8 @@ import {
 /**
  * One-page Patrol setup, shown on the Patrol page when no provider is
  * configured or Pulse Intelligence is off. It covers the two routes most
- * paid installs use (a cloud API key, or Ollama on their own hardware),
+ * paid installs use (a cloud API key, or Ollama on their own hardware) and a
+ * ChatGPT plan where OpenAI allows it,
  * picks the Patrol model from Pulse's guidance table instead of a raw list,
  * prices it before anything is saved, and runs the Patrol model check in the
  * same step. Everything else (subscription CLIs, custom endpoints, other
@@ -29,11 +30,12 @@ import {
  */
 
 export type PatrolSetupProvider =
-  'anthropic' | 'openai' | 'gemini' | 'deepseek' | 'openrouter' | 'ollama';
+  'anthropic' | 'openai' | 'chatgpt' | 'gemini' | 'deepseek' | 'openrouter' | 'ollama';
 
 export const PATROL_SETUP_PROVIDER_OPTIONS: SelectionCardOption<PatrolSetupProvider>[] = [
   { value: 'anthropic', title: 'Anthropic', description: 'Claude' },
   { value: 'openai', title: 'OpenAI', description: 'GPT' },
+  { value: 'chatgpt', title: 'ChatGPT plan', description: 'No API key' },
   { value: 'gemini', title: 'Gemini', description: 'Google' },
   { value: 'deepseek', title: 'DeepSeek', description: 'Low cost' },
   { value: 'openrouter', title: 'OpenRouter', description: 'Many models' },
@@ -41,7 +43,7 @@ export const PATROL_SETUP_PROVIDER_OPTIONS: SelectionCardOption<PatrolSetupProvi
 ];
 
 const PATROL_SETUP_API_KEY_FIELDS: Record<
-  Exclude<PatrolSetupProvider, 'ollama'>,
+  Exclude<PatrolSetupProvider, 'ollama' | 'chatgpt'>,
   keyof AISettingsUpdateRequest
 > = {
   anthropic: 'anthropic_api_key',
@@ -67,6 +69,8 @@ export type PatrolSetupPhase = 'idle' | 'connecting' | 'checking' | 'ready' | 'f
 interface PatrolSetupInput {
   apiKey: string;
   ollamaUrl: string;
+  /** Signed in with ChatGPT, which takes the place of a key. */
+  signedIn?: boolean;
 }
 
 /**
@@ -81,6 +85,7 @@ export function buildPatrolSetupConnectRequest(
     const url = input.ollamaUrl.trim();
     return url ? { enabled: true, ollama_base_url: url } : null;
   }
+  if (provider === 'chatgpt') return input.signedIn ? { enabled: true } : null;
   const key = input.apiKey.trim();
   if (!key) return null;
   return { enabled: true, [PATROL_SETUP_API_KEY_FIELDS[provider]]: key };
@@ -117,6 +122,9 @@ export function pickPatrolSetupModel(
   const own = models.filter(
     (model) => (model.provider?.trim() || splitModelRoute(model.id).provider) === provider,
   );
+  // A plan lists its models in OpenAI's own order, and Pulse has no advice of
+  // its own on them. The check that follows decides whether the first will do.
+  if (provider === 'chatgpt') return own[0]?.id ?? null;
   const annotations = resolvePatrolModelGuidance(own, guidance);
   const ranked = getPatrolGuidedModelIds(annotations);
   if (ranked.length === 0) return null;

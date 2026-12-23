@@ -28,15 +28,7 @@ func (m *Manager) CheckNode(node models.Node) {
 	}
 	if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("node"); allDisabled {
 		m.mu.RUnlock()
-		clears := []policyAlertClear{
-			{stateID: canonicalMetricStateID(node.ID, "cpu"), label: "node"},
-			{stateID: canonicalMetricStateID(node.ID, "memory"), label: "node"},
-			{stateID: canonicalMetricStateID(node.ID, "disk"), label: "node"},
-			{stateID: canonicalMetricStateID(node.ID, "temperature"), label: "node"},
-			{stateID: canonicalConnectivityStateID(node.ID), label: "offline"},
-		}
-		m.clearAlertsDisabledByPolicy(clears, "node", node.Name, "all node alerts disabled", zerolog.InfoLevel)
-		m.forgetMetricsAndConnectivity(node.ID, []string{"cpu", "memory", "disk", "temperature"}, "all node alerts disabled")
+		m.clearDisabledNodeAlerts(node, "all node alerts disabled", true)
 		return
 	}
 	_, disableNodesOffline := m.alertPolicyTypeSwitchesNoLock("node")
@@ -44,16 +36,7 @@ func (m *Manager) CheckNode(node models.Node) {
 	m.mu.RUnlock()
 
 	if thresholds.Disabled {
-		for _, alertID := range []string{
-			canonicalMetricStateID(node.ID, "cpu"),
-			canonicalMetricStateID(node.ID, "memory"),
-			canonicalMetricStateID(node.ID, "disk"),
-			canonicalMetricStateID(node.ID, "temperature"),
-			canonicalConnectivityStateID(node.ID),
-		} {
-			m.clearAlert(alertID)
-		}
-		m.forgetMetricsAndConnectivity(node.ID, []string{"cpu", "memory", "disk", "temperature"}, "node alerts disabled")
+		m.clearDisabledNodeAlerts(node, "node alerts disabled", false)
 		return
 	}
 
@@ -64,7 +47,7 @@ func (m *Manager) CheckNode(node models.Node) {
 		// without suppressing online metric evaluation or offline metric clearing.
 		m.clearDisabledSpecAlert(node.ID, canonicalConnectivitySpecID(node.ID), canonicalConnectivityStateID(node.ID), "node offline disabled")
 	} else if nodeOffline {
-		m.checkNodeOffline(node)
+		m.checkNodeOfflineWithThresholds(node, thresholds)
 	} else {
 		// Clear any existing offline alert if node is back online
 		m.clearNodeOfflineAlert(node)
@@ -241,8 +224,33 @@ func (m *Manager) resolveNodeDisplayName(instance, node string) string {
 	return m.nodeDisplayNames[node]
 }
 
+func (m *Manager) clearDisabledNodeAlerts(node models.Node, reason string, logPolicy bool) {
+	metrics := []string{"cpu", "memory", "disk", "temperature"}
+	if logPolicy {
+		clears := make([]policyAlertClear, 0, len(metrics)+1)
+		for _, metric := range metrics {
+			clears = append(clears, policyAlertClear{stateID: canonicalMetricStateID(node.ID, metric), label: "node"})
+		}
+		clears = append(clears, policyAlertClear{stateID: canonicalConnectivityStateID(node.ID), label: "offline"})
+		m.clearAlertsDisabledByPolicy(clears, "node", node.Name, reason, zerolog.InfoLevel)
+	} else {
+		for _, metric := range metrics {
+			m.clearAlert(canonicalMetricStateID(node.ID, metric))
+		}
+		m.clearAlert(canonicalConnectivityStateID(node.ID))
+	}
+	m.forgetMetricsAndConnectivity(node.ID, metrics, reason)
+}
+
 // checkNodeOffline creates an alert for offline nodes after confirmation
 func (m *Manager) checkNodeOffline(node models.Node) {
+	m.mu.RLock()
+	thresholds := m.resolveResourceThresholds("node", node.ID)
+	m.mu.RUnlock()
+	m.checkNodeOfflineWithThresholds(node, thresholds)
+}
+
+func (m *Manager) checkNodeOfflineWithThresholds(node models.Node, thresholds ThresholdConfig) {
 	alertID := fmt.Sprintf("node-offline-%s", node.ID)
 	correlation := NewSharedSystemAlertCorrelation(
 		"pve:"+strings.TrimSpace(node.Instance),
@@ -250,10 +258,6 @@ func (m *Manager) checkNodeOffline(node models.Node) {
 		"proxmox-node-membership",
 	)
 
-	m.mu.Lock()
-	m.mu.Unlock()
-
-	thresholds := m.resolveResourceThresholds("node", node.ID)
 	spec, err := buildCanonicalConnectivitySpec(node.ID, node.Name, unifiedresources.ResourceType("node"), AlertLevelCritical, 3, thresholds.Disabled || thresholds.DisableConnectivity)
 	if err != nil {
 		log.Warn().

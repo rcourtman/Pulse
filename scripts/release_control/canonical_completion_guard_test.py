@@ -2958,6 +2958,7 @@ None yet.
                     "allow_same_subsystem_tests": False,
                     "test_prefixes": [],
                     "exact_files": [
+                        "frontend-modern/src/components/Settings/__tests__/AISettings.test.tsx",
                         "frontend-modern/src/components/Settings/__tests__/dataHandlingPanelModel.test.ts",
                         "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                         "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",
@@ -2986,6 +2987,7 @@ None yet.
                     "allow_same_subsystem_tests": False,
                     "test_prefixes": [],
                     "exact_files": [
+                        "frontend-modern/src/components/Settings/__tests__/AISettings.test.tsx",
                         "frontend-modern/src/components/Settings/__tests__/dataHandlingPanelModel.test.ts",
                         "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                         "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",
@@ -3014,6 +3016,7 @@ None yet.
                     "allow_same_subsystem_tests": False,
                     "test_prefixes": [],
                     "exact_files": [
+                        "frontend-modern/src/components/Settings/__tests__/AISettings.test.tsx",
                         "frontend-modern/src/components/Settings/__tests__/dataHandlingPanelModel.test.ts",
                         "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                         "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",
@@ -3186,6 +3189,7 @@ None yet.
                     "allow_same_subsystem_tests": False,
                     "test_prefixes": [],
                     "exact_files": [
+                        "frontend-modern/src/components/Settings/__tests__/AISettings.test.tsx",
                         "frontend-modern/src/components/Settings/__tests__/dataHandlingPanelModel.test.ts",
                         "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                         "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",
@@ -3258,6 +3262,7 @@ None yet.
             "frontend-modern/src/components/Settings/DockerRuntimeSettingsCard.tsx",
             "settings-shell-and-framing",
             [
+                "frontend-modern/src/components/Settings/__tests__/AISettings.test.tsx",
                 "frontend-modern/src/components/Settings/__tests__/dataHandlingPanelModel.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",

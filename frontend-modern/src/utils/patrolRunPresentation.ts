@@ -1,4 +1,4 @@
-import type { PatrolRunRecord, PatrolRunStatus, PatrolTriggerStatus } from '@/api/patrol';
+import type { PatrolRunRecord, PatrolRunStatus } from '@/api/patrol';
 import type { MetadataBadgeTone } from '@/components/shared/MetadataBadge';
 import { formatIdentifierLabel } from '@/utils/textPresentation';
 import {
@@ -40,11 +40,6 @@ interface PatrolRunOperatorRecordPresentation {
 type PatrolRunPrimaryActionPresentation = PatrolRuntimeActionPresentation;
 
 export const PATROL_FINDING_RECORD_UNAVAILABLE_LABEL = 'Finding record unavailable';
-
-interface PatrolTriggerStatusSummaryOptions {
-  manualRunAvailable?: boolean;
-  manualRunBlockedReason?: string;
-}
 
 function formatResourceCount(count: number, qualifier?: string): string {
   const normalized = Math.max(0, count || 0);
@@ -407,41 +402,6 @@ export function getPatrolLatestRunPresentation(
     ),
     timestamp: latestRun.completed_at || latestRun.started_at,
   };
-}
-
-function isAlreadyRunningBlockedReason(reason?: string): boolean {
-  return /\balready running\b|\brun\b.*\bin progress\b/i.test(reason?.trim() || '');
-}
-
-function getManualRunBlockedTriggerSummary(reason?: string): string | undefined {
-  if (isAlreadyRunningBlockedReason(reason)) {
-    return 'A Patrol run is already in progress. New automatic and manual runs are paused until it finishes.';
-  }
-  return undefined;
-}
-
-export function getPatrolTriggerStatusSummary(
-  status: PatrolTriggerStatus | undefined,
-  options: PatrolTriggerStatusSummaryOptions = {},
-): string | undefined {
-  if (!status) {
-    return undefined;
-  }
-
-  if (status.event_triggers_blocked) {
-    if (options.manualRunAvailable === false) {
-      return getManualRunBlockedTriggerSummary(options.manualRunBlockedReason);
-    }
-    return undefined;
-  }
-
-  const notes: string[] = [];
-  if (status.pending_triggers > 0) notes.push(`${status.pending_triggers} queued`);
-  if (status.is_busy_mode) notes.push('busy mode');
-  if (!status.alert_triggers_enabled) notes.push('alerts off');
-  if (!status.anomaly_triggers_enabled) notes.push('anomalies off');
-
-  return notes.length > 0 ? notes.join(' · ') : undefined;
 }
 
 export function getPatrolRunCoverageSummary(

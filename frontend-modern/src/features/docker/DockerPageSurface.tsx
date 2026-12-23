@@ -2,6 +2,7 @@ import { useLocation, useSearchParams } from '@solidjs/router';
 import { Show, lazy, createEffect, createMemo, createSignal } from 'solid-js';
 import BoxIcon from 'lucide-solid/icons/box';
 import { ButtonLink } from '@/components/shared/Button';
+import { PatrolWatchStrip } from '@/features/patrol/PatrolWatchStrip';
 import { getPlatformIcon } from '@/features/platformPage/platformIcon';
 import { useUnifiedResources, type UnifiedResourceFacets } from '@/hooks/useUnifiedResources';
 import {
@@ -546,6 +547,9 @@ function DockerOverview(props: {
 
   return (
     <div class="space-y-4">
+      <PatrolWatchStrip
+        resourceIds={[...props.hosts, ...props.containers].map((resource) => resource.id)}
+      />
       <DockerHostsTable
         resources={props.hosts}
         sourceCount={props.hostSourceCount}

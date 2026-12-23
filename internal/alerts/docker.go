@@ -319,16 +319,7 @@ func (m *Manager) CheckDockerHost(host models.DockerHost) {
 				Str("container", containerName).
 				Str("host", host.DisplayName).
 				Msg("Skipping Docker container alert evaluation due to ignored prefix")
-			m.clearDockerContainerStateAlert(resourceID)
-			m.clearDockerContainerHealthAlert(resourceID)
-			m.clearDockerContainerMetricAlerts(resourceID)
-			m.clearAlert(fmt.Sprintf("docker-container-restart-loop-%s", resourceID))
-			m.clearAlert(fmt.Sprintf("docker-container-oom-%s", resourceID))
-			m.clearAlert(fmt.Sprintf("docker-container-memory-limit-%s", resourceID))
-			m.mu.Lock()
-			delete(m.dockerRestartTracking, resourceID)
-			m.mu.Unlock()
-			m.clearDockerContainerUpdateTracking(resourceID, updateTrackingKey)
+			m.clearDockerContainerAlerts(host, container, resourceID, updateTrackingKey)
 			continue
 		}
 
@@ -370,23 +361,14 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 	// still points into it. applyThresholdOverride clones what it keeps.
 	m.mu.RLock()
 	overrideConfig, hasOverride := m.lookupDockerContainerOverrideNoLock(host.ID, container.Name, resourceID)
-	thresholds := ThresholdConfig{
-		CPU:    cloneThreshold(&m.config.DockerDefaults.CPU),
-		Memory: cloneThreshold(&m.config.DockerDefaults.Memory),
-		Disk:   cloneThreshold(&m.config.DockerDefaults.Disk),
-	}
+	thresholds := m.dockerContainerDefaultThresholdsNoLock()
 	if hasOverride {
 		thresholds = m.applyThresholdOverride(thresholds, overrideConfig)
 	}
 	m.mu.RUnlock()
 	if hasOverride && overrideConfig.Disabled {
 		// Alerts disabled via override; clear any existing alerts and skip evaluation.
-		m.clearDockerContainerStateAlert(resourceID)
-		m.clearDockerContainerHealthAlert(resourceID)
-		m.clearDockerContainerMetricAlerts(resourceID)
-		m.clearAlert(fmt.Sprintf("docker-container-update-%s", resourceID))
-		m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-image-update"))
-		m.clearDockerContainerUpdateTracking(resourceID, dockerUpdateTrackingKey(host, container))
+		m.clearDockerContainerAlerts(host, container, resourceID, dockerUpdateTrackingKey(host, container))
 		return
 	}
 
@@ -803,9 +785,7 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 
 	var disableConnectivity bool
 	m.mu.RLock()
-	if override, exists := m.config.Overrides[host.ID]; exists {
-		disableConnectivity = override.DisableConnectivity || override.Disabled
-	} else if override, exists := m.config.Overrides[resourceID]; exists {
+	if override, exists := m.lookupDockerHostOverrideNoLock(host.ID, resourceID); exists {
 		disableConnectivity = override.DisableConnectivity || override.Disabled
 	}
 	m.mu.RUnlock()
@@ -874,17 +854,27 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 	m.clearDockerHostContainerAlerts(host)
 }
 
-func (m *Manager) checkDockerContainerState(host models.DockerHost, container models.DockerContainer, resourceID, containerName, instanceName, nodeName string) {
-	alertID := fmt.Sprintf("docker-container-state-%s", resourceID)
+func (m *Manager) lookupDockerHostOverrideNoLock(hostID, resourceID string) (ThresholdConfig, bool) {
+	if hostID != "" {
+		if override, exists := m.config.Overrides[hostID]; exists {
+			return override, true
+		}
+	}
+	override, exists := m.config.Overrides[resourceID]
+	return override, exists
+}
 
-	m.mu.RLock()
-	override, hasOverride := m.lookupDockerContainerOverrideNoLock(host.ID, container.Name, resourceID)
-	defaultDisable := m.config.DockerDefaults.StateDisableConnectivity
-	defaultSeverity := NormalizePoweredOffSeverity(m.config.DockerDefaults.StatePoweredOffSeverity)
-	m.mu.RUnlock()
+func (m *Manager) dockerContainerDefaultThresholdsNoLock() ThresholdConfig {
+	return ThresholdConfig{
+		CPU:    cloneThreshold(&m.config.DockerDefaults.CPU),
+		Memory: cloneThreshold(&m.config.DockerDefaults.Memory),
+		Disk:   cloneThreshold(&m.config.DockerDefaults.Disk),
+	}
+}
 
-	disableConnectivity := defaultDisable
-	severity := defaultSeverity
+func (m *Manager) dockerContainerStatePolicyNoLock(override ThresholdConfig, hasOverride bool) (bool, AlertLevel) {
+	disableConnectivity := m.config.DockerDefaults.StateDisableConnectivity
+	severity := NormalizePoweredOffSeverity(m.config.DockerDefaults.StatePoweredOffSeverity)
 	if hasOverride {
 		// Same rule as applyThresholdOverride: an override turns state
 		// alerts back on over a disabled default only when it carries the
@@ -897,11 +887,20 @@ func (m *Manager) checkDockerContainerState(host models.DockerHost, container mo
 		} else if override.PoweredOffSeverity != "" {
 			disableConnectivity = false
 		}
-
 		if override.PoweredOffSeverity != "" {
 			severity = NormalizePoweredOffSeverity(override.PoweredOffSeverity)
 		}
 	}
+	return disableConnectivity, severity
+}
+
+func (m *Manager) checkDockerContainerState(host models.DockerHost, container models.DockerContainer, resourceID, containerName, instanceName, nodeName string) {
+	alertID := fmt.Sprintf("docker-container-state-%s", resourceID)
+
+	m.mu.RLock()
+	override, hasOverride := m.lookupDockerContainerOverrideNoLock(host.ID, container.Name, resourceID)
+	disableConnectivity, severity := m.dockerContainerStatePolicyNoLock(override, hasOverride)
+	m.mu.RUnlock()
 
 	if disableConnectivity {
 		m.clearDockerContainerStateAlert(resourceID)
@@ -1005,9 +1004,29 @@ func DockerContainerFinishedJob(container models.DockerContainer) bool {
 	return ran >= 0 && ran < dockerFinishedJobMaxRun
 }
 
-func (m *Manager) clearDockerContainerStateAlert(resourceID string) {
+func (m *Manager) clearDockerContainerAlerts(host models.DockerHost, container models.DockerContainer, resourceID, updateTrackingKey string) {
+	m.clearDockerContainerStateAlert(resourceID)
+	m.clearDockerContainerHealthAlert(resourceID)
+	m.clearDockerContainerMetricAlerts(resourceID)
+	for _, alertID := range []string{
+		fmt.Sprintf("docker-container-restart-loop-%s", resourceID),
+		buildCanonicalStateID(resourceID, resourceID+"-restart-loop"),
+		fmt.Sprintf("docker-container-oom-%s", resourceID),
+		buildCanonicalStateID(resourceID, resourceID+"-oom-kill"),
+		fmt.Sprintf("docker-container-memory-limit-%s", resourceID),
+		buildCanonicalStateID(resourceID, resourceID+"-memory-limit"),
+		fmt.Sprintf("docker-container-update-%s", resourceID),
+		buildCanonicalStateID(resourceID, resourceID+"-image-update"),
+	} {
+		m.clearAlert(alertID)
+	}
 	m.mu.Lock()
+	delete(m.dockerRestartTracking, resourceID)
 	m.mu.Unlock()
+	m.clearDockerContainerUpdateTracking(resourceID, updateTrackingKey)
+}
+
+func (m *Manager) clearDockerContainerStateAlert(resourceID string) {
 	m.clearAlert(canonicalDiscreteStateStateID(resourceID, "runtime-state"))
 }
 
@@ -1317,6 +1336,7 @@ func (m *Manager) checkDockerContainerMemoryLimit(host models.DockerHost, contai
 	// Only check if container is running and has a memory limit
 	state := strings.ToLower(strings.TrimSpace(container.State))
 	if state != "running" || container.MemoryLimit <= 0 {
+		m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-memory-limit"))
 		return
 	}
 
@@ -1823,7 +1843,14 @@ func (m *Manager) cleanupDockerContainerAlertsWithTracking(host models.DockerHos
 			}
 		}
 	}
-	// Cleanup update tracking for removed containers
+	// Cleanup restart and update tracking for removed containers
+	for resourceID := range m.dockerRestartTracking {
+		if strings.HasPrefix(resourceID, prefix) {
+			if _, exists := seen[resourceID]; !exists {
+				delete(m.dockerRestartTracking, resourceID)
+			}
+		}
+	}
 	for resourceID := range m.dockerUpdateFirstSeen {
 		if strings.HasPrefix(resourceID, prefix) {
 			if _, exists := seen[resourceID]; !exists {
@@ -1853,50 +1880,5 @@ func (m *Manager) cleanupDockerContainerAlertsWithTracking(host models.DockerHos
 }
 
 func (m *Manager) clearDockerHostContainerAlerts(host models.DockerHost) {
-	prefix := fmt.Sprintf("docker:%s/", strings.TrimSpace(host.ID))
-	updateTrackingPrefix := dockerUpdateTrackingHostPrefix(host)
-
-	m.mu.Lock()
-	toClear := make([]string, 0)
-	for storageKey, alert := range m.activeAlerts {
-		alertID := effectiveAlertID(alert, storageKey)
-		if dockerHostOwnsResourceAlert(alert, host, prefix) || isLegacyDockerHostContainerAlert(alert, host) {
-			toClear = append(toClear, alertID)
-		}
-	}
-	for _, resourceID := range m.core.PendingResourceIDs() {
-		if strings.HasPrefix(resourceID, prefix) {
-			m.core.DropPendingForResource(resourceID)
-		}
-	}
-	intentChanged := false
-	for key, pending := range m.intentPending {
-		if strings.HasPrefix(pending.ResourceID, prefix) {
-			intentChanged = m.clearIntentPendingNoLock(key) || intentChanged
-		}
-	}
-	for resourceID := range m.dockerRestartTracking {
-		if strings.HasPrefix(resourceID, prefix) {
-			delete(m.dockerRestartTracking, resourceID)
-		}
-	}
-	for resourceID := range m.dockerUpdateFirstSeen {
-		if strings.HasPrefix(resourceID, prefix) {
-			delete(m.dockerUpdateFirstSeen, resourceID)
-			delete(m.dockerUpdateLastObserved, resourceID)
-		}
-	}
-	for trackingKey := range m.dockerUpdateFirstSeenByIdentity {
-		if strings.HasPrefix(trackingKey, updateTrackingPrefix) {
-			m.forgetDockerUpdateIdentityNoLock(trackingKey)
-		}
-	}
-	m.mu.Unlock()
-	if intentChanged {
-		m.saveActiveAlertsAsync("docker host container pending intent cleared")
-	}
-
-	for _, alertID := range toClear {
-		m.clearAlert(alertID)
-	}
+	m.cleanupDockerContainerAlertsWithTracking(host, nil, map[string]struct{}{})
 }

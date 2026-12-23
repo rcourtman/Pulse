@@ -316,7 +316,7 @@ class AuthenticationDiagnosticDocsTest(unittest.TestCase):
         self.assertIn("continuing Relay subscribers receive Pro capabilities", guide)
         self.assertIn("Shared Default Model", guide)
         self.assertIn(
-            "Settings → Pulse Intelligence → Patrol → Model readiness",
+            "Settings → Pulse Intelligence → Patrol → AI model",
             guide,
         )
         self.assertIn("Web settings no longer expose a `chat_model` override", guide)

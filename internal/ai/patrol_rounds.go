@@ -1,0 +1,889 @@
+package ai
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/crypto"
+	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
+	"github.com/rs/zerolog/log"
+)
+
+// Patrol's rounds look at everything Pulse monitors, without anybody asking and
+// without an AI model. They read data Pulse already has, change nothing and
+// notify nobody: Alerts and watches do that. What they find is shown where the
+// resource is.
+
+const (
+	patrolRoundInterval = 5 * time.Minute
+	// patrolRoundSettling is the interval while data is still coming in after
+	// Pulse started.
+	patrolRoundSettling = time.Minute
+	// patrolRoundSecurityGrace is how long security updates may wait. Most
+	// systems install them within days by themselves.
+	patrolRoundSecurityGrace = 7 * 24 * time.Hour
+	patrolRoundRestartGrace  = 7 * 24 * time.Hour
+	patrolRoundBackupAge     = 30 * 24 * time.Hour
+	patrolRoundSupportNotice = 60 * 24 * time.Hour
+	patrolRoundDiskFull      = 90
+	patrolRoundFillDays      = 7
+	// patrolRoundForget is how long Patrol remembers something that is gone.
+	patrolRoundForget = 30 * 24 * time.Hour
+
+	patrolRoundsDocumentVersion = 1
+	patrolLogMaxEntries         = 300
+)
+
+// PatrolRoundState is what a check found.
+type PatrolRoundState string
+
+const (
+	PatrolRoundOK PatrolRoundState = "ok"
+	// PatrolRoundNote is worth knowing and needs nothing done.
+	PatrolRoundNote      PatrolRoundState = "note"
+	PatrolRoundAttention PatrolRoundState = "attention"
+	// PatrolRoundUnknown means Pulse lacks the data for the check.
+	PatrolRoundUnknown PatrolRoundState = "unknown"
+)
+
+// PatrolRoundCheckID names a check.
+type PatrolRoundCheckID string
+
+const (
+	PatrolRoundRunning  PatrolRoundCheckID = "running"
+	PatrolRoundHealth   PatrolRoundCheckID = "health"
+	PatrolRoundDisk     PatrolRoundCheckID = "disk"
+	PatrolRoundSecurity PatrolRoundCheckID = "security_updates"
+	PatrolRoundRestart  PatrolRoundCheckID = "restart"
+	PatrolRoundSupport  PatrolRoundCheckID = "os_support"
+	PatrolRoundBackup   PatrolRoundCheckID = "backup"
+	PatrolRoundImage    PatrolRoundCheckID = "image"
+	// PatrolRoundUpdates is made where a person set an update schedule.
+	PatrolRoundUpdates PatrolRoundCheckID = "automatic_updates"
+)
+
+// PatrolRoundCheck is the result of one check of one resource.
+type PatrolRoundCheck struct {
+	ID      PatrolRoundCheckID `json:"id"`
+	State   PatrolRoundState   `json:"state"`
+	Summary string             `json:"summary"`
+	// Accepted is set when a person said that this is fine. The check still
+	// runs, and speaks up again once it has been fine and stops being so.
+	Accepted bool `json:"accepted,omitempty"`
+}
+
+// PatrolRoundResource is everything the last round found for one resource.
+type PatrolRoundResource struct {
+	ResourceID string
+	Name       string
+	Type       unifiedresources.ResourceType
+	Checks     []PatrolRoundCheck
+	// repeats is set for the agent inside a guest that is listed itself.
+	repeats bool
+}
+
+// Attention returns the checks that need somebody.
+func (r PatrolRoundResource) Attention() []PatrolRoundCheck {
+	var found []PatrolRoundCheck
+	for _, check := range r.Checks {
+		if check.State == PatrolRoundAttention && !check.Accepted {
+			found = append(found, check)
+		}
+	}
+	return found
+}
+
+// State sums up the checks. What a person accepted counts as fine.
+func (r PatrolRoundResource) State() PatrolRoundState {
+	if len(r.Attention()) > 0 {
+		return PatrolRoundAttention
+	}
+	for _, check := range r.Checks {
+		if check.State != PatrolRoundUnknown {
+			return PatrolRoundOK
+		}
+	}
+	return PatrolRoundUnknown
+}
+
+// Repeats is true for the agent inside a guest that is in the round itself.
+func (r PatrolRoundResource) Repeats() bool { return r.repeats }
+
+// PatrolRound is one look at everything.
+type PatrolRound struct {
+	CompletedAt time.Time
+	NextAt      time.Time
+	// Total and Attention count what a person would count: a guest and the
+	// agent inside it are one.
+	Total     int
+	Attention int
+	Resources []PatrolRoundResource
+}
+
+var (
+	ErrPatrolRoundNotFound = errors.New("Patrol has not checked this")
+	ErrPatrolRoundsOff     = errors.New("patrol rounds are unavailable")
+)
+
+type patrolRoundMemory struct {
+	SeenAt time.Time `json:"seen_at"`
+	// Security is when each waiting security update was first seen.
+	Security map[string]time.Time `json:"security,omitempty"`
+	Restart  time.Time            `json:"restart,omitzero"`
+	Accepted []PatrolRoundCheckID `json:"accepted,omitempty"`
+	// Open are the problems Patrol wrote in its log and that are not over.
+	Open []PatrolRoundCheckID `json:"open,omitempty"`
+}
+
+// PatrolLogKind is what an entry of Patrol's log is about.
+type PatrolLogKind string
+
+const (
+	PatrolLogStarted PatrolLogKind = "started"
+	PatrolLogProblem PatrolLogKind = "problem"
+	PatrolLogCleared PatrolLogKind = "cleared"
+	PatrolLogUpdated PatrolLogKind = "updated"
+	PatrolLogFailed  PatrolLogKind = "failed"
+	// PatrolLogSkipped is an update Patrol was asked to install and did not.
+	PatrolLogSkipped PatrolLogKind = "skipped"
+)
+
+// PatrolLogEntry is something Patrol noticed or did.
+type PatrolLogEntry struct {
+	At         time.Time          `json:"at"`
+	Kind       PatrolLogKind      `json:"kind"`
+	ResourceID string             `json:"resource_id,omitempty"`
+	Name       string             `json:"name,omitempty"`
+	Check      PatrolRoundCheckID `json:"check,omitempty"`
+	Summary    string             `json:"summary,omitempty"`
+}
+
+type patrolRoundsDocument struct {
+	Version int `json:"version"`
+	// Off is set when a person turned the rounds off.
+	Off       bool                         `json:"off,omitempty"`
+	Resources map[string]patrolRoundMemory `json:"resources"`
+	Log       []PatrolLogEntry             `json:"log,omitempty"`
+}
+
+type patrolRounds struct {
+	mu     sync.Mutex
+	memory map[string]patrolRoundMemory
+	latest *PatrolRound
+	nextAt time.Time
+	off    bool
+	// log is oldest first.
+	log  []PatrolLogEntry
+	file *crypto.SealedFile
+}
+
+func newPatrolRounds() *patrolRounds {
+	return &patrolRounds{memory: make(map[string]patrolRoundMemory)}
+}
+
+func openPatrolRounds(dataDir string) (*patrolRounds, error) {
+	document := patrolRoundsDocument{Version: patrolRoundsDocumentVersion}
+	file, err := crypto.OpenSealedFile(dataDir, "ai_patrol_rounds.enc", &document)
+	if err != nil {
+		return nil, err
+	}
+	if document.Version != patrolRoundsDocumentVersion {
+		return nil, fmt.Errorf("unsupported patrol rounds document version %d", document.Version)
+	}
+	rounds := newPatrolRounds()
+	rounds.file = file
+	rounds.off, rounds.log = document.Off, document.Log
+	maps.Copy(rounds.memory, document.Resources)
+	return rounds, nil
+}
+
+// LatestRound returns the last finished round, or nil before the first.
+func (p *PatrolService) LatestRound() *PatrolRound {
+	if p == nil || p.rounds == nil {
+		return nil
+	}
+	p.rounds.mu.Lock()
+	defer p.rounds.mu.Unlock()
+	return p.rounds.latest
+}
+
+// makeRoundIfDue starts a round in the background, never two at once.
+func (p *PatrolService) makeRoundIfDue(ctx context.Context, now time.Time) {
+	if p.rounds == nil {
+		return
+	}
+	p.rounds.mu.Lock()
+	due := !p.rounds.off && !now.Before(p.rounds.nextAt)
+	p.rounds.mu.Unlock()
+	if !due || !p.roundRunning.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer p.roundRunning.Store(false)
+		if ctx.Err() == nil {
+			p.makeRound(now)
+		}
+	}()
+}
+
+// MakeRoundNow makes a round for somebody who doesn't want to wait for one. One
+// that is under way is as good.
+func (p *PatrolService) MakeRoundNow(now time.Time) {
+	if !p.RoundsOn() || !p.roundRunning.CompareAndSwap(false, true) {
+		return
+	}
+	defer p.roundRunning.Store(false)
+	p.makeRound(now)
+}
+
+// roundResources lists the resources as Pulse shows them. A Proxmox node and
+// the agent on it can be two resources, and are one machine to look after.
+func (p *PatrolService) roundResources() map[string]unifiedresources.Resource {
+	p.mu.RLock()
+	provider := p.unifiedResourceProvider
+	p.mu.RUnlock()
+	if provider == nil {
+		return nil
+	}
+	listed := provider.GetAll()
+	shown, ok := listed, false
+	if keepsSplits, supported := provider.(interface {
+		CoalesceForPresentation([]unifiedresources.Resource, map[unifiedresources.DataSource]time.Duration) ([]unifiedresources.Resource, bool)
+	}); supported {
+		shown, ok = keepsSplits.CoalesceForPresentation(listed, nil)
+	}
+	if !ok {
+		shown = unifiedresources.CoalescePresentationHostResources(listed)
+	}
+	resources := make(map[string]unifiedresources.Resource, len(shown))
+	for _, resource := range shown {
+		if token := canonicalPatrolScopeToken(resource.ID); token != "" {
+			resources[token] = resource
+		}
+	}
+	return resources
+}
+
+func (p *PatrolService) makeRound(now time.Time) {
+	p.refreshReadStateForRun()
+	resources := p.roundResources()
+	settling := p.watchRuntime.settling(now)
+	interval := patrolRoundInterval
+	if settling || len(resources) == 0 {
+		interval = patrolRoundSettling
+	}
+	inside := patrolAgentsInside(resources)
+	planned := p.plannedUpdateChecks(now)
+
+	round := &PatrolRound{CompletedAt: now, NextAt: now.Add(interval)}
+	for _, resource := range resources {
+		if !patrolRoundCovers(resource) {
+			continue
+		}
+		looked := PatrolRoundResource{ResourceID: resource.ID, Name: patrolWatchResourceName(resource), Type: resource.Type}
+		agent := inside.agents[resource.ID]
+		looked.repeats = inside.guests[resource.ID]
+		looked.Checks = p.checkOnRound(resource, agent, settling, now)
+		if check, found := planned[canonicalPatrolScopeToken(resource.ID)]; found {
+			for i := range looked.Checks {
+				// Patrol takes care of what is waiting, so nobody has to know.
+				if waits := &looked.Checks[i]; waits.ID == PatrolRoundSecurity && waits.State == PatrolRoundNote && check.State == PatrolRoundOK {
+					waits.State, waits.Summary = PatrolRoundOK, waits.Summary+" Patrol installs updates here."
+				}
+			}
+			looked.Checks = append(looked.Checks, check)
+		}
+		round.Resources = append(round.Resources, looked)
+	}
+	slices.SortFunc(round.Resources, func(a, b PatrolRoundResource) int {
+		return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.ResourceID, b.ResourceID))
+	})
+
+	p.rounds.finish(round, now)
+}
+
+type patrolInsideAgents struct {
+	// agents is the agent inside each guest, and guests the agents that are.
+	agents map[string]*unifiedresources.Resource
+	guests map[string]bool
+}
+
+func patrolAgentsInside(resources map[string]unifiedresources.Resource) patrolInsideAgents {
+	bySource := make(map[string]string)
+	for _, resource := range resources {
+		if resource.Type != unifiedresources.ResourceTypeVM && resource.Type != unifiedresources.ResourceTypeSystemContainer {
+			continue
+		}
+		bySource[resource.ID] = resource.ID
+		if resource.Proxmox != nil && resource.Proxmox.SourceID != "" {
+			bySource[resource.Proxmox.SourceID] = resource.ID
+		}
+	}
+	found := patrolInsideAgents{agents: make(map[string]*unifiedresources.Resource), guests: make(map[string]bool)}
+	for _, resource := range resources {
+		if resource.Agent == nil {
+			continue
+		}
+		for _, linked := range []string{resource.Agent.LinkedVMID, resource.Agent.LinkedContainerID} {
+			if guest := bySource[strings.TrimSpace(linked)]; guest != "" && guest != resource.ID {
+				agent := resource
+				found.agents[guest] = &agent
+				found.guests[resource.ID] = true
+			}
+		}
+	}
+	return found
+}
+
+func patrolRoundCovers(resource unifiedresources.Resource) bool {
+	switch resource.Type {
+	case unifiedresources.ResourceTypeVM, unifiedresources.ResourceTypeSystemContainer:
+		return resource.Proxmox == nil || !resource.Proxmox.Template
+	case unifiedresources.ResourceTypeAgent, unifiedresources.ResourceTypeAppContainer,
+		unifiedresources.ResourceTypeStorage, unifiedresources.ResourceTypePhysicalDisk,
+		unifiedresources.ResourceTypePBS, unifiedresources.ResourceTypePMG,
+		unifiedresources.ResourceTypeK8sCluster, unifiedresources.ResourceTypeK8sNode:
+		return true
+	default:
+		return false
+	}
+}
+
+func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside *unifiedresources.Resource, settling bool, now time.Time) []PatrolRoundCheck {
+	var checks []PatrolRoundCheck
+	add := func(id PatrolRoundCheckID, state PatrolRoundState, summary string) {
+		checks = append(checks, PatrolRoundCheck{ID: id, State: state, Summary: summary})
+	}
+	guest := resource.Type == unifiedresources.ResourceTypeVM || resource.Type == unifiedresources.ResourceTypeSystemContainer
+	system := guest || resource.Type == unifiedresources.ResourceTypeAgent
+
+	if resource.Type == unifiedresources.ResourceTypeStorage || resource.Type == unifiedresources.ResourceTypePhysicalDisk {
+		state, summary := patrolRoundHealth(resource)
+		add(PatrolRoundHealth, state, summary)
+	} else {
+		state, summary := patrolRoundRunning(resource, settling)
+		add(PatrolRoundRunning, state, summary)
+	}
+	on := resource.Status == unifiedresources.StatusOnline || resource.Status == unifiedresources.StatusWarning
+
+	if on && (system || resource.Type == unifiedresources.ResourceTypeStorage) {
+		state, summary := p.patrolRoundDisk(resource, inside, now)
+		add(PatrolRoundDisk, state, summary)
+	}
+	if system {
+		updates := patrolRoundUpdates(resource, inside)
+		if on {
+			state, summary := p.rounds.securityUpdates(resource, updates, now)
+			add(PatrolRoundSecurity, state, summary)
+			if state, summary, asked := p.rounds.restart(resource.ID, updates, now); asked {
+				add(PatrolRoundRestart, state, summary)
+			}
+		}
+		if state, summary, known := patrolRoundSupport(resource, inside, updates, now); known {
+			add(PatrolRoundSupport, state, summary)
+		}
+	}
+	if guest && resource.Proxmox != nil {
+		state, summary := patrolRoundBackup(resource.Proxmox.LastBackup, now)
+		add(PatrolRoundBackup, state, summary)
+	}
+	if resource.Docker != nil && resource.Docker.UpdateStatus != nil && resource.Type == unifiedresources.ResourceTypeAppContainer {
+		switch status := resource.Docker.UpdateStatus; {
+		case strings.TrimSpace(status.Error) != "":
+			add(PatrolRoundImage, PatrolRoundUnknown, "Pulse can't check its image for updates.")
+		case status.UpdateAvailable:
+			add(PatrolRoundImage, PatrolRoundNote, "A newer image is available.")
+		default:
+			add(PatrolRoundImage, PatrolRoundOK, "Its image is up to date.")
+		}
+	}
+	return checks
+}
+
+func patrolRoundRunning(resource unifiedresources.Resource, settling bool) (PatrolRoundState, string) {
+	if resource.Type == unifiedresources.ResourceTypeAppContainer && resource.Docker != nil {
+		switch docker := resource.Docker; {
+		case strings.EqualFold(docker.ContainerState, "restarting"):
+			return PatrolRoundAttention, "It keeps restarting."
+		case strings.EqualFold(docker.Health, "unhealthy"):
+			return PatrolRoundAttention, "Its own health check is failing."
+		case strings.EqualFold(docker.ContainerState, "exited") && docker.OOMKilled != nil && *docker.OOMKilled:
+			return PatrolRoundAttention, "It stopped because it ran out of memory."
+		case strings.EqualFold(docker.ContainerState, "exited") && docker.ExitCode != 0 && docker.ExitCode != 137 && docker.ExitCode != 143:
+			// 137 and 143 are how a container ends when somebody stops it.
+			return PatrolRoundAttention, fmt.Sprintf("It stopped with an error (exit code %d).", docker.ExitCode)
+		}
+	}
+	switch resource.Status {
+	case unifiedresources.StatusOnline, unifiedresources.StatusWarning:
+		return PatrolRoundOK, "Up and running."
+	case unifiedresources.StatusOffline:
+		switch {
+		case settling:
+			return PatrolRoundUnknown, "Pulse has just started and is waiting for fresh data."
+		case patrolWatchReportsItself(resource), resource.Type == unifiedresources.ResourceTypeK8sNode, resource.Type == unifiedresources.ResourceTypeK8sCluster:
+			return PatrolRoundAttention, "Pulse can't reach it."
+		default:
+			// Often on purpose. Someone who wants to know can ask for a watch.
+			return PatrolRoundNote, "Not running."
+		}
+	default:
+		return PatrolRoundUnknown, "Pulse can't tell whether this is running."
+	}
+}
+
+func patrolRoundHealth(resource unifiedresources.Resource) (PatrolRoundState, string) {
+	summary := strings.TrimSpace(resource.IncidentSummary)
+	switch {
+	case (resource.IncidentSeverity == storagehealth.RiskWarning || resource.IncidentSeverity == storagehealth.RiskCritical) && summary != "":
+		return PatrolRoundAttention, strings.TrimSuffix(summary, ".") + "."
+	case resource.Status == unifiedresources.StatusOffline:
+		return PatrolRoundNote, "Not available."
+	case resource.Status == unifiedresources.StatusUnknown:
+		return PatrolRoundUnknown, "Pulse can't tell how healthy this is."
+	default:
+		return PatrolRoundOK, "No sign of trouble."
+	}
+}
+
+func (p *PatrolService) patrolRoundDisk(resource unifiedresources.Resource, inside *unifiedresources.Resource, now time.Time) (PatrolRoundState, string) {
+	used, where, ok := patrolWatchDiskUse(resource)
+	if !ok && inside != nil {
+		// The machine's own agent sees filesystems that its host can't.
+		resource = *inside
+		used, where, ok = patrolWatchDiskUse(resource)
+	}
+	if !ok {
+		hint := ""
+		if resource.Type != unifiedresources.ResourceTypeStorage {
+			hint = " " + patrolWatchDataHint(resource)
+		}
+		return PatrolRoundUnknown, "Pulse can't see disk use here." + hint
+	}
+	if used >= patrolRoundDiskFull {
+		return PatrolRoundAttention, fmt.Sprintf("The disk%s is %.0f%% full.", where, used)
+	}
+	summary := fmt.Sprintf("%.0f%% full%s.", used, where)
+	// History is only worth reading once a disk has something in it.
+	if used < 50 {
+		return PatrolRoundOK, summary
+	}
+	sample := p.sampleDiskFilling(resource, "", PatrolWatchSpec{Kind: PatrolWatchDiskFilling, Days: patrolRoundFillDays}, now)
+	if sample.state == PatrolWatchTripped {
+		return PatrolRoundAttention, sample.summary
+	}
+	return PatrolRoundOK, summary
+}
+
+// patrolRoundUpdates finds who looked at a system's packages: the agent on it,
+// or the one on the Proxmox node of a container.
+func patrolRoundUpdates(resource unifiedresources.Resource, inside *unifiedresources.Resource) *unifiedresources.AgentPackageUpdateMeta {
+	candidates := make([]*unifiedresources.AgentPackageUpdateMeta, 0, 3)
+	if resource.Agent != nil {
+		candidates = append(candidates, resource.Agent.PackageUpdates)
+	}
+	if inside != nil {
+		candidates = append(candidates, inside.Agent.PackageUpdates)
+	}
+	if resource.Proxmox != nil {
+		candidates = append(candidates, resource.Proxmox.PackageUpdates)
+	}
+	for _, updates := range candidates {
+		if updates != nil && updates.Supported && strings.TrimSpace(updates.Error) == "" {
+			return updates
+		}
+	}
+	return nil
+}
+
+// PatrolContainerCheckProblem says why the agent on a Proxmox node could not
+// look at a container's packages. It is empty when there was no problem.
+func PatrolContainerCheckProblem(reported string) string {
+	switch strings.TrimSpace(reported) {
+	case "":
+		return ""
+	case agentshost.APTInspectionTimedOut:
+		return "Pulse can't check it for updates. Its Proxmox machine took too long to answer. Pulse tries again within the hour."
+	}
+	return "Pulse can't check it for updates. Its package manager reports a problem."
+}
+
+// PatrolMachineCheckProblem says why a machine's own agent could not look at its
+// packages. It is empty when there was no problem.
+func PatrolMachineCheckProblem(reported string) string {
+	switch strings.TrimSpace(reported) {
+	case "":
+		return ""
+	case agentshost.APTInspectionTimedOut:
+		return "Pulse can't check it for updates. The machine took too long to answer. Pulse tries again within the hour."
+	}
+	return "Pulse can't check it for updates. The last check failed, and the Pulse agent's log on the machine has the details."
+}
+
+func (r *patrolRounds) securityUpdates(resource unifiedresources.Resource, updates *unifiedresources.AgentPackageUpdateMeta, now time.Time) (PatrolRoundState, string) {
+	if updates == nil {
+		switch agent := resource.Agent; {
+		case agent != nil && (agent.APTCheckState == "disabled" || agent.APTCheckState == "disabled-after-upgrade"):
+			return PatrolRoundUnknown, "This machine doesn't let Pulse check for updates yet. Settings > Infrastructure > Package update checks (APT) shows how to turn that on."
+		case agent != nil && agent.PackageUpdates != nil && PatrolMachineCheckProblem(agent.PackageUpdates.Error) != "":
+			return PatrolRoundUnknown, PatrolMachineCheckProblem(agent.PackageUpdates.Error)
+		case agent != nil:
+			return PatrolRoundUnknown, "Pulse can check updates on Debian, Ubuntu and other systems that use APT, and has no result here."
+		case resource.Proxmox != nil && resource.Proxmox.PackageUpdates != nil && resource.Proxmox.PackageUpdates.Error != "":
+			return PatrolRoundUnknown, PatrolContainerCheckProblem(resource.Proxmox.PackageUpdates.Error)
+		case resource.Type == unifiedresources.ResourceTypeSystemContainer:
+			return PatrolRoundUnknown, "Pulse can't see its updates. The Pulse agent on its Proxmox machine, with package update checks turned on, adds this."
+		case resource.Type == unifiedresources.ResourceTypeAgent:
+			return PatrolRoundUnknown, "Pulse can't see its updates. The Pulse agent on it, with package update checks turned on, adds this."
+		default:
+			return PatrolRoundUnknown, "Pulse can't see its updates. The Pulse agent inside it, with package update checks turned on, adds this."
+		}
+	}
+	waiting := make(map[string]bool)
+	for _, pkg := range updates.Packages {
+		if pkg.Security {
+			waiting[pkg.Name] = true
+		}
+	}
+	var oldest time.Time
+	r.remember(resource.ID, func(memory *patrolRoundMemory) {
+		if len(waiting) == 0 {
+			memory.Security = nil
+			return
+		}
+		seen := make(map[string]time.Time, len(waiting))
+		for name := range waiting {
+			first := memory.Security[name]
+			if first.IsZero() {
+				first = now
+			}
+			seen[name] = first
+			if oldest.IsZero() || first.Before(oldest) {
+				oldest = first
+			}
+		}
+		memory.Security = seen
+	})
+	if len(waiting) == 0 {
+		if updates.PendingCount > 0 {
+			return PatrolRoundOK, fmt.Sprintf("No security updates waiting. %s.", patrolCount(updates.PendingCount, "other update", "other updates"))
+		}
+		if updates.StaleLists {
+			return PatrolRoundUnknown, "Pulse can't tell which updates are waiting, because its package lists are missing or over a month old. Patrol fetches new ones when it keeps this updated, or run apt-get update."
+		}
+		return PatrolRoundOK, "No updates waiting."
+	}
+	summary := patrolCount(len(waiting), "security update", "security updates") + " waiting"
+	if age := now.Sub(oldest); age >= patrolRoundSecurityGrace {
+		return PatrolRoundAttention, fmt.Sprintf("%s, for %s now.", summary, formatPatrolWatchAge(age))
+	}
+	return PatrolRoundNote, summary + "."
+}
+
+func (r *patrolRounds) restart(resourceID string, updates *unifiedresources.AgentPackageUpdateMeta, now time.Time) (PatrolRoundState, string, bool) {
+	if updates == nil {
+		return "", "", false
+	}
+	var since time.Time
+	r.remember(resourceID, func(memory *patrolRoundMemory) {
+		switch {
+		case !updates.RebootRequired:
+			memory.Restart = time.Time{}
+		case memory.Restart.IsZero():
+			memory.Restart = now
+		}
+		since = memory.Restart
+	})
+	if !updates.RebootRequired {
+		return "", "", false
+	}
+	if age := now.Sub(since); age >= patrolRoundRestartGrace {
+		return PatrolRoundAttention, "It has needed a restart for " + formatPatrolWatchAge(age) + " to finish installing updates.", true
+	}
+	return PatrolRoundNote, "It needs a restart to finish installing updates.", true
+}
+
+func patrolRoundSupport(resource unifiedresources.Resource, inside *unifiedresources.Resource, updates *unifiedresources.AgentPackageUpdateMeta, now time.Time) (PatrolRoundState, string, bool) {
+	type system struct{ name, version string }
+	var candidates []system
+	if resource.Proxmox != nil && resource.Type == unifiedresources.ResourceTypeAgent && resource.Proxmox.PVEVersion != "" {
+		candidates = append(candidates, system{"Proxmox VE", patrolPVEVersion(resource.Proxmox.PVEVersion)})
+	}
+	if resource.Agent != nil {
+		candidates = append(candidates, system{resource.Agent.OSName, resource.Agent.OSVersion})
+	}
+	if inside != nil {
+		candidates = append(candidates, system{inside.Agent.OSName, inside.Agent.OSVersion})
+	}
+	if updates != nil {
+		candidates = append(candidates, system{updates.OSName, updates.OSVersion})
+	}
+	if resource.Proxmox != nil {
+		candidates = append(candidates, system{resource.Proxmox.OSName, resource.Proxmox.OSVersion})
+	}
+	for _, candidate := range candidates {
+		label, end, known := patrolOSRelease(candidate.name, candidate.version)
+		if !known {
+			continue
+		}
+		date := end.Format("2 January 2006")
+		switch {
+		case !now.Before(end.AddDate(0, 0, 1)):
+			return PatrolRoundAttention, fmt.Sprintf("%s stopped getting free security fixes on %s. Upgrade it to a newer release.", label, date), true
+		case end.Sub(now) < patrolRoundSupportNotice:
+			return PatrolRoundNote, fmt.Sprintf("%s gets free security fixes until %s. Plan its upgrade.", label, date), true
+		default:
+			return PatrolRoundOK, fmt.Sprintf("%s gets security fixes until %s.", label, end.Format("January 2006")), true
+		}
+	}
+	return "", "", false
+}
+
+// patrolPVEVersion reads "pve-manager/8.4.1/abcdef" as well as "8.4.1".
+func patrolPVEVersion(version string) string {
+	if _, rest, found := strings.Cut(version, "pve-manager/"); found {
+		return rest
+	}
+	return version
+}
+
+func patrolRoundBackup(last, now time.Time) (PatrolRoundState, string) {
+	if last.IsZero() {
+		return PatrolRoundNote, "Pulse can't see a backup of it."
+	}
+	age := now.Sub(last)
+	if age > patrolRoundBackupAge {
+		return PatrolRoundAttention, "Its last backup is " + formatPatrolWatchAge(age) + " old."
+	}
+	if age < 2*time.Hour {
+		return PatrolRoundOK, "Just backed up."
+	}
+	return PatrolRoundOK, "Last backup " + formatPatrolWatchAge(age) + " ago."
+}
+
+func patrolCount(count int, one, many string) string {
+	if count == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", count, many)
+}
+
+// remember changes what Patrol knows about a resource. The round saves it.
+func (r *patrolRounds) remember(resourceID string, change func(*patrolRoundMemory)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	memory := r.memory[resourceID]
+	change(&memory)
+	r.memory[resourceID] = memory
+}
+
+func (r *patrolRounds) finish(round *PatrolRound, now time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.off {
+		return
+	}
+	first := len(r.log) == 0
+	if first && len(round.Resources) > 0 {
+		r.write(PatrolLogEntry{At: now, Kind: PatrolLogStarted})
+	}
+	next := make(map[string]patrolRoundMemory, len(r.memory))
+	for i := range round.Resources {
+		looked := &round.Resources[i]
+		memory := r.memory[looked.ResourceID]
+		// Accepting covers a problem until it is over.
+		memory.Accepted = slices.DeleteFunc(slices.Clone(memory.Accepted), func(id PatrolRoundCheckID) bool {
+			return slices.ContainsFunc(looked.Checks, func(check PatrolRoundCheck) bool { return check.ID == id && check.State == PatrolRoundOK })
+		})
+		memory.SeenAt = now
+		memory.Open = r.follow(looked, memory.Open, first, now)
+		if len(memory.Security) > 0 || !memory.Restart.IsZero() || len(memory.Accepted) > 0 || len(memory.Open) > 0 {
+			next[looked.ResourceID] = memory
+		}
+	}
+	for id, memory := range r.memory {
+		if _, kept := next[id]; !kept && memory.SeenAt.Before(now) && !memory.SeenAt.IsZero() && now.Sub(memory.SeenAt) < patrolRoundForget &&
+			!slices.ContainsFunc(round.Resources, func(looked PatrolRoundResource) bool { return looked.ResourceID == id }) {
+			next[id] = memory
+		}
+	}
+	r.memory = next
+	r.latest, r.nextAt = round, round.NextAt
+	r.markAccepted()
+	if err := r.save(); err != nil {
+		log.Warn().Err(err).Msg("Patrol could not save its rounds")
+	}
+}
+
+// follow writes down which problems are new and which are over. A check that
+// had no data, or wasn't made, says neither. What the very first round finds
+// isn't new, so it is only remembered.
+func (r *patrolRounds) follow(looked *PatrolRoundResource, open []PatrolRoundCheckID, first bool, now time.Time) []PatrolRoundCheckID {
+	open = slices.Clone(open)
+	for _, check := range looked.Checks {
+		at := slices.Index(open, check.ID)
+		entry := PatrolLogEntry{At: now, ResourceID: looked.ResourceID, Name: looked.Name, Check: check.ID, Summary: check.Summary}
+		switch {
+		case check.State == PatrolRoundAttention && at < 0:
+			open = append(open, check.ID)
+			entry.Kind = PatrolLogProblem
+		case (check.State == PatrolRoundOK || check.State == PatrolRoundNote) && at >= 0:
+			open = slices.Delete(open, at, at+1)
+			entry.Kind = PatrolLogCleared
+		default:
+			continue
+		}
+		if !first && !looked.repeats {
+			r.write(entry)
+		}
+	}
+	return open
+}
+
+func (r *patrolRounds) write(entry PatrolLogEntry) {
+	r.log = append(r.log, entry)
+	if extra := len(r.log) - patrolLogMaxEntries; extra > 0 {
+		r.log = slices.Clone(r.log[extra:])
+	}
+}
+
+// logUpdate writes down how installing updates went.
+func (p *PatrolService) logUpdate(resourceID string, run PatrolUpdateRun) {
+	entry := PatrolLogEntry{At: run.At, ResourceID: resourceID, Summary: run.Summary}
+	switch run.State {
+	case PatrolUpdateInstalled:
+		entry.Kind = PatrolLogUpdated
+	case PatrolUpdateFailed:
+		entry.Kind = PatrolLogFailed
+	case PatrolUpdateSkipped:
+		entry.Kind = PatrolLogSkipped
+	default:
+		return
+	}
+	if p.rounds == nil {
+		return
+	}
+	if resource, found := p.watchResources()[canonicalPatrolScopeToken(resourceID)]; found {
+		entry.Name = patrolWatchResourceName(resource)
+	}
+	p.rounds.mu.Lock()
+	defer p.rounds.mu.Unlock()
+	p.rounds.write(entry)
+	if err := p.rounds.save(); err != nil {
+		log.Warn().Err(err).Msg("Patrol could not save its log")
+	}
+}
+
+// Log returns what Patrol noticed and did, newest first.
+func (p *PatrolService) Log() []PatrolLogEntry {
+	if p == nil || p.rounds == nil {
+		return nil
+	}
+	p.rounds.mu.Lock()
+	defer p.rounds.mu.Unlock()
+	entries := slices.Clone(p.rounds.log)
+	slices.Reverse(entries)
+	return entries
+}
+
+// markAccepted applies what people accepted to the latest round. A round that
+// was handed out is never changed, so this builds a new one.
+func (r *patrolRounds) markAccepted() {
+	if r.latest == nil {
+		return
+	}
+	round := *r.latest
+	round.Resources = slices.Clone(round.Resources)
+	round.Total, round.Attention = 0, 0
+	for i := range round.Resources {
+		looked := &round.Resources[i]
+		looked.Checks = slices.Clone(looked.Checks)
+		for j := range looked.Checks {
+			check := &looked.Checks[j]
+			check.Accepted = check.State == PatrolRoundAttention && slices.Contains(r.memory[looked.ResourceID].Accepted, check.ID)
+		}
+		if looked.repeats {
+			continue
+		}
+		round.Total++
+		if len(looked.Attention()) > 0 {
+			round.Attention++
+		}
+	}
+	r.latest = &round
+}
+
+func (r *patrolRounds) save() error {
+	return r.file.Save(patrolRoundsDocument{Version: patrolRoundsDocumentVersion, Off: r.off, Resources: r.memory, Log: r.log})
+}
+
+// RoundsOn says whether Patrol makes its rounds.
+func (p *PatrolService) RoundsOn() bool {
+	if p == nil || p.rounds == nil {
+		return false
+	}
+	p.rounds.mu.Lock()
+	defer p.rounds.mu.Unlock()
+	return !p.rounds.off
+}
+
+// SetRoundsOn turns the rounds on or off. Off keeps what Patrol remembers, but
+// shows nothing.
+func (p *PatrolService) SetRoundsOn(on bool) error {
+	if p == nil || p.rounds == nil {
+		return ErrPatrolRoundsOff
+	}
+	r := p.rounds
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	previous := r.off
+	r.off = !on
+	if err := r.save(); err != nil {
+		r.off = previous
+		return err
+	}
+	if !on {
+		r.latest, r.nextAt = nil, time.Time{}
+	}
+	return nil
+}
+
+// AcceptRoundCheck records that a person is fine with a problem, or no longer.
+func (p *PatrolService) AcceptRoundCheck(resourceID string, check PatrolRoundCheckID, accepted bool) error {
+	if p == nil || p.rounds == nil {
+		return ErrPatrolRoundsOff
+	}
+	r := p.rounds
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.latest == nil || !slices.ContainsFunc(r.latest.Resources, func(looked PatrolRoundResource) bool {
+		return looked.ResourceID == resourceID && slices.ContainsFunc(looked.Checks, func(found PatrolRoundCheck) bool {
+			return found.ID == check && found.State == PatrolRoundAttention
+		})
+	}) {
+		return ErrPatrolRoundNotFound
+	}
+	previous := r.memory[resourceID]
+	memory := previous
+	memory.SeenAt = r.latest.CompletedAt
+	memory.Accepted = slices.DeleteFunc(slices.Clone(memory.Accepted), func(id PatrolRoundCheckID) bool { return id == check })
+	if accepted {
+		memory.Accepted = append(memory.Accepted, check)
+	}
+	r.memory[resourceID] = memory
+	if err := r.save(); err != nil {
+		r.memory[resourceID] = previous
+		return err
+	}
+	r.markAccepted()
+	return nil
+}

@@ -10,6 +10,15 @@ import {
 } from '@/utils/aiFindingPresentation';
 
 describe('getFindingEvidencePresentation', () => {
+  it('reads noted readings out as words, and leaves sentences alone', () => {
+    const present = (evidence: string) => getFindingEvidencePresentation(makeFinding({ evidence }));
+    expect(present('usage=87.2% used=436 GiB total=500 GiB')).toBe(
+      'Usage 87.2%, used 436 GiB, total 500 GiB',
+    );
+    expect(present('restart_count=3')).toBe('Restart count 3');
+    expect(present('The log says mode=ro.')).toBe('The log says mode=ro.');
+  });
+
   it('presents bounded update evidence without package inventory or fingerprints', () => {
     const evidence = getFindingEvidencePresentation(
       makeFinding({

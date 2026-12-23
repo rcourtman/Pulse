@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "base_sha": "2821606634985f904a92d60a752efb429b5040e9",
+  "verified_at": "2026-12-23T11:52:57Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "15f088f8529181cc35523e964d1121c9a62683d78ec394e638d99fe05dedd80d"
+  },
+  "routes": [
+    "/patrol/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Updates panel with a shared schedule, where nothing is waiting"
+  ],
+  "interactions": [
+    "Opened the updates panel; this commit only changes the words shown when nothing waits"
+  ]
+}

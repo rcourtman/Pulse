@@ -10,17 +10,26 @@ import ArrowLeftIcon from 'lucide-solid/icons/arrow-left';
 import ArrowRightIcon from 'lucide-solid/icons/arrow-right';
 import ClipboardCheckIcon from 'lucide-solid/icons/clipboard-check';
 import HistoryIcon from 'lucide-solid/icons/history';
+import { FindingsPanel } from '@/components/AI/FindingsPanel';
+import { ApprovalBanner } from '@/components/patrol';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { actionInboxStore } from '@/stores/actionInbox';
+import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { aiIntelligenceStore } from '@/stores/aiIntelligence';
 import { usePatrolIntelligenceState } from './usePatrolIntelligenceState';
 import { PatrolIntelligenceHeader } from './PatrolIntelligenceHeader';
+import { PatrolPageHeader } from './PatrolPageHeader';
+import { PatrolHandledPanel, PatrolLogPanel } from './PatrolLogPanel';
+import { patrolFindingHandoffs } from './patrolFindingHandoffs';
+import { PatrolChecksPanel, PatrolRoundsPanel } from './PatrolRoundsPanel';
+import { sessionCanManagePatrolSettings } from './patrolSessionAccess';
 import { PatrolIntelligenceBanners } from './PatrolIntelligenceBanners';
 import { PatrolIntelligenceWorkspace } from './PatrolIntelligenceWorkspace';
 import { PatrolAttentionWorkbench } from './PatrolAttentionWorkbench';
 import { PatrolObjectivesPanel } from './PatrolObjectivesPanel';
 import { PatrolRecentWorkPanel } from './PatrolRecentWorkPanel';
+import { PatrolUpdatesPanel } from './PatrolUpdatesPanel';
 import { PatrolWeeklyDigestCard } from './PatrolWeeklyDigestCard';
 import { PatrolSuppressionRules } from './PatrolSuppressionRules';
 import type { AttentionItem } from '@/api/patrolAttention';
@@ -56,6 +65,21 @@ export function PatrolIntelligenceSurface() {
     state.setActiveTab('findings');
     state.setFindingsFilterOverride(undefined);
   });
+  // Patrol's rounds and instructions work without AI. Everything about AI stays
+  // out of the way until there is one, or somebody asks for it.
+  const [connectingAI, setConnectingAI] = createSignal(location.hash === '#connect-ai');
+  const hasAI = createMemo(() => aiAvailabilityStore.enabled === true);
+  const showsAI = createMemo(() => hasAI() || connectingAI());
+  const canOfferAI = createMemo(
+    () => aiAvailabilityStore.enabled === false && sessionCanManagePatrolSettings(),
+  );
+  const findingHandoffs = patrolFindingHandoffs(state);
+  // Setup in progress stays on screen until it is finished, though the answer
+  // to whether it is still needed changes on the way.
+  const [settingUp, setSettingUp] = createSignal(false);
+  const showsSetup = createMemo(
+    () => showsAI() && (!hasAI() || state.shouldShowPatrolSetupOnly() || settingUp()),
+  );
   const closeAlertReview = () => {
     setAlertReviewOpen(false);
     void patrolAttentionStore.select(null);
@@ -171,8 +195,7 @@ export function PatrolIntelligenceSurface() {
 
   return (
     <div class="space-y-3">
-      <PatrolIntelligenceHeader state={state} />
-      <PatrolIntelligenceBanners state={state} />
+      <PatrolPageHeader />
       <div role="tablist" aria-label="Patrol workspace" class="flex gap-1 border-b border-border">
         {PATROL_WORKSPACE_VIEWS.map((view) => (
           <button
@@ -193,7 +216,11 @@ export function PatrolIntelligenceSurface() {
             onClick={() => activateView(view)}
             onKeyDown={(event) => handleWorkspaceKeyDown(event, view)}
           >
-            {view === 'inbox' ? 'Inbox' : view === 'protection' ? 'Watching' : 'Activity'}
+            {view === 'inbox'
+              ? 'Overview'
+              : view === 'protection'
+                ? 'Your instructions'
+                : 'Activity'}
           </button>
         ))}
       </div>
@@ -209,30 +236,82 @@ export function PatrolIntelligenceSurface() {
             when={alertReviewOpen()}
             fallback={
               <>
-                <div class="flex flex-col gap-2 rounded-lg border border-border bg-surface px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                  <p class="text-sm text-muted">
-                    {activeAlertCount() === undefined
-                      ? 'Active alerts are listed in Alerts.'
-                      : activeAlertCount() === 0
-                        ? 'Nothing is active in Alerts.'
-                        : `${activeAlertCount()} active ${activeAlertCount() === 1 ? 'alert is' : 'alerts are'} listed in Alerts.`}
-                  </p>
-                  <div class="flex flex-wrap items-center gap-2">
-                    <Button variant="ghost" size="sm" onClick={() => setAlertReviewOpen(true)}>
+                <ApprovalBanner />
+                <PatrolRoundsPanel
+                  showsSetup={showsSetup()}
+                  review={(finding) => (
+                    <FindingsPanel
+                      reviewOnly
+                      findingsSource="patrol"
+                      filterFindingIds={[finding.id]}
+                      autonomyLevel={state.autonomyLevel()}
+                      {...findingHandoffs}
+                    />
+                  )}
+                />
+                <PatrolHandledPanel />
+                <Show when={showsSetup()}>
+                  <section
+                    aria-label="Patrol setup"
+                    class="space-y-3 rounded-lg border border-border bg-surface p-4 sm:space-y-4 sm:p-5"
+                  >
+                    <PatrolIntelligenceWorkspace
+                      setupOnly
+                      state={state}
+                      onSetupActive={setSettingUp}
+                    />
+                  </section>
+                </Show>
+                <Show
+                  when={showsAI()}
+                  fallback={
+                    <Show when={canOfferAI()}>
+                      <div
+                        class="flex flex-col gap-3 rounded-lg border border-border bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+                        data-testid="patrol-ai-offer"
+                      >
+                        <div class="min-w-0">
+                          <h2 class="text-sm font-semibold text-base-content">
+                            Let an AI model help Patrol
+                          </h2>
+                          <p class="mt-0.5 text-sm text-muted">
+                            Optional. It works out why something broke, and can follow instructions
+                            in any words. Use a ChatGPT plan, an API key, or a model on your own
+                            hardware.
+                          </p>
+                        </div>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          class="min-h-11 shrink-0 sm:min-h-0"
+                          onClick={() => setConnectingAI(true)}
+                        >
+                          Connect AI
+                        </Button>
+                      </div>
+                    </Show>
+                  }
+                >
+                  <Show when={hasAI()}>
+                    <PatrolIntelligenceHeader state={state} />
+                    <PatrolIntelligenceBanners state={state} />
+                  </Show>
+                </Show>
+                <PatrolChecksPanel />
+                <Show when={showsAI() && (activeAlertCount() ?? 0) > 0}>
+                  <p class="flex flex-wrap items-center gap-x-1 px-1 text-sm text-muted">
+                    {activeAlertCount()} active{' '}
+                    {activeAlertCount() === 1 ? 'alert is' : 'alerts are'} in Alerts.
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      class="min-h-11 sm:min-h-0"
+                      onClick={() => setAlertReviewOpen(true)}
+                    >
                       Review alerts with Patrol
                     </Button>
-                    <ButtonLink href="/alerts" variant="secondary" size="sm" class="gap-1.5">
-                      Open Alerts
-                      <ArrowRightIcon class="h-4 w-4" aria-hidden="true" />
-                    </ButtonLink>
-                  </div>
-                </div>
-                <section
-                  aria-label="Patrol findings"
-                  class="space-y-3 rounded-lg border border-border bg-surface p-4 sm:space-y-4 sm:p-5"
-                >
-                  <PatrolIntelligenceWorkspace state={state} />
-                </section>
+                  </p>
+                </Show>
               </>
             }
           >
@@ -253,7 +332,13 @@ export function PatrolIntelligenceSurface() {
       </Show>
 
       <Show when={activeView() === 'protection'}>
-        <div id="patrol-protection-panel" role="tabpanel" aria-labelledby="patrol-protection-tab">
+        <div
+          id="patrol-protection-panel"
+          role="tabpanel"
+          aria-labelledby="patrol-protection-tab"
+          class="space-y-4"
+        >
+          <PatrolUpdatesPanel />
           <PatrolObjectivesPanel />
         </div>
       </Show>
@@ -265,10 +350,14 @@ export function PatrolIntelligenceSurface() {
           aria-labelledby="patrol-activity-tab"
           class="space-y-4 lg:space-y-5"
         >
-          <PatrolWeeklyDigestCard
-            effectiveAutonomyMode={state.autoFixLocked?.() ? 'monitor' : state.autonomyLevel?.()}
-            onInitialLoad={() => setDigestLoaded(true)}
-          />
+          <PatrolLogPanel />
+
+          <Show when={showsAI()}>
+            <PatrolWeeklyDigestCard
+              effectiveAutonomyMode={state.autoFixLocked?.() ? 'monitor' : state.autonomyLevel?.()}
+              onInitialLoad={() => setDigestLoaded(true)}
+            />
+          </Show>
 
           <PatrolRecentWorkPanel onInitialLoad={() => setRecentWorkLoaded(true)} />
 
@@ -281,7 +370,7 @@ export function PatrolIntelligenceSurface() {
                 Review and history
               </h2>
               <p class="mt-1 max-w-3xl text-sm leading-5 text-muted">
-                Audit governed operations, manage finding outcomes, or inspect Patrol history.
+                Every change Pulse made or wants to make, and everything Patrol has found.
               </p>
             </div>
             <div class="grid divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
@@ -310,7 +399,7 @@ export function PatrolIntelligenceSurface() {
                       </Show>
                     </span>
                     <span class="mt-1 block text-xs font-normal leading-5 text-muted">
-                      Review governed actions and their complete audit trail.
+                      Changes that wait for your yes, and a record of every change made.
                     </span>
                   </span>
                 </span>
@@ -336,11 +425,11 @@ export function PatrolIntelligenceSurface() {
                   </span>
                   <span class="min-w-0">
                     <span class="text-sm font-semibold text-base-content">
-                      Finding options and history
+                      Everything Patrol found
                     </span>
                     <span class="mt-1 block text-xs font-normal leading-5 text-muted">
-                      Resolve or dismiss findings, remember expected behavior, create rules, and
-                      inspect check history.
+                      Mark a problem as solved or expected, stop hearing about it, and look back at
+                      every AI check.
                     </span>
                   </span>
                 </span>
@@ -362,7 +451,7 @@ export function PatrolIntelligenceSurface() {
             open={findingsOpen()}
             onToggle={(event) => setFindingsOpen(event.currentTarget.open)}
           >
-            <summary class="sr-only">Finding options and history</summary>
+            <summary class="sr-only">Everything Patrol found</summary>
             <div class="space-y-3 border-t border-border p-4 sm:space-y-4 sm:p-5">
               {/* The concrete approval handoff replaces repeated generic help. The
                   same outcome/history guidance stays in the opener above. Scoped
@@ -378,9 +467,8 @@ export function PatrolIntelligenceSurface() {
                       when={findingResourceScope()}
                       fallback={
                         <>
-                          Choose Finding options on an active finding to resolve it, dismiss it,
-                          remember it as expected, or create a suppression rule. Check history
-                          remains available here for the forensic trail.
+                          Finding options on an open problem marks it as solved or expected, or
+                          stops Patrol from mentioning it again. History lists every AI check.
                         </>
                       }
                     >

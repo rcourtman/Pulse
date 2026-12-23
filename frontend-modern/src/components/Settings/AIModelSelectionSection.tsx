@@ -238,8 +238,8 @@ const PatrolModelReadinessControl: Component<{ state: AISettingsState }> = (cont
     <div class="mt-2 flex flex-col gap-2">
       <div class="flex items-center justify-between gap-2">
         <p class="text-[11px] text-muted">
-          Evaluate connectivity, streaming tools, context handling, latency, and suitable Patrol
-          modes. Uses synthetic data only and may take up to two minutes.
+          Tries the model on made-up problems and says how well it suits Patrol. It reads nothing of
+          yours and takes up to two minutes.
         </p>
         <button
           type="button"

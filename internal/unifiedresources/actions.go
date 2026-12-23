@@ -326,7 +326,7 @@ type ActionVerificationResult struct {
 	Command string    `json:"command,omitempty"`
 	Output  string    `json:"output,omitempty"`
 	Success bool      `json:"success"`
-	RanAt   time.Time `json:"ranAt,omitempty"`
+	RanAt   time.Time `json:"ranAt,omitzero"`
 	Note    string    `json:"note,omitempty"`
 }
 

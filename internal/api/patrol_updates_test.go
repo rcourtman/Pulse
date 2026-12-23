@@ -9,11 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/actionlifecycle"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
 type updateInstallerFixture struct {
@@ -185,6 +187,11 @@ func TestPatrolUpdateTargets(t *testing.T) {
 		t.Errorf("commands off: %q", gap)
 	}
 	machine = hostUpdateActionResource(time.Now())
+	machine.Sources, machine.Agent.CommandsEnabled = []unified.DataSource{unified.SourceVMware}, false
+	if target, gap := patrolMachineUpdateTarget(machine); target.fix != "" || !strings.Contains(gap, "this kind of machine") {
+		t.Errorf("a machine without a Pulse agent: %q, fix %q", gap, target.fix)
+	}
+	machine = hostUpdateActionResource(time.Now())
 	machine.Agent.PackageUpdates.Manager = "dnf"
 	if _, gap := patrolMachineUpdateTarget(machine); !strings.Contains(gap, "APT") {
 		t.Errorf("another package manager: %q", gap)
@@ -222,6 +229,9 @@ func TestPatrolUpdateScheduleRequests(t *testing.T) {
 	}
 	if response := send(http.MethodGet, "?resource_id=agent:host-1", ""); !strings.Contains(response.Body.String(), `"waiting":3`) || !strings.Contains(response.Body.String(), `"days":["sun"]`) {
 		t.Fatalf("read: %s", response.Body)
+	}
+	if response := send(http.MethodGet, "", ""); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"resources":[{"resource_id":"agent:host-1"`) || !strings.Contains(response.Body.String(), `"days":["sun"]`) {
+		t.Fatalf("list: %d %s", response.Code, response.Body)
 	}
 	if response := send(http.MethodDelete, "?resource_id=agent:host-1", ""); response.Code != http.StatusNoContent {
 		t.Fatalf("removed: %d", response.Code)
@@ -287,7 +297,7 @@ func TestPatrolUpdateSaysHowToAllowUpdateChecks(t *testing.T) {
 	f := newUpdateInstallerFixture(t, func(resource *unified.Resource) {
 		resource.Agent.PackageUpdates, resource.Agent.APTCheckState = nil, "disabled"
 	})
-	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); !strings.Contains(status.Gap, "Package update checks (APT)") {
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); status.Fix != ai.PatrolUpdateFixChecks || status.FixHostID != "agent:host-1" {
 		t.Fatalf("status = %+v", status)
 	}
 }
@@ -302,6 +312,13 @@ func TestPatrolLooksForUpdatesWithoutInstallingThem(t *testing.T) {
 	f := newUpdateInstallerFixture(t, offerPackageCheck)
 	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); status.Waiting != 0 || !status.CanCheck || status.Blocked != "" {
 		t.Fatalf("status = %+v", status)
+	}
+	old := newUpdateInstallerFixture(t, func(resource *unified.Resource) {
+		offerPackageCheck(resource)
+		resource.Agent.PackageUpdates.StaleLists = true
+	})
+	if status := old.installer.UpdateStatus(context.Background(), "agent:host-1"); !status.StaleLists || status.Gap != "" {
+		t.Fatalf("status with old package lists = %+v", status)
 	}
 	found := f.agent.result.Before
 	f.agent.result = &agentexec.HostUpdateResultPayload{
@@ -363,10 +380,11 @@ func TestPatrolSaysWhatAContainerNeedsForUpdates(t *testing.T) {
 	for name, test := range map[string]struct {
 		node *unified.AgentData
 		says string
+		fix  ai.PatrolUpdateFix
 	}{
-		"no agent on the node": {says: "Install the Pulse agent on its Proxmox machine"},
-		"commands off":         {node: &unified.AgentData{AgentID: "agent-1"}, says: "Commands are not enabled"},
-		"checks off":           {node: &unified.AgentData{AgentID: "agent-1", CommandsEnabled: true, APTCheckState: "disabled"}, says: "doesn't let Pulse check"},
+		"no agent on the node": {says: "Install the Pulse agent on its Proxmox machine", fix: ai.PatrolUpdateFixAgent},
+		"commands off":         {node: &unified.AgentData{AgentID: "agent-1"}, says: "Commands are not enabled", fix: ai.PatrolUpdateFixCommands},
+		"checks off":           {node: &unified.AgentData{AgentID: "agent-1", CommandsEnabled: true, APTCheckState: "disabled"}, says: "turned off on node", fix: ai.PatrolUpdateFixChecks},
 		"not reported":         {node: &unified.AgentData{AgentID: "agent-1", CommandsEnabled: true}, says: "Debian and Ubuntu"},
 	} {
 		registry := unified.NewRegistry(nil)
@@ -376,8 +394,81 @@ func TestPatrolSaysWhatAContainerNeedsForUpdates(t *testing.T) {
 				Proxmox: &unified.ProxmoxData{NodeName: "node", Instance: "pve"},
 			}})
 		}
-		if _, gap := patrolGuestContainerUpdateTarget(registry, container); !strings.Contains(gap, test.says) {
-			t.Errorf("%s: %q", name, gap)
+		target, gap := patrolGuestContainerUpdateTarget(newPatrolUpdateRegistry(registry), container)
+		if !strings.Contains(gap, test.says) || target.fix != test.fix {
+			t.Errorf("%s: %q, fix %q", name, gap, target.fix)
+		}
+		if onNode := test.fix == ai.PatrolUpdateFixCommands || test.fix == ai.PatrolUpdateFixChecks; onNode != (target.fixHostID != "") {
+			t.Errorf("%s: fix on %q", name, target.fixHostID)
+		}
+	}
+}
+
+// Proxmox reports a node that has no Pulse agent. One install away from being
+// kept updated is not a kind of machine that Patrol can't update.
+func TestPatrolAsksForAnAgentOnAProxmoxNode(t *testing.T) {
+	node := unified.Resource{Type: unified.ResourceTypeAgent, Sources: []unified.DataSource{unified.SourceProxmox}, Proxmox: &unified.ProxmoxData{NodeName: "node"}}
+	if target, gap := patrolMachineUpdateTarget(node); target.fix != ai.PatrolUpdateFixAgent || !strings.Contains(gap, "Install the Pulse agent") {
+		t.Fatalf("a Proxmox node: %q, fix %q", gap, target.fix)
+	}
+}
+
+// Pulse can hold a node and the agent on it as two resources. Patrol must give
+// the one machine the pages show, under each of its IDs, the agent's answer.
+func TestPatrolSeesANodeAndItsAgentAsOneMachine(t *testing.T) {
+	registry := unified.NewRegistry(nil)
+	now := time.Now()
+	registry.IngestResources([]unified.Resource{
+		{
+			ID: "agent-node", Type: unified.ResourceTypeAgent, Name: "pvelab", LastSeen: now, Status: unified.StatusOnline,
+			Sources: []unified.DataSource{unified.SourceProxmox}, Identity: unified.ResourceIdentity{Hostnames: []string{"pvelab"}},
+			Proxmox: &unified.ProxmoxData{SourceID: "lab-pvelab", NodeName: "pvelab", Instance: "lab"},
+		},
+		{
+			ID: "agent-inside", Type: unified.ResourceTypeAgent, Name: "pvelab", LastSeen: now, Status: unified.StatusOnline,
+			Sources: []unified.DataSource{unified.SourceAgent}, Identity: unified.ResourceIdentity{MachineID: "machine-1", Hostnames: []string{"pvelab"}},
+			Agent: &unified.AgentData{AgentID: "agent-1", Hostname: "pvelab"},
+		},
+	})
+	if rows := registry.ListByType(unified.ResourceTypeAgent); len(rows) != 2 {
+		t.Fatalf("the registry already joined them: %d", len(rows))
+	}
+	view := newPatrolUpdateRegistry(registry)
+	if len(view.machines()) != 1 {
+		t.Fatalf("machines = %+v", view.machines())
+	}
+	installer := &patrolUpdateInstaller{}
+	for _, id := range []string{"agent-node", "agent-inside"} {
+		target, gap := installer.target(view, id)
+		if target.fix != ai.PatrolUpdateFixCommands || target.fixHostID != id {
+			t.Errorf("%s: %q, fix %q on %q", id, gap, target.fix, target.fixHostID)
+		}
+	}
+	container := unified.Resource{Type: unified.ResourceTypeSystemContainer, Proxmox: &unified.ProxmoxData{VMID: 111, NodeName: "pvelab", Instance: "lab", RuntimeStatus: "running"}}
+	target, gap := patrolGuestContainerUpdateTarget(view, container)
+	if target.fix != ai.PatrolUpdateFixCommands || target.fixHostID != view.machines()[0].ID {
+		t.Fatalf("container: %q, fix %q on %q", gap, target.fix, target.fixHostID)
+	}
+}
+
+func TestPatrolDoesNotTakeAFailedCheckForNothingWaiting(t *testing.T) {
+	f := newUpdateInstallerFixture(t, func(resource *unified.Resource) {
+		updates := resource.Agent.PackageUpdates
+		updates.PendingCount, updates.Packages, updates.Error = 0, nil, agentshost.APTInspectionFailed
+	})
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); !strings.Contains(status.Gap, "The last check failed") {
+		t.Fatalf("status = %+v", status)
+	}
+}
+
+func TestPatrolUpdateWordsSuitWhatWasAsked(t *testing.T) {
+	refused := &actionlifecycle.AvailabilityRefusedError{Readiness: unified.ResourceActionReadiness{
+		ReasonCode: agentexec.ActionRefusalPackageInventoryChanged, Reason: "Refresh the plan before approving it.",
+	}}
+	for checkOnly, starts := range map[bool]string{false: "Not installed. ", true: "Patrol could not look for new updates. "} {
+		run := patrolUpdateRun(unified.ActionAuditRecord{}, refused, checkOnly)
+		if run.State != ai.PatrolUpdateSkipped || run.Summary != starts+patrolUpdateListChanged {
+			t.Errorf("run = %+v", run)
 		}
 	}
 }

@@ -1,0 +1,458 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
+import { Route, Router } from '@solidjs/router';
+import type { Component, JSX } from 'solid-js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PatrolRoundCheck, PatrolRounds } from '@/api/patrol';
+
+const api = vi.hoisted(() => ({
+  getPatrolRounds: vi.fn(),
+  getPatrolRoundChecks: vi.fn(),
+  getPatrolLog: vi.fn(),
+  changePatrolRounds: vi.fn(),
+  getPatrolObjectives: vi.fn(),
+}));
+const found = vi.hoisted(() => ({
+  resources: [] as unknown[],
+  findings: [] as unknown[],
+  error: null as string | null,
+}));
+const access = vi.hoisted(() => ({ canManage: true }));
+
+vi.mock('@/api/patrol', () => api);
+vi.mock('@/stores/aiIntelligence', () => ({
+  aiIntelligenceStore: {
+    get patrolFindings() {
+      return found.findings;
+    },
+    get patrolFindingsError() {
+      return found.error;
+    },
+    patrolOpenWorkSubjects: [],
+    patrolPendingApprovals: [],
+    approvalsReadState: 'ready',
+  },
+}));
+vi.mock('@/hooks/useResources', () => ({
+  useResources: () => ({ resources: () => found.resources }),
+}));
+vi.mock('../patrolSessionAccess', () => ({
+  sessionCanActOnPatrolActions: () => access.canManage,
+  sessionCanManagePatrolObjectives: () => access.canManage,
+  sessionCanOpenPatrolSettingsLinks: () => access.canManage,
+}));
+
+import { patrolRoundsStore } from '@/stores/patrolRounds';
+import { describePatrolPresence } from '../patrolPresence';
+import { PatrolHandledPanel, PatrolLogPanel } from '../PatrolLogPanel';
+import { PatrolPageHeader } from '../PatrolPageHeader';
+import { PatrolChecksPanel, PatrolRoundsPanel } from '../PatrolRoundsPanel';
+import { listPatrolNeeds, patrolCheckTotals } from '../patrolNeeds';
+import { ResourcePatrolChecks } from '../ResourcePatrolChecks';
+
+const issue = (id: string, summary: string, accepted = false): PatrolRoundCheck => ({
+  id,
+  state: 'attention',
+  summary,
+  ...(accepted ? { accepted } : {}),
+});
+
+const round = (overrides: Partial<PatrolRounds> = {}): PatrolRounds => ({
+  enabled: true,
+  completed_at: '2026-12-23T10:00:00Z',
+  interval_seconds: 300,
+  total: 4,
+  attention: 2,
+  checks: [
+    { id: 'backup', ok: 1, notes: 1, attention: 1, unknown: 0 },
+    { id: 'running', ok: 4, notes: 0, attention: 0, unknown: 0 },
+    {
+      id: 'security_updates',
+      ok: 0,
+      notes: 0,
+      attention: 2,
+      unknown: 1,
+      gaps: [{ summary: 'Update checks are off.', resource_ids: ['nas'] }],
+    },
+  ],
+  resources: [
+    {
+      resource_id: 'pihole',
+      name: 'Pi-hole',
+      type: 'system-container',
+      state: 'attention',
+      issues: [
+        issue('security_updates', '3 security updates have waited 9 days.'),
+        issue('backup', 'The last backup is 40 days old.'),
+      ],
+    },
+    {
+      resource_id: 'plex',
+      name: 'Plex',
+      type: 'vm',
+      state: 'attention',
+      issues: [issue('security_updates', '1 security update has waited 8 days.')],
+    },
+    {
+      resource_id: 'old',
+      name: 'Old box',
+      type: 'vm',
+      state: 'ok',
+      issues: [issue('os_support', 'Debian 10 is no longer supported.', true)],
+    },
+  ],
+  ...overrides,
+});
+
+const finding = (id: string, overrides: Record<string, unknown> = {}) => ({
+  id,
+  status: 'active',
+  severity: 'warning',
+  category: 'reliability',
+  resourceId: id,
+  resourceName: id,
+  title: `Problem on ${id}`,
+  description: `What is wrong with ${id}.`,
+  ...overrides,
+});
+
+const show = async (ui: Component | (() => JSX.Element), rounds: PatrolRounds = round()) => {
+  api.getPatrolRounds.mockResolvedValue(rounds);
+  await patrolRoundsStore.refresh();
+  return render(() => (
+    <Router>
+      <Route path="*" component={ui} />
+    </Router>
+  ));
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  access.canManage = true;
+  found.findings = [];
+  found.resources = [];
+  found.error = null;
+  patrolRoundsStore.clear();
+  api.getPatrolLog.mockResolvedValue([]);
+  api.getPatrolRoundChecks.mockResolvedValue([]);
+});
+afterEach(cleanup);
+
+describe('what needs you', () => {
+  it('groups the same problem and puts security ahead of backups', async () => {
+    await show(PatrolRoundsPanel);
+    const panel = screen.getByTestId('patrol-rounds');
+    const found = [...panel.querySelectorAll('[data-check]')].map((item) =>
+      item.getAttribute('data-check'),
+    );
+    expect(found).toEqual(['security_updates', 'backup']);
+    expect(
+      screen.getByText('2 systems have had security updates waiting for over a week'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('1 you said is fine')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Let Patrol keep them updated' })).toHaveAttribute(
+      'href',
+      '/patrol/protection?keep-updated=security_updates',
+    );
+  });
+
+  it('lets someone say a problem is fine', async () => {
+    api.changePatrolRounds.mockResolvedValue(round());
+    await show(PatrolRoundsPanel);
+    fireEvent.click(screen.getByRole('button', { name: 'This is fine: Pi-hole, Backups' }));
+    await waitFor(() =>
+      expect(api.changePatrolRounds).toHaveBeenCalledWith({
+        resource_id: 'pihole',
+        check: 'backup',
+        accepted: true,
+      }),
+    );
+  });
+
+  it('says so when saving that fails', async () => {
+    api.changePatrolRounds.mockRejectedValue(new Error('No connection'));
+    await show(PatrolRoundsPanel);
+    fireEvent.click(screen.getByRole('button', { name: 'This is fine: Pi-hole, Backups' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No connection');
+  });
+
+  it('offers no change to someone who only watches', async () => {
+    access.canManage = false;
+    await show(PatrolRoundsPanel);
+    expect(screen.queryByRole('button', { name: /This is fine/ })).toBeNull();
+  });
+
+  it('says when nothing needs anybody', async () => {
+    await show(PatrolRoundsPanel, round({ attention: 0, checks: [], resources: [] }));
+    expect(screen.getByText('Everything Patrol checked is in order.')).toBeInTheDocument();
+  });
+
+  it('does not call things in order while updates wait or cannot be seen', async () => {
+    const pihole = { resource_id: 'pihole', name: 'Pi-hole', type: 'vm', state: 'ok' as const };
+    await show(
+      PatrolRoundsPanel,
+      round({
+        attention: 0,
+        checks: [
+          {
+            id: 'security_updates',
+            ok: 1,
+            notes: 1,
+            attention: 0,
+            unknown: 1,
+            noted: [{ summary: '2 security updates are waiting.', resource_ids: ['pihole'] }],
+            gaps: [{ summary: 'Update checks are off.', resource_ids: ['nas'] }],
+          },
+        ],
+        resources: [pihole],
+      }),
+    );
+    expect(screen.queryByText('Everything Patrol checked is in order.')).toBeNull();
+    expect(screen.getByText(/Security updates are waiting on Pi-hole\./)).toBeInTheDocument();
+    expect(screen.getByText(/can't see security updates on 1 of 3 systems\./)).toBeInTheDocument();
+  });
+
+  it('leads to the schedules that cannot run', async () => {
+    const stuck = "Patrol can't keep it updated. Commands are off.";
+    await show(
+      PatrolRoundsPanel,
+      round({
+        resources: [
+          {
+            resource_id: 'pve',
+            name: 'pve',
+            type: 'agent',
+            state: 'attention',
+            issues: [issue('automatic_updates', stuck)],
+          },
+        ],
+      }),
+    );
+    expect(screen.getByRole('link', { name: 'Open the update schedule' })).toHaveAttribute(
+      'href',
+      '/patrol/protection',
+    );
+  });
+
+  it('puts what a finding calls critical first, in the same list', async () => {
+    found.findings = [
+      finding('gateway'),
+      finding('tank', { severity: 'critical', category: 'capacity' }),
+      finding('old', { status: 'resolved' }),
+    ];
+    await show(() => <PatrolRoundsPanel review={(item) => <p>Review of {item.id}</p>} />);
+    const rows = [...screen.getByTestId('patrol-rounds').querySelectorAll('ul:first-of-type > li')];
+    expect(rows[0]).toHaveTextContent('UrgentProblem on tank');
+    expect(screen.getByText('Problem on gateway')).toBeInTheDocument();
+    expect(screen.queryByText('Problem on old')).toBeNull();
+    // The review is only drawn for a row somebody opens.
+    expect(screen.queryByText('Review of tank')).toBeNull();
+    const row = rows[0].querySelector('details')!;
+    row.open = true;
+    fireEvent(row, new Event('toggle'));
+    expect(screen.getByText('Review of tank')).toBeInTheDocument();
+  });
+
+  it('shows findings where the everyday checks are off', async () => {
+    found.findings = [finding('tank')];
+    await show(
+      PatrolRoundsPanel,
+      round({ enabled: false, completed_at: undefined, resources: [] }),
+    );
+    expect(screen.getByText('Problem on tank')).toBeInTheDocument();
+  });
+
+  it('does not call things fine when it could not load what it found', async () => {
+    found.error = 'Failed to fetch';
+    await show(PatrolRoundsPanel, round({ attention: 0, resources: [] }));
+    expect(screen.queryByText('Everything Patrol checked is in order.')).toBeNull();
+    expect(screen.getByText(/this list may be incomplete/)).toBeInTheDocument();
+  });
+
+  it('names one problem once, whoever noticed it', () => {
+    const needs = listPatrolNeeds(round(), [finding('pihole', { category: 'backup' })] as never);
+    expect(needs.map((need) => need.key)).toEqual(['pihole', 'security_updates']);
+    // An open port is not a missing update.
+    const other = listPatrolNeeds(round(), [finding('plex', { category: 'security' })] as never);
+    expect(other).toHaveLength(3);
+  });
+
+  it('says so when it cannot see most of the updates', async () => {
+    const blind = { id: 'security_updates', ok: 3, notes: 0, attention: 0, unknown: 60 };
+    await show(PatrolRoundsPanel, round({ checks: [blind], resources: [] }));
+    expect(screen.getByText(/can't see security updates on 60 of 63 systems/)).toBeInTheDocument();
+  });
+});
+
+describe('what Patrol checks', () => {
+  it('does not call something fine that a finding calls a problem', () => {
+    const totals = patrolCheckTotals(round(), [finding('plex')] as never);
+    expect(totals.find((check) => check.id === 'running')).toMatchObject({ ok: 3, attention: 1 });
+    expect(totals.find((check) => check.id === 'backup')).toMatchObject({ ok: 1, attention: 1 });
+  });
+
+  it('leads with what it cannot see where that is most of it', async () => {
+    const blind = { id: 'security_updates', ok: 3, notes: 0, attention: 0, unknown: 60 };
+    await show(PatrolChecksPanel, round({ checks: [blind] }));
+    expect(screen.getByText("60 can't be checked · 3 fine")).toBeInTheDocument();
+  });
+
+  it('says how many it could not check, and why', async () => {
+    await show(PatrolChecksPanel);
+    expect(screen.getByText("2 need you · 1 can't be checked")).toBeInTheDocument();
+    expect(screen.getByText(/Update checks are off\.$/)).toHaveTextContent(
+      'nas: Update checks are off.',
+    );
+    expect(screen.getByText(/^Every 5 minutes, using/)).toBeInTheDocument();
+  });
+
+  it('can be turned off', async () => {
+    api.changePatrolRounds.mockResolvedValue(round({ enabled: false }));
+    await show(PatrolChecksPanel);
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off these checks' }));
+    await waitFor(() => expect(screen.queryByTestId('patrol-checks')).toBeNull());
+    expect(api.changePatrolRounds).toHaveBeenCalledWith({ enabled: false });
+  });
+});
+
+describe('the Patrol page header', () => {
+  it('says how things are in one sentence, and looks again on request', async () => {
+    api.changePatrolRounds.mockResolvedValue(round({ attention: 0, resources: [] }));
+    await show(PatrolPageHeader);
+    const status = screen.getByTestId('patrol-status');
+    expect(status).toHaveTextContent('Patrol checked 4 things. 2 need you.');
+    fireEvent.click(screen.getByRole('button', { name: 'Look now' }));
+    await waitFor(() =>
+      expect(status).toHaveTextContent('Patrol checked 4 things. Nothing needs you.'),
+    );
+    expect(api.changePatrolRounds).toHaveBeenCalledWith({ now: true });
+  });
+
+  it('offers to turn the checks back on', async () => {
+    api.changePatrolRounds.mockResolvedValue(round());
+    await show(PatrolPageHeader, round({ enabled: false }));
+    expect(screen.getByTestId('patrol-status')).toHaveTextContent(
+      "Patrol's checks are turned off.",
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+    await waitFor(() => expect(api.changePatrolRounds).toHaveBeenCalledWith({ enabled: true }));
+  });
+});
+
+describe('one machine', () => {
+  it('lists every check with what it found', async () => {
+    api.getPatrolRoundChecks.mockResolvedValue([
+      { id: 'running', state: 'ok', summary: 'Running.' },
+      issue('backup', 'The last backup is 40 days old.'),
+    ]);
+    await show(() => <ResourcePatrolChecks resourceId="pihole" />);
+    const checks = await screen.findByTestId('resource-patrol-checks');
+    expect(within(checks).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(checks).getAllByRole('button', { name: 'This is fine' })).toHaveLength(1);
+  });
+
+  it('is marked by the worst thing Patrol knows about it', () => {
+    const [pihole, , old] = round().resources;
+    expect(describePatrolPresence([], pihole)).toEqual({
+      tone: 'attention',
+      label: 'Patrol: 3 security updates have waited 9 days. And 1 more.',
+    });
+    // Someone said the only problem is fine.
+    expect(describePatrolPresence([], old)?.tone).toBe('round');
+    expect(describePatrolPresence([], undefined)).toBeNull();
+    expect(describePatrolPresence([], old, 'The disk is full')?.tone).toBe('attention');
+    expect(describePatrolPresence([], { ...old, state: 'unknown', issues: [] })).toBeNull();
+  });
+});
+
+describe('what Patrol did', () => {
+  it('lists what it handled this week, and not what it only noticed', async () => {
+    const at = new Date(Date.now() - 3_600_000).toISOString();
+    api.getPatrolLog.mockResolvedValue([
+      { at, kind: 'updated', name: 'Pi-hole', summary: 'Updated 3 packages.' },
+      { at, kind: 'problem', name: 'Plex', summary: 'The disk is 95% full.' },
+      { at: '2026-01-01T09:00:00Z', kind: 'updated', name: 'Old', summary: 'Long ago.' },
+    ]);
+    await show(PatrolHandledPanel);
+    expect(await screen.findByText('Pi-hole')).toBeInTheDocument();
+    expect(screen.queryByText('Plex')).toBeNull();
+    expect(screen.queryByText('Old')).toBeNull();
+  });
+
+  it('says how to hand it something when it has nothing to show', async () => {
+    await show(PatrolHandledPanel);
+    expect(screen.getByRole('link', { name: 'Choose what it keeps updated' })).toHaveAttribute(
+      'href',
+      '/patrol/protection',
+    );
+  });
+});
+
+describe('the log', () => {
+  it('tells what Patrol noticed, what cleared up and what it did', async () => {
+    api.getPatrolLog.mockResolvedValue([
+      {
+        at: '2026-12-23T10:00:00Z',
+        kind: 'updated',
+        name: 'Pi-hole',
+        summary: 'Updated 3 packages.',
+      },
+      {
+        at: '2026-12-23T09:00:00Z',
+        kind: 'cleared',
+        name: 'Plex',
+        check: 'disk',
+        summary: '60% full.',
+      },
+      { at: '2026-12-22T09:00:00Z', kind: 'started' },
+    ]);
+    await show(PatrolLogPanel);
+    const items = within(await screen.findByTestId('patrol-log')).getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('Pi-hole: Updated 3 packages.');
+    expect(items[1]).toHaveTextContent('Plex: Fine again. 60% full.');
+    expect(items[2]).toHaveTextContent('Patrol made its first round.');
+  });
+});
+
+describe('names in the log', () => {
+  it('lead to what is still there', async () => {
+    found.resources = [{ id: 'plex', type: 'vm', name: 'Plex', platformType: 'proxmox-pve' }];
+    api.getPatrolLog.mockResolvedValue(
+      ['plex', 'gone'].map((id) => ({
+        at: '2026-12-23T10:00:00Z',
+        kind: 'problem',
+        resource_id: id,
+        name: id,
+        summary: 'Stopped.',
+      })),
+    );
+    await show(PatrolLogPanel);
+    expect(await screen.findByRole('link', { name: 'plex' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('resource=plex'),
+    );
+    expect(screen.queryByRole('link', { name: 'gone' })).toBeNull();
+  });
+});
+
+describe('the shared round', () => {
+  it('reports a finished round only once somebody had seen the one before', async () => {
+    const before = patrolRoundsStore.finished();
+    api.getPatrolRounds.mockResolvedValue(round());
+    await patrolRoundsStore.refresh();
+    await patrolRoundsStore.refresh();
+    expect(patrolRoundsStore.finished()).toBe(before);
+    api.getPatrolRounds.mockResolvedValue(round({ completed_at: '2026-12-23T10:05:00Z' }));
+    await patrolRoundsStore.refresh();
+    expect(patrolRoundsStore.finished()).toBe(before + 1);
+  });
+
+  it('forgets an answer that arrives after a switch of organization', async () => {
+    let answer!: (value: PatrolRounds) => void;
+    api.getPatrolRounds.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const pending = patrolRoundsStore.refresh();
+    patrolRoundsStore.clear();
+    answer(round());
+    await pending;
+    expect(patrolRoundsStore.rounds()).toBeNull();
+  });
+});

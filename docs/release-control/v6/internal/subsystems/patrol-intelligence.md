@@ -142,9 +142,9 @@ operator's AI provider budget. Its two actions save `Ask first` or `Watch only`,
 and either save clears the notice. The notice renders only when
 `default_mode_applied` is true and the install is not plan-locked, so the free
 Patrol surface stays free of paid-capability copy. When Patrol is enabled but
-cannot run yet (the setup-only state), the header reads `Patrol is not running
-yet` instead of `Watching your infrastructure`, so the header no longer claims
-monitoring that is not happening. `usePatrolIntelligenceState.ts` accepts only an
+cannot run yet (the setup-only state), the strip reads `AI checks are not
+running yet` instead of `AI checks`, so it does not claim checks that are not
+happening. `usePatrolIntelligenceState.ts` accepts only an
 explicit `default_mode_applied: true`, so an older server never shows the notice.
 Proofs:
 `frontend-modern/src/features/patrol/__tests__/PatrolIntelligenceHeader.render.test.tsx`
@@ -883,7 +883,7 @@ attention`, `approval needed`, `outcome verified`, `no active work`) instead
    must keep the working surface clean of paid-feature surfacing — no disabled
    paid-mode matrix, no Pro badges, and no paid-mode disclosure — because Pro
    discovery belongs outside the daily-use Patrol surface. Watch-only copy in
-   `patrolPagePresentation.ts`, `patrolControlPresentation.ts`, and
+   `patrolControlPresentation.ts` and
    `patrolAutonomyAvailability.ts` must describe Watch only in positive,
    capability-first language: Patrol checks infrastructure, records current
    issues, or records issues as it finds them. They must not repeat the same
@@ -2983,7 +2983,8 @@ alert actions and suppression live. It opens from `Review alerts with Patrol` or
 an `?attention=` link, and `Back to Patrol findings` closes it and drops the
 link. The API, its lifecycle and its mobile use are unchanged.
 
-The Patrol navigation count is `aiIntelligenceStore.patrolOpenWorkCount`. Alerts
+The Patrol navigation count is `countPatrolNeedsYou`: the resources a round or an
+open finding says need somebody, each counted once. Alerts
 are counted on the Alerts tab only. Entering the Inbox clears a check selected in
 Activity, so an old run cannot stand in for open findings.
 
@@ -3157,13 +3158,14 @@ Proof: `frontend-modern/src/features/patrol/__tests__/ResourcePatrolSection.test
 `PatrolWatchStrip.tsx` states how many instructions Patrol watches among the
 resources it is given, when it last looked, and how many need attention. The
 Proxmox overview renders it. With nothing watched it shows one dismissible tip,
-and only to sessions that can add instructions.
+and only to sessions that can add instructions. (The tip is gone since the
+section on Patrol's rounds below.)
 
 `countPatrolWatches` is the one count behind the strip, the Map chip and
 **Patrol, Watching**. An instruction without a reading is not counted as watched.
 `PatrolObjectivesPanel.tsx` lists instructions with their latest reading and
 linked resources, attention first. The route stays `/patrol/protection`; its tab
-reads "Watching". Proofs: `PatrolWatchStrip.test.tsx`,
+reads "Your instructions". Proofs: `PatrolWatchStrip.test.tsx`,
 `PatrolObjectivesPanel.test.tsx`.
 
 ### Patrol reads the apps people run (23 December 2026)
@@ -3180,3 +3182,116 @@ tab for Docker containers and machines. Proof:
 Patrol surfaces take their colour from `PulsePatrolLogo.tsx`. A drawer's Patrol
 tab uses `PatrolTabLabel.tsx`, and an alert's "Have Patrol investigate" button
 uses the same mark. The colour never changes with Patrol's state.
+
+### Patrol makes rounds without AI, and the page starts with them (23 December 2026)
+
+Patrol looks at everything Pulse monitors every five minutes and needs neither
+AI nor setup. `patrolRoundsStore` holds the last round and shares one request
+between everything on screen. A round never notifies anybody. Something Patrol
+can't check is `unknown`, and is never shown or counted as fine.
+
+`PatrolIntelligenceSurface.tsx` has three tabs: Overview, Your instructions and
+Activity. The routes are unchanged. Overview starts with one sentence
+(`describePatrolRound` in `patrolPagePresentation.ts`), then "Needs you"
+(`PatrolRoundsPanel.tsx`), which groups the same problem on several resources,
+then what Patrol checks. Everything about AI (`PatrolIntelligenceHeader.tsx`,
+now a strip called "AI checks", its banners, the alert review and the weekly
+summary) shows only when AI is on, or after someone chooses "Connect AI". Open
+findings stay on screen when AI is turned off. The Patrol page header owns the
+link to Patrol settings.
+
+Activity starts with `PatrolLogPanel.tsx`: what Patrol noticed, what cleared up
+and which updates it installed. `PatrolRecentWorkPanel.tsx` is hidden while it
+has nothing to show.
+
+`patrolPresenceFor` is the one answer to "what is Patrol doing about this", used
+by the marks in the Proxmox, Docker and Machines tables, `PatrolWatchStrip.tsx`
+and the Map. An instruction that tripped comes first, then an open problem from
+the round, then the instruction, then the round. The Map plays one short sweep
+when a round finishes, and none when the device asks for reduced motion.
+
+The Patrol tab in the navigation shows when AI is on or rounds are on. Its count
+is `countPatrolNeedsYou`, the same number as in the page's first sentence. Turning both off hides
+it (#905).
+
+Proofs: `frontend-modern/src/features/patrol/__tests__/patrolRounds.test.tsx`,
+`PatrolIntelligenceSurface.test.tsx`, `PatrolWatchStrip.test.tsx`,
+`frontend-modern/src/utils/__tests__/patrolPagePresentation.test.ts` and
+`frontend-modern/src/__tests__/AppLayout.test.tsx`.
+
+### What Patrol keeps updated (23 December 2026)
+
+The **Your instructions** tab opens with `PatrolUpdatesPanel.tsx`. It groups what
+shares a schedule, lets a person hand over a whole kind of resource at once, and
+lists what Patrol can't update with the setup that changes it. Waiting security
+updates under **Needs you** lead there with those resources chosen
+(`keep-updated=security_updates`). Changing schedules needs permission to act and
+Pulse Pro. Without Pro the panel shows what waits and an upgrade link.
+
+Proofs: `frontend-modern/src/features/patrol/__tests__/PatrolUpdatesPanel.test.tsx`,
+`PatrolUpdateGap.test.tsx` and `patrolRounds.test.tsx`.
+
+### Patrol settings and wording (23 December 2026)
+
+Patrol's settings page starts with **Everyday checks** (`PatrolRoundsSetting.tsx`),
+which saves by itself through `patrolRoundsStore`. Everything below it is about AI
+checks and keeps its form and stored settings.
+
+Proofs: `PatrolRoundsSetting.test.tsx`, `AISettings.test.tsx` and
+`PatrolIntelligenceSurface.test.tsx`.
+
+### Nothing waiting is not the same as up to date (23 December 2026)
+
+The Updates card and the updates panel say that the package lists are missing or
+old where they would otherwise say that nothing waits. Proof:
+`PatrolUpdateSchedule.test.tsx`.
+
+### One list of what needs somebody (23 December 2026)
+
+**Needs you** on the Overview holds the everyday checks and the findings together,
+worst first (`patrolNeeds.ts`). A finding takes the place of the everyday check
+that noticed the same thing on the same resource, and the totals under **What
+Patrol checks** count it as needing somebody. A check that is mostly unknown is
+grey and leads with what can't be checked. The list says so when it can't see
+security updates somewhere, and it never says that all is in order when the findings could
+not be loaded. Opening a finding draws the same review as Activity
+(`FindingsPanel` with `reviewOnly`). The list with filters and history is
+**Everything Patrol found** in Activity.
+
+**Done for you this week** (`PatrolHandledPanel`) shows installed and failed
+updates from the Patrol log, or where to hand Patrol something.
+
+### AI is an extra (23 December 2026)
+
+Where there is no model yet, setup is called **Connect an AI model**, says that the
+everyday checks and automatic updates work without one, and is not a warning.
+**Connect AI** opens it even when Patrol already has findings. An amber
+**AI checks can't run yet** is kept for a model or provider that was set up and
+fails. The ChatGPT plan is one of the choices where the provider registry offers
+it (self-hosted only). After the sign-in, setup goes on by itself with the first
+model of the plan and the usual model check.
+
+Proofs: `patrolRounds.test.tsx`, `PatrolIntelligenceSurface.test.tsx`,
+`PatrolSetupPanel.render.test.tsx`, `patrolFindingHandoffs.test.ts` and
+`AIIntelligence.test.tsx`.
+
+### What waits is said, not hidden (23 December 2026)
+
+When nothing needs anybody, the Overview says that all is in order only if no
+security updates are waiting and none are out of sight. Otherwise it names where
+they wait, or counts the systems it can't see. **What is worth knowing** and **Why
+some can't be checked** under each check name the resources. A schedule that can't
+run is under **Needs you** with a link to it, and its row offers the setup that
+fixes it. Skipped updates are in **Done for you this week** with the reason.
+
+Proofs: `patrolRounds.test.tsx`, `PatrolUpdatesPanel.test.tsx`.
+
+### Names lead to the thing (23 December 2026)
+
+`usePatrolResourceName` draws the name of something Patrol looks after, in the
+lists, the update schedules and the log, and links to it while it exists. A panel
+calls it once, because reading all resources again for every name keeps the
+browser busy. The Updates card says that Patrol can't install updates here yet
+before it says what is missing.
+
+Proofs: `patrolRounds.test.tsx`, `PatrolUpdateSchedule.test.tsx`.

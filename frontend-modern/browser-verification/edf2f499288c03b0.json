@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "base_sha": "67e4e193b5fa929877427b45b096a13aca5c524b",
+  "verified_at": "2026-12-23T11:03:23Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadPanel.tsx",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx",
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx",
+    "frontend-modern/src/features/docker/DockerPageSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolPageHeader.tsx",
+    "frontend-modern/src/features/patrol/PatrolRecentWorkPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolWatchMark.tsx",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx",
+    "frontend-modern/src/features/patrol/PatrolWeeklyDigestCard.tsx",
+    "frontend-modern/src/features/patrol/ResourcePatrolChecks.tsx",
+    "frontend-modern/src/features/patrol/ResourcePatrolSection.tsx",
+    "frontend-modern/src/features/patrol/patrolPresence.ts",
+    "frontend-modern/src/features/patrol/patrolRoundsPresentation.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/StandalonePageSurface.tsx",
+    "frontend-modern/src/index.css",
+    "frontend-modern/src/stores/aiIntelligence.ts",
+    "frontend-modern/src/stores/patrolRounds.ts",
+    "frontend-modern/src/useAppRuntimeState.ts",
+    "frontend-modern/src/utils/patrolPagePresentation.ts",
+    "frontend-modern/src/utils/patrolRunPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "04340599e95677261cb9854279d640cc01678f656629e58a319dde2a7ba811bf",
+    "frontend-modern/src/AppLayout.tsx": "2ca824de5f4bd3cfa71ca64f7750295c3eb784c8eb16503d74e883808c81806a",
+    "frontend-modern/src/api/patrol.ts": "5f95ef8356d0a2587fdc911123189b91f57d500c3dc7523c8d8ed1d612b02033",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "e4bbf465fd916c1c7ed17bb7820ab547b3e9279ddafc5f427b87f3aebac0deac",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx": "9cb60ac8cd56d1df4f8baa6d537b29027eb645c76ce74bf88fd831dc78a9f42d",
+    "frontend-modern/src/components/Workloads/WorkloadPanel.tsx": "cf282402c9e38617eb96daa72d11b502d352400209274a975e1b979759624355",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx": "c33041e93c844145093df9e13872178636010d4d21376c7faba49888966e24e5",
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx": "29cb9717590f7837d36366aa3172ffe71e10a6da5f2ce41c45cd618c7cd27831",
+    "frontend-modern/src/features/docker/DockerPageSurface.tsx": "640e3a567854097dc495ac94e104a624e59f4629a98acc721122fddf41f196bf",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "eef9538a51e7c047782c97bc59c6062eec2ee8be58965a3af266c2c4cc288d76",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "eb67fb01812d6b2ea4fa06fe07799073cd3109cc35ce38149692902cc41bde60",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx": "55d5d06a677e9fed46e39706a9215adb10c54cead345ce6b0cd93591542a778b",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx": "2e11ae57397a22ba3f8f2ae3c9364246b44f144b093d9d403844990e56fb1aae",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx": "46479ad5548040f22a25eb1d6a6962ed4fd85127849bc1b5e36b60f6b404437e",
+    "frontend-modern/src/features/patrol/PatrolPageHeader.tsx": "d4c2479c4fc26d94c44ab1bd938864d92e984075c112dda51b8dc3291a44df5d",
+    "frontend-modern/src/features/patrol/PatrolRecentWorkPanel.tsx": "5fea2aaaa6cdd30c8d5d5617e03f6b144c32d927154a5af339ca5148b10c50f2",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx": "c8afb0fe1471a900ffb46cfaf3dcbf95594ddc302e5f56c3f7b4555d9c1d6d40",
+    "frontend-modern/src/features/patrol/PatrolWatchMark.tsx": "d4aea614e0e416f59b49af05b73e3c8643da4955527cbd4fbfc88587dbfa8c62",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx": "456e61be85c05dbfa2b838a84186e63b479947a7696c300aeac0ba0565bd8277",
+    "frontend-modern/src/features/patrol/PatrolWeeklyDigestCard.tsx": "a96bd1bcc158ff851304ed1024a46b0aa43b1d8c7cac4811ca7935c75909cb6f",
+    "frontend-modern/src/features/patrol/ResourcePatrolChecks.tsx": "ef67535fdf8b206d702474c59ef41743c38db7fbb762f56dff808e2cc12ebf3e",
+    "frontend-modern/src/features/patrol/ResourcePatrolSection.tsx": "159c2891cda78c8b5b7aa0e85b4ba698a3427edaf349b15290d3aff4b763def0",
+    "frontend-modern/src/features/patrol/patrolPresence.ts": "1e7c49d08dbc34d7a8876ae96bbf2e60c488360a3acaddeb430ec82aeca08386",
+    "frontend-modern/src/features/patrol/patrolRoundsPresentation.ts": "c21221783b60548d5d1bd58441a2a2403415e7dc4b5f22de3d7ed12ac4572a81",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "25ce02b231061c3159d6f14fcb242f9bbb9db1af8bcd51333c947e4672832c51",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "30decbe048c97c98e0ba2b7a1aeaade3da4a92e01a80a0241e105feb2e13e46a",
+    "frontend-modern/src/features/standalone/StandalonePageSurface.tsx": "c6eb689a852e992fe8b49b16d1f7cfc829f1a0e8a03a4dbb35b2ccef67714f06",
+    "frontend-modern/src/index.css": "885340dc9ce1dbf90534c616d48222b171d3f2bec20482f07e410b2e5d5e52d2",
+    "frontend-modern/src/stores/aiIntelligence.ts": "4e075e4f40a744374487fad8928e66d18553b1c6f6b831be5ea4c3d1f055a5c7",
+    "frontend-modern/src/stores/patrolRounds.ts": "5fbd7a84786c3f2cec210ac99823c3d7af06b3e41956f3dc58558d4ae778c110",
+    "frontend-modern/src/useAppRuntimeState.ts": "4fba2eb507de47d782e3fefe11009ea9c02598e8b6ef8cf3f73ae1fb02988db3",
+    "frontend-modern/src/utils/patrolPagePresentation.ts": "a0a302c4f09b863d1198735670cb6b8e16e35cff0b6b16beaffd9cbfb3fa78de",
+    "frontend-modern/src/utils/patrolRunPresentation.ts": "7bfc409610382d85d002e9c18ede1bf367769dacd4d90c90b8cc756b884a257a"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection",
+    "/patrol/activity",
+    "/proxmox/overview",
+    "/docker/overview",
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "AI on and AI off, dark and light, desktop and phone, with no horizontal overflow and no page errors",
+    "A fresh data directory: first round made by itself, with problems grouped under Needs you",
+    "Marks on nodes, guests, Docker hosts and containers, strips on the pages, chip and badges on the Map"
+  ],
+  "interactions": [
+    "Opened every listed page from the running build with mock data",
+    "Opened a VM drawer and its Patrol tab with checks, updates, app connection and instructions"
+  ]
+}

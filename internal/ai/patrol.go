@@ -507,6 +507,8 @@ type PatrolService struct {
 	appRuntime          *patrolAppRuntime
 	containerFollower   *patrolContainerFollower
 	updatePlans         *PatrolUpdatePlanStore
+	rounds              *patrolRounds
+	roundRunning        atomic.Bool
 	updateInstaller     PatrolUpdateInstaller
 	updatesFrom         time.Time
 	updatesRunning      atomic.Bool
@@ -789,5 +791,6 @@ func NewPatrolService(aiService *Service, stateProvider StateProvider) *PatrolSe
 	p.watchRuntime = newPatrolWatchRuntime()
 	p.appRuntime = newPatrolAppRuntime()
 	p.containerFollower = newPatrolContainerFollower()
+	p.rounds = newPatrolRounds()
 	return p
 }

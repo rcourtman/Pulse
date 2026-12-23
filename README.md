@@ -66,7 +66,7 @@ Multi-cluster health, degraded nodes, pods, deployments, storage, and events in 
 ![Kubernetes clusters and workloads](docs/images/pulse-kubernetes.webp)
 
 ### Optional AI & MCP
-[Pulse Patrol](docs/AI.md) runs scheduled checks with your own AI provider or local model. [`pulse-mcp`](cmd/pulse-mcp/README.md#quick-start) lets Claude Code, Codex, or OpenCode [ask what changed overnight](docs/WHAT_HAPPENED_OVERNIGHT.md).
+[Pulse Patrol](docs/AI.md) checks everything Pulse monitors every few minutes and lists what needs you. It can do more with your own AI provider or a local model. [`pulse-mcp`](cmd/pulse-mcp/README.md#quick-start) lets Claude Code, Codex, or OpenCode [ask what changed overnight](docs/WHAT_HAPPENED_OVERNIGHT.md).
 
 ![Pulse Patrol attention inbox](docs/images/pulse-patrol.webp)
 

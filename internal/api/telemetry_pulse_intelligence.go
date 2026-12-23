@@ -266,6 +266,7 @@ var pulseIntelligenceAllowedFailureReasonCodes = map[string]struct{}{
 	"package_manager_busy":                {},
 	"package_index_refresh_failed":        {},
 	"package_preflight_failed":            {},
+	"package_preflight_timed_out":         {},
 	"package_manager_unhealthy":           {},
 	"package_manager_health_unknown":      {},
 	"cleanup_preflight_failed":            {},
@@ -442,7 +443,7 @@ func pulseIntelligenceApprovedActionRefusalCategory(reason string) string {
 		"image_unchanged":
 		return "target_changed"
 	case "target_inspection_unavailable", "package_manager_busy", "package_index_refresh_failed",
-		"package_preflight_failed", "package_manager_unhealthy", "cleanup_preflight_failed",
+		"package_preflight_failed", "package_preflight_timed_out", "package_manager_unhealthy", "cleanup_preflight_failed",
 		"image_pull_failed", "container_stop_failed", "container_rename_failed":
 		return "prerequisite"
 	case "action_contract_invalid":

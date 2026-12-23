@@ -6,6 +6,7 @@ import MonitorIcon from 'lucide-solid/icons/monitor';
 import ServerIcon from 'lucide-solid/icons/server';
 import SettingsIcon from 'lucide-solid/icons/settings';
 import { FeaturePreviewTag } from '@/components/FeatureRelease';
+import { PatrolWatchStrip } from '@/features/patrol/PatrolWatchStrip';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { MetadataBadge, type MetadataBadgeTone } from '@/components/shared/MetadataBadge';
 import {
@@ -372,6 +373,7 @@ export function StandalonePageSurface() {
                     </Show>
                   }
                 >
+                  <PatrolWatchStrip resourceIds={model().machines.map((machine) => machine.id)} />
                   <AgentsMachinesTable
                     resources={model().machines}
                     emptyIcon={machineIcon()}

@@ -1,10 +1,12 @@
 package hostagent
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -80,6 +82,63 @@ func aptMetadataAt(dir string, checkedAt time.Time) (time.Time, string) {
 		return time.Time{}, agentshost.APTRefreshUnknown
 	}
 	return latest, ""
+}
+
+const (
+	aptListsDir = "/var/lib/apt/lists"
+	// aptListsMaxAge is far beyond the days between two security updates of
+	// any system in use, each of which changes the directory.
+	aptListsMaxAge = 30 * 24 * time.Hour
+)
+
+func localAPTListsStale(_ context.Context, now time.Time) (bool, error) {
+	return aptListsStaleAt("/var/lib/apt", now), nil
+}
+
+// aptListsStaleAt answers only when it is sure. A directory's own time can't
+// prove a refresh, but one that did not change for a month had none.
+func aptListsStaleAt(dir string, now time.Time) bool {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	switch aptIndexIssue(root) {
+	case agentshost.APTListsMissing:
+		return true
+	case "":
+		info, err := root.Lstat("lists")
+		return err == nil && now.Sub(info.ModTime()) > aptListsMaxAge
+	}
+	return false
+}
+
+// aptListingStale is the same for `ls -lan --time-style=+%s` of a container's
+// lists directory. The listing is data from inside the container.
+func aptListingStale(listing string, now time.Time) bool {
+	var changed time.Time
+	found := false
+	for line := range strings.Lines(listing) {
+		// Mode, links, owner, group, size, time and name.
+		fields := strings.Fields(line)
+		if len(fields) != 7 {
+			continue
+		}
+		switch name := fields[6]; {
+		case name == ".":
+			seconds, err := strconv.ParseInt(fields[5], 10, 64)
+			if err != nil {
+				return false
+			}
+			changed = time.Unix(seconds, 0)
+		case strings.Contains(name, "_Packages") && fields[4] != "0":
+			found = true
+		}
+	}
+	if changed.IsZero() {
+		return false
+	}
+	return !found || now.Sub(changed) > aptListsMaxAge
 }
 
 // A stamp may survive index cleanup. Only a missing lists directory or an

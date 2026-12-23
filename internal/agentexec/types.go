@@ -512,6 +512,8 @@ type HostPackageUpdate struct {
 	Name             string `json:"name"`
 	InstalledVersion string `json:"installed_version,omitempty"`
 	AvailableVersion string `json:"available_version,omitempty"`
+	// Security is set when the update comes from a security archive.
+	Security bool `json:"security,omitempty"`
 }
 
 type HostPackageUpdateSnapshot struct {
@@ -527,7 +529,14 @@ type HostPackageUpdateSnapshot struct {
 	KernelInventory    *agentshost.KernelInventory   `json:"-"`
 	CheckedAt          time.Time                     `json:"checked_at,omitempty"`
 	RebootRequired     bool                          `json:"reboot_required,omitempty"`
-	Error              string                        `json:"error,omitempty"`
+	// StaleLists is set when nothing is waiting, but only because the package
+	// lists were never fetched or are over a month old.
+	StaleLists bool `json:"stale_lists,omitempty"`
+	// OSName and OSVersion identify the system inside an LXC container, which
+	// Proxmox itself can't tell. A machine reports its own separately.
+	OSName    string `json:"os_name,omitempty"`
+	OSVersion string `json:"os_version,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 
 const (
@@ -661,6 +670,7 @@ const (
 	ActionRefusalPackageManagerBusy          = "package_manager_busy"
 	ActionRefusalPackageIndexRefreshFailed   = "package_index_refresh_failed"
 	ActionRefusalPackagePreflightFailed      = "package_preflight_failed"
+	ActionRefusalPackagePreflightTimedOut    = "package_preflight_timed_out"
 	ActionRefusalPackageInventoryChanged     = "package_inventory_changed"
 	ActionRefusalPackageManagerUnhealthy     = "package_manager_unhealthy"
 	ActionRefusalCleanupPreflightFailed      = "cleanup_preflight_failed"

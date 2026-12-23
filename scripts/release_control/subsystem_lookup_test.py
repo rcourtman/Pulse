@@ -2523,6 +2523,7 @@ class SubsystemLookupTest(unittest.TestCase):
         self.assertEqual(
             match["verification_requirement"]["exact_files"],
             [
+                "frontend-modern/src/components/Settings/__tests__/AISettings.test.tsx",
                 "frontend-modern/src/components/Settings/__tests__/dataHandlingPanelModel.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",
@@ -2584,6 +2585,7 @@ class SubsystemLookupTest(unittest.TestCase):
         self.assertEqual(
             match["verification_requirement"]["exact_files"],
             [
+                "frontend-modern/src/components/Settings/__tests__/AISettings.test.tsx",
                 "frontend-modern/src/components/Settings/__tests__/dataHandlingPanelModel.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",
@@ -2618,6 +2620,7 @@ class SubsystemLookupTest(unittest.TestCase):
         self.assertEqual(
             match["verification_requirement"]["exact_files"],
             [
+                "frontend-modern/src/components/Settings/__tests__/AISettings.test.tsx",
                 "frontend-modern/src/components/Settings/__tests__/dataHandlingPanelModel.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",
@@ -2652,6 +2655,7 @@ class SubsystemLookupTest(unittest.TestCase):
         self.assertEqual(
             match["verification_requirement"]["exact_files"],
             [
+                "frontend-modern/src/components/Settings/__tests__/AISettings.test.tsx",
                 "frontend-modern/src/components/Settings/__tests__/dataHandlingPanelModel.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",
@@ -2686,6 +2690,7 @@ class SubsystemLookupTest(unittest.TestCase):
         self.assertEqual(
             match["verification_requirement"]["exact_files"],
             [
+                "frontend-modern/src/components/Settings/__tests__/AISettings.test.tsx",
                 "frontend-modern/src/components/Settings/__tests__/dataHandlingPanelModel.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",
@@ -2720,6 +2725,7 @@ class SubsystemLookupTest(unittest.TestCase):
         self.assertEqual(
             match["verification_requirement"]["exact_files"],
             [
+                "frontend-modern/src/components/Settings/__tests__/AISettings.test.tsx",
                 "frontend-modern/src/components/Settings/__tests__/dataHandlingPanelModel.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",
@@ -2771,6 +2777,7 @@ class SubsystemLookupTest(unittest.TestCase):
             "frontend-modern/src/components/Settings/DockerRuntimeSettingsCard.tsx",
             "settings-shell-and-framing",
             [
+                "frontend-modern/src/components/Settings/__tests__/AISettings.test.tsx",
                 "frontend-modern/src/components/Settings/__tests__/dataHandlingPanelModel.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                 "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",
@@ -2916,6 +2923,7 @@ class SubsystemLookupTest(unittest.TestCase):
             self.assertEqual(
                 match["verification_requirement"]["exact_files"],
                 [
+                    "frontend-modern/src/components/Settings/__tests__/AISettings.test.tsx",
                     "frontend-modern/src/components/Settings/__tests__/dataHandlingPanelModel.test.ts",
                     "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
                     "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",

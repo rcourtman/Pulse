@@ -57,7 +57,7 @@ type AgentResourceActionVerification struct {
 	Command         string    `json:"command,omitempty"`
 	CommandRedacted bool      `json:"commandRedacted,omitempty"`
 	Note            string    `json:"note,omitempty"`
-	RanAt           time.Time `json:"ranAt,omitempty"`
+	RanAt           time.Time `json:"ranAt,omitzero"`
 }
 
 // AgentResourceActionSummary is the agent-consumable projection of an

@@ -439,6 +439,8 @@ func actionPreflightReadiness(capability string, result *agentexec.ActionPreflig
 		readiness.Reason = "The host package manager is busy. Retry readiness after the current package operation finishes."
 	case agentexec.ActionRefusalPackagePreflightFailed:
 		readiness.Reason = "The target agent could not inspect package update feasibility safely."
+	case agentexec.ActionRefusalPackagePreflightTimedOut:
+		readiness.Reason = "The machine took too long to answer. Nothing was changed. Try again when it is less busy."
 	case agentexec.ActionRefusalPackageInventoryChanged:
 		readiness.Reason = "The package inventory changed after this action was planned. Refresh the plan before approving it."
 	case agentexec.ActionRefusalPackageManagerUnhealthy:
