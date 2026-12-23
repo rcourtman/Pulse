@@ -9181,6 +9181,68 @@ private escape-hatch semantics are otherwise unchanged. Verified by
 `TestFetchURLDialContext_RefusesBeforeConnecting` and the metadata cases in
 `TestParseAndValidateFetchURL` (`internal/ai/service_tools_test.go`).
 
+### Watches: instructions Patrol checks without a model (23 December 2026)
+
+`internal/ai/patrol_instructions.go` reads an operator's instruction without a
+model and claims only parts it can watch exactly: running, disk forecast, disk,
+CPU, memory and temperature limits. Negated, ambiguous or application-specific
+text is `unclear`, never the nearest watch. Requests to change something are
+`do` and are not saved as watches.
+
+`internal/ai/patrol_watches.go` owns the `pulse-watch/v1` observer. Only core
+installs it, when the whole brief of a resource-scoped objective with no extra
+context reads as one watch. A model that proposes this runtime is rejected by
+the observer validator. Watches run from `StartWatches`, which does not depend
+on AI being configured or on the Patrol loop; `StopPatrol` stops them. Observers
+that wake a model still need the loop.
+
+- Missing or stale evidence is `unknown`. It neither raises nor clears.
+- A trip needs consecutive failed checks and raises one finding per occurrence
+  with source `patrol-watch`, so each occurrence notifies. Resolving it by hand
+  does not raise it again until the problem has cleared and returned.
+- Maintenance windows and monitoring policy still silence it. A problem that
+  outlasts the window is raised again.
+- Only the watch clears its finding. Model resolution, stale reconciliation and
+  alert clearing leave it alone, and an incoming watch finding is never merged
+  into an existing one. Pausing, editing or deleting the watch closes it.
+- A watch finding notifies whatever the setting for Patrol's own findings,
+  because the operator asked for it. Demo mode never notifies.
+
+Proofs: `internal/ai/patrol_instructions_test.go`,
+`internal/ai/patrol_watches_test.go`.
+
+### Patrol is visible on the pages people already use (23 December 2026)
+
+The user guide describes where watches are shown. The watch runtime, its
+schedule and its evidence rules are unchanged.
+
+### Patrol reads the apps people run (23 December 2026)
+
+`internal/ai/patrol_apps.go` reads Pi-hole 6, Radarr, Sonarr and qBittorrent, and
+`patrol_app_runtime.go` schedules those reads. Three watch kinds use them:
+`blocking_stopped`, `downloads_stopped` and `seeding_stopped`. They need a
+connection on the watched resource; without one the watch is `unknown` and says
+what to connect.
+
+- Reads run in the background, once a minute per app, so a slow app never delays
+  another watch. A trial read that succeeded becomes the first reading.
+- An app that was connected and stops answering for 5 minutes trips its watch. A
+  refused sign-in is `unknown` and is retried after an hour, because qBittorrent
+  bans an address that keeps trying.
+- "Nothing has moved" compares the same downloads between reads. A new arrival in
+  the queue is not progress.
+- The adapters only read. Signing in and out is the only write they send.
+
+Proof: `internal/ai/patrol_apps_test.go`.
+
+### Where a connected app may live (23 December 2026)
+
+`patrolAppOutbound` in `internal/ai/patrol_apps.go` applies the shared restricted
+outbound policy to every request, each new connection and the Pi-hole DNS question,
+on the address a name resolves to and before connecting. The certificate shown to a
+person comes from the refused handshake, never from a second connection. Proof:
+`TestPatrolAppStaysWhereItsOwnerMayConnect`.
+
 ### OpenAI-compatible `reasoning_effort` forwarding and configurable `patrol_reasoning_effort` (23 December 2026)
 
 `providers.ReasoningEffort` (`internal/ai/providers/provider.go`) now includes `ReasoningEffortNone` (`"none"`) beside `low`, `medium`, and `high`, so thinking models behind custom OpenAI-compatible gateways (such as llama.cpp or Ollama's `/v1/chat/completions` endpoint, `Pulse#7280`) can disable reasoning without widening Patrol's 2,048/turn and 7,000/run output allowances.

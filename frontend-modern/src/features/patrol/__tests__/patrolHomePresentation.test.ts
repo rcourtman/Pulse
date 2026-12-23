@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { PatrolObjective } from '@/api/patrol';
 import type { AttentionItem, AttentionItemDetail } from '@/api/patrolAttention';
 import type { UnifiedFinding } from '@/stores/aiIntelligence';
 import {
@@ -7,7 +6,6 @@ import {
   getLinkedPatrolFindings,
   getPatrolAttentionDecisionReason,
   getPatrolFindingsOnSubject,
-  getPatrolObjectiveProtectionSummary,
   partitionPatrolAttention,
 } from '../patrolHomePresentation';
 
@@ -44,22 +42,6 @@ const attentionItem = (overrides: Partial<AttentionItem> = {}): AttentionItem =>
     },
   ],
   verificationState: 'pending',
-  ...overrides,
-});
-
-const objective = (overrides: Partial<PatrolObjective> = {}): PatrolObjective => ({
-  id: 'objective-1',
-  brief: 'Keep Jellyfin playback healthy',
-  scope: { resource_ids: [] },
-  status: 'active',
-  coverage: {
-    state: 'covered',
-    reason_code: 'observer_current',
-    summary: 'Watching playback health locally.',
-  },
-  revision: 1,
-  created_at: '2026-08-14T07:00:00Z',
-  updated_at: '2026-08-14T07:00:00Z',
   ...overrides,
 });
 
@@ -114,39 +96,6 @@ describe('patrol home presentation', () => {
     });
 
     expect(getPatrolAttentionDecisionReason(item, 'assisted')).toBeNull();
-  });
-
-  it('summarizes protected, uncovered, and paused objectives without overstating health', () => {
-    expect(getPatrolObjectiveProtectionSummary([])).toMatchObject({
-      headline: 'No outcomes protected yet',
-      tone: 'neutral',
-    });
-    expect(getPatrolObjectiveProtectionSummary([objective()])).toMatchObject({
-      headline: 'Protecting 1 outcome',
-      covered: 1,
-      needsCoverage: 0,
-      tone: 'success',
-    });
-    expect(
-      getPatrolObjectiveProtectionSummary([
-        objective(),
-        objective({
-          id: 'objective-2',
-          coverage: {
-            state: 'uncovered',
-            reason_code: 'observer_missing',
-            summary: 'Monitoring is being prepared.',
-          },
-        }),
-        objective({ id: 'objective-3', status: 'paused' }),
-      ]),
-    ).toMatchObject({
-      headline: '1 of 2 outcomes protected',
-      covered: 1,
-      needsCoverage: 1,
-      paused: 1,
-      tone: 'warning',
-    });
   });
 });
 

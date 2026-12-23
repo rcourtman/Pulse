@@ -1,3 +1,4 @@
+import { sessionCanExecuteAI } from '@/stores/sessionCapabilities';
 import { createMemo, type Accessor } from 'solid-js';
 import type { Resource, ResourceRelationship } from '@/types/resource';
 import type { HostNetworkInterface } from '@/types/api';
@@ -99,7 +100,10 @@ import { getMailGatewayStaleNotice } from '@/features/proxmox/ProxmoxMailGateway
 import { getTrueNASStaleNotice } from '@/utils/truenasDatasetState';
 import { getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 
-type DrawerTab = 'overview' | 'manage' | 'mail' | 'namespaces' | 'debug';
+// What Patrol can watch by itself: things that run, with readings of their own.
+const PATROL_TAB_TYPES: ReadonlySet<string> = new Set(['app-container', 'agent']);
+
+type DrawerTab = 'overview' | 'patrol' | 'manage' | 'mail' | 'namespaces' | 'debug';
 
 interface UseResourceDetailDrawerDerivedStateOptions {
   resource: Resource;
@@ -527,6 +531,9 @@ export const useResourceDetailDrawerDerivedState = (
       // A resource with stored history charts it on Overview; there is no
       // separate History tab repeating those charts at another range.
       { id: 'overview' as DrawerTab, label: 'Overview' },
+      ...(PATROL_TAB_TYPES.has(resource().type) && sessionCanExecuteAI()
+        ? [{ id: 'patrol' as DrawerTab, label: 'Patrol' }]
+        : []),
       { id: 'manage' as DrawerTab, label: 'Manage' },
       ...(resource().type === 'pmg' ? [{ id: 'mail' as DrawerTab, label: 'Mail' }] : []),
       // Deployments and Swarm services have their own platform tabs

@@ -60,6 +60,7 @@ import {
 } from '@/features/platformPage/sharedPlatformPage';
 import { ProxmoxBackupsTable, type BackupResourceReadIssue } from './ProxmoxBackupsTable';
 import { ProxmoxBackupJobsSection } from './ProxmoxBackupJobsCard';
+import { PatrolWatchStrip } from '@/features/patrol/PatrolWatchStrip';
 import { ProxmoxNodesTable } from './ProxmoxNodesTable';
 import { ProxmoxReplicationTable, fetchReplicationJobs } from './ProxmoxReplicationTable';
 import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
@@ -802,6 +803,7 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
           </InlineNotice>
         )}
       </Show>
+      <PatrolWatchStrip resourceIds={currentModel().resources.map((resource) => resource.id)} />
       <section>
         <ProxmoxNodesTable
           nodes={currentModel().pveNodes}

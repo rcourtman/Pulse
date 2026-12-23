@@ -17,6 +17,7 @@ Pulse uses a split-configuration model to ensure security and flexibility.
 | `sso.enc` | SAML/SSO provider config | 🔒 **Encrypted** |
 | `api_tokens.json` | API token records (hashed) | 🔒 **Sensitive** |
 | `ai.enc` | AI settings and credentials | 🔒 **Encrypted** |
+| `ai_patrol_apps.enc` | Addresses and credentials of the apps Patrol watches | 🔒 **Encrypted** |
 | `ai_findings.json` | AI Patrol findings, evidence and user notes | 🔒 **Sensitive** |
 | `ai_patrol_runs.json` | AI Patrol analysis and tool inputs/results | 🔒 **Sensitive** |
 | `ai_usage_history.json` | AI usage history | 📝 Standard |

@@ -2688,6 +2688,32 @@ Runs a focused investigation for an alert payload (used by the UI).
     health lease.
   - Reads and writes require `ai:execute`. Stale writes return
     `409 patrol_objective_revision_conflict`.
+  - An objective scoped to at least one resource, whose whole `brief` Pulse can
+    read by itself, becomes a watch. Pulse checks it without an AI model and
+    notifies you when it trips. Responses then carry `watch`: `kind`, `state`
+    (`checking`, `ok`, `tripped`, or `unknown` when the data is missing),
+    `summary`, `checked_at`, and `tripped_at` while a reported problem is open.
+- `POST /api/ai/patrol/instructions/read` (`ai:execute`, and permission to
+  execute actions)
+  - Body: `{"text": "...", "resource_id": "..."}`. Explains how Patrol reads an
+    instruction about one resource and saves nothing. Returns `parts`, each with
+    `kind` (`watch`, `do`, or `unclear`), `text`, `detail`, `ready`, and the
+    `brief` to save as an objective when there is one.
+- `GET /api/ai/patrol/app?resource_id={resource_id}` (`settings:read`)
+  - Returns the `apps` Patrol can ask, the `connection` this resource has
+    (`app`, `url`, `username`, `has_secret`, `fingerprint`) and a
+    `suggested_app` and `suggested_url`. The secret is never returned.
+- `PUT /api/ai/patrol/app` (`settings:write`)
+  - Body: `{"resource_id", "app", "url", "username", "secret", "fingerprint"}`.
+    `app` is `pihole`, `radarr`, `sonarr` or `qbittorrent`. Pulse reads the app
+    once and saves the connection only if that worked. Leave `secret` out to keep
+    the stored one, which works only for the same app, address and user. Returns
+    `422` with a `patrol_app_*` code when the app can't be read. For
+    `patrol_app_certificate`, `details.fingerprint` is the certificate to send
+    back as `fingerprint` if you trust it. Returns `403` with
+    `destination_not_allowed` when an organization administrator names an
+    address on the Pulse server itself.
+- `DELETE /api/ai/patrol/app?resource_id={resource_id}` (`settings:write`)
 - `GET /api/ai/patrol/history`
 - `GET /api/ai/patrol/runs`
 - `GET /api/ai/patrol/runs/{id}` (`ai:execute`)

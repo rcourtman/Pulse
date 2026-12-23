@@ -12740,6 +12740,25 @@ the two are presented as one. Verified by
 `TestBroadcastHealthBindsDockerServiceAlertOwner` in
 `internal/monitoring/broadcast_metrics_snapshot_test.go`.
 
+### Patrol watches unchanged for agents (23 December 2026)
+
+`internal/api/patrol_objectives.go`, `internal/api/router.go`,
+`internal/api/router_ai_wiring.go` and `internal/api/router_routes_ai_relay.go`
+start Patrol watches and add `POST /api/ai/patrol/instructions/read`. Watches
+read inventory and history Pulse already holds. They send nothing to an agent
+and change no agent registration, command, report or update behaviour.
+
+### Patrol reads the apps people run (23 December 2026)
+
+`internal/api/router_routes_ai_relay.go` adds `/api/ai/patrol/app`. The Pulse
+server reads the apps itself. No request goes through an agent, and agent
+registration, commands, reports and updates are unchanged.
+
+### Patrol app requests come from Pulse, not from an agent (23 December 2026)
+
+The outbound limit on `PUT /api/ai/patrol/app` applies to the Pulse server alone. No
+agent command, registration or setup contract changes.
+
 ### Patrol reasoning effort setting unchanged for agents (23 December 2026)
 
 Adding optional `patrol_reasoning_effort` on `/api/settings/ai` (`internal/api/ai_handlers.go`) configures only Patrol AI provider reasoning requests (`Pulse#7280`) and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.

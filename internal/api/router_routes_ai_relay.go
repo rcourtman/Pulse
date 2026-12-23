@@ -157,6 +157,18 @@ func (r *Router) registerAIRelayRoutesGroup() {
 	}
 	r.mux.HandleFunc("/api/ai/patrol/objectives", RequireAuth(r.config, RequireScope(config.ScopeAIExecute, patrolObjectiveRoute(r.aiSettingsHandler.HandlePatrolObjectives))))
 	r.mux.HandleFunc("/api/ai/patrol/objectives/", RequireAuth(r.config, RequireScope(config.ScopeAIExecute, patrolObjectiveRoute(r.aiSettingsHandler.HandlePatrolObjective))))
+	r.mux.HandleFunc("/api/ai/patrol/instructions/read", RequireAuth(r.config, RequireScope(config.ScopeAIExecute, patrolObjectiveRoute(r.aiSettingsHandler.HandlePatrolInstruction))))
+	// Connecting an app stores a secret and makes Pulse send requests to an
+	// address the caller chose, so it is a settings change, not a Patrol one.
+	patrolAppRead := RequirePermission(r.config, r.authorizer, auth.ActionRead, auth.ResourceSettings, RequireScope(config.ScopeSettingsRead, r.aiSettingsHandler.HandlePatrolApp))
+	patrolAppWrite := RequirePermission(r.config, r.authorizer, auth.ActionWrite, auth.ResourceSettings, RequireScope(config.ScopeSettingsWrite, withTenantOutboundPolicy(r.config, r.aiSettingsHandler.HandlePatrolApp)))
+	r.mux.HandleFunc("/api/ai/patrol/app", RequireAuth(r.config, func(w http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodGet {
+			patrolAppRead(w, req)
+			return
+		}
+		patrolAppWrite(w, req)
+	}))
 	r.mux.HandleFunc("/api/ai/patrol/attention", RequireAuth(r.config, requireRelayMobileRuntimeRoute(relayMobileRouteAttentionList, r.attentionHandlers.HandleAttention)))
 	// One prefix serves reads, lifecycle mutations and action planning. The
 	// outer gate follows the dispatch in HandleAttention: a lifecycle mutation

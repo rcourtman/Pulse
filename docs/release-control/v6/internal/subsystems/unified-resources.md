@@ -11625,3 +11625,15 @@ verdict other than `ok`.
 no caller builds its own. Verified by
 `TestActiveAlertsReachTheResourceTheyAreAbout` in
 `internal/unifiedresources/health_test.go`.
+
+### Patrol is visible on the pages people already use (23 December 2026)
+
+The strip, the Map marks and the Patrol list match instructions to resources by
+canonical resource ID. No resource projection or identity rule changes.
+
+### Patrol reads the apps people run (23 December 2026)
+
+The Patrol tab in `ResourceDetailDrawer.tsx` is offered for `app-container` and
+`agent` resources. A connection is keyed by canonical resource ID. Suggested
+addresses use the resource's own IPv4 address, or for a Docker container its
+host's address and published port. No projection or identity rule changes.

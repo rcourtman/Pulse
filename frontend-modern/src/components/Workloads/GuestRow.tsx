@@ -43,6 +43,7 @@ import {
   getWorkloadMemoryGuestKind,
   getWorkloadMemoryObservationPresentation,
 } from '@/utils/memoryObservation';
+import { PatrolWatchMark } from '@/features/patrol/PatrolWatchMark';
 import { ResourceNameWithWebInterfaceLink } from '@/components/shared/WebInterfaceLink';
 import type { GuestRowProps } from './guestRowModel';
 import { useGuestRowState } from './useGuestRowState';
@@ -577,6 +578,7 @@ export function GuestRow(props: GuestRowProps) {
                     class={`min-w-0 ${usesCondensedIdentity() ? '[&>a]:hidden' : ''}`}
                     nameClass="truncate text-[11px] font-medium text-base-content select-none"
                   />
+                  <PatrolWatchMark resourceId={guestId()} />
                   {/* Show backup indicator in name cell only if backup column is hidden */}
                   <Show when={!isColVisible('backup') && supportsBackup()}>
                     <BackupIndicator

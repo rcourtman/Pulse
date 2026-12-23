@@ -90,6 +90,60 @@ model-reported findings ── validated, deduplicated, stored
 MaybeInvestigateFinding() ── model investigation + governed fix planning/execution
 ```
 
+### Tell Patrol what to look after
+
+Open a VM, container or machine and choose the **Patrol** tab. Write what you want in
+your own words, for example “tell me if it stops, or if the disk is about to
+fill up”. Patrol shows how it understood each part before it starts anything.
+
+These work without an AI provider:
+
+| You ask about | Patrol tells you when |
+| --- | --- |
+| Stopping | 2 checks in a row, 30 seconds apart, find it stopped |
+| The disk filling up | up to 7 days of history show it will be full within the days you chose, or it reaches 95% |
+| A disk limit | the fullest filesystem is over your limit on 2 checks, 5 minutes apart |
+| A CPU or memory limit | every check for the time you chose is over it |
+| A temperature limit | 2 checks in a row are over it |
+
+Patrol notifies you through the same destinations as your alerts, once each time
+a problem starts. It closes the finding when the problem clears. If Pulse can't
+get the data, the watch says so and does not count it as healthy. Maintenance
+windows keep watches quiet, and a problem that is still there afterwards is
+reported then.
+
+You can see what Patrol is watching without opening each one. The Proxmox
+overview has a line with how many things are watched there and when Patrol last
+looked, watched guests carry Patrol's mark in the table and on the
+[Map](MAP.md), and **Patrol → Watching** lists every instruction with its latest
+reading. What needs attention comes first.
+
+#### Watch what an app is doing
+
+Connect the app that runs in a container, VM or machine, in the same **Patrol**
+tab, and Patrol can watch these too, also without an AI provider:
+
+| App | What you need | Patrol tells you when |
+| --- | --- | --- |
+| Pi-hole 6 | An app password | Ad blocking is turned off for good, or DNS stops answering. A timed pause is fine |
+| Radarr, Sonarr | The API key | Something is waiting and nothing has moved for the hours you chose (6 unless you say otherwise), or the download client or indexers fail |
+| qBittorrent | The web page's user name and password | No finished torrent is seeding, one has an error, or qBittorrent is offline |
+
+Patrol also tells you when a connected app stops answering for 5 minutes. It
+asks each app once a minute from the Pulse server, so the server must be able to
+reach the address you enter. DNS is tested only if Pi-hole answered the Pulse
+server when you connected it.
+
+Pulse tries a connection before it saves it. The password or key is stored
+encrypted, is never shown again, and is sent only to the address you saved. If
+the app uses a certificate it made itself, Pulse shows the certificate and asks
+before it trusts it. Pi-hole renews its own certificate every few weeks, and
+Pulse then asks again, so on a home network Pi-hole's `http` address is simpler.
+Connecting an app needs permission to change settings.
+
+With an AI model connected, Patrol can also try to work out how to watch things
+it can't read by itself. Watching never changes anything on your machines.
+
 ### Operational objectives and model-authored observers
 
 Patrol objectives retain an operator's desired outcome—for example, “keep
@@ -859,6 +913,7 @@ AI settings are stored encrypted at rest in `ai.enc` under the Pulse config dire
 | File | Purpose |
 |------|---------|
 | `ai.enc` | Encrypted AI configuration and credentials |
+| `ai_patrol_apps.enc` | Encrypted addresses and credentials of the apps Patrol watches |
 | `ai_findings.json` | Patrol findings |
 | `ai_patrol_runs.json` | Patrol run history |
 | `ai_patrol_model_readiness.json` | Last versioned Patrol model-readiness result; contains outcomes and timings, not prompts, credentials, or tool transcripts |

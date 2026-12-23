@@ -1,4 +1,4 @@
-import type { PatrolAutonomyLevel, PatrolObjective } from '@/api/patrol';
+import type { PatrolAutonomyLevel } from '@/api/patrol';
 import type { AttentionFlapping, AttentionItem, AttentionItemDetail } from '@/api/patrolAttention';
 import type { UnifiedFinding } from '@/stores/aiIntelligence';
 import type { PatrolActionReference } from '@/types/actionAudit';
@@ -118,64 +118,6 @@ export function partitionPatrolAttention(
   }
 
   return { needsUser, quiet };
-}
-
-interface PatrolObjectiveProtectionSummary {
-  active: number;
-  covered: number;
-  needsCoverage: number;
-  paused: number;
-  headline: string;
-  detail: string;
-  tone: 'success' | 'warning' | 'neutral';
-}
-
-export function getPatrolObjectiveProtectionSummary(
-  objectives: PatrolObjective[],
-): PatrolObjectiveProtectionSummary {
-  const activeObjectives = objectives.filter((objective) => objective.status === 'active');
-  const covered = activeObjectives.filter(
-    (objective) => objective.coverage.state === 'covered',
-  ).length;
-  const needsCoverage = activeObjectives.length - covered;
-  const paused = objectives.filter((objective) => objective.status === 'paused').length;
-
-  if (activeObjectives.length === 0) {
-    return {
-      active: 0,
-      covered: 0,
-      needsCoverage: 0,
-      paused,
-      headline: 'No outcomes protected yet',
-      detail:
-        paused > 0
-          ? `${paused} ${paused === 1 ? 'objective is' : 'objectives are'} paused.`
-          : 'Add the outcomes you want Patrol to keep true.',
-      tone: 'neutral',
-    };
-  }
-
-  if (needsCoverage === 0) {
-    return {
-      active: activeObjectives.length,
-      covered,
-      needsCoverage: 0,
-      paused,
-      headline: `Protecting ${covered} ${covered === 1 ? 'outcome' : 'outcomes'}`,
-      detail: 'Every active objective has current background coverage.',
-      tone: 'success',
-    };
-  }
-
-  return {
-    active: activeObjectives.length,
-    covered,
-    needsCoverage,
-    paused,
-    headline: `${covered} of ${activeObjectives.length} ${activeObjectives.length === 1 ? 'outcome' : 'outcomes'} protected`,
-    detail: `${needsCoverage} ${needsCoverage === 1 ? 'objective needs' : 'objectives need'} monitoring coverage before Patrol can rely on them.`,
-    tone: 'warning',
-  };
 }
 
 interface FlappingPresentation {

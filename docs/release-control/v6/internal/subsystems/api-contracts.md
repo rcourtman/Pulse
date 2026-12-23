@@ -1761,6 +1761,15 @@ server-derived `coverage` and the internal observer lifecycle for honest status,
 but public request schemas do not accept either field. Unknown fields, trailing
 JSON, over-limit bodies, unsupported statuses, and malformed scope entries fail
 closed. Objective text is never copied into audit messages.
+When core reads the whole brief of a resource-scoped objective without a model,
+it installs a `pulse-watch/v1` observer synchronously on create, update, or
+resume, and does not queue a planning run. Objective responses then add an
+optional server-derived `watch` reading (`kind`, `state` of `checking`, `ok`,
+`tripped` or `unknown`, `summary`, `checked_at`, `tripped_at`). Missing or stale
+evidence is `unknown`, never `ok`. `POST /api/ai/patrol/instructions/read` takes
+`text` and one `resource_id`, returns the parsed `parts`, and writes nothing. It
+has the same `ai:execute` and action-execute gate as an objective write, because
+its answer discloses which data a resource reports.
 Observer responses include the additive closed `evidence_fit` value, `direct`
 or `proxy`. Only a healthy installed direct observer may produce
 `coverage.state=covered`; a healthy proxy remains
@@ -15663,6 +15672,28 @@ an `ok` verdict in `health.reasons`, and no longer raises `verdicts.attention` o
 adds a guest to `attention`. No field, parameter or enum value changes.
 `TestDockerServiceAlertReachesEveryHealthReader` in
 `internal/api/router_state_test.go` covers the three readers.
+
+### Patrol is visible on the pages people already use (23 December 2026)
+
+The Patrol page, the Map and the Proxmox overview read the existing
+`GET /api/ai/patrol/objectives` response, including its optional `watch`. No
+route, field or permission changes.
+
+### Patrol reads the apps people run (23 December 2026)
+
+`GET`, `PUT` and `DELETE /api/ai/patrol/app` hold one app connection per resource
+(`internal/api/patrol_apps.go`). `GET` needs `settings:read`, the others
+`settings:write`. Responses carry `has_secret` and never the secret. `PUT` reads
+the app before it saves and answers `422` with a `patrol_app_*` code and a message
+Pulse wrote; nothing the app sent is repeated. `details.fingerprint` is present
+only for a certificate Pulse does not trust. Proof:
+`internal/api/patrol_apps_test.go`.
+
+### Patrol app destinations (23 December 2026)
+
+`PUT /api/ai/patrol/app` answers `403 destination_not_allowed` when an organization
+administrator names an address outside their boundary, as the other connection
+routes do. Proof: `tenant_outbound_policy_test.go`.
 
 ### Optional `patrol_reasoning_effort` on `/api/settings/ai` (23 December 2026)
 

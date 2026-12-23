@@ -12222,3 +12222,12 @@ the panel first, because that would drop the draft before the operator answers.
 ### Proxmox Backups disabled collection banner, coverage cues, and PBS server cues (20 December 2026)
 
 `frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx`, `ProxmoxBackupsCoverageStrip.tsx`, and `ProxmoxBackupServersTable.tsx` compose existing `InlineNotice`, `StatusDot`, `DetailSectionTable`, and router `<A>` primitives with `min-h-11 sm:min-h-0` mobile link targets to surface disabled global backup polling and per-connection backup collection toggles without showing green `protected` or `PBS reachable` indicators while collection is off. Shared primitives are unchanged; verified by `proxmoxBackupCollection.test.ts`, `ProxmoxBackupsDisabledCollection.test.tsx`, `ProxmoxBackupsTable.test.tsx`, and comparable before/after desktop/phone Chromium captures on `/proxmox/backups`.
+
+### Patrol is visible on the pages people already use (23 December 2026)
+
+`InfrastructureMapSurface.tsx` passes `patrolFor` to `renderMapSceneBody`, which
+draws Patrol's mark at a watched tile's bottom right corner and adds the state to
+the tile's accessible name. The mark belongs to the page only: exported images
+(`renderMapSceneToSvg`) never carry it. The Map chip links to the Patrol page and
+is hidden in kiosk mode. `ProxmoxPageSurface.tsx` and the Patrol panels compose
+existing primitives. Proof: `infrastructureMapDiagram.test.ts`.

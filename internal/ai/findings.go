@@ -1742,6 +1742,11 @@ func equivalentActiveFinding(existing, incoming *Finding) bool {
 	if existing == nil || incoming == nil || existing.ID == incoming.ID {
 		return false
 	}
+	// Somebody asked to be told about this, so it is never folded into a
+	// finding that may already have been announced as something else.
+	if IsPatrolWatchFinding(incoming) {
+		return false
+	}
 	sameResource := sameFindingResource(existing, incoming)
 	sameStorageIdentity := !sameResource && sameStorageFindingIdentity(existing, incoming)
 	if !existing.IsActive() || (!sameResource && !sameStorageIdentity) {
@@ -2354,6 +2359,46 @@ func (s *FindingsStore) ResolveWithReason(id string, reason string) bool {
 	s.scheduleSave()
 
 	return true
+}
+
+// resolveOpen marks a finding as resolved even if it is dismissed or snoozed.
+// ResolveWithReason leaves those alone, because the runs that call it have not
+// checked them. A watch checks its condition itself and knows that it cleared.
+func (s *FindingsStore) resolveOpen(id string, reason string) bool {
+	s.mu.Lock()
+	f, exists := s.findings[id]
+	if !exists || f.IsResolved() {
+		s.mu.Unlock()
+		return false
+	}
+	if f.IsActive() {
+		s.activeCounts[f.Severity]--
+	}
+	now := time.Now()
+	f.ResolvedAt = &now
+	f.AutoResolved = true
+	f.ResolveReason = reason
+	s.recordTransitionLifecycleLocked(f, "auto_resolved", reason, f.LoopState, string(FindingLoopStateResolved), nil)
+	s.syncLoopStateLocked(f)
+	s.mu.Unlock()
+	s.scheduleSave()
+	return true
+}
+
+// operatorSuppressionLifted reports whether a finding was silenced by a
+// maintenance window or monitoring policy that no longer applies.
+func (s *FindingsStore) operatorSuppressionLifted(f *Finding, now time.Time) bool {
+	if f == nil || f.DismissedReason == "" || findOperatorStateDismissCause(f) == "" {
+		return false
+	}
+	s.mu.RLock()
+	provider := s.resourceOperatorStateProvider
+	s.mu.RUnlock()
+	if provider == nil {
+		return true
+	}
+	projection, ok := provider.OperatorStateProjection(f.ResourceID, now)
+	return !ok || !projection.suppressesFinding(f)
 }
 
 // Acknowledge marks a finding as acknowledged
