@@ -10574,3 +10574,15 @@ deep-copied through `cloneGuestMetadata`, `Set`, `RememberIdentity`,
 schema migration. Verified by
 `TestGuestMetadataStore_IgnoredMetricsCloneRememberIdentityAndRoundTrip` and
 `TestGuestMetadataHandler_IgnoredMetricsCRUDValidationAndPartialUpdates`.
+
+### Old backups are a reason, not a verdict (23 December 2026)
+
+The health readers under `internal/api/` keep reporting `backup_stale` on a guest
+whose last backup is more than seven days old, but it no longer turns an
+otherwise healthy guest from `ok` to `attention`. Backup protection is still
+judged by the backup surfaces, from the same evidence and with the same
+thresholds, so their counts and wording do not change. Alerts on a pool, a
+filesystem or a disk now reach that storage resource's own verdict. A failed
+pool or device therefore marks the pool it is about. Verified by
+`TestActiveAlertsReachTheResourceTheyAreAbout` in
+`internal/unifiedresources/health_test.go`.

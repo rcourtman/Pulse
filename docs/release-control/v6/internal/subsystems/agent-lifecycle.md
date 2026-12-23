@@ -12716,3 +12716,16 @@ Adding optional `physicalDiskAgentOnly` on PVE connections (`internal/api/config
 ### Per-guest ignoredMetrics metadata unchanged for agents (22 December 2026)
 
 Adding optional `ignoredMetrics` on `config.GuestMetadata` and `/api/guests/metadata` (`internal/api/guest_metadata.go`, `internal/api/metadata_handlers_shared.go`, `internal/api/docker_metadata.go`) records an opt-in UI display flag for Proxmox/guest workloads (`Pulse#2639`) and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
+
+### Alert ownership in broadcast health leaves agents alone (23 December 2026)
+
+`internal/monitoring/monitor.go` now resolves active alerts to the resources
+they are about while it builds the browser broadcast. Agent enrolment, report
+ingestion, update delivery and the connection state of an agent are unchanged,
+and no agent sends or receives anything new. A `docker:<host source ID>` alert on
+a host that also runs the unified agent now marks that agent's machine, because
+the two are presented as one. Verified by
+`TestDockerHostAlertReachesTheMergedMachineRow` in
+`internal/unifiedresources/health_test.go` and
+`TestBroadcastHealthBindsDockerServiceAlertOwner` in
+`internal/monitoring/broadcast_metrics_snapshot_test.go`.

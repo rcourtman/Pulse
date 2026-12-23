@@ -724,6 +724,21 @@ describe('docsLinks', () => {
     expect(apiReference).toContain('](#resource-maintenance-and-operator-state)');
   });
 
+  it('says which health verdicts alerts and old backups change, in both API references', () => {
+    const apiReference = readFileSync(path.join(repoRoot, 'docs', 'API.md'), 'utf8');
+    expect(readFileSync(path.join(frontendRoot, 'public', 'docs', 'API.md'), 'utf8')).toBe(
+      apiReference,
+    );
+    const verdicts = apiReference
+      .split('`verdicts` uses the canonical')[1]
+      .split('\n### ')[0]
+      .replace(/\s+/g, ' ');
+    expect(verdicts).toContain('counts against the resource it is about');
+    expect(verdicts).toContain('including a Docker service or container');
+    expect(verdicts).toContain('more than seven days old keeps its verdict');
+    expect(verdicts).toContain('so an `ok` guest can carry one');
+  });
+
   it('ships the Pulse Mobile retirement and plan-free history ranges in the published API reference', () => {
     const apiReference = readFileSync(path.join(repoRoot, 'docs', 'API.md'), 'utf8');
     const shippedAPIReference = readFileSync(

@@ -62,7 +62,7 @@ func buildStateSummary(
 ) stateSummaryResponse {
 	postureResources := unifiedresources.AttachResourceHealth(
 		resources,
-		stateSummaryHealthAlerts(activeAlerts),
+		unifiedresources.BindResourceHealthAlertOwners(unifiedresources.ResourceHealthAlertsFromActive(activeAlerts), readState),
 		time.Now().UTC(),
 	)
 	verdicts, attention := summarizeResourceHealth(postureResources)
@@ -110,18 +110,6 @@ func buildStateSummary(
 		Verdicts:     verdicts,
 		Attention:    attention,
 	}
-}
-
-func stateSummaryHealthAlerts(active []models.Alert) []unifiedresources.ResourceHealthAlert {
-	out := make([]unifiedresources.ResourceHealthAlert, 0, len(active))
-	for _, alert := range active {
-		out = append(out, unifiedresources.ResourceHealthAlert{
-			ResourceID: alert.ResourceID,
-			Level:      alert.Level,
-			Type:       alert.Type,
-		})
-	}
-	return out
 }
 
 func summarizeResourceHealth(resources []unifiedresources.Resource) (stateSummaryVerdicts, []stateSummaryAttention) {
