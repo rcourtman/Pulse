@@ -266,15 +266,12 @@ func pmgQueueMetricEvaluable(complete bool, value, warning, critical int) bool {
 }
 
 func pmgAlertResolvedByDefaults(alert *Alert, defaults PMGThresholdConfig) bool {
-	if alert == nil {
-		return false
-	}
 	specID := alert.CanonicalSpecID
 	if specID == "" {
 		specID = alert.ID
 	}
-	warn, crit := 0, 0
-	isNode := false
+	var warn, crit int
+	var isNode bool
 	switch alert.Type {
 	case "queue-depth":
 		warn, crit = defaults.QueueTotalWarning, defaults.QueueTotalCritical
@@ -291,16 +288,19 @@ func pmgAlertResolvedByDefaults(alert *Alert, defaults PMGThresholdConfig) bool 
 		if alert.Type == "quarantine-virus" {
 			absWarn, absCrit = defaults.QuarantineVirusWarn, defaults.QuarantineVirusCritical
 		}
-		growthOff := (defaults.QuarantineGrowthWarnPct <= 0 || defaults.QuarantineGrowthWarnMin <= 0) &&
+		return absWarn <= 0 && absCrit <= 0 &&
+			(defaults.QuarantineGrowthWarnPct <= 0 || defaults.QuarantineGrowthWarnMin <= 0) &&
 			(defaults.QuarantineGrowthCritPct <= 0 || defaults.QuarantineGrowthCritMin <= 0)
-		return absWarn <= 0 && absCrit <= 0 && growthOff
 	default:
 		return false
+	}
+	if warn <= 0 && crit <= 0 {
+		return true
 	}
 	if isNode {
 		warn, crit = scaleThreshold(warn, 0.6), scaleThreshold(crit, 0.8)
 	}
-	return (warn <= 0 || alert.Value < float64(warn)) && (crit <= 0 || alert.Value < float64(crit))
+	return alert.Value > 0 && (warn <= 0 || alert.Value < float64(warn)) && (crit <= 0 || alert.Value < float64(crit))
 }
 
 // checkPMGQueueDepths checks PMG mail queue depths and creates alerts
