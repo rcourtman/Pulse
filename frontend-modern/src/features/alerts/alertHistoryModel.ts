@@ -271,9 +271,12 @@ export function buildAlertHistoryItems({
     });
   });
 
-  const activeAlertIds = new Set(Object.keys(activeAlerts));
+  // History also records the firing in progress, which the active row already
+  // shows. An alert keeps its ID each time it fires, so only the start time
+  // tells that firing from earlier ones, and those stay listed.
   alertHistory.forEach((alert) => {
-    if (activeAlertIds.has(alert.id)) return;
+    const activeAlert = activeAlerts[alert.id];
+    if (activeAlert && Date.parse(activeAlert.startTime) === Date.parse(alert.startTime)) return;
     const systemScoped = isPulseSystemAlert(alert);
     // A close that was not a recovery must not read as "resolved", and each
     // non-recovery reason keeps its own status instead of claiming it moved.

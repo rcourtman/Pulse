@@ -13,6 +13,7 @@ import {
   formatAlertHistoryDuration,
   getAlertBucketDurationLabel,
   getAlertHistoryRowCopy,
+  getIncidentRowKey,
   nextAlertAxisBoundary,
   resolveAlertHistoryRowDuration,
   type HistoryItem,
@@ -114,6 +115,45 @@ describe('alertHistoryModel', () => {
       status: 'active',
       title: 'CPU',
     });
+  });
+
+  it('keeps earlier firings of an alert that is active again', () => {
+    const firing = (startTime: string, lastSeen: string): Alert =>
+      ({
+        id: 'node-temperature',
+        type: 'temperature',
+        level: 'warning',
+        resourceId: 'node-1',
+        resourceName: 'pve1',
+        node: 'pve1',
+        message: 'Node temperature at 82.0°C',
+        startTime,
+        lastSeen,
+        value: 82,
+        threshold: 80,
+        acknowledged: false,
+      }) as Alert;
+    const current = firing('2026-03-22T09:00:00.123456789Z', '2026-03-22T09:55:00Z');
+    const earlier = firing('2026-03-21T09:00:00Z', '2026-03-21T09:20:00Z');
+
+    const items = buildAlertHistoryItems({
+      activeAlerts: { [current.id]: current },
+      // History also records the firing in progress. The same instant can arrive
+      // written with an offset, and must still not be listed twice.
+      alertHistory: [{ ...current, startTime: '2026-03-22T10:00:00.123456789+01:00' }, earlier],
+      getResource: () => undefined,
+      allResources: [],
+      now: Date.UTC(2026, 2, 22, 10, 0, 0),
+    });
+
+    expect(items.map(({ status, startTime }) => ({ status, startTime }))).toEqual([
+      { status: 'active', startTime: current.startTime },
+      { status: 'resolved', startTime: earlier.startTime },
+    ]);
+    expect(new Set(items.map(getIncidentRowKey)).size).toBe(2);
+
+    const trends = buildAlertTrends(items, '7d', Date.UTC(2026, 2, 22, 10, 0, 0));
+    expect(trends.buckets.reduce((total, count) => total + count, 0)).toBe(2);
   });
 
   it('preserves distinct non-recovery statuses for muted, moved, and unknown resolutions', () => {

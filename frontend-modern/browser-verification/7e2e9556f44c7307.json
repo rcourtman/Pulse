@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "9bb76a344c478798aaa684e0fb0ea75532e3504f",
+  "verified_at": "2026-12-23T00:47:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/alertHistoryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/alertHistoryModel.ts": "bf9dc395f8aa56a23c56194717c8da3cf722f47b9aab74e5cbbd251e5129cbe0"
+  },
+  "routes": [
+    "/alerts/history",
+    "/alerts/history?alert=<disk alert id>"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "A disk alert active again after an earlier firing had resolved: both firings listed, one active and one resolved, and the active one listed once.",
+    "The frequency chart, its total and the severity counts include both firings, plus one unrelated resolved alert.",
+    "History opened from one alert's link: only that alert's two firings, with the active one's timeline open."
+  ],
+  "interactions": [
+    "Opened the timeline on the active and the earlier row on desktop: each showed its own start and close times.",
+    "Opened the earlier firing's timeline on the phone and closed it with Escape: focus returned to its Timeline button.",
+    "Searched for disk (2 rows), filtered to critical (1), warning (2) and last 24 hours (3), and reloaded the page."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the built app and a private server, with real alerts raised by a test host's reports"
+}
