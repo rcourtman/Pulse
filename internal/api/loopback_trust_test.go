@@ -146,7 +146,7 @@ func TestRecoveryTokenRequiresLocalHostAndSameOrigin(t *testing.T) {
 			if rec.Code != http.StatusForbidden {
 				t.Fatalf("status = %d, want %d (%s)", rec.Code, http.StatusForbidden, rec.Body.String())
 			}
-			if strings.Contains(rec.Body.String(), `"token"`) {
+			if strings.Contains(rec.Body.String(), `"token`) {
 				t.Fatalf("recovery token issued: %s", rec.Body.String())
 			}
 		})
@@ -168,7 +168,7 @@ func TestRecoveryTokenRequiresLocalHostAndSameOrigin(t *testing.T) {
 			req := newLoopbackTrustRequest(http.MethodPost, "/api/security/recovery", tc.host, tc.headers, body)
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"token"`) {
+			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"token_file"`) {
 				t.Fatalf("status = %d, want token (%s)", rec.Code, rec.Body.String())
 			}
 		})
@@ -220,7 +220,7 @@ func TestRelayedRequestGetsNoLoopbackTrust(t *testing.T) {
 			if resp.Status != http.StatusForbidden {
 				t.Fatalf("status = %d, want %d (%s)", resp.Status, http.StatusForbidden, body)
 			}
-			if strings.Contains(string(body), `"token"`) {
+			if strings.Contains(string(body), `"token`) {
 				t.Fatalf("recovery token issued through the relay: %s", body)
 			}
 		})
@@ -324,7 +324,7 @@ func TestHostedRuntimeGivesLoopbackNoTrust(t *testing.T) {
 			if rec.Code != http.StatusForbidden {
 				t.Errorf("recovery %s: status = %d, want %d (%s)", action, rec.Code, http.StatusForbidden, rec.Body.String())
 			}
-			if strings.Contains(rec.Body.String(), `"token"`) {
+			if strings.Contains(rec.Body.String(), `"token`) {
 				t.Errorf("recovery %s: token issued: %s", action, rec.Body.String())
 			}
 			for _, cookie := range rec.Result().Cookies() {

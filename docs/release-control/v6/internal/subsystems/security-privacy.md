@@ -4151,6 +4151,11 @@ That same recovery trust boundary also governs live use of those secrets:
 recovery tokens must bind to the generating client IP, may authorize only a
 direct-loopback browser recovery session, and must not reopen authentication
 through a shared `.auth_recovery` flag that affects every localhost client.
+Loopback is not operator identity, because a same-host proxy that adds no
+forwarding headers looks the same. A token issued over HTTP is therefore
+delivered only to the owner-readable `.recovery_token` file in the data
+directory, and `disable_auth` requires it, so starting a recovery session
+proves access to that directory.
 Secret-bearing comparisons on adjacent auth paths such as metrics bearer
 validation and local-auth username matching must stay constant-time.
 Metrics bearer-token transport is also part of this trust boundary:

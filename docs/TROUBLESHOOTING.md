@@ -2447,7 +2447,9 @@ The advanced `/api/security/recovery` API creates a **browser-bound recovery
 session**, not a server-wide authentication bypass. Despite its legacy name,
 `disable_auth` does not disable authentication for other clients. Recovery
 sessions work only over direct loopback requests; remote and reverse-proxy
-requests cannot use them. A successful curl response does not unlock a separate
+requests cannot use them. Starting one also needs a single-use token that Pulse
+writes to `.recovery_token` in its data directory, so you need access to the
+files on the Pulse host or container. A successful curl response does not unlock a separate
 browser: the session cookie belongs to the client that made the request.
 `enable_auth` clears that recovery session; it does not reset a password.
 

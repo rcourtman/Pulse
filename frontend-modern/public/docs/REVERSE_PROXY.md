@@ -55,6 +55,8 @@ headers (`X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `X-Forwarded-Host`,
 A proxy on the same host that sends Pulse a `localhost` or loopback `Host`
 must also send `X-Forwarded-For` (all the configs below do). With no forwarding
 headers at all, Pulse cannot tell the proxy's requests from a local user's.
+Recovery sessions also need a token read from the data directory, but before
+authentication is configured such a proxy still passes on local access.
 See [configuration overrides](CONFIGURATION.md#common-overrides-environment-variables).
 
 If a reverse proxy attaches `Authorization: Basic`, `X-API-Token` or

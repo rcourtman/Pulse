@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -33,13 +35,50 @@ func newRecoveryRouter(t *testing.T) *Router {
 	return newTestRouter(t, cfg, nil, nil, nil, nil, "1.0.0")
 }
 
-func establishLoopbackRecoverySession(t *testing.T, router *Router) *http.Cookie {
-	t.Helper()
-
-	req := httptest.NewRequest(http.MethodPost, "/api/security/recovery", strings.NewReader(`{"action":"disable_auth"}`))
+// loopbackRecoveryRequest is a POST that looks like curl on the Pulse host, and
+// equally like a same-host proxy that adds no forwarding headers.
+func loopbackRecoveryRequest(action string) *http.Request {
+	req := httptest.NewRequest(http.MethodPost, "/api/security/recovery", strings.NewReader(`{"action":"`+action+`"}`))
 	req.RemoteAddr = "127.0.0.1:12345"
 	req.Host = "localhost"
 	req.Header.Set("Content-Type", "application/json")
+	return req
+}
+
+// issueRecoveryTokenToDataDir runs generate_token and reads the token the way
+// an operator does, from the data directory.
+func issueRecoveryTokenToDataDir(t *testing.T, router *Router) string {
+	t.Helper()
+
+	rec := httptest.NewRecorder()
+	router.mux.ServeHTTP(rec, loopbackRecoveryRequest("generate_token"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d (%s)", http.StatusOK, rec.Code, rec.Body.String())
+	}
+	path := filepath.Join(router.config.DataPath, recoveryTokenFileName)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat recovery token file: %v", err)
+	}
+	if mode := info.Mode().Perm(); mode != 0o600 {
+		t.Fatalf("recovery token file mode = %o, want 600", mode)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read recovery token file: %v", err)
+	}
+	token := strings.TrimSpace(string(data))
+	if token == "" || strings.Contains(rec.Body.String(), token) || strings.Contains(rec.Body.String(), router.config.DataPath) {
+		t.Fatal("expected the token in the data directory only")
+	}
+	return token
+}
+
+func establishLoopbackRecoverySession(t *testing.T, router *Router) *http.Cookie {
+	t.Helper()
+
+	req := loopbackRecoveryRequest("disable_auth")
+	req.Header.Set("X-Recovery-Token", issueRecoveryTokenToDataDir(t, router))
 	rec := httptest.NewRecorder()
 
 	router.mux.ServeHTTP(rec, req)
@@ -120,29 +159,21 @@ func TestRecoveryEndpointDisableAuthRequiresLoopbackOrToken(t *testing.T) {
 	}
 }
 
-func TestRecoveryEndpointDisableAuthAllowsLoopback(t *testing.T) {
+func TestRecoveryEndpointLoopbackAloneGetsNoSession(t *testing.T) {
 	router := newRecoveryRouter(t)
 
-	req := httptest.NewRequest(http.MethodPost, "/api/security/recovery", strings.NewReader(`{"action":"disable_auth"}`))
-	req.RemoteAddr = "127.0.0.1:12345"
-	req.Host = "localhost"
-	req.Header.Set("Content-Type", "application/json")
+	// Neither issuing a token nor asking for a session without one may hand a
+	// loopback caller anything it can use.
+	issueRecoveryTokenToDataDir(t, router)
+
 	rec := httptest.NewRecorder()
+	router.mux.ServeHTTP(rec, loopbackRecoveryRequest("disable_auth"))
 
-	router.mux.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected status %d, got %d (%s)", http.StatusOK, rec.Code, rec.Body.String())
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected status %d, got %d (%s)", http.StatusForbidden, rec.Code, rec.Body.String())
 	}
-	foundSessionCookie := false
-	for _, cookie := range rec.Result().Cookies() {
-		if cookie.Name == cookieNameSession || cookie.Name == cookieNameSessionSecure {
-			foundSessionCookie = true
-			break
-		}
-	}
-	if !foundSessionCookie {
-		t.Fatal("expected recovery session cookie")
+	if len(rec.Result().Cookies()) != 0 {
+		t.Fatal("expected no recovery session cookie")
 	}
 }
 
@@ -263,8 +294,11 @@ func TestRecoveryEndpointGenerateTokenLoopbackSuccess(t *testing.T) {
 	if ok, _ := payload["success"].(bool); !ok {
 		t.Fatalf("expected success=true, got %#v", payload["success"])
 	}
-	if token, _ := payload["token"].(string); token == "" {
-		t.Fatalf("expected token in response, got %#v", payload["token"])
+	if _, present := payload["token"]; present {
+		t.Fatal("recovery token returned to the caller")
+	}
+	if file, _ := payload["token_file"].(string); file != recoveryTokenFileName {
+		t.Fatalf("token_file = %#v, want %q", payload["token_file"], recoveryTokenFileName)
 	}
 }
 
