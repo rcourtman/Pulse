@@ -55,6 +55,9 @@ type PatrolUpdateStatus struct {
 	Passing bool `json:"-"`
 	// Due is set while the window is open and Patrol still means to install.
 	Due bool `json:"due,omitempty"`
+	// Behind is set while the machine's last report is from before the updates
+	// Patrol installed there.
+	Behind bool `json:"-"`
 	// Installing is set while Patrol installs updates here.
 	Installing bool `json:"installing,omitempty"`
 	// NeedsPro is set when the license does not cover installing.
@@ -157,7 +160,7 @@ func (p *PatrolService) settledUpdateStatus(status PatrolUpdateStatus, plan *Pat
 		status.Gap, status.Fix, status.FixHostID = "Pulse has just started and is waiting for its agent to report.", "", ""
 	}
 	if plan != nil && plan.countsInstalled(status) {
-		status.Waiting, status.Packages = 0, nil
+		status.Waiting, status.Packages, status.Behind = 0, nil, true
 	}
 	status.Due = plan != nil && plan.due(now)
 	status.Installing = plan != nil && plan.Progress.ActionID != "" && !plan.Progress.Looking
@@ -428,9 +431,16 @@ func (p *PatrolService) logSkippedUpdate(plan PatrolUpdatePlan, run PatrolUpdate
 	p.logUpdate(plan.ResourceID, run)
 }
 
+// patrolPlannedCheck is what a round says about an update schedule.
+type patrolPlannedCheck struct {
+	PatrolRoundCheck
+	// behind is set while the machine has not reported since Patrol's update.
+	behind bool
+}
+
 // plannedUpdateChecks says for each schedule whether Patrol can do what it was
 // asked. An instruction that can't be carried out needs somebody.
-func (p *PatrolService) plannedUpdateChecks(now time.Time) map[string]PatrolRoundCheck {
+func (p *PatrolService) plannedUpdateChecks(now time.Time) map[string]patrolPlannedCheck {
 	p.mu.RLock()
 	installer, store, from := p.updateInstaller, p.updatePlans, p.updatesFrom
 	p.mu.RUnlock()
@@ -442,7 +452,7 @@ func (p *PatrolService) plannedUpdateChecks(now time.Time) map[string]PatrolRoun
 		log.Warn().Err(err).Msg("Patrol could not check its update schedules")
 		return nil
 	}
-	checks := make(map[string]PatrolRoundCheck)
+	checks := make(map[string]patrolPlannedCheck)
 	for _, subject := range subjects {
 		// A failed update already has a finding of its own.
 		if subject.Plan == nil || subject.Plan.Stopped {
@@ -454,7 +464,7 @@ func (p *PatrolService) plannedUpdateChecks(now time.Time) map[string]PatrolRoun
 		} else {
 			check.State, check.Summary = subject.Plan.keptUp(subject.Status, now)
 		}
-		checks[canonicalPatrolScopeToken(subject.ResourceID)] = check
+		checks[canonicalPatrolScopeToken(subject.ResourceID)] = patrolPlannedCheck{check, subject.Status.Behind}
 	}
 	return checks
 }

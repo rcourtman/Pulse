@@ -2461,9 +2461,10 @@ const HostUpdatePreflightTimeout = time.Minute
 
 // actionPreflightWait is how long the server waits for the answer. It is longer
 // than the agent's own limit, so that the agent can say that it ran out of time.
+// A machine that slow also needs a while to stop APT, 21 seconds in one test.
 func actionPreflightWait(req ActionPreflightPayload) time.Duration {
 	if req.HostUpdate != nil {
-		return HostUpdatePreflightTimeout + 5*time.Second
+		return 2 * HostUpdatePreflightTimeout
 	}
 	return 20 * time.Second
 }

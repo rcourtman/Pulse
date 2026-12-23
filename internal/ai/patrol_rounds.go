@@ -295,12 +295,21 @@ func (p *PatrolService) makeRound(now time.Time) {
 		looked.Checks = p.checkOnRound(resource, agent, settling, now)
 		if check, found := planned[canonicalPatrolScopeToken(resource.ID)]; found {
 			for i := range looked.Checks {
-				// Patrol takes care of what is waiting, so nobody has to know.
-				if waits := &looked.Checks[i]; waits.ID == PatrolRoundSecurity && waits.State == PatrolRoundNote && check.State == PatrolRoundOK {
+				waits := &looked.Checks[i]
+				if waits.ID != PatrolRoundSecurity {
+					continue
+				}
+				switch {
+				case check.behind && (waits.State == PatrolRoundNote || waits.State == PatrolRoundAttention):
+					// The count is from before the update. Look again soon.
+					waits.State, waits.Summary = PatrolRoundOK, "Patrol has just installed updates. Pulse is waiting for the next report."
+					round.NextAt = now.Add(patrolRoundSettling)
+				case waits.State == PatrolRoundNote && check.State == PatrolRoundOK:
+					// Patrol takes care of what is waiting, so nobody has to know.
 					waits.State, waits.Summary = PatrolRoundOK, waits.Summary+" Patrol installs updates here."
 				}
 			}
-			looked.Checks = append(looked.Checks, check)
+			looked.Checks = append(looked.Checks, check.PatrolRoundCheck)
 		}
 		round.Resources = append(round.Resources, looked)
 	}

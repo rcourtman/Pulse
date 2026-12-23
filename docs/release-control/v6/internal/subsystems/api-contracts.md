@@ -15853,8 +15853,8 @@ Proof: `patrol_updates_test.go`, `host_update_action_executor_test.go`.
 
 ### Which refusals pass, and a schedule that is due (23 December 2026)
 
-A host update preflight may take one minute at the agent, and the server waits five
-seconds longer. Other preflights keep 15 and 20 seconds. `blocked` in
+A host update preflight may take one minute at the agent, and the server waits up
+to a minute longer, because a slow machine also needs time to stop APT. Other preflights keep 15 and 20 seconds. `blocked` in
 `internal/api/patrol_updates.go` also says whether a refusal can end by itself, such
 as an agent that is away. `GET /api/ai/patrol/updates` adds `due`, set while the
 window is open and tries are left.

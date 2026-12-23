@@ -533,6 +533,39 @@ func TestPatrolRoundSaysWhenAScheduleCannotRun(t *testing.T) {
 	}
 }
 
+func TestPatrolRoundDoesNotCountWhatItJustInstalled(t *testing.T) {
+	rounds := newRoundHarness(t, roundContainer())
+	store := NewInMemoryPatrolUpdatePlanStore()
+	installer := &fakeUpdateInstaller{}
+	rounds.patrol.SetUpdatePlanStore(store)
+	rounds.patrol.SetUpdateInstaller(installer)
+	rounds.patrol.updatesFrom = rounds.now
+	if _, err := store.Save(dailyUpdatePlan(), rounds.now); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.record("pihole", func(plan *PatrolUpdatePlan) {
+		plan.LastRun = &PatrolUpdateRun{At: rounds.now, State: PatrolUpdateInstalled, Summary: "Installed 2 updates."}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reported := func(at time.Time) {
+		installer.subjects = []PatrolUpdateSubject{{ResourceID: "pihole", Status: PatrolUpdateStatus{Waiting: 2, CheckedAt: at}}}
+	}
+	reported(rounds.now.Add(-time.Minute))
+	round := rounds.round(20 * time.Second)
+	if check := rounds.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundOK || strings.Contains(check.Summary, "waiting.") {
+		t.Fatalf("before the machine reported: %+v", check)
+	}
+	if wait := round.NextAt.Sub(rounds.now); wait != patrolRoundSettling {
+		t.Fatalf("looks again after %s", wait)
+	}
+	reported(rounds.now)
+	rounds.round(time.Minute)
+	if check := rounds.check("pihole", PatrolRoundSecurity); !strings.Contains(check.Summary, "1 security update waiting.") {
+		t.Fatalf("what is still there after the report: %+v", check)
+	}
+}
+
 func TestPatrolKeepsWhatItInstalledWhenItOnlyLooksAgain(t *testing.T) {
 	h := newUpdateHarness(t, nil)
 	h.installer.status.Packages = []string{"a", "b", "c"}
