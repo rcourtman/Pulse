@@ -704,34 +704,41 @@ func (a *Agent) Run(ctx context.Context) error {
 		}
 	}
 
-	// Proxmox setup (if enabled)
+	// Proxmox setup and read-only outbound proxy channels (if enabled)
 	if a.cfg.EnableProxmox {
-		a.runProxmoxSetup(ctx)
-		go a.runProxmoxHealthCheckLoop(ctx)
-
 		// Maintain a dedicated strictly read-only outbound proxy WebSocket on
-		// /api/agent/proxmox-proxy/ws so NATted Proxmox VE and PBS hosts can be
-		// polled by Pulse without VPNs or --enable-commands.
-		a.configMu.RLock()
-		proxyCfg := a.cfg
-		a.configMu.RUnlock()
+		// /api/agent/proxmox-proxy/ws for the primary server and every observer
+		// destination with provisionProxmox enabled so NATted Proxmox VE and PBS
+		// hosts can be polled by Pulse without VPNs or --enable-commands.
 		a.commandClientMu.Lock()
 		proxyIdentity := a.commandRegistrationIdentityLocked()
 		a.commandClientMu.Unlock()
-		proxyClient := NewProxmoxProxyClient(proxyCfg, proxyIdentity, a.hostname, a.platform, a.agentVersion)
+		proxyClients := a.buildProxmoxProxyClients(proxyIdentity)
 		proxyCtx, proxyCancel := context.WithCancel(ctx)
-		proxyDone := make(chan struct{})
-		go func() {
-			defer close(proxyDone)
-			if err := proxyClient.Run(proxyCtx); err != nil && !errors.Is(err, context.Canceled) {
-				a.logger.Debug().Err(err).Msg("Proxmox read-only proxy client stopped")
-			}
-		}()
+		var proxyWG sync.WaitGroup
+		for _, proxyClient := range proxyClients {
+			client := proxyClient
+			proxyWG.Add(1)
+			go func() {
+				defer proxyWG.Done()
+				if err := client.Run(proxyCtx); err != nil && !errors.Is(err, context.Canceled) {
+					a.logger.Warn().
+						Err(err).
+						Str("destination", client.proxmoxProxyDestination).
+						Msg("Proxmox read-only proxy client stopped")
+				}
+			}()
+		}
 		defer func() {
 			proxyCancel()
-			_ = proxyClient.Close()
-			<-proxyDone
+			for _, proxyClient := range proxyClients {
+				_ = proxyClient.Close()
+			}
+			proxyWG.Wait()
 		}()
+
+		a.runProxmoxSetup(ctx)
+		go a.runProxmoxHealthCheckLoop(ctx)
 	}
 
 	// Stage the command client for AI command execution. It starts once the
@@ -2752,10 +2759,48 @@ func (a *Agent) proxmoxDestinations() []proxmoxDestination {
 			observer.target.APIToken, a.cfg.ProxmoxType, a.hostname, a.currentReportIP(), stateDir,
 			observer.target.InsecureSkipVerify).
 			WithObserverPlaintextPolicy(observer.target.AllowPlaintextHTTP).
-			WithMonitorTokenName(tokenName)
+			WithMonitorTokenName(tokenName).
+			WithAgentID(a.agentID).
+			WithFallbackStateDir(a.stateDir)
 		destinations = append(destinations, proxmoxDestination{name: observer.target.Name, setup: setup})
 	}
 	return destinations
+}
+
+func (a *Agent) buildProxmoxProxyClients(primaryIdentity string) []*CommandClient {
+	a.configMu.RLock()
+	primaryCfg := a.cfg
+	a.configMu.RUnlock()
+	if strings.TrimSpace(a.trimmedPulseURL) != "" {
+		primaryCfg.PulseURL = a.trimmedPulseURL
+	}
+	if strings.TrimSpace(a.stateDir) != "" {
+		primaryCfg.StateDir = a.stateDir
+	}
+
+	clients := make([]*CommandClient, 0, 1+len(a.observerReporters))
+	clients = append(clients,
+		NewProxmoxProxyClient(primaryCfg, primaryIdentity, a.hostname, a.platform, a.agentVersion).
+			withProxmoxProxyDestination("primary", "", false, false),
+	)
+
+	for _, observer := range a.observerReporters {
+		if !observer.target.ProvisionProxmox {
+			continue
+		}
+		obsCfg := primaryCfg
+		obsCfg.PulseURL = observer.target.PulseURL
+		obsCfg.APIToken = observer.target.APIToken
+		obsCfg.InsecureSkipVerify = observer.target.InsecureSkipVerify
+		obsCfg.CACertPath = observer.target.CACertPath
+		obsCfg.ServerFingerprint = observer.target.ServerFingerprint
+		obsCfg.StateDir = filepath.Join(primaryCfg.StateDir, "observers", observer.target.ID)
+		clients = append(clients,
+			NewProxmoxProxyClient(obsCfg, a.agentID, a.hostname, a.platform, a.agentVersion).
+				withProxmoxProxyDestination(observer.target.Name, primaryCfg.StateDir, true, observer.target.AllowPlaintextHTTP),
+		)
+	}
+	return clients
 }
 
 const (

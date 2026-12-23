@@ -9,6 +9,7 @@ import (
 	"math/rand"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -128,6 +129,12 @@ type CommandClient struct {
 	proxmoxGuestLifecycle        *proxmoxGuestLifecycleManager
 	proxmoxProxyBaseURLOverrides map[string]string
 	proxmoxProxyHTTPClient       *http.Client
+	proxmoxProxyDestination      string
+	proxmoxProxyFallbackStateDir string
+	proxmoxProxyObserver         bool
+	proxmoxProxyAllowPlaintext   bool
+	proxmoxProxyErrLogMu         sync.Mutex
+	proxmoxProxyLastErrLog       map[string]time.Time
 	operationReceipts            *operationreceipt.Store
 	operationReceiptErr          error
 	operationReceiptCloseOnce    sync.Once
@@ -273,21 +280,38 @@ func NewProxmoxProxyClient(cfg Config, agentID, hostname, platform, version stri
 		stateDir = defaultStateDir
 	}
 	return &CommandClient{
-		pulseURL:            strings.TrimRight(cfg.PulseURL, "/"),
-		apiToken:            cfg.APIToken,
-		agentID:             agentID,
-		hostname:            hostname,
-		platform:            platform,
-		version:             version,
-		stateDir:            stateDir,
-		insecureSkipVerify:  cfg.InsecureSkipVerify,
-		caCertPath:          cfg.CACertPath,
-		serverFingerprint:   cfg.ServerFingerprint,
-		proxmoxProxyOnly:    true,
-		logger:              logger,
-		done:                make(chan struct{}),
-		cancellableRequests: make(map[cancellableRequestKey]*cancellableRequestState),
+		pulseURL:                strings.TrimRight(cfg.PulseURL, "/"),
+		apiToken:                cfg.APIToken,
+		agentID:                 agentID,
+		hostname:                hostname,
+		platform:                platform,
+		version:                 version,
+		stateDir:                stateDir,
+		insecureSkipVerify:      cfg.InsecureSkipVerify,
+		caCertPath:              cfg.CACertPath,
+		serverFingerprint:       cfg.ServerFingerprint,
+		proxmoxProxyOnly:        true,
+		proxmoxProxyDestination: "primary",
+		logger:                  logger,
+		done:                    make(chan struct{}),
+		cancellableRequests:     make(map[cancellableRequestKey]*cancellableRequestState),
 	}
+}
+
+func (c *CommandClient) withProxmoxProxyDestination(destination, fallbackStateDir string, observer, allowPlaintext bool) *CommandClient {
+	if c == nil {
+		return nil
+	}
+	destination = strings.TrimSpace(destination)
+	if destination == "" {
+		destination = "primary"
+	}
+	c.proxmoxProxyDestination = destination
+	c.proxmoxProxyFallbackStateDir = strings.TrimSpace(fallbackStateDir)
+	c.proxmoxProxyObserver = observer
+	c.proxmoxProxyAllowPlaintext = allowPlaintext
+	c.logger = c.logger.With().Str("destination", destination).Logger()
+	return c
 }
 
 func (c *CommandClient) stopChan() <-chan struct{} {
@@ -433,7 +457,26 @@ func (c *CommandClient) Run(ctx context.Context) error {
 				strings.Contains(errStr, "use of closed network connection") ||
 				strings.Contains(errStr, "connection reset by peer")
 
-			if isNormalClose {
+			if c.proxmoxProxyOnly {
+				var ended *commandSessionEndedError
+				if errors.As(err, &ended) {
+					event := c.logger.Warn()
+					if isNormalClose {
+						event = c.logger.Info()
+					}
+					event.Err(err).
+						Str("pulse_url", c.pulseURL).
+						Dur("uptime", ended.uptime).
+						Dur("retry_in", delay).
+						Msg("Read-only Proxmox proxy channel disconnected, reconnecting")
+				} else {
+					c.logger.Warn().Err(err).
+						Str("pulse_url", c.pulseURL).
+						Int("failures", consecutiveFailures).
+						Dur("retry_in", delay).
+						Msg("Read-only Proxmox proxy connection failed, reconnecting")
+				}
+			} else if isNormalClose {
 				c.logger.Debug().Err(err).Dur("retry_in", delay).Msg("WebSocket closed, reconnecting")
 			} else if consecutiveFailures >= 3 {
 				c.logger.Warn().Err(err).Int("failures", consecutiveFailures).Dur("retry_in", delay).Msg("WebSocket connection failed repeatedly, reconnecting")
@@ -499,7 +542,11 @@ func (c *CommandClient) connectAndHandle(ctx context.Context) error {
 	// guests. The probe can take a moment, and Pulse times a registration out.
 	c.prepareGuestStart(ctx)
 
-	c.logger.Debug().Str("url", wsURL).Msg("Connecting to Pulse command server")
+	if c.proxmoxProxyOnly {
+		c.logger.Debug().Str("url", wsURL).Msg("Connecting read-only Proxmox proxy channel")
+	} else {
+		c.logger.Debug().Str("url", wsURL).Msg("Connecting to Pulse command server")
+	}
 
 	// Create dialer with TLS config
 	effectiveInsecure := c.insecureSkipVerify
@@ -575,7 +622,11 @@ func (c *CommandClient) connectAndHandle(ctx context.Context) error {
 		}
 	}
 
-	c.logger.Info().Msg("Connected and registered with Pulse command server")
+	if c.proxmoxProxyOnly {
+		c.logger.Info().Str("url", wsURL).Str("agent_id", c.agentID).Msg("Connected and registered read-only Proxmox proxy channel")
+	} else {
+		c.logger.Info().Msg("Connected and registered with Pulse command server")
+	}
 
 	// Clear any deadlines that may have been set during handshake
 	// The HandshakeTimeout in the Dialer may have set a deadline on the underlying connection
@@ -609,13 +660,34 @@ func (c *CommandClient) connectAndHandle(ctx context.Context) error {
 	return nil
 }
 
-func (c *CommandClient) buildWebSocketURL() (string, error) {
-	options := securityutil.PulseURLValidationOptions{AllowLocalNetworkHTTP: true}
+func (c *CommandClient) webSocketURLOptions() (securityutil.PulseURLValidationOptions, error) {
 	if c.actionRunnerOnly {
-		options = securityutil.PulseURLValidationOptions{}
 		if _, err := effectiveActionRunnerInsecureMode(c.pulseURL, c.insecureSkipVerify, c.caCertPath, c.serverFingerprint); err != nil {
-			return "", err
+			return securityutil.PulseURLValidationOptions{}, err
 		}
+		return securityutil.PulseURLValidationOptions{}, nil
+	}
+	if c.proxmoxProxyObserver {
+		if !c.proxmoxProxyAllowPlaintext {
+			if parsed, err := url.Parse(strings.TrimSpace(c.pulseURL)); err == nil &&
+				parsed.Hostname() != "" &&
+				(strings.EqualFold(parsed.Scheme, "http") || strings.EqualFold(parsed.Scheme, "ws")) &&
+				!securityutil.IsLoopbackHost(parsed.Hostname()) {
+				return securityutil.PulseURLValidationOptions{}, errors.New("Pulse URL must use https unless the observer explicitly allows plaintext HTTP")
+			}
+		}
+		return securityutil.PulseURLValidationOptions{
+			AllowLocalNetworkHTTP:      false,
+			AllowOperatorPlaintextHTTP: c.proxmoxProxyAllowPlaintext,
+		}, nil
+	}
+	return securityutil.PulseURLValidationOptions{AllowLocalNetworkHTTP: true}, nil
+}
+
+func (c *CommandClient) buildWebSocketURL() (string, error) {
+	options, err := c.webSocketURLOptions()
+	if err != nil {
+		return "", err
 	}
 	parsed, err := securityutil.NormalizePulseWebSocketBaseURLWithOptions(c.pulseURL, options)
 	if err != nil {
@@ -639,12 +711,9 @@ func (c *CommandClient) buildWebSocketURL() (string, error) {
 }
 
 func (c *CommandClient) buildWebSocketOrigin() (string, error) {
-	options := securityutil.PulseURLValidationOptions{AllowLocalNetworkHTTP: true}
-	if c.actionRunnerOnly {
-		options = securityutil.PulseURLValidationOptions{}
-		if _, err := effectiveActionRunnerInsecureMode(c.pulseURL, c.insecureSkipVerify, c.caCertPath, c.serverFingerprint); err != nil {
-			return "", err
-		}
+	options, err := c.webSocketURLOptions()
+	if err != nil {
+		return "", err
 	}
 	return securityutil.HTTPOriginForWebSocketBaseURLWithOptions(c.pulseURL, options)
 }
