@@ -4930,7 +4930,9 @@ func (m *Monitor) buildBroadcastFrontendStateFromSnapshotWithClock(snapshot mode
 			frontendState.ActiveAlerts = liveAlerts
 		}
 	}
-	healthAlerts := resourceHealthAlerts(frontendState.ActiveAlerts)
+	// Owners are bound per registry generation, next to the resources each
+	// path evaluates.
+	activeHealthAlerts := unifiedresources.ResourceHealthAlertsFromActive(frontendState.ActiveAlerts)
 
 	var hmStore *config.HostMetadataStore
 	var gmStore *config.GuestMetadataStore
@@ -4959,6 +4961,7 @@ func (m *Monitor) buildBroadcastFrontendStateFromSnapshotWithClock(snapshot mode
 					if entry := m.broadcastProjectionCache.lookup(key, staleThresholds, snapshot); entry != nil {
 						now := healthClock().UTC()
 						freshness := unifiedResourceFreshness(store, state)
+						healthAlerts := unifiedresources.BindResourceHealthAlertOwners(activeHealthAlerts, gen.Registry)
 						return m.applyBroadcastProjectionCacheEntry(entry, frontendState, healthAlerts, now, freshness, true)
 					}
 				}
@@ -4967,6 +4970,7 @@ func (m *Monitor) buildBroadcastFrontendStateFromSnapshotWithClock(snapshot mode
 	}
 
 	unifiedView := m.currentUnifiedStateView()
+	healthAlerts := unifiedresources.BindResourceHealthAlertOwners(activeHealthAlerts, unifiedView.readState)
 	now := healthClock().UTC()
 
 	if m != nil && !unifiedView.mockMode && unifiedView.readGeneration.Registry != nil {
@@ -7332,7 +7336,10 @@ func (m *Monitor) getResourcesForBroadcast() []models.ResourceFrontend {
 	resourcesForBroadcast := m.applyPersistedMetadataToUnifiedResources(m.getUnifiedResourcesForBroadcast())
 	resourcesForBroadcast = unifiedresources.AttachResourceHealth(
 		resourcesForBroadcast,
-		resourceHealthAlerts(m.activeAlertsSnapshot()),
+		unifiedresources.BindResourceHealthAlertOwners(
+			unifiedresources.ResourceHealthAlertsFromActive(m.activeAlertsSnapshot()),
+			store,
+		),
 		time.Now().UTC(),
 	)
 	resources, _ := convertResourcesForBroadcast(
@@ -7340,21 +7347,6 @@ func (m *Monitor) getResourcesForBroadcast() []models.ResourceFrontend {
 		broadcastMetricsTargetResolver(store),
 	)
 	return resources
-}
-
-func resourceHealthAlerts(active []models.Alert) []unifiedresources.ResourceHealthAlert {
-	if len(active) == 0 {
-		return nil
-	}
-	out := make([]unifiedresources.ResourceHealthAlert, 0, len(active))
-	for _, alert := range active {
-		out = append(out, unifiedresources.ResourceHealthAlert{
-			ResourceID: alert.ResourceID,
-			Level:      alert.Level,
-			Type:       alert.Type,
-		})
-	}
-	return out
 }
 
 func (m *Monitor) applyPersistedMetadataToUnifiedResources(resources []unifiedresources.Resource) []unifiedresources.Resource {

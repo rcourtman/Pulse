@@ -2380,24 +2380,91 @@ create_pve_auto_register_token() {
     local token_name="$1"
     local token_output_var="$2"
     local token_status_var="$3"
-    local token_output=""
-    local token_status=0
+    # Named apart from the caller's variables: printf -v would otherwise fill
+    # these locals and leave the caller with an empty token.
+    local create_output=""
+    local create_status=0
 
     set +e
-    token_output=$(pveum user token add pulse-monitor@pve "$token_name" --privsep 1 --output-format json 2>&1)
-    token_status=$?
+    create_output=$(pveum user token add pulse-monitor@pve "$token_name" --privsep 1 --output-format json 2>&1)
+    create_status=$?
     set -e
 
     # Older pveum builds reject --output-format; fall back to the legacy table form.
-    if [[ $token_status -ne 0 ]] && printf '%s\n' "$token_output" | grep -Eqi 'unknown option|unknown command|no such option|unable to parse option|output-format'; then
+    if [[ $create_status -ne 0 ]] && printf '%s\n' "$create_output" | grep -Eqi 'unknown option|unknown command|no such option|unable to parse option|output-format'; then
         set +e
-        token_output=$(pveum user token add pulse-monitor@pve "$token_name" --privsep 1 2>&1)
-        token_status=$?
+        create_output=$(pveum user token add pulse-monitor@pve "$token_name" --privsep 1 2>&1)
+        create_status=$?
         set -e
     fi
 
-    printf -v "$token_output_var" '%s' "$token_output"
-    printf -v "$token_status_var" '%s' "$token_status"
+    printf -v "$token_output_var" '%s' "$create_output"
+    printf -v "$token_status_var" '%s' "$create_status"
+}
+
+# pveum builds before libpve-access-control 9.1 cannot regenerate a secret.
+pve_token_regenerate_unsupported() {
+    local token_output="$1"
+    printf '%s\n' "$token_output" | grep -Eqi 'unknown option|no such option|unable to parse option'
+}
+
+# True when a regenerated token already passed its expiration date. The secret
+# changes on regeneration, the date does not.
+pve_token_output_expired() {
+    local token_output="$1"
+    local expire=""
+    expire=$(printf '%s\n' "$token_output" | sed -n 's/.*"expire"[[:space:]]*:[[:space:]]*"\{0,1\}\([0-9][0-9]*\).*/\1/p' | head -n1)
+    [[ -n "$expire" ]] && (( 10#$expire > 0 && 10#$expire <= $(date +%s) ))
+}
+
+# Proxmox's own reason for refusing a token: the last line it printed, bounded
+# and without control characters or backslashes. Only call this for a failed
+# command, whose output holds no secret.
+pve_token_failure_reason() {
+    local token_output="$1"
+    printf '%s\n' "$token_output" | LC_ALL=C tr -d '\000-\011\013-\037\134\177' | sed '/^[[:space:]]*$/d' | tail -n1 | cut -c1-300
+}
+
+print_pve_token_failure_help() {
+    local token_output="$1"
+    print_warn "Proxmox said: $(pve_token_failure_reason "$token_output")"
+    print_warn "To create the token yourself, add this node in Pulse Settings → Infrastructure and choose Manual Token Setup. Those steps cover a token policy that requires an expiration date."
+}
+
+# Give an existing token a fresh secret. Regenerating keeps the token, so a
+# datacenter token policy that refuses new tokens without an expiration date
+# cannot leave Pulse without one. Remove-and-add is only for Proxmox versions
+# that cannot regenerate, which also have no token policy, and for tokens that
+# already expired and so no longer work.
+rotate_pve_auto_register_token() {
+    local token_name="$1"
+    local token_output_var="$2"
+    local token_status_var="$3"
+    local rotate_output=""
+    local rotate_status=0
+
+    set +e
+    rotate_output=$(pveum user token modify pulse-monitor@pve "$token_name" --regenerate 1 --privsep 1 --output-format json 2>&1)
+    rotate_status=$?
+    set -e
+
+    if { [[ $rotate_status -ne 0 ]] && pve_token_regenerate_unsupported "$rotate_output"; } ||
+        { [[ $rotate_status -eq 0 ]] && pve_token_output_expired "$rotate_output"; }; then
+        set +e
+        rotate_output=$(pveum user token remove pulse-monitor@pve "$token_name" 2>&1)
+        rotate_status=$?
+        set -e
+        if [[ $rotate_status -eq 0 ]]; then
+            create_pve_auto_register_token "$token_name" rotate_output rotate_status
+        fi
+    elif [[ $rotate_status -eq 0 ]]; then
+        # A regenerated token keeps its roles. Drop the optional backup role; it
+        # is granted again afterwards when backup access was chosen.
+        pveum acl delete /storage -token "pulse-monitor@pve!${token_name}" -role PVEDatastoreAdmin >/dev/null 2>&1 || true
+    fi
+
+    printf -v "$token_output_var" '%s' "$rotate_output"
+    printf -v "$token_status_var" '%s' "$rotate_status"
 }
 
 smoke_test_pve_auto_register_token() {
@@ -2741,16 +2808,18 @@ PY
     create_pve_auto_register_token "$token_name" token_output token_status
     if [[ $token_status -ne 0 ]] && pve_token_already_exists_error "$token_output"; then
         print_info "Existing Proxmox monitoring token '${token_name}' found; rotating it so Pulse receives a fresh secret"
-        if ! pveum user token remove pulse-monitor@pve "$token_name" >/dev/null 2>&1; then
+        rotate_pve_auto_register_token "$token_name" token_output token_status
+        if [[ $token_status -ne 0 ]]; then
             AUTO_NODE_REGISTER_ERROR="failed to rotate existing token"
-            print_warn "Unable to remove existing monitoring API token; skipping automatic node registration"
+            print_warn "Unable to rotate the existing monitoring API token; skipping automatic node registration"
+            print_pve_token_failure_help "$token_output"
             return
         fi
-        create_pve_auto_register_token "$token_name" token_output token_status
     fi
     if [[ $token_status -ne 0 ]]; then
         AUTO_NODE_REGISTER_ERROR="failed to create token"
         print_warn "Unable to create monitoring API token; skipping automatic node registration"
+        print_pve_token_failure_help "$token_output"
         return
     fi
 

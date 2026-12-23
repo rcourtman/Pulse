@@ -1,6 +1,16 @@
 import { createSignal } from 'solid-js';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+beforeAll(() => {
+  if (typeof globalThis.ResizeObserver === 'undefined') {
+    globalThis.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as typeof ResizeObserver;
+  }
+});
 
 import { AlertsAPI } from '@/api/alerts';
 import { useAlertsActivation } from '@/stores/alertsActivation';
@@ -1365,6 +1375,165 @@ describe('TrueNASStorageTopologyTable', () => {
         { ...westPool, sourceStatus: { truenas: { status: 'online' } } },
       ]);
       expect(screen.queryByTestId('truenas-storage-stale-notice')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('dims retained capacity, disk counts, endurance, and temperatures on stale TrueNAS storage rows and clears on recovery', async () => {
+    const fixedNowMs = Date.parse('2026-12-10T10:00:00Z');
+    vi.useFakeTimers();
+    vi.setSystemTime(fixedNowMs);
+    try {
+      const stalePool = makeStorageResource({
+        id: 'pool-stale',
+        name: 'tank-stale',
+        platformId: 'nas-stale',
+        disk: { current: 64, used: 640 * 1024 ** 3, total: 1000 * 1024 ** 3 },
+        sourceStatus: {
+          truenas: {
+            status: 'error',
+            error: 'API timeout',
+            lastSeen: '2026-12-10T09:45:00Z',
+          },
+        },
+        storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+      });
+      const staleDisk = makeStorageResource({
+        id: 'disk-stale',
+        type: 'physical_disk',
+        name: 'nvme0n1',
+        parentId: 'pool-stale',
+        parentName: 'tank-stale',
+        platformId: 'nas-stale',
+        storage: undefined,
+        sourceStatus: {
+          truenas: {
+            status: 'error',
+            error: 'API timeout',
+            lastSeen: '2026-12-10T09:45:00Z',
+          },
+        },
+        physicalDisk: {
+          devPath: '/dev/nvme0n1',
+          diskType: 'nvme',
+          sizeBytes: 2 * 1024 ** 4,
+          temperature: 41,
+          wearout: 88,
+          health: 'PASSED',
+          storageGroup: 'tank-stale',
+        },
+      });
+      const livePool = makeStorageResource({
+        id: 'pool-live',
+        name: 'tank-live',
+        platformId: 'nas-live',
+        disk: { current: 42, used: 420 * 1024 ** 3, total: 1000 * 1024 ** 3 },
+        sourceStatus: { truenas: { status: 'online', lastSeen: '2026-12-10T09:59:30Z' } },
+        storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+      });
+      const liveDisk = makeStorageResource({
+        id: 'disk-live',
+        type: 'physical_disk',
+        name: 'nvme1n1',
+        parentId: 'pool-live',
+        parentName: 'tank-live',
+        platformId: 'nas-live',
+        storage: undefined,
+        sourceStatus: { truenas: { status: 'online', lastSeen: '2026-12-10T09:59:30Z' } },
+        physicalDisk: {
+          devPath: '/dev/nvme1n1',
+          diskType: 'nvme',
+          sizeBytes: 2 * 1024 ** 4,
+          temperature: 36,
+          wearout: 94,
+          health: 'PASSED',
+          storageGroup: 'tank-live',
+        },
+      });
+
+      const [resources, setResources] = createSignal<Resource[]>([
+        stalePool,
+        staleDisk,
+        livePool,
+        liveDisk,
+      ]);
+
+      render(() => (
+        <TrueNASStorageTopologyTable
+          resources={resources()}
+          scope={resources()}
+          emptyIcon={<span />}
+          emptyTitle="No storage"
+          emptyDescription="No storage"
+        />
+      ));
+
+      const stalePoolRow = document.querySelector(
+        '[data-truenas-storage-resource="pool-stale"]',
+      ) as HTMLElement;
+      expect(stalePoolRow).toHaveAttribute('data-truenas-storage-metrics-stale', 'true');
+      const stalePoolUsage = stalePoolRow.querySelector('[data-usage-reading="last-known"]');
+      expect(stalePoolUsage).toHaveClass('opacity-50');
+      expect(stalePoolUsage).toHaveTextContent(', last known');
+      const stalePoolDisks = stalePoolRow.querySelector('[data-disks-reading="last-known"]');
+      expect(stalePoolDisks).toHaveClass('opacity-50');
+      expect(stalePoolDisks).toHaveTextContent('1');
+      // Identity, stale badge, and Health column stay crisp.
+      expect(stalePoolRow.querySelector('[data-truenas-storage-stale="true"]')).not.toHaveClass(
+        'opacity-50',
+      );
+      expect(stalePoolRow.querySelector('[data-truenas-storage-health]')).not.toHaveClass(
+        'opacity-50',
+      );
+
+      const livePoolRow = document.querySelector(
+        '[data-truenas-storage-resource="pool-live"]',
+      ) as HTMLElement;
+      expect(livePoolRow).not.toHaveAttribute('data-truenas-storage-metrics-stale');
+      expect(livePoolRow.querySelector('[data-usage-reading="last-known"]')).toBeNull();
+      expect(livePoolRow.querySelector('[data-disks-reading="last-known"]')).toBeNull();
+
+      // Switch to Physical disks view to check disk size, endurance, and temperature dimming.
+      await fireEvent.click(screen.getByRole('button', { name: /Physical disks/i }));
+
+      const staleDiskRow = document.querySelector(
+        '[data-truenas-storage-resource="disk-stale"]',
+      ) as HTMLElement;
+      expect(staleDiskRow).toHaveAttribute('data-truenas-storage-metrics-stale', 'true');
+      expect(staleDiskRow.querySelector('[data-usage-reading="last-known"]')).toHaveClass(
+        'opacity-50',
+      );
+      const staleEndurance = staleDiskRow.querySelector('[data-endurance-reading="last-known"]');
+      expect(staleEndurance).toHaveClass('opacity-50');
+      expect(staleEndurance).toHaveTextContent('88% left');
+      const staleTemp = staleDiskRow.querySelector('[data-temperature-reading="last-known"]');
+      expect(staleTemp).toHaveClass('opacity-50');
+      expect(staleTemp).toHaveTextContent('41.0°C');
+      expect(staleTemp).toHaveTextContent(', last known');
+
+      const liveDiskRow = document.querySelector(
+        '[data-truenas-storage-resource="disk-live"]',
+      ) as HTMLElement;
+      expect(liveDiskRow).not.toHaveAttribute('data-truenas-storage-metrics-stale');
+      expect(liveDiskRow.querySelector('[data-usage-reading="last-known"]')).toBeNull();
+      expect(liveDiskRow.querySelector('[data-endurance-reading="last-known"]')).toBeNull();
+      expect(liveDiskRow.querySelector('[data-temperature-reading="last-known"]')).toBeNull();
+
+      // Live recovery clears all last-known dimming on the disk row.
+      setResources([
+        { ...stalePool, sourceStatus: { truenas: { status: 'online' } } },
+        { ...staleDisk, sourceStatus: { truenas: { status: 'online' } } },
+        livePool,
+        liveDisk,
+      ]);
+      const recoveredDiskRow = document.querySelector(
+        '[data-truenas-storage-resource="disk-stale"]',
+      ) as HTMLElement;
+      expect(recoveredDiskRow).not.toHaveAttribute('data-truenas-storage-metrics-stale');
+      expect(recoveredDiskRow.querySelector('[data-usage-reading="last-known"]')).toBeNull();
+      expect(recoveredDiskRow.querySelector('[data-endurance-reading="last-known"]')).toBeNull();
+      expect(recoveredDiskRow.querySelector('[data-temperature-reading="last-known"]')).toBeNull();
     } finally {
       vi.useRealTimers();
     }

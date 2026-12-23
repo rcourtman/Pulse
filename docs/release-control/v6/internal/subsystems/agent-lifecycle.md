@@ -9015,6 +9015,16 @@ fallback for direct SATA/SAT-style disks by retrying explicit `-d sat` and
 That same generated setup-script boundary must also use exact token-name
 matching when it decides whether to rotate an existing Pulse-managed token, so
 reruns do not treat partial-name collisions as the canonical managed token.
+Rotating an existing PVE monitoring token must never delete a working one
+first, in the generated setup script, the host agent, or the root installer.
+All three regenerate the secret in place (`pveum user token modify
+--regenerate 1 --privsep 1`), because a Proxmox VE 9.3 token policy can refuse
+the replacement for having no expiration date. Remove-and-add is allowed only
+when `pveum` does not know `--regenerate` (before libpve-access-control 9.1,
+which has no token policy either) or when the regenerated token has already
+expired. Any other failure leaves the token alone, reports Proxmox's reason and
+names Manual Token Setup. The setup script may remove other old Pulse tokens
+only after the new token is ready, and never offers the current one.
 The generated PBS setup-script branch must also keep token-copy guidance
 truthful: it may only print the one-time token-copy banner after token creation
 has actually succeeded, not ahead of a failure path that produced no token.
@@ -12716,6 +12726,19 @@ Adding optional `physicalDiskAgentOnly` on PVE connections (`internal/api/config
 ### Per-guest ignoredMetrics metadata unchanged for agents (22 December 2026)
 
 Adding optional `ignoredMetrics` on `config.GuestMetadata` and `/api/guests/metadata` (`internal/api/guest_metadata.go`, `internal/api/metadata_handlers_shared.go`, `internal/api/docker_metadata.go`) records an opt-in UI display flag for Proxmox/guest workloads (`Pulse#2639`) and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
+
+### Alert ownership in broadcast health leaves agents alone (23 December 2026)
+
+`internal/monitoring/monitor.go` now resolves active alerts to the resources
+they are about while it builds the browser broadcast. Agent enrolment, report
+ingestion, update delivery and the connection state of an agent are unchanged,
+and no agent sends or receives anything new. A `docker:<host source ID>` alert on
+a host that also runs the unified agent now marks that agent's machine, because
+the two are presented as one. Verified by
+`TestDockerHostAlertReachesTheMergedMachineRow` in
+`internal/unifiedresources/health_test.go` and
+`TestBroadcastHealthBindsDockerServiceAlertOwner` in
+`internal/monitoring/broadcast_metrics_snapshot_test.go`.
 
 ### Patrol watches unchanged for agents (23 December 2026)
 

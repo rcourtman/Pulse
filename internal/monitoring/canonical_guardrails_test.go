@@ -2044,7 +2044,7 @@ func TestBroadcastProjectionMatchesPreviousPipeline(t *testing.T) {
 	view := m.currentUnifiedStateView()
 	previousResources := unifiedresources.CoalescePresentationHostResources(view.resources)
 	previousResources = m.applyPersistedMetadataToUnifiedResources(previousResources)
-	previousResources = unifiedresources.AttachResourceHealth(previousResources, resourceHealthAlerts(snapshot.ActiveAlerts), now)
+	previousResources = unifiedresources.AttachResourceHealth(previousResources, unifiedresources.ResourceHealthAlertsFromActive(snapshot.ActiveAlerts), now)
 	want := snapshot.ToFrontend()
 	projected, catalogs := convertResourcesForBroadcastReference(previousResources, broadcastMetricsTargetResolver(view.readState))
 	want.Resources = projected

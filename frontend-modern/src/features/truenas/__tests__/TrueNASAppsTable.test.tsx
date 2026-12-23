@@ -238,4 +238,101 @@ describe('TrueNASAppsTable', () => {
     expect(screen.queryByTestId('truenas-apps-collection-notice')).not.toBeInTheDocument();
     expect(screen.queryByTestId('truenas-apps-stale-notice')).not.toBeInTheDocument();
   });
+
+  it('dims retained CPU, Memory, Containers, and Updates on stale/errored apps with live ages and clears on recovery', () => {
+    vi.useFakeTimers();
+    const serverNow = Date.parse('2026-12-15T17:00:00Z');
+    vi.setSystemTime(serverNow);
+    observeServerClockSample(serverNow, { responseReceivedAtMs: serverNow });
+
+    const errorApp = makeApp('immich', 'RUNNING', {
+      sourceStatus: {
+        truenas: {
+          status: 'error',
+          error: 'API timeout',
+          lastSeen: new Date(serverNow - 15 * 60_000).toISOString(),
+        },
+      },
+    });
+    const staleApp = makeApp('nextcloud', 'RUNNING', {
+      sourceStatus: {
+        truenas: {
+          status: 'stale',
+          lastSeen: new Date(serverNow - 25 * 60_000).toISOString(),
+        },
+      },
+    });
+    const liveApp = makeApp('jellyfin', 'RUNNING', {
+      sourceStatus: {
+        truenas: { status: 'online', lastSeen: new Date(serverNow - 10_000).toISOString() },
+      },
+    });
+
+    const [store, setStore] = createStore<{ apps: Resource[] }>({
+      apps: [errorApp, staleApp, liveApp],
+    });
+
+    const { container } = render(() => (
+      <TrueNASAppsTable
+        apps={store.apps}
+        scope={store.apps}
+        emptyIcon={<span />}
+        emptyTitle="No apps"
+        emptyDescription="No apps"
+        showToolbar={false}
+      />
+    ));
+
+    const immichRow = container.querySelector('[data-truenas-app-row="immich"]') as HTMLElement;
+    expect(immichRow).toHaveAttribute('data-truenas-app-metrics-stale', 'true');
+    expect(immichRow.querySelector('[data-truenas-app-state="warning"]')).toHaveTextContent(
+      'Collection error · 15m',
+    );
+    expect(immichRow.querySelector('[data-cpu-reading="last-known"]')).toHaveClass('opacity-50');
+    expect(immichRow.querySelector('[data-cpu-reading="last-known"]')).toHaveTextContent(
+      ', last known',
+    );
+    expect(immichRow.querySelector('[data-memory-reading="last-known"]')).toHaveClass('opacity-50');
+    expect(immichRow.querySelector('[data-containers-reading="last-known"]')).toHaveClass(
+      'opacity-50',
+    );
+    expect(immichRow.querySelector('[data-updates-reading="last-known"]')).toHaveClass(
+      'opacity-50',
+    );
+
+    const nextcloudRow = container.querySelector(
+      '[data-truenas-app-row="nextcloud"]',
+    ) as HTMLElement;
+    expect(nextcloudRow).toHaveAttribute('data-truenas-app-metrics-stale', 'true');
+    expect(nextcloudRow.querySelector('[data-truenas-app-state="warning"]')).toHaveTextContent(
+      'Stale data · 25m',
+    );
+
+    const jellyfinRow = container.querySelector('[data-truenas-app-row="jellyfin"]') as HTMLElement;
+    expect(jellyfinRow).not.toHaveAttribute('data-truenas-app-metrics-stale');
+    expect(jellyfinRow.querySelector('[data-cpu-reading="last-known"]')).toBeNull();
+    expect(jellyfinRow.querySelector('[data-memory-reading="last-known"]')).toBeNull();
+    expect(jellyfinRow.querySelector('[data-containers-reading="last-known"]')).toBeNull();
+    expect(jellyfinRow.querySelector('[data-updates-reading="last-known"]')).toBeNull();
+
+    // Live recovery restores full opacity on immich.
+    batch(() => {
+      setStore(
+        'apps',
+        reconcile([
+          makeApp('immich', 'RUNNING', { sourceStatus: { truenas: { status: 'online' } } }),
+          staleApp,
+          liveApp,
+        ]),
+      );
+    });
+    const recoveredImmich = container.querySelector(
+      '[data-truenas-app-row="immich"]',
+    ) as HTMLElement;
+    expect(recoveredImmich).not.toHaveAttribute('data-truenas-app-metrics-stale');
+    expect(recoveredImmich.querySelector('[data-cpu-reading="last-known"]')).toBeNull();
+    expect(recoveredImmich.querySelector('[data-memory-reading="last-known"]')).toBeNull();
+    expect(recoveredImmich.querySelector('[data-containers-reading="last-known"]')).toBeNull();
+    expect(recoveredImmich.querySelector('[data-updates-reading="last-known"]')).toBeNull();
+  });
 });

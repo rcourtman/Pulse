@@ -128,7 +128,7 @@ func (h *AgentContextHandler) HandleTopology(w http.ResponseWriter, r *http.Requ
 
 	resources := unified.AttachResourceHealth(
 		registry.ListForPresentation(),
-		h.resources.resourceHealthAlerts(orgID),
+		unified.BindResourceHealthAlertOwners(h.resources.resourceHealthAlerts(orgID), registry),
 		now,
 	)
 	snapshot, ok := unified.BuildTopology(resources, opts)

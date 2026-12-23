@@ -1104,4 +1104,84 @@ describe('TrueNASProtectionTable stale-reading UI', () => {
       vi.useRealTimers();
     }
   });
+
+  it('dims retained Completed and Size values on stale TrueNAS protection rows and clears on recovery', () => {
+    const staleNas = makeSystem({
+      id: 'truenas:agent:system:conn-east',
+      name: 'nas-east',
+      displayName: 'nas-east',
+      agent: { agentId: 'conn-east', hostname: 'nas-east' },
+      truenas: { hostname: 'nas-east' },
+      sourceStatus: {
+        truenas: {
+          status: 'error',
+          error: 'API timeout',
+          lastSeen: '2026-11-27T11:40:00Z',
+        },
+      },
+    });
+    const freshNas = makeSystem({
+      id: 'truenas:agent:system:conn-west',
+      name: 'nas-west',
+      displayName: 'nas-west',
+      agent: { agentId: 'conn-west', hostname: 'nas-west' },
+      truenas: { hostname: 'nas-west' },
+      sourceStatus: { truenas: { status: 'online' } },
+    });
+    const points: RecoveryPoint[] = [
+      makePoint({
+        id: 'snap-stale',
+        kind: 'snapshot',
+        mode: 'snapshot',
+        outcome: 'success',
+        sizeBytes: 4 * 1024 ** 3,
+        completedAt: '2026-11-27T11:30:00Z',
+        display: { itemLabel: 'tank/billing', nodeHostLabel: 'nas-east' },
+        details: { connectionId: 'conn-east', hostname: 'nas-east', dataset: 'tank/billing' },
+      }),
+      makePoint({
+        id: 'snap-live',
+        kind: 'snapshot',
+        mode: 'snapshot',
+        outcome: 'success',
+        sizeBytes: 2 * 1024 ** 3,
+        completedAt: '2026-11-27T11:55:00Z',
+        display: { itemLabel: 'vault/docs', nodeHostLabel: 'nas-west' },
+        details: { connectionId: 'conn-west', hostname: 'nas-west', dataset: 'vault/docs' },
+      }),
+    ];
+
+    const [systems, setSystems] = createSignal<Resource[]>([staleNas, freshNas]);
+    renderInRouter(() => (
+      <TrueNASProtectionTable
+        points={points}
+        systems={systems()}
+        emptyIcon={<span />}
+        emptyTitle="No protection"
+        emptyDescription="No protection"
+      />
+    ));
+
+    const staleRow = document.querySelector(
+      '[data-truenas-protection-row="snap-stale"]',
+    ) as HTMLElement;
+    expect(staleRow).toHaveAttribute('data-truenas-protection-stale', 'true');
+    const staleCompleted = staleRow.querySelector('[data-completed-reading="last-known"]');
+    expect(staleCompleted).toHaveClass('opacity-50');
+    expect(staleCompleted).toHaveTextContent(', last known');
+    const staleSize = staleRow.querySelector('[data-size-reading="last-known"]');
+    expect(staleSize).toHaveClass('opacity-50');
+    expect(staleSize).toHaveTextContent(', last known');
+
+    const liveRow = document.querySelector(
+      '[data-truenas-protection-row="snap-live"]',
+    ) as HTMLElement;
+    expect(liveRow).not.toHaveAttribute('data-truenas-protection-stale');
+    expect(liveRow.querySelector('[data-completed-reading="last-known"]')).toBeNull();
+    expect(liveRow.querySelector('[data-size-reading="last-known"]')).toBeNull();
+
+    setSystems([{ ...staleNas, sourceStatus: { truenas: { status: 'online' } } }, freshNas]);
+    expect(staleRow.querySelector('[data-completed-reading="last-known"]')).toBeNull();
+    expect(staleRow.querySelector('[data-size-reading="last-known"]')).toBeNull();
+  });
 });

@@ -11837,3 +11837,12 @@ preserve operator-configured display-ignore keys (`cpu`, `memory`, `disk`,
 - **Availability (`internal/monitoring/availability_poller.go`):** `availabilityValidityWindow` is shared between `availabilityEvidenceEnvelope` and `availabilityReportSourceStatus`, carrying `ceil(validityWindow / 2s)` onto `SourceStatus[SourceAvailability].ExpectedUpdateIntervalSeconds` for local checks (`2 * PollIntervalSecs`), remote/multi-location probes (`availabilityProbeStaleWindow`), and push checks (`EffectivePushValidityWindow`), keeping healthy slower targets fresh across their configured validity windows while still marking missed schedules stale.
 
 Verified by `TestTrueNASPollerRecordsCarryConnectionPollCadenceAndLiveUpdates` and `TestAvailabilityResourceCadenceMatchesLocalRemoteProbeAndPushWindows` in `internal/monitoring/collector_cadence_test.go`.
+
+### Broadcast health binds alert owners per registry generation (23 December 2026)
+
+`buildBroadcastFrontendStateFromSnapshotWithClock` converts active alerts once
+and binds their owners against the registry of the generation it is about to
+evaluate, on the projection-cache path and on the full path alike. Owners are not
+part of the projection cache, so a cached projection still follows an alert that
+opens or clears. `TestBroadcastHealthBindsDockerServiceAlertOwner` in
+`internal/monitoring/broadcast_metrics_snapshot_test.go` covers both paths.

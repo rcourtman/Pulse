@@ -11136,6 +11136,14 @@ That same payload must also use exact token-name matching for rerun rotation
 detection, rather than broad substring checks over token-list output, so the
 canonical managed token contract does not collide with unrelated partial-name
 matches.
+The rendered PVE payload rotates an existing token by regenerating its secret,
+not by removing it first, because a Proxmox token policy can refuse the
+replacement. It removes and re-adds only when `pveum` has no `--regenerate` or
+the regenerated token has already expired. It treats an "already exists" refusal
+as an existing token, since `pveum` prints ASCII tables outside UTF-8 locales
+that the token-list parser does not read. A refused token prints Proxmox's own
+output and names Manual Token Setup, and old tokens the operator chose to remove
+stay until the new one is ready.
 That same PVE setup-script payload must provide an Audit/Repair menu action and
 non-interactive `PULSE_SETUP_ACTION` selector that audit and reapply
 Pulse-managed setup without rotating the API token. The repair path may create
@@ -15653,6 +15661,17 @@ After `Load more`, `PatrolAttentionWorkbench.tsx` follows each base read of
 opened, using the same `filter` and `limit`. No parameter, payload or server page
 limit changes. If one of those reads fails, the client drops the extra pages.
 `PatrolAttentionWorkbench.test.tsx` covers both paths.
+
+### Resource health readers bind alert owners (23 December 2026)
+
+`GET /api/resources`, `GET /api/state/summary` and `GET /api/agent/topology`
+bind active alerts to their owners in the registry they answer from before
+attaching health, so one alert gives one verdict on all three. A critical alert
+on a Docker service now makes that service `critical`. `backup_stale` can follow
+an `ok` verdict in `health.reasons`, and no longer raises `verdicts.attention` or
+adds a guest to `attention`. No field, parameter or enum value changes.
+`TestDockerServiceAlertReachesEveryHealthReader` in
+`internal/api/router_state_test.go` covers the three readers.
 
 ### Patrol is visible on the pages people already use (23 December 2026)
 

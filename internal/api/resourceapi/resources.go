@@ -315,7 +315,8 @@ func (h *QueryService) HandleListResources(w http.ResponseWriter, r *http.Reques
 	// Health and action readiness remain live per request, including when the
 	// registry and its structural counts are unchanged. Neither participates
 	// in filtering, ordering, facets or the structural aggregation contract.
-	unified.AttachResourceHealthInPlace(paged, h.resourceHealthAlerts(orgID), time.Now().UTC())
+	healthAlerts := unified.BindResourceHealthAlertOwners(h.resourceHealthAlerts(orgID), registry)
+	unified.AttachResourceHealthInPlace(paged, healthAlerts, time.Now().UTC())
 	h.applyActionAvailability(r.Context(), paged)
 	attachDiscoveryTargets(paged)
 	attachMetricsTargets(paged, registry)
@@ -339,7 +340,8 @@ func (h *QueryService) HandleListResources(w http.ResponseWriter, r *http.Reques
 }
 
 // ResourceHealthAlerts returns the current org-scoped active alert summaries
-// used to evaluate live unified resource health verdicts.
+// used to evaluate live unified resource health verdicts. Bind them to the
+// registry the evaluated resources came from before attaching health.
 func (h *QueryService) ResourceHealthAlerts(orgID string) []unified.ResourceHealthAlert {
 	return h.resourceHealthAlerts(orgID)
 }
@@ -361,18 +363,7 @@ func (h *QueryService) resourceHealthAlerts(orgID string) []unified.ResourceHeal
 	} else {
 		alerts = stateProvider.ReadSnapshot().ActiveAlerts
 	}
-	if len(alerts) == 0 {
-		return nil
-	}
-	out := make([]unified.ResourceHealthAlert, 0, len(alerts))
-	for _, alert := range alerts {
-		out = append(out, unified.ResourceHealthAlert{
-			ResourceID: alert.ResourceID,
-			Level:      alert.Level,
-			Type:       alert.Type,
-		})
-	}
-	return out
+	return unified.ResourceHealthAlertsFromActive(alerts)
 }
 
 // HandleStorageSummary handles GET /api/resources/storage-summary.

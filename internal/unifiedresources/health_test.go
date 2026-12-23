@@ -1,8 +1,13 @@
 package unifiedresources
 
 import (
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
 func TestEvaluateResourceHealthPrecedenceAndVerdicts(t *testing.T) {
@@ -40,9 +45,20 @@ func TestEvaluateResourceHealthPrecedenceAndVerdicts(t *testing.T) {
 			want:     HealthCritical, code: "offline",
 		},
 		{
-			name:     "old recorded backup needs attention",
-			resource: Resource{ID: "vm-3", Type: ResourceTypeVM, Status: StatusOnline, Proxmox: &ProxmoxData{RuntimeStatus: "running", LastBackup: now.Add(-9 * 24 * time.Hour)}},
-			want:     HealthAttention, code: "backup_stale",
+			name:     "old recorded backup is stated without raising attention",
+			resource: Resource{ID: "vm-3", Type: ResourceTypeVM, Status: StatusOnline, LastSeen: now, Proxmox: &ProxmoxData{RuntimeStatus: "running", LastBackup: now.Add(-9 * 24 * time.Hour)}},
+			want:     HealthOK, code: "backup_stale",
+		},
+		{
+			name:     "a stopped guest with an old backup stays off",
+			resource: Resource{ID: "vm-5", Type: ResourceTypeVM, Status: StatusOffline, Proxmox: &ProxmoxData{RuntimeStatus: "stopped", LastBackup: now.Add(-9 * 24 * time.Hour)}},
+			want:     HealthOff, code: "powered_off",
+		},
+		{
+			name:     "an old backup never hides why a guest needs attention",
+			resource: Resource{ID: "vm-6", Type: ResourceTypeVM, Status: StatusOnline, LastSeen: now, Proxmox: &ProxmoxData{RuntimeStatus: "running", LastBackup: now.Add(-9 * 24 * time.Hour)}},
+			alerts:   []ResourceHealthAlert{{ResourceID: "vm-6", Level: "warning", Type: "cpu"}},
+			want:     HealthAttention, code: "warning_alert",
 		},
 		{
 			name:     "stale telemetry is explicit",
@@ -159,4 +175,123 @@ func TestResourceHealthDependsOnClock(t *testing.T) {
 	if !ResourceHealthDependsOnClock(&staleAgent) {
 		t.Fatal("resource with stale source status must depend on clock")
 	}
+}
+
+func TestOldBackupReasonFollowsTheVerdictReason(t *testing.T) {
+	now := time.Date(2026, 8, 31, 20, 0, 0, 0, time.UTC)
+	guest := Resource{
+		ID: "vm-1", Type: ResourceTypeVM, Status: StatusOnline, LastSeen: now.Add(-10 * time.Minute),
+		SourceStatus: map[DataSource]SourceStatus{SourceProxmox: {Status: "stale", LastSeen: now.Add(-10 * time.Minute)}},
+		Proxmox:      &ProxmoxData{RuntimeStatus: "running", LastBackup: now.Add(-9 * 24 * time.Hour)},
+	}
+	codes := func(health ResourceHealth) []string {
+		out := []string{}
+		for _, reason := range health.Reasons {
+			out = append(out, reason.Code)
+		}
+		return out
+	}
+	require.Equal(t, []string{"telemetry_stale", "backup_stale"}, codes(EvaluateResourceHealth(guest, nil, now)))
+	alert := []ResourceHealthAlert{{ResourceID: "vm-1", Level: "critical", Type: "memory"}}
+	got := EvaluateResourceHealth(guest, alert, now)
+	require.Equal(t, []string{"critical_alert", "telemetry_stale", "backup_stale"}, codes(got))
+	require.Equal(t, "9d", got.Reasons[2].Detail)
+	// The shared static reason slices must not collect an appended reason.
+	require.Len(t, reasonsPoweredOff, 1)
+}
+
+// Alerts name their subject in the form their producer uses. Each must turn the
+// verdict of the resource it is about, and of nothing else, on the rows a user
+// is shown.
+func TestActiveAlertsReachTheResourceTheyAreAbout(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+	fullID := strings.Repeat("5ff108b94376", 6)[:64]
+	const shortID, serviceID = "auth-service-01-5ff108b94376", "x7k2m9q4w1e8r5t3y6u0i2o4p"
+	snapshot := models.StateSnapshot{
+		Nodes: []models.Node{{ID: "lab-pve1", Name: "pve1", Instance: "lab", Status: "online", LastSeen: now}},
+		Hosts: []models.Host{
+			{ID: "host-tower", Hostname: "tower", MachineID: "0123456789abcdef", Status: "online", LastSeen: now},
+			{ID: "host-rack", Hostname: "rack", MachineID: "fedcba9876543210", Status: "online", LastSeen: now},
+		},
+		VMs: []models.VM{
+			{ID: "lab:pve1:105", VMID: 105, Name: "files", Node: "pve1", Instance: "lab", Type: "qemu", Status: "running", LastSeen: now},
+			{ID: "lab:pve1:106", VMID: 106, Name: "quiet", Node: "pve1", Instance: "lab", Type: "qemu", Status: "running", LastSeen: now},
+		},
+		Storage: []models.Storage{{ID: "lab-pve1-tank", Name: "tank", Node: "pve1", Instance: "lab", Type: "zfspool", Status: "available", Active: true, Enabled: true, Total: 100, Used: 10}},
+		PhysicalDisks: []models.PhysicalDisk{
+			{ID: "lab-pve1-dev-sda", Node: "pve1", Instance: "lab", DevPath: "/dev/sda", Serial: "ZA1A2B3C", Health: "PASSED", LastChecked: now},
+			{ID: "lab-pve1-dev-sdb", Node: "pve1", Instance: "lab", DevPath: "/dev/sdb", Serial: "ZD4E5F6G", Health: "PASSED", LastChecked: now},
+		},
+		DockerHosts: []models.DockerHost{{
+			ID: "dh-7f3a", Hostname: "swarm", Status: "online", LastSeen: now,
+			Swarm:    &models.DockerSwarmInfo{NodeID: "n1", NodeRole: "manager", LocalState: "active", ControlAvailable: true, ClusterID: "swarm-1"},
+			Services: []models.DockerService{{ID: serviceID, Name: "web"}},
+			Containers: []models.DockerContainer{
+				{ID: fullID, Name: "worker", State: "running"},
+				{ID: shortID, Name: "influxdb", State: "exited"},
+			},
+		}},
+	}
+	registry := NewRegistry(nil)
+	registry.IngestSnapshot(snapshot)
+
+	for _, tc := range []struct {
+		name, ref, want string
+		metadata        map[string]any
+	}{
+		{name: "Docker service", ref: "docker:dh-7f3a/service/" + serviceID, want: "web"},
+		{name: "Docker container", ref: "docker:dh-7f3a/" + fullID, want: "worker"},
+		{name: "stopped container with a short ID", ref: "docker:dh-7f3a/" + shortID, want: "influxdb"},
+		{name: "Docker host", ref: "docker:dh-7f3a", want: "swarm"},
+		{name: "agent", ref: "agent:host-tower", want: "tower"},
+		{name: "agent filesystem", ref: "agent:host-tower/disk:mnt-data", want: "tower"},
+		{name: "agent RAID device", ref: "agent:host-rack/raid:md0", want: "rack"},
+		{name: "Proxmox guest", ref: "lab:pve1:105", want: "files"},
+		{name: "guest filesystem", ref: "lab:pve1:105-disk-var-lib", want: "files"},
+		{name: "ZFS pool", ref: "lab-pve1-tank/zfs-pool:tank", want: "tank"},
+		{name: "Proxmox disk", ref: ProxmoxPhysicalDiskAlertResourceID("lab", "pve1", "/dev/sda"), want: "ZA1A2B3C", metadata: map[string]any{MetadataDiskSerial: "ZA1A2B3C"}},
+		// The path now holds other hardware than the alert recorded.
+		{name: "Proxmox disk since replaced", ref: ProxmoxPhysicalDiskAlertResourceID("lab", "pve1", "/dev/sda"), metadata: map[string]any{MetadataDiskSerial: "GONE0001"}},
+		// A name is not identity.
+		{name: "container by name", ref: "docker:dh-7f3a/worker"},
+		{name: "unknown subject", ref: "docker:elsewhere/service/" + serviceID},
+	} {
+		active := []models.Alert{{ID: "a", ResourceID: tc.ref, Level: "critical", Type: "test", Metadata: tc.metadata}}
+		alerts := BindResourceHealthAlertOwners(ResourceHealthAlertsFromActive(active), registry)
+		critical := []string{}
+		for _, resource := range AttachResourceHealth(registry.ListForPresentation(), alerts, now) {
+			if len(resource.Health.Reasons) > 0 && resource.Health.Reasons[0].Code == "critical_alert" {
+				label := resource.Name
+				if resource.PhysicalDisk != nil {
+					label = resource.PhysicalDisk.Serial
+				}
+				critical = append(critical, label)
+			}
+		}
+		want := []string{}
+		if tc.want != "" {
+			want = append(want, tc.want)
+		}
+		require.Equal(t, want, critical, tc.name)
+	}
+}
+
+// A machine reported by both its agent and Docker shows as one row, whichever
+// of the two an alert names.
+func TestDockerHostAlertReachesTheMergedMachineRow(t *testing.T) {
+	now := time.Now().UTC()
+	machine := Resource{
+		ID: "agent-tower", Type: ResourceTypeAgent, Name: "tower", Status: StatusOnline, LastSeen: now,
+		Docker: &DockerData{HostSourceID: "dh-7f3a"},
+	}
+	container := Resource{
+		ID: "app-container-1", Type: ResourceTypeAppContainer, Name: "worker", Status: StatusOnline, LastSeen: now,
+		Docker: &DockerData{HostSourceID: "dh-7f3a"},
+	}
+	alerts := []ResourceHealthAlert{{ResourceID: "docker:dh-7f3a", OwnerID: "agent-folded", Level: "warning", Type: "docker-host-offline"}}
+	require.Equal(t, HealthAttention, EvaluateResourceHealth(machine, alerts, now).Verdict)
+	require.Equal(t, HealthOK, EvaluateResourceHealth(container, alerts, now).Verdict, "a host alert is not its containers'")
+	unowned := []ResourceHealthAlert{{ResourceID: "docker:gone", Level: "critical"}}
+	require.Equal(t, HealthUnknown, EvaluateResourceHealth(Resource{Status: StatusUnknown}, unowned, now).Verdict)
 }

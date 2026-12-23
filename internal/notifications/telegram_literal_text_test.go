@@ -255,20 +255,10 @@ func TestTelegramGroupedLiteralTextSettlesWithoutDeadLetter(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, pending, 1)
 			require.Len(t, pending[0].Alerts, len(batch))
-			// Deferred construction deliberately has no processor until startup.
-			// Attach the production processor without waking the background worker
-			// so this synchronous queue witness owns every delivery attempt.
-			m.queue.installProcessor(m.ProcessQueuedNotification)
-			m.queue.processNotification(pending[0])
-			if status == http.StatusBadRequest {
-				// HTTP 400 payload rejections bisect grouped webhooks boundedly
-				// and wake the queue worker; wait until every isolation part
-				// reaches a terminal state before stopping.
-				require.Eventually(t, func() bool {
-					stats, statsErr := m.queue.GetQueueStats()
-					return statsErr == nil && stats[string(QueueStatusPending)] == 0 && stats[string(QueueStatusSending)] == 0
-				}, 10*time.Second, 5*time.Millisecond)
-			}
+			// Drive delivery exclusively through the background queue worker so
+			// it cannot race a manual processNotification call on the same row.
+			require.NoError(t, m.StartQueueProcessing())
+			awaitQueueIdle(t, m.queue)
 			m.Stop()
 
 			if status != http.StatusBadRequest {
