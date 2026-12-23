@@ -345,14 +345,11 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 			m.mu.RLock()
 			effectiveDiskThreshold, diskDisabled := m.guestDiskUsageThresholdNoLock(guest, guestID, keySource, thresholds.Disk)
 			m.mu.RUnlock()
-			if diskDisabled {
-				m.clearAlert(canonicalMetricStateID(perDiskResourceID, "disk"))
+			if diskDisabled || (snapshot.DiskUnavailable && (effectiveDiskThreshold == nil || effectiveDiskThreshold.Trigger <= 0)) {
+				m.clearDisabledSpecAlert(perDiskResourceID, canonicalMetricSpecID(perDiskResourceID, "disk"), canonicalMetricStateID(perDiskResourceID, "disk"), "guest disk alerts disabled")
 				continue
 			}
 			if snapshot.DiskUnavailable {
-				if effectiveDiskThreshold == nil || effectiveDiskThreshold.Trigger <= 0 {
-					m.clearAlert(canonicalMetricStateID(perDiskResourceID, "disk"))
-				}
 				continue
 			}
 

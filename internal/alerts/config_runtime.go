@@ -560,7 +560,8 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 			allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock("pmg")
 			override, hasOverride := m.config.Overrides[resourceID]
 			if allDisabled || (hasOverride && override.Disabled) ||
-				(isConnectivityAlert(alert) && (offlineDisabled || (hasOverride && override.DisableConnectivity))) {
+				(isConnectivityAlert(alert) && (offlineDisabled || (hasOverride && override.DisableConnectivity))) ||
+				pmgAlertResolvedByDefaults(alert, m.config.PMGDefaults) {
 				resolve(storageKey)
 			}
 			continue
