@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "b00c79892c48114f7d37dc8bb7454703356f6816",
+  "verified_at": "2026-12-23T00:25:29Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapCatalogue.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapCatalogue.ts": "68aa334451585a6406deda1ad45c7c284de4fa43166ad760b8db307594c5464e"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Demo estate of one Proxmox host with LXCs named tailscale, tailscale2, pihole, pihole2, jellyfin and plexiglass2, resource list narrowed and renamed in the browser",
+    "Desktop 1280x800 dark and light, By host: Ways in holds all four Tailscale and Pi-hole guests with their logos, where the build without the change shows two",
+    "Desktop 1280x800 dark, By role: the same four in Ways in",
+    "Unknown name plexiglass2 still shows initials and stays outside Ways in",
+    "Mobile 390x844 dark, compact icons: Ways in holds four logos"
+  ],
+  "interactions": [
+    "Loaded /map with no page errors in every viewport",
+    "Switched By host to By role at 1280x800 and 390x844",
+    "Searched the map for tailscale and saw both guests in Ways in at 1280x800"
+  ]
+}

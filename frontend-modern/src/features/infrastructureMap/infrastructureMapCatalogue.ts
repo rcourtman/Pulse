@@ -5,8 +5,9 @@ import { MAP_APP_ICONS, type MapAppIcon } from './infrastructureMapAppIcons';
  * What the map knows about well-known self-hosted apps: which one a guest or
  * container is, the logo to draw for it, and the group it belongs in. The
  * match is made from the container image first and the name second, on whole
- * words only, so a thing the catalogue does not know stays unlabelled and
- * goes to the last group instead of being guessed at.
+ * words only, ignoring a number on the end (`pihole2`), so a thing the
+ * catalogue does not know stays unlabelled and goes to the last group instead
+ * of being guessed at.
  */
 
 export type MapCategoryId =
@@ -374,18 +375,26 @@ const spellings = (value: string): string[] => {
   return out;
 };
 
+// A second instance is often named with a number and no separator, such as
+// `tailscale2`. An alias that has the number itself (`jdownloader2`) wins.
+const withoutNumber = (spelling: string): string => spelling.replace(/\d+$/, '');
+const aliasOf = (spelling: string): string =>
+  APPS_BY_ALIAS.has(spelling) ? spelling : withoutNumber(spelling);
+
 // The longest alias wins, so `nginx-proxy-manager` is not read as Nginx. On a
 // tie the spelling that comes first in the name wins.
 const bestMatch = (value: string): MapApp | undefined => {
   const parts = words(value);
   const leadsWithFillerAfter = (alias: string): boolean =>
-    parts[0] === alias && parts.slice(1).every((part) => FILLER.has(part) || /^\d+$/.test(part));
+    aliasOf(parts[0] ?? '') === alias &&
+    parts.slice(1).every((part) => FILLER.has(part) || /^\d+$/.test(part));
   let best: { app: MapApp; length: number } | undefined;
   for (const spelling of spellings(value)) {
-    const app = APPS_BY_ALIAS.get(spelling);
-    if (!app || (best && spelling.length <= best.length)) continue;
-    if (PLAIN_WORD_ALIASES.has(spelling) && !leadsWithFillerAfter(spelling)) continue;
-    best = { app, length: spelling.length };
+    const alias = aliasOf(spelling);
+    const app = APPS_BY_ALIAS.get(alias);
+    if (!app || (best && alias.length <= best.length)) continue;
+    if (PLAIN_WORD_ALIASES.has(alias) && !leadsWithFillerAfter(alias)) continue;
+    best = { app, length: alias.length };
   }
   return best?.app;
 };
