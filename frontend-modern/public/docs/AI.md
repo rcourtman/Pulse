@@ -177,7 +177,7 @@ Patrol may do it.
   starting. An update that has already begun is always finished, because breaking
   it off could leave the machine half updated.
 
-Every update is on record in **Actions** with who set the schedule. A schedule
+Every update is on record in **Alerts → Actions** with who set the schedule. A schedule
 allows only this. It does not change the [Patrol mode](#patrol-modes), and only
 someone who may approve and run actions can set one.
 
@@ -611,7 +611,7 @@ to schedule the same summary by email. The card, weekly email and **Report type*
 selector are included in **v6.5.0**. An older build can lack these controls.
 
 This is a summary of recorded activity, not a complete audit or proof that every
-resource is healthy. Use individual findings, run history and **Actions** for
+resource is healthy. Use individual findings, run history and **Alerts → Actions** for
 the result of a particular investigation or fix.
 
 ### Read the summary
@@ -627,7 +627,7 @@ not run Patrol or recover missing history.
 | **New issues** | New-finding totals recorded by those runs. The open severity counts concern findings detected within the window; older open findings are not included. Check the full findings list before concluding that nothing needs attention. |
 | **Issues resolved** | Recorded automatic resolutions plus manual resolutions still retained. Dismissed and muted findings are described separately. A cleared finding does not establish that an action ran or was independently verified. |
 | **Investigated** | Recorded investigation outcomes on retained findings. “Fix run, result unknown” is not a verified fix; open the finding for its result and remaining work. |
-| **Fixes run** | Actions recorded as successfully executed. “Verified afterwards” is a separate count; review failed actions and waiting approvals in **Actions**. Do not run an action again merely to increase the count. |
+| **Fixes run** | Actions recorded as successfully executed. “Verified afterwards” is a separate count. Review failed actions and waiting approvals in **Alerts → Actions**. Do not run an action again merely to increase the count. |
 | **Estimated spend** | Recorded Patrol model calls and their estimated USD cost, not an invoice or all Assistant usage. If some calls have no known price, the displayed amount is incomplete, not a zero-cost result. Check [Cost Tracking](AI.md#cost-tracking). |
 
 The displayed mode is Patrol's **current** mode, not a history of mode changes.
@@ -712,7 +712,7 @@ and outcome; see [Getting Help](TROUBLESHOOTING.md#-getting-help).
   totals come from retained runs, so the lines need not reconcile exactly.
 - Actions have their own retained audit records, but the digest reads a bounded
   set and can show an empty action line when that source is unavailable.
-  Check **Actions** itself; zero in this summary is not proof that no action
+  Check **Alerts → Actions** itself. Zero in this summary is not proof that no action
   took place. Pending approvals can include actions created before the window.
 - Model spend depends on recorded usage and known prices. This summary cannot
   establish that caching, a budget limit or a provider's bill is correct.

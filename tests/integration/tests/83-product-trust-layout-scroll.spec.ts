@@ -57,10 +57,16 @@ test("Actions remains named, directly reachable, keyboard accessible, and free o
   await expect(
     page.getByRole("button", { name: "Refresh actions" }),
   ).toBeVisible();
-  await expect(page.locator('[data-tab-id="actions"]')).toHaveAttribute(
+  // Actions is a section of Alerts, so Alerts is the selected destination.
+  await expect(page.locator('[data-tab-id="alerts"]')).toHaveAttribute(
     "aria-current",
     "page",
   );
+  await expect(
+    page
+      .getByRole("navigation", { name: "Alerts navigation" })
+      .getByRole("button", { name: /^Actions/ }),
+  ).toHaveAttribute("aria-current", "page");
   await expect(page.locator('[data-tab-id="ai"]')).not.toHaveAttribute(
     "aria-current",
     "page",

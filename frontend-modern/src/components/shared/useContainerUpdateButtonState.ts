@@ -331,7 +331,7 @@ export function useContainerUpdateButtonState(
       if (verification?.status === 'contradicted') {
         const message =
           verification.summary?.trim() ||
-          'The update ran, but verification failed. Open Actions for details.';
+          'The update ran, but verification failed. See Actions under Alerts for details.';
         setErrorMessage(message);
         markContainerUpdateError(agentId, containerId, message);
         props.onUpdateTriggered?.();
@@ -348,7 +348,7 @@ export function useContainerUpdateButtonState(
       const message =
         truth?.execution.summary?.trim() ||
         truth?.compensation.summary?.trim() ||
-        'The update action failed. Open Actions for the audit trail.';
+        'The update action failed. See Actions under Alerts for the audit trail.';
       setErrorMessage(message);
       markContainerUpdateError(agentId, containerId, message);
     }

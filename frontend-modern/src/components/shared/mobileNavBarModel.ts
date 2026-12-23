@@ -16,7 +16,7 @@ export type MobileNavBarPrimaryTab = {
 };
 
 export type MobileNavBarUtilityTab = {
-  id: 'alerts' | 'ai' | 'actions' | 'settings';
+  id: 'alerts' | 'ai' | 'settings';
   label: string;
   route: string;
   tooltip: string;
@@ -24,6 +24,8 @@ export type MobileNavBarUtilityTab = {
   count: number | undefined;
   countLabel?: string;
   breakdown: { warning: number; critical: number } | undefined;
+  /** Actions waiting for a decision, shown on Alerts beside its alert counts. */
+  approvals?: { count: number; label: string } | undefined;
   icon: MobileNavBarIcon;
 };
 
@@ -56,12 +58,8 @@ const MOBILE_NAV_PRIMARY_PRIORITY = [
   'standalone',
 ] as const;
 
-const MOBILE_NAV_UTILITY_PRIORITY = ['alerts', 'ai', 'actions', 'settings'] as const;
-const MOBILE_NAV_FIXED_UTILITY_IDS = new Set<MobileNavBarUtilityTab['id']>([
-  'alerts',
-  'ai',
-  'actions',
-]);
+const MOBILE_NAV_UTILITY_PRIORITY = ['alerts', 'ai', 'settings'] as const;
+const MOBILE_NAV_FIXED_UTILITY_IDS = new Set<MobileNavBarUtilityTab['id']>(['alerts', 'ai']);
 
 export function buildOrderedMobileNavTabs<T extends { id: string }>(
   tabs: T[],
@@ -160,18 +158,24 @@ export function mobileNavDestinationHasBadge(destination: MobileNavBarDestinatio
   if (destination.kind === 'primary') {
     return Boolean(destination.tab.badge || !destination.tab.enabled);
   }
-  return Boolean(destination.tab.badge || (destination.tab.count && destination.tab.count > 0));
+  return Boolean(
+    destination.tab.badge ||
+    (destination.tab.count && destination.tab.count > 0) ||
+    destination.tab.approvals,
+  );
 }
 
 export function getMobileNavAlertBadgeCounts(
   tab: MobileNavBarUtilityTab,
-): { critical: number; warning: number } | null {
+): { critical: number; warning: number; approvals: number } | null {
   if (tab.id !== 'alerts') return null;
-  if (!tab.count || tab.count <= 0) return null;
+  const approvals = tab.approvals?.count ?? 0;
+  if ((!tab.count || tab.count <= 0) && approvals <= 0) return null;
 
   return {
     critical: tab.breakdown?.critical ?? 0,
     warning: tab.breakdown?.warning ?? 0,
+    approvals,
   };
 }
 
@@ -187,7 +191,9 @@ export function getMobileNavTabAriaLabel(tab: MobileNavBarUtilityTab): string {
   // name, in the same order. Severity belongs in the description: inserting
   // "critical" between two visible numbers breaks label-in-name for speech
   // input (WCAG 2.5.3).
-  return [tab.label, badges.critical || null, badges.warning || null].filter(Boolean).join(' ');
+  return [tab.label, badges.critical || null, badges.warning || null, badges.approvals || null]
+    .filter(Boolean)
+    .join(' ');
 }
 
 export function getMobileNavTabAriaDescription(tab: MobileNavBarUtilityTab): string | undefined {
@@ -199,6 +205,9 @@ export function getMobileNavTabAriaDescription(tab: MobileNavBarUtilityTab): str
   }
   if (badges.warning > 0) {
     parts.push(`${badges.warning} warning`);
+  }
+  if (tab.approvals) {
+    parts.push(tab.approvals.label);
   }
   return parts.length > 0 ? parts.join(', ') : undefined;
 }

@@ -171,7 +171,7 @@ the page, and deleting a Patrol objective uses inline **Confirm delete** /
 
 ### Reading action outcomes and pending receipts
 
-While the **Actions** inbox is loading its initial list, Pulse shows a status
+While the **Alerts → Actions** list is loading its initial list, Pulse shows a status
 notice (`Loading open actions…` or `Loading action history…`) instead of an
 empty queue. Each action row's last-updated age ticks live while the page is
 open and shows the full timestamp on hover. When no valid timestamp is
@@ -561,7 +561,7 @@ Under the default authorizer (without custom RBAC grants), browser and proxy ses
 
 `POST /api/actions/{id}/force-fail` is a local administrator escape hatch for an action wedged in `executing` when its agent never returned durable completion evidence. It only terminalizes the audit record (never sending, resending, or cancelling anything on the agent transport), refuses already-final actions, and is excluded from external agent capabilities and Relay mobile routes.
 
-In the **Actions** (`/actions`) UI, browser sessions without action approval access (non-admin viewers without custom RBAC action grants) and scoped API tokens without `actions:approve`, `ai:execute`, or `*` see an **Action review requires approval access** notice instead of firing `/api/actions` requests. Patrol watch-only autonomy checks (`/api/ai/patrol/autonomy`) additionally require administrator `settings:write` authority so viewer and scoped sessions do not trigger HTTP `403` requests.
+In **Alerts → Actions** (`/actions`), browser sessions without action approval access (non-admin viewers without custom RBAC action grants) and scoped API tokens without `actions:approve`, `ai:execute`, or `*` see an **Action review requires approval access** notice instead of firing `/api/actions` requests. Patrol watch-only autonomy checks (`/api/ai/patrol/autonomy`) additionally require administrator `settings:write` authority so viewer and scoped sessions do not trigger HTTP `403` requests.
 
 Across **Patrol** (`/patrol`, `/patrol/protection`, and `/patrol/activity`), UI polling, controls, and Settings links mirror those same session capabilities so non-admin viewers, organization managers, read-only demo sessions, and scoped tokens keep truthful status readback without firing guaranteed-403 requests or showing false refresh-error banners:
 

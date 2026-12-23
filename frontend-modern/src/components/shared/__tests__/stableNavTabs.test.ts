@@ -83,6 +83,14 @@ describe('utilityNavTabEquals', () => {
     expect(utilityNavTabEquals(utilityTab(), utilityTab({ count: undefined }))).toBe(false);
     expect(utilityNavTabEquals(utilityTab(), utilityTab({ badge: 'update' }))).toBe(false);
   });
+
+  it('compares waiting approvals by value', () => {
+    const waiting = (count: number) =>
+      utilityTab({ approvals: { count, label: `${count} actions await approval` } });
+    expect(utilityNavTabEquals(waiting(2), waiting(2))).toBe(true);
+    expect(utilityNavTabEquals(waiting(2), waiting(3))).toBe(false);
+    expect(utilityNavTabEquals(utilityTab(), waiting(2))).toBe(false);
+  });
 });
 
 describe('primaryNavTabEquals', () => {

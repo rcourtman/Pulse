@@ -4833,6 +4833,13 @@ same-origin or non-browser request opens no storage, backup or restore path, and
 `GetClientIP` choosing the right-most untrusted forwarded hop changes no
 storage-recovery payload.
 
+### Actions shares the Alerts route (23 December 2026)
+
+`frontend-modern/src/App.tsx` serves `/actions/*` from the Alerts route, so the
+separate Actions route is gone. Storage and recovery routes, their preloading
+and their redirects are unchanged, and storage actions keep their existing
+review addresses under `/actions`.
+
 ## Forbidden Paths
 
 1. Reintroducing storage or recovery product logic as ad hoc dashboard-only summaries without a canonical page-surface owner

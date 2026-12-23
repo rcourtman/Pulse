@@ -458,6 +458,11 @@ test("Actions exposes the canonical decision packet and durable calm history", a
   await page.getByRole("button", { name: "Close action review" }).click();
   await expect(page).toHaveURL(/\/actions$/);
   await expect(
+    page
+      .getByRole("navigation", { name: "Alerts navigation" })
+      .getByRole("button", { name: /^Actions/ }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
     page.getByRole("tab", { name: "Open", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   const openActions = page.getByRole("list", { name: "Open actions" });

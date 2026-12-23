@@ -131,6 +131,9 @@ export const DE_MESSAGE_OVERRIDES = {
   'alerts.overview.stats.acknowledged': 'Bestaetigt',
   'alerts.overview.stats.triggered24h': 'Ausgeloest (24h)',
   'alerts.overview.stats.workloadOverrides': 'Workload-Ausnahmen',
+  'alerts.page.actions.description':
+    'Pruefen Sie Freigaben, fuehren Sie bereite Aktionen aus und sehen Sie, was passiert ist.',
+  'alerts.page.actions.title': 'Aktionen',
   'alerts.page.default.description':
     'Pruefen Sie aktive Vorfaelle, Warnungsverlauf, Schwellwerte, Benachrichtigungen und Zeitplaene.',
   'alerts.page.default.title': 'Warnmeldungen',
@@ -154,6 +157,7 @@ export const DE_MESSAGE_OVERRIDES = {
   'alerts.tabs.group.configuration': 'Konfiguration',
   'alerts.tabs.group.status': 'Status',
   'alerts.tabs.destinations': 'Benachrichtigungen',
+  'alerts.tabs.actions': 'Aktionen',
   'alerts.tabs.history': 'Verlauf',
   'alerts.tabs.overview': 'Uebersicht',
   'alerts.tabs.schedule': 'Zeitplan',

@@ -546,6 +546,18 @@ describe('i18n foundation', () => {
     }
   });
 
+  it('names the Actions section of Alerts the same in its list and its heading', () => {
+    expect(I18N_MESSAGES.en['alerts.tabs.actions']).toBe('Actions');
+    for (const locale of FIRST_LOCALIZATION_LOCALES) {
+      expect(I18N_MESSAGES[locale]['alerts.tabs.actions']).toBe(
+        I18N_MESSAGES[locale]['alerts.page.actions.title'],
+      );
+      expect(I18N_MESSAGES[locale]['alerts.page.actions.description']).not.toBe(
+        I18N_MESSAGES.en['alerts.page.actions.description'],
+      );
+    }
+  });
+
   // The setup message names the environment variable an operator must remove;
   // a translated name would point at a variable that does not exist.
   it('keeps PULSE_TELEMETRY untranslated in the setup lock message', () => {

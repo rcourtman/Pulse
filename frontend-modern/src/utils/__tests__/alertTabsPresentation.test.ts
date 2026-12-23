@@ -65,6 +65,7 @@ describe('alertTabsPresentation', () => {
         items: [
           { id: 'overview', label: 'Overview' },
           { id: 'history', label: 'History' },
+          { id: 'actions', label: 'Actions' },
         ],
       },
       {
@@ -87,10 +88,14 @@ describe('alertTabsPresentation', () => {
         items: [
           { id: 'overview', label: 'Overview' },
           { id: 'history', label: 'History' },
+          { id: 'actions', label: 'Actions' },
         ],
       },
     ];
     expect(getAlertsTabGroups({ readOnly: true })).toEqual(statusOnly);
+    expect(getAlertsTabGroups({ readOnly: true, canReviewActions: false })).toEqual([
+      { ...statusOnly[0], items: statusOnly[0].items.slice(0, 2) },
+    ]);
     expect(getAlertsTabGroups({ readOnly: false, canConfigure: false })).toEqual(statusOnly);
     expect(
       getAlertsTabGroups({
@@ -121,6 +126,7 @@ describe('alertTabsPresentation', () => {
   it('classifies configuration tabs through the shared helpers', () => {
     expect(isAlertsConfigurationTab('overview')).toBe(false);
     expect(isAlertsConfigurationTab('history')).toBe(false);
+    expect(isAlertsConfigurationTab('actions')).toBe(false);
     expect(isAlertsConfigurationTab('thresholds')).toBe(true);
     expect(isAlertsConfigurationTab('destinations')).toBe(true);
     expect(isAlertsConfigurationTab('schedule')).toBe(true);
@@ -144,6 +150,7 @@ describe('alertTabsPresentation', () => {
         items: [
           { id: 'overview', label: 'Uebersicht' },
           { id: 'history', label: 'Verlauf' },
+          { id: 'actions', label: 'Aktionen' },
         ],
       },
       {

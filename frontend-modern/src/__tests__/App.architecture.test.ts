@@ -53,8 +53,11 @@ describe('App platform navigation admission', () => {
     expect(appSource).toContain(
       'const AlertsRoute = () => <AlertsPage securityStatus={runtime.securityStatus()} />;',
     );
-    expect(appSource).toContain('<Route path="/alerts/*" component={AlertsRoute} />');
-    expect(appSource).not.toContain('<Route path="/alerts/*" component={AlertsPage} />');
+    // Actions is a section of Alerts. One route keeps the page mounted between them.
+    expect(appSource).toContain(
+      "<Route path={['/alerts/*', '/actions/*']} component={AlertsRoute} />",
+    );
+    expect(appSource).not.toContain('component={AlertsPage}');
   });
 
   const authenticatedResources = [

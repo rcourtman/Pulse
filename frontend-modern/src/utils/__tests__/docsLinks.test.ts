@@ -127,12 +127,19 @@ describe('docsLinks', () => {
           'shared platform health notices (outdated agent and outdated sensor setup)',
         );
         expect(shipped).not.toContain('APT upgrade notices');
+        // Actions has no tab of its own, so the guide says where it sits.
+        expect(shipped).toContain('**Alerts → Actions** (`/actions`)');
       }
       if (guide === 'AVAILABILITY.md') {
         expect(shipped).toContain('Check that DNS answers correctly');
         expect(shipped).toContain('Query hostname');
       }
       if (guide === 'API.md') {
+        // The Availability tab appears with the first check, so the guide
+        // names the page that is always there first.
+        expect(shipped).toContain(
+          '**Settings → Monitoring → Availability checks** or, once a check exists, the\n**Availability** page',
+        );
         expect(shipped).toContain('"queryName"');
         expect(shipped).toContain(
           "Delivery failures return `400` with JSON `error`, optional `detail`, and the queue classifier's `failureClass`.",

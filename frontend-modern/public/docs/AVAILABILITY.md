@@ -26,8 +26,9 @@ policies, or [check DNS answers](#check-that-dns-answers-correctly).
 
 ## Add a local check
 
-1. Open **Availability** in the main navigation and select **Add check**, or
-   open **Settings → Monitoring → Availability checks** to manage saved targets.
+1. For your first check, open **Settings → Monitoring → Availability checks**
+   and add one. **Availability** then appears in the main navigation, where you
+   can select **Add check** for the next.
 2. Choose its **Target type**, give it a name, choose its protocol, and enter
    the address and any required port or path. The Pulse server must be able to
    resolve and reach that address.
