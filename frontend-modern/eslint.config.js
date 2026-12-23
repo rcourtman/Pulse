@@ -872,7 +872,6 @@ const UNDEFINED_DAISYUI_PREEXISTING_FILES = [
   'src/components/Settings/ReportScheduleEditor.tsx',
   'src/components/Settings/ReportingPanel.tsx',
   'src/components/Settings/SelfHostedCommercialRecoverySection.tsx',
-  'src/components/Settings/UpdateHistorySection.tsx',
 ];
 
 const FEATURE_UI_SAFETY_RULES = [

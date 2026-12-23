@@ -114,111 +114,110 @@ export const UpdateHistorySection: Component = () => {
               <p class="text-sm text-muted">No updates have been applied through Pulse yet.</p>
             }
           >
-            <div class="table-scroll-shell overflow-x-auto rounded-md border border-border">
-              <table class="w-full min-w-0 table-fixed text-left text-sm">
-                <thead class="border-b border-border bg-surface-alt text-xs uppercase text-muted">
-                  <tr>
-                    <th class="w-[26%] px-3 py-2 font-semibold">When</th>
-                    <th class="hidden w-[20%] px-3 py-2 font-semibold sm:table-cell">Action</th>
-                    <th class="w-[24%] px-3 py-2 font-semibold">Version</th>
-                    <th class="w-[15%] px-3 py-2 font-semibold">Result</th>
-                    <th class="w-[15%] px-3 py-2 text-right font-semibold"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For each={history()}>
-                    {(entry) => {
-                      const failure = describeUpdateHistoryFailure(entry);
-                      const isFailed = entry.status === 'failed';
-                      const rowSurfaceClass = failure
-                        ? isFailed
-                          ? 'bg-red-50/40 dark:bg-red-950/20'
-                          : 'bg-surface-alt/50'
-                        : '';
-                      return (
-                        <>
-                          <tr
-                            class={`border-t border-border first:border-t-0 ${rowSurfaceClass}`.trim()}
+            <div class="overflow-hidden rounded-md border border-border">
+              <div
+                aria-hidden="true"
+                class="hidden grid-cols-[minmax(0,26%)_minmax(0,18%)_minmax(0,26%)_minmax(0,15%)_minmax(0,15%)] border-b border-border bg-surface-alt text-xs font-semibold uppercase text-muted sm:grid"
+              >
+                <div class="px-3 py-2">When</div>
+                <div class="px-3 py-2">Action</div>
+                <div class="px-3 py-2">Version</div>
+                <div class="px-3 py-2">Result</div>
+                <div class="px-3 py-2" />
+              </div>
+              <ul class="divide-y divide-border text-sm">
+                <For each={history()}>
+                  {(entry) => {
+                    const failure = describeUpdateHistoryFailure(entry);
+                    const isFailed = entry.status === 'failed';
+                    const rowSurfaceClass = failure
+                      ? isFailed
+                        ? 'bg-red-50/40 dark:bg-red-950/20'
+                        : 'bg-surface-alt/50'
+                      : '';
+                    const status = statusPresentation(entry.status);
+                    const versionFrom = formatVersionLabel(entry.version_from);
+                    const versionTo = formatVersionLabel(entry.version_to);
+                    return (
+                      <li class={rowSurfaceClass}>
+                        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2.5 sm:grid-cols-[minmax(0,26%)_minmax(0,18%)_minmax(0,26%)_minmax(0,15%)_minmax(0,15%)] sm:gap-0 sm:p-0">
+                          <div
+                            class="col-start-1 row-start-3 text-xs text-muted sm:col-auto sm:row-auto sm:truncate sm:px-3 sm:py-2 sm:text-sm"
+                            title={entry.timestamp}
                           >
-                            <td class="truncate px-3 py-2 text-muted" title={entry.timestamp}>
-                              {formatTimestamp(entry.timestamp)}
-                            </td>
-                            <td class="hidden truncate px-3 py-2 text-base-content sm:table-cell">
-                              {actionLabel(entry)}
-                            </td>
-                            <td
-                              class="truncate px-3 py-2 text-muted"
-                              title={`${formatVersionLabel(entry.version_from)} to ${formatVersionLabel(entry.version_to)}`}
-                            >
-                              {formatVersionLabel(entry.version_from)} &rarr;{' '}
-                              {formatVersionLabel(entry.version_to)}
-                            </td>
-                            <td
-                              class={`truncate px-3 py-2 ${statusPresentation(entry.status).className}`}
-                            >
-                              {statusPresentation(entry.status).label}
-                            </td>
-                            <td class="px-3 py-2 text-right">
-                              <Show when={canRollBack(entry)}>
-                                <Button
-                                  variant="dangerOutline"
-                                  size="xs"
-                                  type="button"
-                                  class="min-h-11 sm:min-h-0"
-                                  onClick={() => setConfirmEntry(entry)}
-                                >
-                                  Roll back
-                                </Button>
-                              </Show>
-                            </td>
-                          </tr>
-                          <Show when={failure}>
-                            {(reason) => (
-                              <tr class={rowSurfaceClass}>
-                                <td colSpan={4} class="px-3 pb-2.5 pt-0 text-xs">
-                                  <div class="flex flex-col items-start gap-1 sm:flex-row sm:items-baseline sm:gap-2">
-                                    <span class="sr-only">Failure cause: </span>
-                                    <Show when={reason().label}>
-                                      {(label) => (
-                                        <span
-                                          class={`inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-medium ${
-                                            isFailed
-                                              ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200'
-                                              : 'bg-surface-alt text-base-content'
-                                          }`}
-                                        >
-                                          {label()}
-                                        </span>
-                                      )}
-                                    </Show>
+                            {formatTimestamp(entry.timestamp)}
+                          </div>
+                          <div class="col-start-1 row-start-2 text-xs text-base-content sm:col-auto sm:row-auto sm:truncate sm:px-3 sm:py-2 sm:text-sm">
+                            {actionLabel(entry)}
+                          </div>
+                          <div
+                            class="col-start-1 row-start-1 break-words font-medium text-base-content sm:col-auto sm:row-auto sm:truncate sm:px-3 sm:py-2 sm:font-normal sm:text-muted"
+                            title={`${versionFrom} to ${versionTo}`}
+                          >
+                            {versionFrom} &rarr; {versionTo}
+                          </div>
+                          <div
+                            class={`col-start-2 row-start-1 justify-self-end whitespace-nowrap font-medium sm:col-auto sm:row-auto sm:justify-self-auto sm:truncate sm:px-3 sm:py-2 sm:font-normal ${status.className}`}
+                          >
+                            {status.label}
+                          </div>
+                          <div class="col-start-2 row-start-2 row-span-2 self-center justify-self-end sm:col-auto sm:row-auto sm:row-span-1 sm:justify-self-auto sm:px-3 sm:py-2 sm:text-right">
+                            <Show when={canRollBack(entry)}>
+                              <Button
+                                variant="dangerOutline"
+                                size="xs"
+                                type="button"
+                                class="min-h-11 whitespace-nowrap sm:min-h-0"
+                                onClick={() => setConfirmEntry(entry)}
+                              >
+                                Roll back
+                              </Button>
+                            </Show>
+                          </div>
+                        </div>
+                        <Show when={failure}>
+                          {(reason) => (
+                            <div class="px-3 pb-2.5 pt-0 text-xs">
+                              <div class="flex flex-col items-start gap-1 sm:flex-row sm:items-baseline sm:gap-2">
+                                <span class="sr-only">Failure cause: </span>
+                                <Show when={reason().label}>
+                                  {(label) => (
                                     <span
-                                      class={`w-full min-w-0 break-words whitespace-normal sm:w-auto sm:flex-1 ${
+                                      class={`inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-medium ${
                                         isFailed
-                                          ? 'text-red-900 dark:text-red-200'
-                                          : 'text-base-content'
+                                          ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200'
+                                          : 'bg-surface-alt text-base-content'
                                       }`}
                                     >
-                                      {reason().message}
+                                      {label()}
                                     </span>
-                                  </div>
-                                  <Show when={reason().details}>
-                                    {(details) => (
-                                      <p class="mt-1 break-words whitespace-normal text-muted">
-                                        {details()}
-                                      </p>
-                                    )}
-                                  </Show>
-                                </td>
-                                <td class="hidden sm:table-cell" aria-hidden="true" />
-                              </tr>
-                            )}
-                          </Show>
-                        </>
-                      );
-                    }}
-                  </For>
-                </tbody>
-              </table>
+                                  )}
+                                </Show>
+                                <span
+                                  class={`w-full min-w-0 break-words whitespace-normal sm:w-auto sm:flex-1 ${
+                                    isFailed
+                                      ? 'text-red-900 dark:text-red-200'
+                                      : 'text-base-content'
+                                  }`}
+                                >
+                                  {reason().message}
+                                </span>
+                              </div>
+                              <Show when={reason().details}>
+                                {(details) => (
+                                  <p class="mt-1 break-words whitespace-normal text-muted">
+                                    {details()}
+                                  </p>
+                                )}
+                              </Show>
+                            </div>
+                          )}
+                        </Show>
+                      </li>
+                    );
+                  }}
+                </For>
+              </ul>
             </div>
           </Show>
         </Show>
@@ -260,7 +259,7 @@ export const UpdateHistorySection: Component = () => {
                   Do not assume this will undo settings or alerts. Full-state recovery requires
                   Pulse to be stopped and a consistent backup of every active store.{' '}
                   <a
-                    class="text-primary underline"
+                    class="text-blue-600 underline dark:text-blue-400"
                     href={`${getShippedDocUrl('AUTO_UPDATE.md')}#manual-rollback`}
                   >
                     Read the recovery instructions

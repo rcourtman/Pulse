@@ -256,4 +256,31 @@ describe('UpdateHistorySection', () => {
     finish(true);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
+
+  it('keeps action, version, result, rollback button, and recovery link unclipped on narrow viewports', async () => {
+    mockListUpdateHistory.mockResolvedValue([
+      {
+        ...baseEntry,
+        initiated_by: 'auto',
+        version_from: '6.10.0',
+        version_to: '6.11.0-beta.9',
+      },
+    ]);
+
+    const { container } = render(() => <UpdateHistorySection />);
+
+    const rollbackButton = await screen.findByRole('button', { name: 'Roll back' });
+    expect(container.querySelector('table.table-fixed')).toBeNull();
+    expect(rollbackButton).toHaveClass('min-h-11', 'whitespace-nowrap', 'sm:min-h-0');
+    expect(screen.getByText('Automatic update')).not.toHaveClass('hidden');
+    expect(screen.getByText('v6.10.0 → v6.11.0-beta.9')).not.toHaveClass('truncate');
+    expect(screen.getByText('Succeeded')).not.toHaveClass('truncate');
+
+    fireEvent.click(rollbackButton);
+    const recoveryLink = await screen.findByRole('link', {
+      name: 'Read the recovery instructions',
+    });
+    expect(recoveryLink).toHaveClass('text-blue-600', 'dark:text-blue-400', 'underline');
+    expect(recoveryLink).not.toHaveClass('text-primary');
+  });
 });
