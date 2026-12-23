@@ -3341,6 +3341,11 @@ can't run has no "This is fine". It is fixed, changed or turned off.
 Proof: `PatrolUpdateSchedule.test.tsx`, `PatrolUpdatesPanel.test.tsx`,
 `patrolRounds.test.tsx`.
 
+### Waiting in an open window (23 December 2026)
+
+While a schedule is `due`, the updates page says that Patrol installs or tries again
+in a few minutes, not in the next window. Proof: `PatrolUpdatesPanel.test.tsx`.
+
 ### One list of what needs you (23 December 2026)
 
 In builds that show Summary (`featureReleases.json`), what Patrol's rounds find is

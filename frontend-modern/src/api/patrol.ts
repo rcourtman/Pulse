@@ -411,6 +411,8 @@ export interface PatrolUpdateStatus {
   fix_host_id?: string;
   /** Why it may not install them right now. */
   blocked?: string;
+  /** The window is open and Patrol still means to install in it. */
+  due?: boolean;
   /** Patrol is installing updates here now. */
   installing?: boolean;
   needs_pro?: boolean;

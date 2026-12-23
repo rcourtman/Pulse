@@ -38,6 +38,11 @@ type collectorTypedActions struct {
 	// hasGuests says whether this host is a Proxmox node. Elsewhere the agent
 	// says nothing about starting guests.
 	hasGuests func() bool
+	// timeout bounds one preparation.
+	timeout time.Duration
+	// retry is how long after a preparation that ran out of time the next one
+	// starts. Zero leaves it to the next registration.
+	retry time.Duration
 
 	mu          sync.Mutex
 	ready       bool
@@ -49,6 +54,7 @@ type collectorTypedActions struct {
 const (
 	collectorTypedActionPrepareTimeout = 30 * time.Second
 	collectorTypedActionPrepareWait    = 5 * time.Second
+	collectorTypedActionPrepareRetry   = 2 * time.Minute
 )
 
 var (
@@ -82,6 +88,8 @@ func newCollectorTypedActions(stateDir string, logger zerolog.Logger) *collector
 		prepare:   prepareCollectorTypedActions,
 		run:       runTypedActionCommandUnder,
 		wait:      collectorTypedActionPrepareWait,
+		timeout:   collectorTypedActionPrepareTimeout,
+		retry:     collectorTypedActionPrepareRetry,
 		hasGuests: func() bool { return collectorTypedActionHasProxmox() },
 	}
 }
@@ -98,7 +106,8 @@ func (c *collectorTypedActions) supervisor() typedActionSupervisor {
 
 // ensure reports whether typed containment is ready, preparing it if this
 // process has not yet done so. One preparation runs at a time. A failed one is
-// tried again on the next call, which is the next registration. A preparation
+// tried again on the next call, which is the next registration, and one that ran
+// out of time also by itself a little later. A preparation
 // that outlasts the wait keeps going in the background and the caller
 // registers without guest start. A later registration does not wait for it
 // again: it reads what the preparation has found so far. The command client
@@ -152,8 +161,9 @@ func (c *collectorTypedActions) ensure(ctx context.Context) bool {
 }
 
 func (c *collectorTypedActions) runPrepare(done chan struct{}) {
-	prepareCtx, cancel := context.WithTimeout(context.Background(), collectorTypedActionPrepareTimeout)
+	prepareCtx, cancel := context.WithTimeout(context.Background(), c.timeout)
 	reason, err := c.prepare(prepareCtx, c.supervisor())
+	timedOut := err != nil && prepareCtx.Err() != nil
 	cancel()
 
 	c.mu.Lock()
@@ -179,6 +189,11 @@ func (c *collectorTypedActions) runPrepare(done chan struct{}) {
 	c.preparing = nil
 	c.mu.Unlock()
 	close(done)
+	if timedOut && c.retry > 0 {
+		// A busy machine is not one that can't. Waiting for the next
+		// registration could take as long as the connection holds.
+		time.AfterFunc(c.retry, c.prepareAgain)
+	}
 
 	switch {
 	case ready:
@@ -187,6 +202,19 @@ func (c *collectorTypedActions) runPrepare(done chan struct{}) {
 		c.logger.Warn().Err(err).Str("reason", unavailable).
 			Msg("This Pulse agent cannot start Proxmox guests or install package updates: typed action containment is not available")
 	}
+}
+
+// prepareAgain starts another preparation, unless one runs or has succeeded.
+func (c *collectorTypedActions) prepareAgain() {
+	c.mu.Lock()
+	if c.ready || c.preparing != nil {
+		c.mu.Unlock()
+		return
+	}
+	done := make(chan struct{})
+	c.preparing = done
+	c.mu.Unlock()
+	c.runPrepare(done)
 }
 
 func (c *collectorTypedActions) isReady() bool {

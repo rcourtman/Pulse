@@ -1282,6 +1282,15 @@ func TestActionPreflightRoundTripIsReadOnlyAndDigestBound(t *testing.T) {
 	}
 }
 
+func TestActionPreflightWaitOutlastsTheAgent(t *testing.T) {
+	if wait := actionPreflightWait(ActionPreflightPayload{HostUpdate: &HostUpdatePayload{}}); wait < HostUpdatePreflightTimeout+30*time.Second {
+		t.Fatalf("the server gives up after %s, the agent after %s", wait, HostUpdatePreflightTimeout)
+	}
+	if wait := actionPreflightWait(ActionPreflightPayload{DockerUpdate: &DockerContainerUpdatePayload{}}); wait != 20*time.Second {
+		t.Fatalf("other checks wait %s", wait)
+	}
+}
+
 func TestDockerContainerObservationRoundTripIsReadOnlyAndActionBound(t *testing.T) {
 	t.Parallel()
 

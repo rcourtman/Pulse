@@ -255,7 +255,7 @@ func (i *patrolUpdateInstaller) UpdateStatus(ctx context.Context, resourceID str
 	}
 	status, target := i.status(newPatrolUpdateRegistry(registry), resourceID)
 	if status.Gap == "" {
-		status.Blocked = i.blocked(ctx, resourceID, target)
+		status.Blocked, status.Passing = i.blocked(ctx, resourceID, target)
 	}
 	return status
 }
@@ -337,35 +337,35 @@ func (i *patrolUpdateInstaller) status(registry *patrolUpdateRegistry, resourceI
 }
 
 // blocked says what stops an update that could otherwise be installed now.
-func (i *patrolUpdateInstaller) blocked(ctx context.Context, resourceID string, target patrolUpdateTarget) string {
+func (i *patrolUpdateInstaller) blocked(ctx context.Context, resourceID string, target patrolUpdateTarget) (reason string, passing bool) {
 	snapshot, err := i.policy(ctx, i.orgID)
 	if err != nil {
-		return "Pulse can't read its action settings right now."
+		return "Pulse can't read its action settings right now.", true
 	}
 	if snapshot.EmergencyStop {
-		return "All actions are stopped in Pulse's settings."
+		return "All actions are stopped in Pulse's settings.", false
 	}
 	if _, err := i.permitted(resourceID, target.resource.ID, target.capability, time.Now()); err != nil {
-		return "This is set to never be changed automatically."
+		return "This is set to never be changed automatically.", false
 	}
 	if target.waiting() == 0 && target.capability != hostPackageCheckCapability {
-		return ""
+		return "", false
 	}
 	catalog, err := i.resources.ActionLifecycle().CapabilityCatalog(ctx, i.orgID, target.resource.ID)
 	if err != nil {
-		return "Pulse can't check whether this can be updated right now."
+		return "Pulse can't check whether this can be updated right now.", true
 	}
 	for _, refused := range catalog.Refused {
 		if refused.Name == target.capability {
-			return patrolUpdateRefusal(refused.ReasonCode, refused.Reason)
+			return patrolUpdateRefusal(refused.ReasonCode, refused.Reason), patrolUpdateRefusalPasses(refused.ReasonCode)
 		}
 	}
 	for _, capability := range catalog.Runnable {
 		if capability.Name == target.capability {
-			return ""
+			return "", false
 		}
 	}
-	return "Pulse is waiting for a fresh report from its agent."
+	return "Pulse is waiting for a fresh report from its agent.", true
 }
 
 // permitted applies what the operator set on the resource, and on the agent
@@ -616,6 +616,17 @@ func patrolUpdateRefusal(reasonCode, recorded string) string {
 		return "Its package manager couldn't work out what to install."
 	}
 	return strings.TrimSuffix(recorded, " Refresh the plan before approving it.")
+}
+
+// patrolUpdateRefusalPasses is true for a refusal that a moment can end.
+func patrolUpdateRefusalPasses(reasonCode string) bool {
+	switch reasonCode {
+	case actionlifecycle.ReasonCodeCommandAgentDisconnected, actionPreflightUnavailable,
+		agentexec.ActionRefusalPackagePreflightTimedOut, agentexec.ActionRefusalPackageManagerBusy,
+		agentexec.ActionRefusalPackageInventoryChanged:
+		return true
+	}
+	return false
 }
 
 type patrolUpdateView struct {

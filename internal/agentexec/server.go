@@ -2455,6 +2455,20 @@ func (s *Server) ExecuteHostUpdate(ctx context.Context, agentID string, req Host
 	})
 }
 
+// HostUpdatePreflightTimeout is how long an agent may take to work out what an
+// update would install.
+const HostUpdatePreflightTimeout = time.Minute
+
+// actionPreflightWait is how long the server waits for the answer. It is longer
+// than the agent's own limit, so that the agent can say that it ran out of time.
+// A machine that slow also needs a while to stop APT, 21 seconds in one test.
+func actionPreflightWait(req ActionPreflightPayload) time.Duration {
+	if req.HostUpdate != nil {
+		return 2 * HostUpdatePreflightTimeout
+	}
+	return 20 * time.Second
+}
+
 // PreflightAction asks the current Unified Agent to evaluate the exact typed
 // operation without admitting a durable operation or starting a mutation.
 func (s *Server) PreflightAction(ctx context.Context, agentID string, req ActionPreflightPayload) (*ActionPreflightResultPayload, error) {
@@ -2502,7 +2516,7 @@ func (s *Server) PreflightAction(ctx context.Context, agentID string, req Action
 	if err != nil {
 		return nil, fmt.Errorf("failed to send action preflight request: %w", err)
 	}
-	timer := time.NewTimer(20 * time.Second)
+	timer := time.NewTimer(actionPreflightWait(req))
 	defer timer.Stop()
 	select {
 	case result := <-ch:

@@ -647,3 +647,49 @@ func TestRestateGuestStartIsForTheLiveCollectorConnectionOnly(t *testing.T) {
 		t.Fatal("a stale ping marked the live session as changed")
 	}
 }
+
+// A machine that is busy when the agent starts must not lose its updates until
+// the next time the agent connects.
+func TestCollectorPreparesAgainAfterItRanOutOfTime(t *testing.T) {
+	for name, test := range map[string]struct {
+		err   error
+		tries int
+	}{
+		"slow":   {context.DeadlineExceeded, 2},
+		"cannot": {errors.New("no such unit"), 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tries := make(chan struct{}, 4)
+			containment := newCollectorTypedActions(t.TempDir(), zerolog.Nop())
+			containment.retry, containment.timeout = 10*time.Millisecond, time.Hour
+			if test.tries > 1 {
+				containment.timeout = 10 * time.Millisecond
+			}
+			first := true
+			containment.prepare = func(ctx context.Context, _ typedActionSupervisor) (string, error) {
+				tries <- struct{}{}
+				if !first {
+					return "", nil
+				}
+				first = false
+				if test.tries > 1 {
+					<-ctx.Done()
+				}
+				return "", test.err
+			}
+			if containment.ensure(context.Background()) {
+				t.Fatal("ready after a failure")
+			}
+			deadline := time.Now().Add(5 * time.Second)
+			for test.tries > 1 && !containment.isReady() && time.Now().Before(deadline) {
+				time.Sleep(5 * time.Millisecond)
+			}
+			if test.tries == 1 {
+				time.Sleep(50 * time.Millisecond)
+			}
+			if len(tries) != test.tries || containment.isReady() != (test.tries > 1) {
+				t.Fatalf("%d tries, ready %v", len(tries), containment.isReady())
+			}
+		})
+	}
+}

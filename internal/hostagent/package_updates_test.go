@@ -512,3 +512,13 @@ func TestPackageUpdateReportKeepsItsAnswerWhileAnUpdateRuns(t *testing.T) {
 		t.Fatalf("while an update runs: %+v", during)
 	}
 }
+
+// APT takes a small or busy machine far longer than a container check does, and
+// the server has to outlast the agent to hear why it refused.
+func TestHostUpdatePreflightGetsLongerThanOtherChecks(t *testing.T) {
+	update := actionPreflightTimeout(agentexec.ActionPreflightPayload{HostUpdate: &agentexec.HostUpdatePayload{}})
+	other := actionPreflightTimeout(agentexec.ActionPreflightPayload{DockerUpdate: &agentexec.DockerContainerUpdatePayload{}})
+	if update < time.Minute || other >= 20*time.Second {
+		t.Fatalf("update %s, other %s", update, other)
+	}
+}

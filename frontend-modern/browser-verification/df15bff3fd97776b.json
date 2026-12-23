@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "b18e78e883adc1e4df1a5652c2abd7bc18b1d1a0",
+  "verified_at": "2026-12-23T20:52:57Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "373536bd8d54a116158802c4ee72e41c055e608be6557b6796a0699121828e3d",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "963b85f6e009917da66fe952451829d16bca14745dc9b859b7a8ecc4148194f4"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection",
+    "/map",
+    "/settings/pulse-intelligence/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "A machine that Patrol is updating next to one that waits in an open window",
+    "No horizontal overflow, page errors or console errors"
+  ],
+  "interactions": [
+    "Left the updates page open until it showed the finished update",
+    "Opened the map and the Patrol settings"
+  ]
+}

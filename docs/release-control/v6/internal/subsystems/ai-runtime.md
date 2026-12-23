@@ -9431,6 +9431,15 @@ says that it can't tell whether something is up to date while there is a gap, an
 new round follows an update once the machine has reported.
 Proof: `patrol_updates_test.go`.
 
+### Refusals that pass (23 December 2026)
+
+A schedule waits five minutes before it records a refusal that can end by itself, as
+it does for a gap without a `fix`. An emergency stop or a missing backup is recorded
+at once. `due` is true while the window is open and tries are left. Each skipped
+update is logged once per window with its reason. Until a machine has reported after
+an update, the round doesn't count the old report's security updates and looks again
+within a minute. Proof: `patrol_updates_test.go`.
+
 ### The rounds reply counts what Patrol was given to do (23 December 2026)
 
 `internal/api/patrol_rounds.go` counts the saved instructions and update schedules

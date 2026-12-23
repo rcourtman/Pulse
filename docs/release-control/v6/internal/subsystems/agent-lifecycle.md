@@ -12908,6 +12908,16 @@ proxy failures at Info/Warn with destination context. Proofs:
 `internal/hostagent/proxmox_proxy_test.go`,
 `internal/hostagent/proxmox_setup_test.go`.
 
+### Time for an update preflight (23 December 2026)
+
+`handleActionPreflight` gives a host update `agentexec.HostUpdatePreflightTimeout`,
+one minute, because APT works out the whole upgrade. Other operations keep 15
+seconds. A refusal is logged with its reason code and how long it took, without any
+package or path. When preparing typed action containment runs out of time, the agent
+tries again every two minutes instead of only when it next connects. Other failures
+wait for the next connection as before. Proof: `package_updates_test.go`,
+`server_websocket_test.go`, `proxmox_guest_start_collector_test.go`.
+
 ### The rounds reply names one machine once (23 December 2026)
 
 `GET /api/ai/patrol/rounds` marks an agent as `repeats` when the guest it runs in is
