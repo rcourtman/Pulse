@@ -183,6 +183,7 @@ func (m *packageUpdateManager) inventory(ctx context.Context, now time.Time) age
 	snapshot.Manager = "apt"
 	result := m.run(ctx, nil, "apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade")
 	if result.err != nil || result.exitCode != 0 {
+		m.logFailure("APT could not work out which updates are waiting", result)
 		snapshot.Error = agentshost.APTInspectionFailed
 		if m.scope != "" {
 			snapshot.Error = m.inspectionError(ctx, result.err)

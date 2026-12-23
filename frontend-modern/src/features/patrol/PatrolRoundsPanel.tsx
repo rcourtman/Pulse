@@ -92,7 +92,16 @@ export const PatrolRoundsPanel: Component<{
   });
   const behind = createMemo(() => {
     const updates = rounds()?.checks.find((check) => check.id === KEEP_UPDATED_SECURITY);
-    return checked() ? (updates?.noted ?? []).flatMap((note) => note.resource_ids) : [];
+    if (!checked()) return [];
+    // A schedule that can't run is listed by itself, with what it needs.
+    const scheduled = new Set(
+      (rounds()?.resources ?? [])
+        .filter((item) => item.issues?.some((issue) => issue.id === 'automatic_updates'))
+        .map((item) => item.resource_id),
+    );
+    return (updates?.noted ?? [])
+      .flatMap((note) => note.resource_ids)
+      .filter((id) => !scheduled.has(id));
   });
   const accepted = createMemo(() => acceptedPatrolRoundIssues(rounds()));
   const canChange = createMemo(() => sessionCanManagePatrolObjectives());
@@ -447,9 +456,11 @@ export const PatrolChecksPanel: Component = () => {
                     variant={
                       check.attention > 0
                         ? 'warning'
-                        : check.ok + check.notes > check.unknown
-                          ? 'success'
-                          : 'muted'
+                        : check.ok + check.notes <= check.unknown
+                          ? 'muted'
+                          : check.ok === 0
+                            ? 'info'
+                            : 'success'
                     }
                   />
                   <span class="min-w-0 flex-1 text-base-content">

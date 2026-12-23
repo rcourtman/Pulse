@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "f3113dd5775b0f33c7ce808b36e5dd2961ccffb8",
+  "verified_at": "2026-12-23T16:59:55Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx": "bf6272046d61f6ed68a402245f0d84140038da97ca6a53cda2e4ecfc0c5afb5f",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx": "4e7f147c79d18341548265d584eeec8438cdb7493f18deaabfa9fd33dfc9709d",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx": "fff1539ea98371359c9ae887f8c0df3c90280993e4bcaf9188d2abfb7dcf6e8a",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "397617183ea70e85ff63911136fb8a15aa9397f29ee30a98c0c8147246298e16"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection",
+    "/patrol/activity",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "Desktop 1440 and phone 390 wide, with no horizontal overflow and no page errors"
+  ],
+  "interactions": [
+    "Opened a Proxmox node's Patrol tab",
+    "Typed an instruction there and saw what Patrol will do"
+  ]
+}

@@ -10703,3 +10703,8 @@ refusal codes are unchanged.
 update was skipped, a missing backup included. The backup a schedule requires, how
 its age is read and the package cache cleanup are unchanged. Proof:
 `patrol_updates_test.go`.
+
+### Plain reason when an agent does not answer (23 December 2026)
+
+`internal/api/patrol_updates.go` and `action_executor.go` name the reason
+`agent_preflight_unavailable` once. Backup and recovery actions are unchanged.

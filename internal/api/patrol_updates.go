@@ -548,7 +548,7 @@ func patrolUpdateRun(record unified.ActionAuditRecord, err error, checkOnly bool
 		run.Summary = notDone + "It was no longer allowed when it was about to start."
 	default:
 		log.Warn().Err(err).Str("action_id", record.ID).Msg("Patrol updates: not installed")
-		run.Summary = notDone + "Something changed while Patrol was preparing it."
+		run.Summary = notDone + "Something about it changed while Patrol was getting ready."
 	}
 	return run
 }
@@ -576,6 +576,8 @@ func patrolUpdateRefusal(reasonCode, recorded string) string {
 		return "Its package manager reports a problem, such as a half-installed package, that needs fixing first."
 	case agentexec.ActionRefusalPackagePreflightTimedOut:
 		return "The machine took too long to answer."
+	case actionPreflightUnavailable:
+		return "The Pulse agent on the machine did not answer in time."
 	case agentexec.ActionRefusalPackagePreflightFailed:
 		return "Its package manager couldn't work out what to install."
 	}
