@@ -3,6 +3,7 @@ package alerts
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -138,7 +139,7 @@ func (m *Manager) checkPMG(pmg models.PMGInstance, observe pmgQueueObservationFu
 	} else {
 		// Check if PMG is offline (similar to PBS/nodes)
 		if pmgOffline {
-			m.checkPMGOffline(pmg)
+			m.checkPMGOfflineWithPolicy(pmg, false)
 		} else {
 			// Clear any existing offline alert if PMG is back online
 			m.clearPMGOfflineAlert(pmg)
@@ -208,9 +209,13 @@ func (m *Manager) dropPendingPMGMetricRuns(pmgID string, keepConnectivity bool, 
 // checkPMGOffline creates an alert for offline PMG instances
 func (m *Manager) checkPMGOffline(pmg models.PMGInstance) {
 	m.mu.RLock()
+	allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock("pmg")
 	override, hasOverride := m.config.Overrides[pmg.ID]
 	m.mu.RUnlock()
-	disabled := hasOverride && (override.Disabled || override.DisableConnectivity)
+	m.checkPMGOfflineWithPolicy(pmg, allDisabled || offlineDisabled || (hasOverride && (override.Disabled || override.DisableConnectivity)))
+}
+
+func (m *Manager) checkPMGOfflineWithPolicy(pmg models.PMGInstance, disabled bool) {
 	spec, err := buildCanonicalConnectivitySpec(pmg.ID, pmg.Name, unifiedresources.ResourceTypePMG, AlertLevelCritical, 3, disabled)
 	if err != nil {
 		log.Warn().
@@ -251,13 +256,51 @@ func (m *Manager) clearPMGOfflineAlert(pmg models.PMGInstance) {
 // highest configured severity, but never recovery or a lower severity that
 // could downgrade an alert supported by the missing node.
 func pmgQueueMetricEvaluable(complete bool, value, warning, critical int) bool {
-	if complete {
+	if complete || (warning <= 0 && critical <= 0) {
 		return true
 	}
 	if critical > 0 {
 		return value >= critical
 	}
 	return warning > 0 && value >= warning
+}
+
+func pmgAlertResolvedByDefaults(alert *Alert, defaults PMGThresholdConfig) bool {
+	specID := alert.CanonicalSpecID
+	if specID == "" {
+		specID = alert.ID
+	}
+	var warn, crit int
+	var isNode bool
+	switch alert.Type {
+	case "queue-depth":
+		warn, crit = defaults.QueueTotalWarning, defaults.QueueTotalCritical
+	case "queue-total":
+		warn, crit, isNode = defaults.QueueTotalWarning, defaults.QueueTotalCritical, true
+	case "queue-deferred":
+		warn, crit, isNode = defaults.DeferredQueueWarn, defaults.DeferredQueueCritical, specID != alert.ResourceID+"-queue-deferred"
+	case "queue-hold":
+		warn, crit, isNode = defaults.HoldQueueWarn, defaults.HoldQueueCritical, specID != alert.ResourceID+"-queue-hold"
+	case "message-age":
+		warn, crit, isNode = defaults.OldestMessageWarnMins, defaults.OldestMessageCritMins, specID != alert.ResourceID+"-oldest-message"
+	case "quarantine-spam", "quarantine-virus":
+		absWarn, absCrit := defaults.QuarantineSpamWarn, defaults.QuarantineSpamCritical
+		if alert.Type == "quarantine-virus" {
+			absWarn, absCrit = defaults.QuarantineVirusWarn, defaults.QuarantineVirusCritical
+		}
+		return absWarn <= 0 && absCrit <= 0 &&
+			(defaults.QuarantineGrowthWarnPct <= 0 || defaults.QuarantineGrowthWarnMin <= 0) &&
+			(defaults.QuarantineGrowthCritPct <= 0 || defaults.QuarantineGrowthCritMin <= 0)
+	default:
+		return false
+	}
+	if warn <= 0 && crit <= 0 {
+		return true
+	}
+	if isNode {
+		warn, crit = scaleThreshold(warn, 0.6), scaleThreshold(crit, 0.8)
+	}
+	return alert.Value > 0 && (warn <= 0 || alert.Value < float64(warn)) && (crit <= 0 || alert.Value < float64(crit))
 }
 
 // checkPMGQueueDepths checks PMG mail queue depths and creates alerts
@@ -320,33 +363,24 @@ func thresholdForCanonicalSeverity(severity alertspecs.AlertSeverity, warningThr
 }
 
 func quarantineAlertThreshold(metricType, reason string, previousCount int, defaults PMGThresholdConfig) float64 {
-	switch metricType {
-	case "spam":
-		switch reason {
-		case "change-threshold-current-critical":
+	if metricType != "spam" && metricType != "virus" {
+		return 0
+	}
+	switch reason {
+	case "change-threshold-growth-critical":
+		return float64(previousCount + defaults.QuarantineGrowthCritMin)
+	case "change-threshold-growth-warning":
+		return float64(previousCount + defaults.QuarantineGrowthWarnMin)
+	case "change-threshold-current-critical":
+		if metricType == "spam" {
 			return float64(defaults.QuarantineSpamCritical)
-		case "change-threshold-current-warning":
+		}
+		return float64(defaults.QuarantineVirusCritical)
+	case "change-threshold-current-warning":
+		if metricType == "spam" {
 			return float64(defaults.QuarantineSpamWarn)
-		case "change-threshold-growth-critical":
-			return float64(previousCount + defaults.QuarantineGrowthCritMin)
-		case "change-threshold-growth-warning":
-			return float64(previousCount + defaults.QuarantineGrowthWarnMin)
-		default:
-			return 0
 		}
-	case "virus":
-		switch reason {
-		case "change-threshold-current-critical":
-			return float64(defaults.QuarantineVirusCritical)
-		case "change-threshold-current-warning":
-			return float64(defaults.QuarantineVirusWarn)
-		case "change-threshold-growth-critical":
-			return float64(previousCount + defaults.QuarantineGrowthCritMin)
-		case "change-threshold-growth-warning":
-			return float64(previousCount + defaults.QuarantineGrowthWarnMin)
-		default:
-			return 0
-		}
+		return float64(defaults.QuarantineVirusWarn)
 	default:
 		return 0
 	}
@@ -370,12 +404,22 @@ func quarantineAlertMessage(pmg models.PMGInstance, metricType string, current, 
 	}
 }
 
+func pmgActivatedAlertLevel(result alertspecs.EvaluationResult) (AlertLevel, bool) {
+	if result.Transition == nil || result.Transition.Kind != alertspecs.EvaluationTransitionActivated {
+		return "", false
+	}
+	if level, ok := alertLevelFromCanonicalSeverity(result.State.Severity); ok {
+		return level, true
+	}
+	return AlertLevelWarning, true
+}
+
 func (m *Manager) checkPMGQueueDepth(pmg models.PMGInstance, warningThreshold, criticalThreshold, value int, alertIDSuffix, alertType, messageFormat, logField string) {
+	alertID := fmt.Sprintf("%s-%s", pmg.ID, alertIDSuffix)
 	if warningThreshold <= 0 && criticalThreshold <= 0 {
+		m.clearDisabledSpecAlert(pmg.ID, alertID, buildCanonicalStateID(pmg.ID, alertID), "pmg threshold disabled")
 		return
 	}
-
-	alertID := fmt.Sprintf("%s-%s", pmg.ID, alertIDSuffix)
 	spec, err := buildCanonicalSeverityThresholdSpec(alertID, pmg.ID, pmg.Name, unifiedresources.ResourceTypePMG, alertType, float64(warningThreshold), float64(criticalThreshold), false)
 	if err != nil {
 		log.Warn().
@@ -409,11 +453,7 @@ func (m *Manager) checkPMGQueueDepth(pmg models.PMGInstance, warningThreshold, c
 		DispatchAsync: true,
 	})
 
-	if result.Transition != nil && result.Transition.Kind == alertspecs.EvaluationTransitionActivated {
-		level, ok := alertLevelFromCanonicalSeverity(result.State.Severity)
-		if !ok {
-			level = AlertLevelWarning
-		}
+	if level, activated := pmgActivatedAlertLevel(result); activated {
 		log.Warn().
 			Str("pmg", pmg.Name).
 			Int(logField, value).
@@ -426,7 +466,9 @@ func (m *Manager) checkPMGQueueDepth(pmg models.PMGInstance, warningThreshold, c
 // checkPMGOldestMessage checks oldest queued message age and creates alerts
 func (m *Manager) checkPMGOldestMessage(pmg models.PMGInstance, defaults PMGThresholdConfig, observe pmgQueueObservationFunc) {
 	warn, crit := defaults.OldestMessageWarnMins, defaults.OldestMessageCritMins
+	alertID := fmt.Sprintf("%s-oldest-message", pmg.ID)
 	if warn <= 0 && crit <= 0 {
+		m.clearDisabledSpecAlert(pmg.ID, alertID, buildCanonicalStateID(pmg.ID, alertID), "pmg threshold disabled")
 		return
 	}
 
@@ -460,7 +502,6 @@ func (m *Manager) checkPMGOldestMessage(pmg models.PMGInstance, defaults PMGThre
 		return
 	}
 
-	alertID := fmt.Sprintf("%s-oldest-message", pmg.ID)
 	if oldestAge == 0 {
 		// At this point even the oldest possible message is below threshold.
 		m.clearAlert(buildCanonicalStateID(pmg.ID, alertID))
@@ -503,11 +544,7 @@ func (m *Manager) checkPMGOldestMessage(pmg models.PMGInstance, defaults PMGThre
 		DispatchAsync: true,
 	})
 
-	if result.Transition != nil && result.Transition.Kind == alertspecs.EvaluationTransitionActivated {
-		level, ok := alertLevelFromCanonicalSeverity(result.State.Severity)
-		if !ok {
-			level = AlertLevelWarning
-		}
+	if level, activated := pmgActivatedAlertLevel(result); activated {
 		log.Warn().
 			Str("pmg", pmg.Name).
 			Int64("oldest_minutes", oldestMinutes).
@@ -523,11 +560,11 @@ func (m *Manager) checkPMGOldestMessage(pmg models.PMGInstance, defaults PMGThre
 // and specLabel feeds the invalid-spec log line. A healthy or disabled
 // metric must not stop the node's other queue checks.
 func (m *Manager) evaluatePMGNodeQueueAlert(pmg models.PMGInstance, nodeName, metric, specLabel, messageNoun string, observed, scaledWarn, scaledCrit, median int) {
+	alertID := fmt.Sprintf("%s-%s-%s", pmg.ID, nodeName, metric)
 	if scaledWarn <= 0 && scaledCrit <= 0 {
+		m.clearDisabledSpecAlert(pmg.ID, alertID, buildCanonicalStateID(pmg.ID, alertID), "pmg threshold disabled")
 		return
 	}
-
-	alertID := fmt.Sprintf("%s-%s-%s", pmg.ID, nodeName, metric)
 	if (scaledCrit <= 0 || observed < scaledCrit) && (scaledWarn <= 0 || observed < scaledWarn) {
 		m.clearAlert(buildCanonicalStateID(pmg.ID, alertID))
 		return
@@ -623,10 +660,10 @@ func (m *Manager) checkPMGNodeQueues(pmg models.PMGInstance, defaults PMGThresho
 		if pmgQueueMetricEvaluable(observation.TotalObserved, observation.TotalLowerBound, scaledQueueWarn, scaledQueueCrit) {
 			m.evaluatePMGNodeQueueAlert(pmg, node.Name, "queue-total", "queue", "total messages in queue", observation.TotalLowerBound, scaledQueueWarn, scaledQueueCrit, medianTotal)
 		}
-		if observation.DeferredObserved {
+		if observation.DeferredObserved || (scaledDeferredWarn <= 0 && scaledDeferredCrit <= 0) {
 			m.evaluatePMGNodeQueueAlert(pmg, node.Name, "queue-deferred", "deferred queue", "deferred messages", queue.Deferred, scaledDeferredWarn, scaledDeferredCrit, medianDeferred)
 		}
-		if observation.HoldObserved {
+		if observation.HoldObserved || (scaledHoldWarn <= 0 && scaledHoldCrit <= 0) {
 			m.evaluatePMGNodeQueueAlert(pmg, node.Name, "queue-hold", "hold queue", "held messages", queue.Hold, scaledHoldWarn, scaledHoldCrit, medianHold)
 		}
 		m.evaluatePMGNodeQueueAge(pmg, node.Name, queue.OldestAge, observation.AgeUpperMinutes, observation.AgeBounded, scaledAgeWarn, scaledAgeCrit)
@@ -634,14 +671,18 @@ func (m *Manager) checkPMGNodeQueues(pmg models.PMGInstance, defaults PMGThresho
 }
 
 func (m *Manager) evaluatePMGNodeQueueAge(pmg models.PMGInstance, nodeName string, oldestAge, maxAgeMinutes int64, bounded bool, warn, crit int) {
-	if oldestAge < 0 || (warn <= 0 && crit <= 0) {
+	alertID := fmt.Sprintf("%s-%s-oldest-message", pmg.ID, nodeName)
+	if warn <= 0 && crit <= 0 {
+		m.clearDisabledSpecAlert(pmg.ID, alertID, buildCanonicalStateID(pmg.ID, alertID), "pmg threshold disabled")
+		return
+	}
+	if oldestAge < 0 {
 		return
 	}
 	oldestMinutes := oldestAge / 60
 	bounded = bounded && maxAgeMinutes >= oldestMinutes
 	belowWarning := func(age int64) bool { return warn <= 0 || age < int64(warn) }
 	belowCritical := func(age int64) bool { return crit <= 0 || age < int64(crit) }
-	alertID := fmt.Sprintf("%s-%s-oldest-message", pmg.ID, nodeName)
 
 	// Only the lower bound can establish a breach. When it does not, clear
 	// only if the whole observed range is below both configured thresholds.
@@ -710,18 +751,8 @@ func calculateMedianInt(values []int) int {
 	if len(values) == 0 {
 		return 0
 	}
-
-	// Copy and sort
-	sorted := make([]int, len(values))
-	copy(sorted, values)
-	for i := 0; i < len(sorted); i++ {
-		for j := i + 1; j < len(sorted); j++ {
-			if sorted[i] > sorted[j] {
-				sorted[i], sorted[j] = sorted[j], sorted[i]
-			}
-		}
-	}
-
+	sorted := slices.Clone(values)
+	slices.Sort(sorted)
 	mid := len(sorted) / 2
 	if len(sorted)%2 == 0 {
 		return (sorted[mid-1] + sorted[mid]) / 2
@@ -828,7 +859,7 @@ func (m *Manager) checkQuarantineMetric(pmg models.PMGInstance, metricType strin
 	}
 
 	if absoluteWarn <= 0 && absoluteCrit <= 0 && growthWarnMin <= 0 && growthCritMin <= 0 {
-		m.clearAlert(buildCanonicalStateID(pmg.ID, alertID))
+		m.clearDisabledSpecAlert(pmg.ID, alertID, buildCanonicalStateID(pmg.ID, alertID), "pmg threshold disabled")
 		return
 	}
 
@@ -886,11 +917,7 @@ func (m *Manager) checkQuarantineMetric(pmg models.PMGInstance, metricType strin
 		DispatchAsync: true,
 	})
 
-	if result.Transition != nil && result.Transition.Kind == alertspecs.EvaluationTransitionActivated {
-		level, ok := alertLevelFromCanonicalSeverity(result.State.Severity)
-		if !ok {
-			level = AlertLevelWarning
-		}
+	if level, activated := pmgActivatedAlertLevel(result); activated {
 		log.Warn().
 			Str("pmg", pmg.Name).
 			Str("type", metricType).
@@ -904,58 +931,30 @@ func (m *Manager) checkQuarantineMetric(pmg models.PMGInstance, metricType strin
 // calculateTrimmedBaseline computes a robust baseline from historical samples
 // using trimmed mean with median fallback for statistical robustness
 func calculateTrimmedBaseline(samples []float64) (baseline float64, trustworthy bool) {
-	sampleCount := len(samples)
-
 	// Need at least 12 samples for trustworthy baseline (warmup period)
-	if sampleCount < 12 {
+	if len(samples) < 12 {
 		return 0, false
 	}
 
-	// For full 24-sample baseline, use trimmed mean
-	if sampleCount >= 24 {
-		// Create a copy for sorting
-		sorted := make([]float64, len(samples))
-		copy(sorted, samples)
-
-		// Sort samples
-		for i := 0; i < len(sorted); i++ {
-			for j := i + 1; j < len(sorted); j++ {
-				if sorted[i] > sorted[j] {
-					sorted[i], sorted[j] = sorted[j], sorted[i]
-				}
-			}
-		}
-
-		// Calculate median
-		var median float64
+	// For full 24-sample baseline, use trimmed mean with median fallback
+	if len(samples) >= 24 {
+		sorted := slices.Clone(samples)
+		slices.Sort(sorted)
 		mid := len(sorted) / 2
+		median := sorted[mid]
 		if len(sorted)%2 == 0 {
 			median = (sorted[mid-1] + sorted[mid]) / 2
-		} else {
-			median = sorted[mid]
 		}
-
-		// Calculate trimmed mean: drop top and bottom 2, average remaining 20
-		if len(sorted) >= 24 {
-			trimmed := sorted[2 : len(sorted)-2]
-			sum := 0.0
-			for _, val := range trimmed {
-				sum += val
-			}
-			trimmedMean := sum / float64(len(trimmed))
-
-			// Fallback rule: if trimmed mean differs from median by >40%, use median
-			diff := trimmedMean - median
-			if diff < 0 {
-				diff = -diff
-			}
-			percentDiff := (diff / median) * 100
-
-			if percentDiff > 40 {
-				return median, true
-			}
-			return trimmedMean, true
+		trimmed := sorted[2 : len(sorted)-2]
+		sum := 0.0
+		for _, val := range trimmed {
+			sum += val
 		}
+		trimmedMean := sum / float64(len(trimmed))
+		if median == 0 || math.Abs(trimmedMean-median)/median*100 > 40 {
+			return median, true
+		}
+		return trimmedMean, true
 	}
 
 	// For 12-23 samples, use simple mean (not enough for trimming)
@@ -1015,10 +1014,15 @@ func (m *Manager) checkPMGAnomalies(pmg models.PMGInstance, _ PMGThresholdConfig
 	if !tracker.LastSampleTime.IsZero() {
 		gap := sample.Timestamp.Sub(tracker.LastSampleTime)
 		if gap > 90*time.Minute {
-			// Discard old samples - data gap detected
+			// Discard old samples and in-flight anomaly confirmations on a data gap.
 			historyGap = gap
 			tracker.Samples = make([]pmgMailMetricSample, 0, 48)
 			tracker.SampleCount = 0
+			if m.core != nil {
+				for _, metric := range [...]string{"spamIn", "spamOut", "virusIn", "virusOut"} {
+					m.core.InterruptDiscreteRun(pmg.ID, fmt.Sprintf("%s-anomaly-%s", pmg.ID, metric))
+				}
+			}
 		}
 	}
 
@@ -1033,6 +1037,13 @@ func (m *Manager) checkPMGAnomalies(pmg models.PMGInstance, _ PMGThresholdConfig
 	}
 
 	sampleCount := len(tracker.Samples)
+	var historicalSamples []pmgMailMetricSample
+	if sampleCount >= 12 {
+		// Copy previous <=24 samples (excluding current) under m.mu so concurrent
+		// updates to tracker.Samples never race on the shared backing array.
+		startIdx := max(0, sampleCount-25)
+		historicalSamples = slices.Clone(tracker.Samples[startIdx : sampleCount-1])
+	}
 	m.mu.Unlock()
 
 	// Do not block other resources' alert evaluation on this diagnostic.
@@ -1053,7 +1064,7 @@ func (m *Manager) checkPMGAnomalies(pmg models.PMGInstance, _ PMGThresholdConfig
 	}
 
 	// Calculate baselines and check each metric
-	metrics := []struct {
+	metrics := [...]struct {
 		name      string
 		current   float64
 		extractor func(pmgMailMetricSample) float64
@@ -1065,35 +1076,17 @@ func (m *Manager) checkPMGAnomalies(pmg models.PMGInstance, _ PMGThresholdConfig
 	}
 
 	for _, metric := range metrics {
-		m.checkAnomalyMetric(pmg, tracker, metric.name, metric.current, metric.extractor, now)
+		m.checkAnomalyMetric(pmg, historicalSamples, metric.name, metric.current, metric.extractor, now)
 	}
 }
 
 // checkAnomalyMetric checks a single spam/virus metric for anomalies
-func (m *Manager) checkAnomalyMetric(pmg models.PMGInstance, tracker *pmgAnomalyTracker, metricName string, current float64, extractor func(pmgMailMetricSample) float64, now time.Time) {
-	// Extract historical values for this metric (excluding current sample)
-	m.mu.RLock()
-	samples := tracker.Samples
-	m.mu.RUnlock()
-
-	if len(samples) < 2 {
-		return
+func (m *Manager) checkAnomalyMetric(pmg models.PMGInstance, historicalSamples []pmgMailMetricSample, metricName string, current float64, extractor func(pmgMailMetricSample) float64, now time.Time) {
+	values := make([]float64, len(historicalSamples))
+	for i, s := range historicalSamples {
+		values[i] = extractor(s)
 	}
 
-	// Get previous 24 samples (or all available if less than 25 total)
-	startIdx := 0
-	if len(samples) > 25 {
-		startIdx = len(samples) - 25
-	}
-	historicalSamples := samples[startIdx : len(samples)-1] // Exclude current (last) sample
-
-	// Extract metric values
-	values := make([]float64, 0, len(historicalSamples))
-	for _, s := range historicalSamples {
-		values = append(values, extractor(s))
-	}
-
-	// Calculate baseline
 	baseline, trustworthy := calculateTrimmedBaseline(values)
 	if !trustworthy {
 		return
@@ -1136,15 +1129,10 @@ func (m *Manager) checkAnomalyMetric(pmg models.PMGInstance, tracker *pmgAnomaly
 		return
 	}
 
-	if result.Transition != nil && result.Transition.Kind == alertspecs.EvaluationTransitionActivated {
+	if level, activated := pmgActivatedAlertLevel(result); activated {
 		pendingSince := result.Previous.FirstMatchedAt
 		if pendingSince.IsZero() {
 			pendingSince = now
-		}
-
-		level, ok := alertLevelFromCanonicalSeverity(result.State.Severity)
-		if !ok {
-			level = AlertLevelWarning
 		}
 		ratio := 0.0
 		effectiveBaseline := baseline

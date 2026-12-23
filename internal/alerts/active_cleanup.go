@@ -145,30 +145,22 @@ func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanup
 		}
 	}
 
-	ackStateTTL := 1 * time.Hour
-	for id, record := range m.ackState {
-		if !m.hasActiveAlertNoLock(id) {
+	pruneAckState := func(records map[string]ackRecord, isActive func(string) bool) {
+		for key, record := range records {
+			if isActive(key) {
+				continue
+			}
 			checkTime := record.inactiveAt
 			if checkTime.IsZero() {
 				checkTime = record.time
 			}
-			if now.Sub(checkTime) > ackStateTTL {
-				delete(m.ackState, id)
+			if now.Sub(checkTime) > 1*time.Hour {
+				delete(records, key)
 			}
 		}
 	}
-	for canonicalID, record := range m.ackStateByCanonical {
-		if m.hasActiveAlertTrackingKeyNoLock(canonicalID) {
-			continue
-		}
-		checkTime := record.inactiveAt
-		if checkTime.IsZero() {
-			checkTime = record.time
-		}
-		if now.Sub(checkTime) > ackStateTTL {
-			delete(m.ackStateByCanonical, canonicalID)
-		}
-	}
+	pruneAckState(m.ackState, m.hasActiveAlertNoLock)
+	pruneAckState(m.ackStateByCanonical, m.hasActiveAlertTrackingKeyNoLock)
 
 	suppressionWindow := time.Duration(m.config.SuppressionWindow) * time.Minute
 	if suppressionWindow == 0 {
@@ -274,9 +266,10 @@ func shouldPreserveAlertOutsideNodeCleanup(alertID string, alert *Alert) bool {
 	if alert == nil {
 		return true
 	}
-	// Package alerts reconcile against the complete registry, including
-	// guests that do not belong to a Proxmox node.
-	if alert.Type == packageUpdateAlert {
+	// Package and backup-age alerts reconcile globally against their own
+	// complete inventories (including non-PVE and orphaned backups with empty
+	// or removed nodes), so Proxmox node sweeps must leave them alone.
+	if alert.Type == packageUpdateAlert || alert.Type == "backup-age" {
 		return true
 	}
 	// System alerts have no node, so the empty-node removal below would
@@ -414,7 +407,16 @@ func (m *Manager) ClearActiveAlerts() {
 	var eventLogs notificationPolicyDiagnostics
 	m.mu.Lock()
 	m.packageChecks = nil
-	if len(m.activeAlerts) == 0 && len(m.intentPending) == 0 && len(m.smartCounterSnapshots) == 0 && len(m.hostDiskTempPendingContexts) == 0 && len(m.hostNativeSensorPendingCtx) == 0 {
+	hasCoreState := m.core != nil && (m.core.PendingCount() > 0 || m.core.FiringCount() > 0)
+	if len(m.activeAlerts) == 0 && len(m.intentPending) == 0 && !hasCoreState &&
+		len(m.smartCounterSnapshots) == 0 && len(m.hostDiskTempPendingContexts) == 0 && len(m.hostNativeSensorPendingCtx) == 0 &&
+		len(m.hostDiskTempAbsences) == 0 && len(m.hostSMARTRiskAbsences) == 0 && len(m.hostRAIDAbsences) == 0 &&
+		len(m.unifiedIncidentConfirmations) == 0 && len(m.unifiedIncidentFirstSeen) == 0 && len(m.unifiedIncidentRecoveries) == 0 &&
+		len(m.flappingHistory) == 0 && len(m.flappingActive) == 0 &&
+		len(m.pmgQuarantineHistory) == 0 && len(m.pmgAnomalyTrackers) == 0 &&
+		len(m.dockerRestartTracking) == 0 && len(m.dockerUpdateFirstSeen) == 0 && len(m.dockerUpdateFirstSeenByIdentity) == 0 &&
+		len(m.recentAlerts) == 0 && len(m.suppressedUntil) == 0 && len(m.alertRateLimit) == 0 &&
+		len(m.ackState) == 0 && len(m.ackStateByCanonical) == 0 {
 		m.resetActiveRecoveryState()
 		m.mu.Unlock()
 		return
@@ -423,27 +425,30 @@ func (m *Manager) ClearActiveAlerts() {
 		m.retireActiveAlertNoLock(id, "state-reset", &eventLogs)
 	}
 	m.resetActiveRecoveryState()
-	m.activeAlerts = make(map[string]*Alert)
+	clear(m.activeAlerts)
 	m.restoredBackupNotifications = nil
-	m.activeAlertAlias = make(map[string]string)
+	clear(m.activeAlertAlias)
 	if m.core != nil {
 		m.core.Reset()
 	}
-	m.hostDiskTempPendingContexts = nil
-	m.hostNativeSensorPendingCtx = nil
-	m.intentPending = make(map[string]IntentPendingState)
-	m.intentRuntimeTicks = make(map[string]time.Duration)
-	m.recentAlerts = make(map[string]*Alert)
-	m.suppressedUntil = make(map[string]time.Time)
-	m.alertRateLimit = make(map[string][]time.Time)
-	m.dockerRestartTracking = make(map[string]*dockerRestartRecord)
-	m.dockerUpdateFirstSeen = make(map[string]time.Time)
-	m.dockerUpdateFirstSeenByIdentity = make(map[string]time.Time)
-	clear(m.dockerUpdateIdentityOwner)
-	m.dockerUpdateLastObserved = make(map[string]time.Time)
-	m.smartCounterSnapshots = make(map[string]smartCounterSnapshot)
-	m.ackState = make(map[string]ackRecord)
-	m.ackStateByCanonical = make(map[string]ackRecord)
+	clear(m.hostDiskTempPendingContexts)
+	clear(m.hostNativeSensorPendingCtx)
+	clear(m.hostDiskTempAbsences)
+	clear(m.hostSMARTRiskAbsences)
+	clear(m.hostRAIDAbsences)
+	clear(m.smartCounterSnapshots)
+	clear(m.intentPending)
+	clear(m.intentRuntimeTicks)
+	clear(m.recentAlerts)
+	clear(m.suppressedUntil)
+	clear(m.alertRateLimit)
+	clear(m.flappingHistory)
+	clear(m.flappingActive)
+	clear(m.ackState)
+	clear(m.ackStateByCanonical)
+	m.unifiedIncidentTracker = newUnifiedIncidentTracker()
+	m.dockerTracker = newDockerTracker()
+	m.pmgTracker = newPMGTracker()
 	m.mu.Unlock()
 
 	m.resolvedMutex.Lock()
