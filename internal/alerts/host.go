@@ -367,26 +367,9 @@ func (m *Manager) CheckHost(host models.Host) {
 		return
 	}
 
-	if disableAllAgents {
+	if disableAllAgents || thresholds.Disabled {
 		m.applyHostAgentNodeLink(hostAgentNodeLink{agentID: host.ID}, reportSeq)
-		// Clear any existing host alerts when all host alerts are disabled
-		m.clearHostMetricAlerts(host.ID)
-		m.clearHostDiskAlerts(host.ID)
-		m.clearHostRAIDAlerts(host.ID)
-		m.clearHostUnraidAlerts(host.ID)
-		m.clearHostCustomSensorAlerts(host.ID)
-		m.clearHostNativeSensorAlerts(host.ID)
-		return
-	}
-
-	if thresholds.Disabled {
-		m.applyHostAgentNodeLink(hostAgentNodeLink{agentID: host.ID}, reportSeq)
-		m.clearHostMetricAlerts(host.ID)
-		m.clearHostDiskAlerts(host.ID)
-		m.clearHostRAIDAlerts(host.ID)
-		m.clearHostUnraidAlerts(host.ID)
-		m.clearHostCustomSensorAlerts(host.ID)
-		m.clearHostNativeSensorAlerts(host.ID)
+		m.clearHostEvaluationAlerts(host.ID)
 		return
 	}
 
@@ -838,6 +821,16 @@ func (m *Manager) HandleHostOnline(host models.Host) {
 	}
 }
 
+func (m *Manager) clearHostEvaluationAlerts(hostID string) {
+	m.clearHostMetricAlerts(hostID)
+	m.clearHostDiskAlerts(hostID)
+	m.clearHostRAIDAlerts(hostID)
+	m.clearHostUnraidAlerts(hostID)
+	m.clearHostCustomSensorAlerts(hostID)
+	m.clearHostNativeSensorAlerts(hostID)
+	m.clearHostDiskTemperatureAlerts(hostID)
+}
+
 // HandleHostRemoved clears alerts and tracking when a host agent is deleted.
 func (m *Manager) HandleHostRemoved(host models.Host) {
 	if host.ID == "" {
@@ -848,15 +841,7 @@ func (m *Manager) HandleHostRemoved(host models.Host) {
 	m.unregisterHostAgentNodeLink(host.ID)
 
 	m.HandleHostOnline(host)
-	m.clearHostMetricAlerts(host.ID)
-	m.clearHostDiskAlerts(host.ID)
-	m.clearHostRAIDAlerts(host.ID)
-	m.clearHostUnraidAlerts(host.ID)
-	m.clearHostCustomSensorAlerts(host.ID)
-	m.clearHostNativeSensorAlerts(host.ID)
-	// No later report will close the host's pending disk temperature runs or
-	// reset its disk absence counts.
-	m.clearHostDiskTemperatureAlerts(host.ID)
+	m.clearHostEvaluationAlerts(host.ID)
 }
 
 // interruptHostUsageMetricRuns drops pending CPU, memory and filesystem usage
@@ -1176,6 +1161,12 @@ func (m *Manager) clearHostDiskAlerts(hostID string) {
 		clears.emit()
 	}()
 	m.resetHostSMARTDiskAbsencesNoLock(hostID)
+	diskPrefix := prefixes[0]
+	for resourceID := range m.smartCounterSnapshots {
+		if strings.HasPrefix(resourceID, diskPrefix) {
+			delete(m.smartCounterSnapshots, resourceID)
+		}
+	}
 
 	matchesDiskPrefix := func(resourceID string) bool {
 		for _, prefix := range prefixes {
@@ -1196,7 +1187,6 @@ func (m *Manager) clearHostDiskAlerts(hostID string) {
 		}
 	}
 	now := m.policyNow()
-	diskPrefix := prefixes[0]
 	for resourceID := range pendingDiskResources {
 		metric := "diskTemperature"
 		if strings.HasPrefix(resourceID, diskPrefix) {

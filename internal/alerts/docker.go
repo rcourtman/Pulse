@@ -319,16 +319,7 @@ func (m *Manager) CheckDockerHost(host models.DockerHost) {
 				Str("container", containerName).
 				Str("host", host.DisplayName).
 				Msg("Skipping Docker container alert evaluation due to ignored prefix")
-			m.clearDockerContainerStateAlert(resourceID)
-			m.clearDockerContainerHealthAlert(resourceID)
-			m.clearDockerContainerMetricAlerts(resourceID)
-			m.clearAlert(fmt.Sprintf("docker-container-restart-loop-%s", resourceID))
-			m.clearAlert(fmt.Sprintf("docker-container-oom-%s", resourceID))
-			m.clearAlert(fmt.Sprintf("docker-container-memory-limit-%s", resourceID))
-			m.mu.Lock()
-			delete(m.dockerRestartTracking, resourceID)
-			m.mu.Unlock()
-			m.clearDockerContainerUpdateTracking(resourceID, updateTrackingKey)
+			m.clearDockerContainerAlerts(host, container, resourceID, updateTrackingKey)
 			continue
 		}
 
@@ -377,12 +368,7 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 	m.mu.RUnlock()
 	if hasOverride && overrideConfig.Disabled {
 		// Alerts disabled via override; clear any existing alerts and skip evaluation.
-		m.clearDockerContainerStateAlert(resourceID)
-		m.clearDockerContainerHealthAlert(resourceID)
-		m.clearDockerContainerMetricAlerts(resourceID)
-		m.clearAlert(fmt.Sprintf("docker-container-update-%s", resourceID))
-		m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-image-update"))
-		m.clearDockerContainerUpdateTracking(resourceID, dockerUpdateTrackingKey(host, container))
+		m.clearDockerContainerAlerts(host, container, resourceID, dockerUpdateTrackingKey(host, container))
 		return
 	}
 
@@ -1018,9 +1004,29 @@ func DockerContainerFinishedJob(container models.DockerContainer) bool {
 	return ran >= 0 && ran < dockerFinishedJobMaxRun
 }
 
-func (m *Manager) clearDockerContainerStateAlert(resourceID string) {
+func (m *Manager) clearDockerContainerAlerts(host models.DockerHost, container models.DockerContainer, resourceID, updateTrackingKey string) {
+	m.clearDockerContainerStateAlert(resourceID)
+	m.clearDockerContainerHealthAlert(resourceID)
+	m.clearDockerContainerMetricAlerts(resourceID)
+	for _, alertID := range []string{
+		fmt.Sprintf("docker-container-restart-loop-%s", resourceID),
+		buildCanonicalStateID(resourceID, resourceID+"-restart-loop"),
+		fmt.Sprintf("docker-container-oom-%s", resourceID),
+		buildCanonicalStateID(resourceID, resourceID+"-oom-kill"),
+		fmt.Sprintf("docker-container-memory-limit-%s", resourceID),
+		buildCanonicalStateID(resourceID, resourceID+"-memory-limit"),
+		fmt.Sprintf("docker-container-update-%s", resourceID),
+		buildCanonicalStateID(resourceID, resourceID+"-image-update"),
+	} {
+		m.clearAlert(alertID)
+	}
 	m.mu.Lock()
+	delete(m.dockerRestartTracking, resourceID)
 	m.mu.Unlock()
+	m.clearDockerContainerUpdateTracking(resourceID, updateTrackingKey)
+}
+
+func (m *Manager) clearDockerContainerStateAlert(resourceID string) {
 	m.clearAlert(canonicalDiscreteStateStateID(resourceID, "runtime-state"))
 }
 
@@ -1330,6 +1336,7 @@ func (m *Manager) checkDockerContainerMemoryLimit(host models.DockerHost, contai
 	// Only check if container is running and has a memory limit
 	state := strings.ToLower(strings.TrimSpace(container.State))
 	if state != "running" || container.MemoryLimit <= 0 {
+		m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-memory-limit"))
 		return
 	}
 
@@ -1836,7 +1843,14 @@ func (m *Manager) cleanupDockerContainerAlertsWithTracking(host models.DockerHos
 			}
 		}
 	}
-	// Cleanup update tracking for removed containers
+	// Cleanup restart and update tracking for removed containers
+	for resourceID := range m.dockerRestartTracking {
+		if strings.HasPrefix(resourceID, prefix) {
+			if _, exists := seen[resourceID]; !exists {
+				delete(m.dockerRestartTracking, resourceID)
+			}
+		}
+	}
 	for resourceID := range m.dockerUpdateFirstSeen {
 		if strings.HasPrefix(resourceID, prefix) {
 			if _, exists := seen[resourceID]; !exists {
@@ -1866,50 +1880,5 @@ func (m *Manager) cleanupDockerContainerAlertsWithTracking(host models.DockerHos
 }
 
 func (m *Manager) clearDockerHostContainerAlerts(host models.DockerHost) {
-	prefix := fmt.Sprintf("docker:%s/", strings.TrimSpace(host.ID))
-	updateTrackingPrefix := dockerUpdateTrackingHostPrefix(host)
-
-	m.mu.Lock()
-	toClear := make([]string, 0)
-	for storageKey, alert := range m.activeAlerts {
-		alertID := effectiveAlertID(alert, storageKey)
-		if dockerHostOwnsResourceAlert(alert, host, prefix) || isLegacyDockerHostContainerAlert(alert, host) {
-			toClear = append(toClear, alertID)
-		}
-	}
-	for _, resourceID := range m.core.PendingResourceIDs() {
-		if strings.HasPrefix(resourceID, prefix) {
-			m.core.DropPendingForResource(resourceID)
-		}
-	}
-	intentChanged := false
-	for key, pending := range m.intentPending {
-		if strings.HasPrefix(pending.ResourceID, prefix) {
-			intentChanged = m.clearIntentPendingNoLock(key) || intentChanged
-		}
-	}
-	for resourceID := range m.dockerRestartTracking {
-		if strings.HasPrefix(resourceID, prefix) {
-			delete(m.dockerRestartTracking, resourceID)
-		}
-	}
-	for resourceID := range m.dockerUpdateFirstSeen {
-		if strings.HasPrefix(resourceID, prefix) {
-			delete(m.dockerUpdateFirstSeen, resourceID)
-			delete(m.dockerUpdateLastObserved, resourceID)
-		}
-	}
-	for trackingKey := range m.dockerUpdateFirstSeenByIdentity {
-		if strings.HasPrefix(trackingKey, updateTrackingPrefix) {
-			m.forgetDockerUpdateIdentityNoLock(trackingKey)
-		}
-	}
-	m.mu.Unlock()
-	if intentChanged {
-		m.saveActiveAlertsAsync("docker host container pending intent cleared")
-	}
-
-	for _, alertID := range toClear {
-		m.clearAlert(alertID)
-	}
+	m.cleanupDockerContainerAlertsWithTracking(host, nil, map[string]struct{}{})
 }

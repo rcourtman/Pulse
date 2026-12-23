@@ -30,17 +30,7 @@ func (m *Manager) CheckStorageWithCapacityTrend(storage models.Storage, trend Ca
 	resourceIDs := storageAlertResourceIDs(storage)
 	if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("storage"); allDisabled {
 		m.mu.RUnlock()
-		clears := make([]policyAlertClear, 0, 2*len(resourceIDs))
-		for _, resourceID := range resourceIDs {
-			clears = append(clears,
-				policyAlertClear{stateID: canonicalMetricStateID(resourceID, "usage"), label: "usage"},
-				policyAlertClear{stateID: canonicalConnectivityStateID(resourceID), label: "offline"},
-			)
-		}
-		m.clearAlertsDisabledByPolicy(clears, "storage", storage.Name, "all storage alerts disabled", zerolog.InfoLevel)
-		for _, resourceID := range resourceIDs {
-			m.forgetMetricsAndConnectivity(resourceID, []string{"usage"}, "all storage alerts disabled")
-		}
+		m.clearDisabledStorageAlerts(storage, resourceIDs, "all storage alerts disabled", true)
 		return
 	}
 
@@ -48,11 +38,7 @@ func (m *Manager) CheckStorageWithCapacityTrend(storage models.Storage, trend Ca
 	m.mu.RUnlock()
 
 	if thresholds.Disabled {
-		for _, resourceID := range resourceIDs {
-			m.clearAlert(canonicalMetricStateID(resourceID, "usage"))
-			m.clearAlert(canonicalConnectivityStateID(resourceID))
-			m.forgetMetricsAndConnectivity(resourceID, []string{"usage"}, "storage alerts disabled")
-		}
+		m.clearDisabledStorageAlerts(storage, resourceIDs, "storage alerts disabled", false)
 		return
 	}
 
@@ -115,6 +101,28 @@ func (m *Manager) CheckStorageWithCapacityTrend(storage models.Storage, trend Ca
 	}
 }
 
+func (m *Manager) clearDisabledStorageAlerts(storage models.Storage, resourceIDs []string, reason string, logPolicy bool) {
+	if logPolicy {
+		clears := make([]policyAlertClear, 0, 2*len(resourceIDs))
+		for _, resourceID := range resourceIDs {
+			clears = append(clears,
+				policyAlertClear{stateID: canonicalMetricStateID(resourceID, "usage"), label: "usage"},
+				policyAlertClear{stateID: canonicalConnectivityStateID(resourceID), label: "offline"},
+			)
+		}
+		m.clearAlertsDisabledByPolicy(clears, "storage", storage.Name, reason, zerolog.InfoLevel)
+	} else {
+		for _, resourceID := range resourceIDs {
+			m.clearAlert(canonicalMetricStateID(resourceID, "usage"))
+			m.clearAlert(canonicalConnectivityStateID(resourceID))
+		}
+	}
+	for _, resourceID := range resourceIDs {
+		m.forgetMetricsAndConnectivity(resourceID, []string{"usage"}, reason)
+	}
+	m.clearStorageZFSAlerts(storage)
+}
+
 // A missing status is not a healthy poll, nor another outage confirmation.
 // Preserve a firing occurrence while restarting both consecutive-observation
 // runs and any pending intent grace. Capacity remains independently observable.
@@ -130,13 +138,16 @@ func (m *Manager) interruptStorageConnectivityRun(resourceID string) {
 	}
 }
 
-// clearStorageZFSAlerts removes ZFS pool/device alerts for a storage that no
-// longer carries an attached ZFS pool. checkZFSPoolHealth can only clear its
-// own alerts while the pool stays attached, so a storage whose attachment goes
-// away (a shared storage that was wrongly matched to a node-local pool, or a
-// pool genuinely detached from a storage) would otherwise keep its stale ZFS
-// alerts until the multi-day cleanup (#1731).
-func (m *Manager) clearStorageZFSAlerts(storage models.Storage) {
+// clearStorageZFSAlerts removes ZFS pool/device alerts for a storage. Without
+// a retained device set, all ZFS alerts for the storage are cleared (detached
+// pool or disabled storage); with one, only zfs-device alerts absent from
+// retainedDevices are cleared so replaced/removed disks do not leave stale
+// alerts (#1731).
+func (m *Manager) clearStorageZFSAlerts(storage models.Storage, retained ...map[string]struct{}) {
+	var retainedDevices map[string]struct{}
+	if len(retained) > 0 {
+		retainedDevices = retained[0]
+	}
 	storageID := strings.TrimSpace(storage.ID)
 	if storageID == "" {
 		return
@@ -156,13 +167,27 @@ func (m *Manager) clearStorageZFSAlerts(storage models.Storage) {
 			continue
 		}
 		switch alert.Type {
-		case "zfs-pool-state", "zfs-pool-errors", "zfs-device":
+		case "zfs-pool-state", "zfs-pool-errors":
+			if retainedDevices != nil {
+				continue
+			}
+		case "zfs-device":
 		default:
 			continue
 		}
 		resourceID := strings.TrimSpace(alert.ResourceID)
 		if resourceID != storageID && !strings.HasPrefix(resourceID, compositePrefix) {
 			continue
+		}
+		if retainedDevices != nil {
+			if _, keep := retainedDevices[resourceID]; keep {
+				continue
+			}
+			if deviceName := metadataStringValue(alert.Metadata, "device_name"); deviceName != "" {
+				if _, keep := retainedDevices[deviceName]; keep {
+					continue
+				}
+			}
 		}
 		if publicID, cleared := m.resolveActiveAlertNoLock(alertID); cleared {
 			clearedIDs = append(clearedIDs, publicID)
@@ -257,18 +282,13 @@ func isStorageInventoryAlert(alert *Alert) bool {
 	if alert == nil {
 		return false
 	}
-
-	if alert.Metadata != nil {
-		if resourceType, ok := alert.Metadata["resourceType"].(string); ok && strings.EqualFold(strings.TrimSpace(resourceType), "storage") {
-			return true
-		}
+	if resourceType := alertMetadataResourceType(alert); resourceType != "" {
+		return resourceType == "storage"
 	}
-
 	switch alert.Type {
 	case "storage", "usage", "zfs-pool-state", "zfs-pool-errors", "zfs-device", "offline":
 		return true
 	}
-
 	return false
 }
 
@@ -379,8 +399,14 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 	}
 
 	// Check individual devices for errors
+	seenDevices := make(map[string]struct{}, len(pool.Devices)*2)
 	for _, device := range pool.Devices {
 		alertID := fmt.Sprintf("zfs-device-%s-%s", storage.ID, device.Name)
+		deviceSpecResourceID := storage.ID + "/zfs-pool:" + sanitizeHostComponent(pool.Name) + "/device:" + sanitizeHostComponent(device.Name)
+		seenDevices[deviceSpecResourceID] = struct{}{}
+		if deviceName := strings.TrimSpace(device.Name); deviceName != "" {
+			seenDevices[deviceName] = struct{}{}
+		}
 		deviceAssessment := zfsDeviceAssessment(device)
 		metadata := map[string]interface{}{
 			"pool_name":         pool.Name,
@@ -392,13 +418,13 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 			"storageResourceId": storage.ID,
 		}
 		result, _ := m.syncCanonicalHealthAssessmentAlert(canonicalHealthAssessmentAlertParams{
-			SpecID:         storage.ID + "/zfs-pool:" + sanitizeHostComponent(pool.Name) + "/device:" + sanitizeHostComponent(device.Name) + "-health",
+			SpecID:         deviceSpecResourceID + "-health",
 			Signal:         "zfs-device",
 			Codes:          zfsDeviceAssessmentCodes,
 			Reasons:        deviceAssessment.Reasons,
 			AlertID:        alertID,
 			AlertType:      "zfs-device",
-			SpecResourceID: storage.ID + "/zfs-pool:" + sanitizeHostComponent(pool.Name) + "/device:" + sanitizeHostComponent(device.Name),
+			SpecResourceID: deviceSpecResourceID,
 			ResourceID:     storage.ID,
 			ResourceName:   formatZFSDeviceResourceName(storage.Name, pool.Name, device.Name),
 			ResourceType:   unifiedresources.ResourceTypeStorage,
@@ -418,6 +444,9 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 				Str("node", storage.Node).
 				Msg("ZFS device has issues")
 		}
+	}
+	if len(pool.Devices) > 0 {
+		m.clearStorageZFSAlerts(storage, seenDevices)
 	}
 }
 
@@ -443,9 +472,6 @@ func formatZFSDeviceResourceName(storageName, poolName, deviceName string) strin
 // checkStorageOffline creates an alert for offline/unavailable storage
 func (m *Manager) checkStorageOffline(storage models.Storage) {
 	alertID := fmt.Sprintf("storage-offline-%s", storage.ID)
-
-	m.mu.Lock()
-	m.mu.Unlock()
 
 	m.mu.RLock()
 	thresholds := m.resolveStorageThresholdsNoLock(storage)
