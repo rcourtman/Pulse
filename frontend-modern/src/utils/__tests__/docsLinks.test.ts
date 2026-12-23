@@ -590,6 +590,16 @@ describe('docsLinks', () => {
     expect(agent).toContain('MIGRATION.md#configuration-transfer');
   });
 
+  it('documents that a recovery token is read from the data directory', () => {
+    for (const root of ['docs', path.join('frontend-modern', 'public', 'docs')]) {
+      const api = readFileSync(path.join(repoRoot, root, 'API.md'), 'utf8');
+      const sessions = api.split('### Recovery sessions (direct loopback)')[1].split('\n### ')[0];
+      expect(sessions).toContain('`.recovery_token`');
+      expect(sessions).toContain('never returns it in the response');
+      expect(sessions).toContain('including from loopback');
+    }
+  });
+
   it('keeps lockout and incident reporting guidance safe for the affected client', () => {
     const troubleshooting = readFileSync(path.join(repoRoot, 'docs', 'TROUBLESHOOTING.md'), 'utf8');
     const recovery = troubleshooting.split('### Recovery Mode')[1].split('\n---')[0];

@@ -179,6 +179,55 @@ func (r *RecoveryTokenStore) GenerateRecoveryToken(duration time.Duration, ip st
 	return tokenStr, nil
 }
 
+// recoveryTokenFileName is where a token issued over HTTP is delivered, inside
+// the data directory. Reaching the loopback port does not show that a caller
+// runs the Pulse host: a same-host reverse proxy can look exactly like a local
+// shell. Reading this file does.
+const recoveryTokenFileName = ".recovery_token"
+
+// IssueRecoveryTokenFile creates a recovery token and writes it, owner-readable
+// only, to the data directory instead of returning it to the caller.
+func (r *RecoveryTokenStore) IssueRecoveryTokenFile(duration time.Duration, ip string) error {
+	token, err := r.GenerateRecoveryToken(duration, ip)
+	if err != nil {
+		return err
+	}
+	if err := r.writeTokenFile(token); err != nil {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		delete(r.tokens, recoveryTokenHash(token))
+		return errors.Join(fmt.Errorf("deliver recovery token: %w", err), r.saveUnsafe())
+	}
+	return nil
+}
+
+// writeTokenFile replaces the delivery file through a private temporary file,
+// so a link or a wider mode already at that path is never written through.
+func (r *RecoveryTokenStore) writeTokenFile(token string) (retErr error) {
+	file, err := os.CreateTemp(r.dataPath, recoveryTokenFileName+".*.tmp")
+	if err != nil {
+		return err
+	}
+	published := false
+	defer func() {
+		if !published {
+			if err := os.Remove(file.Name()); err != nil && !os.IsNotExist(err) {
+				retErr = errors.Join(retErr, err)
+			}
+		}
+	}()
+
+	_, writeErr := file.WriteString(token + "\n")
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return err
+	}
+	if err := os.Rename(file.Name(), filepath.Join(r.dataPath, recoveryTokenFileName)); err != nil {
+		return err
+	}
+	published = true
+	return nil
+}
+
 // IsRecoveryTokenValidConstantTime checks token validity without consuming it.
 // This is intended for preflight decisions (e.g., CSRF skip routing).
 func (r *RecoveryTokenStore) IsRecoveryTokenValidConstantTime(providedToken string, ip string) bool {

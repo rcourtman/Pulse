@@ -37,7 +37,9 @@ var loopbackProxyHeaders = []string{
 //
 // A same-host proxy that rewrites Host to a loopback address and adds no
 // forwarding headers still cannot be told apart from a local client, so such
-// a proxy must add X-Forwarded-For (see docs/REVERSE_PROXY.md).
+// a proxy must add X-Forwarded-For (see docs/REVERSE_PROXY.md). That is why
+// this rule is never enough for recovery once authentication is configured:
+// see recoveryTokenFileName.
 func isDirectLoopbackRequest(req *http.Request) bool {
 	if req == nil {
 		return false

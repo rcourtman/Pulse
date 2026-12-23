@@ -4383,6 +4383,11 @@ instead of lifecycle-local centered icon/text shells.
 
 ## Extension Points
 
+Recovery on the shared `internal/api/` boundary is not an enrolment or agent
+credential path. A loopback caller there, an agent on the Pulse host included,
+gets no recovery token in a response: it is written to `.recovery_token` in the
+server's data directory, and `disable_auth` requires it.
+
 ### Exact executable identity and ARM target selection
 
 The standalone proof requires actual PASS events for its native target and

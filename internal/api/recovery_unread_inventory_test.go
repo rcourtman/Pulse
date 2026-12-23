@@ -340,7 +340,6 @@ func testRecoveryUnreadStartupHTTP(t *testing.T) {
 				router.ServeHTTP(rec, req)
 				var result struct {
 					Success bool   `json:"success"`
-					Token   string `json:"token"`
 					Message string `json:"message"`
 				}
 				if rec.Code == http.StatusOK {
@@ -354,7 +353,15 @@ func testRecoveryUnreadStartupHTTP(t *testing.T) {
 				if len(rec.Result().Cookies()) != 0 || strings.Contains(rec.Body.String(), dir) || strings.Contains(rec.Body.String(), string(before)) || strings.Contains(rec.Body.String(), "token_hash") {
 					t.Fatal("issuance disclosed stored authority or established a session")
 				}
-				return rec, result.Success, result.Token
+				var raw string
+				if result.Success {
+					data, err := os.ReadFile(filepath.Join(dir, recoveryTokenFileName))
+					if err != nil {
+						t.Fatal(err)
+					}
+					raw = strings.TrimSpace(string(data))
+				}
+				return rec, result.Success, raw
 			}
 			if rec, _, _ := generate("203.0.113.42:12345"); rec.Code != http.StatusForbidden {
 				t.Fatal("startup failure widened remote token issuance")
