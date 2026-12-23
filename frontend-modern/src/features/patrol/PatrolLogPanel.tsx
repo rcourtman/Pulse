@@ -7,10 +7,10 @@ import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
-import { PatrolResourceName } from './PatrolResourceName';
 import { patrolRoundCheckLabel } from './patrolRoundsPresentation';
 import { sessionCanActOnPatrolActions } from './patrolSessionAccess';
 import { buildPatrolWorkspacePath } from './patrolWorkspaceRouting';
+import { usePatrolResourceName } from './usePatrolResourceName';
 
 const PREVIEW = 12;
 
@@ -36,7 +36,10 @@ const describe = (entry: PatrolLogEntry): string => {
   }
 };
 
-const LogEntry: Component<{ entry: PatrolLogEntry }> = (props) => {
+const LogEntry: Component<{
+  entry: PatrolLogEntry;
+  Name: ReturnType<typeof usePatrolResourceName>;
+}> = (props) => {
   const now = useRelativeTimeNow();
   return (
     <li class="flex items-start gap-3 px-4 py-2.5 text-sm sm:px-5">
@@ -44,7 +47,7 @@ const LogEntry: Component<{ entry: PatrolLogEntry }> = (props) => {
       <p class="min-w-0 flex-1 wrap-break-word text-muted">
         <Show when={props.entry.name}>
           <span class="font-medium text-base-content">
-            <PatrolResourceName id={props.entry.resource_id} name={props.entry.name!} />
+            <props.Name id={props.entry.resource_id} name={props.entry.name!} />
           </span>
           :{' '}
         </Show>
@@ -84,6 +87,7 @@ const HANDLED = 4;
 export const PatrolHandledPanel: Component = () => {
   const now = useRelativeTimeNow();
   const entries = usePatrolLog();
+  const Name = usePatrolResourceName();
   const handled = createMemo(() =>
     entries().filter(
       (entry) =>
@@ -124,7 +128,9 @@ export const PatrolHandledPanel: Component = () => {
           }
         >
           <ol class="divide-y divide-border">
-            <For each={handled().slice(0, HANDLED)}>{(entry) => <LogEntry entry={entry} />}</For>
+            <For each={handled().slice(0, HANDLED)}>
+              {(entry) => <LogEntry entry={entry} Name={Name} />}
+            </For>
           </ol>
           <p class="border-t border-border px-4 py-2 text-sm sm:px-5">
             <A href={buildPatrolWorkspacePath('activity')} class={linkClass}>
@@ -142,6 +148,7 @@ export const PatrolHandledPanel: Component = () => {
 /** What Patrol noticed and did, newest first. */
 export const PatrolLogPanel: Component = () => {
   const entries = usePatrolLog();
+  const Name = usePatrolResourceName();
   const [showsAll, setShowsAll] = createSignal(false);
   const visible = createMemo(() => (showsAll() ? entries() : entries().slice(0, PREVIEW)));
 
@@ -159,7 +166,7 @@ export const PatrolLogPanel: Component = () => {
           What Patrol noticed and did
         </h2>
         <ol class="divide-y divide-border">
-          <For each={visible()}>{(entry) => <LogEntry entry={entry} />}</For>
+          <For each={visible()}>{(entry) => <LogEntry entry={entry} Name={Name} />}</For>
         </ol>
         <Show when={!showsAll() && entries().length > PREVIEW}>
           <div class="border-t border-border px-2 py-1 sm:px-3">

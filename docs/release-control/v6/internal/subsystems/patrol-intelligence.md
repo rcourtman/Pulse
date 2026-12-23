@@ -3288,9 +3288,10 @@ Proofs: `patrolRounds.test.tsx`, `PatrolUpdatesPanel.test.tsx`.
 
 ### Names lead to the thing (23 December 2026)
 
-`PatrolResourceName` draws the name of something Patrol looks after, in the lists,
-the update schedules and the log, and links to it while it exists. The Updates
-card says that Patrol can't install updates here yet before it says what is
-missing.
+`usePatrolResourceName` draws the name of something Patrol looks after, in the
+lists, the update schedules and the log, and links to it while it exists. A panel
+calls it once, because reading all resources again for every name keeps the
+browser busy. The Updates card says that Patrol can't install updates here yet
+before it says what is missing.
 
 Proofs: `patrolRounds.test.tsx`, `PatrolUpdateSchedule.test.tsx`.

@@ -36,11 +36,11 @@ import {
   type PatrolRoundIssueGroup,
 } from './patrolRoundsPresentation';
 import { listPatrolNeeds, patrolCheckTotals } from './patrolNeeds';
-import { PatrolResourceName } from './PatrolResourceName';
 import {
   sessionCanActOnPatrolActions,
   sessionCanManagePatrolObjectives,
 } from './patrolSessionAccess';
+import { usePatrolResourceName } from './usePatrolResourceName';
 import {
   buildPatrolWorkspacePath,
   KEEP_UPDATED_QUERY,
@@ -62,6 +62,7 @@ export const PatrolRoundsPanel: Component<{
   showsSetup?: boolean;
 }> = (props) => {
   const location = useLocation();
+  const Name = usePatrolResourceName();
   const [busy, setBusy] = createSignal('');
   const [error, setError] = createSignal('');
   const rounds = patrolRoundsStore.rounds;
@@ -147,10 +148,7 @@ export const PatrolRoundsPanel: Component<{
           fallback={
             <Issue issue={props.group.issues[0]}>
               <span class="font-medium">
-                <PatrolResourceName
-                  id={props.group.issues[0].resourceId}
-                  name={props.group.issues[0].name}
-                />
+                <Name id={props.group.issues[0].resourceId} name={props.group.issues[0].name} />
               </span>
               <span class="text-base-content">: {props.group.issues[0].check.summary}</span>
             </Issue>
@@ -176,7 +174,7 @@ export const PatrolRoundsPanel: Component<{
                 {(issue) => (
                   <li>
                     <Issue issue={issue}>
-                      <PatrolResourceName id={issue.resourceId} name={issue.name} />
+                      <Name id={issue.resourceId} name={issue.name} />
                       <span class="text-muted">: {issue.check.summary}</span>
                     </Issue>
                   </li>
@@ -383,7 +381,7 @@ export const PatrolRoundsPanel: Component<{
                 {(issue) => (
                   <li>
                     <Issue issue={issue} undo>
-                      <PatrolResourceName id={issue.resourceId} name={issue.name} />
+                      <Name id={issue.resourceId} name={issue.name} />
                       <span class="text-muted">: {issue.check.summary}</span>
                     </Issue>
                   </li>

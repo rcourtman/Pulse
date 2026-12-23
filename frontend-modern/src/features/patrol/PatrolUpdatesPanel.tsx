@@ -31,8 +31,8 @@ import {
   PatrolUpdateFields,
   suggestedPatrolUpdateSchedule,
 } from './PatrolUpdateFields';
-import { PatrolResourceName } from './PatrolResourceName';
 import { PatrolUpdateGap } from './PatrolUpdateGap';
+import { usePatrolResourceName } from './usePatrolResourceName';
 import { patrolBehindOnSecurity } from './patrolRoundsPresentation';
 import { sessionCanActOnPatrolActions } from './patrolSessionAccess';
 import { KEEP_UPDATED_QUERY, KEEP_UPDATED_SECURITY } from './patrolWorkspaceRouting';
@@ -79,6 +79,7 @@ const scheduleOf = (schedule: Schedule): Schedule => ({
 /** Lets someone hand the updates of many things to Patrol in one go. */
 export const PatrolUpdatesPanel: Component = () => {
   const location = useLocation();
+  const Name = usePatrolResourceName();
   const now = useRelativeTimeNow();
   const [subjects, setSubjects] = createSignal<PatrolUpdateSubject[] | null>(null);
   const [draft, setDraft] = createSignal<Draft | null>(null);
@@ -222,7 +223,7 @@ export const PatrolUpdatesPanel: Component = () => {
             ariaLabel={trouble() ? 'Needs you' : 'Fine'}
           />
           <p class="min-w-0 wrap-break-word">
-            <PatrolResourceName id={props.subject.resource_id} name={nameOf(props.subject)} />
+            <Name id={props.subject.resource_id} name={nameOf(props.subject)} />
             <span class="text-muted">
               :{' '}
               <Show
