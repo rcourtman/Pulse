@@ -12739,3 +12739,7 @@ the two are presented as one. Verified by
 `internal/unifiedresources/health_test.go` and
 `TestBroadcastHealthBindsDockerServiceAlertOwner` in
 `internal/monitoring/broadcast_metrics_snapshot_test.go`.
+
+### Patrol reasoning effort setting unchanged for agents (23 December 2026)
+
+Adding optional `patrol_reasoning_effort` on `/api/settings/ai` (`internal/api/ai_handlers.go`) configures only Patrol AI provider reasoning requests (`Pulse#7280`) and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.

@@ -288,7 +288,7 @@ func (s *Service) runPatrolToolPreflight(ctx context.Context, providerName, mode
 			},
 		},
 		MaxTokens:        256,
-		ReasoningEffort:  providers.ReasoningEffortLow,
+		ReasoningEffort:  providers.ReasoningEffort(cfg.GetPatrolReasoningEffort()),
 		MinContextTokens: chat.PatrolProviderMinContextTokens,
 	}
 	if parsedProvider == config.AIProviderGemini {

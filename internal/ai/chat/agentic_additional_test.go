@@ -113,21 +113,45 @@ func TestAgenticLoop_Setters(t *testing.T) {
 func TestPatrolDetectionInferenceAllowanceDoesNotConstrainInvestigation(t *testing.T) {
 	t.Parallel()
 	detection := providers.ChatRequest{}
-	applyExecutionInferenceAllowance(&detection, tools.ProfilePatrolDetection, false, 0)
+	applyExecutionInferenceAllowance(&detection, tools.ProfilePatrolDetection, false, 0, "")
 	if detection.MaxTokens != patrolDetectionTurnOutputAllowance || detection.ReasoningEffort != providers.ReasoningEffortLow {
 		t.Fatalf("detection allowance = %+v", detection)
 	}
 
+	detectionNone := providers.ChatRequest{}
+	applyExecutionInferenceAllowance(&detectionNone, tools.ProfilePatrolDetection, false, 0, providers.ReasoningEffortNone)
+	if detectionNone.MaxTokens != patrolDetectionTurnOutputAllowance || detectionNone.ReasoningEffort != providers.ReasoningEffortNone {
+		t.Fatalf("detection none allowance = %+v", detectionNone)
+	}
+
 	nearLimit := providers.ChatRequest{}
-	applyExecutionInferenceAllowance(&nearLimit, tools.ProfilePatrolDetection, true, patrolDetectionRunOutputAllowance-400)
+	applyExecutionInferenceAllowance(&nearLimit, tools.ProfilePatrolDetection, true, patrolDetectionRunOutputAllowance-400, "")
 	if nearLimit.MaxTokens != patrolDetectionMinimumAllowance || nearLimit.ReasoningEffort != providers.ReasoningEffortLow {
 		t.Fatalf("near-limit allowance = %+v", nearLimit)
 	}
 
+	recoveryNone := providers.ChatRequest{}
+	applyPatrolOutputLimitRecoveryAllowance(&recoveryNone, 1000, providers.ReasoningEffortNone)
+	if recoveryNone.MaxTokens != patrolDetectionRecoveryAllowance || recoveryNone.ReasoningEffort != providers.ReasoningEffortNone {
+		t.Fatalf("recovery none allowance = %+v", recoveryNone)
+	}
+
+	recoveryHigh := providers.ChatRequest{}
+	applyPatrolOutputLimitRecoveryAllowance(&recoveryHigh, 1000, providers.ReasoningEffortHigh)
+	if recoveryHigh.MaxTokens != patrolDetectionRecoveryAllowance || recoveryHigh.ReasoningEffort != providers.ReasoningEffortLow {
+		t.Fatalf("recovery high should cap to low: %+v", recoveryHigh)
+	}
+
 	investigation := providers.ChatRequest{MaxTokens: 4096, ReasoningEffort: providers.ReasoningEffortHigh}
-	applyExecutionInferenceAllowance(&investigation, tools.ProfilePatrolInvestigation, false, patrolDetectionRunOutputAllowance)
+	applyExecutionInferenceAllowance(&investigation, tools.ProfilePatrolInvestigation, false, patrolDetectionRunOutputAllowance, "")
 	if investigation.MaxTokens != 4096 || investigation.ReasoningEffort != providers.ReasoningEffortHigh {
 		t.Fatalf("investigation allowance was changed: %+v", investigation)
+	}
+
+	investigationOverride := providers.ChatRequest{MaxTokens: 4096}
+	applyExecutionInferenceAllowance(&investigationOverride, tools.ProfilePatrolInvestigation, false, patrolDetectionRunOutputAllowance, providers.ReasoningEffortNone)
+	if investigationOverride.MaxTokens != 4096 || investigationOverride.ReasoningEffort != providers.ReasoningEffortNone {
+		t.Fatalf("investigation explicit override was not applied: %+v", investigationOverride)
 	}
 }
 
@@ -1024,6 +1048,81 @@ func TestAgenticLoopOrdersSameTurnPatrolFindingReadBeforeAssessment(t *testing.T
 	defer creator.mu.Unlock()
 	if len(creator.assessments) != 1 || creator.assessments[0].FindingID != "finding-existing" {
 		t.Fatalf("assessments = %+v, want one existing-finding verdict", creator.assessments)
+	}
+}
+
+func TestAgenticLoop_PatrolReasoningEffortOverrideFlowsThroughWatchAndRecovery(t *testing.T) {
+	t.Parallel()
+	provider := &stubStreamingProvider{}
+	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
+	executor.ApplyExecutionProfile(tools.ProfilePatrolDetection)
+	loop := NewAgenticLoop(provider, executor, "full Patrol prompt")
+	loop.SetExecutionProfile(tools.ProfilePatrolDetection)
+	loop.SetPatrolReasoningEffort(providers.ReasoningEffortNone)
+	loop.SetMaxTurns(3)
+
+	var seenEfforts []providers.ReasoningEffort
+	provider.chatStream = func(_ context.Context, req providers.ChatRequest, callback providers.StreamCallback) error {
+		seenEfforts = append(seenEfforts, req.ReasoningEffort)
+		if len(seenEfforts) == 1 {
+			callback(providers.StreamEvent{Type: "content", Data: providers.ContentEvent{Text: "partial"}})
+			callback(providers.StreamEvent{Type: "done", Data: providers.DoneEvent{StopReason: "length", OutputTokens: 2048}})
+			return nil
+		}
+		callback(providers.StreamEvent{Type: "content", Data: providers.ContentEvent{Text: "All systems checked."}})
+		callback(providers.StreamEvent{Type: "done", Data: providers.DoneEvent{StopReason: "end_turn", OutputTokens: 120}})
+		return nil
+	}
+
+	_, err := loop.ExecuteWithTools(context.Background(), "patrol-effort-none", []Message{{Role: "user", Content: "Run patrol check."}}, []providers.Tool{{Name: agentcapabilities.PatrolReportFindingToolName}}, func(StreamEvent) {})
+	if err != nil {
+		t.Fatalf("ExecuteWithTools failed: %v", err)
+	}
+	if len(seenEfforts) != 2 {
+		t.Fatalf("expected 2 provider calls (initial + recovery), got %d: %v", len(seenEfforts), seenEfforts)
+	}
+	for i, effort := range seenEfforts {
+		if effort != providers.ReasoningEffortNone {
+			t.Fatalf("turn %d reasoning effort = %q, want %q", i, effort, providers.ReasoningEffortNone)
+		}
+	}
+}
+
+func TestAgenticLoop_InvestigationOutputLimitRecoveryHonorsNoneOverride(t *testing.T) {
+	t.Parallel()
+	provider := &stubStreamingProvider{}
+	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
+	executor.ApplyExecutionProfile(tools.ProfilePatrolInvestigation)
+	loop := NewAgenticLoop(provider, executor, "full investigation prompt")
+	loop.SetExecutionProfile(tools.ProfilePatrolInvestigation)
+	loop.SetPatrolReasoningEffort(providers.ReasoningEffortNone)
+	loop.SetMaxTurns(1)
+	loop.totalEvidenceCalls = 1
+
+	var seenEfforts []providers.ReasoningEffort
+	provider.chatStream = func(_ context.Context, req providers.ChatRequest, callback providers.StreamCallback) error {
+		seenEfforts = append(seenEfforts, req.ReasoningEffort)
+		if len(seenEfforts) == 1 {
+			callback(providers.StreamEvent{Type: "content", Data: providers.ContentEvent{Text: "unfinished"}})
+			callback(providers.StreamEvent{Type: "done", Data: providers.DoneEvent{StopReason: "length", OutputTokens: 4096}})
+			return nil
+		}
+		callback(providers.StreamEvent{Type: "content", Data: providers.ContentEvent{Text: "### Investigation Summary\nDone.\n\n### Root Cause\nKnown.\n\n### Affected Resources\nHost.\n\n### Recommendation\nNone.\n\n### Conclusion\nRESOLVED"}})
+		callback(providers.StreamEvent{Type: "done", Data: providers.DoneEvent{StopReason: "end_turn", OutputTokens: 100}})
+		return nil
+	}
+
+	_, err := loop.ExecuteWithTools(context.Background(), "investigation-effort-none", []Message{{Role: "user", Content: "Investigate."}}, []providers.Tool{{Name: agentcapabilities.PulseQueryToolName}}, func(StreamEvent) {})
+	if err != nil {
+		t.Fatalf("investigation recovery failed: %v", err)
+	}
+	if len(seenEfforts) != 2 {
+		t.Fatalf("expected 2 provider calls, got %d: %v", len(seenEfforts), seenEfforts)
+	}
+	for i, effort := range seenEfforts {
+		if effort != providers.ReasoningEffortNone {
+			t.Fatalf("turn %d reasoning effort = %q, want %q", i, effort, providers.ReasoningEffortNone)
+		}
 	}
 }
 

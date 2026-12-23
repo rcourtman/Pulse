@@ -49,6 +49,30 @@ func newPatrolPreflightTestService(t *testing.T, model string, handler http.Hand
 	return &patrolPreflightTestService{svc: svc, server: server}
 }
 
+func TestRunPatrolToolPreflightForwardsConfiguredReasoningEffort(t *testing.T) {
+	t.Parallel()
+	var captured struct {
+		ReasoningEffort string `json:"reasoning_effort"`
+	}
+	harness := newPatrolPreflightTestService(t, "openai:qwen3-8b", func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&captured); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"chatcmpl-1","model":"qwen3-8b","choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call-1","type":"function","function":{"name":"patrol_verify_tool_support","arguments":"{\"ok\":true}"}}]},"finish_reason":"tool_calls"}]}`))
+	})
+	harness.svc.cfg.PatrolReasoningEffort = config.PatrolReasoningEffortNone
+
+	result := harness.svc.RunPatrolToolPreflight(context.Background(), "", "")
+	if !result.Success || !result.ToolCallObserved {
+		t.Fatalf("expected preflight success with tool call, got %+v", result)
+	}
+	if captured.ReasoningEffort != config.PatrolReasoningEffortNone {
+		t.Fatalf("preflight reasoning_effort = %q, want %q", captured.ReasoningEffort, config.PatrolReasoningEffortNone)
+	}
+}
+
 func TestPatrolPreflightTimeoutIsRouteAware(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

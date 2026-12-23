@@ -692,6 +692,11 @@ type AgenticLoop struct {
 	// Assistant, Patrol detection, Patrol investigation). It owns
 	// non-interactive behavior and the prompt's execution-mode text.
 	executionProfile tools.ExecutionProfile
+	// patrolReasoningEffort holds the optional operator-configured reasoning
+	// effort hint for Patrol runs ("none", "low", "medium", "high"). Empty
+	// keeps the profile default ("low" for Watch, provider default for
+	// investigations).
+	patrolReasoningEffort providers.ReasoningEffort
 
 	// Knowledge accumulator for fact extraction across turns
 	knowledgeAccumulator *KnowledgeAccumulator
@@ -955,7 +960,7 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 			}
 		}
 		if !patrolOutputLimitRecoveryTurn && investigationOutputLimitRecoveryPending && !investigationOutputLimitRecoveryAttempted {
-			if !applyInvestigationOutputLimitRecoveryRequest(&req, a.currentExecutionProfile()) {
+			if !applyInvestigationOutputLimitRecoveryRequest(&req, a.currentExecutionProfile(), a.currentPatrolReasoningEffort()) {
 				return resultMessages, fmt.Errorf("Patrol investigation exhausted its output budget before a conclusion, and its evidence-only recovery profile is unavailable")
 			}
 			investigationOutputLimitRecoveryTurn = true
@@ -1039,9 +1044,10 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 				textOnlySafetyBrake = len(req.Tools) == 0
 			}
 		}
-		applyExecutionInferenceAllowance(&req, a.currentExecutionProfile(), false, a.totalOutputTokens)
+		configuredEffort := a.currentPatrolReasoningEffort()
+		applyExecutionInferenceAllowance(&req, a.currentExecutionProfile(), false, a.totalOutputTokens, configuredEffort)
 		if patrolOutputLimitRecoveryTurn {
-			applyPatrolOutputLimitRecoveryAllowance(&req, a.totalOutputTokens)
+			applyPatrolOutputLimitRecoveryAllowance(&req, a.totalOutputTokens, configuredEffort)
 		}
 		applyExecutionRuntimeEnvelope(&req, a.currentExecutionProfile())
 

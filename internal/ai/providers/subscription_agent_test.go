@@ -678,6 +678,14 @@ func TestSubscriptionAgentReasoningEffortArguments(t *testing.T) {
 	if err != nil || strings.Join(codex, " ") != `--config model_reasoning_effort="low"` {
 		t.Fatalf("Codex effort args = %v, err = %v", codex, err)
 	}
+	claudeNone, err := subscriptionAgentReasoningEffortArgs(SubscriptionAgentClaude, ReasoningEffortNone)
+	if err != nil || strings.Join(claudeNone, " ") != "--effort low" {
+		t.Fatalf("Claude none effort args = %v, err = %v", claudeNone, err)
+	}
+	codexNone, err := subscriptionAgentReasoningEffortArgs(SubscriptionAgentCodex, ReasoningEffortNone)
+	if err != nil || strings.Join(codexNone, " ") != `--config model_reasoning_effort="none"` {
+		t.Fatalf("Codex none effort args = %v, err = %v", codexNone, err)
+	}
 	if _, err := subscriptionAgentReasoningEffortArgs(SubscriptionAgentClaude, ReasoningEffort("unbounded")); err == nil {
 		t.Fatal("invalid reasoning effort was accepted")
 	}
