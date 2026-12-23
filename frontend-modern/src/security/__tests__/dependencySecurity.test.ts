@@ -21,17 +21,12 @@ const manifest = JSON.parse(
 const lock = JSON.parse(
   readFileSync(new URL('../../../package-lock.json', import.meta.url), 'utf8'),
 ) as PackageLock;
+const portalDir = new URL('../../../../internal/cloudcp/portal/frontend/', import.meta.url);
 const portalManifest = JSON.parse(
-  readFileSync(
-    new URL('../../../../internal/cloudcp/portal/frontend/package.json', import.meta.url),
-    'utf8',
-  ),
+  readFileSync(new URL('package.json', portalDir), 'utf8'),
 ) as PackageManifest;
 const portalLock = JSON.parse(
-  readFileSync(
-    new URL('../../../../internal/cloudcp/portal/frontend/package-lock.json', import.meta.url),
-    'utf8',
-  ),
+  readFileSync(new URL('package-lock.json', portalDir), 'utf8'),
 ) as PackageLock;
 
 const tsconfig = readFileSync(new URL('../../../tsconfig.json', import.meta.url), 'utf8');
