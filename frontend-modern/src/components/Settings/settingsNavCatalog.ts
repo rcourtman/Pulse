@@ -1,3 +1,4 @@
+import { DecorativePatrolIcon } from '@/components/Brand/PulsePatrolLogo';
 import RadioTower from 'lucide-solid/icons/radio-tower';
 import Cloud from 'lucide-solid/icons/cloud';
 import Shield from 'lucide-solid/icons/shield';
@@ -152,8 +153,7 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
           'schedule',
           'model',
         ],
-        icon: Activity,
-        iconProps: { strokeWidth: 2 },
+        icon: DecorativePatrolIcon,
         requiredCapability: 'pulseIntelligenceRead',
       },
       {

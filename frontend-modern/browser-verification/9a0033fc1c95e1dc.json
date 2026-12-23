@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "base_sha": "e4e0d5d9d5bbad89bf7f07b92471315d2f4e350b",
+  "verified_at": "2026-12-23T10:11:07Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/components/Alerts/InvestigateAlertButton.tsx",
+    "frontend-modern/src/components/Brand/PulsePatrolLogo.tsx",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx",
+    "frontend-modern/src/components/Settings/settingsNavCatalog.ts",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadIORateValue.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx",
+    "frontend-modern/src/features/patrol/PatrolTabLabel.tsx",
+    "frontend-modern/src/features/patrol/PatrolWatchMark.tsx",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx",
+    "frontend-modern/src/index.css"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/AppLayout.tsx": "74285aaf38a449accaffc592f807437be25e4ef34f546a54168c58890b59c9ef",
+    "frontend-modern/src/components/Alerts/InvestigateAlertButton.tsx": "37c78ffd2625b4d967de254ecbc3cb8b0e69585aa527b1cd04769137d4cc4ed0",
+    "frontend-modern/src/components/Brand/PulsePatrolLogo.tsx": "c0f76f545c512ffd13cb7730e13708a1fc717196f51cf21fdbbd28a3e4e6180e",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx": "f7ac62441495ce68de8c85719db351cc9d0971fcb224a94c170d90ac2e0800f9",
+    "frontend-modern/src/components/Settings/settingsNavCatalog.ts": "231b18a5394f05dc95891cf92d93ad7c27bf86f983c470ec1a946002e06a1cac",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx": "c93e51863094e4da9ec25bae0ae68c57a0cdcb1bf824666f19feb03bb49fc0ba",
+    "frontend-modern/src/components/Workloads/WorkloadIORateValue.tsx": "f10d66a927a036565ff4b056b3f2478e6563672a17a482d1619e7ce85ce956f7",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "2acfacb536032dd9fb427b3c1572218a9052fe8b8cceeb82b20c06e797cc5c52",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "dbc9ac0a6a42ea51099b850be192d5c206d0772a04dc4a4948b58dc9204ae356",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx": "40263b5e22c7e7a515cc852cbe70f25db0ca54e85d6b5c9afca12cd22dfb5583",
+    "frontend-modern/src/features/patrol/PatrolTabLabel.tsx": "4f625881d23ed12843ec807747fea017c9e9a8aa0cefdaf1c0c1996242557a67",
+    "frontend-modern/src/features/patrol/PatrolWatchMark.tsx": "37842838f971ec6ac202e065badb0737676013757033a3cb108bd7c94c93f9c4",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx": "9f2027132d09913314abf10d72649bf19b22904454057c79af1243f2cca53eb4",
+    "frontend-modern/src/index.css": "b83f4941cbcdf1dc0af762812d4bc6f95c58a81159e29efdde7cbfea2fca578d"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/map",
+    "/patrol",
+    "/patrol/protection",
+    "/settings/pulse-intelligence/patrol",
+    "/alerts"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1440x900 dark and light, and phone 390x844 dark, with no horizontal overflow and no page errors",
+    "One watch needing attention and the others fine, on table rows, the overview strip, the Map chip and Map badges",
+    "Patrol tab active and inactive in the navigation"
+  ],
+  "interactions": [
+    "Opened every listed page from the running build with mock data and compared the mark in each place",
+    "Opened a container drawer and its Patrol tab"
+  ]
+}

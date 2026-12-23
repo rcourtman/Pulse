@@ -215,6 +215,12 @@
   --color-border-subtle: var(--color-border-subtle);
   --color-base-content: var(--color-text-base);
   --color-muted: var(--color-text-muted);
+  /* Patrol's own colour. It says where Patrol is, never how things are going
+     or what can be clicked, and nothing else uses its hue. */
+  --color-patrol: var(--color-patrol-mark);
+  --color-patrol-content: var(--color-patrol-text);
+  --color-patrol-edge: var(--color-patrol-border);
+  --color-patrol-tint: var(--color-patrol-bg);
 }
 
 @layer base {
@@ -277,6 +283,10 @@
     --color-border-base: var(--color-slate-200);
     --color-text-base: var(--color-slate-900);
     --color-text-muted: var(--color-slate-600);
+    --color-patrol-mark: var(--color-fuchsia-600);
+    --color-patrol-text: var(--color-fuchsia-800);
+    --color-patrol-border: var(--color-fuchsia-300);
+    --color-patrol-bg: var(--color-fuchsia-50);
     --color-summary-row-bg: rgba(14, 165, 233, 0.05);
     --color-summary-row-bg-hover: rgba(14, 165, 233, 0.08);
     --color-summary-row-border: rgba(14, 165, 233, 0.16);
@@ -300,6 +310,10 @@
     --color-border-base: var(--color-slate-700);
     --color-text-base: var(--color-slate-100);
     --color-text-muted: var(--color-slate-300);
+    --color-patrol-mark: var(--color-fuchsia-400);
+    --color-patrol-text: var(--color-fuchsia-200);
+    --color-patrol-border: var(--color-fuchsia-800);
+    --color-patrol-bg: color-mix(in srgb, var(--color-fuchsia-900) 30%, transparent);
     --color-summary-row-bg: rgba(56, 189, 248, 0.08);
     --color-summary-row-bg-hover: rgba(56, 189, 248, 0.12);
     --color-summary-row-border: rgba(56, 189, 248, 0.18);
