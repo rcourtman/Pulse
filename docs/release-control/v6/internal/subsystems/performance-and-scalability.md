@@ -5010,3 +5010,12 @@ two reads when it opens: protection postures through the cached hook the Backups
 page uses, and alert delivery health for sessions allowed to read it. Once per
 browser session it also tells its own server that it was opened. It draws ten
 list rows and only the guests with a problem until asked for more.
+
+### Benchmarks compare functions at the same alignment (23 December 2026)
+
+`scripts/run-ci-benchmarks.sh` links the baseline and the candidate with every
+function at the start of a 64-byte cache line. Before, adding code elsewhere could
+move an unchanged function by half a line, and the gate reported it as a
+regression. Samples, thresholds and the choice of packages are unchanged.
+`scripts/BENCHMARK_EVIDENCE.md` describes what this does and doesn't control.
+Proof: `scripts/tests/test-ci-benchmarks.sh`.
