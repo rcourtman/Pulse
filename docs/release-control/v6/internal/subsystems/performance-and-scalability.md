@@ -4974,3 +4974,13 @@ row whole (0.65 to 1.0s on Settings); agent rows and rows whose delta moves
 `platformData` leaf still take the full merge (about 8 percent of the rows a
 refresh changes on this estate); and the Map's own model, fit and draw run on
 every refresh that changes a row it reads.
+
+### Summary route loading (23 December 2026)
+
+`routePreload.ts` lists Summary as its own lazily loaded route, warmed on hover
+or focus like the Map. Its code is not in the first page's download, and a build
+that does not show the feature never requests it. Resources, alerts and findings
+come from the stores the app already holds. The page adds three requests when it
+opens: protection postures through the cached hook the Backups page uses, alert
+delivery health, and the count of waiting actions. It draws ten list rows and
+only the guests with a problem until asked for more.

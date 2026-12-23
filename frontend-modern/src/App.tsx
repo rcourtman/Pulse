@@ -38,11 +38,13 @@ import { UpdatesAPI, type UpdateStatus } from './api/updates';
 import { aiAvailabilityStore } from './stores/aiAvailability';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useKioskMode } from '@/hooks/useKioskMode';
+import { getStartPage } from '@/utils/startPage';
 import { setKioskMode } from '@/utils/url';
 import {
   AVAILABILITY_PATH,
   DOCKER_PATH,
   INFRASTRUCTURE_MAP_PATH,
+  SUMMARY_PATH,
   KUBERNETES_PATH,
   PATROL_PATH,
   PROXMOX_PATH,
@@ -128,6 +130,11 @@ const SoftwareUpdatesRoute = featureReleaseRoute(
 const InfrastructureMapRoute = featureReleaseRoute(
   'infrastructureMap',
   InfrastructureMapPage,
+  NotFoundPage,
+);
+const SummaryRoute = featureReleaseRoute(
+  'summary',
+  lazy(() => import('./pages/Summary')),
   NotFoundPage,
 );
 const StandaloneVmsRoute = featureReleaseRoute('standaloneVms', StandalonePage, NotFoundPage);
@@ -390,10 +397,15 @@ function App() {
       }
       if (!platformNavigationResolved()) return;
       if (workspaceRedirectPending) return;
+      const startPage = getStartPage();
+      if (startPage === 'pending') return;
       workspaceRedirectPending = true;
-      navigate(getDefaultWorkspaceRoute(platformNavigationVisibility(), hasSettingsAccess()), {
-        replace: true,
-      });
+      navigate(
+        startPage === 'summary'
+          ? SUMMARY_PATH
+          : getDefaultWorkspaceRoute(platformNavigationVisibility(), hasSettingsAccess()),
+        { replace: true },
+      );
     });
 
     createEffect(() => {
@@ -674,6 +686,7 @@ function App() {
 
       {/* Not in every build yet: utils/featureReleases says which builds show it. */}
       <Route path={INFRASTRUCTURE_MAP_PATH} component={InfrastructureMapRoute} />
+      <Route path={SUMMARY_PATH} component={SummaryRoute} />
       <Route path="/software-updates" component={SoftwareUpdatesRoute} />
 
       <Route path="/alerts/*" component={AlertsRoute} />

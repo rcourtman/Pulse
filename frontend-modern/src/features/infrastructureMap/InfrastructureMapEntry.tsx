@@ -1,67 +1,106 @@
 import { A, useLocation } from '@solidjs/router';
+import type { LucideIcon } from 'lucide-solid';
+import LayoutListIcon from 'lucide-solid/icons/layout-list';
 import MapIcon from 'lucide-solid/icons/map';
-import { INFRASTRUCTURE_MAP_PATH } from '@/routing/resourceLinks';
+import { INFRASTRUCTURE_MAP_PATH, SUMMARY_PATH } from '@/routing/resourceLinks';
 import { preloadRouteModule } from '@/routing/routePreload';
+import { isFeatureAvailable } from '@/utils/featureReleases';
 
 /**
- * The way into the map. On desktop (`lg` and above) it sits at the leftmost
- * position of the primary navigation bar so whole-estate overview leads into
- * individual platforms. On narrower screens (`< lg`, where bottom navigation
- * takes over) it stays as a compact button in the top-left header slot so it
- * remains one tap away without crowding the mobile bottom bar or turning a
- * single-platform install into a two-item switcher.
+ * The ways into the pages about the whole estate: Summary and the map. On
+ * desktop (`lg` and above) they sit at the leftmost position of the primary
+ * navigation bar so whole-estate overview leads into individual platforms. On
+ * narrower screens (`< lg`, where bottom navigation takes over) they stay as
+ * compact buttons in the top-left header slot so they remain one tap away
+ * without crowding the mobile bottom bar or turning a single-platform install
+ * into a two-item switcher.
  */
 
-const warm = () => void preloadRouteModule(INFRASTRUCTURE_MAP_PATH).catch(() => undefined);
+interface EstatePage {
+  path: string;
+  label: string;
+  title: string;
+  icon: LucideIcon;
+  testId: string;
+}
 
-const useMapIsOpen = () => {
+const MAP: EstatePage = {
+  path: INFRASTRUCTURE_MAP_PATH,
+  label: 'Map',
+  title: 'Map of everything Pulse monitors',
+  icon: MapIcon,
+  testId: 'infrastructure-map',
+};
+
+const SUMMARY: EstatePage = {
+  path: SUMMARY_PATH,
+  label: 'Summary',
+  title: 'Everything Pulse monitors, and what needs you',
+  icon: LayoutListIcon,
+  testId: 'summary',
+};
+
+const warm = (path: string) => void preloadRouteModule(path).catch(() => undefined);
+
+const useIsOpen = (path: string) => {
   const location = useLocation();
-  return () => location.pathname.replace(/\/+$/, '') === INFRASTRUCTURE_MAP_PATH;
+  return () => location.pathname.replace(/\/+$/, '') === path;
 };
 
 const DESKTOP_TAB_BASE_CLASSES =
   'tab relative px-1 xl:px-2 2xl:px-3 py-1.5 text-xs xl:text-sm font-medium flex items-center gap-1 2xl:gap-1.5 rounded-t border border-transparent transition-colors whitespace-nowrap cursor-pointer select-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500';
 
-export function InfrastructureMapNavTab() {
-  const isOpen = useMapIsOpen();
+function EstateNavTab(props: { page: EstatePage }) {
+  // The page a control opens never changes while it is mounted.
+  const { path, label, title, icon: Icon, testId } = props.page;
+  const isOpen = useIsOpen(path);
   return (
     <A
-      href={INFRASTRUCTURE_MAP_PATH}
+      href={path}
       class={`${DESKTOP_TAB_BASE_CLASSES} ${
         isOpen()
           ? 'bg-surface text-blue-600 dark:text-blue-400 border-border border-b border-b-surface shadow-xs font-semibold'
           : 'text-muted hover:text-base-content hover:bg-surface-hover'
       }`}
       aria-current={isOpen() ? 'page' : undefined}
-      title="Map of everything Pulse monitors"
-      onMouseEnter={warm}
-      onFocus={warm}
-      data-testid="infrastructure-map-nav-tab"
+      title={title}
+      onMouseEnter={() => warm(path)}
+      onFocus={() => warm(path)}
+      data-testid={`${testId}-nav-tab`}
     >
-      <MapIcon class="w-4 h-4 shrink-0" aria-hidden="true" />
-      <span>Map</span>
+      <Icon class="w-4 h-4 shrink-0" aria-hidden="true" />
+      <span>{label}</span>
     </A>
   );
 }
 
-export function InfrastructureMapHeaderButton() {
-  const isOpen = useMapIsOpen();
+function EstateHeaderButton(props: { page: EstatePage; iconOnlyOnPhone?: boolean }) {
+  const { path, label, title, icon: Icon, testId } = props.page;
+  const isOpen = useIsOpen(path);
   return (
     <A
-      href={INFRASTRUCTURE_MAP_PATH}
+      href={path}
       class={`inline-flex h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium whitespace-nowrap shadow-xs transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:px-3 sm:text-sm ${
         isOpen()
           ? 'border-blue-300 bg-blue-100 text-blue-700 hover:bg-blue-200/70 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300 dark:hover:bg-blue-900/60'
           : 'border-border bg-surface text-base-content hover:bg-surface-hover'
       }`}
       aria-current={isOpen() ? 'page' : undefined}
-      title="Map of everything Pulse monitors"
-      onMouseEnter={warm}
-      onFocus={warm}
-      data-testid="infrastructure-map-header-button"
+      title={title}
+      onMouseEnter={() => warm(path)}
+      onFocus={() => warm(path)}
+      data-testid={`${testId}-header-button`}
     >
-      <MapIcon class="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span>Map</span>
+      <Icon class="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span class={props.iconOnlyOnPhone ? 'sr-only sm:not-sr-only' : ''}>{label}</span>
     </A>
   );
 }
+
+export const InfrastructureMapNavTab = () => <EstateNavTab page={MAP} />;
+/** A phone's header row has room for one of the two names. */
+export const InfrastructureMapHeaderButton = () => (
+  <EstateHeaderButton page={MAP} iconOnlyOnPhone={isFeatureAvailable('summary')} />
+);
+export const SummaryNavTab = () => <EstateNavTab page={SUMMARY} />;
+export const SummaryHeaderButton = () => <EstateHeaderButton page={SUMMARY} />;

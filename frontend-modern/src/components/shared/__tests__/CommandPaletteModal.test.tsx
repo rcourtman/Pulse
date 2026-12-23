@@ -87,6 +87,7 @@ describe('CommandPaletteModal', () => {
     expect(screen.queryByText('Go to Needs Attention')).not.toBeInTheDocument();
     expect(screen.getByText('Go to Actions')).toBeInTheDocument();
     expect(screen.getByText('Go to Map')).toBeInTheDocument();
+    expect(screen.getByText('Go to Summary')).toBeInTheDocument();
     expect(screen.getByText('Go to Docs')).toBeInTheDocument();
     expect(screen.getByText('Switch Theme: Light')).toBeInTheDocument();
     expect(screen.getByText('Switch Theme: Dark')).toBeInTheDocument();

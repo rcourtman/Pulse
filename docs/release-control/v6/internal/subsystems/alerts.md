@@ -6365,3 +6365,12 @@ it says and which moves keep a draft are unchanged.
 - Non-running unified workloads (`vmware-vm`, `pod`, `truenas-app` with `offline`, `stopped`, `off`, `halted`, `paused`, `suspended`, or `down`) interrupt pending runs and clear active metric alerts; offline unified infrastructure/storage (`truenas-system`, `vmware-host`, `k8s-cluster`, `k8s-node`, `k8s-deployment`, `truenas-pool`, `truenas-dataset`, `vmware-datastore`) interrupts pending runs while preserving firing alerts (`truenas-disk` continues evaluating live collected temperatures even when `StatusOffline` marks a failing disk).
 - Disabling alerts globally (`Enabled == false`), per platform (`DisableAllKubernetes`, `DisableAllTrueNAS`, `DisableAllVMware`, `DisableAllStorage`, `DisableAllDockerHosts`, `DisableAllDockerContainers`, `DisableAllAgents`), per host mute (`DockerMutedContainerHosts`), or per resource (`Disabled`, `DisableConnectivity`, or nil container metric threshold) forgets pending sustained-for and connectivity runs across all reducer mirror states and `intentPending` (and clears active metric alerts for platform/per-resource disables) across `unified_eval.go`, `storage.go`, `docker.go`, and `host.go` (`clearHostDiskAlerts`).
 - Verified by `internal/alerts/stale_and_disabled_pending_runs_test.go`.
+
+### A Swarm service's own alert key (23 December 2026)
+
+`getUnifiedResourceAlertKeys` in `frontend-modern/src/utils/alerts.ts` now also
+knows the key the server raises a Swarm service's alerts under,
+`docker:<host source ID>/service/<service ID>`. A page that asks which alerts
+are about a service therefore finds them. Alert evaluation, thresholds,
+identifiers and delivery are unchanged. Verified by
+`frontend-modern/src/utils/__tests__/alerts.test.ts`.

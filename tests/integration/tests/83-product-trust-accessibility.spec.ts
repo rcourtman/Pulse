@@ -154,6 +154,36 @@ for (const theme of ["light", "dark"] as const) {
       }
     }
   });
+
+  test(`Summary has no automatically detectable WCAG A/AA violations (${theme})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript((preference) => {
+      localStorage.setItem("pulseThemePreference", preference);
+    }, theme);
+    // Not in every build yet, so this page marks its own copy as a
+    // development build. See frontend-modern/src/utils/featureReleases.ts.
+    await page.route("**/api/version", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), featureReleaseTestBuild: true },
+      });
+    });
+    await page.goto("/summary", { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("summary-host").first()).toBeVisible({
+      timeout: 30_000,
+    });
+    expect(await scanForWcagViolations(page)).toEqual([]);
+    expect(await scanForUnexpectedReducedMotion(page)).toEqual([]);
+
+    const more = page.getByRole("button", { name: /^Show \d+ more$/ });
+    if (await more.isVisible()) {
+      await more.click();
+      expect(await scanForWcagViolations(page)).toEqual([]);
+    }
+  });
 }
 
 test("the logged-out entry surface has no automatically detectable WCAG A/AA violations", async ({

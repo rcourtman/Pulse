@@ -518,6 +518,23 @@ describe('getAlertsForUnifiedResource', () => {
     expect(ids(getAlertsForUnifiedResource(node, active, true))).toEqual(['local-zfs', 'local']);
   });
 
+  it("matches a Swarm service on the reporting host and the service's ID", () => {
+    const service = {
+      id: 'docker-service-1',
+      type: 'docker-service',
+      name: 'backend',
+      docker: { hostSourceId: 'orion-2-mock', serviceId: 'svc-1' },
+    } as unknown as Resource;
+    const alerts = byId(
+      alert('own', 'docker:orion-2-mock/service/svc-1'),
+      alert('longer-id', 'docker:orion-2-mock/service/svc-10'),
+      alert('host', 'docker:orion-2-mock'),
+    );
+    expect(getAlertsForUnifiedResource(service, alerts, true).map((item) => item.id)).toEqual([
+      'own',
+    ]);
+  });
+
   it("matches a Docker container's alerts on its host and container ID, or its name", () => {
     const container = resource({
       id: 'app-container-b858bc8f1caf601a',

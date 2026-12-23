@@ -8991,6 +8991,7 @@
       "owned_prefixes": [
         "frontend-modern/src/features/actions/",
         "frontend-modern/src/features/infrastructureMap/",
+        "frontend-modern/src/features/summary/",
         "internal/unifiedresources/"
       ],
       "owned_files": [
@@ -9088,6 +9089,7 @@
         "frontend-modern/src/hooks/useUnifiedResources.ts",
         "frontend-modern/src/pages/Actions.tsx",
         "frontend-modern/src/pages/InfrastructureMap.tsx",
+        "frontend-modern/src/pages/Summary.tsx",
         "frontend-modern/src/routing/navigation.ts",
         "frontend-modern/src/routing/resourceLinks.ts",
         "frontend-modern/src/routing/routePreload.ts",
@@ -9430,6 +9432,22 @@
               "frontend-modern/src/features/infrastructureMap/__tests__/infrastructureMapNetworks.test.ts",
               "frontend-modern/src/features/infrastructureMap/__tests__/infrastructureMapServices.test.ts",
               "frontend-modern/src/features/infrastructureMap/__tests__/InfrastructureMapSurface.test.tsx"
+            ]
+          },
+          {
+            "id": "summary-page",
+            "label": "summary page model, grouping and surface proof",
+            "match_prefixes": [
+              "frontend-modern/src/features/summary/"
+            ],
+            "match_files": [
+              "frontend-modern/src/pages/Summary.tsx"
+            ],
+            "allow_same_subsystem_tests": false,
+            "test_prefixes": [],
+            "exact_files": [
+              "frontend-modern/src/features/summary/__tests__/summaryModel.test.ts",
+              "frontend-modern/src/features/summary/__tests__/SummarySurface.test.tsx"
             ]
           },
           {

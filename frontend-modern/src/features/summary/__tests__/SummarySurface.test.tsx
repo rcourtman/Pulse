@@ -1,0 +1,189 @@
+import { MemoryRouter, Route } from '@solidjs/router';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Alert } from '@/types/api';
+import type { Resource } from '@/types/resource';
+import { SummarySurface } from '../SummarySurface';
+
+const state = vi.hoisted(() => ({
+  resources: (() => []) as () => unknown[],
+  loading: false,
+  error: undefined as unknown,
+  alerts: {} as Record<string, unknown>,
+  canReadInfrastructure: true,
+}));
+vi.mock('@/hooks/useResources', () => ({
+  useResources: () => ({
+    resources: () => state.resources(),
+    loading: () => state.loading,
+    error: () => state.error,
+    refetch: vi.fn(),
+  }),
+}));
+vi.mock('@/contexts/appRuntime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/contexts/appRuntime')>()),
+  useWebSocket: () => ({ activeAlerts: state.alerts }),
+}));
+vi.mock('@/hooks/useKioskMode', () => ({ useKioskMode: () => () => false }));
+vi.mock('@/hooks/useProtectionPostures', () => ({
+  useProtectionPostures: () => ({
+    resolvedOnce: () => false,
+    response: {},
+    postures: () => [],
+    policy: () => undefined,
+  }),
+}));
+vi.mock('@/features/alerts/useNotificationDeliveryHealth', () => ({
+  useNotificationDeliveryHealth: () => ({
+    loadDeliveryHealth: vi.fn(),
+    deliveryHealth: () => null,
+  }),
+}));
+vi.mock('@/stores/actionInbox', () => ({
+  actionInboxStore: { pendingActionCount: 0, loadPendingActionCount: vi.fn() },
+}));
+vi.mock('@/stores/aiIntelligence', () => ({ aiIntelligenceStore: { patrolFindings: [] } }));
+vi.mock('@/stores/sessionSettingsCapabilities', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/stores/sessionSettingsCapabilities')>()),
+  sessionCanReadInfrastructureSettings: () => state.canReadInfrastructure,
+  sessionCanReadNotificationHealth: () => false,
+}));
+
+const now = Date.now();
+const resource = (over: Partial<Resource>): Resource =>
+  ({
+    platformType: 'proxmox-pve',
+    platformId: 'lab',
+    sourceType: 'api',
+    status: 'online',
+    lastSeen: now,
+    health: { verdict: 'ok', reasons: [] },
+    ...over,
+  }) as unknown as Resource;
+
+const estate = (guestCpu = 12): Resource[] => [
+  resource({ id: 'node-1', type: 'agent', name: 'alpha', cpu: { current: 20 } }),
+  resource({
+    id: 'vm-1',
+    type: 'vm',
+    name: 'payroll',
+    parentId: 'node-1',
+    status: 'running',
+    cpu: { current: guestCpu },
+    health: { verdict: 'critical', reasons: [{ code: 'critical_alert' }] },
+  }),
+  resource({ id: 'vm-2', type: 'vm', name: 'wiki', parentId: 'node-1', status: 'running' }),
+];
+
+const alert = (id: string, over: Partial<Alert> = {}): Alert =>
+  ({
+    id,
+    type: 'cpu',
+    level: 'critical',
+    resourceId: 'vm-1',
+    resourceName: 'payroll',
+    node: 'alpha',
+    message: 'Disk is failing',
+    startTime: new Date(now - 60_000).toISOString(),
+    acknowledged: false,
+    ...over,
+  }) as unknown as Alert;
+
+const open = () =>
+  render(() => (
+    <MemoryRouter>
+      <Route path="*" component={SummarySurface} />
+    </MemoryRouter>
+  ));
+
+describe('SummarySurface', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    state.resources = () => estate();
+    state.loading = false;
+    state.error = undefined;
+    state.alerts = { a: alert('a') };
+    state.canReadInfrastructure = true;
+  });
+  afterEach(cleanup);
+
+  it('says what needs you, then lists every host with its guests', () => {
+    open();
+    expect(screen.getByRole('heading', { name: '1 thing needs you' })).toBeInTheDocument();
+    const needs = within(screen.getByTestId('summary-needs'));
+    expect(needs.getByRole('link', { name: /payroll/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/proxmox/overview?resource=vm-1'),
+    );
+    const host = within(screen.getByTestId('summary-host'));
+    expect(host.getByText('alpha')).toBeInTheDocument();
+    expect(host.getByText('wiki')).toBeInTheDocument();
+  });
+
+  it('folds healthy guests away and never one with a problem', () => {
+    open();
+    const host = within(screen.getByTestId('summary-host'));
+    fireEvent.click(host.getByRole('button', { expanded: true }));
+    expect(host.queryByText('wiki')).toBeNull();
+    expect(host.getByText('payroll')).toBeInTheDocument();
+  });
+
+  it('shows ten and says how many more there are', () => {
+    state.alerts = Object.fromEntries(
+      Array.from({ length: 13 }, (_, index) => {
+        const id = `x-${index}`;
+        return [id, alert(id, { resourceId: id, resourceName: `guest-${index}` })];
+      }),
+    );
+    state.resources = () => estate().filter((item) => item.id !== 'vm-1');
+    open();
+    const needs = within(screen.getByTestId('summary-needs'));
+    expect(needs.getAllByRole('listitem')).toHaveLength(10);
+    fireEvent.click(needs.getByRole('button', { name: 'Show 3 more' }));
+    expect(needs.getAllByRole('listitem')).toHaveLength(13);
+  });
+
+  it('keeps the focused row when new readings arrive', async () => {
+    const [cpu, setCpu] = createSignal(12);
+    state.resources = () => estate(cpu());
+    open();
+    const row = () =>
+      within(screen.getByTestId('summary-host')).getByRole('link', { name: /^payroll/ });
+    const before = row();
+    before.focus();
+    setCpu(77);
+    await waitFor(() => expect(row()).toHaveAccessibleName(/CPU 77%/));
+    expect(row()).toBe(before);
+    expect(document.activeElement).toBe(before);
+  });
+
+  it('is the start page only for someone who asks for it', () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Make this my start page' }));
+    expect(localStorage.getItem('pulse-start-page')).toBe('summary');
+    fireEvent.click(screen.getByRole('button', { name: 'Stop starting here' }));
+    expect(localStorage.getItem('pulse-start-page')).toBeNull();
+  });
+
+  it('does not call a failed load an empty or healthy estate', () => {
+    state.resources = () => [];
+    state.alerts = {};
+    state.error = new Error('offline');
+    open();
+    expect(screen.getByText('Pulse could not load your systems')).toBeInTheDocument();
+    expect(screen.queryByTestId('summary-needs')).toBeNull();
+  });
+
+  it('offers adding a system only to someone who can', () => {
+    state.resources = () => [];
+    state.alerts = {};
+    open();
+    expect(screen.getByRole('link', { name: 'Add a system' })).toBeInTheDocument();
+    cleanup();
+    state.canReadInfrastructure = false;
+    open();
+    expect(screen.queryByRole('link', { name: 'Add a system' })).toBeNull();
+    expect(screen.getByText(/Ask a Pulse administrator/)).toBeInTheDocument();
+  });
+});

@@ -9180,3 +9180,11 @@ private escape-hatch semantics are otherwise unchanged. Verified by
 `TestIsBlockedFetchHost_CloudMetadataNames`,
 `TestFetchURLDialContext_RefusesBeforeConnecting` and the metadata cases in
 `TestParseAndValidateFetchURL` (`internal/ai/service_tools_test.go`).
+
+### Summary page (23 December 2026)
+
+The Summary route and its two ways in are registered in `App.tsx` and
+`AppLayout.tsx` beside the Map's. Patrol, Assistant and Actions keep their own
+tabs, routes and access rules. Summary only reads Patrol's active findings and
+the count of actions waiting for a decision, and links to the pages that own
+them. It starts no run, asks no model and decides no action.

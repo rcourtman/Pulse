@@ -236,6 +236,12 @@ const getUnifiedResourceAlertKeys = (
     if (dockerHostId && containerId) add(`docker:${dockerHostId}/${containerId}`);
     else if (dockerHostId && containerName) add(`docker:${dockerHostId}/name:${containerName}`);
   }
+  // And a Swarm service's on the host that reported it and the service ID.
+  if (resource.type === 'docker-service') {
+    const dockerHostId = resource.docker?.hostSourceId?.trim();
+    const serviceId = resource.docker?.serviceId?.trim();
+    if (dockerHostId && serviceId) add(`docker:${dockerHostId}/service/${serviceId}`);
+  }
 
   const machine = new Set<string>();
   const componentPrefixes: string[] = [];

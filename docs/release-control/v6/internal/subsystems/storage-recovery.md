@@ -10590,3 +10590,12 @@ filesystem or a disk now reach that storage resource's own verdict. A failed
 pool or device therefore marks the pool it is about. Verified by
 `TestActiveAlertsReachTheResourceTheyAreAbout` in
 `internal/unifiedresources/health_test.go`.
+
+### Summary page (23 December 2026)
+
+Summary lists storage pools and the backup verdict but owns neither. Pools link
+to the page that already shows them through `resourceLinks.ts`, which gains only
+the Summary path. The backup sentence and its counts come from the same
+`buildBackupVerdict` the Backups page uses, through `summarizeProtection` in
+`proxmoxBackupVerdict.ts`, so the two pages cannot disagree. Protection posture,
+its policy and recovery points are read, never changed.

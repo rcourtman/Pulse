@@ -1,0 +1,261 @@
+import { A } from '@solidjs/router';
+import { For, Show, createSignal, createUniqueId, type JSX } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
+import { ProgressBar } from '@/components/shared/ProgressBar';
+import { StatusDot } from '@/components/shared/StatusDot';
+import type { StatusIndicatorVariant } from '@/utils/status';
+import { getMetricColorClass, type MetricType } from '@/utils/metricThresholds';
+import { formatTemperature } from '@/utils/temperature';
+import {
+  isSummaryProblem,
+  type SummaryGuest,
+  type SummaryHost,
+  type SummaryTone,
+} from './summaryModel';
+
+const DOT: Record<SummaryTone, StatusIndicatorVariant> = {
+  critical: 'danger',
+  warning: 'warning',
+  quiet: 'muted',
+  off: 'muted',
+  ok: 'success',
+};
+
+const TONE_WORDS: Record<SummaryTone, string> = {
+  critical: 'critical',
+  warning: 'needs attention',
+  quiet: 'no recent reading',
+  off: 'off',
+  ok: 'healthy',
+};
+
+export const toneTextClass = (tone: SummaryTone): string =>
+  tone === 'critical'
+    ? 'text-red-700 dark:text-red-300'
+    : tone === 'warning'
+      ? 'text-amber-800 dark:text-amber-300'
+      : 'text-muted';
+
+/** A dot nobody has to tell apart by colour: its row says the same in words. */
+export function ToneDot(props: { tone: SummaryTone }) {
+  return (
+    <Show
+      when={props.tone !== 'off'}
+      fallback={
+        <span class="h-2 w-2 shrink-0 rounded-full border border-slate-400" aria-hidden="true" />
+      }
+    >
+      <StatusDot variant={DOT[props.tone]} size="sm" />
+    </Show>
+  );
+}
+
+/**
+ * One line in the side column: a name, a value, and what is wrong underneath
+ * so neither has to give way to it.
+ */
+export function RailRow(props: {
+  href: string | null;
+  tone: SummaryTone;
+  name: string;
+  where?: string;
+  note?: string;
+  children?: JSX.Element;
+}) {
+  return (
+    <li>
+      <RowLink
+        href={props.href}
+        title={props.note}
+        class="grid min-h-9 grid-cols-[0.5rem_minmax(0,1fr)_auto] content-center items-center gap-x-2 rounded-sm px-1 text-xs sm:min-h-6"
+      >
+        <ToneDot tone={props.tone} />
+        <span class="min-w-0 truncate text-base-content">
+          {props.name}
+          <Show when={props.where}>
+            <span class="text-muted"> on {props.where}</span>
+          </Show>
+        </span>
+        <span class="flex items-center gap-1.5 text-[11px] tabular-nums text-muted">
+          {props.children}
+        </span>
+        <Show when={props.note}>
+          <span
+            class={`col-span-2 col-start-2 truncate pb-1 text-[11px] ${toneTextClass(props.tone)}`}
+          >
+            {props.note}
+          </span>
+        </Show>
+      </RowLink>
+    </li>
+  );
+}
+
+/** The whole row opens the page that already exists for the thing, when one does. */
+export function RowLink(props: {
+  href: string | null;
+  class: string;
+  label?: string;
+  title?: string;
+  children: JSX.Element;
+}) {
+  return (
+    <Dynamic
+      component={props.href ? A : 'div'}
+      {...(props.href ? { href: props.href } : {})}
+      aria-label={props.href ? props.label : undefined}
+      title={props.title}
+      class={`${props.class} ${
+        props.href
+          ? 'hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500'
+          : ''
+      }`}
+    >
+      {props.children}
+    </Dynamic>
+  );
+}
+
+function Reading(props: { metric: MetricType; value?: number }) {
+  return (
+    <span class="flex items-center justify-end gap-1 text-[11px] tabular-nums text-muted">
+      <Show when={props.value !== undefined} fallback={<span aria-hidden="true">-</span>}>
+        <ProgressBar
+          value={props.value!}
+          class="hidden h-1.5 min-w-0 flex-1 sm:block"
+          fillClass={getMetricColorClass(props.value!, props.metric)}
+        />
+        <span class="w-8 shrink-0 text-right">{Math.round(props.value!)}%</span>
+      </Show>
+    </span>
+  );
+}
+
+const ROW_COLUMNS =
+  'grid grid-cols-[0.5rem_minmax(0,1fr)_2.25rem_2.25rem_2.25rem] items-center gap-x-2 px-2 sm:grid-cols-[0.5rem_minmax(0,1fr)_4rem_4rem_4rem]';
+
+/** Some things have no load to show, such as a Swarm service. Three dashes would say nothing. */
+const hasReadings = (row: SummaryGuest): boolean =>
+  row.cpu !== undefined || row.memory !== undefined || row.disk !== undefined;
+
+const readingWords = (row: SummaryGuest): string =>
+  [
+    row.cpu !== undefined ? `CPU ${Math.round(row.cpu)}%` : '',
+    row.memory !== undefined ? `memory ${Math.round(row.memory)}%` : '',
+    row.disk !== undefined ? `disk ${Math.round(row.disk)}%` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+const rowLabel = (row: SummaryGuest): string =>
+  [row.name, row.note ?? TONE_WORDS[row.tone], readingWords(row)].filter(Boolean).join(', ');
+
+function GuestRow(props: { guest: SummaryGuest }) {
+  const problem = () => isSummaryProblem(props.guest.tone);
+  return (
+    <li>
+      <RowLink
+        href={props.guest.href}
+        label={rowLabel(props.guest)}
+        title={problem() ? props.guest.note : undefined}
+        class={`${ROW_COLUMNS} min-h-9 text-xs sm:min-h-6`}
+      >
+        <ToneDot tone={props.guest.tone} />
+        <span
+          class={`min-w-0 truncate ${!props.guest.off && !hasReadings(props.guest) ? 'col-span-4' : ''}`}
+        >
+          <span class={props.guest.off ? 'text-muted' : 'text-base-content'}>
+            {props.guest.name}
+          </span>
+          <Show when={problem()}>
+            <span class={`ml-1.5 ${toneTextClass(props.guest.tone)}`}>{props.guest.note}</span>
+          </Show>
+        </span>
+        <Show
+          when={!props.guest.off}
+          fallback={<span class="col-span-3 text-right text-[11px] text-muted">Off</span>}
+        >
+          <Show when={hasReadings(props.guest)}>
+            <Reading metric="cpu" value={props.guest.cpu} />
+            <Reading metric="memory" value={props.guest.memory} />
+            <Reading metric="disk" value={props.guest.disk} />
+          </Show>
+        </Show>
+      </RowLink>
+    </li>
+  );
+}
+
+/**
+ * One host and what runs on it. Healthy guests can fold into the host's own
+ * line. One with a problem is always listed.
+ */
+export function HostCard(props: { host: SummaryHost; fold: boolean }) {
+  const listId = createUniqueId();
+  const [chosen, setChosen] = createSignal<boolean>();
+  const open = () => chosen() ?? !props.fold;
+  const shown = () =>
+    open() ? props.host.guests : props.host.guests.filter((guest) => isSummaryProblem(guest.tone));
+  const canFold = () => props.host.guests.some((guest) => !isSummaryProblem(guest.tone));
+  const facts = () =>
+    props.host.temperatureC !== undefined ? formatTemperature(props.host.temperatureC) : '';
+
+  return (
+    <section
+      class="mb-2 break-inside-avoid rounded-md border border-border bg-surface py-1"
+      data-testid="summary-host"
+    >
+      <RowLink
+        href={props.host.href}
+        label={[rowLabel(props.host), facts()].filter(Boolean).join(', ')}
+        class={`${ROW_COLUMNS} min-h-9 text-sm font-semibold sm:min-h-6`}
+      >
+        <ToneDot tone={props.host.tone} />
+        <span class="min-w-0 truncate text-base-content">{props.host.name}</span>
+        <Show when={hasReadings(props.host)}>
+          <Reading metric="cpu" value={props.host.cpu} />
+          <Reading metric="memory" value={props.host.memory} />
+          <Reading metric="disk" value={props.host.disk} />
+        </Show>
+      </RowLink>
+      <div
+        class={`${ROW_COLUMNS} text-[11px] text-muted`}
+        hidden={!hasReadings(props.host) && !facts() && !props.host.contents}
+      >
+        <span />
+        <div class="flex min-w-0 items-center gap-x-2">
+          <Show when={facts()}>
+            <span class="shrink-0">{facts()}</span>
+          </Show>
+          <Show when={props.host.contents}>
+            <Show when={canFold()} fallback={<span class="truncate">{props.host.contents}</span>}>
+              <button
+                type="button"
+                class="min-h-7 min-w-0 truncate rounded-sm text-blue-700 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-6 dark:text-blue-300"
+                aria-expanded={open()}
+                aria-controls={listId}
+                aria-label={`${props.host.contents} on ${props.host.name}`}
+                onClick={() => setChosen(!open())}
+              >
+                {props.host.contents}
+              </button>
+            </Show>
+          </Show>
+        </div>
+        <For each={hasReadings(props.host) ? ['CPU', 'Mem', 'Disk'] : []}>
+          {(label) => (
+            <span class="text-right" aria-hidden="true">
+              {label}
+            </span>
+          )}
+        </For>
+      </div>
+      <Show when={props.host.note}>
+        <p class={`px-2 pl-6 text-[11px] ${toneTextClass(props.host.tone)}`}>{props.host.note}</p>
+      </Show>
+      <ul id={listId} aria-label={`On ${props.host.name}`} hidden={shown().length === 0}>
+        <For each={shown()}>{(guest) => <GuestRow guest={guest} />}</For>
+      </ul>
+    </section>
+  );
+}

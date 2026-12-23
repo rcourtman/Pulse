@@ -12222,3 +12222,13 @@ the panel first, because that would drop the draft before the operator answers.
 ### Proxmox Backups disabled collection banner, coverage cues, and PBS server cues (20 December 2026)
 
 `frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx`, `ProxmoxBackupsCoverageStrip.tsx`, and `ProxmoxBackupServersTable.tsx` compose existing `InlineNotice`, `StatusDot`, `DetailSectionTable`, and router `<A>` primitives with `min-h-11 sm:min-h-0` mobile link targets to surface disabled global backup polling and per-connection backup collection toggles without showing green `protected` or `PBS reachable` indicators while collection is off. Shared primitives are unchanged; verified by `proxmoxBackupCollection.test.ts`, `ProxmoxBackupsDisabledCollection.test.tsx`, `ProxmoxBackupsTable.test.tsx`, and comparable before/after desktop/phone Chromium captures on `/proxmox/backups`.
+
+### Summary entry points (23 December 2026)
+
+The command palette offers "Go to Summary" and "Go to Map" through the same
+`buildCommandPaletteCommands` list, each only where its release switch shows the
+feature. `routePreload.ts` warms the Summary route as it does the Map's. The two
+header buttons share one component, and on a phone the Map's shows its icon
+alone while Summary is beside it, keeping its accessible name. No shared
+primitive changed. Verified by `CommandPaletteModal.test.tsx` and
+`InfrastructureMapSurface.test.tsx`.

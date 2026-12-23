@@ -15,6 +15,12 @@ import { InfrastructureMap } from '@/pages/InfrastructureMap';
 import { observeServerDateHeader, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import { showError, showSuccess } from '@/utils/toast';
 import { formatBackupAge } from '../InfrastructureMapDrawer';
+import {
+  InfrastructureMapHeaderButton,
+  InfrastructureMapNavTab,
+  SummaryHeaderButton,
+  SummaryNavTab,
+} from '../InfrastructureMapEntry';
 import { buildInfrastructureMapModel } from '../infrastructureMapModel';
 import {
   fitServiceDiagram,
@@ -115,6 +121,40 @@ const signedInWith = (granted: Partial<SecurityStatusSettingsCapabilities>) =>
     settingsCapabilities: granted as SecurityStatusSettingsCapabilities,
   });
 const administrator = () => signedInWith({ availabilityRead: true, infrastructureRead: true });
+
+describe('Ways into the pages about the whole estate', () => {
+  afterEach(() => {
+    cleanup();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('opens Summary and the Map from their own controls and marks only the open page', () => {
+    window.history.replaceState(null, '', '/summary');
+    render(() => (
+      <Router>
+        <Route
+          path="*"
+          component={() => (
+            <>
+              <SummaryNavTab />
+              <InfrastructureMapNavTab />
+              <SummaryHeaderButton />
+              <InfrastructureMapHeaderButton />
+            </>
+          )}
+        />
+      </Router>
+    ));
+
+    const summary = screen.getAllByRole('link', { name: 'Summary' });
+    // On a phone the Map's button shows its icon alone. Its name stays.
+    const map = screen.getAllByRole('link', { name: 'Map' });
+    expect(summary.map((link) => link.getAttribute('href'))).toEqual(['/summary', '/summary']);
+    expect(map.map((link) => link.getAttribute('href'))).toEqual(['/map', '/map']);
+    for (const link of summary) expect(link).toHaveAttribute('aria-current', 'page');
+    for (const link of map) expect(link).not.toHaveAttribute('aria-current');
+  });
+});
 
 describe('Map visit history', () => {
   const start = () => {

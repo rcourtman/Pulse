@@ -2083,6 +2083,8 @@ isolation and replacement of a failed outcome by a newly accepted success.
 144. `frontend-modern/src/features/vmware/VmwarePageSurface.tsx`
 145. `frontend-modern/src/features/infrastructureMap/`
 146. `frontend-modern/src/pages/InfrastructureMap.tsx`
+147. `frontend-modern/src/features/summary/`
+148. `frontend-modern/src/pages/Summary.tsx`
 
 ## Shared Boundaries
 
@@ -11625,3 +11627,30 @@ verdict other than `ok`.
 no caller builds its own. Verified by
 `TestActiveAlertsReachTheResourceTheyAreAbout` in
 `internal/unifiedresources/health_test.go`.
+
+### Summary page (23 December 2026)
+
+`frontend-modern/src/features/summary/` is one read-only page, `/summary`, that
+says what needs the operator and lists every host, pool and check. It is at
+release stage `build`, so no shipped build shows it. It computes no status of
+its own: verdicts come from `health`, hosts and their guests from the map's
+model, alert wording from the Alerts page's helpers, and the backup sentence
+from `summarizeProtection`, which the Backups page's counts also use.
+
+- One thing with something wrong is one row in the list, however many alerts,
+  Patrol findings or marked parts it has. The worst is stated and the rest
+  counted. A marked parent or part of a listed thing gets no row of its own
+  unless it is worse. Whatever the server marks is either listed or covered.
+- A thing's own row is never healthier than what the list says about it, which
+  can include a Patrol finding the server's verdict does not know of.
+- Acknowledged alerts and minor findings are counted, never listed.
+- A guest with a problem never folds away. A guest that is not running shows
+  `Off`, not a reading of zero.
+- A row opens the page that already exists for the thing. The page has no
+  settings, charts or actions.
+- `utils/startPage.ts` keeps one browser's choice to open `/` here. Without a
+  choice the usual first page opens, and the redirect waits while a build that
+  may not have the page has not yet said so.
+
+`getAlertsForUnifiedResource` also matches a Swarm service's own alert key,
+`docker:<host source ID>/service/<service ID>`, for every surface that uses it.

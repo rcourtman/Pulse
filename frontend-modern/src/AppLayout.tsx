@@ -53,6 +53,7 @@ import {
   AVAILABILITY_PATH,
   DOCKER_PATH,
   INFRASTRUCTURE_MAP_PATH,
+  SUMMARY_PATH,
   KUBERNETES_PATH,
   PROXMOX_PATH,
   STANDALONE_PATH,
@@ -81,6 +82,8 @@ import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastr
 import {
   InfrastructureMapHeaderButton,
   InfrastructureMapNavTab,
+  SummaryHeaderButton,
+  SummaryNavTab,
 } from '@/features/infrastructureMap/InfrastructureMapEntry';
 import { PreviewTag } from '@/components/FeatureRelease';
 import { isFeatureAvailable } from '@/utils/featureReleases';
@@ -318,7 +321,8 @@ export function AppLayout(props: AppLayoutProps) {
   const hasHeaderLeftSlot = () =>
     isFeatureAvailable('softwareUpdates') ||
     (isHostedModeEnabled() && Boolean(getCloudPortalUrl())) ||
-    isFeatureAvailable('infrastructureMap');
+    isFeatureAvailable('infrastructureMap') ||
+    isFeatureAvailable('summary');
 
   const [headerVisible, setHeaderVisible] = createSignal(true);
   const [primaryRouteMemoryVersion, setPrimaryRouteMemoryVersion] = createSignal(0);
@@ -379,12 +383,16 @@ export function AppLayout(props: AppLayoutProps) {
       return;
     }
     if (!active) {
-      // Map stays outside the platform/utility tab enum so it remains
-      // independent of platform visibility and mobile bottom tabs.
-      const onMap =
-        isFeatureAvailable('infrastructureMap') &&
-        location.pathname.replace(/\/+$/, '') === INFRASTRUCTURE_MAP_PATH;
-      document.title = onMap ? `Map · ${browserBrandName()}` : browserBrandName();
+      // Map and Summary stay outside the platform/utility tab enum so they
+      // remain independent of platform visibility and mobile bottom tabs.
+      const path = location.pathname.replace(/\/+$/, '');
+      const page =
+        isFeatureAvailable('infrastructureMap') && path === INFRASTRUCTURE_MAP_PATH
+          ? 'Map'
+          : isFeatureAvailable('summary') && path === SUMMARY_PATH
+            ? 'Summary'
+            : '';
+      document.title = page ? `${page} · ${browserBrandName()}` : browserBrandName();
       return;
     }
     // The standalone (Machines) section has sub-tabs with their own labels.
@@ -862,6 +870,11 @@ export function AppLayout(props: AppLayoutProps) {
             {/* The slot stays so the brand mark remains centered across viewports.
                 Desktop (`lg`+) surfaces Map in the primary tab bar, while narrower screens
                 keep the header button so mobile bottom nav stays uncluttered. */}
+            <Show when={isFeatureAvailable('summary')}>
+              <div class="lg:hidden">
+                <SummaryHeaderButton />
+              </div>
+            </Show>
             <Show when={isFeatureAvailable('infrastructureMap')}>
               <div class="lg:hidden">
                 <InfrastructureMapHeaderButton />
@@ -1012,9 +1025,14 @@ export function AppLayout(props: AppLayoutProps) {
           class="tabs mb-2 hidden lg:flex items-end gap-1 xl:gap-2 overflow-x-auto whitespace-nowrap border-b border-border scrollbar-hide"
           aria-label="Primary navigation"
         >
-          <Show when={isFeatureAvailable('infrastructureMap')}>
+          <Show when={isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap')}>
             <div class="flex items-end gap-0.5 xl:gap-1" role="group" aria-label="Overview">
-              <InfrastructureMapNavTab />
+              <Show when={isFeatureAvailable('summary')}>
+                <SummaryNavTab />
+              </Show>
+              <Show when={isFeatureAvailable('infrastructureMap')}>
+                <InfrastructureMapNavTab />
+              </Show>
             </div>
             <Show when={primaryTabs().length > 0}>
               <span

@@ -4668,3 +4668,12 @@ preserves bounded `failureClass` strings alongside existing `code`, `detail`,
 errors so alert destination test banners read the server's authoritative
 notification failure class. Commercial entitlement checks, upgrade links, and
 billing flows are unchanged. Verified by `apiClient.error.test.ts`.
+
+### Summary page (23 December 2026)
+
+`App.tsx` and `AppLayout.tsx` register the Summary route and its two ways in
+behind its release switch. Organization bootstrap, hosted sign-in, entitlement
+checks and upgrade links are untouched, and Summary has no paid part. The first
+page after sign-in changes only in a browser where someone chose Summary as the
+start page. `tests/integration/tests/83-product-trust-accessibility.spec.ts`
+scans the page inside the authenticated shell in both themes.
