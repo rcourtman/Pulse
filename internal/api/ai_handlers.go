@@ -57,8 +57,9 @@ type AISettingsHandler struct {
 	aiServices              map[string]*ai.Service
 	aiServicesMu            sync.RWMutex
 	agentServer             *agentexec.Server
-	onModelChange           func() // Called when model or other AI chat-affecting settings change
-	onControlSettingsChange func() // Called when the control level changes
+	onModelChange           func()             // Called when model or other AI chat-affecting settings change
+	onAISettingsSaved       func(orgID string) // Called after saved AI settings are loaded, so Patrol can start without a restart
+	onControlSettingsChange func()             // Called when the control level changes
 
 	// Providers to be applied to new services
 	stateProvider           ai.StateProvider
@@ -1680,6 +1681,13 @@ func (h *AISettingsHandler) SetOnModelChange(callback func()) {
 	h.onModelChange = callback
 }
 
+// SetOnAISettingsSaved sets a callback invoked with the organization whose AI
+// settings were just saved and reloaded. The Router uses it to start Patrol when
+// a save is what makes Patrol runnable.
+func (h *AISettingsHandler) SetOnAISettingsSaved(callback func(orgID string)) {
+	h.onAISettingsSaved = callback
+}
+
 // aiSettingsUpdateTouchesProviderConfig reports whether the update touches
 // the shared model/provider configuration that both the chat-restart and
 // Patrol-readiness checks care about.
@@ -3219,6 +3227,13 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 
 	// Reconfigure patrol service with new settings (applies interval changes immediately)
 	h.GetAIService(r.Context()).ReconfigurePatrol()
+
+	// Startup starts Patrol only when AI is already configured, so the save that
+	// first enables it has to start it. This runs before the chat restart below,
+	// which hands Patrol's circuit breaker to the investigation runtime.
+	if h.onAISettingsSaved != nil {
+		h.onAISettingsSaved(GetOrgID(r.Context()))
+	}
 
 	// Update alert-triggered analyzer if available
 	if analyzer := h.GetAIService(r.Context()).GetAlertTriggeredAnalyzer(); analyzer != nil {

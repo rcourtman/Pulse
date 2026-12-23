@@ -95,6 +95,43 @@ func (r *Router) StartPatrolForOrg(ctx context.Context, orgID string) {
 	}
 }
 
+// patrolLifecycleContext returns a context that carries orgID and lives as long
+// as the Router, for starting Patrol from an HTTP request.
+func (r *Router) patrolLifecycleContext(orgID string) context.Context {
+	ctx := r.lifecycleCtx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, OrgIDContextKey, normalizePatrolOrgID(orgID))
+}
+
+// ensurePatrolStartedForOrg starts Patrol for orgID if saved settings now allow
+// it and it is not running. Startup skips an organization whose AI is not set up
+// and leaves the loop off when Patrol is disabled, so without this either one
+// stayed stopped until Pulse was restarted.
+func (r *Router) ensurePatrolStartedForOrg(orgID string) {
+	if r == nil || r.aiSettingsHandler == nil {
+		return
+	}
+	orgID = normalizePatrolOrgID(orgID)
+	ctx := r.patrolLifecycleContext(orgID)
+	r.StartPatrolForOrg(ctx, orgID)
+
+	r.patrolLifecycleMu.Lock()
+	wired := r.startedPatrolOrgs[orgID]
+	r.patrolLifecycleMu.Unlock()
+	if !wired {
+		return
+	}
+	// Wired at startup with Patrol off: only the loop is missing. Starting a
+	// running Patrol does nothing.
+	if service := r.aiSettingsHandler.GetAIService(ctx); service != nil {
+		if patrol := service.GetPatrolService(); patrol != nil && !patrol.IsStarted() {
+			r.aiSettingsHandler.StartPatrol(ctx)
+		}
+	}
+}
+
 // unifiedLifecycleFromAI converts patrol finding lifecycle events into their
 // unified-store representation.
 func unifiedLifecycleFromAI(events []ai.FindingLifecycleEvent) []unified.UnifiedFindingLifecycleEvent {

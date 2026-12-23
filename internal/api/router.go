@@ -945,6 +945,8 @@ func (r *Router) setupRoutes() {
 	r.aiSettingsHandler.SetOnModelChange(func() {
 		r.RestartAIChat(context.Background())
 	})
+	// Start Patrol when a settings save is what makes it runnable
+	r.aiSettingsHandler.SetOnAISettingsSaved(r.ensurePatrolStartedForOrg)
 	// Wire control settings change callback to update Assistant tool visibility.
 	r.aiSettingsHandler.SetOnControlSettingsChange(func() {
 		if r.aiHandler != nil {
@@ -2061,7 +2063,9 @@ func (r *Router) getTenantMonitor(ctx context.Context) *monitoring.Monitor {
 		return nil
 	}
 
-	r.StartPatrolForOrg(ctx, orgID)
+	// ctx belongs to the request that first touched this organization. Patrol
+	// has to outlive it.
+	r.StartPatrolForOrg(r.patrolLifecycleContext(orgID), orgID)
 
 	return monitor
 }
