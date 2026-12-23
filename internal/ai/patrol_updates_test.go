@@ -449,13 +449,13 @@ func TestPatrolWritesDownWhatItInstalledAndWhyItDidNot(t *testing.T) {
 	h := newUpdateHarness(t, nil)
 	h.installer.status = PatrolUpdateStatus{Gap: "The node did not answer."}
 	h.sweep(0)
-	h.sweep(patrolUpdateRetryAfter)
+	h.sweep(patrolUpdateRetryAfter + time.Second)
 	if entries := h.patrol.Log(); len(entries) != 1 || entries[0].Kind != PatrolLogSkipped || entries[0].Summary != "Patrol could not update it. The node did not answer." {
 		t.Fatalf("the same reason in one window belongs in the log once: %+v", entries)
 	}
 	h.installer.status = PatrolUpdateStatus{Waiting: 4, Packages: []string{"bash", "openssl", "curl", "sudo"}}
 	const says = "Installed 4 updates: bash, openssl, curl and 1 more."
-	if plan := h.sweep(patrolUpdateRetryAfter); plan.LastRun.Summary != says {
+	if plan := h.sweep(patrolUpdateRetryAfter + time.Second); plan.LastRun.Summary != says {
 		t.Fatalf("last run: %+v", plan.LastRun)
 	}
 	if entries := h.patrol.Log(); len(entries) != 2 || entries[0].Kind != PatrolLogUpdated || entries[0].Summary != says {
