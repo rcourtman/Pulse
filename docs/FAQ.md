@@ -461,7 +461,9 @@ backend itself is unreachable or unhealthy while the socket is down,
 **Reconnecting...** or **Disconnected** still takes precedence. A green
 **Connected** badge only means live updates are connected (`Live updates are
 connected. Source readings may be older.`), and hosted or multi-tenant servers
-omit `websocketStateStalled` from public `/api/health`.
+omit `websocketStateStalled` from public `/api/health`. On phones the
+header shows only the badge's coloured dot, and the page itself warns when a
+connection problem lasts.
 
 | Missing item | Check existing evidence first |
 | --- | --- |

@@ -221,9 +221,13 @@ export function ConnectionStatusBadge(props: {
   const showSpinner = () =>
     status().kind === 'sync-reconnecting' || status().kind === 'reconnecting';
   const showLabelByDefault = () => status().tone !== 'healthy';
+  // A phone header has no room for the wording. Showing it wrapped the header
+  // onto a second row, so the page jumped when the state changed and a tap
+  // could land on the row below. Phones keep the dot at one size in every
+  // state; ConnectionStatusNotice explains a lasting problem in the page.
   const containerClass = () => {
     if (status().tone === 'healthy') {
-      return 'connected bg-green-200 dark:bg-green-900 text-green-900 dark:text-green-100 min-w-6 h-6 group-hover:px-3';
+      return 'connected bg-green-200 dark:bg-green-900 text-green-900 dark:text-green-100 min-w-6 h-6 sm:group-hover:px-3';
     }
     if (status().tone === 'warning') {
       return 'degraded bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-100 py-1 px-2';
@@ -245,7 +249,7 @@ export function ConnectionStatusBadge(props: {
 
   return (
     <div
-      class={`group status text-xs rounded-full flex items-center justify-center transition-all duration-500 ease-in-out ${containerClass()} ${props.class ?? ''}`}
+      class={`group status text-xs rounded-full flex items-center justify-center transition-all duration-500 ease-in-out max-sm:h-6 max-sm:w-6 max-sm:p-0 ${containerClass()} ${props.class ?? ''}`}
       title={status().detail}
       role="status"
       aria-label={status().detail}
@@ -273,8 +277,8 @@ export function ConnectionStatusBadge(props: {
       <span
         class={`whitespace-nowrap overflow-hidden transition-all duration-500 ${
           showLabelByDefault()
-            ? 'max-w-[170px] ml-2 opacity-100'
-            : 'max-w-0 group-hover:max-w-[120px] group-hover:ml-2 group-hover:mr-1 opacity-0 group-hover:opacity-100'
+            ? 'max-w-0 opacity-0 sm:ml-2 sm:max-w-[170px] sm:opacity-100'
+            : 'max-w-0 opacity-0 sm:group-hover:ml-2 sm:group-hover:mr-1 sm:group-hover:max-w-[120px] sm:group-hover:opacity-100'
         }`}
       >
         {status().label}
