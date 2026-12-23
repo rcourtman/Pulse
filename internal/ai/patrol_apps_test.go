@@ -1,0 +1,376 @@
+package ai
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func connectTestApp(t *testing.T, h *watchHarness, app PatrolApp, address, username, secret string) error {
+	t.Helper()
+	if h.patrol.GetAppStore() == nil {
+		h.patrol.SetAppStore(NewInMemoryPatrolAppStore())
+		h.patrol.appRuntime.synchronous = true
+	}
+	return h.patrol.ConnectApp(context.Background(), PatrolAppInput{
+		ResourceID: h.resource.ID, App: app, URL: address, Username: username, Secret: &secret,
+	}, h.now)
+}
+
+type fakeArr struct {
+	health string
+	queue  string
+}
+
+func (f *fakeArr) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("X-Api-Key") != "key" {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	switch r.URL.Path {
+	case "/radarr/api/v3/health":
+		_, _ = io.WriteString(w, f.health)
+	case "/radarr/api/v3/queue":
+		_, _ = fmt.Fprintf(w, `{"totalRecords":1,"records":[%s]}`, f.queue)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func TestPatrolWatchesRadarrDownloads(t *testing.T) {
+	fake := &fakeArr{health: `[]`, queue: `{"id":1,"downloadId":"a","status":"downloading","trackedDownloadState":"downloading","sizeleft":100}`}
+	server := httptest.NewServer(fake)
+	defer server.Close()
+	h := newWatchHarness(t)
+	objective := h.watch("Tell me if downloads stop for 6 hours")
+
+	if reading := h.check(objective); reading.State != PatrolWatchUnknown || !strings.Contains(reading.Summary, "Connect Radarr or Sonarr") {
+		t.Fatalf("not connected: %+v", reading)
+	}
+	var appErr *PatrolAppError
+	if err := connectTestApp(t, h, PatrolAppRadarr, server.URL+"/radarr/", "", "wrong"); !errors.As(err, &appErr) || appErr.Code != PatrolAppRejected {
+		t.Fatalf("wrong key: %v", err)
+	}
+	if _, saved := h.patrol.GetAppStore().Get(h.resource.ID); saved {
+		t.Fatal("a connection that failed was saved")
+	}
+	if err := connectTestApp(t, h, PatrolAppRadarr, server.URL+"/radarr/", "", "key"); err != nil {
+		t.Fatal(err)
+	}
+	if reading := h.check(objective); reading.State != PatrolWatchOK || reading.Summary != "1 download in progress." {
+		t.Fatalf("downloading: %+v", reading)
+	}
+
+	// Progress restarts the clock, a new arrival does not.
+	h.now = h.now.Add(5 * time.Hour)
+	fake.queue = strings.Replace(fake.queue, "100", "90", 1)
+	h.check(objective)
+	h.now = h.now.Add(5 * time.Hour)
+	fake.queue += `,{"id":2,"downloadId":"b","status":"queued","trackedDownloadState":"downloading","sizeleft":50}`
+	if reading := h.check(objective); reading.State != PatrolWatchOK {
+		t.Fatalf("moved 5 hours ago: %+v", reading)
+	}
+	h.now = h.now.Add(time.Hour)
+	h.check(objective)
+	reading := h.check(objective)
+	if reading.State != PatrolWatchTripped || !strings.Contains(reading.Summary, "2 downloads are waiting and nothing has moved for 6 hours") {
+		t.Fatalf("stuck: %+v", reading)
+	}
+	if len(h.notified) != 1 || h.notified[0].Title != "Radarr downloads have stopped" {
+		t.Fatalf("notified: %+v", h.notified)
+	}
+	fake.queue = ""
+	if reading := h.check(objective); reading.State != PatrolWatchOK || len(h.open()) != 0 {
+		t.Fatalf("finished: %+v", reading)
+	}
+
+	fake.health = `[{"source":"IndexerStatusCheck","type":"warning","message":"x"}]`
+	if reading := h.check(objective); reading.State != PatrolWatchOK {
+		t.Fatalf("a warning is not a stop: %+v", reading)
+	}
+	fake.health = `[{"source":"DownloadClientCheck","type":"error","message":"secret detail"}]`
+	h.check(objective)
+	if reading := h.check(objective); reading.State != PatrolWatchTripped || reading.Summary != "Radarr can't use its download client." {
+		t.Fatalf("download client: %+v", reading)
+	}
+}
+
+func TestPatrolWatchReportsAnAppThatGoesQuiet(t *testing.T) {
+	server := httptest.NewServer(&fakeArr{health: `[]`})
+	h := newWatchHarness(t)
+	if err := connectTestApp(t, h, PatrolAppRadarr, server.URL+"/radarr", "", "key"); err != nil {
+		t.Fatal(err)
+	}
+	objective := h.watch("Tell me if downloads stop for 6 hours")
+	h.check(objective)
+	server.Close()
+	if reading := h.check(objective); reading.State != PatrolWatchChecking {
+		t.Fatalf("one miss: %+v", reading)
+	}
+	h.check(objective)
+	if reading := h.check(objective); reading.State != PatrolWatchTripped || len(h.notified) != 1 || h.notified[0].Title != "Radarr is not answering" {
+		t.Fatalf("silent: %+v %+v", reading, h.notified)
+	}
+}
+
+func TestPatrolWatchesQBittorrentSeeding(t *testing.T) {
+	torrents, logins, connection := `[{"state":"stalledUP","progress":1},{"state":"downloading","progress":0.4}]`, 0, "connected"
+	accept := true
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v2/auth/login" {
+			logins++
+			if r.Header.Get("Referer") == "" || r.FormValue("username") != "admin" || r.FormValue("password") != "p&ss" || !accept {
+				_, _ = io.WriteString(w, "Fails.")
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: "QBT_SID_8080", Value: "s", Path: "/"})
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if cookie, err := r.Cookie("QBT_SID_8080"); err != nil || cookie.Value != "s" || !accept {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if r.URL.Path == "/api/v2/transfer/info" {
+			_, _ = fmt.Fprintf(w, `{"connection_status":%q}`, connection)
+			return
+		}
+		_, _ = io.WriteString(w, torrents)
+	}))
+	defer server.Close()
+	h := newWatchHarness(t)
+	if err := connectTestApp(t, h, PatrolAppQBittorrent, server.URL, "admin", "p&ss"); err != nil {
+		t.Fatal(err)
+	}
+	objective := h.watch("Tell me if torrents stop seeding")
+	for range 3 {
+		if reading := h.check(objective); reading.State != PatrolWatchOK || reading.Summary != "1 of 1 finished torrents are seeding." {
+			t.Fatalf("seeding: %+v", reading)
+		}
+	}
+	if logins != 1 {
+		t.Fatalf("signed in %d times, want one session", logins)
+	}
+	for _, tc := range []struct{ torrents, connection, want string }{
+		{`[{"state":"stoppedUP","progress":1}]`, "connected", "None of the finished torrents are seeding."},
+		{`[{"state":"uploading","progress":1},{"state":"missingFiles","progress":1}]`, "connected", "1 torrent has an error or is missing its files."},
+		{`[{"state":"uploading","progress":1}]`, "disconnected", "qBittorrent has no network connection."},
+	} {
+		torrents, connection = tc.torrents, tc.connection
+		h.check(objective)
+		if reading := h.check(objective); reading.State != PatrolWatchTripped || reading.Summary != tc.want {
+			t.Fatalf("%s: %+v", tc.want, reading)
+		}
+	}
+
+	// qBittorrent bans an address that keeps signing in with a bad password.
+	accept, logins = false, 0
+	for range 5 {
+		if reading := h.check(objective); reading.State != PatrolWatchUnknown {
+			t.Fatalf("rejected: %+v", reading)
+		}
+	}
+	if logins != 1 {
+		t.Fatalf("tried a refused password %d times", logins)
+	}
+}
+
+func TestPatrolWatchesPiholeBlocking(t *testing.T) {
+	previous := patrolAppDNSPort
+	patrolAppDNSPort = "1" // Nothing answers DNS here.
+	defer func() { patrolAppDNSPort = previous }()
+	answer, logins, logouts := `{"blocking":"enabled","timer":null}`, 0, 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/auth" && r.Method == http.MethodPost:
+			logins++
+			body, _ := io.ReadAll(r.Body)
+			if string(body) != `{"password":"app"}` {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_, _ = io.WriteString(w, `{"session":{"valid":true,"sid":"sid="}}`)
+		case r.URL.Path == "/api/auth" && r.Method == http.MethodDelete:
+			logouts++
+			w.WriteHeader(http.StatusNoContent)
+		case r.Header.Get("X-FTL-SID") != "sid=":
+			w.WriteHeader(http.StatusUnauthorized)
+		default:
+			_, _ = io.WriteString(w, answer)
+		}
+	}))
+	defer server.Close()
+	h := newWatchHarness(t)
+	if err := connectTestApp(t, h, PatrolAppPihole, server.URL, "", "app"); err != nil {
+		t.Fatal(err)
+	}
+	objective := h.watch("Tell me if ad blocking stops working")
+	if reading := h.check(objective); reading.State != PatrolWatchOK || !strings.HasPrefix(reading.Summary, "Blocking is on.") {
+		t.Fatalf("on: %+v", reading)
+	}
+	if logins != 1 {
+		t.Fatalf("signed in %d times, want one session", logins)
+	}
+	answer = `{"blocking":"disabled","timer":300}`
+	if reading := h.check(objective); reading.State != PatrolWatchOK || !strings.Contains(reading.Summary, "comes back in about 5 minutes") {
+		t.Fatalf("paused: %+v", reading)
+	}
+	answer = `{"blocking":"disabled","timer":null}`
+	h.check(objective)
+	if reading := h.check(objective); reading.State != PatrolWatchTripped || h.notified[0].Title != "Ad blocking is turned off" {
+		t.Fatalf("off: %+v", reading)
+	}
+}
+
+func TestPatrolNoticesWhenPiholeStopsAnsweringDNS(t *testing.T) {
+	dns, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dns.Close()
+	go func() {
+		question := make([]byte, 512)
+		for {
+			n, from, err := dns.ReadFrom(question)
+			if err != nil {
+				return
+			}
+			question[2], question[3] = 0x81, 0x83 // An answer: no such name.
+			_, _ = dns.WriteTo(question[:n], from)
+		}
+	}()
+	previous := patrolAppDNSPort
+	_, patrolAppDNSPort, _ = net.SplitHostPort(dns.LocalAddr().String())
+	defer func() { patrolAppDNSPort = previous }()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"blocking":"enabled","timer":null}`)
+	}))
+	defer server.Close()
+
+	h := newWatchHarness(t)
+	if err := connectTestApp(t, h, PatrolAppPihole, server.URL, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	objective := h.watch("Tell me if ad blocking stops working")
+	if reading := h.check(objective); reading.State != PatrolWatchOK || reading.Summary != "DNS is answering. Blocking is on." {
+		t.Fatalf("answering: %+v", reading)
+	}
+	_ = dns.Close()
+	h.check(objective)
+	if reading := h.check(objective); reading.State != PatrolWatchTripped || reading.Summary != "Pi-hole has stopped answering DNS questions." {
+		t.Fatalf("silent: %+v", reading)
+	}
+}
+
+func TestPatrolAppKeepsTheSecretWhereItBelongs(t *testing.T) {
+	leaked := false
+	other := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { leaked = true }))
+	defer other.Close()
+	redirect := httptest.NewServer(http.RedirectHandler(other.URL, http.StatusFound))
+	defer redirect.Close()
+	good := httptest.NewServer(&fakeArr{health: `[]`})
+	defer good.Close()
+
+	h := newWatchHarness(t)
+	var appErr *PatrolAppError
+	if err := connectTestApp(t, h, PatrolAppRadarr, redirect.URL, "", "key"); !errors.As(err, &appErr) || appErr.Code != PatrolAppUnexpected {
+		t.Fatalf("redirect: %v", err)
+	}
+	if err := connectTestApp(t, h, PatrolAppRadarr, good.URL+"/radarr", "", "key"); err != nil {
+		t.Fatal(err)
+	}
+	// A new address needs the secret again.
+	err := h.patrol.ConnectApp(context.Background(), PatrolAppInput{ResourceID: h.resource.ID, App: PatrolAppRadarr, URL: other.URL}, h.now)
+	if !errors.As(err, &appErr) || appErr.Code != PatrolAppInvalid {
+		t.Fatalf("changed address: %v", err)
+	}
+	if leaked {
+		t.Fatal("the secret was offered to another server")
+	}
+	if err := h.patrol.ConnectApp(context.Background(), PatrolAppInput{ResourceID: h.resource.ID, App: PatrolAppRadarr, URL: good.URL + "/radarr"}, h.now); err != nil {
+		t.Fatalf("same address keeps the secret: %v", err)
+	}
+	for _, address := range []string{"", "ftp://x", "http://user:pass@x", "http://x:99999", "http://"} {
+		if _, err := normalizePatrolAppURL(address); err == nil {
+			t.Errorf("accepted %q", address)
+		}
+	}
+	if err := connectTestApp(t, h, PatrolAppRadarr, "http://169.254.169.254", "", "key"); !errors.As(err, &appErr) || appErr.Code != PatrolAppUnreachable {
+		t.Fatalf("link-local: %v", err)
+	}
+}
+
+func TestPatrolAppAsksBeforeTrustingACertificate(t *testing.T) {
+	server := httptest.NewTLSServer(&fakeArr{health: `[]`})
+	defer server.Close()
+	h := newWatchHarness(t)
+	var appErr *PatrolAppError
+	if err := connectTestApp(t, h, PatrolAppRadarr, server.URL+"/radarr", "", "key"); !errors.As(err, &appErr) || appErr.Code != PatrolAppCertificate || appErr.Fingerprint == "" {
+		t.Fatalf("self-signed: %+v", err)
+	}
+	secret := "key"
+	if err := h.patrol.ConnectApp(context.Background(), PatrolAppInput{
+		ResourceID: h.resource.ID, App: PatrolAppRadarr, URL: server.URL + "/radarr", Secret: &secret, Fingerprint: appErr.Fingerprint,
+	}, h.now); err != nil {
+		t.Fatalf("pinned: %v", err)
+	}
+}
+
+func TestPatrolAppStoreIsEncryptedAndSurvivesARestart(t *testing.T) {
+	dir := t.TempDir()
+	store, err := NewPatrolAppStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := PatrolAppConnection{ResourceID: "pihole", App: PatrolAppPihole, URL: "http://10.0.0.2", Secret: "very-secret", AnswersDNS: true, UpdatedAt: time.Now().UTC().Round(0)}
+	if err := store.Save(want); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "ai_patrol_apps.enc"))
+	if err != nil || strings.Contains(string(raw), "very-secret") || strings.Contains(string(raw), "10.0.0.2") {
+		t.Fatalf("stored in the clear: %v", err)
+	}
+	reopened, err := NewPatrolAppStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, found := reopened.Get("pihole"); !found || got != want {
+		t.Fatalf("got %+v", got)
+	}
+	if err := reopened.Delete("pihole"); err != nil {
+		t.Fatal(err)
+	}
+	if _, found := reopened.Get("pihole"); found {
+		t.Fatal("still there after removal")
+	}
+}
+
+func TestPatrolAppViewNeverShowsTheSecret(t *testing.T) {
+	server := httptest.NewServer(&fakeArr{health: `[]`})
+	defer server.Close()
+	h := newWatchHarness(t)
+	h.resource.Identity.IPAddresses = []string{"127.0.0.1", "fe80::1", "192.168.1.9"}
+	if err := connectTestApp(t, h, PatrolAppRadarr, server.URL+"/radarr", "", "key"); err != nil {
+		t.Fatal(err)
+	}
+	view, found := h.patrol.AppView(h.resource.ID)
+	if !found || view.SuggestedApp != PatrolAppPihole || view.SuggestedURL != "http://192.168.1.9" {
+		t.Fatalf("suggestion: %+v", view)
+	}
+	if view.Connection == nil || !view.Connection.HasSecret || view.Connection.App != PatrolAppRadarr {
+		t.Fatalf("connection: %+v", view.Connection)
+	}
+	if parsed, err := url.Parse(view.Connection.URL); err != nil || parsed.User != nil {
+		t.Fatalf("url: %v", view.Connection.URL)
+	}
+}

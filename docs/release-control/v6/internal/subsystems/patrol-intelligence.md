@@ -3165,3 +3165,12 @@ and only to sessions that can add instructions.
 linked resources, attention first. The route stays `/patrol/protection`; its tab
 reads "Watching". Proofs: `PatrolWatchStrip.test.tsx`,
 `PatrolObjectivesPanel.test.tsx`.
+
+### Patrol reads the apps people run (23 December 2026)
+
+The Patrol tab shows `PatrolAppConnection.tsx` to sessions that can change Patrol
+settings. It recognises an app from the resource's name or image, tries the
+connection before it is saved, asks before it trusts a certificate, and offers
+the app's own instruction once connected. The resource drawer has the same Patrol
+tab for Docker containers and machines. Proof:
+`frontend-modern/src/features/patrol/__tests__/PatrolAppConnection.test.tsx`.

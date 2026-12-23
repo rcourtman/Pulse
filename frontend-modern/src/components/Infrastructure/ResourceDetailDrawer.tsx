@@ -23,6 +23,7 @@ import {
 } from './resourceDetailDrawerPresentation';
 import { DockerContainerLifecycleControls } from '@/features/docker/DockerContainerLifecycleControls';
 import { isDockerContainerLifecycleResource } from '@/features/docker/dockerContainerLifecycleActions';
+import { ResourcePatrolSection } from '@/features/patrol/ResourcePatrolSection';
 import { ResourceOperatorStateSection } from './ResourceOperatorStateSection';
 import { MaintenanceVerificationSection } from './MaintenanceVerificationSection';
 import { ResourceActionHistory } from './ResourceActionHistory';
@@ -208,6 +209,14 @@ const DrawerContent: Component<ResourceDetailDrawerProps> = (props) => {
           presentation={presentation()}
         />
       </div>
+
+      <Show when={drawer.activeTab() === 'patrol'}>
+        <ResourcePatrolSection
+          resourceId={props.resource.id}
+          resourceName={drawer.displayName()}
+          hasDisk={props.resource.type !== 'app-container'}
+        />
+      </Show>
 
       <div class={`[overflow-anchor:none] ${drawer.activeTab() === 'manage' ? '' : 'hidden'}`}>
         <Show when={drawer.activeTab() === 'manage'}>

@@ -31,6 +31,10 @@ const (
 	PatrolWatchCPU         PatrolWatchKind = "cpu_above"
 	PatrolWatchMemory      PatrolWatchKind = "memory_above"
 	PatrolWatchTemperature PatrolWatchKind = "temperature_above"
+	// These ask a connected app, see patrol_apps.go.
+	PatrolWatchDownloads PatrolWatchKind = "downloads_stopped"
+	PatrolWatchSeeding   PatrolWatchKind = "seeding_stopped"
+	PatrolWatchBlocking  PatrolWatchKind = "blocking_stopped"
 )
 
 const (
@@ -40,6 +44,8 @@ const (
 	patrolWatchDefaultTemperature = 80.0
 	patrolWatchDefaultMinutes     = 5
 	patrolWatchMaxMinutes         = 60
+	patrolWatchDefaultStuckHours  = 6
+	patrolWatchMaxStuckHours      = 72
 )
 
 // PatrolWatchSpec is one check with its limits filled in.
@@ -51,6 +57,8 @@ type PatrolWatchSpec struct {
 	Days int `json:"days,omitempty"`
 	// Minutes is how long a reading must stay over Threshold.
 	Minutes int `json:"minutes,omitempty"`
+	// Hours is how long downloads may make no progress.
+	Hours int `json:"hours,omitempty"`
 }
 
 // PatrolInstructionPart is one part of an instruction as Patrol understood it.
@@ -79,9 +87,22 @@ func (s PatrolWatchSpec) Brief() string {
 		return fmt.Sprintf("Tell me if memory stays over %s%% for %s", formatPatrolWatchNumber(s.Threshold), formatPatrolWatchMinutes(s.Minutes))
 	case PatrolWatchTemperature:
 		return fmt.Sprintf("Tell me if the temperature goes over %s°C", formatPatrolWatchNumber(s.Threshold))
+	case PatrolWatchDownloads:
+		return "Tell me if downloads stop for " + formatPatrolWatchHours(s.Hours)
+	case PatrolWatchSeeding:
+		return "Tell me if torrents stop seeding"
+	case PatrolWatchBlocking:
+		return "Tell me if ad blocking stops working"
 	default:
 		return ""
 	}
+}
+
+func formatPatrolWatchHours(hours int) string {
+	if hours == 1 {
+		return "1 hour"
+	}
+	return fmt.Sprintf("%d hours", hours)
 }
 
 func formatPatrolWatchNumber(value float64) string {
@@ -124,6 +145,61 @@ var (
 	patrolUpWords   = regexp.MustCompile(`(?i)^(?:please\s+)?(?:make sure|ensure|check|watch)\s+(?:that\s+)?(.+?)\s+(?:is|stays?|keeps?|remains?)\s+(?:up|online|running)$`)
 )
 
+// What someone means by an app doing its job, in the words people use for it.
+var (
+	patrolStopWords = `(?:stops?|stopped|stopping|stalls?|stalled|(?:gets?|is|are)\s+stuck|(?:is|are|has|have)(?:\s+not|n['’]?t)|fails?|failed|failing|goes?\s+(?:off|down)|(?:is|are|gets?)\s+(?:turned\s+|switched\s+)?(?:off|disabled|down))`
+	patrolMedia     = `(?:films?|movies?|tv|shows?|series|episodes?|downloads?|radarr|sonarr|it|they)`
+
+	patrolDownloadsStop = regexp.MustCompile(`(?i)^(?:.*\b(?:if|when|whenever)\s+)?(?:(?:in|on)\s+(?:radarr|sonarr)\s+)?(?:my\s+|the\s+|any\s+)?(?:` +
+		patrolMedia + `(?:\s+(?:films?|movies?|shows?|episodes?|series))?\s+` + patrolStopWords + `\s+(?:being\s+)?download(?:ing|ed)?|` +
+		`downloads?\s+` + patrolStopWords + `|` +
+		`nothing\s+(?:is\s+|has\s+|gets?\s+)?(?:been\s+)?download(?:s|ed|ing)?)` +
+		`(?:\s+for\s+.+)?$`)
+	patrolSeedingStop = regexp.MustCompile(`(?i)^(?:.*\b(?:if|when|whenever)\s+)?(?:in\s+(?:qbittorrent|torrents)\s+)?(?:my\s+|the\s+|any\s+)?(?:` +
+		`(?:torrents?|qbittorrent|it|they)\s+` + patrolStopWords + `\s+seeding|seeding\s+` + patrolStopWords + `|nothing\s+is\s+seeding)$`)
+	patrolBlockingStop = regexp.MustCompile(`(?i)^(?:.*\b(?:if|when|whenever)\s+)?(?:my\s+|the\s+)?(?:` +
+		`(?:ad[ -]?)?blocking|dns(?:\s+blocking)?|(?:pi-?hole|it)\s+` + patrolStopWords + `\s+(?:blocking|answering|resolving)(?:\s+(?:ads|dns))?)` +
+		`(?:\s+` + patrolStopWords + `)?(?:\s+(?:working|answering|resolving))?$`)
+	patrolStopAnywhere = regexp.MustCompile(`(?i)\b` + patrolStopWords)
+	// "films or episodes stop downloading" is one request with two names.
+	patrolSharedSubject = regexp.MustCompile(`(?i)\b(films?|movies?|shows?|episodes?|series|dns|(?:ad[ -]?)?blocking)\s+(?:or|and)\s+(films?|movies?|shows?|episodes?|series|dns|(?:ad[ -]?)?blocking)\b`)
+	patrolSharedNames   = regexp.MustCompile(`(?i)\b(films?|movies?|shows?|episodes?|series|dns|(?:ad[ -]?)?blocking)/(films?|movies?|shows?|episodes?|series|dns|(?:ad[ -]?)?blocking)\b`)
+	patrolStuckHours    = regexp.MustCompile(`(?i)\bfor\s+(?:more than\s+|over\s+|longer than\s+|at least\s+)?(\d{1,3}|an?|one)\s+(hour|day)s?$`)
+)
+
+// patrolAppWatch reads a clause about what a connected app does.
+func patrolAppWatch(clause string) (PatrolWatchSpec, bool) {
+	switch {
+	case patrolDownloadsStop.MatchString(clause):
+		hours, ok := patrolStuckHoursOf(clause)
+		return PatrolWatchSpec{Kind: PatrolWatchDownloads, Hours: hours}, ok
+	case patrolSeedingStop.MatchString(clause):
+		return PatrolWatchSpec{Kind: PatrolWatchSeeding}, true
+	case patrolBlockingStop.MatchString(clause) && patrolStopAnywhere.MatchString(clause):
+		return PatrolWatchSpec{Kind: PatrolWatchBlocking}, true
+	default:
+		return PatrolWatchSpec{}, false
+	}
+}
+
+func patrolStuckHoursOf(clause string) (int, bool) {
+	if !regexp.MustCompile(`(?i)\sfor\s`).MatchString(clause) {
+		return patrolWatchDefaultStuckHours, true
+	}
+	match := patrolStuckHours.FindStringSubmatch(clause)
+	if match == nil {
+		return 0, false
+	}
+	amount, err := strconv.Atoi(match[1])
+	if err != nil {
+		amount = 1
+	}
+	if strings.EqualFold(match[2], "day") {
+		amount *= 24
+	}
+	return amount, amount >= 1 && amount <= patrolWatchMaxStuckHours
+}
+
 const patrolGenericSubject = `(?:it|this|that|(?:the|this|my)\s+(?:container|lxc|vm|virtual machine|guest|machine|server|box|host|node))`
 
 // ReadPatrolInstruction works out, without AI, what each part of an instruction
@@ -140,6 +216,7 @@ func ReadPatrolInstruction(text, resourceName string) []PatrolInstructionPart {
 		if sentence == "" {
 			continue
 		}
+		sentence = patrolSharedSubject.ReplaceAllString(sentence, "$1/$2")
 		parts = append(parts, readPatrolSentence(sentence, resourceName)...)
 	}
 	return mergePatrolInstructionParts(parts)
@@ -221,6 +298,9 @@ func readPatrolClause(clause, condition, resourceName string) PatrolInstructionP
 	}
 	if countPatrolTopics(clause) > 1 {
 		return unclear
+	}
+	if spec, ok := patrolAppWatch(patrolSharedNames.ReplaceAllString(clause, "$2")); ok {
+		return watch(spec)
 	}
 
 	percent, hasPercent := patrolLimitPercent(condition)

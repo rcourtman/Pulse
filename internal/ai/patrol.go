@@ -503,6 +503,8 @@ type PatrolService struct {
 	objectiveStore      *PatrolObjectiveStore
 	observerRuntime     *patrolObserverRuntime
 	watchRuntime        *patrolWatchRuntime
+	appStore            *PatrolAppStore
+	appRuntime          *patrolAppRuntime
 	watchHistory        PatrolWatchHistory
 	watchStop           chan struct{}          // Non-nil while watches are being checked
 	knowledgeStore      *knowledge.Store       // For per-resource notes in patrol context
@@ -780,5 +782,6 @@ func NewPatrolService(aiService *Service, stateProvider StateProvider) *PatrolSe
 	p.pdmAlertBridge = newPDMAlertBridge(newPDMAlertSourceFromEnv())
 	p.observerRuntime = newPatrolObserverRuntime()
 	p.watchRuntime = newPatrolWatchRuntime()
+	p.appRuntime = newPatrolAppRuntime()
 	return p
 }

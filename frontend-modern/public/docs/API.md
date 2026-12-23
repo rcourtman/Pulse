@@ -2699,6 +2699,19 @@ Runs a focused investigation for an alert payload (used by the UI).
     instruction about one resource and saves nothing. Returns `parts`, each with
     `kind` (`watch`, `do`, or `unclear`), `text`, `detail`, `ready`, and the
     `brief` to save as an objective when there is one.
+- `GET /api/ai/patrol/app?resource_id={resource_id}` (`settings:read`)
+  - Returns the `apps` Patrol can ask, the `connection` this resource has
+    (`app`, `url`, `username`, `has_secret`, `fingerprint`) and a
+    `suggested_app` and `suggested_url`. The secret is never returned.
+- `PUT /api/ai/patrol/app` (`settings:write`)
+  - Body: `{"resource_id", "app", "url", "username", "secret", "fingerprint"}`.
+    `app` is `pihole`, `radarr`, `sonarr` or `qbittorrent`. Pulse reads the app
+    once and saves the connection only if that worked. Leave `secret` out to keep
+    the stored one, which works only for the same app, address and user. Returns
+    `422` with a `patrol_app_*` code when the app can't be read. For
+    `patrol_app_certificate`, `details.fingerprint` is the certificate to send
+    back as `fingerprint` if you trust it.
+- `DELETE /api/ai/patrol/app?resource_id={resource_id}` (`settings:write`)
 - `GET /api/ai/patrol/history`
 - `GET /api/ai/patrol/runs`
 - `GET /api/ai/patrol/runs/{id}` (`ai:execute`)

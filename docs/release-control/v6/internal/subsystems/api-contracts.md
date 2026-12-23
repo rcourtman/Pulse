@@ -15678,3 +15678,13 @@ adds a guest to `attention`. No field, parameter or enum value changes.
 The Patrol page, the Map and the Proxmox overview read the existing
 `GET /api/ai/patrol/objectives` response, including its optional `watch`. No
 route, field or permission changes.
+
+### Patrol reads the apps people run (23 December 2026)
+
+`GET`, `PUT` and `DELETE /api/ai/patrol/app` hold one app connection per resource
+(`internal/api/patrol_apps.go`). `GET` needs `settings:read`, the others
+`settings:write`. Responses carry `has_secret` and never the secret. `PUT` reads
+the app before it saves and answers `422` with a `patrol_app_*` code and a message
+Pulse wrote; nothing the app sent is repeated. `details.fingerprint` is present
+only for a certificate Pulse does not trust. Proof:
+`internal/api/patrol_apps_test.go`.

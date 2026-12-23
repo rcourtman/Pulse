@@ -17,15 +17,22 @@ import { useAlertsActivation } from '@/stores/alertsActivation';
 import { patrolWatchStore } from '@/stores/patrolWatches';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { PatrolAppConnection } from './PatrolAppConnection';
 import { presentPatrolWatch } from './patrolWatchPresentation';
-import { sessionCanManagePatrolObjectives } from './patrolSessionAccess';
+import {
+  sessionCanManagePatrolObjectives,
+  sessionCanManagePatrolSettings,
+} from './patrolSessionAccess';
 
 interface ResourcePatrolSectionProps {
   resourceId: string;
   resourceName: string;
+  /** False for things with no disk of their own, such as a Docker container. */
+  hasDisk?: boolean;
 }
 
-const SUGGESTIONS = ['Tell me if it stops', 'Tell me 7 days before the disk fills up'] as const;
+const DISK_SUGGESTION = 'Tell me 7 days before the disk fills up';
+const SUGGESTIONS = ['Tell me if it stops', DISK_SUGGESTION] as const;
 
 const LINK_CLASS = 'text-blue-600 underline-offset-2 hover:underline dark:text-blue-400';
 
@@ -43,6 +50,7 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
   const [busyId, setBusyId] = createSignal('');
   const [removingId, setRemovingId] = createSignal('');
   const [error, setError] = createSignal('');
+  const [appInstruction, setAppInstruction] = createSignal('');
 
   const canManage = createMemo(() => sessionCanManagePatrolObjectives());
   const objectives = createMemo(() =>
@@ -54,7 +62,12 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
   const isNew = (part: PatrolInstructionPart) =>
     part.ready && Boolean(part.brief) && !existing().has(part.brief!);
   const startable = createMemo(() => (parts() ?? []).filter(isNew));
-  const suggestions = createMemo(() => SUGGESTIONS.filter((brief) => !existing().has(brief)));
+  const suggestions = createMemo(() => {
+    const app = appInstruction();
+    return [...(app ? [app] : []), ...SUGGESTIONS].filter(
+      (brief) => !existing().has(brief) && (props.hasDisk !== false || brief !== DISK_SUGGESTION),
+    );
+  });
 
   const read = async () => {
     if (!text().trim() || busy()) return;
@@ -114,6 +127,16 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
         <InlineNotice tone="danger" role="alert">
           {error()}
         </InlineNotice>
+      </Show>
+
+      <Show when={sessionCanManagePatrolSettings()}>
+        <PatrolAppConnection
+          resourceId={props.resourceId}
+          onChange={(app) => {
+            setAppInstruction(app?.instruction ?? '');
+            void patrolWatchStore.refresh();
+          }}
+        />
       </Show>
 
       <Show when={canManage()}>

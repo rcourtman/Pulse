@@ -253,6 +253,60 @@ export async function readPatrolInstruction(
   return arrayOrEmpty(response.parts);
 }
 
+/** An app Patrol can ask how it is doing, and what it needs to do so. */
+export interface PatrolAppKind {
+  app: string;
+  name: string;
+  secret_label: string;
+  secret_hint: string;
+  needs_username?: boolean;
+  /** What Patrol can watch once the app is connected. */
+  instruction: string;
+}
+
+export interface PatrolAppView {
+  apps: PatrolAppKind[];
+  connection?: {
+    app: string;
+    url: string;
+    username?: string;
+    has_secret: boolean;
+    fingerprint?: string;
+  };
+  suggested_app?: string;
+  suggested_url?: string;
+}
+
+interface PatrolAppInput {
+  resource_id: string;
+  app: string;
+  url: string;
+  username?: string;
+  /** Left out to keep the stored one. */
+  secret?: string;
+  fingerprint?: string;
+}
+
+const patrolAppPath = (resourceId: string) =>
+  `/api/ai/patrol/app?resource_id=${encodeURIComponent(resourceId)}`;
+
+export async function getPatrolApp(resourceId: string): Promise<PatrolAppView> {
+  return apiFetchJSON<PatrolAppView>(patrolAppPath(resourceId));
+}
+
+/** Tries the connection and saves it only when the app answered. */
+export async function connectPatrolApp(input: PatrolAppInput): Promise<PatrolAppView> {
+  return apiFetchJSON<PatrolAppView>('/api/ai/patrol/app', {
+    method: 'PUT',
+    body: JSON.stringify(input),
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+export async function disconnectPatrolApp(resourceId: string): Promise<void> {
+  await apiFetchJSON(patrolAppPath(resourceId), { method: 'DELETE' });
+}
+
 export async function createPatrolObjective(
   input: PatrolObjectiveCreate,
 ): Promise<PatrolObjective> {

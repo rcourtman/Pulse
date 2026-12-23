@@ -10605,3 +10605,9 @@ and load once until Patrol stops.
 
 `ProxmoxPageSurface.tsx` renders the Patrol strip on Overview only. The Storage
 and Backups tabs, and what they read, are unchanged.
+
+### Patrol reads the apps people run (23 December 2026)
+
+`ai_patrol_apps.enc` in the data directory holds app connections, encrypted with
+the installation key like other credentials. Older versions ignore the file.
+Losing it loses only the connections: their watches then say what to connect.

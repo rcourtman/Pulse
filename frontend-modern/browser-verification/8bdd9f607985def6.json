@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "7895d477a17814a181adc5fa496701de6feb9224",
+  "verified_at": "2026-12-23T03:00:33Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerState.ts",
+    "frontend-modern/src/features/patrol/PatrolAppConnection.tsx",
+    "frontend-modern/src/features/patrol/ResourcePatrolSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "d10b65ef855817f4f4c8dbaa27910715b4edb5b7cfc47a73bff0ceb9569b5db1",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx": "6c70a4daadccbf64ac6d6792002e24b928e6481b85ca9b8553faae7d99387b24",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "b357507850fab9e4a42f4f2776a035ffeb4513357c2ae85bce3751775b048f6e",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerState.ts": "c9438e3d99bb9989e70ea44db0a91d13a116c70a3f98bffa18c8d293cf4f795a",
+    "frontend-modern/src/features/patrol/PatrolAppConnection.tsx": "997df2efe2088e07dd93d355d75ff2e7faef5c418369727eb81b1968736bb683",
+    "frontend-modern/src/features/patrol/ResourcePatrolSection.tsx": "e7530acdcf34f29f5a9e6b6dba876e3b0f1dc0398d89c81d87734d96124fc936"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker/containers"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1280x900 dark and light, and phone 390x844 dark, with no horizontal overflow and no page errors",
+    "Patrol tab on a guest and on a Docker container with no app connected",
+    "A refused password or key for Pi-hole, Radarr and qBittorrent",
+    "An untrusted Pi-hole certificate with its fingerprint",
+    "Connected Pi-hole 6, Radarr and qBittorrent, each with a watch showing a live reading"
+  ],
+  "interactions": [
+    "Connected a real Pi-hole, Radarr and qBittorrent: entered a wrong secret, saw it refused, then the right one",
+    "Started the suggested watch for each app and saw its first reading",
+    "Trusted the certificate Pulse showed and connected over https",
+    "Opened Change on a saved connection and saw that the secret is not shown"
+  ]
+}

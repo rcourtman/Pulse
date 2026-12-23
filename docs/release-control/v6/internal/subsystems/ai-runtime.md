@@ -9215,3 +9215,22 @@ Proofs: `internal/ai/patrol_instructions_test.go`,
 
 The user guide describes where watches are shown. The watch runtime, its
 schedule and its evidence rules are unchanged.
+
+### Patrol reads the apps people run (23 December 2026)
+
+`internal/ai/patrol_apps.go` reads Pi-hole 6, Radarr, Sonarr and qBittorrent, and
+`patrol_app_runtime.go` schedules those reads. Three watch kinds use them:
+`blocking_stopped`, `downloads_stopped` and `seeding_stopped`. They need a
+connection on the watched resource; without one the watch is `unknown` and says
+what to connect.
+
+- Reads run in the background, once a minute per app, so a slow app never delays
+  another watch. A trial read that succeeded becomes the first reading.
+- An app that was connected and stops answering for 5 minutes trips its watch. A
+  refused sign-in is `unknown` and is retried after an hour, because qBittorrent
+  bans an address that keeps trying.
+- "Nothing has moved" compares the same downloads between reads. A new arrival in
+  the queue is not progress.
+- The adapters only read. Signing in and out is the only write they send.
+
+Proof: `internal/ai/patrol_apps_test.go`.

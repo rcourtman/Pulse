@@ -12747,3 +12747,9 @@ the two are presented as one. Verified by
 start Patrol watches and add `POST /api/ai/patrol/instructions/read`. Watches
 read inventory and history Pulse already holds. They send nothing to an agent
 and change no agent registration, command, report or update behaviour.
+
+### Patrol reads the apps people run (23 December 2026)
+
+`internal/api/router_routes_ai_relay.go` adds `/api/ai/patrol/app`. The Pulse
+server reads the apps itself. No request goes through an agent, and agent
+registration, commands, reports and updates are unchanged.

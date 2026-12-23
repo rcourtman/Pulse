@@ -4984,3 +4984,9 @@ index by canonical resource ID, and a refresh reconciles by objective ID, so an
 unchanged objective re-renders no row. On the server a sweep builds the resource
 map at most once, only when a watch is due, and disk history is read every 5
 minutes per disk watch.
+
+### Patrol reads the apps people run (23 December 2026)
+
+Each connected app adds one short background read a minute, only while an active
+watch uses it. Opening a Patrol tab adds one `GET /api/ai/patrol/app`. Nothing is
+added to the guest table or to resource polling.

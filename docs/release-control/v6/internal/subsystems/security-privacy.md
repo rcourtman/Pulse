@@ -6028,3 +6028,21 @@ sends the text to no model. Watches are read-only, use only data Pulse already
 collects, and run without an AI provider, so they send nothing outside Pulse
 except the operator's own notifications. Proofs: `security_regression_test.go`
 scope and capability tables.
+
+### Patrol reads the apps people run (23 December 2026)
+
+`/api/ai/patrol/app` (`internal/api/router_routes_ai_relay.go`,
+`internal/api/patrol_apps.go`) stores a credential and makes the server send
+requests to an address the caller chose, so writes need `settings:write`, not
+`ai:execute`. Both successful and failed attempts are audited.
+
+- The client follows no redirect, refuses link-local addresses, caps the response
+  size, and never disables certificate checks: an unknown certificate is trusted
+  only by the exact fingerprint the operator confirmed.
+- A stored secret is reused only for the same app, address and user, so changing
+  the address cannot send it elsewhere.
+- Errors are Pulse's own sentences. An app's answer is never returned.
+
+Private addresses are allowed, because that is where these apps run. Proofs:
+`patrol_apps_test.go` in `internal/ai` and `internal/api`, and
+`security_regression_test.go`.

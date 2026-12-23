@@ -106,6 +106,9 @@ func (s PatrolWatchSpec) sampleInterval() time.Duration {
 	if s.Kind == PatrolWatchDiskFilling || s.Kind == PatrolWatchDisk {
 		return patrolWatchDiskSampleInterval
 	}
+	if s.readsApp() {
+		return patrolAppSampleInterval
+	}
 	return patrolWatchSampleInterval
 }
 
@@ -122,8 +125,10 @@ func (s PatrolWatchSpec) confirmations() int {
 func (s PatrolWatchSpec) valid() bool {
 	percent := s.Threshold >= 1 && s.Threshold < 100
 	switch s.Kind {
-	case PatrolWatchRunning:
+	case PatrolWatchRunning, PatrolWatchSeeding, PatrolWatchBlocking:
 		return true
+	case PatrolWatchDownloads:
+		return s.Hours >= 1 && s.Hours <= patrolWatchMaxStuckHours
 	case PatrolWatchDiskFilling:
 		return s.Days >= 1 && s.Days <= patrolWatchMaxFillDays
 	case PatrolWatchDisk:
@@ -171,6 +176,7 @@ func (p *PatrolService) StopWatches() {
 		return
 	}
 	close(stop)
+	p.appRuntime.closeAll()
 	if p.findings != nil {
 		if err := p.findings.ForceSave(); err != nil {
 			log.Error().Err(err).Msg("Patrol watches: failed to save findings on stop")
@@ -211,7 +217,11 @@ func (p *PatrolService) ReadInstruction(text, resourceID string) ([]PatrolInstru
 		switch part.Kind {
 		case PatrolInstructionWatch:
 			reading.Brief = part.Watch.Brief()
-			if gap := patrolWatchGap(resource, *part.Watch); gap != "" {
+			gap := patrolWatchGap(resource, *part.Watch)
+			if part.Watch.readsApp() {
+				_, gap = p.appConnectionFor(resource.ID, *part.Watch)
+			}
+			if gap != "" {
 				reading.Detail = gap
 				break
 			}
@@ -243,6 +253,12 @@ func (s PatrolWatchSpec) describe() string {
 		return "Checked every 5 minutes. Tells you after 2 checks in a row are over the limit."
 	case PatrolWatchTemperature:
 		return "Checked every 30 seconds. Tells you after 2 checks in a row are over the limit."
+	case PatrolWatchDownloads:
+		return fmt.Sprintf("Checked every minute. Tells you when something is waiting and nothing has moved for %s, or when the download client or indexers fail.", formatPatrolWatchHours(s.Hours))
+	case PatrolWatchSeeding:
+		return "Checked every minute. Tells you when no finished torrent is seeding, one has an error, or qBittorrent is offline."
+	case PatrolWatchBlocking:
+		return "Checked every minute. Tells you when blocking is turned off for good or DNS stops answering. A timed pause is fine."
 	default:
 		return fmt.Sprintf("Checked every 30 seconds. Tells you when every check for %s is over the limit.", formatPatrolWatchMinutes(s.Minutes))
 	}
@@ -274,6 +290,9 @@ func patrolWatchGap(resource unifiedresources.Resource, spec PatrolWatchSpec) st
 func patrolWatchDataHint(resource unifiedresources.Resource) string {
 	if resource.Type == unifiedresources.ResourceTypeVM {
 		return "Turn on the QEMU guest agent or install the Pulse agent inside the VM."
+	}
+	if resource.Type == unifiedresources.ResourceTypeAppContainer {
+		return "Ask for this on the machine it runs on instead."
 	}
 	return "Install the Pulse agent to add it."
 }
@@ -555,6 +574,10 @@ func (p *PatrolService) checkWatch(objective PatrolObjective, spec PatrolWatchSp
 }
 
 func (p *PatrolService) sampleWatch(resource unifiedresources.Resource, spec PatrolWatchSpec, now time.Time) patrolWatchSample {
+	if spec.readsApp() {
+		// The app answers for itself, however Pulse sees the machine it is on.
+		return p.sampleApp(resource, spec, now)
+	}
 	name := patrolWatchResourceName(resource)
 	unknown := func(summary string) patrolWatchSample {
 		return patrolWatchSample{state: PatrolWatchUnknown, summary: summary}

@@ -36,11 +36,23 @@ func TestReadPatrolInstruction(t *testing.T) {
 		{"tell me if the temperature goes over 176F", "Tell me if the temperature goes over 80°C"},
 		{"Please let me know if it stops, and if the disk is nearly full. Tell me if it stops.", "Tell me if it stops | Tell me 7 days before the disk fills up"},
 
+		{"tell me if my films stop downloading", "Tell me if downloads stop for 6 hours"},
+		{"alert me if in Radarr my films stop downloading", "Tell me if downloads stop for 6 hours"},
+		{"let me know if films or episodes aren't downloading for 2 hours", "Tell me if downloads stop for 2 hours"},
+		{"tell me if nothing downloads for a day", "Tell me if downloads stop for 24 hours"},
+		{"tell me if the torrents stop seeding", "Tell me if torrents stop seeding"},
+		{"Tell me if DNS stops answering or ad blocking gets switched off", "Tell me if ad blocking stops working"},
+		{"tell me if DNS or ad blocking stops", "Tell me if ad blocking stops working"},
+		{"tell me if pihole stops blocking ads", "Tell me if ad blocking stops working"},
+		{"tell me if it stops or if my torrents stop seeding", "Tell me if it stops | Tell me if torrents stop seeding"},
+
 		// Never quietly replaced by the nearest thing Patrol can watch.
-		{"Tell me if DNS stops answering or ad blocking gets switched off", "unclear: Tell me if DNS stops answering, ad blocking gets switched off"},
-		{"tell me if my films stop downloading", "unclear: tell me if my films stop downloading"},
 		{"tell me if radarr stops", "unclear: tell me if radarr stops"},
-		{"tell me if the torrents stop seeding", "unclear: tell me if the torrents stop seeding"},
+		{"tell me when a film finishes downloading", "unclear: tell me when a film finishes downloading"},
+		{"tell me if films stop downloading for 5 weeks", "unclear: tell me if films stop downloading for 5 weeks"},
+		{"tell me if downloads are slow", "unclear: tell me if downloads are slow"},
+		{"tell me if a torrent is seeding", "unclear: tell me if a torrent is seeding"},
+		{"tell me about dns", "unclear: tell me about dns"},
 		{"tell me if it stops responding", "unclear: tell me if it stops responding"},
 		{"tell me if the disk is failing", "unclear: tell me if the disk is failing"},
 		{"tell me if cpu drops below 5%", "unclear: tell me if cpu drops below 5%"},
@@ -63,7 +75,10 @@ func TestReadPatrolInstruction(t *testing.T) {
 }
 
 func TestPatrolWatchBriefReadsBackAsTheSameWatch(t *testing.T) {
-	specs := []PatrolWatchSpec{{Kind: PatrolWatchRunning}}
+	specs := []PatrolWatchSpec{
+		{Kind: PatrolWatchRunning}, {Kind: PatrolWatchSeeding}, {Kind: PatrolWatchBlocking},
+		{Kind: PatrolWatchDownloads, Hours: 1}, {Kind: PatrolWatchDownloads, Hours: 6}, {Kind: PatrolWatchDownloads, Hours: 72},
+	}
 	for _, days := range []int{1, 2, 7, 14, 30} {
 		specs = append(specs, PatrolWatchSpec{Kind: PatrolWatchDiskFilling, Days: days})
 	}
