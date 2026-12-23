@@ -3871,6 +3871,9 @@ recovery scope, or a storage/recovery-owned secret source.
    direct-loopback only, keep recovery-token validation bound to the
    generating client IP, and mint or clear browser recovery sessions instead
    of toggling a shared `.auth_recovery` file for every localhost caller.
+   Where authentication is configured, direct loopback alone must not mint a
+   session: the token is delivered to `.recovery_token` in the data directory
+   and `disable_auth` requires it.
    Shared auth probes and router bypasses on that adjacent API boundary must
    preserve route ownership: missing credentials must return an explicit auth
    response, route-specific setup/recovery errors must not be overwritten by a
