@@ -15828,3 +15828,11 @@ check on the machine itself failed. Proofs: `patrol_updates_test.go`,
 An update that Patrol did not start because of `agent_preflight_unavailable` says
 in `last_run` that the Pulse agent did not answer in time. The reason code and the
 reason on the action record are unchanged. Proof: `patrol_updates_test.go`.
+
+### Patrol does not update Proxmox machines (23 December 2026)
+
+`status.gap` of a machine that runs Proxmox VE, Backup Server or Mail Gateway says
+that Patrol leaves it alone, without a `fix`. `PUT /api/ai/patrol/updates` answers
+`422` for it, and a schedule from before is skipped with that reason. The agent
+installs with `apt-get upgrade`, and Proxmox warns that this can leave its own
+machines partly upgraded. Proof: `patrol_updates_test.go`.

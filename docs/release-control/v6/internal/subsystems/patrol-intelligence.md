@@ -3306,3 +3306,9 @@ security updates only where no schedule exists, and a schedule whose last try wa
 skipped is amber.
 
 Proofs: `NodeDrawer.test.tsx`, `patrolRounds.test.tsx`.
+
+### Patrol does not update Proxmox machines (23 December 2026)
+
+The Overview still names a Proxmox machine with security updates waiting, but
+offers "Let Patrol install them" only when something else waits too.
+Proof: `patrolRounds.test.tsx`.

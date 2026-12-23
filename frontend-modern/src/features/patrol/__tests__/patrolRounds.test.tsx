@@ -239,6 +239,37 @@ describe('what needs you', () => {
     expect(screen.queryByText(/Security updates are waiting/)).toBeNull();
   });
 
+  it('does not offer to update a Proxmox machine', async () => {
+    const waiting = (...ids: string[]) =>
+      round({
+        checks: [
+          {
+            id: 'security_updates',
+            ok: 0,
+            notes: ids.length,
+            attention: 0,
+            unknown: 0,
+            noted: [{ summary: '1 security update waiting.', resource_ids: ids }],
+          },
+        ],
+        resources: ids.map((id) => ({
+          resource_id: id,
+          name: id,
+          type: 'agent',
+          state: 'note' as const,
+        })),
+      });
+    const before = found.resources;
+    found.resources = [{ id: 'pve', type: 'agent', name: 'pve', proxmox: {} }] as typeof before;
+    await show(PatrolRoundsPanel, waiting('pve'));
+    expect(screen.getByText(/Security updates are waiting on pve\./)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Let Patrol install them/ })).toBeNull();
+    cleanup();
+    await show(PatrolRoundsPanel, waiting('pve', 'nas'));
+    expect(screen.getByRole('link', { name: /Let Patrol install them/ })).toBeInTheDocument();
+    found.resources = before;
+  });
+
   it('leads to the schedules that cannot run', async () => {
     const stuck = "Patrol can't keep it updated. Commands are off.";
     await show(

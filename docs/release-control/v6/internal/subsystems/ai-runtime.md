@@ -9406,3 +9406,10 @@ A round does not log an `automatic_updates` problem that the log already carries
 as a skipped update. Looking again without anything to install keeps the last
 install as the last run. A changed schedule makes the next round due at once.
 Proofs: `patrol_updates_test.go`.
+
+### Patrol leaves Proxmox machines alone (23 December 2026)
+
+A schedule never installs on a machine that runs Proxmox itself, and `docs/AI.md`
+says to update it in Proxmox. The installer answers with a reason and without a
+`fix`, so an existing schedule is skipped instead of retried as a failure.
+Proof: `patrol_updates_test.go`.

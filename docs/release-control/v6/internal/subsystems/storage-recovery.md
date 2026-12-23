@@ -10708,3 +10708,8 @@ its age is read and the package cache cleanup are unchanged. Proof:
 
 `internal/api/patrol_updates.go` and `action_executor.go` name the reason
 `agent_preflight_unavailable` once. Backup and recovery actions are unchanged.
+
+### Patrol does not update Proxmox machines (23 December 2026)
+
+The refusal in `internal/api/patrol_updates.go` comes before any plan is made, so
+backup checks and recovery actions are unchanged.
