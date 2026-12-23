@@ -4,7 +4,9 @@ package hostagent
 
 import "context"
 
-// A Proxmox node is a Linux host, so there is no guest to start anywhere else.
+// Proxmox nodes and APT hosts run Linux, so there is nothing to run elsewhere.
+var collectorTypedActionHasProxmox = func() bool { return false }
+
 func prepareCollectorTypedActions(context.Context, typedActionSupervisor) (string, error) {
 	return "", errCollectorTypedActionsNotApplicable
 }

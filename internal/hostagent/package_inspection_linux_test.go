@@ -166,27 +166,58 @@ func TestPackageInspectionPipeWaitIsNotSuccessfulInventory(t *testing.T) {
 	waitForProcessGone(t, readPidFile(t, pidFile), 3*time.Second)
 }
 
-func TestCollectorPackageInspectionDoesNotReachCommandRemediation(t *testing.T) {
+// Installing packages on a collector takes two permissions on the machine
+// itself: commands and APT checks. The report-only inspector never becomes the
+// manager that installs, and that manager runs nothing until containment is
+// ready.
+func TestCollectorInstallsPackagesOnlyWhereTheMachineAllowsCommandsAndAPTChecks(t *testing.T) {
 	withPackageInspectionExecutable(t, fmt.Sprintf("printf '%%b' %q\n", inspectionFixtureUpdates))
 	collector := &mockCollector{hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 		return &gohost.InfoStat{Hostname: "apt-host", Platform: "debian", HostID: "fixture-id", KernelArch: "amd64"}, nil
 	}}
-	agent, err := New(Config{APIToken: "fixture-token", Collector: collector, EnableCommands: true, EnableAPTUpdateChecks: true, StateDir: t.TempDir(), LogLevel: zerolog.Disabled})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := agent.packageUpdates.(*packageUpdateInspector); !ok || agent.cfg.packageUpdates != nil {
-		t.Fatalf("report/command managers were not separated: %T / %p", agent.packageUpdates, agent.cfg.packageUpdates)
-	}
-	client := NewCommandClient(agent.cfg, "fixture-agent", "apt-host", "linux", "test")
-	if client.operationReceipts != nil {
-		t.Cleanup(func() { _ = client.operationReceipts.Close() })
-	}
-	if client.packageUpdates != nil {
-		t.Fatal("collector command client received a package remediation manager")
-	}
-	if feasible, reason := client.preflightHostUpdate(context.Background(), agentexec.HostUpdatePayload{}); feasible || reason != agentexec.ActionRefusalCapabilityUnavailable {
-		t.Fatalf("collector package action became feasible: %v %q", feasible, reason)
+	for _, test := range []struct{ commands, checks bool }{{true, true}, {true, false}, {false, true}} {
+		agent, err := New(Config{APIToken: "fixture-token", Collector: collector, EnableCommands: test.commands, EnableAPTUpdateChecks: test.checks, StateDir: t.TempDir(), LogLevel: zerolog.Disabled})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if agent.cfg.packageUpdates != nil {
+			t.Fatal("the report-only inspector was handed to the command client")
+		}
+		client := NewCommandClient(agent.cfg, "fixture-agent", "apt-host", "linux", "test")
+		if client.operationReceipts != nil {
+			t.Cleanup(func() { _ = client.operationReceipts.Close() })
+		}
+		if allowed := test.commands && test.checks; (client.packageUpdates != nil) != allowed {
+			t.Fatalf("%+v: package manager = %v", test, client.packageUpdates)
+		}
+		if version, unavailable := client.packageUpdateRegistration(); version != 0 || unavailable != "" {
+			t.Fatalf("%+v: reported before containment was prepared: %d %q", test, version, unavailable)
+		}
+		if client.packageUpdates == nil {
+			if feasible, reason := client.preflightHostUpdate(context.Background(), agentexec.HostUpdatePayload{}); feasible || reason != agentexec.ActionRefusalCapabilityUnavailable {
+				t.Fatalf("%+v: feasible = %v %q", test, feasible, reason)
+			}
+			continue
+		}
+		if result := client.packageUpdates.run(context.Background(), nil, "apt-get", "update"); !errors.Is(result.err, errTypedActionContainmentUnavailable) {
+			t.Fatalf("ran without containment: %+v", result)
+		}
+		var ran []string
+		client.guestStart.prepare = func(context.Context, typedActionSupervisor) (string, error) { return "", nil }
+		client.guestStart.run = func(_ context.Context, supervisor typedActionSupervisor, _ []string, catalog typedActionCatalog, name string, args ...string) typedActionCommandResult {
+			if supervisor.serviceUnit != typedActionCollectorServiceUnit || catalog != typedActionCatalogPackage {
+				t.Errorf("%s ran under %s from catalog %s", name, supervisor.serviceUnit, catalog)
+			}
+			ran = append(ran, name)
+			return typedActionCommandResult{}
+		}
+		client.prepareGuestStart(context.Background())
+		if version, unavailable := client.packageUpdateRegistration(); version != agentexec.HostPackageUpdateProtocolVersion || unavailable != "" {
+			t.Fatalf("ready collector reported %d %q", version, unavailable)
+		}
+		if result := client.packageUpdates.run(context.Background(), nil, "apt-get", "update"); result.err != nil || len(ran) != 1 {
+			t.Fatalf("contained run = %+v, ran %v", result, ran)
+		}
 	}
 	runner := NewActionRunnerClient(ActionRunnerClientConfig{StateDir: t.TempDir()}, "fixture-agent", "apt-host", "test")
 	if runner.operationReceipts != nil {

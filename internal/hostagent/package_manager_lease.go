@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/platformsupport"
 )
@@ -14,6 +15,9 @@ import (
 type packageManagerLease struct {
 	once sync.Once
 	ch   chan struct{}
+	// changes counts what may have changed the pending updates, so that a
+	// report does not repeat an answer from before it.
+	changes atomic.Uint64
 }
 
 // supportsAPTPlatform resolves distro-specific agent identity through the

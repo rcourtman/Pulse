@@ -650,7 +650,9 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 			return fmt.Errorf("configure typed privilege-helper container inventory: %w", err)
 		}
 	}
+	maintenance := &sync.Mutex{}
 	updater := newUpdater(agentupdate.Config{
+		Maintenance:        maintenance,
 		PulseURL:           cfg.PulseURL,
 		APIToken:           cfg.APIToken,
 		AgentName:          "pulse-agent",
@@ -708,6 +710,7 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 			}
 		}
 		hostCfg := hostagent.Config{
+			Maintenance:               maintenance,
 			PulseURL:                  cfg.PulseURL,
 			APIToken:                  cfg.APIToken,
 			Interval:                  cfg.Interval,

@@ -1744,7 +1744,7 @@ func equivalentActiveFinding(existing, incoming *Finding) bool {
 	}
 	// Somebody asked to be told about this, so it is never folded into a
 	// finding that may already have been announced as something else.
-	if IsPatrolWatchFinding(incoming) {
+	if IsPatrolRequestedFinding(incoming) {
 		return false
 	}
 	sameResource := sameFindingResource(existing, incoming)

@@ -198,3 +198,34 @@ func TestAgentConnRecordsGuestStartForCollectorSessionsOnly(t *testing.T) {
 		t.Fatalf("a runner session holds a collector report: %+v", got)
 	}
 }
+
+// What an agent can do about package updates is read from the session that is
+// connected now, and never from another organization's.
+func TestHostPackageUpdateSupportFollowsTheLiveSession(t *testing.T) {
+	t.Parallel()
+
+	s, add := guestStartTestServer()
+	collector := add("org-a", "collector", "nas", RuntimeRoleLegacyFullTrust, "", "valid", 0)
+	runner := add("org-a", "runner", "db", RuntimeRoleActionRunner, ActionCapabilityTypedV1, "valid", 0)
+	support := func(organizationID, agentID string) HostPackageUpdateSupport {
+		return s.HostPackageUpdateSupportForOrganization(organizationID, agentID)
+	}
+	if got := support("org-a", "collector"); got != (HostPackageUpdateSupport{}) {
+		t.Fatalf("an agent that said nothing = %+v", got)
+	}
+	collector.recordPackageUpdates(0, ProxmoxGuestStartUnavailableNotSystemdService)
+	if got := support("org-a", "collector"); got.Ready || got.Unavailable != ProxmoxGuestStartUnavailableNotSystemdService {
+		t.Fatalf("an agent that cannot = %+v", got)
+	}
+	collector.recordPackageUpdates(HostPackageUpdateProtocolVersion, "")
+	if got := support("org-a", "collector"); !got.Ready {
+		t.Fatalf("an agent that became ready = %+v", got)
+	}
+	if support("org-b", "collector").Ready || support("org-a", "missing").Ready {
+		t.Fatal("support leaked to another organization or a missing agent")
+	}
+	runner.recordPackageUpdates(0, ProxmoxGuestStartUnavailableContainment)
+	if !support("org-a", "runner").Ready {
+		t.Fatal("the action runner lost its package catalog")
+	}
+}

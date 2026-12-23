@@ -170,7 +170,8 @@ type agentConn struct {
 	// guestStart is what the session's agent last said about starting Proxmox
 	// guests, at registration or in a later capabilities message. Nil for an
 	// action runner and for an agent that said nothing.
-	guestStart atomic.Pointer[proxmoxGuestStartReport]
+	guestStart     atomic.Pointer[proxmoxGuestStartReport]
+	packageUpdates atomic.Pointer[HostPackageUpdateSupport]
 }
 
 type pendingHostOperation struct {
@@ -1454,6 +1455,7 @@ func (s *Server) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 	// Only a collector's command session can report guest start. A runner is
 	// admitted by its credential and needs no such report.
 	ac.recordProxmoxGuestStart(reg.ProxmoxGuestStartVersion, reg.ProxmoxGuestStartUnavailable)
+	ac.recordPackageUpdates(reg.HostPackageUpdateVersion, reg.HostPackageUpdateUnavailable)
 
 	// Clear deadline for normal operation - both on the WebSocket and underlying connection
 	// This MUST happen BEFORE registering the agent in the map to avoid race conditions
@@ -1698,6 +1700,7 @@ func (s *Server) readLoop(ac *agentConn) {
 				continue
 			}
 			ac.recordProxmoxGuestStart(capabilities.ProxmoxGuestStartVersion, capabilities.ProxmoxGuestStartUnavailable)
+			ac.recordPackageUpdates(capabilities.HostPackageUpdateVersion, capabilities.HostPackageUpdateUnavailable)
 
 		case MsgTypeAgentPing:
 			pongMsg, err := NewMessage(MsgTypePong, "", nil)
@@ -3068,6 +3071,45 @@ func (ac *agentConn) proxmoxGuestStart() proxmoxGuestStartReport {
 		return *report
 	}
 	return proxmoxGuestStartReport{}
+}
+
+// HostPackageUpdateSupport is what the connected session of an agent can do
+// about its host's package updates.
+type HostPackageUpdateSupport struct {
+	Ready bool
+	// Unavailable is the agent's closed reason. It is empty for an agent that
+	// predates the protocol, or whose machine does not allow APT checks.
+	Unavailable string
+}
+
+func (ac *agentConn) recordPackageUpdates(version int, unavailable string) {
+	if ac == nil || strings.TrimSpace(ac.admission.RuntimeRole) == RuntimeRoleActionRunner {
+		return
+	}
+	ac.packageUpdates.Store(&HostPackageUpdateSupport{
+		Ready:       version == HostPackageUpdateProtocolVersion,
+		Unavailable: NormalizeProxmoxGuestStartUnavailable(unavailable),
+	})
+}
+
+// HostPackageUpdateSupportForOrganization reads that from the live session. An
+// action runner always has the package catalog. The agent refuses on its own
+// side what it did not report.
+func (s *Server) HostPackageUpdateSupportForOrganization(organizationID, agentID string) HostPackageUpdateSupport {
+	if s == nil {
+		return HostPackageUpdateSupport{}
+	}
+	ac, ok := s.connectionForOrganization(organizationID, agentID)
+	if !ok {
+		return HostPackageUpdateSupport{}
+	}
+	if isTypedActionRunner(ac) {
+		return HostPackageUpdateSupport{Ready: true}
+	}
+	if report := ac.packageUpdates.Load(); report != nil {
+		return *report
+	}
+	return HostPackageUpdateSupport{}
 }
 
 // proxmoxGuestLifecycleSessionAllows is the dispatch gate for one typed guest

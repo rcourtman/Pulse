@@ -10616,3 +10616,12 @@ Losing it loses only the connections: their watches then say what to connect.
 
 `ai_patrol_apps.enc` gains an optional `outbound_policy` per connection. No released
 version has written this file, so there is no older record to migrate.
+
+### Patrol update schedules are saved encrypted (23 December 2026)
+
+`ai_patrol_updates.enc` holds the schedules with their latest result, and
+`ai_patrol_containers.enc` the host and name of each Docker container an
+instruction, connection or schedule refers to. Both are new files without a
+migration, and an older version ignores them. Before updating a VM or LXC container
+a schedule can require a recent backup; it reads the last backup Pulse already
+knows and starts none itself.

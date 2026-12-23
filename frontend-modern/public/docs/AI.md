@@ -144,6 +144,39 @@ Connecting an app needs permission to change settings.
 With an AI model connected, Patrol can also try to work out how to watch things
 it can't read by itself. Watching never changes anything on your machines.
 
+Instructions, app connections and update schedules stay with a Docker container
+when it is recreated, for example by an update, as long as its name and host
+stay the same.
+
+#### Let Patrol install updates
+
+With Pulse Pro, Patrol can install updates by itself on the machines and
+containers you choose. It is off everywhere until you turn it on. In the
+**Patrol** tab, open **Updates**, then choose the days and the hours in which
+Patrol may do it.
+
+| Where | What Patrol installs | What it needs |
+| --- | --- | --- |
+| Debian, Ubuntu and other systems that use APT | The waiting system updates. It never removes a package or restarts the machine, and tells you when a restart is needed | A current Pulse agent that runs as its systemd service, with commands and package update checks turned on. [How to turn them on](UNIFIED_AGENT.md) |
+| A VM or LXC container | The same, inside it | The Pulse agent inside it |
+| A Docker container | The latest version of its image | Commands turned on for the agent on its host. Containers from a registered Compose file, and containers that share a network with others, still need your review each time |
+
+- **One at a time.** Patrol updates one machine or container at a time, so a bad
+  update can't reach all of them at once.
+- **Backups first.** For a VM or LXC container you can require a recent backup.
+  Without one Patrol installs nothing and says so.
+- **When something goes wrong.** If nothing was changed, Patrol tries up to 3 times
+  in the same window. If an update fails partway, Patrol tells you and stops
+  updating that machine until you save the schedule again.
+- **You can always stop it.** The emergency stop and a **never automatic** setting on
+  a resource win over every schedule. The end of the window stops new updates from
+  starting. An update that has already begun is always finished, because breaking
+  it off could leave the machine half updated.
+
+Every update is on record in **Actions** with who set the schedule. A schedule
+allows only this. It does not change the [Patrol mode](#patrol-modes), and only
+someone who may approve and run actions can set one.
+
 ### Operational objectives and model-authored observers
 
 Patrol objectives retain an operator's desired outcome—for example, “keep
@@ -914,6 +947,8 @@ AI settings are stored encrypted at rest in `ai.enc` under the Pulse config dire
 |------|---------|
 | `ai.enc` | Encrypted AI configuration and credentials |
 | `ai_patrol_apps.enc` | Encrypted addresses and credentials of the apps Patrol watches |
+| `ai_patrol_updates.enc` | Encrypted update schedules and their latest results |
+| `ai_patrol_containers.enc` | Encrypted names and hosts of the Docker containers your instructions refer to |
 | `ai_findings.json` | Patrol findings |
 | `ai_patrol_runs.json` | Patrol run history |
 | `ai_patrol_model_readiness.json` | Last versioned Patrol model-readiness result; contains outcomes and timings, not prompts, credentials, or tool transcripts |

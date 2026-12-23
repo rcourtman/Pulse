@@ -744,6 +744,10 @@ describe('docsLinks', () => {
     expect(app.split('- `DELETE')[0]).toContain(
       '`destination_not_allowed` when an organization administrator',
     );
+    // A schedule is a standing approval, so its gate has to be stated.
+    const updates = apiReference.split('- `PUT /api/ai/patrol/updates`')[1].split('\n- `')[0];
+    expect(updates).toContain('permission to approve and');
+    expect(updates).toContain('Returns `402` without Pro');
     const history = apiReference.split('`GET /api/metrics-store/history`')[1].split('\n---')[0];
     expect(history).toContain('Omitted or blank defaults to `24h`');
     expect(history).toContain('Maximum `365d` (`8760h`) per request');

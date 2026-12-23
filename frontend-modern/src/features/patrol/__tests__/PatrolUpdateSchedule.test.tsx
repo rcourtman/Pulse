@@ -1,0 +1,142 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { Route, Router } from '@solidjs/router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PatrolUpdatePlan, PatrolUpdateView } from '@/api/patrol';
+
+const api = vi.hoisted(() => ({
+  getPatrolUpdates: vi.fn(),
+  savePatrolUpdates: vi.fn(),
+  stopPatrolUpdates: vi.fn(),
+}));
+const access = vi.hoisted(() => ({ sessionCanActOnPatrolActions: vi.fn() }));
+vi.mock('@/api/patrol', () => api);
+vi.mock('../patrolSessionAccess', () => access);
+vi.mock('@/stores/sessionPresentationPolicy', async (original) => ({
+  ...(await original<typeof import('@/stores/sessionPresentationPolicy')>()),
+  presentationPolicyHidesUpgradePrompts: () => false,
+}));
+
+import { PatrolUpdateSchedule } from '../PatrolUpdateSchedule';
+
+const plan: PatrolUpdatePlan = {
+  days: ['sat', 'sun'],
+  start_minute: 180,
+  end_minute: 300,
+  timezone: 'Europe/London',
+  backup_days: 7,
+  revision: 4,
+};
+const guest: PatrolUpdateView = { status: { waiting: 3, guest: true } };
+
+describe('PatrolUpdateSchedule', () => {
+  const show = (view: PatrolUpdateView) => {
+    api.getPatrolUpdates.mockResolvedValue(view);
+    render(() => (
+      <Router>
+        <Route path="*" component={() => <PatrolUpdateSchedule resourceId="lxc 1" />} />
+      </Router>
+    ));
+    return screen.findByTestId('patrol-update-schedule');
+  };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    access.sessionCanActOnPatrolActions.mockReturnValue(true);
+  });
+  afterEach(cleanup);
+
+  it('hands updates to Patrol with a safe default', async () => {
+    api.savePatrolUpdates.mockResolvedValue({ ...guest, plan });
+    expect(await show(guest)).toHaveTextContent('3 updates are waiting.');
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it updated' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Monday' }));
+    fireEvent.change(screen.getByLabelText('Not after'), { target: { value: '06:30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(api.savePatrolUpdates).toHaveBeenCalledWith(
+        'lxc 1',
+        {
+          days: ['tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
+          start_minute: 180,
+          end_minute: 390,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          backup_days: 7,
+        },
+        0,
+      ),
+    );
+    expect(
+      await screen.findByText(/every Saturday and Sunday between 03:00 and 05:00, with a backup/),
+    ).toBeInTheDocument();
+  });
+
+  it('does not offer a backup check where none could exist', async () => {
+    await show({ status: { waiting: 1 } });
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it updated' }));
+    expect(screen.queryByLabelText('Only with a backup from')).not.toBeInTheDocument();
+  });
+
+  it('keeps at least one day', async () => {
+    await show({ status: { waiting: 0 }, plan: { ...plan, days: ['sun'] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    const sunday = screen.getByRole('button', { name: 'Sunday' });
+    fireEvent.click(sunday);
+    expect(sunday).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('says why it cannot, without offering a button', async () => {
+    const card = await show({ status: { waiting: 0, gap: 'Install the Pulse agent inside it.' } });
+    expect(card).toHaveTextContent('Install the Pulse agent inside it.');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('shows what Pro would do on the free plan', async () => {
+    await show({ status: { waiting: 2, needs_pro: true } });
+    expect(screen.getByRole('link', { name: /Get Pro/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Keep it updated' })).not.toBeInTheDocument();
+  });
+
+  it('does not claim to install updates once Pro has ended', async () => {
+    const card = await show({ status: { waiting: 2, needs_pro: true }, plan });
+    expect(card).toHaveTextContent("Patrol isn't installing updates now");
+    expect(screen.getByRole('link', { name: /Get Pro/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Turn off' })).toBeInTheDocument();
+  });
+
+  it.each([
+    [[], 'every day between 03:00 and 05:00'],
+    [['sat', 'sun'], 'every Saturday and Sunday between'],
+    [['mon', 'tue', 'thu', 'fri', 'sat', 'sun'], 'every day except Wednesday between'],
+  ])('describes the days %j', async (days, text) => {
+    expect(await show({ ...guest, plan: { ...plan, days } })).toHaveTextContent(text);
+  });
+
+  it('carries on after a failure only when asked', async () => {
+    const stopped: PatrolUpdatePlan = {
+      ...plan,
+      stopped: true,
+      last_run: { at: new Date().toISOString(), state: 'failed', summary: 'It did not start.' },
+    };
+    api.savePatrolUpdates.mockResolvedValue({ ...guest, plan });
+    expect(await show({ ...guest, plan: stopped })).toHaveTextContent('It did not start.');
+    fireEvent.click(screen.getByRole('button', { name: 'Carry on installing updates' }));
+    await waitFor(() => expect(api.savePatrolUpdates.mock.calls[0]?.[2]).toBe(4));
+    await waitFor(() => expect(screen.queryByText(/It did not start/)).not.toBeInTheDocument());
+  });
+
+  it('turns off after a second click', async () => {
+    api.stopPatrolUpdates.mockResolvedValue(undefined);
+    await show({ ...guest, plan });
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+    expect(api.stopPatrolUpdates).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop installing updates' }));
+    await waitFor(() => expect(api.stopPatrolUpdates).toHaveBeenCalledWith('lxc 1'));
+  });
+
+  it('is only readable without the right to approve actions', async () => {
+    access.sessionCanActOnPatrolActions.mockReturnValue(false);
+    expect(await show({ ...guest, plan })).toHaveTextContent('every Saturday and Sunday');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+});

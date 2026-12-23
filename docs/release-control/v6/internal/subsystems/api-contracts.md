@@ -15694,3 +15694,13 @@ only for a certificate Pulse does not trust. Proof:
 `PUT /api/ai/patrol/app` answers `403 destination_not_allowed` when an organization
 administrator names an address outside their boundary, as the other connection
 routes do. Proof: `tenant_outbound_policy_test.go`.
+
+### Patrol update schedules (23 December 2026)
+
+`GET`, `PUT` and `DELETE /api/ai/patrol/updates` read and change one resource's
+schedule. Writes need `ai:execute` and the capabilities to approve and execute
+actions, and a write needs Pro (`402`). A stale `revision` is `409`, and a resource
+Patrol can't update is `422` with the reason in plain words. Host package updates
+also refuse with `package_updates_unavailable` when the connected agent did not
+report that it can install them. An action from a schedule has the origin surface
+`patrol_schedule`. Proofs: `patrol_updates_test.go`, `route_inventory_test.go`.

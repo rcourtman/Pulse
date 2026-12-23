@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -28,6 +29,11 @@ type hostUpdateAgentCommander interface {
 
 type operationReceiptQuerier interface {
 	QueryAgentOperation(context.Context, string, operationreceipt.Identity) (operationreceipt.QueryResult, error)
+}
+
+// hostPackageUpdateSupporter reads what the live session reported.
+type hostPackageUpdateSupporter interface {
+	HostPackageUpdateSupportForOrganization(organizationID, agentID string) agentexec.HostPackageUpdateSupport
 }
 type agentOperationReceiptCapability interface{ AgentOperationReceiptVersion(string) int }
 
@@ -257,7 +263,31 @@ func (e hostUpdateActionExecutor) validateResource(ctx context.Context, resource
 	if liveAgentOperationReceiptVersion(ctx, e.agents, agentID) != operationreceipt.ProtocolVersion {
 		return fmt.Errorf("live durable operation receipt protocol is unsupported")
 	}
+	if agents, ok := e.agents.(hostPackageUpdateSupporter); ok {
+		if support := agents.HostPackageUpdateSupportForOrganization(GetOrgID(ctx), agentID); !support.Ready {
+			return &hostPackageUpdateSessionError{support.Unavailable}
+		}
+	}
 	return nil
+}
+
+// hostPackageUpdateSessionError is a connected agent that cannot install
+// package updates, with the reason it gave.
+type hostPackageUpdateSessionError struct{ unavailable string }
+
+func (e *hostPackageUpdateSessionError) Error() string {
+	return "the connected agent cannot install package updates"
+}
+
+func (e *hostPackageUpdateSessionError) reason() string {
+	switch e.unavailable {
+	case "":
+		return "The Pulse agent on this machine is too old to install updates. Update the agent."
+	case agentexec.ProxmoxGuestStartUnavailableNotSystemdService:
+		return "The Pulse agent installs updates only when it runs as the pulse-agent systemd service, and on this machine it does not."
+	default:
+		return "The Pulse agent on this machine could not set up the protected environment it installs updates in. Its log says why."
+	}
 }
 
 func (e hostUpdateActionExecutor) currentTime() time.Time {
@@ -270,6 +300,10 @@ func (e hostUpdateActionExecutor) currentTime() time.Time {
 func hostUpdateUnavailableReasonCode(err error) string {
 	if err == nil {
 		return "unavailable"
+	}
+	var session *hostPackageUpdateSessionError
+	if errors.As(err, &session) {
+		return "package_updates_unavailable"
 	}
 	message := strings.ToLower(err.Error())
 	switch {
@@ -297,6 +331,10 @@ func hostUpdateUnavailableReasonCode(err error) string {
 }
 
 func hostUpdateUnavailableReason(err error, resource unified.Resource) string {
+	var session *hostPackageUpdateSessionError
+	if errors.As(err, &session) {
+		return session.reason()
+	}
 	switch hostUpdateUnavailableReasonCode(err) {
 	case "unsupported_resource":
 		return "This resource is not an agent-managed host."

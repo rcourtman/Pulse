@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "4b11395c5a0ee1d842290802f99758211ec691d6",
+  "verified_at": "2026-12-23T03:57:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx": "cc4f402c58ac345d279f943783043deb16f8cebcf5bfd0e7f3b1d758cfa509c2"
+  },
+  "routes": [
+    "/standalone"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1280x900 dark and phone 390x844 light, with no horizontal overflow and no page errors",
+    "Updates card on a real Ubuntu 24.04 machine with no updates waiting and a restart needed: on, off, choosing days and times, and asking before turning off",
+    "A window shorter than an hour, refused with the reason"
+  ],
+  "interactions": [
+    "Turned the schedule off with the second click, then on again",
+    "Took out Wednesday, saved, and read the saved schedule",
+    "Tried a window that starts and ends at 05:00",
+    "Opened Change on a phone"
+  ]
+}

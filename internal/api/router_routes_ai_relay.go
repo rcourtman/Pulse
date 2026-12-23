@@ -169,6 +169,18 @@ func (r *Router) registerAIRelayRoutesGroup() {
 		}
 		patrolAppWrite(w, req)
 	}))
+	// SECURITY: A schedule approves and runs every update it installs, so
+	// changing one needs the authority to do both.
+	patrolUpdatesRead := RequireScope(config.ScopeAIExecute, r.aiSettingsHandler.HandlePatrolUpdates)
+	patrolUpdatesWrite := RequireScope(config.ScopeAIExecute, requireActionCapability(r.config, r.authorizer, auth.ActionApprove,
+		requireActionCapability(r.config, r.authorizer, auth.ActionExecute, r.aiSettingsHandler.HandlePatrolUpdates)))
+	r.mux.HandleFunc("/api/ai/patrol/updates", RequireAuth(r.config, func(w http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodGet {
+			patrolUpdatesRead(w, req)
+			return
+		}
+		patrolUpdatesWrite(w, req)
+	}))
 	r.mux.HandleFunc("/api/ai/patrol/attention", RequireAuth(r.config, requireRelayMobileRuntimeRoute(relayMobileRouteAttentionList, r.attentionHandlers.HandleAttention)))
 	// One prefix serves reads, lifecycle mutations and action planning. The
 	// outer gate follows the dispatch in HandleAttention: a lifecycle mutation

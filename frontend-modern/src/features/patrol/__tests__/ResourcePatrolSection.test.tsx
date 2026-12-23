@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   updatePatrolObjective: vi.fn(),
   deletePatrolObjective: vi.fn(),
   getPatrolApp: vi.fn(),
+  getPatrolUpdates: vi.fn(),
 }));
 const access = vi.hoisted(() => ({ canManage: true }));
 
@@ -24,6 +25,7 @@ vi.mock('@/stores/alertsActivation', () => ({
 vi.mock('../patrolSessionAccess', () => ({
   sessionCanManagePatrolObjectives: () => access.canManage,
   sessionCanManagePatrolSettings: () => access.canManage,
+  sessionCanActOnPatrolActions: () => access.canManage,
 }));
 
 import { ResourcePatrolSection } from '../ResourcePatrolSection';
@@ -52,6 +54,7 @@ describe('ResourcePatrolSection', () => {
     vi.clearAllMocks();
     api.getPatrolObjectives.mockImplementation(async () => [...saved]);
     api.getPatrolApp.mockResolvedValue({ apps: [] });
+    api.getPatrolUpdates.mockResolvedValue({ apps: [] });
     api.createPatrolObjective.mockImplementation(async (input) => {
       saved.push(watch({ id: input.brief, brief: input.brief }));
     });

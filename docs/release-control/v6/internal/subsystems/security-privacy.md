@@ -2929,6 +2929,24 @@ provider (`TestProxmoxUserNeverReachesModelFacingText`). The read needs no
 new permission: it uses the token Pulse already holds, and without
 `Sys.Audit` on the node Pulse says it cannot tell and does not guess.
 
+### The commands path installs package updates (23 December 2026)
+
+A collector whose machine allows both commands and APT checks may run the action
+runner's fixed package update commands in the runner's containment. It accepts
+arbitrary root commands already, so the closed catalog adds no authority there. A
+monitoring-only collector and an agent without the local APT permission refuse.
+The server reads what the live session reported
+(`HostPackageUpdateSupportForOrganization` in `internal/agentexec/server.go`) and
+the agent checks again. To reverse this, remove the package case from
+`validateCollectorTypedActionInvocation`.
+
+A Patrol update schedule (`internal/api/patrol_updates.go`) is a standing approval
+for one capability on one resource in one window. Writing it needs `ai:execute` and
+the capabilities to approve and execute actions. It issues a one-minute policy lease
+with authority `standing_instruction` at the moment of execution, after checking
+the license, emergency stop, operator lock and window again. It never widens the
+Patrol mode.
+
 ### The commands path carries one typed guest action
 
 A collector installed with command execution may now start a stopped Proxmox

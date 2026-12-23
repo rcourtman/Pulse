@@ -119,6 +119,11 @@ type AgentRegisterPayload struct {
 	// ProxmoxGuestStartUnavailable is the closed reason a collector that knows
 	// the protocol cannot offer it on this host.
 	ProxmoxGuestStartUnavailable string `json:"proxmox_guest_start_unavailable,omitempty"`
+	// HostPackageUpdateVersion and HostPackageUpdateUnavailable say the same
+	// about installing the host's package updates. See
+	// HostPackageUpdateProtocolVersion.
+	HostPackageUpdateVersion     int    `json:"host_package_update_version,omitempty"`
+	HostPackageUpdateUnavailable string `json:"host_package_update_unavailable,omitempty"`
 }
 
 // ProxmoxGuestStartProtocolVersion is what a collector's command session
@@ -130,10 +135,17 @@ type AgentRegisterPayload struct {
 // stop, shutdown and reboot run only through the action runner.
 const ProxmoxGuestStartProtocolVersion = 1
 
+// HostPackageUpdateProtocolVersion is what a collector's command session
+// reports when it can install its host's package updates through typed
+// containment. The collector reports it only when its machine allows both
+// commands and APT checks, it runs as its own systemd service, and its
+// containment probe passed. An agent that does not report it is refused. The
+// reasons it can give are those for guest start.
+const HostPackageUpdateProtocolVersion = 1
+
 // MsgTypeAgentCapabilities is sent by a collector on its live command session
-// when what it can do has changed since it registered. Today that is only
-// whether it can start a Proxmox guest: its containment can become ready, or
-// fail, after a registration stopped waiting for it. A server that predates
+// when what it can do has changed since it registered. Its containment can become
+// ready, or fail, after a registration stopped waiting for it. A server that predates
 // the message ignores it.
 const MsgTypeAgentCapabilities MessageType = "agent_capabilities"
 
@@ -141,9 +153,11 @@ const MsgTypeAgentCapabilities MessageType = "agent_capabilities"
 type AgentCapabilitiesPayload struct {
 	ProxmoxGuestStartVersion     int    `json:"proxmox_guest_start_version,omitempty"`
 	ProxmoxGuestStartUnavailable string `json:"proxmox_guest_start_unavailable,omitempty"`
+	HostPackageUpdateVersion     int    `json:"host_package_update_version,omitempty"`
+	HostPackageUpdateUnavailable string `json:"host_package_update_unavailable,omitempty"`
 }
 
-// The reasons a collector gives for not offering guest start.
+// The reasons a collector gives for not offering what needs its containment.
 const (
 	ProxmoxGuestStartUnavailableNotSystemdService = "not_systemd_service"
 	ProxmoxGuestStartUnavailableContainment       = "containment_unavailable"
