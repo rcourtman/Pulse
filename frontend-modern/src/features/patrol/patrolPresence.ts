@@ -1,6 +1,7 @@
 import type { PatrolObjective, PatrolRoundResource } from '@/api/patrol';
 import { aiIntelligenceStore } from '@/stores/aiIntelligence';
-import { patrolIsOffered } from '@/stores/patrolAvailability';
+import { aiAvailabilityStore } from '@/stores/aiAvailability';
+import { patrolIsOffered, summaryListsNeeds } from '@/stores/patrolAvailability';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { patrolWatchStore } from '@/stores/patrolWatches';
 import { sessionCanExecuteAI } from '@/stores/sessionCapabilities';
@@ -51,6 +52,16 @@ export const showsPatrolFor = (resourceId: string): boolean =>
   (patrolIsOffered() && sessionCanExecuteAI()) ||
   patrolRoundsStore.forResource(resourceId) !== undefined ||
   patrolWatchStore.forResource(resourceId).length > 0;
+
+/**
+ * True where Patrol has a tab in the navigation: with AI on, or once somebody has
+ * given it something to do. Until Summary lists what Patrol finds, making rounds
+ * is enough.
+ */
+export const showsPatrolTab = (): boolean =>
+  aiAvailabilityStore.enabled === true ||
+  patrolRoundsStore.asked() ||
+  (!summaryListsNeeds() && patrolRoundsStore.on());
 
 /**
  * How many things need somebody, from Patrol's rounds and its findings together.

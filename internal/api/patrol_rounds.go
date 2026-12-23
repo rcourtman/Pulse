@@ -20,6 +20,9 @@ type patrolRoundResourceView struct {
 	Type       string                `json:"type"`
 	State      ai.PatrolRoundState   `json:"state"`
 	Issues     []ai.PatrolRoundCheck `json:"issues,omitempty"`
+	// Repeats is set for the agent inside a guest that is listed itself, so that
+	// one machine isn't named twice.
+	Repeats bool `json:"repeats,omitempty"`
 }
 
 // patrolRoundCheckTotals says how one check went everywhere.
@@ -50,6 +53,10 @@ type patrolRoundsView struct {
 	Attention       int                       `json:"attention"`
 	Checks          []patrolRoundCheckTotals  `json:"checks"`
 	Resources       []patrolRoundResourceView `json:"resources"`
+	// Instructions and UpdateSchedules count what people gave Patrol to do. They
+	// are there with the rounds off too, because a schedule keeps running then.
+	Instructions    int `json:"instructions,omitempty"`
+	UpdateSchedules int `json:"update_schedules,omitempty"`
 }
 
 type patrolRoundRequest struct {
@@ -71,7 +78,7 @@ func newPatrolRoundsView(round *ai.PatrolRound) patrolRoundsView {
 	view.IntervalSeconds = int(round.NextAt.Sub(round.CompletedAt).Seconds())
 	view.Total, view.Attention = round.Total, round.Attention
 	for _, looked := range round.Resources {
-		item := patrolRoundResourceView{ResourceID: looked.ResourceID, Name: looked.Name, Type: string(looked.Type), State: looked.State()}
+		item := patrolRoundResourceView{ResourceID: looked.ResourceID, Name: looked.Name, Type: string(looked.Type), State: looked.State(), Repeats: looked.Repeats()}
 		for _, check := range looked.Checks {
 			if check.State == ai.PatrolRoundAttention {
 				item.Issues = append(item.Issues, check)
@@ -194,6 +201,8 @@ func (h *AISettingsHandler) HandlePatrolRounds(w http.ResponseWriter, r *http.Re
 	if resourceID == "" {
 		view := newPatrolRoundsView(round)
 		view.Enabled = patrol.RoundsOn()
+		view.Instructions = len(patrol.GetObjectiveStore().List(false, time.Now().UTC()))
+		view.UpdateSchedules = len(patrol.GetUpdatePlanStore().List())
 		writePatrolObjectiveJSON(w, http.StatusOK, view)
 		return
 	}

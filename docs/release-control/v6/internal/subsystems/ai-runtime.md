@@ -9437,3 +9437,10 @@ A schedule waits five minutes before it records a refusal that can end by itself
 it does for a gap without a `fix`. An emergency stop or a missing backup is recorded
 at once. `due` is true while the window is open and tries are left. Each skipped
 update is logged once per window with its reason. Proof: `patrol_updates_test.go`.
+
+### The rounds reply counts what Patrol was given to do (23 December 2026)
+
+`internal/api/patrol_rounds.go` counts the saved instructions and update schedules
+in its reply and marks the agent inside a guest that the round already lists. The
+rounds, what they find and when they run are unchanged, and no model is involved.
+Proof: `internal/api/patrol_rounds_test.go`.

@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   loading: false,
   error: undefined as unknown,
   alerts: {} as Record<string, unknown>,
+  rounds: null as unknown,
   canReadInfrastructure: true,
 }));
 vi.mock('@/hooks/useResources', () => ({
@@ -47,6 +48,9 @@ vi.mock('@/stores/actionInbox', () => ({
   actionInboxStore: { pendingActionCount: 0 },
 }));
 vi.mock('@/stores/aiIntelligence', () => ({ aiIntelligenceStore: { patrolFindings: [] } }));
+vi.mock('@/stores/patrolRounds', () => ({
+  patrolRoundsStore: { use: () => {}, rounds: () => state.rounds },
+}));
 vi.mock('@/stores/sessionSettingsCapabilities', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/stores/sessionSettingsCapabilities')>()),
   sessionCanReadInfrastructureSettings: () => state.canReadInfrastructure,
@@ -107,6 +111,7 @@ describe('SummarySurface', () => {
     state.loading = false;
     state.error = undefined;
     state.alerts = { a: alert('a') };
+    state.rounds = null;
     state.canReadInfrastructure = true;
   });
   afterEach(cleanup);
@@ -122,6 +127,36 @@ describe('SummarySurface', () => {
     const host = within(screen.getByTestId('summary-host'));
     expect(host.getByText('alpha')).toBeInTheDocument();
     expect(host.getByText('wiki')).toBeInTheDocument();
+  });
+
+  it('puts upkeep below, in one line that opens to the things it is about', () => {
+    const issues = [{ id: 'os_support', state: 'attention', summary: 'Debian 10 is too old.' }];
+    state.rounds = {
+      enabled: true,
+      completed_at: new Date(now - 180_000).toISOString(),
+      total: 3,
+      attention: 2,
+      checks: [],
+      resources: [
+        { resource_id: 'vm-1', name: 'payroll', type: 'vm', state: 'attention', issues },
+        { resource_id: 'vm-2', name: 'wiki', type: 'vm', state: 'attention', issues },
+      ],
+    };
+    open();
+    expect(screen.getByRole('heading', { name: '1 thing needs you' })).toBeInTheDocument();
+    const upkeep = within(screen.getByTestId('summary-upkeep'));
+    expect(upkeep.getByRole('heading', { name: 'When you have time' })).toBeInTheDocument();
+    const job = upkeep.getByText('2 systems no longer get free security fixes');
+    expect(job.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(job);
+    expect(job.closest('details')).toHaveAttribute('open');
+    expect(upkeep.getByRole('link', { name: /^wiki/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('resource=vm-2'),
+    );
+    expect(
+      screen.getByRole('link', { name: 'Patrol checked 3 things 3 mins ago' }),
+    ).toHaveAttribute('href', '/patrol');
   });
 
   it('folds healthy guests away and never one with a problem', () => {

@@ -15864,6 +15864,16 @@ Proof: `patrol_updates_test.go`, `server_websocket_test.go`.
 
 No route or payload changes. `GET /api/ai/patrol/rounds` answers as before, with AI
 on or off. The browser leaves the round out where AI is off and the build does not
-show `patrolWithoutAI` (`featureReleases.json`), unless `checks` has an
-`automatic_updates` entry, which means somebody has an update schedule. Proof:
+show `patrolWithoutAI` (`featureReleases.json`), unless somebody has an
+update schedule. Proof:
 `frontend-modern/src/stores/__tests__/patrolRounds.test.ts`.
+
+### What Patrol was given to do (23 December 2026)
+
+`GET /api/ai/patrol/rounds` adds `instructions` and `update_schedules`, how many of
+each there are, also while the rounds are turned off. Both are left out at zero. An
+entry of `resources` carries `repeats` when it is the agent inside a guest that the
+round already lists, so that a client names one machine once. The browser keeps
+Patrol in sight while `update_schedules` is above zero, instead of looking for an
+`automatic_updates` check, which is missing while the rounds are off.
+Proof: `patrol_rounds_test.go`, `patrolRounds.test.ts`.

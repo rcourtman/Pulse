@@ -1,4 +1,5 @@
 import type { NotificationHealth } from '@/api/notifications';
+import type { PatrolRounds } from '@/api/patrol';
 import type { PhonePushes } from '@/features/alerts/useNotificationDeliveryHealth';
 import { getMetricAlertPresentation } from '@/features/alerts/metricAlertPresentation';
 import {
@@ -12,6 +13,11 @@ import {
   type MapPlatform,
   type MapPool,
 } from '@/features/infrastructureMap/infrastructureMapModel';
+import { patrolChecksOfFinding } from '@/features/patrol/patrolNeeds';
+import {
+  groupPatrolRoundIssues,
+  isPressingPatrolCheck,
+} from '@/features/patrol/patrolRoundsPresentation';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
 import {
   describeStorageAlertHeadline,
@@ -27,7 +33,8 @@ import { isAlertMirroredFinding } from '@/utils/findingAlertIdentity';
 // Summary answers "Is everything OK? If not, what needs me?" from what the app
 // already holds. It judges nothing itself: health is the server's verdict as
 // the Map reads it, alerts are worded as the Alerts page words them, and
-// backups are rated by the same assessment the Backups page shows.
+// backups are rated by the same assessment the Backups page shows. Patrol's
+// everyday checks add what none of those say: upkeep, which can wait.
 
 export type SummaryTone = 'critical' | 'warning' | 'quiet' | 'off' | 'ok';
 
@@ -44,6 +51,23 @@ export interface SummaryNeed {
   others: string[];
   sinceMs?: number;
   href: string;
+}
+
+interface SummaryUpkeepThing {
+  id: string;
+  name: string;
+  where?: string;
+  /** What Patrol saw on it, in words. */
+  text: string;
+  href: string | null;
+}
+
+/** One job that can wait, and everything it is waiting on. */
+export interface SummaryUpkeep {
+  id: string;
+  /** The job, when it is the same on several things. */
+  text: string;
+  things: SummaryUpkeepThing[];
 }
 
 export interface SummaryGuest {
@@ -102,6 +126,10 @@ interface SummaryUnread {
 
 export interface SummaryModel {
   needs: SummaryNeed[];
+  /** Nothing here is broken. It never raises the alarm and never sends one. */
+  upkeep: SummaryUpkeep[];
+  /** Set once Patrol has looked at everything. */
+  patrol?: { checked: number; atMs?: number };
   acknowledgedAlerts: number;
   minorFindings: number;
   groups: SummaryGroup[];
@@ -125,6 +153,8 @@ export interface SummaryInput {
   map: InfrastructureMapModel;
   alerts: readonly Alert[];
   findings: readonly UnifiedFinding[];
+  /** Patrol's last look at everything, where it takes one and may be shown. */
+  rounds: PatrolRounds | null;
   pendingActions: number;
   nowMs: number;
 }
@@ -175,6 +205,23 @@ const epoch = (value: string | undefined): number | undefined => {
 const alertTone = (level: string): 'critical' | 'warning' =>
   level === 'critical' ? 'critical' : 'warning';
 
+// How busy something is says nothing about whether it runs or is healthy.
+const LOAD_ALERTS =
+  /^(cpu|memory|temperature|disk-?temperature|disk-?(read|write)|network-?(in|out)|message-age|snapshot-age|custom-sensor|docker-container-memory-limit)$/i;
+
+/** A newer image is a job for a quiet evening, though an alert announces it. */
+const isWaitingUpdate = (alert: Alert): boolean =>
+  alert.type === 'docker-container-update' && alert.level !== 'critical';
+
+/** Patrol's checks that an alert of this type already speaks for. */
+const checksOfAlert = (type: string): readonly string[] => {
+  if (LOAD_ALERTS.test(type)) return [];
+  if (/^(disk|usage|forecast)$/.test(type)) return ['disk'];
+  if (type === 'backup-age') return ['backup'];
+  if (type === 'docker-container-update') return ['image'];
+  return ['running', 'health'];
+};
+
 const alertText = (alert: Alert, nowMs: number): string =>
   getMetricAlertPresentation(alert, nowMs)?.summary || clean(alert.summary) || clean(alert.message);
 
@@ -215,7 +262,7 @@ const hasFailingCheck = (resource: Resource | undefined): boolean =>
 
 const noteFor = (
   tone: SummaryTone,
-  listed: SummaryNeed | undefined,
+  listed: { text: string } | undefined,
   reasons: readonly string[] | undefined,
 ): string | undefined => {
   if (isSummaryProblem(tone)) return listed?.text ?? reasons?.[0] ?? 'Needs attention';
@@ -270,21 +317,38 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       (resource) => getAlertsForUnifiedResource(resource, { [alert.id]: alert }, true).length > 0,
     );
 
+  // What is already said about each thing, in the terms of Patrol's checks.
+  const said = new Map<string, Set<string>>();
+  const say = (thing: string | undefined, checks: readonly string[]) => {
+    if (!thing) return;
+    said.set(thing, new Set([...(said.get(thing) ?? []), ...checks]));
+  };
+
   const explained = new Set<string>();
+  const updates: SummaryUpkeepThing[] = [];
   for (const alert of input.alerts) {
     const owner = ownerOf(clean(alert.resourceId));
     if (owner) explained.add(owner.id);
+    say((owner ?? machineOf(alert))?.id, checksOfAlert(alert.type));
     if (alert.acknowledged) continue;
     const subject = clean(alert.resourceName) || (owner ? resourceName(owner) : 'Pulse');
     const where = clean(alert.nodeDisplayName) || clean(alert.node);
-    add(owner?.id ?? (clean(alert.resourceId) || alert.id), {
-      tone: alertTone(alert.level),
-      subject,
+    const id = owner?.id ?? (clean(alert.resourceId) || alert.id);
+    const line = {
       // A connection's address is not a place anyone would recognise.
       ...(where && !alreadyNames(subject, where) && !where.includes('://') ? { where } : {}),
       text: withoutSubject(alertText(alert, nowMs), subject),
-      sinceMs: epoch(alert.startTime),
       href: hrefFor(owner ?? machineOf(alert)) ?? '/alerts',
+    };
+    if (isWaitingUpdate(alert)) {
+      updates.push({ id, name: subject, ...line });
+      continue;
+    }
+    add(id, {
+      tone: alertTone(alert.level),
+      subject,
+      ...line,
+      sinceMs: epoch(alert.startTime),
     });
   }
 
@@ -297,6 +361,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       continue;
     }
     if (owner) explained.add(owner.id);
+    say(owner?.id ?? finding.resourceId, patrolChecksOfFinding(finding.category));
     const subject = clean(finding.resourceName) || (owner ? resourceName(owner) : 'Pulse');
     const where = clean(finding.node);
     add(owner?.id ?? (clean(finding.resourceId) || finding.id), {
@@ -349,6 +414,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   // Owners before their parts, so a part finds its owner already listed.
   const isPart = (resource: Resource) => Number(Boolean(resource.parentId));
   for (const { resource, tone } of marked.sort((a, b) => isPart(a.resource) - isPart(b.resource))) {
+    say(resource.id, ['running', 'health', 'disk']);
     if (covered(resource, tone)) continue;
     const where = ownerName(resource);
     add(resource.id, {
@@ -362,6 +428,57 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       href: hrefFor(resource) ?? '/alerts',
     });
     cover(listed, resource.id, tone);
+  }
+
+  // ---- What Patrol's checks add ----
+  // A stopped host stops what is on it, and a failing disk marks its pool.
+  const parts = new Map<string, string[]>();
+  for (const { id, parentId } of resources) {
+    if (parentId) parts.set(parentId, [...(parts.get(parentId) ?? []), id]);
+  }
+  const alreadySaid = (thing: string, check: string): boolean => {
+    if (said.get(thing)?.has(check)) return true;
+    if (check !== 'running' && check !== 'health') return false;
+    if (said.get(byId.get(thing)?.parentId ?? '')?.has(check)) return true;
+    return (
+      check === 'health' && (parts.get(thing) ?? []).some((part) => said.get(part)?.has(check))
+    );
+  };
+  const upkeep: SummaryUpkeep[] = [];
+  for (const group of groupPatrolRoundIssues(input.rounds, alreadySaid)) {
+    const things = group.issues.map(({ resourceId, name, check }): SummaryUpkeepThing => {
+      const resource = byId.get(resourceId);
+      const where = resource && ownerName(resource);
+      return {
+        id: resourceId,
+        name,
+        ...(where && !alreadyNames(name, where) ? { where } : {}),
+        text: check.summary.replace(/\.$/, ''),
+        href: hrefFor(resource),
+      };
+    });
+    if (!isPressingPatrolCheck(group.id)) {
+      upkeep.push({ id: group.id, text: group.title, things });
+      continue;
+    }
+    // Broken, though nothing raised an alert about it.
+    for (const { id, name, where, text, href } of things) {
+      add(id, {
+        tone: 'warning',
+        subject: name,
+        ...(where ? { where } : {}),
+        text: withoutSubject(text.replace(/^It /, `${name} `), name),
+        href: href ?? PATROL_PATH,
+      });
+    }
+  }
+
+  if (updates.length > 0) {
+    upkeep.push({
+      id: 'image_update',
+      text: `${updates.length} containers have a newer image waiting`,
+      things: updates.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
+    });
   }
 
   const byUrgency = (a: Problem, b: Problem): number =>
@@ -416,7 +533,11 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       note:
         hasFailingCheck(byId.get(item.id)) && !needById.has(item.id)
           ? 'Its check is failing'
-          : noteFor(tone, needById.get(item.id), item.attentionReasons),
+          : noteFor(
+              tone,
+              needById.get(item.id) ?? updates.find((update) => update.id === item.id),
+              item.attentionReasons,
+            ),
       ...readings(item.id, isOff(item.id, tone), item),
       href: hrefFor(byId.get(item.id)),
     };
@@ -547,8 +668,13 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     return hosts ? [{ id, label, hosts }] : [];
   });
   const hosts = groups.flatMap((group) => group.hosts);
+  const { rounds } = input;
   return {
     needs,
+    upkeep,
+    ...(rounds?.enabled && rounds.completed_at && rounds.total > 0
+      ? { patrol: { checked: rounds.total, atMs: epoch(rounds.completed_at) } }
+      : {}),
     acknowledgedAlerts: input.alerts.filter((alert) => alert.acknowledged).length,
     minorFindings,
     groups,
@@ -566,6 +692,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
 
 export const EMPTY_SUMMARY: SummaryModel = {
   needs: [],
+  upkeep: [],
   acknowledgedAlerts: 0,
   minorFindings: 0,
   groups: [],
@@ -583,9 +710,8 @@ export const EMPTY_SUMMARY: SummaryModel = {
 export function summaryHeadline(model: SummaryModel): string {
   if (model.samplesExpired) return 'These readings are out of date';
   if (model.needs.length === 0) {
-    return model.unread.length > 0
-      ? 'Nothing needs you in what Pulse can read'
-      : 'Nothing needs you';
+    const nothing = model.upkeep.length > 0 ? 'Nothing urgent needs you' : 'Nothing needs you';
+    return model.unread.length > 0 ? `${nothing} in what Pulse can read` : nothing;
   }
   return model.needs.length === 1 ? '1 thing needs you' : `${model.needs.length} things need you`;
 }

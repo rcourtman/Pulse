@@ -12914,3 +12914,9 @@ proxy failures at Info/Warn with destination context. Proofs:
 one minute, because APT works out the whole upgrade. Other operations keep 15
 seconds. A refusal is logged with its reason code and how long it took, without any
 package or path. Proof: `package_updates_test.go`, `server_websocket_test.go`.
+
+### The rounds reply names one machine once (23 December 2026)
+
+`GET /api/ai/patrol/rounds` marks an agent as `repeats` when the guest it runs in is
+listed too. Enrollment, linking, commands and agent reports are unchanged.
+Proof: `internal/api/patrol_rounds_test.go`.

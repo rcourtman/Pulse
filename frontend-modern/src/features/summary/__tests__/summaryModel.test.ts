@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildInfrastructureMapModel } from '@/features/infrastructureMap/infrastructureMapModel';
 import type { UnifiedFinding } from '@/stores/aiIntelligence';
+import type { PatrolRoundResource, PatrolRounds } from '@/api/patrol';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import {
@@ -84,7 +85,12 @@ const estate = (): Resource[] => [
 
 const build = (
   resources: Resource[],
-  extra: { alerts?: Alert[]; findings?: UnifiedFinding[]; pendingActions?: number } = {},
+  extra: {
+    alerts?: Alert[];
+    findings?: UnifiedFinding[];
+    rounds?: PatrolRounds;
+    pendingActions?: number;
+  } = {},
 ) => {
   const alerts = extra.alerts ?? [];
   return buildSummaryModel({
@@ -95,10 +101,171 @@ const build = (
     }),
     alerts,
     findings: extra.findings ?? [],
+    rounds: extra.rounds ?? null,
     pendingActions: extra.pendingActions ?? 0,
     nowMs: NOW,
   });
 };
+
+/** What Patrol's checks found: one thing per entry, with a check and what it says. */
+const round = (
+  found: Record<string, Array<[check: string, summary: string, accepted?: boolean]>>,
+  extra: Record<string, Partial<PatrolRoundResource>> = {},
+): PatrolRounds => ({
+  enabled: true,
+  completed_at: '2026-12-22T23:57:00Z',
+  total: 42,
+  attention: Object.keys(found).length,
+  checks: [],
+  resources: Object.entries(found).map(([id, issues]) => ({
+    resource_id: id,
+    name: { 'node-1': 'pve-1', 'vm-1': 'mail', 'vm-2': 'spare' }[id] ?? id,
+    type: 'vm',
+    state: 'attention',
+    issues: issues.map(([check, summary, accepted]) => ({
+      id: check,
+      state: 'attention',
+      summary,
+      accepted,
+    })),
+    ...extra[id],
+  })),
+});
+
+const OLD_SYSTEM = 'Debian 10 no longer gets free security fixes.';
+
+describe("Patrol's upkeep", () => {
+  it('goes below what is broken, one line for each kind of job', () => {
+    const model = build(estate(), {
+      alerts: [alert({ id: 'a', resourceId: 'node-1' })],
+      rounds: round({
+        'vm-1': [
+          ['os_support', OLD_SYSTEM],
+          ['restart', 'It needs a restart.'],
+        ],
+        'vm-2': [['os_support', OLD_SYSTEM]],
+      }),
+    });
+    expect(model.needs.map((need) => need.id)).toEqual(['node-1']);
+    expect(summaryHeadline(model)).toBe('1 thing needs you');
+    expect(model.upkeep.map((job) => [job.id, job.things.map((thing) => thing.name)])).toEqual([
+      ['os_support', ['mail', 'spare']],
+      ['restart', ['mail']],
+    ]);
+    expect(model.upkeep[0].text).toBe('2 systems no longer get free security fixes');
+    expect(model.upkeep[0].things[0]).toMatchObject({
+      where: 'pve-1',
+      text: 'Debian 10 no longer gets free security fixes',
+      href: expect.stringContaining('resource=vm-1'),
+    });
+    expect(model.patrol).toEqual({ checked: 42, atMs: Date.parse('2026-12-22T23:57:00Z') });
+  });
+
+  it('never raises the alarm, and never claims there is nothing either', () => {
+    const model = build(estate(), { rounds: round({ 'vm-1': [['os_support', OLD_SYSTEM]] }) });
+    expect(model.needs).toEqual([]);
+    expect(summaryHeadline(model)).toBe('Nothing urgent needs you');
+    const [host] = model.groups[0].hosts;
+    expect(host.guests.find((guest) => guest.id === 'vm-1')?.tone).toBe('ok');
+  });
+
+  it('leaves out what somebody called fine, and the agent inside a guest it already names', () => {
+    const model = build(estate(), {
+      rounds: round(
+        {
+          'vm-1': [['os_support', OLD_SYSTEM]],
+          'vm-2': [['os_support', OLD_SYSTEM, true]],
+          agent: [['os_support', OLD_SYSTEM]],
+        },
+        { agent: { name: 'mail', repeats: true } },
+      ),
+    });
+    expect(model.upkeep.map((job) => job.things.map((thing) => thing.id))).toEqual([['vm-1']]);
+  });
+
+  it('says a problem once, whoever noticed it', () => {
+    const rounds = round({
+      'node-1': [['running', "Pulse can't reach it."]],
+      'vm-1': [
+        ['disk', '96% full.'],
+        ['backup', 'The last backup is 40 days old.'],
+      ],
+      'vm-2': [['running', 'It keeps restarting.']],
+    });
+    const model = build(estate(), {
+      alerts: [
+        alert({ id: 'a-node', resourceId: 'node-1', type: 'offline', level: 'critical' }),
+        alert({ id: 'a-disk', resourceId: 'vm-1', type: 'disk', acknowledged: true }),
+      ],
+      findings: [finding({ id: 'f', resourceId: 'vm-1', category: 'backup' })],
+      rounds,
+    });
+    // The guest on the unreachable host is that same fault.
+    expect(model.needs.map((need) => [need.id, need.others])).toEqual([
+      ['node-1', []],
+      ['vm-1', []],
+    ]);
+    expect(model.upkeep).toEqual([]);
+  });
+
+  it('lists something broken that nothing else mentions, among what is broken', () => {
+    const model = build(estate(), {
+      // Being busy does not say that the disk is nearly full, and a waiting
+      // update does not say that the container is down.
+      alerts: [
+        alert({ id: 'a', resourceId: 'vm-1', type: 'cpu' }),
+        alert({ id: 'b', resourceId: 'vm-2', type: 'docker-container-update', acknowledged: true }),
+      ],
+      rounds: round({
+        'vm-1': [['disk', 'At this rate it is full in 4 days.']],
+        'vm-2': [['running', 'It keeps restarting.']],
+      }),
+    });
+    expect(model.upkeep).toEqual([]);
+    expect(model.needs.map((need) => [need.id, need.tone, need.text, need.others])).toEqual([
+      ['vm-1', 'warning', 'Busy', ['At this rate it is full in 4 days']],
+      ['vm-2', 'warning', 'Keeps restarting', []],
+    ]);
+  });
+
+  it('puts a waiting image update there too, though an alert announces it', () => {
+    const update = (id: string, resourceId: string, extra: Partial<Alert> = {}) =>
+      alert({
+        id,
+        resourceId,
+        resourceName: { 'vm-1': 'mail', 'vm-2': 'spare' }[resourceId],
+        type: 'docker-container-update',
+        message: 'Image update available for 28 hours',
+        ...extra,
+      });
+    const waiting = build(estate(), { alerts: [update('a', 'vm-2'), update('b', 'vm-1')] });
+    expect(waiting.needs).toEqual([]);
+    expect(summaryHeadline(waiting)).toBe('Nothing urgent needs you');
+    expect(waiting.upkeep).toEqual([
+      {
+        id: 'image_update',
+        text: '2 containers have a newer image waiting',
+        things: [
+          expect.objectContaining({ id: 'vm-1', name: 'mail' }),
+          expect.objectContaining({ id: 'vm-2', name: 'spare' }),
+        ],
+      },
+    ]);
+
+    // Somebody who raised it to critical, or put it aside, is taken at their word.
+    const raised = build(estate(), { alerts: [update('a', 'vm-1', { level: 'critical' })] });
+    expect(raised.needs.map((need) => [need.id, need.tone])).toEqual([['vm-1', 'critical']]);
+    expect(raised.upkeep).toEqual([]);
+    const aside = build(estate(), { alerts: [update('a', 'vm-1', { acknowledged: true })] });
+    expect([aside.needs, aside.upkeep]).toEqual([[], []]);
+  });
+
+  it('says nothing about checks that are off or have not run', () => {
+    const rounds = { ...round({}), enabled: false, completed_at: undefined, total: 0 };
+    expect(build(estate(), { rounds }).patrol).toBeUndefined();
+    expect(summaryHeadline(build(estate(), { rounds }))).toBe('Nothing needs you');
+  });
+});
 
 describe('buildSummaryModel', () => {
   it('says nothing needs you, and still lists every host with what runs on it', () => {
@@ -265,6 +432,54 @@ describe('buildSummaryModel', () => {
     expect(listed({ alerts: [alert({ id: 'a-1', resourceId: 'pool-1' })] })).toEqual([
       'node-1',
       'pool-1',
+    ]);
+  });
+
+  it('says once that an Unraid array has no parity, though its server and disks are marked', () => {
+    // Ids as a v6.11.0 server sends them.
+    const degraded = { verdict: 'attention' as const, reasons: [{ code: 'degraded' }] };
+    const model = build(
+      [
+        resource({
+          id: 'tower',
+          type: 'agent',
+          name: 'Tower',
+          status: 'warning',
+          health: degraded,
+        }),
+        resource({
+          id: 'array',
+          type: 'storage',
+          name: 'Tower Array',
+          parentId: 'tower',
+          status: 'warning',
+          health: degraded,
+          metricsTarget: { resourceType: 'storage', resourceId: 'machine-1/storage:unraid-array' },
+        }),
+        resource({
+          id: 'disk',
+          type: 'physical_disk',
+          name: 'disk1',
+          parentId: 'array',
+          status: 'warning',
+          health: degraded,
+        }),
+      ],
+      {
+        alerts: [
+          alert({
+            id: 'a',
+            type: 'storage-topology',
+            resourceId: 'agent:machine-1/storage:unraid-array',
+            resourceName: 'Tower - Unraid Array',
+            node: 'Tower',
+            message: 'Unraid array is running without parity protection',
+          }),
+        ],
+      },
+    );
+    expect(model.needs.map((need) => [need.id, need.text, need.others])).toEqual([
+      ['array', 'Unraid array is running without parity protection', []],
     ]);
   });
 

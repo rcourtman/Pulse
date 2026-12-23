@@ -11746,3 +11746,22 @@ Proof: `host_apt_action_result_test.go`.
 `infrastructureMapRender.ts` names a step in `data-map-patrol-look` instead of
 writing a `style` attribute, which the content security policy blocks. Resources and
 their relations are unchanged. Proof: `infrastructureMapDiagram.test.ts`.
+
+### Summary lists upkeep (23 December 2026)
+
+`features/summary` reads Patrol's last round beside alerts, findings and the server's
+health verdicts. Something broken that none of those mention becomes a warning.
+Upkeep goes below, one line for each kind of check, and never changes the tone of a
+resource. A check is left out when an alert or a finding already says the same about
+the same resource. Resource identity and health verdicts are unchanged.
+Proof: `summaryModel.test.ts`, `SummarySurface.test.tsx`.
+
+A warning that a container has a newer image waiting goes with upkeep as well. The
+alert itself, its count on Alerts and the container's own verdict stay as they are,
+and one that somebody raised to critical is listed with what is broken.
+Proof: `summaryModel.test.ts`.
+
+`getUnifiedResourceAlertResourceIds` also knows the `agent:<id>/storage:<name>` key
+that an agent raises its own storage's alerts on, as `ResolveActiveAlertOwner` does
+on the server. An Unraid array now shows its own alert, and Summary says once that it
+has no parity. Proof: `utils/__tests__/alerts.test.ts`, `summaryModel.test.ts`.

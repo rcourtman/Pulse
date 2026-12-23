@@ -10,6 +10,7 @@ import {
   buildVmwarePath,
 } from '@/routing/resourceLinks';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
+import { patrolRoundsStore } from '@/stores/patrolRounds';
 import {
   buildCommandPaletteCommands,
   filterCommandPaletteCommands,
@@ -26,9 +27,10 @@ export function useCommandPaletteState(props: CommandPaletteModalProps) {
   const [listboxRef, setListboxRef] = createSignal<HTMLDivElement>();
   const [selectedIndex, setSelectedIndex] = createSignal(0);
 
-  // Same session capability that gates the Patrol tab: with AI off, the
-  // palette does not offer Patrol.
-  const aiAvailable = () => aiAvailabilityStore.enabled === true;
+  // Patrol's page is worth going to with AI on, and wherever Patrol makes its
+  // rounds without it, though it may have no tab there.
+  const patrolAvailable = () =>
+    aiAvailabilityStore.enabled === true || patrolRoundsStore.rounds() !== null;
 
   const commands = createMemo(() =>
     buildCommandPaletteCommands({
@@ -44,7 +46,7 @@ export function useCommandPaletteState(props: CommandPaletteModalProps) {
         vmwareNetworksPath: buildVmwarePath('networks'),
       },
       platformVisibility: props.platformVisibility(),
-      patrolVisible: aiAvailable(),
+      patrolVisible: patrolAvailable(),
       settingsVisible: props.hasSettingsAccess ? props.hasSettingsAccess() : true,
       themePreference: props.themePreference?.(),
       onSetTheme: props.onSetTheme,

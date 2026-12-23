@@ -1,8 +1,10 @@
 import { A } from '@solidjs/router';
 import { For, Show, createSignal, createUniqueId, type JSX } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import { ProgressBar } from '@/components/shared/ProgressBar';
 import { StatusDot } from '@/components/shared/StatusDot';
+import { namePatrolThings } from '@/features/patrol/patrolRoundsPresentation';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { getMetricColorClass, type MetricType } from '@/utils/metricThresholds';
 import { formatTemperature } from '@/utils/temperature';
@@ -11,6 +13,7 @@ import {
   type SummaryGuest,
   type SummaryHost,
   type SummaryTone,
+  type SummaryUpkeep,
 } from './summaryModel';
 
 const READING_WORDS: Record<MetricType, string> = { cpu: 'CPU', memory: 'memory', disk: 'disk' };
@@ -89,6 +92,61 @@ export function RailRow(props: {
           </span>
         </Show>
       </RowLink>
+    </li>
+  );
+}
+
+const UPKEEP_ROW =
+  'grid min-h-9 grid-cols-[0.75rem_minmax(0,1fr)] content-center items-baseline gap-x-2 rounded-sm px-1 py-1 text-xs sm:min-h-6 sm:grid-cols-[0.75rem_14rem_minmax(0,1fr)] sm:py-0.5 lg:grid-cols-[0.75rem_20rem_minmax(0,1fr)] xl:grid-cols-[0.75rem_26rem_minmax(0,1fr)]';
+
+function UpkeepThing(props: { thing: SummaryUpkeep['things'][number] }) {
+  return (
+    <RowLink href={props.thing.href} title={props.thing.text} class={UPKEEP_ROW}>
+      <span class="col-start-2 min-w-0 truncate font-medium text-base-content">
+        {props.thing.name}
+        <Show when={props.thing.where}>
+          <span class="font-normal text-muted"> on {props.thing.where}</span>
+        </Show>
+      </span>
+      <span class="col-start-2 min-w-0 sm:col-start-3 sm:truncate">{props.thing.text}</span>
+    </RowLink>
+  );
+}
+
+/** A job that can wait. The same job on several things is one line that opens. */
+export function UpkeepRow(props: { job: SummaryUpkeep }) {
+  return (
+    <li data-check={props.job.id}>
+      <Show
+        when={props.job.things.length > 1}
+        fallback={<For each={props.job.things}>{(thing) => <UpkeepThing thing={thing} />}</For>}
+      >
+        <details class="group">
+          <summary
+            class={`${UPKEEP_ROW} cursor-pointer list-none hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 sm:grid-cols-[0.75rem_minmax(0,1fr)]! [&::-webkit-details-marker]:hidden`}
+          >
+            <ChevronRightIcon
+              class="h-3 w-3 self-center text-muted transition-transform group-open:rotate-90"
+              aria-hidden="true"
+            />
+            <span class="min-w-0 sm:truncate">
+              <span class="font-medium text-base-content">{props.job.text}</span>
+              <span class="text-muted group-open:hidden">
+                : {namePatrolThings(props.job.things.map((thing) => thing.name))}
+              </span>
+            </span>
+          </summary>
+          <ul class="pb-1">
+            <For each={props.job.things}>
+              {(thing) => (
+                <li>
+                  <UpkeepThing thing={thing} />
+                </li>
+              )}
+            </For>
+          </ul>
+        </details>
+      </Show>
     </li>
   );
 }

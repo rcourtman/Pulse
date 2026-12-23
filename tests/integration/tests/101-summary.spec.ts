@@ -144,7 +144,11 @@ test.describe("Summary", () => {
     await expect(
       needs.getByRole("heading", { name: /\d+ things? needs? you/ }),
     ).toBeVisible({ timeout: 60_000 });
-    expect(await needs.getByRole("listitem").count()).toBeLessThanOrEqual(10);
+    const upkeep = needs.getByTestId("summary-upkeep");
+    const urgent =
+      (await needs.getByRole("listitem").count()) -
+      (await upkeep.getByRole("listitem").count());
+    expect(urgent).toBeLessThanOrEqual(10);
     expect(await page.getByTestId("summary-host").count()).toBeGreaterThan(3);
 
     // Nothing is cut off at the side, at any width the suite uses.
@@ -152,6 +156,73 @@ test.describe("Summary", () => {
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test("lists upkeep once, below what is broken, and Patrol keeps no second list", async ({
+    page,
+  }) => {
+    await asDevelopmentBuild(page);
+    // Two of the suite's own guests, so that the links lead somewhere real.
+    const listed = await page.request.get("/api/resources?type=vm&limit=2");
+    const guests = ((await listed.json()) as {
+      data: { id: string; name: string }[];
+    }).data;
+    expect(guests).toHaveLength(2);
+    await page.route("**/api/ai/patrol/rounds*", (route) =>
+      route.fulfill({
+        json: {
+          enabled: true,
+          completed_at: new Date().toISOString(),
+          interval_seconds: 300,
+          total: 40,
+          attention: 2,
+          checks: [
+            { id: "os_support", ok: 38, notes: 0, attention: 2, unknown: 0 },
+          ],
+          resources: guests.map((guest) => ({
+            resource_id: guest.id,
+            name: guest.name,
+            type: "vm",
+            state: "attention",
+            issues: [
+              {
+                id: "os_support",
+                state: "attention",
+                summary: "Debian 10 no longer gets free security fixes.",
+              },
+            ],
+          })),
+        },
+      }),
+    );
+    await openSummary(page);
+
+    const upkeep = page.getByTestId("summary-upkeep");
+    await expect(
+      upkeep.getByRole("heading", { name: "When you have time" }),
+    ).toBeVisible({ timeout: 60_000 });
+    const job = upkeep.getByText("2 systems no longer get free security fixes");
+    await expect(job).toBeVisible();
+    await expect(upkeep.getByRole("link")).toHaveCount(0);
+    await job.click();
+    await expect(upkeep.getByRole("link")).toHaveCount(2);
+
+    const summaryUrl = page.url();
+    await upkeep.getByRole("link").first().click();
+    await expect(page).toHaveURL(/resource=/, { timeout: 30_000 });
+    await page.goto(summaryUrl, { waitUntil: "domcontentloaded" });
+
+    await page
+      .getByRole("link", { name: /^Patrol checked 40 things/ })
+      .click({ timeout: 60_000 });
+    await expect(page).toHaveURL(/\/patrol$/, { timeout: 30_000 });
+    await expect(page.getByTestId("patrol-status")).toContainText(
+      "What needs you is on Summary.",
+      { timeout: 60_000 },
+    );
+    await expect(page.getByRole("heading", { name: "Needs you" })).toHaveCount(
+      0,
+    );
   });
 
   test("shares one way in with the Map, and each opens the other", async ({

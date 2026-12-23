@@ -10731,3 +10731,10 @@ The storage cleanup executor only words a missing agent connection differently.
 
 `internal/api/patrol_updates.go` marks refusals that can end by themselves. The
 backup check is not one of them, and is recorded at once as before.
+
+### Old backups on Summary (23 December 2026)
+
+Summary lists guests whose last backup is more than a month old in one line, from
+Patrol's rounds, and leaves a guest out where a backup alert or finding is active.
+Its Backups box, the Backups page and how backups are rated are unchanged.
+Proof: `summaryModel.test.ts`.

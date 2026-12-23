@@ -5032,3 +5032,9 @@ Proof: `scripts/tests/test-ci-benchmarks.sh`.
 which every row already reads. The Patrol section and its requests start only when
 the tab is opened, so opening a node costs no extra request.
 Proof: `NodeDrawer.test.tsx`.
+
+### Summary reads the shared rounds store (23 December 2026)
+
+`SummarySurface` uses the same rounds store as the rows and the tab bar, so it adds
+no request of its own. Counting instructions and schedules reads two stores that are
+already in memory. Proof: `SummarySurface.test.tsx`, `patrol_rounds_test.go`.
