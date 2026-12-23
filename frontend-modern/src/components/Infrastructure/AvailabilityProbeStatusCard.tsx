@@ -23,18 +23,13 @@ interface AvailabilityProbeStatusCardsProps {
 export function AvailabilityProbeStatusCards(props: AvailabilityProbeStatusCardsProps) {
   const checks = createMemo(() => {
     const byTarget = new Map<string, ResourceAvailabilityMeta>();
-    for (const check of props.checks ?? []) {
-      const key =
-        check.targetId?.trim() ||
-        `${check.protocol ?? ''}:${check.address ?? ''}:${check.port ?? ''}:${check.path ?? ''}`;
-      byTarget.set(key, check);
-    }
+    const keyOf = (check: ResourceAvailabilityMeta) =>
+      check.targetId?.trim() ||
+      `${check.protocol ?? ''}:${check.address ?? ''}:${check.port ?? ''}:${check.path ?? ''}`;
+    for (const check of props.checks ?? []) byTarget.set(keyOf(check), check);
     if (props.availability) {
-      const check = props.availability;
-      const key =
-        check.targetId?.trim() ||
-        `${check.protocol ?? ''}:${check.address ?? ''}:${check.port ?? ''}:${check.path ?? ''}`;
-      if (!byTarget.has(key)) byTarget.set(key, check);
+      const key = keyOf(props.availability);
+      if (!byTarget.has(key)) byTarget.set(key, props.availability);
     }
     return [...byTarget.values()];
   });
@@ -71,7 +66,8 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
       },
       new Date(now()),
     );
-  const isStale = () => presentation()?.freshnessLabel === 'stale';
+  const isStale = () =>
+    presentation()?.freshnessLabel === 'stale' || props.availability.probeOutcome === 'stale';
   const isFreshUp = () => isUp() && !isStale();
   const targetAddr = () => getAvailabilityProbeEndpointLabel(props.availability);
   const failureLabel = () => {
@@ -170,7 +166,8 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
             'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300': isDown() && !isStale(),
             'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300':
               isStale() || isDegraded(),
-            'bg-base-200 text-muted': isUnknown() || (!isUp() && !isDown() && !isStale()),
+            'bg-surface-alt text-muted dark:bg-surface-hover':
+              (isUnknown() && !isStale()) || (!isUp() && !isDown() && !isStale() && !isDegraded()),
           }}
         >
           {isDegraded()
@@ -192,7 +189,13 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
           value={
             <Show
               when={isUp() && latency()}
-              fallback={<span class="text-red-600 dark:text-red-400">—</span>}
+              fallback={
+                <span
+                  class={isDown() && !isStale() ? 'text-red-600 dark:text-red-400' : 'text-muted'}
+                >
+                  —
+                </span>
+              }
             >
               <span
                 classList={{
@@ -220,7 +223,7 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
             </div>
             <For each={props.availability.locations}>
               {(location) => (
-                <div class="flex items-start justify-between gap-3 rounded-sm bg-base-200/60 px-2 py-1.5">
+                <div class="flex items-start justify-between gap-3 rounded-sm bg-surface-alt px-2 py-1.5 dark:bg-surface-hover">
                   <div class="min-w-0">
                     <div
                       class="truncate font-medium text-base-content"
@@ -294,7 +297,7 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
         </Show>
         <Show when={certificate()}>
           {(cert) => (
-            <div class="mt-1.5 space-y-1.5 border-t border-base-200 pt-1.5">
+            <div class="mt-1.5 space-y-1.5 border-t border-border pt-1.5">
               <InfoCardKeyValueRow
                 label="Certificate"
                 value={certificateTrust().label}
@@ -355,13 +358,13 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
           )}
         </Show>
         <Show when={isDown() && failureLabel()}>
-          <div class="flex items-start gap-1.5 mt-1.5 pt-1.5 border-t border-base-200">
+          <div class="flex items-start gap-1.5 mt-1.5 pt-1.5 border-t border-border">
             <AlertCircle class="h-3 w-3 text-red-500 shrink-0 mt-0.5" aria-hidden="true" />
             <span class="text-[10px] text-red-600 dark:text-red-400">{failureLabel()}</span>
           </div>
         </Show>
         <Show when={isFreshUp()}>
-          <div class="flex items-center gap-1 mt-1.5 pt-1.5 border-t border-base-200">
+          <div class="flex items-center gap-1 mt-1.5 pt-1.5 border-t border-border">
             <Check class="h-3 w-3 text-emerald-500 shrink-0" aria-hidden="true" />
             <span class="text-[10px] text-muted">Responding normally</span>
           </div>

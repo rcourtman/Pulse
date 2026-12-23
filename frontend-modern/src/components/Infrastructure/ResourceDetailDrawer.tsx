@@ -17,6 +17,7 @@ import {
   ResourceDetailDrawerOverviewTab,
 } from './ResourceDetailDrawerOverviewTab';
 import { useResourceDetailDrawerState } from './useResourceDetailDrawerState';
+import { isStandaloneAgentVM } from './resourceDetailDrawerMetricsHistoryModel';
 import {
   DEFAULT_RESOURCE_DETAIL_DRAWER_PRESENTATION,
   type ResourceDetailDrawerPresentation,
@@ -76,7 +77,8 @@ export const getSpecializedTabAvailabilityMessage = (tab: SpecializedDrawerTab):
 const DrawerContent: Component<ResourceDetailDrawerProps> = (props) => {
   const presentation = () => props.presentation ?? DEFAULT_RESOURCE_DETAIL_DRAWER_PRESENTATION;
   const resolvedParentHost = useResolvedResource(() =>
-    props.parentHost || props.resource.type !== 'app-container'
+    props.parentHost ||
+    (props.resource.type !== 'app-container' && !isStandaloneAgentVM(props.resource))
       ? undefined
       : props.resource.parentId,
   );

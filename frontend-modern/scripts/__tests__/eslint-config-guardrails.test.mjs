@@ -229,6 +229,7 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
     // Settings, Standalone, and shared header files are no longer exempt.
     const newlyEnforcedFiles = [
       ['src/components/Infrastructure/AvailabilityDrawerHistory.tsx', 'bg-base-200/70'],
+      ['src/components/Infrastructure/AvailabilityProbeStatusCard.tsx', 'bg-base-200'],
       ['src/components/Settings/BrandingSettingsCard.tsx', 'text-error'],
       ['src/components/Settings/UpdateHistorySection.tsx', 'text-primary'],
       ['src/components/shared/TableCardHeader.tsx', 'bg-base-200'],
@@ -687,9 +688,7 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
     expect(messages).toContainEqual(expect.stringContaining('Avoid setAttributeNS("onload"'));
     expect(messages).toContainEqual(expect.stringContaining('Avoid setAttributeNS("srcdoc"'));
     expect(messages).toContainEqual(expect.stringContaining('Avoid assigning to srcdoc'));
-    expect(messages).toContainEqual(
-      expect.stringContaining('Avoid assigning a data: URL to href'),
-    );
+    expect(messages).toContainEqual(expect.stringContaining('Avoid assigning a data: URL to href'));
     expect(messages).toContainEqual(
       expect.stringContaining('Avoid assigning a vbscript: URL to action'),
     );
