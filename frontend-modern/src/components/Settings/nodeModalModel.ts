@@ -141,8 +141,14 @@ export const deriveNameFromHost = (host: string): string => {
   return value;
 };
 
+export const PVE_MANUAL_TOKEN_COMMAND =
+  'pveum user token add pulse-monitor@pve pulse-token --privsep 1';
+
+// A privilege-separated token only holds rights granted to both the user and
+// the token, so every role below is applied to both.
 export const PVE_MANUAL_PERMISSION_COMMAND = `# Apply monitoring permissions - use built-in PVEAuditor role
 pveum aclmod / -user pulse-monitor@pve -role PVEAuditor
+pveum aclmod / -token 'pulse-monitor@pve!pulse-token' -role PVEAuditor
 
 # Gather additional privileges for VM metrics
 EXTRA_PRIVS=()
@@ -181,4 +187,8 @@ if [ \${#EXTRA_PRIVS[@]} -gt 0 ]; then
   PRIV_STRING="$(IFS=,; echo "\${EXTRA_PRIVS[*]}")"
   pveum role modify PulseMonitor -privs "$PRIV_STRING" 2>/dev/null || pveum role add PulseMonitor -privs "$PRIV_STRING" 2>/dev/null
   pveum aclmod / -user pulse-monitor@pve -role PulseMonitor
+  pveum aclmod / -token 'pulse-monitor@pve!pulse-token' -role PulseMonitor
 fi`;
+
+export const PVE_MANUAL_STORAGE_PERMISSION_COMMAND = `pveum aclmod /storage -user pulse-monitor@pve -role PVEDatastoreAdmin
+pveum aclmod /storage -token 'pulse-monitor@pve!pulse-token' -role PVEDatastoreAdmin`;

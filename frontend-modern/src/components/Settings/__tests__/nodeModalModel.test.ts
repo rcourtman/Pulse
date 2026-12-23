@@ -7,6 +7,8 @@ import {
   buildClusterEndpointTrustOverridesPayload,
   buildClusterNodeDisplayNameOverridesPayload,
   PVE_MANUAL_PERMISSION_COMMAND,
+  PVE_MANUAL_STORAGE_PERMISSION_COMMAND,
+  PVE_MANUAL_TOKEN_COMMAND,
 } from '../nodeModalModel';
 
 const endpoint = (nodeName: string, ipOverride?: string): ClusterEndpoint => ({
@@ -64,6 +66,21 @@ describe('nodeModalModel', () => {
     expect(guestBranch).toBeGreaterThanOrEqual(0);
     expect(monitorBranch).toBeGreaterThanOrEqual(0);
     expect(guestBranch).toBeLessThan(monitorBranch);
+  });
+
+  it('creates a privilege-separated token and grants it every role the user gets', () => {
+    expect(PVE_MANUAL_TOKEN_COMMAND).toContain('--privsep 1');
+
+    const grants = (subject: string) =>
+      `${PVE_MANUAL_PERMISSION_COMMAND}\n${PVE_MANUAL_STORAGE_PERMISSION_COMMAND}`
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line.startsWith('pveum aclmod') && line.includes(subject))
+        .map((line) => line.replace(subject, 'SUBJECT'));
+
+    const userGrants = grants('-user pulse-monitor@pve');
+    expect(userGrants).toHaveLength(3);
+    expect(grants("-token 'pulse-monitor@pve!pulse-token'")).toEqual(userGrants);
   });
 });
 

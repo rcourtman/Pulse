@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "b00c79892c48114f7d37dc8bb7454703356f6816",
+  "verified_at": "2026-12-23T00:32:19Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/NodeModalSetupGuideSection.tsx",
+    "frontend-modern/src/components/Settings/nodeModalModel.ts",
+    "frontend-modern/src/features/storageBackups/resourceStoragePresentation.ts",
+    "frontend-modern/src/utils/storageSources.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/NodeModalSetupGuideSection.tsx": "f338c2a5bf0f27689c4fa14b6d055d990f248122a3402fec9a642b9f8b8c2f67",
+    "frontend-modern/src/components/Settings/nodeModalModel.ts": "155616cab7980b3e2bda706771ff134611ceeeab1a974508af2a553152be5807",
+    "frontend-modern/src/features/storageBackups/resourceStoragePresentation.ts": "ec313ecd864268fe706b5f2e77d0d46f51ebd0a1ba49bb94713891278da9830d",
+    "frontend-modern/src/utils/storageSources.ts": "4f79eed861e7e69ec2120b6367c6d7fd870330084940959f8cd71c56ad978f1b"
+  },
+  "routes": [
+    "/settings/infrastructure?add=pve",
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Add Proxmox VE, Manual Token Setup at 1440x900 and 390x844: step 2 shows the --privsep 1 command and the expiration-date note, step 3 grants PVEAuditor, PulseMonitor and PVEDatastoreAdmin to both the user and the token, and long commands wrap inside their boxes with no horizontal overflow.",
+    "Proxmox Storage at 1024x768 with one mock pool returned as type nvmeof: the row stays in the Proxmox table and its drawer reads NVMe-oF and Shared.",
+    "Proxmox Storage at 390x844 with the same pool: the row and drawer render with no horizontal overflow. The type label was not present in the narrow drawer."
+  ],
+  "interactions": [
+    "Opened Add infrastructure, chose Proxmox VE and Manual Token Setup, then pressed all four copy buttons. Each copied text matched the command on screen.",
+    "Expanded the NVMe-oF pool drawer from the storage table.",
+    "Reloaded the setup guide on the final source and read the console: no new errors on that load."
+  ],
+  "browser": "Claude desktop in-app browser, Vite dev server from this checkout against a private mock Pulse backend"
+}

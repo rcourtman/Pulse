@@ -41,6 +41,7 @@ const PROXMOX_STORAGE_TYPES = new Set([
   'zfspool',
   'zfs',
   'iscsi',
+  'nvmeof',
   'glusterfs',
   'btrfs',
 ]);

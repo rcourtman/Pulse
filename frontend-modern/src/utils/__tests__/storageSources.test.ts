@@ -120,6 +120,7 @@ describe('storageSources', () => {
       ['zfspool'],
       ['zfs'],
       ['iscsi'],
+      ['nvmeof'],
       ['glusterfs'],
       ['btrfs'],
     ])('resolves proxmox storage type %s to proxmox-pve', (type) => {

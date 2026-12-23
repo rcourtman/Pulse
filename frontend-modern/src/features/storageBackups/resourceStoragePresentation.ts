@@ -260,6 +260,8 @@ export const getResourceStorageTopologyLabel = (
     case 'iscsi':
     case 'iscsidirect':
       return 'iSCSI';
+    case 'nvmeof':
+      return 'NVMe-oF';
     case 'zfs':
       return 'ZFS';
     case 'btrfs':

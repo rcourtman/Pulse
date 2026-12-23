@@ -1,6 +1,8 @@
 import { Component, Show } from 'solid-js';
 import {
   PVE_MANUAL_PERMISSION_COMMAND,
+  PVE_MANUAL_STORAGE_PERMISSION_COMMAND,
+  PVE_MANUAL_TOKEN_COMMAND,
   type NodeModalProps,
 } from '@/components/Settings/nodeModalModel';
 import type { NodeModalState } from '@/components/Settings/useNodeModalState';
@@ -592,9 +594,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                         <button
                           type="button"
                           onClick={async () => {
-                            const command =
-                              'pveum user token add pulse-monitor@pve pulse-token --privsep 0';
-                            await state.copyCommand(command);
+                            await state.copyCommand(PVE_MANUAL_TOKEN_COMMAND);
                           }}
                           disabled={setupHandoffDisabled()}
                           class={setupCommandButtonClass(
@@ -614,12 +614,16 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                             <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"></path>
                           </svg>
                         </button>
-                        <code class="text-base-content">
-                          pveum user token add pulse-monitor@pve pulse-token --privsep 0
-                        </code>
+                        <code class="text-base-content">{PVE_MANUAL_TOKEN_COMMAND}</code>
                       </div>
                       <p class="text-amber-600 dark:text-amber-400 text-xs mt-1">
                         Important: Copy the token value immediately - it won't be shown again!
+                      </p>
+                      <p class="text-muted text-xs mt-1">
+                        If Proxmox says its token policy requires an expiration date, add one within
+                        the policy's limit, for example{' '}
+                        <code>--expire $(date -d '+60 days' +%s)</code>. Pulse loses access when the
+                        token expires, so renew it before then.
                       </p>
                     </div>
 
@@ -659,9 +663,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                         <button
                           type="button"
                           onClick={async () => {
-                            const command =
-                              'pveum aclmod /storage -user pulse-monitor@pve -role PVEDatastoreAdmin';
-                            await state.copyCommand(command);
+                            await state.copyCommand(PVE_MANUAL_STORAGE_PERMISSION_COMMAND);
                           }}
                           disabled={setupHandoffDisabled()}
                           class={setupCommandButtonClass(
@@ -681,8 +683,8 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                             <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"></path>
                           </svg>
                         </button>
-                        <code class="text-base-content">
-                          pveum aclmod /storage -user pulse-monitor@pve -role PVEDatastoreAdmin
+                        <code class="text-base-content whitespace-pre-line">
+                          {PVE_MANUAL_STORAGE_PERMISSION_COMMAND}
                         </code>
                       </div>
                       <p class="text-muted text-xs mt-1">
@@ -690,7 +692,8 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                         plus VM.GuestAgent.Audit (PVE 9+) or VM.Monitor (PVE 8) for guest auditing
                         and disk metrics. Pulse does not grant VM.GuestAgent.FileRead by default
                         because Proxmox cannot restrict it to a single path. PVEDatastoreAdmin on
-                        /storage adds backup visibility.
+                        /storage adds backup visibility. Each role goes to both the user and the
+                        token because the token only gets access that both have.
                       </p>
                     </div>
 
