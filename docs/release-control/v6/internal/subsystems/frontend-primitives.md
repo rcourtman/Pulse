@@ -12260,3 +12260,15 @@ header buttons share one component, and on a phone the Map's shows its icon
 alone while Summary is beside it, keeping its accessible name. No shared
 primitive changed. Verified by `CommandPaletteModal.test.tsx` and
 `InfrastructureMapSurface.test.tsx`.
+
+### The desktop tab bar fits its tabs (23 December 2026)
+
+`components/shared/FittedTabBar.tsx` is the desktop navigation bar. How many
+tabs there are depends on what Pulse monitors, so a window width alone cannot
+set their spacing. With every platform connected the bar ran up to 220 pixels
+past the edge at common widths and hid Settings. It now keeps the roomiest of
+five spacings at which every tab is on screen, and measures again when its width
+or its tabs change. The rules sit in `index.css` under `.tabs[data-fit]`. The
+tightest drops the icons and keeps every name. An install whose tabs already fit
+gets no attribute and looks as before. Verified by `FittedTabBar.test.tsx` and,
+in a browser, by `tests/integration/tests/101-summary.spec.ts`.

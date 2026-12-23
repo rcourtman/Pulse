@@ -154,6 +154,44 @@ test.describe("Summary", () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
+  test("its tab leaves every other tab on screen at common window widths", async ({
+    page,
+  }) => {
+    test.skip(
+      (page.viewportSize()?.width ?? 0) < DESKTOP_NAV_BREAKPOINT,
+      "A phone has no tab bar at the top.",
+    );
+    await asDevelopmentBuild(page);
+    await openSummary(page);
+    const bar = page.getByRole("navigation", { name: "Primary navigation" });
+    for (const width of [1024, 1280, 1366, 1440, 1536, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect
+        .poll(
+          () => bar.evaluate((nav) => nav.scrollWidth - nav.clientWidth),
+          { message: `tabs beyond the edge at ${width} pixels` },
+        )
+        .toBeLessThanOrEqual(0);
+      await expect(bar.getByRole("link", { name: /^Settings/ })).toBeInViewport(
+        { ratio: 1 },
+      );
+    }
+  });
+
+  test("tells its own server it was opened, once per session, and nothing else", async ({
+    page,
+  }) => {
+    await asDevelopmentBuild(page);
+    const sent: (string | null)[] = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/usage/summary")
+        sent.push(request.postData());
+    });
+    await openSummary(page);
+    await openSummary(page);
+    expect(sent).toEqual(['{"activity":"open"}']);
+  });
+
   test("a row opens the page that already exists for the thing, and Back returns", async ({
     page,
   }) => {

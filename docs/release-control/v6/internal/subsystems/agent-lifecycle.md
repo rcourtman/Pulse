@@ -12808,3 +12808,10 @@ the sign-in.
 ### Patrol reasoning effort setting unchanged for agents (23 December 2026)
 
 Adding optional `patrol_reasoning_effort` on `/api/settings/ai` (`internal/api/ai_handlers.go`) configures only Patrol AI provider reasoning requests (`Pulse#7280`) and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
+
+### Summary use counting is adjacent metadata (23 December 2026)
+
+`POST /api/usage/summary` in `internal/api/` records that a browser session
+opened Summary, as a local daily count in its own tally file. It reads
+and changes no agent, enrolment, command, token or install state. The
+security-privacy contract owns the tally and the schema v27 field.

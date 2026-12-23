@@ -11666,7 +11666,8 @@ from `summarizeProtection`, which the Backups page's counts also use.
 - One thing with something wrong is one row in the list, however many alerts,
   Patrol findings or marked parts it has. The worst is stated and the rest
   counted. A marked parent or part of a listed thing gets no row of its own
-  unless it is worse. Whatever the server marks is either listed or covered.
+  unless it is worse. One part's problem never hides another part's. Whatever
+  the server marks is either listed or covered.
 - A thing's own row is never healthier than what the list says about it, which
   can include a Patrol finding the server's verdict does not know of.
 - Acknowledged alerts and minor findings are counted, never listed.
@@ -11680,3 +11681,15 @@ from `summarizeProtection`, which the Backups page's counts also use.
 
 `getAlertsForUnifiedResource` also matches a Swarm service's own alert key,
 `docker:<host source ID>/service/<service ID>`, for every surface that uses it.
+
+### Summary use counting and spoken rows (23 December 2026)
+
+Opening Summary tells the install's own server once per browser session, so the
+page can be graded and removed if people do not come back to it. The
+security-privacy contract owns the count.
+
+A row's link carries no separate label. Its name is what the row shows, with
+words added for screen readers where sight relies on colour or position, such as
+the status and which reading a number is. What is said and what is shown
+therefore cannot drift apart. Proof:
+`features/summary/__tests__/SummarySurface.test.tsx`.

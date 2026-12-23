@@ -34,6 +34,7 @@ import {
 } from '@/features/platformNavigation/platformNavigationModel';
 import { OrgSwitcher } from '@/components/OrgSwitcher';
 import { ConnectionStatusNotice } from '@/components/ConnectionStatusNotice';
+import { FittedTabBar } from '@/components/shared/FittedTabBar';
 import { openWhatsNewDialog } from '@/components/WhatsNewCard';
 import { normalizeReleaseVersion } from '@/components/updateVersion';
 import { isReleaseVersion } from '@/components/whatsNewModel';
@@ -777,7 +778,7 @@ export function AppLayout(props: AppLayoutProps) {
         onFocus={() => warmNavigationTarget(targetRoute())}
         title={title()}
       >
-        <span aria-hidden="true" class="inline-flex items-center justify-center">
+        <span aria-hidden="true" class="tab-icon inline-flex items-center justify-center">
           <Icon class={NAV_TAB_ICON_CLASS} />
         </span>
         <span class="inline-flex items-center gap-1">
@@ -1021,9 +1022,16 @@ export function AppLayout(props: AppLayoutProps) {
       />
 
       <Show when={!kioskMode()}>
-        <nav
-          class="tabs mb-2 hidden lg:flex items-end gap-1 xl:gap-2 overflow-x-auto whitespace-nowrap border-b border-border scrollbar-hide"
-          aria-label="Primary navigation"
+        <FittedTabBar
+          class="mb-2 hidden lg:flex"
+          label="Primary navigation"
+          contents={() => [
+            isFeatureAvailable('summary'),
+            isFeatureAvailable('infrastructureMap'),
+            primaryTabs(),
+            utilityTabs(),
+            getActiveTabDesktop(),
+          ]}
         >
           <Show when={isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap')}>
             <div class="flex items-end gap-0.5 xl:gap-1" role="group" aria-label="Overview">
@@ -1072,7 +1080,10 @@ export function AppLayout(props: AppLayoutProps) {
                       onFocus={() => warmNavigationTarget(tab.route)}
                       title={tab.tooltip}
                     >
-                      <span aria-hidden="true" class="inline-flex items-center justify-center">
+                      <span
+                        aria-hidden="true"
+                        class="tab-icon inline-flex items-center justify-center"
+                      >
                         <Icon class={NAV_TAB_ICON_CLASS} />
                       </span>
                       <span class="flex items-center gap-1">
@@ -1125,7 +1136,7 @@ export function AppLayout(props: AppLayoutProps) {
               </For>
             </div>
           </div>
-        </nav>
+        </FittedTabBar>
       </Show>
 
       <main

@@ -6380,3 +6380,15 @@ knows the key the server raises a Swarm service's alerts under,
 are about a service therefore finds them. Alert evaluation, thresholds,
 identifiers and delivery are unchanged. Verified by
 `frontend-modern/src/utils/__tests__/alerts.test.ts`.
+
+### Pulse Mobile counts as a destination (23 December 2026)
+
+`hasNoEnabledDestinations` is true only when email, webhooks and Apprise are all
+off and alerts are not pushed to Pulse Mobile either. The relay is set up apart
+from the destinations `GET /api/notifications/health` counts, so an install that
+only used Pulse Mobile was told that no destination was enabled. When that count
+is zero, `useNotificationDeliveryHealth` reads the relay setting through
+`GET /api/settings/relay`, on the feature and access terms the destinations tab
+uses, and exposes it as `phonePushes`. A session that may not read it, or a read
+that fails, gives `unknown`, which claims nothing. Delivery itself is unchanged.
+Proof: `useNotificationDeliveryHealth.test.tsx`.

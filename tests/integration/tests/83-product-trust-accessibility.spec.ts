@@ -183,6 +183,16 @@ for (const theme of ["light", "dark"] as const) {
       await more.click();
       expect(await scanForWcagViolations(page)).toEqual([]);
     }
+
+    if ((page.viewportSize()?.width ?? 0) >= 1024) {
+      // The narrowest window with a tab bar, where its tabs sit closest.
+      await page.setViewportSize({ width: 1024, height: 900 });
+      const bar = page.getByRole("navigation", { name: "Primary navigation" });
+      await expect
+        .poll(() => bar.evaluate((nav) => nav.scrollWidth - nav.clientWidth))
+        .toBeLessThanOrEqual(0);
+      expect(await scanForWcagViolations(page)).toEqual([]);
+    }
   });
 }
 

@@ -98,6 +98,8 @@ func TestRound42_AllActivityRecordersResistReadAndTmpFIFOsAndAllowOptOut(t *test
 		p.workflowPromptActivityFile,
 		p.infrastructureMapActivityTallyPath(),
 		p.infrastructureMapActivityTallyPath() + ".tmp",
+		summaryActivityTally.path(p),
+		summaryActivityTally.path(p) + ".tmp",
 		p.workloadHistoryActivityTallyPath(),
 		p.workloadHistoryActivityTallyPath() + ".tmp",
 	}
@@ -123,6 +125,7 @@ func TestRound42_AllActivityRecordersResistReadAndTmpFIFOsAndAllowOptOut(t *test
 			PromptName: "investigate",
 		}, gen)
 		_, _ = p.RecordInfrastructureMapActivityWithRootConsent(p, InfrastructureMapActivityOpen, now, gen)
+		_, _ = p.RecordSummaryActivityWithRootConsent(p, SummaryActivityOpen, now, gen)
 		_, _ = p.RecordWorkloadHistoryActivityWithRootConsent(p, WorkloadHistoryActivityPreview, now, gen)
 	}()
 	select {

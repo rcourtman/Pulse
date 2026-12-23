@@ -10660,3 +10660,10 @@ the Summary path. The backup sentence and its counts come from the same
 `buildBackupVerdict` the Backups page uses, through `summarizeProtection` in
 `proxmoxBackupVerdict.ts`, so the two pages cannot disagree. Protection posture,
 its policy and recovery points are read, never changed.
+
+### Summary use counting is adjacent metadata (23 December 2026)
+
+`POST /api/usage/summary` in `internal/api/` records that a browser session
+opened Summary, as a local daily count in its own tally file. It opens no
+storage, backup or recovery read or write path and changes no projection. The
+security-privacy contract owns the tally and the schema v27 field.

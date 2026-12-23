@@ -15753,3 +15753,18 @@ Proofs: `ai_chatgpt_handlers_test.go`, `route_inventory_test.go`, `contract_test
 - Updating `patrol_reasoning_effort` counts as a provider-config update (`aiSettingsUpdateTouchesProviderConfig`) and triggers Patrol readiness cache invalidation and async preflight when the effective value changes (`aiSettingsUpdateRequiresPatrolPreflight`).
 
 Verified by `TestAISettingsHandler_UpdateSettings_PatrolReasoningEffort`.
+
+### Summary use counting is a closed contract at schema v27 (23 December 2026)
+
+`POST /api/usage/summary` takes exactly `{ "activity": "open" }`. Like
+`POST /api/usage/infrastructure-map`, whose handler it shares in
+`internal/api/telemetry_page_activity.go`, it is authenticated with
+`monitoring:read`, so a user who may only look is counted too. It rejects
+unknown fields, unknown values and trailing JSON with 400, and returns 204.
+`frontend-modern/src/api/summaryActivity.ts` sends it once per browser session.
+`TelemetryPingPreview` gains the integer `summary_open_sessions_30d`. The Go
+sender, the Settings preview type and the Pulse Pro receiver keep the same name
+and type. The Map's route, values and responses are unchanged. Proofs:
+`internal/api/telemetry_page_activity_test.go`,
+`internal/api/telemetry_infrastructure_map_test.go` and
+`frontend-modern/src/api/__tests__/summaryActivity.test.ts`.
