@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { cleanup, render, screen, within } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { AvailabilityProbeStatusCard } from '@/components/Infrastructure/AvailabilityProbeStatusCard';
@@ -19,13 +19,19 @@ describe('AvailabilityProbeStatusCard', () => {
     ));
 
     expect(screen.getByText('Not checked')).toBeInTheDocument();
+    expect(screen.getByText('Not checked')).toHaveClass('bg-surface-alt', 'text-muted');
+    expect(screen.getByText('Not checked')).not.toHaveClass('bg-base-200');
     expect(screen.queryByText('Down')).not.toBeInTheDocument();
     expect(screen.getByText('freshness unknown')).toBeInTheDocument();
-    expect(screen.getByText('Latency').parentElement).toHaveClass(
+    const latencyRow = screen.getByText('Latency').parentElement!;
+    expect(latencyRow).toHaveClass(
       'justify-between',
       'lg:grid',
       'lg:grid-cols-[7rem_minmax(0,1fr)]',
     );
+    const dash = within(latencyRow).getByText('—');
+    expect(dash).toHaveClass('text-muted');
+    expect(dash).not.toHaveClass('text-red-600');
     expect(screen.getByText('freshness unknown')).toHaveClass('text-right', 'lg:text-left');
   });
 
@@ -121,5 +127,29 @@ describe('AvailabilityProbeStatusCard', () => {
 
     expect(screen.getByText('Endpoint answered')).toBeInTheDocument();
     expect(screen.getByText('Contract failed · HTTP 503')).toBeInTheDocument();
+    const latencyRow = screen.getByText('Latency').parentElement!;
+    expect(latencyRow.querySelector('span.text-red-600')).toHaveTextContent('—');
+  });
+
+  it('keeps stale probeOutcome badges amber and missing latency muted instead of alarm red', () => {
+    render(() => (
+      <AvailabilityProbeStatusCard
+        availability={{
+          targetId: 'probe-remote-stale',
+          address: 'edge.example.test',
+          protocol: 'https',
+          enabled: true,
+          available: false,
+          probeOutcome: 'stale',
+          lastChecked: new Date().toISOString(),
+        }}
+      />
+    ));
+
+    expect(screen.getByText('Stale')).toHaveClass('bg-amber-100');
+    const latencyRow = screen.getByText('Latency').parentElement!;
+    const dash = within(latencyRow).getByText('—');
+    expect(dash).toHaveClass('text-muted');
+    expect(dash).not.toHaveClass('text-red-600');
   });
 });

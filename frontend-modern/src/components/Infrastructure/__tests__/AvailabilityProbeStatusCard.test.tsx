@@ -59,5 +59,9 @@ describe('AvailabilityProbeStatusCard', () => {
     expect(scope.getByText('Unreachable')).toBeInTheDocument();
     expect(scope.getByText('edge-b')).toBeInTheDocument();
     expect(scope.getByText('No recent report')).toBeInTheDocument();
+
+    const firstLocationRow = scope.getByText('This Pulse server').closest('.rounded-sm');
+    expect(firstLocationRow).toHaveClass('bg-surface-alt');
+    expect(firstLocationRow).not.toHaveClass('bg-base-200/60');
   });
 });

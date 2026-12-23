@@ -106,6 +106,18 @@ const vmStateNote = (
   };
 };
 
+const StaleVMReading: Component<{ stale: boolean; children: JSX.Element }> = (props) => (
+  <div
+    class={props.stale ? 'opacity-50' : undefined}
+    data-standalone-vm-reading={props.stale ? 'last-known' : undefined}
+  >
+    {props.children}
+    <Show when={props.stale}>
+      <span class="sr-only">, last known</span>
+    </Show>
+  </div>
+);
+
 export const StandaloneVirtualMachinesTable: Component<{
   titleMeta?: JSX.Element;
   vms: Resource[];
@@ -388,6 +400,7 @@ export const StandaloneVirtualMachinesTable: Component<{
                       resolveStandaloneVMHostName(vm, machinesById(), machinesByName());
                     const hypervisor = () => getStandaloneVMHypervisorLabel(vm);
                     const staleNotice = () => getStandaloneVMStaleness(vm, parentHost(), now());
+                    const isStale = () => Boolean(staleNotice());
                     const indicator = () =>
                       getSimpleStatusIndicator(
                         getStandaloneVMDisplayStatus(vm, parentHost(), now()),
@@ -545,11 +558,13 @@ export const StandaloneVirtualMachinesTable: Component<{
                                 </span>
                               }
                             >
-                              <EnhancedCPUBar
-                                usage={cpuPercent() ?? 0}
-                                cores={vcpus()}
-                                resourceId={metricsKey()}
-                              />
+                              <StaleVMReading stale={isStale()}>
+                                <EnhancedCPUBar
+                                  usage={cpuPercent() ?? 0}
+                                  cores={vcpus()}
+                                  resourceId={metricsKey()}
+                                />
+                              </StaleVMReading>
                             </Show>
                           </TableCell>
                           <TableCell class={getPlatformTableCellClassForKind('metric-bar')}>
@@ -568,13 +583,15 @@ export const StandaloneVirtualMachinesTable: Component<{
                                 </span>
                               }
                             >
-                              <MetricBar
-                                value={memPercent() ?? 0}
-                                label={`${Math.round(memPercent() ?? 0)}%`}
-                                sublabel={memorySublabel()}
-                                type="memory"
-                                resourceId={metricsKey()}
-                              />
+                              <StaleVMReading stale={isStale()}>
+                                <MetricBar
+                                  value={memPercent() ?? 0}
+                                  label={`${Math.round(memPercent() ?? 0)}%`}
+                                  sublabel={memorySublabel()}
+                                  type="memory"
+                                  resourceId={metricsKey()}
+                                />
+                              </StaleVMReading>
                             </Show>
                           </TableCell>
                           <TableCell
@@ -585,7 +602,9 @@ export const StandaloneVirtualMachinesTable: Component<{
                               when={!isStopped() && diskIORate() !== null}
                               fallback={<span class="text-muted">—</span>}
                             >
-                              {formatSpeed(diskIORate() ?? 0, 1)}
+                              <StaleVMReading stale={isStale()}>
+                                {formatSpeed(diskIORate() ?? 0, 1)}
+                              </StaleVMReading>
                             </Show>
                           </TableCell>
                           <TableCell
@@ -596,12 +615,15 @@ export const StandaloneVirtualMachinesTable: Component<{
                               when={!isStopped() && netIORate() !== null}
                               fallback={<span class="text-muted">—</span>}
                             >
-                              {formatSpeed(netIORate() ?? 0, 1)}
+                              <StaleVMReading stale={isStale()}>
+                                {formatSpeed(netIORate() ?? 0, 1)}
+                              </StaleVMReading>
                             </Show>
                           </TableCell>
                         </TableRow>
                         <PlatformResourceDetailTableRow
                           resource={vm}
+                          parentHost={parentHost()}
                           statusIndicator={indicator()}
                           open={isExpanded()}
                           detailRowId={detailRowId()}

@@ -242,11 +242,12 @@ const resourceTemperature = (resource: Resource): number | undefined =>
 const isResourceTemperatureCurrent = (resource: Resource): boolean =>
   isPhysicalDiskTemperatureCurrent(resource.physicalDisk?.collection);
 
-const isTrueNASScopedResource = (resource: Resource): boolean =>
+export const isTrueNASScopedResource = (resource: Resource): boolean =>
   resource.platformType === 'truenas' ||
   resource.platformScopes?.includes('truenas') === true ||
   resource.sources?.includes('truenas') === true ||
   resource.storage?.platform === 'truenas' ||
+  Boolean(resource.truenas) ||
   isTrueNASSystemResource(resource);
 
 const getRetainedTrueNASReading = (
@@ -347,12 +348,13 @@ const getRetainedVcenterReading = (
   };
 };
 
-const isStandaloneAgentVM = (resource: Resource): boolean =>
+export const isStandaloneAgentVM = (resource: Resource): boolean =>
   resource.type === 'vm' &&
   !resource.proxmox &&
   !resource.vmware &&
   !resource.docker &&
   !resource.kubernetes &&
+  !isTrueNASScopedResource(resource) &&
   resource.platformType !== 'proxmox-pve' &&
   resource.platformType !== 'vmware-vsphere' &&
   resource.platformType !== 'docker' &&
@@ -364,6 +366,7 @@ const isStandaloneAgentVM = (resource: Resource): boolean =>
 
 const getRetainedStandaloneAgentReading = (
   resource: Resource,
+  parentHost?: Resource,
   nowMs?: number,
 ): { kind: 'machine' | 'vm'; message: string; hasLiveAge: boolean } | null => {
   if (
@@ -384,7 +387,7 @@ const getRetainedStandaloneAgentReading = (
       : null;
   }
   if (isStandaloneAgentVM(resource)) {
-    const stale = getStandaloneVMStaleness(resource, undefined, nowMs);
+    const stale = getStandaloneVMStaleness(resource, parentHost, nowMs);
     return stale
       ? {
           kind: 'vm',
@@ -496,7 +499,7 @@ export const hasLiveResourceMetricsHistoryStaleAge = (
   Boolean(
     getRetainedVcenterReading(resource)?.hasLiveAge ||
     getRetainedTrueNASReading(resource)?.hasLiveAge ||
-    getRetainedStandaloneAgentReading(resource)?.hasLiveAge ||
+    getRetainedStandaloneAgentReading(resource, parentHost)?.hasLiveAge ||
     getRetainedKubernetesReading(resource)?.hasLiveAge ||
     getRetainedDockerContainerReading(resource, parentHost)?.hasLiveAge ||
     getRetainedProxmoxSecondaryReading(resource)?.hasLiveAge,
@@ -595,7 +598,7 @@ export const getResourceMetricsHistoryDeferredMetrics = (
       }
     }
   }
-  const retainedStandaloneAgent = getRetainedStandaloneAgentReading(resource, nowMs);
+  const retainedStandaloneAgent = getRetainedStandaloneAgentReading(resource, parentHost, nowMs);
   if (retainedStandaloneAgent) {
     const { kind, message } = retainedStandaloneAgent;
     const entries: Record<string, number | undefined> = {
@@ -713,7 +716,7 @@ export const getResourceMetricsHistoryCurrentMetrics = (
   if (getAgentFirstReportStatusIndicator(resource)) return {};
   const retainedVcenter = getRetainedVcenterReading(resource);
   const retainedTrueNAS = getRetainedTrueNASReading(resource);
-  const retainedStandaloneAgent = getRetainedStandaloneAgentReading(resource);
+  const retainedStandaloneAgent = getRetainedStandaloneAgentReading(resource, parentHost);
   const retainedKubernetes = getRetainedKubernetesReading(resource);
   const retainedDockerContainer = getRetainedDockerContainerReading(resource, parentHost);
   const retainedProxmoxSecondary = getRetainedProxmoxSecondaryReading(resource);

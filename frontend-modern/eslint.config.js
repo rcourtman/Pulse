@@ -537,8 +537,7 @@ const pulseCssGuardPlugin = {
               (prop === 'setAttribute' && node.arguments.length >= 2) ||
               (prop === 'setAttributeNS' && node.arguments.length >= 3)
             ) {
-              const attrNameArg =
-                prop === 'setAttributeNS' ? node.arguments[1] : node.arguments[0];
+              const attrNameArg = prop === 'setAttributeNS' ? node.arguments[1] : node.arguments[0];
               const attrValueArg =
                 prop === 'setAttributeNS' ? node.arguments[2] : node.arguments[1];
               const attrName = getStaticStringLiteral(attrNameArg)?.trim().toLowerCase();
@@ -865,7 +864,6 @@ const API_COLLECTION_FALLBACK_PREEXISTING_FILES = [
 // Pre-existing files containing undefined DaisyUI classes; remove each entry as
 // its visual fix lands (with browser verification) so the ratchet tightens to zero.
 const UNDEFINED_DAISYUI_PREEXISTING_FILES = [
-  'src/components/Infrastructure/AvailabilityProbeStatusCard.tsx',
   'src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityPushConfigSection.tsx',
   'src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx',
   'src/components/Settings/ProLicensePlanSection.tsx',
