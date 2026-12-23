@@ -11127,6 +11127,14 @@ That same payload must also use exact token-name matching for rerun rotation
 detection, rather than broad substring checks over token-list output, so the
 canonical managed token contract does not collide with unrelated partial-name
 matches.
+The rendered PVE payload rotates an existing token by regenerating its secret,
+not by removing it first, because a Proxmox token policy can refuse the
+replacement. It removes and re-adds only when `pveum` has no `--regenerate` or
+the regenerated token has already expired. It treats an "already exists" refusal
+as an existing token, since `pveum` prints ASCII tables outside UTF-8 locales
+that the token-list parser does not read. A refused token prints Proxmox's own
+output and names Manual Token Setup, and old tokens the operator chose to remove
+stay until the new one is ready.
 That same PVE setup-script payload must provide an Audit/Repair menu action and
 non-interactive `PULSE_SETUP_ACTION` selector that audit and reapply
 Pulse-managed setup without rotating the API token. The repair path may create

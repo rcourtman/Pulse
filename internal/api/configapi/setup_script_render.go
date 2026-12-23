@@ -596,8 +596,10 @@ fi
 echo "Proceeding with installation..."
 echo ""
 
-# Check for old Pulse tokens from the same Pulse server and offer to clean them up
-OLD_TOKENS_PVE=$(pulse_pve_matching_tokens pulse-monitor@pve)
+# Check for old Pulse tokens from the same Pulse server and offer to clean them up.
+# The current token is not one of them: it is rotated in place below.
+REMOVE_OLD_TOKENS=false
+OLD_TOKENS_PVE=$(pulse_pve_matching_tokens pulse-monitor@pve | grep -Fxv "$TOKEN_NAME" || true)
 OLD_TOKENS_PAM=$(pulse_pve_matching_tokens pulse-monitor@pam)
 if [ ! -z "$OLD_TOKENS_PVE" ] || [ ! -z "$OLD_TOKENS_PAM" ]; then
     echo "Checking for existing Pulse monitoring tokens from this Pulse server..."
@@ -631,18 +633,8 @@ if [ ! -z "$OLD_TOKENS_PVE" ] || [ ! -z "$OLD_TOKENS_PAM" ]; then
     echo ""
     echo ""
     if [[ $REPLY =~ ^[Yy]$ ]]; then
-        echo "Removing old tokens..."
-        while IFS= read -r TOKEN; do
-            if [ ! -z "$TOKEN" ]; then
-                pveum user token remove pulse-monitor@pve "$TOKEN" 2>/dev/null && echo "   ✓ Removed token: $TOKEN (pve)" || echo "   ✗ Failed to remove: $TOKEN (pve)"
-            fi
-        done <<< "$OLD_TOKENS_PVE"
-        while IFS= read -r TOKEN; do
-            if [ ! -z "$TOKEN" ]; then
-                pveum user token remove pulse-monitor@pam "$TOKEN" 2>/dev/null && echo "   ✓ Removed token: $TOKEN (pam)" || echo "   ✗ Failed to remove: $TOKEN (pam)"
-            fi
-        done <<< "$OLD_TOKENS_PAM"
-        echo ""
+        REMOVE_OLD_TOKENS=true
+        echo "Old tokens will be removed once the new token is ready."
     else
         echo "Keeping existing tokens."
     fi
@@ -713,6 +705,59 @@ create_pve_token() {
     fi
 
     return "$TOKEN_CREATE_RC"
+}
+
+# True when a regenerated token already passed its expiration date. The secret
+# changes on regeneration, the date does not.
+pve_token_output_expired() {
+    local expire
+    expire=$(printf '%%s\n' "$1" | sed -n 's/.*"expire"[[:space:]]*:[[:space:]]*"\{0,1\}\([0-9][0-9]*\).*/\1/p' | head -n1)
+    [ -n "$expire" ] && [ "$expire" -gt 0 ] && [ "$expire" -le "$(date +%%s)" ]
+}
+
+# Give the existing token a fresh secret. Regenerating keeps the token, so a
+# datacenter token policy that refuses new tokens without an expiration date
+# cannot leave Pulse without one. Remove-and-add is only for Proxmox versions
+# that cannot regenerate, which also have no token policy, and for tokens that
+# already expired and so no longer work.
+rotate_pve_token() {
+    if TOKEN_OUTPUT=$(pveum user token modify pulse-monitor@pve "$TOKEN_NAME" --regenerate 1 --privsep 1 --output-format json 2>&1); then
+        TOKEN_CREATE_RC=0
+        if ! pve_token_output_expired "$TOKEN_OUTPUT"; then
+            TOKEN_VALUE=$(extract_pve_token_value "$TOKEN_OUTPUT")
+            # A regenerated token keeps its roles. Drop the optional backup role; it
+            # is granted again afterwards when backup access was chosen.
+            pveum acl delete /storage -token "$PULSE_TOKEN_ID" -role PVEDatastoreAdmin >/dev/null 2>&1 || true
+            return 0
+        fi
+    else
+        TOKEN_CREATE_RC=$?
+        if ! echo "$TOKEN_OUTPUT" | grep -Eqi 'unknown option|no such option|unable to parse option'; then
+            return "$TOKEN_CREATE_RC"
+        fi
+    fi
+
+    if TOKEN_OUTPUT=$(pveum user token remove pulse-monitor@pve "$TOKEN_NAME" 2>&1); then
+        create_pve_token
+    else
+        TOKEN_CREATE_RC=$?
+    fi
+    return "$TOKEN_CREATE_RC"
+}
+
+remove_old_pulse_tokens() {
+    echo "Removing old tokens..."
+    while IFS= read -r TOKEN; do
+        if [ ! -z "$TOKEN" ]; then
+            pveum user token remove pulse-monitor@pve "$TOKEN" 2>/dev/null && echo "   ✓ Removed token: $TOKEN (pve)" || echo "   ✗ Failed to remove: $TOKEN (pve)"
+        fi
+    done <<< "$OLD_TOKENS_PVE"
+    while IFS= read -r TOKEN; do
+        if [ ! -z "$TOKEN" ]; then
+            pveum user token remove pulse-monitor@pam "$TOKEN" 2>/dev/null && echo "   ✓ Removed token: $TOKEN (pam)" || echo "   ✗ Failed to remove: $TOKEN (pam)"
+        fi
+    done <<< "$OLD_TOKENS_PAM"
+    echo ""
 }
 
 smoke_test_pve_token() {
@@ -818,19 +863,33 @@ TOKEN_CREATED=false
 TOKEN_READY=false
 if pulse_pve_token_exists; then
     TOKEN_EXISTED=true
-    echo "Existing token '$TOKEN_NAME' found. Rotating in place..."
-    if ! pveum user token remove pulse-monitor@pve "$TOKEN_NAME" >/dev/null 2>&1; then
-        echo "⚠️  Failed to remove existing token '$TOKEN_NAME'. Attempting create anyway..."
+else
+    # Create a privilege-separated token and capture value (shown once by Proxmox)
+    create_pve_token
+    if [ "$TOKEN_CREATE_RC" -ne 0 ] && echo "$TOKEN_OUTPUT" | grep -qi 'already exists'; then
+        TOKEN_EXISTED=true
     fi
 fi
+if [ "$TOKEN_EXISTED" = true ]; then
+    echo "Existing token '$TOKEN_NAME' found. Rotating in place..."
+    rotate_pve_token
+fi
 
-# Create a privilege-separated token and capture value (shown once by Proxmox)
-create_pve_token
 if [ "$TOKEN_CREATE_RC" -ne 0 ]; then
-    echo "❌ Failed to create token '$TOKEN_NAME'"
+    if [ "$TOKEN_EXISTED" = true ]; then
+        echo "❌ Failed to rotate token '$TOKEN_NAME'"
+    else
+        echo "❌ Failed to create token '$TOKEN_NAME'"
+    fi
     echo "$TOKEN_OUTPUT"
     echo ""
     echo "Fix the token creation error above and rerun this script on the node."
+    echo "To create the token yourself instead, add this node in Pulse Settings → Infrastructure"
+    echo "and choose Manual Token Setup. Those steps cover a token policy that requires an"
+    echo "expiration date."
+    if [ "$REMOVE_OLD_TOKENS" = true ]; then
+        echo "The old tokens were kept because there is no new token to replace them."
+    fi
     echo ""
 else
     TOKEN_CREATED=true
@@ -854,6 +913,9 @@ else
         fi
         TOKEN_READY=true
         echo ""
+        if [ "$REMOVE_OLD_TOKENS" = true ]; then
+            remove_old_pulse_tokens
+        fi
     fi
 
 fi

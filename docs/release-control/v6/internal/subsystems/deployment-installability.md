@@ -8350,7 +8350,14 @@ rejects the JSON flag — matching the hardened web-setup render path
 (`internal/api/configapi/setup_script_render.go`) so token capture does not silently fail
 or mis-parse when pveum's table formatting drifts across versions/locales.
 `scripts/installtests/root_install_sh_test.go` is the owned proof surface for
-that install-time extraction. A
+that install-time extraction, and it must run the installer's token block as
+`auto_register_pve_node` calls it: a function whose local variable shadowed the
+caller's result name left every install with an empty token while text checks
+passed. Re-running the installer regenerates an existing token in place and
+falls back to remove-and-add only for a `pveum` without `--regenerate` or a
+token that already expired. When Proxmox refuses, the installer prints
+Proxmox's own reason, bounded and without control characters, and names Manual
+Token Setup. A
 non-empty `expires` field alone is not sufficient; the installer must reject
 bootstrap responses whose expiry is already in the past. That same bootstrap
 consumer must also fail closed unless the runtime-owned setup metadata is

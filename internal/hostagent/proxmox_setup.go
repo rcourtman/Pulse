@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -883,18 +884,13 @@ func (p *ProxmoxSetup) setupPVEToken(ctx context.Context, tokenName string) (str
 	}
 
 	// Create token with privilege separation enabled, then mirror ACLs onto the token.
-	output, err := p.collector.CommandCombinedOutput(ctx, "pveum", "user", "token", "add", proxmoxUserPVE, tokenName, "--privsep", "1")
+	output, err := p.addPVEToken(ctx, tokenName)
+	if err != nil && tokenAlreadyExists(err, output) {
+		p.logger.Info().Str("token", tokenName).Msg("PVE monitoring token already exists; rotating token in place")
+		output, err = p.rotatePVEToken(ctx, tokenName)
+	}
 	if err != nil {
-		if tokenAlreadyExists(err, output) {
-			p.logger.Info().Str("token", tokenName).Msg("PVE monitoring token already exists; rotating token in place")
-			if _, deleteErr := p.collector.CommandCombinedOutput(ctx, "pveum", "user", "token", "remove", proxmoxUserPVE, tokenName); deleteErr != nil {
-				return "", "", fmt.Errorf("failed to delete existing token before rotation: %w", deleteErr)
-			}
-			output, err = p.collector.CommandCombinedOutput(ctx, "pveum", "user", "token", "add", proxmoxUserPVE, tokenName, "--privsep", "1")
-		}
-		if err != nil {
-			return "", "", fmt.Errorf("failed to create token: %w", err)
-		}
+		return "", "", pveTokenError(err, output)
 	}
 
 	// Parse token value from output
@@ -907,6 +903,69 @@ func (p *ProxmoxSetup) setupPVEToken(ctx context.Context, tokenName string) (str
 	p.configurePVEPermissions(ctx, tokenID)
 
 	return tokenID, tokenValue, nil
+}
+
+func (p *ProxmoxSetup) addPVEToken(ctx context.Context, tokenName string) (string, error) {
+	return p.collector.CommandCombinedOutput(ctx, "pveum", "user", "token", "add", proxmoxUserPVE, tokenName, "--privsep", "1")
+}
+
+// rotatePVEToken gives an existing token a fresh secret. Regenerating keeps the
+// token, so a datacenter token policy that refuses new tokens without an
+// expiration date cannot leave Pulse without one. Remove-and-add is only for
+// Proxmox versions that cannot regenerate, which also have no token policy, and
+// for tokens that already expired and so no longer work.
+func (p *ProxmoxSetup) rotatePVEToken(ctx context.Context, tokenName string) (string, error) {
+	output, err := p.collector.CommandCombinedOutput(ctx, "pveum", "user", "token", "modify", proxmoxUserPVE, tokenName,
+		"--regenerate", "1", "--privsep", "1", "--output-format", "json")
+	if err != nil && !pveumOptionUnsupported(output) {
+		return output, err
+	}
+	if err == nil && !pveTokenOutputExpired(output, time.Now()) {
+		return output, nil
+	}
+
+	if output, err = p.collector.CommandCombinedOutput(ctx, "pveum", "user", "token", "remove", proxmoxUserPVE, tokenName); err != nil {
+		return output, fmt.Errorf("remove existing token: %w", err)
+	}
+	return p.addPVEToken(ctx, tokenName)
+}
+
+func pveumOptionUnsupported(output string) bool {
+	lower := strings.ToLower(output)
+	return strings.Contains(lower, "unknown option") ||
+		strings.Contains(lower, "no such option") ||
+		strings.Contains(lower, "unable to parse option")
+}
+
+var pveTokenExpirePattern = regexp.MustCompile(`"expire"\s*:\s*"?(\d+)`)
+
+// pveTokenOutputExpired reports whether a regenerated token already passed its
+// expiration date. The secret changes on regeneration, the date does not.
+func pveTokenOutputExpired(output string, now time.Time) bool {
+	match := pveTokenExpirePattern.FindStringSubmatch(output)
+	if len(match) != 2 {
+		return false
+	}
+	expire, err := strconv.ParseInt(match[1], 10, 64)
+	return err == nil && expire > 0 && expire <= now.Unix()
+}
+
+// pveTokenError carries Proxmox's own reason, the last line pveum printed. It is
+// only used for failed commands, whose output holds no secret.
+func pveTokenError(err error, output string) error {
+	reason := ""
+	for _, line := range strings.Split(output, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			reason = line
+		}
+	}
+	if len(reason) > 300 {
+		reason = strings.ToValidUTF8(reason[:300], "")
+	}
+	if reason == "" {
+		return fmt.Errorf("failed to create token: %w", err)
+	}
+	return fmt.Errorf("failed to create token: %w: Proxmox said: %s. To create the token yourself, add this node in Pulse Settings -> Infrastructure and choose Manual Token Setup, which covers a token policy that requires an expiration date", err, reason)
 }
 
 // setupPBSToken creates a PBS monitoring user and token.
@@ -981,6 +1040,12 @@ func (p *ProxmoxSetup) parseTokenValue(output string) string {
 				return strings.TrimSpace(parts[2])
 			}
 		}
+	}
+
+	// JSON form, printed when a token is regenerated. Matched rather than decoded
+	// because the combined output can start with warnings.
+	if match := regexp.MustCompile(`"value"\s*:\s*"([^"]+)"`).FindStringSubmatch(output); len(match) == 2 {
+		return match[1]
 	}
 
 	// Fallback: try regex for UUID-like token

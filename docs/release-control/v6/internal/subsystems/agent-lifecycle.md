@@ -9015,6 +9015,16 @@ fallback for direct SATA/SAT-style disks by retrying explicit `-d sat` and
 That same generated setup-script boundary must also use exact token-name
 matching when it decides whether to rotate an existing Pulse-managed token, so
 reruns do not treat partial-name collisions as the canonical managed token.
+Rotating an existing PVE monitoring token must never delete a working one
+first, in the generated setup script, the host agent, or the root installer.
+All three regenerate the secret in place (`pveum user token modify
+--regenerate 1 --privsep 1`), because a Proxmox VE 9.3 token policy can refuse
+the replacement for having no expiration date. Remove-and-add is allowed only
+when `pveum` does not know `--regenerate` (before libpve-access-control 9.1,
+which has no token policy either) or when the regenerated token has already
+expired. Any other failure leaves the token alone, reports Proxmox's reason and
+names Manual Token Setup. The setup script may remove other old Pulse tokens
+only after the new token is ready, and never offers the current one.
 The generated PBS setup-script branch must also keep token-copy guidance
 truthful: it may only print the one-time token-copy banner after token creation
 has actually succeeded, not ahead of a failure path that produced no token.
