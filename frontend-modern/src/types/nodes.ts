@@ -85,6 +85,8 @@ export interface PVENodeConfig {
   clusterEndpointTrustOverrides?: ClusterEndpointTrustOverridePayload[];
   // Write-only presentation overrides keyed by immutable node identity.
   clusterNodeDisplayNameOverrides?: ClusterNodeDisplayNameOverridePayload[];
+  // Optional connected Pulse Agent ID for outbound read-only API proxying (#5087).
+  proxyAgentId?: string;
 }
 
 interface PBSNodeConfig {
@@ -109,6 +111,8 @@ interface PBSNodeConfig {
   monitorGarbageJobs: boolean;
   verificationExpected?: boolean;
   excludeDatastores: string[];
+  // Optional connected Pulse Agent ID for outbound read-only API proxying (#5087).
+  proxyAgentId?: string;
 }
 
 interface PMGNodeConfig {

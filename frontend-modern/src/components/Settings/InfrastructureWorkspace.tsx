@@ -64,8 +64,10 @@ import {
   connectionAgentIdentitySummary,
   connectionAgentVersionPresentation,
   connectionLastActivityText,
+  type InfrastructureRowProxyRoute,
   type InfrastructureSystemRow,
 } from './connectionsTableModel';
+import type { NodeProxyAgentOption } from './nodeModalModel';
 import {
   buildInfrastructureOnboardingPath,
   deriveCommandAccessRequestFromSearch,
@@ -175,6 +177,11 @@ const describeManagedSourceType = (type: ConnectionType | null): string => {
   return type;
 };
 
+const rawAgentIdForConnection = (connection: Connection): string => {
+  const id = connection.id.trim();
+  return id.startsWith('agent:') ? id.slice('agent:'.length).trim() : id;
+};
+
 const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = (props) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -269,7 +276,98 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
     return props.trueNASSettings.connections().find((conn) => conn.id === suffix) ?? null;
   };
 
-  const rows = createMemo(() => ledger.rows());
+  const realAgentConnections = createMemo(() =>
+    ledger
+      .connections()
+      .filter((connection) => connection.type === 'agent' && !connection.integrationSource?.trim()),
+  );
+
+  const realAgentsById = createMemo(() => {
+    const map = new Map<string, Connection>();
+    for (const connection of realAgentConnections()) {
+      const id = rawAgentIdForConnection(connection);
+      if (id) map.set(id, connection);
+    }
+    return map;
+  });
+
+  const configuredProxmoxNodesByKey = createMemo(() => {
+    const map = new Map<string, NodeConfigWithStatus>();
+    for (const node of props.pveNodes()) {
+      map.set(`pve:${node.name}`, node);
+    }
+    for (const node of props.pbsNodes()) {
+      map.set(`pbs:${node.name}`, node);
+    }
+    return map;
+  });
+
+  const rows = createMemo(() => {
+    const configured = configuredProxmoxNodesByKey();
+    const agentsById = realAgentsById();
+    return ledger.rows().map((row) => {
+      if (row.ownerType !== 'pve' && row.ownerType !== 'pbs') return row;
+      const node = configured.get(`${row.ownerType}:${row.connection.name}`);
+      if (!node) return row;
+      const proxyAgentId = 'proxyAgentId' in node ? (node.proxyAgentId?.trim() ?? '') : '';
+      let proxyRoute: InfrastructureRowProxyRoute;
+      if (proxyAgentId) {
+        const agent = agentsById.get(proxyAgentId);
+        proxyRoute = {
+          mode: 'agent-proxy',
+          agentId: proxyAgentId,
+          agentLabel: agent?.name?.trim() || proxyAgentId,
+          agentState: agent?.state,
+          agentReporting: agent?.state === 'active',
+        };
+      } else {
+        proxyRoute = { mode: 'direct' };
+      }
+      return { ...row, proxyRoute };
+    });
+  });
+
+  const editingProxyAgentOptions = createMemo<NodeProxyAgentOption[]>(() => {
+    const row = editingRow();
+    const pairedIds = new Set<string>();
+    for (const attached of row?.attachedConnections ?? []) {
+      if (attached.type === 'agent') {
+        const id = rawAgentIdForConnection(attached);
+        if (id) pairedIds.add(id);
+      }
+    }
+    for (const member of row?.members ?? []) {
+      if (member.agentConnection?.type === 'agent') {
+        const id = rawAgentIdForConnection(member.agentConnection);
+        if (id) pairedIds.add(id);
+      }
+    }
+    return realAgentConnections()
+      .map((connection) => {
+        const id = rawAgentIdForConnection(connection);
+        return {
+          id,
+          label: connection.name?.trim() || id,
+          state: connection.state,
+          paired: pairedIds.has(id),
+        } satisfies NodeProxyAgentOption;
+      })
+      .filter((option) => option.id.length > 0)
+      .sort((left, right) => {
+        if (Boolean(left.paired) !== Boolean(right.paired)) return left.paired ? -1 : 1;
+        const leftActive = left.state === 'active';
+        const rightActive = right.state === 'active';
+        if (leftActive !== rightActive) return leftActive ? -1 : 1;
+        return left.label.localeCompare(right.label);
+      });
+  });
+
+  const editingProxyAgentId = createMemo(() => {
+    const connection = editingConnection();
+    if (!connection || (connection.type !== 'pve' && connection.type !== 'pbs')) return '';
+    const node = findEditableNode(connection);
+    return node && 'proxyAgentId' in node ? (node.proxyAgentId?.trim() ?? '') : '';
+  });
 
   // A deliberate exception (14 November 2026) to keeping upgrade prompts off
   // free installs: provider-sized installs get one dismissible line pointing
@@ -524,6 +622,9 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
         settings={props}
         editingNode={editingNode?.() ?? null}
         prefillNode={prefillNode}
+        proxyAgentOptions={
+          editingRow && (type === 'pve' || type === 'pbs') ? editingProxyAgentOptions() : undefined
+        }
         importCandidate={importCandidate ?? null}
         onCancel={editingRow ? closeEditFlow : closeAddFlow}
         onSaved={editingRow ? handleEditSaved : handleAddSaved}
@@ -908,7 +1009,20 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
                       )}
                     </Show>
                   </div>
-                  <div class="flex items-center gap-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <Show
+                      when={
+                        editingProxyAgentId() !== '' &&
+                        rawAgentIdForConnection(connection) === editingProxyAgentId()
+                      }
+                    >
+                      <span
+                        class="inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800 dark:bg-sky-950/40 dark:text-sky-200"
+                        title="Selected as the outbound Proxmox API proxy for this connection"
+                      >
+                        API proxy
+                      </span>
+                    </Show>
                     <span
                       class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${connectionStateBadgeClass(connection.state)}`}
                     >
@@ -1255,15 +1369,16 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
     if (!connection) return 'Update source state, credentials, and lifecycle actions here.';
     const label = describeManagedSourceType(connection.type);
     const methods = attachedAgentConnections().length > 0 ? ' · API + Pulse Agent' : '';
+    const route = editingProxyAgentId() ? ' · via agent proxy' : '';
     const row = editingRow();
     if (row?.isCluster) {
       const contact = connection.name || connection.address || 'contact node';
       // Drop the 'Editing via' phrasing that read awkwardly; just identify
       // the contact node and address. The dialog body and the row the user
       // came from already make the editing context clear.
-      return `${label} cluster · ${contact}${connection.address ? ` (${connection.address})` : ''}${methods}`;
+      return `${label} cluster · ${contact}${connection.address ? ` (${connection.address})` : ''}${methods}${route}`;
     }
-    return `${label}${connection.address ? ` · ${connection.address}` : ''}${methods}`;
+    return `${label}${connection.address ? ` · ${connection.address}` : ''}${methods}${route}`;
   });
 
   const isAgentDialog = () => activeAddType() === 'agent' || editingConnection()?.type === 'agent';

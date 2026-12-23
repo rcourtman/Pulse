@@ -752,4 +752,109 @@ describe('NodeCredentialSlot', () => {
       excludeNodes: ['pve3', 'pve2'],
     });
   });
+
+  it('selects and clears a per-connection API polling route (proxyAgentId) on PVE and PBS edits', async () => {
+    const settings = createSettings();
+    const editingNode = {
+      id: 'pve-0',
+      type: 'pve',
+      name: 'remote-pve',
+      host: 'https://192.168.10.20:8006',
+      user: 'pulse-monitor@pve',
+      tokenName: 'pulse-monitor@pve!pulse',
+      hasToken: true,
+      verifySSL: true,
+      monitorVMs: true,
+      monitorContainers: true,
+      monitorStorage: true,
+      monitorBackups: true,
+      monitorPhysicalDisks: false,
+      status: 'connected',
+    } as unknown as NodeConfigWithStatus;
+
+    render(() => (
+      <NodeCredentialSlot
+        nodeType="pve"
+        settings={settings}
+        editingNode={editingNode}
+        proxyAgentOptions={[
+          { id: 'agent-remote-pve', label: 'remote-pve', state: 'active', paired: true },
+          { id: 'agent-stale', label: 'edge-stale', state: 'stale', paired: false },
+        ]}
+        onCancel={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    ));
+
+    const routeSelect = screen.getByLabelText('API polling route') as HTMLSelectElement;
+    expect(routeSelect.value).toBe('');
+    expect(screen.queryByRole('status', { name: 'Agent proxy polling route' })).toBeNull();
+
+    fireEvent.change(routeSelect, { target: { value: 'agent-remote-pve' } });
+    expect(screen.getByRole('status', { name: 'Agent proxy polling route' })).toHaveTextContent(
+      'Polling via Pulse Agent proxy (remote-pve)',
+    );
+    expect(screen.getByRole('status', { name: 'Agent proxy polling route' })).toHaveTextContent(
+      '/var/lib/pulse-agent/proxmox-pve-proxy.json',
+    );
+
+    fireEvent.submit(routeSelect.closest('form')!);
+    await vi.waitFor(() => {
+      expect(settings.saveNode).toHaveBeenCalledTimes(1);
+    });
+    expect(vi.mocked(settings.saveNode).mock.calls[0][0]).toMatchObject({
+      type: 'pve',
+      proxyAgentId: 'agent-remote-pve',
+    });
+
+    cleanup();
+    const pbsSettings = createSettings();
+    const proxiedPbs = {
+      id: 'pbs-0',
+      type: 'pbs',
+      name: 'remote-pbs',
+      host: 'https://192.168.10.21:8007',
+      user: 'pulse@pbs',
+      hasToken: false,
+      verifySSL: true,
+      monitorDatastores: true,
+      monitorSyncJobs: true,
+      monitorVerifyJobs: true,
+      monitorPruneJobs: true,
+      monitorGarbageJobs: true,
+      excludeDatastores: [],
+      proxyAgentId: 'agent-offline-pbs',
+      status: 'connected',
+    } as unknown as NodeConfigWithStatus;
+
+    render(() => (
+      <NodeCredentialSlot
+        nodeType="pbs"
+        settings={pbsSettings}
+        editingNode={proxiedPbs}
+        proxyAgentOptions={[]}
+        onCancel={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    ));
+
+    const pbsSelect = screen.getByLabelText('API polling route') as HTMLSelectElement;
+    expect(pbsSelect.value).toBe('agent-offline-pbs');
+    expect(screen.getByRole('status', { name: 'Agent proxy polling route' })).toHaveTextContent(
+      'agent not currently reporting',
+    );
+    expect(screen.getByRole('status', { name: 'Agent proxy polling route' })).toHaveTextContent(
+      '/var/lib/pulse-agent/proxmox-pbs-proxy.json',
+    );
+
+    fireEvent.change(pbsSelect, { target: { value: '' } });
+    fireEvent.submit(pbsSelect.closest('form')!);
+    await vi.waitFor(() => {
+      expect(pbsSettings.saveNode).toHaveBeenCalledTimes(1);
+    });
+    expect(vi.mocked(pbsSettings.saveNode).mock.calls[0][0]).toMatchObject({
+      type: 'pbs',
+      proxyAgentId: '',
+    });
+  });
 });

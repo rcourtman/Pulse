@@ -1357,4 +1357,97 @@ describe('InfrastructureSourceManager setup summary', () => {
     expect(onAddSource).toHaveBeenCalledWith('agent');
     expect(onAddSourceStep).not.toHaveBeenCalled();
   });
+
+  it('renders direct and agent-proxy polling route indicators and supports filtering by proxy', () => {
+    const pveDirect = connectionFixture({
+      id: 'pve:pve-lan',
+      type: 'pve',
+      name: 'pve-lan',
+      address: 'https://192.168.1.10:8006',
+      surfaces: ['vms', 'containers'],
+      scope: { vms: true, containers: true },
+      source: 'manual',
+    });
+    const pveProxied = connectionFixture({
+      id: 'pve:pve-nat',
+      type: 'pve',
+      name: 'pve-nat',
+      address: 'https://10.20.0.10:8006',
+      surfaces: ['vms', 'containers'],
+      scope: { vms: true, containers: true },
+      source: 'agent',
+    });
+    const pbsProxiedStale = connectionFixture({
+      id: 'pbs:pbs-nat',
+      type: 'pbs',
+      name: 'pbs-nat',
+      address: 'https://10.20.0.11:8007',
+      surfaces: ['backups', 'datastores'],
+      scope: { backups: true, datastores: true },
+      source: 'agent',
+    });
+
+    render(() => (
+      <InfrastructureSourceManager
+        rows={() => [
+          row({
+            id: pveDirect.id,
+            ownerType: 'pve',
+            name: 'pve-lan',
+            source: 'api',
+            proxyRoute: { mode: 'direct' },
+            coverageLabels: ['VMs', 'Containers'],
+            connection: pveDirect,
+          }),
+          row({
+            id: pveProxied.id,
+            ownerType: 'pve',
+            name: 'pve-nat',
+            source: 'both',
+            proxyRoute: {
+              mode: 'agent-proxy',
+              agentId: 'agent-nat-1',
+              agentLabel: 'nat-gateway',
+              agentState: 'active',
+              agentReporting: true,
+            },
+            coverageLabels: ['VMs', 'Containers', 'Host telemetry'],
+            connection: pveProxied,
+          }),
+          row({
+            id: pbsProxiedStale.id,
+            ownerType: 'pbs',
+            name: 'pbs-nat',
+            source: 'api',
+            proxyRoute: {
+              mode: 'agent-proxy',
+              agentId: 'agent-nat-2',
+              agentLabel: 'pbs-edge',
+              agentState: 'stale',
+              agentReporting: false,
+            },
+            coverageLabels: ['Backups', 'Datastores'],
+            connection: pbsProxiedStale,
+          }),
+        ]}
+        discoveredNodes={() => []}
+        discoveryEnabled={false}
+        discoveryScanStatus={() => ({ scanning: false })}
+        readOnly={false}
+      />
+    ));
+
+    expect(screen.getByText('API polled directly')).toBeInTheDocument();
+    expect(screen.getAllByText('Agent proxy')).toHaveLength(2);
+    expect(screen.getByText('via nat-gateway')).toBeInTheDocument();
+    expect(screen.getByText('via pbs-edge (agent stale)')).toBeInTheDocument();
+
+    const filterInput = screen.getByPlaceholderText(
+      /Filter connected systems by name, address, platform, or status/i,
+    );
+    fireEvent.input(filterInput, { target: { value: 'proxy' } });
+    expect(screen.queryByText('pve-lan')).not.toBeInTheDocument();
+    expect(screen.getByText('pve-nat')).toBeInTheDocument();
+    expect(screen.getByText('pbs-nat')).toBeInTheDocument();
+  });
 });

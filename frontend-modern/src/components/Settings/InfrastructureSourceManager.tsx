@@ -138,6 +138,13 @@ const matchesInfrastructureRow = (row: InfrastructureSystemRow, query: string): 
     row.coverageLabels.join(' '),
     row.connection.address,
     row.connection.agentIdentity?.hostProfile,
+    row.proxyRoute?.mode === 'agent-proxy'
+      ? 'agent proxy'
+      : row.proxyRoute?.mode === 'direct'
+        ? 'direct'
+        : undefined,
+    row.proxyRoute?.agentLabel,
+    row.proxyRoute?.agentId,
     row.problem?.label,
     ...row.members.flatMap((member) => [member.name, member.nativeName, member.host]),
   ]
@@ -277,6 +284,48 @@ const rowCoverageText = (row: InfrastructureSystemRow): string => {
   const coverage = row.coverageLabels.join(', ');
   if (!row.apiScopeOff) return coverage;
   return coverage ? `All API scope options off · ${coverage}` : 'All API scope options off';
+};
+
+interface RowProxyRoutePresentation {
+  badgeLabel?: string;
+  badgeClassName?: string;
+  detail: string;
+  detailClassName: string;
+  title: string;
+}
+
+const rowProxyRoutePresentation = (
+  row: InfrastructureSystemRow,
+): RowProxyRoutePresentation | null => {
+  const route = row.proxyRoute;
+  if (!route) return null;
+  if (route.mode === 'agent-proxy') {
+    const label = route.agentLabel || route.agentId || 'Pulse Agent';
+    if (route.agentReporting) {
+      return {
+        badgeLabel: 'Agent proxy',
+        badgeClassName:
+          'inline-flex items-center rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800 dark:bg-sky-950/40 dark:text-sky-200',
+        detail: `via ${label}`,
+        detailClassName: 'text-[11px] text-sky-700 dark:text-sky-300',
+        title: `Proxmox API polled outbound via Pulse Agent ${label} (agent reporting).`,
+      };
+    }
+    const statusText = route.agentState ? `agent ${route.agentState}` : 'agent not reporting';
+    return {
+      badgeLabel: 'Agent proxy',
+      badgeClassName:
+        'inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/25 dark:text-amber-200',
+      detail: `via ${label} (${statusText})`,
+      detailClassName: 'text-[11px] text-amber-700 dark:text-amber-300',
+      title: `Proxmox API configured to poll outbound via Pulse Agent ${label}, but the agent is currently ${route.agentState ?? 'not reporting'}.`,
+    };
+  }
+  return {
+    detail: 'API polled directly',
+    detailClassName: 'text-[11px] text-muted',
+    title: 'Proxmox API polled directly from the Pulse server.',
+  };
 };
 
 const rowHasApiCoverage = (row: InfrastructureSystemRow): boolean =>
@@ -1222,6 +1271,23 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                             </div>
                                           )}
                                         </Show>
+                                        <Show when={rowProxyRoutePresentation(row)}>
+                                          {(route) => (
+                                            <div
+                                              class="mt-0.5 flex flex-wrap items-center gap-1 whitespace-normal"
+                                              title={route().title}
+                                            >
+                                              <Show when={route().badgeLabel}>
+                                                <span class={route().badgeClassName}>
+                                                  {route().badgeLabel}
+                                                </span>
+                                              </Show>
+                                              <span class={route().detailClassName}>
+                                                {route().detail}
+                                              </span>
+                                            </div>
+                                          )}
+                                        </Show>
                                         <Show when={rowNeedsAgentCoverage(row)}>
                                           <div class="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
                                             {missingAgentCoverageLabel(row)}
@@ -1746,6 +1812,21 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                   {(text) => (
                                     <div class="mt-1 text-[12px] leading-4 text-muted">
                                       {text()}
+                                    </div>
+                                  )}
+                                </Show>
+                                <Show when={rowProxyRoutePresentation(row)}>
+                                  {(route) => (
+                                    <div
+                                      class="mt-1 flex flex-wrap items-center gap-1"
+                                      title={route().title}
+                                    >
+                                      <Show when={route().badgeLabel}>
+                                        <span class={route().badgeClassName}>
+                                          {route().badgeLabel}
+                                        </span>
+                                      </Show>
+                                      <span class={route().detailClassName}>{route().detail}</span>
                                     </div>
                                   )}
                                 </Show>

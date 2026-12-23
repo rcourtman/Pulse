@@ -22,6 +22,10 @@ export const NodeModalAuthenticationSection: Component<NodeModalAuthenticationSe
   const { modalProps, state } = props;
   const [setupGuideExpanded, setSetupGuideExpanded] = createSignal(false);
   const editingNodeId = createMemo(() => modalProps.editingNode?.id ?? null);
+  const usesAgentProxy = () =>
+    state.isEditingExistingNode() &&
+    (modalProps.nodeType === 'pve' || modalProps.nodeType === 'pbs') &&
+    state.formData().proxyAgentId.trim() !== '';
   createEffect(() => {
     editingNodeId();
     setSetupGuideExpanded(false);
@@ -82,7 +86,7 @@ export const NodeModalAuthenticationSection: Component<NodeModalAuthenticationSe
               value={state.formData().user}
               onInput={(event) => state.updateField('user', event.currentTarget.value)}
               placeholder={getNodeUsernamePlaceholder(modalProps.nodeType)}
-              required={state.formData().authType === 'password'}
+              required={state.formData().authType === 'password' && !usesAgentProxy()}
               class={controlClass()}
             />
             <Show when={getNodeUsernameHelp(modalProps.nodeType)}>
@@ -171,7 +175,9 @@ export const NodeModalAuthenticationSection: Component<NodeModalAuthenticationSe
                   onInput={(event) => state.updateField('tokenName', event.currentTarget.value)}
                   placeholder={getNodeTokenIdPlaceholder(modalProps.nodeType)}
                   required={
-                    state.formData().authType === 'token' && state.formData().setupMode === 'manual'
+                    state.formData().authType === 'token' &&
+                    state.formData().setupMode === 'manual' &&
+                    !usesAgentProxy()
                   }
                   class={controlClass('font-mono')}
                 />

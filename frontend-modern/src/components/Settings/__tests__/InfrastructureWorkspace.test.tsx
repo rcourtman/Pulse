@@ -49,7 +49,11 @@ const ledgerReadState = vi.hoisted(() => ({
   resolvedOnce: true,
   reload: vi.fn(),
 }));
-const nodeCredentialSlotState = vi.hoisted(() => ({ mountCount: 0 }));
+const nodeCredentialSlotState = vi.hoisted(() => ({
+  mountCount: 0,
+  lastProxyAgentOptions: undefined as
+    ReadonlyArray<{ id: string; label: string; state?: string; paired?: boolean }> | undefined,
+}));
 const savedCredentialSlotMounts = vi.hoisted(() => ({
   truenas: 0,
   vmware: 0,
@@ -229,8 +233,18 @@ vi.mock('../InfrastructureInstallerSection', () => ({
 }));
 
 vi.mock('../ConnectionEditor/CredentialSlots/NodeCredentialSlot', () => ({
-  NodeCredentialSlot: (props: { nodeType: string; attachedAgentsContent?: JSX.Element }) => {
+  NodeCredentialSlot: (props: {
+    nodeType: string;
+    proxyAgentOptions?: ReadonlyArray<{
+      id: string;
+      label: string;
+      state?: string;
+      paired?: boolean;
+    }>;
+    attachedAgentsContent?: JSX.Element;
+  }) => {
     nodeCredentialSlotState.mountCount += 1;
+    nodeCredentialSlotState.lastProxyAgentOptions = props.proxyAgentOptions;
     return (
       <div data-testid="proxmox-section" data-node-type={props.nodeType}>
         <input aria-label="Authentication method" value="api" />
@@ -395,6 +409,7 @@ describe('InfrastructureWorkspace', () => {
       () => {},
     );
     nodeCredentialSlotState.mountCount = 0;
+    nodeCredentialSlotState.lastProxyAgentOptions = undefined;
     savedCredentialSlotMounts.useRealSlots = false;
     savedCredentialSlotMounts.truenas = 0;
     savedCredentialSlotMounts.vmware = 0;
@@ -2137,6 +2152,109 @@ describe('InfrastructureWorkspace', () => {
     expect(screen.queryByTestId('install-section')).toBeNull();
     expect(screen.getByText('Connected systems')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Monitored systems' })).not.toBeInTheDocument();
+  });
+
+  it('enriches PVE rows with proxyRoute, badges the active proxy agent, and orders paired agents first', async () => {
+    const pveConn = connectionFixture({
+      id: 'pve:remote-pve',
+      type: 'pve',
+      name: 'remote-pve',
+      address: 'https://10.10.0.5:8006',
+    });
+    const pairedAgent = connectionFixture({
+      id: 'agent:agent-remote-pve',
+      type: 'agent',
+      name: 'remote-pve-agent',
+      address: '10.10.0.5',
+      state: 'active',
+      source: 'agent',
+      surfaces: ['host'],
+      scope: { host: true },
+      capabilities: { supportsPause: false, supportsScope: false, supportsTest: false },
+    });
+    const otherAgent = connectionFixture({
+      id: 'agent:agent-alpha',
+      type: 'agent',
+      name: 'alpha-host',
+      address: '10.10.0.9',
+      state: 'active',
+      source: 'agent',
+      surfaces: ['host'],
+      scope: { host: true },
+      capabilities: { supportsPause: false, supportsScope: false, supportsTest: false },
+    });
+    const integrationHost = connectionFixture({
+      id: 'agent:vc-1:host:esxi-1',
+      type: 'agent',
+      name: 'esxi-1',
+      address: '10.10.0.20',
+      state: 'active',
+      source: 'agent',
+      integrationSource: 'vmware',
+      surfaces: ['host'],
+      scope: { host: true },
+      capabilities: { supportsPause: false, supportsScope: false, supportsTest: false },
+    });
+
+    connectionState.connections = [pveConn, pairedAgent, otherAgent, integrationHost];
+    connectionState.rows = [
+      {
+        id: pveConn.id,
+        ownerType: 'pve',
+        name: 'remote-pve',
+        subtitle: 'via platform API and Pulse Agent',
+        source: 'both',
+        host: pveConn.address,
+        coverageLabels: ['VMs', 'Host telemetry'],
+        statusLabel: 'Active',
+        statusClassName: 'bg-green-100 text-green-800',
+        agentUpdateCount: 0,
+        lastActivityText: '10s ago',
+        ...emptyFleetRow,
+        enabled: true,
+        canEdit: true,
+        canPause: true,
+        canRemove: true,
+        isAgent: false,
+        isCluster: false,
+        attachedConnections: [pairedAgent],
+        members: [],
+        connection: pveConn,
+      },
+    ];
+
+    renderWorkspace({
+      pveNodes: () => [
+        {
+          id: 'pve-0',
+          type: 'pve',
+          name: 'remote-pve',
+          host: 'https://10.10.0.5:8006',
+          user: 'pulse-monitor@pve',
+          verifySSL: true,
+          monitorVMs: true,
+          monitorContainers: true,
+          monitorStorage: true,
+          monitorBackups: true,
+          monitorPhysicalDisks: false,
+          proxyAgentId: 'agent-remote-pve',
+          status: 'connected',
+        },
+      ],
+    });
+
+    expect(screen.getByText('Agent proxy')).toBeInTheDocument();
+    expect(screen.getByText('via remote-pve-agent')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('via agent proxy');
+    expect(within(dialog).getByText('API proxy')).toBeInTheDocument();
+    expect(nodeCredentialSlotState.lastProxyAgentOptions).toEqual([
+      { id: 'agent-remote-pve', label: 'remote-pve-agent', state: 'active', paired: true },
+      { id: 'agent-alpha', label: 'alpha-host', state: 'active', paired: false },
+    ]);
   });
 });
 

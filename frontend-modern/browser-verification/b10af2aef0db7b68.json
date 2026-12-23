@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "base_sha": "13b1e529b24f52060ec93de051e90be86d939fc9",
+  "verified_at": "2026-12-23T19:53:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/nodes.ts",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/NodeCredentialSlot.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx",
+    "frontend-modern/src/components/Settings/NodeModalAuthenticationSection.tsx",
+    "frontend-modern/src/components/Settings/NodeModalBasicInfoSection.tsx",
+    "frontend-modern/src/components/Settings/connectionsTableModel.ts",
+    "frontend-modern/src/components/Settings/nodeModalModel.ts",
+    "frontend-modern/src/components/Settings/useInfrastructureConfiguredNodesState.ts",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts",
+    "frontend-modern/src/types/nodes.ts",
+    "frontend-modern/src/utils/nodeModalPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/nodes.ts": "2afbb6f10561ae382d41f55a2e15a104eb36f8f2f799ac4c659da11c3493dc8f",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/NodeCredentialSlot.tsx": "e90c6399a2cb47d7546fbdb9f7d4f402556d5fd64d4ff3f521685b23b295088f",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx": "5d19e4f6c6a9d8ac708464a538bad0d097cd9c24ed1e3f3c2e4cfb14d2a83504",
+    "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx": "574b0ccfd68cad42ef0fa12670f7cc5f3ddd6c779862fffc03b69f1e416a718e",
+    "frontend-modern/src/components/Settings/NodeModalAuthenticationSection.tsx": "02ca449e6c9c0c8e280263b5fa7932d9f0ec704cca7fb13aedf231961a8045b8",
+    "frontend-modern/src/components/Settings/NodeModalBasicInfoSection.tsx": "7cad810d263882cf258e4407525170fe1bb6006e385215aa52267584338aa496",
+    "frontend-modern/src/components/Settings/connectionsTableModel.ts": "de4cd267df556d50682cfb0bf80aaca69955f5df136f06ad4ca3b5ffdfe6bc7f",
+    "frontend-modern/src/components/Settings/nodeModalModel.ts": "13ab57abce07524c781397a4d26a852445a08704f8a2ec243179982b40a048d9",
+    "frontend-modern/src/components/Settings/useInfrastructureConfiguredNodesState.ts": "cb57c6437cf043647d4df74d464ffb870bce064c89e539e6115a37998b5f3868",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts": "fb517418f840531c8ac858f58f50d060ee2bdf351fda71cb293c0dfd82625c81",
+    "frontend-modern/src/types/nodes.ts": "c13e7f4ca2ef76d454764654e34dea8ae6a29af50bc7fd243c40656ca9300f6c",
+    "frontend-modern/src/utils/nodeModalPresentation.ts": "99035e4bd5327929e12fbb51dfdb5ed3161ba3a5cb00aeddfaa2811e072eeec9"
+  },
+  "routes": [
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 960,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 960,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Verified paired BEFORE (13b1e529b2) vs AFTER production builds on /settings/infrastructure across desktop light (1280x960), desktop dark (1280x960), and mobile dark (390x844) with 0px horizontal overflow: BEFORE showed no polling-route indicator in the Connected systems list and no API polling route control in Manage; AFTER renders API polled directly for direct PVE/PBS connections, sky Agent proxy badge + via <agent> for reporting proxy agents, amber Agent proxy badge + via <agent> (agent stale) for stale proxy agents, and the API polling route FormSelect + proxy notice in Manage.",
+    "Verified interactive AFTER flows in Chromium: filtering Connected systems by proxy hides direct pve-lan while keeping proxied pve-nat and pbs-nat; opening Manage on pve-lan, selecting paired agent-pve-lan, clicking Test connection posts proxyAgentId=\"agent-pve-lan\" to POST /api/config/nodes/test-connection and renders Nodes reported via agent proxy: 1.; saving posts proxyAgentId=\"agent-pve-lan\" to PUT /api/config/nodes/pve-0 and updates pve-lan to Agent proxy via pve-lan; opening Manage on stale proxied pbs-nat hydrates agent-pbs-nat with stale warning and proxmox-pbs-proxy.json notice, switching to Direct polling and saving posts proxyAgentId=\"\" to PUT /api/config/nodes/pbs-0 and updates pbs-nat to API polled directly.",
+    "Directly pixel-reviewed all 14 retained BEFORE/AFTER and interactive captures via read_file."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served matching BEFORE (13b1e529b2) and AFTER Vite production builds in headless Chromium via pulse-worker-browser with deterministic REST fixtures for /settings/infrastructure.",
+    "Captured paired desktop light/dark (1280x960) and mobile dark (390x844) views of both the Connected systems list and Manage PVE dialog with 0px horizontal overflow and 0 console/page errors.",
+    "Tested search filtering by proxy, switching a direct PVE node to a paired agent proxy with Test connection + Save changes, and switching a stale proxied PBS node back to Direct polling."
+  ],
+  "browser": "Playwright Chromium via pulse-worker-browser"
+}

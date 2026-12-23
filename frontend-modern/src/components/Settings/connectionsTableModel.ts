@@ -1,4 +1,4 @@
-import type { Connection, ConnectionAgentIdentity } from '@/api/connections';
+import type { Connection, ConnectionAgentIdentity, ConnectionState } from '@/api/connections';
 import type { ConnectionType } from '@/api/connections';
 import type {
   ConnectionFleetAdapterHealth,
@@ -1038,6 +1038,14 @@ export interface InfrastructureSystemMemberRow {
   agentConnection?: Connection;
 }
 
+export interface InfrastructureRowProxyRoute {
+  mode: 'direct' | 'agent-proxy';
+  agentId?: string;
+  agentLabel?: string;
+  agentState?: ConnectionState;
+  agentReporting?: boolean;
+}
+
 export interface InfrastructureSystemRow {
   id: string;
   ownerType: ConnectionType;
@@ -1045,6 +1053,7 @@ export interface InfrastructureSystemRow {
   subtitle?: string;
   identitySubtitle?: string;
   source: InfrastructureSourceKind;
+  proxyRoute?: InfrastructureRowProxyRoute;
   host?: string;
   coverageLabels: string[];
   /** The saved platform API scope has every option off, independent of health. */
