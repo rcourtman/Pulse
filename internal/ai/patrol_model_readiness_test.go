@@ -26,6 +26,7 @@ type scriptedReadinessProvider struct {
 	waitForCancellation bool
 	contextWindow       int
 	calls               int
+	reasoningEfforts    []providers.ReasoningEffort
 }
 
 func (p *scriptedReadinessProvider) Chat(context.Context, providers.ChatRequest) (*providers.ChatResponse, error) {
@@ -67,6 +68,7 @@ func readinessArgumentsFromPrompt(prompt string) map[string]interface{} {
 
 func (p *scriptedReadinessProvider) ChatStream(ctx context.Context, req providers.ChatRequest, callback providers.StreamCallback) error {
 	p.calls++
+	p.reasoningEfforts = append(p.reasoningEfforts, req.ReasoningEffort)
 	if p.waitForCancellation {
 		<-ctx.Done()
 		return ctx.Err()
@@ -537,5 +539,31 @@ func TestPatrolReadinessCacheRecoversExplicitLegacyRefusal(t *testing.T) {
 				t.Fatalf("incidental refusal prose changed the cause: %+v", cached)
 			}
 		})
+	}
+}
+
+func TestPatrolReadinessPropagatesAndCachesReasoningEffort(t *testing.T) {
+	t.Parallel()
+	cfg := readinessTestConfig()
+	cfg.PatrolReasoningEffort = config.PatrolReasoningEffortNone
+	provider := &scriptedReadinessProvider{contextWindow: 32768}
+
+	result := runPatrolModelReadinessWithProvider(context.Background(), cfg, config.AIProviderOpenAI, "qwen3-8b", "openai:qwen3-8b", provider)
+	if !result.Success || provider.calls == 0 {
+		t.Fatalf("readiness failed: %+v (calls=%d)", result, provider.calls)
+	}
+	for i, effort := range provider.reasoningEfforts {
+		if effort != providers.ReasoningEffortNone {
+			t.Fatalf("probe %d reasoning effort = %q, want %q", i, effort, providers.ReasoningEffortNone)
+		}
+	}
+
+	service := &Service{cfg: cfg}
+	keyNone := service.patrolModelReadinessCacheKey(cfg, config.AIProviderOpenAI, "qwen3-8b")
+	cfgLow := *cfg
+	cfgLow.PatrolReasoningEffort = config.PatrolReasoningEffortLow
+	keyLow := service.patrolModelReadinessCacheKey(&cfgLow, config.AIProviderOpenAI, "qwen3-8b")
+	if keyNone == "" || keyLow == "" || keyNone == keyLow {
+		t.Fatalf("cache keys must differ when patrol_reasoning_effort changes: none=%q low=%q", keyNone, keyLow)
 	}
 }

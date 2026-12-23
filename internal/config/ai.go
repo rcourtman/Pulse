@@ -31,11 +31,12 @@ type PatrolEventTriggerSettings struct {
 // AIConfig holds AI feature configuration
 // This is stored in ai.enc (encrypted) in the config directory
 type AIConfig struct {
-	Enabled       bool   `json:"enabled"`
-	Model         string `json:"model"`                  // Currently selected default model (format: "provider:model-name")
-	ChatModel     string `json:"chat_model,omitempty"`   // Model for interactive chat (defaults to Model)
-	PatrolModel   string `json:"patrol_model,omitempty"` // Model for background patrol (defaults to Model, can be cheaper)
-	CustomContext string `json:"custom_context"`         // user-provided context about their infrastructure
+	Enabled               bool   `json:"enabled"`
+	Model                 string `json:"model"`                             // Currently selected default model (format: "provider:model-name")
+	ChatModel             string `json:"chat_model,omitempty"`              // Model for interactive chat (defaults to Model)
+	PatrolModel           string `json:"patrol_model,omitempty"`            // Model for background patrol (defaults to Model, can be cheaper)
+	PatrolReasoningEffort string `json:"patrol_reasoning_effort,omitempty"` // Reasoning effort hint for Patrol runs ("", "none", "low", "medium", "high"; empty defaults to "low")
+	CustomContext         string `json:"custom_context"`                    // user-provided context about their infrastructure
 
 	// Multi-provider credentials - each provider can be configured independently
 	AnthropicAPIKey           string `json:"anthropic_api_key,omitempty"`           // Anthropic API key
@@ -271,6 +272,51 @@ func NewDefaultAIConfig() *AIConfig {
 		// per lifetime, so the volume is inherently low.
 		PatrolFindingNotificationsEnabled: true,
 	}
+}
+
+// Patrol reasoning effort sentinels. Empty means unset (Patrol Watch defaults
+// to low; Patrol investigations keep provider defaults unless overridden).
+const (
+	PatrolReasoningEffortNone   = "none"
+	PatrolReasoningEffortLow    = "low"
+	PatrolReasoningEffortMedium = "medium"
+	PatrolReasoningEffortHigh   = "high"
+)
+
+// NormalizePatrolReasoningEffort trims and lowercases a Patrol reasoning effort
+// setting. Empty is accepted and represents the default/unset state.
+func NormalizePatrolReasoningEffort(raw string) (string, bool) {
+	normalized := strings.ToLower(strings.TrimSpace(raw))
+	switch normalized {
+	case "", PatrolReasoningEffortNone, PatrolReasoningEffortLow, PatrolReasoningEffortMedium, PatrolReasoningEffortHigh:
+		return normalized, true
+	default:
+		return "", false
+	}
+}
+
+// GetPatrolReasoningEffort returns the effective Patrol Watch reasoning effort,
+// defaulting to "low" when unset or unrecognized.
+func (c *AIConfig) GetPatrolReasoningEffort() string {
+	if c == nil {
+		return PatrolReasoningEffortLow
+	}
+	if normalized, ok := NormalizePatrolReasoningEffort(c.PatrolReasoningEffort); ok && normalized != "" {
+		return normalized
+	}
+	return PatrolReasoningEffortLow
+}
+
+// GetPatrolReasoningEffortOverride returns the normalized explicitly saved
+// Patrol reasoning effort override, or empty when unset/default.
+func (c *AIConfig) GetPatrolReasoningEffortOverride() string {
+	if c == nil {
+		return ""
+	}
+	if normalized, ok := NormalizePatrolReasoningEffort(c.PatrolReasoningEffort); ok {
+		return normalized
+	}
+	return ""
 }
 
 // Alert-trigger minimum-severity sentinels.
