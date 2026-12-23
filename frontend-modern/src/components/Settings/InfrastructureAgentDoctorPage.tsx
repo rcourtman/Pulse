@@ -34,6 +34,7 @@ import {
   getUnifiedAgentClipboardCopyErrorMessage,
   getUnifiedAgentClipboardCopySuccessMessage,
 } from '@/utils/unifiedAgentInventoryPresentation';
+import { AgentConnectionOptions } from './AgentConnectionOptions';
 import {
   formatInfrastructureAgentDoctorReport,
   buildActionRunnerInstallCommand,
@@ -136,6 +137,11 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
   const summary = createMemo(() => summarizeInfrastructureAgentDoctorTargets(props.targets));
   const anyTargetNeedsRepair = createMemo(() =>
     props.targets.some((target) => target.needsUpdate || target.needsCredentialRepair),
+  );
+  const anyTargetHasHostCommand = createMemo(
+    () =>
+      anyTargetNeedsRepair() ||
+      props.targets.some((target) => getInfrastructureAgentDoctorUninstallHandoff(target) !== null),
   );
   const summaryChips = createMemo(() => {
     const counts = summary();
@@ -446,6 +452,22 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
             machine to repair its Pulse Agent from this server. They do not update the Pulse server
             runtime and Pulse does not run them remotely.
           </div>
+        </Show>
+
+        <Show when={anyTargetHasHostCommand()}>
+          <TechnicalDetailsDisclosure
+            title="Connection options"
+            subtitle="Self-signed certificate or a different Pulse address"
+            dataTestId="agent-doctor-connection-options"
+            class="rounded-md border border-border bg-surface px-4 py-2"
+            contentClass="mt-2 space-y-3 border-t border-border pt-3"
+          >
+            <p class="text-xs leading-5 text-muted">
+              These choices change every command on this page. Pulse does not remember them, so set
+              them to match how the host already connects.
+            </p>
+            <AgentConnectionOptions />
+          </TechnicalDetailsDisclosure>
         </Show>
 
         <Show

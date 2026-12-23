@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "fdbe654eae0abb6ce0ff4c1292c8427490e8ad0c",
+  "verified_at": "2026-12-23T23:21:07Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/AgentConnectionOptions.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureAgentDoctorPage.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureInstallerSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/AgentConnectionOptions.tsx": "ebabcc00861671106f078c5f850d0c2cea324cdce7499784e782de4581daa5a6",
+    "frontend-modern/src/components/Settings/InfrastructureAgentDoctorPage.tsx": "1a00b0836617e4c9e4ac7be65d58a4574bf94bbca73260613eeaef6a45369373",
+    "frontend-modern/src/components/Settings/InfrastructureInstallerSection.tsx": "879caefbaaa63563d8410a97c5436799027028c52e7513783eab94614e240f37"
+  },
+  "routes": [
+    "/settings/infrastructure/agent-doctor",
+    "/settings/infrastructure?add=agent"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build on mock data, with one agent changed to an outdated Windows host and the agent address to an HTTPS name in the API responses",
+    "Windows update command keeps certificate verification on until the operator chooses otherwise",
+    "No horizontal overflow and no page errors, light desktop and dark phone"
+  ],
+  "interactions": [
+    "Generated a token, opened Connection options, ticked and cleared the verification override and entered a CA path; the update command followed each choice",
+    "Opened the installer's advanced options and found the same controls"
+  ]
+}
