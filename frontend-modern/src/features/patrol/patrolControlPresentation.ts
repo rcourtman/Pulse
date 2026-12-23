@@ -1,5 +1,6 @@
 import type { PatrolAutonomyLevel, PatrolRunRecord, PatrolStatus } from '@/api/patrol';
 import type { MetadataBadgeTone } from '@/components/shared/MetadataBadge';
+import { patrolIsOffered } from '@/stores/patrolAvailability';
 import type { EvidenceCompleteness, EvidenceFreshness } from '@/types/operationalTrust';
 import type {
   ProtectionHistoryCompleteness,
@@ -68,6 +69,10 @@ export const PATROL_WORKSPACE_CONNECT_TITLE = 'Connect an AI model';
 export const PATROL_WORKSPACE_CONNECT_DESCRIPTION =
   'Optional. The everyday checks and automatic updates work without one.';
 
+/** For builds that show Patrol only with AI on. */
+export const PATROL_WORKSPACE_NEEDS_MODEL_DESCRIPTION =
+  'Patrol uses an AI model to find problems and explain them.';
+
 export const PATROL_WORKSPACE_RECONNECT_DESCRIPTION =
   'Your AI provider refused Patrol’s connection. Reconnect it so the AI checks can run.';
 
@@ -80,10 +85,16 @@ export const PATROL_WORKSPACE_SETUP_ACTIVE_DESCRIPTION =
 export function getPatrolWorkspaceSetupDescription(cause?: string | null): string {
   if (cause === 'budget_exhausted') return PATROL_WORKSPACE_BUDGET_PAUSED_DESCRIPTION;
   // No provider or AI off: the model check is not the next step yet.
-  if (isPatrolConfigLevelCause(cause ?? undefined)) return PATROL_WORKSPACE_CONNECT_DESCRIPTION;
+  if (isPatrolConfigLevelCause(cause ?? undefined)) {
+    return patrolIsOffered()
+      ? PATROL_WORKSPACE_CONNECT_DESCRIPTION
+      : PATROL_WORKSPACE_NEEDS_MODEL_DESCRIPTION;
+  }
   if (cause === PATROL_PROVIDER_AUTH_CAUSE) return PATROL_WORKSPACE_RECONNECT_DESCRIPTION;
   if (cause === PATROL_PROVIDER_CONNECTION_CAUSE) return PATROL_WORKSPACE_UNREACHABLE_DESCRIPTION;
-  return PATROL_WORKSPACE_SETUP_DESCRIPTION;
+  return patrolIsOffered()
+    ? PATROL_WORKSPACE_SETUP_DESCRIPTION
+    : PATROL_WORKSPACE_SETUP_ACTIVE_DESCRIPTION;
 }
 
 export const PATROL_WORKSPACE_QUEUE_TITLE = 'What Patrol found';

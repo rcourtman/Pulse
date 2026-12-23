@@ -17,6 +17,8 @@ import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { actionInboxStore } from '@/stores/actionInbox';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { aiIntelligenceStore } from '@/stores/aiIntelligence';
+import { patrolIsOffered } from '@/stores/patrolAvailability';
+import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { usePatrolIntelligenceState } from './usePatrolIntelligenceState';
 import { PatrolIntelligenceHeader } from './PatrolIntelligenceHeader';
 import { PatrolPageHeader } from './PatrolPageHeader';
@@ -69,7 +71,12 @@ export function PatrolIntelligenceSurface() {
   // out of the way until there is one, or somebody asks for it.
   const [connectingAI, setConnectingAI] = createSignal(location.hash === '#connect-ai');
   const hasAI = createMemo(() => aiAvailabilityStore.enabled === true);
-  const showsAI = createMemo(() => hasAI() || connectingAI());
+  // Where Patrol needs AI, setting that up is what its page is for.
+  const needsAI = createMemo(
+    () =>
+      aiAvailabilityStore.enabled === false && !patrolIsOffered() && !patrolRoundsStore.rounds(),
+  );
+  const showsAI = createMemo(() => hasAI() || connectingAI() || needsAI());
   const canOfferAI = createMemo(
     () => aiAvailabilityStore.enabled === false && sessionCanManagePatrolSettings(),
   );

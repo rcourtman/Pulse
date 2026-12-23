@@ -1,7 +1,9 @@
 import type { PatrolObjective, PatrolRoundResource } from '@/api/patrol';
 import { aiIntelligenceStore } from '@/stores/aiIntelligence';
+import { patrolIsOffered } from '@/stores/patrolAvailability';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { patrolWatchStore } from '@/stores/patrolWatches';
+import { sessionCanExecuteAI } from '@/stores/sessionCapabilities';
 import { summarizePatrolWatches } from './patrolWatchPresentation';
 
 export interface PatrolPresence {
@@ -40,6 +42,15 @@ export const patrolPresenceFor = (resourceId: string): PatrolPresence | null =>
       (finding) => finding.status === 'active' && finding.resourceId === resourceId,
     )?.title,
   );
+
+/**
+ * True where a resource's drawer has a Patrol tab: Patrol looks after it, or this
+ * session may ask it to.
+ */
+export const showsPatrolFor = (resourceId: string): boolean =>
+  (patrolIsOffered() && sessionCanExecuteAI()) ||
+  patrolRoundsStore.forResource(resourceId) !== undefined ||
+  patrolWatchStore.forResource(resourceId).length > 0;
 
 /**
  * How many things need somebody, from Patrol's rounds and its findings together.

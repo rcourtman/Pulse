@@ -9,11 +9,10 @@ import { ObjectDrawerCollapseButton } from '@/components/shared/ObjectDrawerHead
 import { Subtabs } from '@/components/shared/Subtabs';
 import { WebInterfaceLink } from '@/components/shared/WebInterfaceLink';
 import { nodeOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
+import { showsPatrolFor } from '@/features/patrol/patrolPresence';
 import { PatrolTabLabel } from '@/features/patrol/PatrolTabLabel';
 import { ResourcePatrolSection } from '@/features/patrol/ResourcePatrolSection';
 import { useAlertsActivation } from '@/stores/alertsActivation';
-import { patrolRoundsStore } from '@/stores/patrolRounds';
-import { sessionCanExecuteAI } from '@/stores/sessionCapabilities';
 import type { Alert, Disk, Node } from '@/types/api';
 import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
 import { getNodeDisplayName } from '@/utils/nodes';
@@ -79,8 +78,7 @@ export const NodeDrawer: Component<NodeDrawerProps> = (props) => {
   );
 
   const historyWindow = createHistoryWindowControl();
-  const showsPatrol = () =>
-    sessionCanExecuteAI() || patrolRoundsStore.forResource(props.node.id) !== undefined;
+  const showsPatrol = () => showsPatrolFor(props.node.id);
 
   return (
     <section class="space-y-2.5" aria-labelledby={headingId()} data-testid="node-drawer">
