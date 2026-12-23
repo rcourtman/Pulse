@@ -399,6 +399,11 @@ export const DockerServicesTable: Component<{
                       dockerStateTextToneClass(
                         dockerServiceUpdateAttention(service)?.variant ?? null,
                       );
+                    const staleNotice = () => getDockerStaleNotice(service);
+                    const updateTitle = () => {
+                      const stale = staleNotice();
+                      return stale ? `${update().title} — ${stale.detail}` : update().title;
+                    };
                     const detailRowId = () => drawer.detailRowId(service);
                     const isExpanded = () => drawer.isExpanded(service);
                     return (
@@ -410,7 +415,7 @@ export const DockerServicesTable: Component<{
                         >
                           <TableCell class={getPlatformTableCellClassForKind('name')}>
                             <div
-                              class={`flex min-w-0 gap-2 ${getDockerStaleNotice(service) ? 'items-start sm:items-center' : 'items-center'}`}
+                              class={`flex min-w-0 gap-2 ${staleNotice() ? 'items-start sm:items-center' : 'items-center'}`}
                             >
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}
@@ -422,12 +427,12 @@ export const DockerServicesTable: Component<{
                                 size="sm"
                                 variant={indicator().variant}
                                 title={indicator().label}
-                                class={getDockerStaleNotice(service) ? 'mt-1 sm:mt-0' : undefined}
+                                class={staleNotice() ? 'mt-1 sm:mt-0' : undefined}
                                 ariaHidden
                               />
                               <div
                                 class={
-                                  getDockerStaleNotice(service)
+                                  staleNotice()
                                     ? 'flex min-w-0 flex-1 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-1.5'
                                     : 'flex min-w-0 flex-1 items-center gap-1.5'
                                 }
@@ -438,10 +443,7 @@ export const DockerServicesTable: Component<{
                                 >
                                   {name()}
                                 </span>
-                                <DockerStaleDataCue
-                                  notice={getDockerStaleNotice(service)}
-                                  scope="service"
-                                />
+                                <DockerStaleDataCue notice={staleNotice()} scope="service" />
                               </div>
                             </div>
                           </TableCell>
@@ -465,7 +467,16 @@ export const DockerServicesTable: Component<{
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-phone-hidden text-base-content`}
                           >
-                            <PlatformTableNumberValue value={service.docker?.desiredTasks ?? 0} />
+                            <span
+                              class={staleNotice() ? 'opacity-50' : undefined}
+                              title={staleNotice()?.detail}
+                              data-desired-reading={staleNotice() ? 'last-known' : 'current'}
+                            >
+                              <PlatformTableNumberValue value={service.docker?.desiredTasks ?? 0} />
+                              <Show when={staleNotice()}>
+                                <span class="sr-only">, last known</span>
+                              </Show>
+                            </span>
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('numeric-value')} ${runningTone() || 'text-base-content'}`}
@@ -473,21 +484,34 @@ export const DockerServicesTable: Component<{
                               dockerServiceReplicaStatus(service).variant
                             }
                           >
-                            <PlatformTableNumberValue value={service.docker?.runningTasks ?? 0} />
-                            {/* A phone hides Desired, so the count says out of what. */}
-                            <span class="platform-table-phone-only-inline tabular-nums">
-                              /{service.docker?.desiredTasks ?? 0}
+                            <span
+                              class={staleNotice() ? 'opacity-50' : undefined}
+                              title={staleNotice()?.detail}
+                              data-running-reading={staleNotice() ? 'last-known' : 'current'}
+                            >
+                              <PlatformTableNumberValue value={service.docker?.runningTasks ?? 0} />
+                              {/* A phone hides Desired, so the count says out of what. */}
+                              <span class="platform-table-phone-only-inline tabular-nums">
+                                /{service.docker?.desiredTasks ?? 0}
+                              </span>
+                              <Show when={staleNotice()}>
+                                <span class="sr-only">, last known</span>
+                              </Show>
                             </span>
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('text')} text-base-content`}
                           >
                             <span
-                              class={`block truncate ${updateTone()}`}
-                              title={update().title}
+                              class={`block truncate ${updateTone()}${staleNotice() ? ' opacity-50' : ''}`}
+                              title={updateTitle()}
                               data-docker-service-update-tone={updateTone() ? 'warning' : 'none'}
+                              data-update-reading={staleNotice() ? 'last-known' : 'current'}
                             >
                               {update().label}
+                              <Show when={staleNotice()}>
+                                <span class="sr-only">, last known</span>
+                              </Show>
                             </span>
                           </TableCell>
                           <TableCell

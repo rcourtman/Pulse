@@ -384,12 +384,16 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
 
   const telemetryRows = (): DockerOverviewRow[] => {
     const rows: DockerOverviewRow[] = [];
+    const withheldReason = liveReadingsWithheld();
     const temperature = props.host.temperature ?? docker()?.temperature;
     if (typeof temperature === 'number' && temperature > 0) {
       rows.push({
         label: 'CPU temp',
         value: formatTemperature(temperature),
-        valueClass: getTemperatureTextClass(temperature, temperatureThresholds()),
+        valueClass: withheldReason
+          ? undefined
+          : getTemperatureTextClass(temperature, temperatureThresholds()),
+        title: withheldReason ? (staleNotice()?.detail ?? withheldReason) : undefined,
       });
     }
     if (
@@ -442,7 +446,7 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
     ]);
 
   const hostStatus = createMemo(() => getSimpleStatusIndicator(props.host.status));
-  const staleNotice = createMemo(() => getDockerStaleNotice(props.host));
+  const staleNotice = createMemo(() => getDockerStaleNotice(props.host, now()));
 
   const overviewSections = () => {
     const swarm = cleanText(docker()?.swarm?.localState);
@@ -509,11 +513,12 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
     if (notice.kind === 'collection-error' || notice.detail.startsWith('Docker collection error')) {
       return 'Docker collection error. Showing its history only.';
     }
+    if (notice.age) {
+      return `No report for ${notice.age}. Showing its history only.`;
+    }
     const stale = getResourceStaleness(props.host);
     if (stale) return `${stale.label}. Showing its history only.`;
-    return notice.age
-      ? `No report for ${notice.age}. Showing its history only.`
-      : 'No recent report. Showing its history only.';
+    return 'No recent report. Showing its history only.';
   };
   const liveMetrics = () => (liveReadingsWithheld() ? undefined : props.currentMetrics);
   const sizeFact = (

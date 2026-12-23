@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { cleanup, render, screen, within } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Resource } from '@/types/resource';
@@ -125,5 +125,50 @@ describe('DockerHostDrawerOverview multi-source freshness', () => {
       '16.0 GB of 32.0 GB RAM',
     );
     expect(screen.getByTestId('docker-host-drawer-facts')).toHaveTextContent('32.0 GB RAM');
+  });
+
+  it('advances the withheld-readings silence age live and keeps stale hot temperatures inside Details', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW_MS });
+
+    const host = makeHost({
+      temperature: 94,
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '12m' }],
+      },
+      sourceStatus: {
+        docker: { status: 'stale', lastSeen: isoAgo(12) },
+      },
+    });
+
+    render(() => (
+      <DockerHostDrawerOverview
+        host={host}
+        historyTarget={{ resourceType: 'docker-host', resourceId: host.id }}
+        currentMetrics={{ temperature: 94 }}
+      />
+    ));
+
+    expect(screen.getByTestId('docker-host-drawer-readings-withheld')).toHaveTextContent(
+      'No report for 12m. Showing its history only.',
+    );
+    expect(screen.getByTestId('docker-stale-readings-notice')).toHaveTextContent(
+      'No Docker report for 12m',
+    );
+    // Stale retained temperature must not be lifted out of Details as a live critical exception.
+    expect(screen.queryByTestId('docker-host-drawer-exceptions')).toBeNull();
+    const details = screen.getByTestId('docker-host-technical-details');
+    expect(within(details).getByText('CPU temp')).toBeInTheDocument();
+    expect(within(details).getByText(/^94\s*°C$/)).toBeInTheDocument();
+
+    vi.advanceTimersByTime(6 * 60_000);
+
+    expect(screen.getByTestId('docker-host-drawer-readings-withheld')).toHaveTextContent(
+      'No report for 18m. Showing its history only.',
+    );
+    expect(screen.getByTestId('docker-stale-readings-notice')).toHaveTextContent(
+      'No Docker report for 18m',
+    );
   });
 });

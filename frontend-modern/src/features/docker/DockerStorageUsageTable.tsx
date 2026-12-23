@@ -39,6 +39,7 @@ import {
   getDockerStorageStaleNotice,
   hasDockerEngineStorageUsage,
   hasDockerStorageUsageBucket,
+  type DockerStaleNotice,
   type DockerStorageFilter,
 } from './dockerPageModel';
 
@@ -65,21 +66,30 @@ import {
 } from './DockerNativeTableShared';
 import { useDockerHostIdentities, useDockerStorageStaleBannerScope } from './dockerHostIdentity';
 
-const bucketValue = (bucket?: DockerStorageUsageMeta): JSX.Element => {
+const bucketValue = (
+  bucket: DockerStorageUsageMeta | undefined,
+  staleNotice: DockerStaleNotice | null,
+): JSX.Element => {
   if (!hasDockerStorageUsageBucket(bucket)) return <span class="text-muted">—</span>;
   const totalSize = bucket?.totalSizeBytes ?? 0;
   const reclaimable = bucket?.reclaimableBytes ?? 0;
   const count = bucket?.totalCount ?? 0;
   const active = bucket?.activeCount ?? 0;
+  const baseTitle = `${formatPlatformTableBytesValue(totalSize, '0 B')} total · ${active}/${count} active · ${formatPlatformTableBytesValue(reclaimable, '0 B')} reclaimable`;
+  const title = staleNotice ? `${baseTitle} — ${staleNotice.detail}` : baseTitle;
   return (
     <span
-      class="block truncate tabular-nums text-base-content"
-      title={`${formatPlatformTableBytesValue(totalSize, '0 B')} total · ${active}/${count} active · ${formatPlatformTableBytesValue(reclaimable, '0 B')} reclaimable`}
+      class={`block truncate tabular-nums text-base-content${staleNotice ? ' opacity-50' : ''}`}
+      title={title}
+      data-storage-reading={staleNotice ? 'last-known' : 'current'}
     >
       <PlatformResponsiveTableLabel
         compact={formatPlatformTableBytesValue(totalSize, '0 B')}
         full={`${formatPlatformTableBytesValue(totalSize, '0 B')} · ${active}/${count}`}
       />
+      <Show when={staleNotice}>
+        <span class="sr-only">, last known</span>
+      </Show>
     </span>
   );
 };
@@ -337,22 +347,22 @@ export const DockerStorageUsageTable: Component<{
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
                           >
-                            {bucketValue(host.docker?.imagesUsage)}
+                            {bucketValue(host.docker?.imagesUsage, staleNotice())}
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
                           >
-                            {bucketValue(host.docker?.containersUsage)}
+                            {bucketValue(host.docker?.containersUsage, staleNotice())}
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
                           >
-                            {bucketValue(host.docker?.volumesUsage)}
+                            {bucketValue(host.docker?.volumesUsage, staleNotice())}
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-phone-hidden text-base-content`}
                           >
-                            {bucketValue(host.docker?.buildCacheUsage)}
+                            {bucketValue(host.docker?.buildCacheUsage, staleNotice())}
                           </TableCell>
                         </TableRow>
                         <Show when={isExpanded()}>

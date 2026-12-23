@@ -322,6 +322,10 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
                         ? dockerStateTextToneClass(verdict().variant)
                         : '';
 
+                    const staleNotice = () => getDockerStaleNotice(resource);
+                    const availabilityText = () => dockerTextValue(resource.docker?.availability);
+                    const cpuText = () => dockerCpuValue(resource.docker?.nanoCpus);
+                    const memoryText = () => dockerByteValue(resource.docker?.memoryBytes);
                     const detailRowId = () => drawer.detailRowId(resource);
                     const isExpanded = () => drawer.isExpanded(resource);
                     return (
@@ -335,12 +339,9 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
                             resource={resource}
                             indicator={verdict()}
                             detail={
-                              <DockerStaleDataCue
-                                notice={getDockerStaleNotice(resource)}
-                                scope="swarm-node"
-                              />
+                              <DockerStaleDataCue notice={staleNotice()} scope="swarm-node" />
                             }
-                            stackDetailOnMobile={Boolean(getDockerStaleNotice(resource))}
+                            stackDetailOnMobile={Boolean(staleNotice())}
                             detailToggle={
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}
@@ -358,7 +359,18 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('text')} platform-table-phone-hidden ${availabilityTone() || 'text-base-content'}`}
                           >
-                            {dockerTextValue(resource.docker?.availability)}
+                            <Show when={availabilityText() !== '—'} fallback="—">
+                              <span
+                                class={`${availabilityTone() || 'text-base-content'}${staleNotice() ? ' opacity-50' : ''}`}
+                                title={staleNotice()?.detail}
+                                data-availability-reading={staleNotice() ? 'last-known' : 'current'}
+                              >
+                                {availabilityText()}
+                                <Show when={staleNotice()}>
+                                  <span class="sr-only">, last known</span>
+                                </Show>
+                              </span>
+                            </Show>
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('text')} ${reachabilityTone() || 'text-base-content'}`}
@@ -366,7 +378,18 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
                               reachabilityTone() ? 'danger' : 'none'
                             }
                           >
-                            {managerReachability()}
+                            <Show when={managerReachability() !== '—'} fallback="—">
+                              <span
+                                class={`${reachabilityTone() || 'text-base-content'}${staleNotice() ? ' opacity-50' : ''}`}
+                                title={staleNotice()?.detail}
+                                data-reachability-reading={staleNotice() ? 'last-known' : 'current'}
+                              >
+                                {managerReachability()}
+                                <Show when={staleNotice()}>
+                                  <span class="sr-only">, last known</span>
+                                </Show>
+                              </span>
+                            </Show>
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content md:table-cell`}
@@ -378,12 +401,34 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-narrow-hidden sm:hidden text-base-content md:table-cell`}
                           >
-                            {dockerCpuValue(resource.docker?.nanoCpus)}
+                            <Show when={cpuText() !== '—'} fallback="—">
+                              <span
+                                class={staleNotice() ? 'opacity-50' : undefined}
+                                title={staleNotice()?.detail}
+                                data-cpu-reading={staleNotice() ? 'last-known' : 'current'}
+                              >
+                                {cpuText()}
+                                <Show when={staleNotice()}>
+                                  <span class="sr-only">, last known</span>
+                                </Show>
+                              </span>
+                            </Show>
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
                           >
-                            {dockerByteValue(resource.docker?.memoryBytes)}
+                            <Show when={memoryText() !== '—'} fallback="—">
+                              <span
+                                class={staleNotice() ? 'opacity-50' : undefined}
+                                title={staleNotice()?.detail}
+                                data-memory-reading={staleNotice() ? 'last-known' : 'current'}
+                              >
+                                {memoryText()}
+                                <Show when={staleNotice()}>
+                                  <span class="sr-only">, last known</span>
+                                </Show>
+                              </span>
+                            </Show>
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content sm:table-cell`}

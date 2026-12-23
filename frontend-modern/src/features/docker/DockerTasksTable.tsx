@@ -294,6 +294,10 @@ export const DockerTasksTable: Component<DockerNativeTableProps> = (props) => {
                       if (!stale) return raw;
                       return raw === '—' ? stale.detail : `${raw} · ${stale.detail}`;
                     };
+                    const desiredText = () =>
+                      titleCaseDelimitedLabel(resource.docker?.desiredState, { fallback: '—' });
+                    const hasDesired = () => desiredText() !== '—';
+                    const hasStarted = () => Boolean(asTrimmedString(resource.docker?.startedAt));
                     return (
                       <>
                         <TableRow
@@ -329,11 +333,22 @@ export const DockerTasksTable: Component<DockerNativeTableProps> = (props) => {
                             class={`${getPlatformTableCellClassForKind('text')} platform-table-phone-hidden text-base-content`}
                           >
                             {/* Read as words beside Current; Docker's token on hover. */}
-                            <span title={dockerTextValue(resource.docker?.desiredState)}>
-                              {titleCaseDelimitedLabel(resource.docker?.desiredState, {
-                                fallback: '—',
-                              })}
-                            </span>
+                            <Show when={hasDesired()} fallback="—">
+                              <span
+                                class={staleNotice() ? 'opacity-50' : undefined}
+                                title={
+                                  staleNotice()
+                                    ? `${dockerTextValue(resource.docker?.desiredState)} — ${staleNotice()?.detail}`
+                                    : dockerTextValue(resource.docker?.desiredState)
+                                }
+                                data-desired-reading={staleNotice() ? 'last-known' : 'current'}
+                              >
+                                {desiredText()}
+                                <Show when={staleNotice()}>
+                                  <span class="sr-only">, last known</span>
+                                </Show>
+                              </span>
+                            </Show>
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('text')} text-base-content`}
@@ -343,11 +358,15 @@ export const DockerTasksTable: Component<DockerNativeTableProps> = (props) => {
                             <span
                               class={`block truncate ${dockerStateTextToneClass(
                                 reported().variant,
-                              )}`}
+                              )}${staleNotice() ? ' opacity-50' : ''}`}
                               title={currentTitle()}
                               data-docker-task-state={reported().variant}
+                              data-task-state-reading={staleNotice() ? 'last-known' : 'current'}
                             >
                               {reported().label}
+                              <Show when={staleNotice()}>
+                                <span class="sr-only">, last known</span>
+                              </Show>
                             </span>
                           </TableCell>
                           <TableCell
@@ -360,9 +379,31 @@ export const DockerTasksTable: Component<DockerNativeTableProps> = (props) => {
                           >
                             {/* Swarm reports a raw RFC3339 stamp with microseconds; an age
                                 reads at a glance and the stamp stays in the title. */}
-                            <span title={dockerTextValue(resource.docker?.startedAt)}>
-                              <PlatformTableRelativeTimeValue value={resource.docker?.startedAt} />
-                            </span>
+                            <Show
+                              when={hasStarted()}
+                              fallback={
+                                <PlatformTableRelativeTimeValue
+                                  value={resource.docker?.startedAt}
+                                />
+                              }
+                            >
+                              <span
+                                class={staleNotice() ? 'opacity-50' : undefined}
+                                title={
+                                  staleNotice()
+                                    ? `${dockerTextValue(resource.docker?.startedAt)} — ${staleNotice()?.detail}`
+                                    : dockerTextValue(resource.docker?.startedAt)
+                                }
+                                data-started-reading={staleNotice() ? 'last-known' : 'current'}
+                              >
+                                <PlatformTableRelativeTimeValue
+                                  value={resource.docker?.startedAt}
+                                />
+                                <Show when={staleNotice()}>
+                                  <span class="sr-only">, last known</span>
+                                </Show>
+                              </span>
+                            </Show>
                           </TableCell>
                         </TableRow>
                         <Show when={isExpanded()}>
