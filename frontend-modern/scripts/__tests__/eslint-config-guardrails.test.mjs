@@ -205,7 +205,7 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
 
     // Pre-existing DaisyUI files still enforce dead bg-base checks.
     const daisyTrackedErrors = await lintSnippet(
-      'src/components/Settings/UpdateHistorySection.tsx',
+      'src/components/Settings/ReportingPanel.tsx',
       `export const Section = () => <div class="bg-base" />;`,
     );
     expect(daisyTrackedErrors.map((entry) => entry.message)).toContainEqual(
@@ -226,10 +226,11 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
     );
 
     // Newly fixed Availability, Branding, Alerts, Docker, Kubernetes, Proxmox,
-    // Standalone, and shared header files are no longer exempt.
+    // Settings, Standalone, and shared header files are no longer exempt.
     const newlyEnforcedFiles = [
       ['src/components/Infrastructure/AvailabilityDrawerHistory.tsx', 'bg-base-200/70'],
       ['src/components/Settings/BrandingSettingsCard.tsx', 'text-error'],
+      ['src/components/Settings/UpdateHistorySection.tsx', 'text-primary'],
       ['src/components/shared/TableCardHeader.tsx', 'bg-base-200'],
       ['src/features/alerts/AlertResourceIncidentsPanel.tsx', 'text-error'],
       ['src/features/alerts/AlertSnoozeAction.tsx', 'bg-base-200'],
