@@ -12303,6 +12303,10 @@ It is never added to the amber or red alert counts, and it shows with no alert
 active. The phone bar loses the same destination. A session that cannot approve
 actions does not see the section, and a direct link still explains why.
 
+`pages/Actions.tsx` draws no page header, because Alerts draws it from the active
+section. `scripts/header-audit.mjs` lists it with the other page files that have
+no header of their own, and still checks Alerts.
+
 The Availability tab appears once the install has an availability check, like
 every other platform tab. Until then the first check is added in Settings or
 from the Docker page, and `/availability` still opens.
