@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "e08912d4d2e3fc4c4e79da673214d99f4d52dc0b",
+  "verified_at": "2026-12-23T21:53:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/summary/summaryModel.ts",
+    "frontend-modern/src/utils/alerts.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/summary/summaryModel.ts": "33fdee36614b9c865ec4e1dcf54940e7aa4305012b34afb2af5908e35648f39f",
+    "frontend-modern/src/utils/alerts.ts": "815518acc6a7eb25b83612bbbee9d5413dc06a64c048f6b7a44cf65d399fa50b"
+  },
+  "routes": [
+    "/summary",
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "A read-only copy of a real estate of 142 resources: 12 lines became 7, each a separate problem. Two upkeep lines follow, for 6 old backups and 3 waiting image updates.",
+    "The array's row in the Storage box says why it is marked: Unraid array is running without parity protection.",
+    "The mock estate at 1440 light and 390 dark: 30 things need you, one upkeep line below them, and nothing scrolls sideways on Summary or Proxmox storage."
+  ],
+  "interactions": [
+    "Read every line, its link and the headline before and after the change."
+  ],
+  "browser": "Browser pane against a private page over a read-only copy of a real estate. Summary's own browser tests also ran on a production build with a private mock Pulse server."
+}
