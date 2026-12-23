@@ -359,7 +359,7 @@ override. Profile changes require a service without drop-ins. Restore the
 override and restart the agent afterwards if you still want the checks.
 
 Read-only Linux APT pending-update inspection runs directly in the collector
-without requiring an action runner or permission to run commands.
+without requiring an action runner or package-remediation authority.
 Once you opt in, the first host report starts a check. The agent reuses each result for 30
 minutes while running. Reports to Pulse and any configured observers include
 the update count, an inventory fingerprint, names and versions for up to 200

@@ -52,7 +52,7 @@ const toMinute = (clock: string) => {
 
 const describeSchedule = (schedule: Schedule) => {
   const list = (days: readonly (readonly [string, string])[]) =>
-    new Intl.ListFormat('en-GB').format(days.map(([, name]) => name));
+    new Intl.ListFormat(undefined).format(days.map(([, name]) => name));
   const chosen = DAYS.filter(([day]) => schedule.days.includes(day));
   const others = DAYS.filter(([day]) => !schedule.days.includes(day));
   const days =
@@ -139,7 +139,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
 
   const waiting = (count: number) =>
     count === 0
-      ? 'Up to date.'
+      ? 'No updates are waiting.'
       : count === 1
         ? '1 update is waiting.'
         : `${count} updates are waiting.`;
