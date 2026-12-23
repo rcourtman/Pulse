@@ -9430,3 +9430,10 @@ records it, because an agent that restarts reports nothing for a moment. The rou
 says that it can't tell whether something is up to date while there is a gap, and a
 new round follows an update once the machine has reported.
 Proof: `patrol_updates_test.go`.
+
+### The rounds reply counts what Patrol was given to do (23 December 2026)
+
+`internal/api/patrol_rounds.go` counts the saved instructions and update schedules
+in its reply and marks the agent inside a guest that the round already lists. The
+rounds, what they find and when they run are unchanged, and no model is involved.
+Proof: `internal/api/patrol_rounds_test.go`.

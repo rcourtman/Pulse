@@ -12907,3 +12907,9 @@ read-only channel connect, disconnect, connection failure, and throttled local
 proxy failures at Info/Warn with destination context. Proofs:
 `internal/hostagent/proxmox_proxy_test.go`,
 `internal/hostagent/proxmox_setup_test.go`.
+
+### The rounds reply names one machine once (23 December 2026)
+
+`GET /api/ai/patrol/rounds` marks an agent as `repeats` when the guest it runs in is
+listed too. Enrollment, linking, commands and agent reports are unchanged.
+Proof: `internal/api/patrol_rounds_test.go`.

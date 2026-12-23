@@ -7,3 +7,9 @@ import { aiAvailabilityStore } from './aiAvailability';
  */
 export const patrolIsOffered = (): boolean =>
   aiAvailabilityStore.enabled === true || isFeatureAvailable('patrolWithoutAI');
+
+/**
+ * True where Summary lists what needs somebody. Patrol then keeps no list or
+ * count of its own, and needs no tab until it has been given something to do.
+ */
+export const summaryListsNeeds = (): boolean => isFeatureAvailable('summary');

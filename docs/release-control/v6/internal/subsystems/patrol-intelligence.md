@@ -3340,3 +3340,15 @@ visible and nobody is editing, and say when Patrol is installing. A schedule tha
 can't run has no "This is fine". It is fixed, changed or turned off.
 Proof: `PatrolUpdateSchedule.test.tsx`, `PatrolUpdatesPanel.test.tsx`,
 `patrolRounds.test.tsx`.
+
+### One list of what needs you (23 December 2026)
+
+In builds that show Summary (`featureReleases.json`), what Patrol's rounds find is
+listed there and nowhere else. Patrol's page has no **Needs you** list or count, and
+its tab shows where AI is on or somebody has given Patrol an instruction or an
+update schedule (`showsPatrolTab`). The page stays reachable from Summary, from the
+command palette and by its address. It keeps what the AI model found, because that
+is dealt with there, and what somebody called fine, under **What Patrol checks**.
+Other builds are unchanged.
+Proof: `patrolRounds.test.tsx`, `stores/__tests__/patrolRounds.test.ts`,
+`101-summary.spec.ts`, `78-monitor-first-patrol-workbench.spec.ts`.

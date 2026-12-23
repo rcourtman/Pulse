@@ -6,9 +6,15 @@ import { PulsePatrolLogo } from '@/components/Brand/PulsePatrolLogo';
 import { settingsTabPath } from '@/components/Settings/settingsNavigationModel';
 import { Button } from '@/components/shared/Button';
 import { PageHeader } from '@/components/shared/PageHeader';
+import { SUMMARY_PATH } from '@/routing/resourceLinks';
+import { summaryListsNeeds } from '@/stores/patrolAvailability';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { formatRelativeTime } from '@/utils/format';
-import { describePatrolRound, PATROL_PAGE_TITLE } from '@/utils/patrolPagePresentation';
+import {
+  describePatrolRound,
+  patrolLooks,
+  PATROL_PAGE_TITLE,
+} from '@/utils/patrolPagePresentation';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { showError } from '@/utils/toast';
 import { countPatrolNeedsYou } from './patrolPresence';
@@ -51,7 +57,21 @@ export const PatrolPageHeader: Component = () => {
         <Show when={rounds()}>
           {(current) => (
             <p class="mt-1 text-base text-base-content" role="status" data-testid="patrol-status">
-              {describePatrolRound(current(), countPatrolNeedsYou())}
+              {describePatrolRound(
+                current(),
+                summaryListsNeeds() ? undefined : countPatrolNeedsYou(),
+              )}
+              <Show when={summaryListsNeeds() && patrolLooks(current())}>
+                {' '}
+                What needs you is on{' '}
+                <A
+                  href={SUMMARY_PATH}
+                  class="text-blue-600 underline-offset-2 hover:underline dark:text-blue-400"
+                >
+                  Summary
+                </A>
+                .
+              </Show>
               <Show when={current().enabled && current().completed_at && current().total === 0}>
                 {' '}
                 <Show when={sessionCanOpenPatrolSettingsLinks()}>
