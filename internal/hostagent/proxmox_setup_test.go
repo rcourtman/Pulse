@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -959,6 +960,90 @@ func TestPrivProbeRoleName_Sanitizes(t *testing.T) {
 	got2 := privProbeRoleName("a:b/c d,e.f")
 	if strings.ContainsAny(got2, ".:/ ,") {
 		t.Fatalf("expected sanitized role name, got: %q", got2)
+	}
+}
+
+// fakePVETokens answers pveum token commands the way Proxmox VE does: 9.3 with
+// a token policy, or a release that cannot regenerate a secret.
+type fakePVETokens struct {
+	exists         bool
+	expire         int64
+	secret         string
+	requireExpiry  bool
+	canRegenerate  bool
+	regenerateFail string
+	calls          []string
+}
+
+func (f *fakePVETokens) run(_ context.Context, name string, arg ...string) (string, error) {
+	if name != "pveum" || len(arg) < 3 || arg[1] != "token" {
+		return "", nil
+	}
+	f.calls = append(f.calls, arg[2])
+	refused := errors.New("exit status 2")
+	switch arg[2] {
+	case "add":
+		if f.exists {
+			return "400 Parameter verification failed.\ntokenid: Token already exists.\npveum user token add <userid> <tokenid> [OPTIONS] [FORMAT_OPTIONS]\n", refused
+		}
+		if f.requireExpiry {
+			return "generating token failed: the datacenter token policy requires an expiration date\n", refused
+		}
+		f.exists, f.expire, f.secret = true, 0, "added-secret"
+		return "│ value        │ added-secret │\n", nil
+	case "modify":
+		if !f.canRegenerate {
+			return "Unknown option: regenerate\n400 unable to parse option\npveum user token modify <userid> <tokenid> [OPTIONS] [FORMAT_OPTIONS]\n", refused
+		}
+		if f.regenerateFail != "" {
+			return f.regenerateFail, refused
+		}
+		f.secret = "regenerated-secret"
+		return fmt.Sprintf("perl: warning: Setting locale failed.\n{\"expire\":%d,\"full-tokenid\":\"pulse-monitor@pve!pulse-node\",\"privsep\":1,\"value\":\"regenerated-secret\"}\n", f.expire), nil
+	case "remove":
+		f.exists, f.secret = false, ""
+	}
+	return "", nil
+}
+
+func TestProxmoxSetup_SetupPVETokenRotatesWithoutLosingTheToken(t *testing.T) {
+	past, future := time.Now().Add(-time.Hour).Unix(), time.Now().Add(time.Hour).Unix()
+	tests := []struct {
+		name      string
+		tokens    fakePVETokens
+		wantValue string
+		wantCalls string
+		wantErr   string
+		wantKept  string
+	}{
+		{"policy requires expiry", fakePVETokens{exists: true, secret: "old", requireExpiry: true, canRegenerate: true}, "regenerated-secret", "add modify", "", "regenerated-secret"},
+		{"unexpired date is kept", fakePVETokens{exists: true, secret: "old", expire: future, requireExpiry: true, canRegenerate: true}, "regenerated-secret", "add modify", "", "regenerated-secret"},
+		{"older Proxmox VE", fakePVETokens{exists: true, secret: "old"}, "added-secret", "add modify remove add", "", "added-secret"},
+		{"expired token is replaced", fakePVETokens{exists: true, secret: "old", expire: past, canRegenerate: true}, "added-secret", "add modify remove add", "", "added-secret"},
+		{"failed regeneration keeps the token", fakePVETokens{exists: true, secret: "old", canRegenerate: true, regenerateFail: "updating token info failed: cluster not ready - no quorum?\n"}, "", "add modify", "no quorum?", "old"},
+		{"first setup refused", fakePVETokens{requireExpiry: true, canRegenerate: true}, "", "add", "the datacenter token policy requires an expiration date", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tokens := tt.tokens
+			p := &ProxmoxSetup{logger: zerolog.Nop(), collector: &mockCollector{commandCombinedOutputFn: tokens.run}, hostname: "node"}
+			_, value, err := p.setupPVEToken(context.Background(), "pulse-node")
+			if tt.wantErr == "" && err != nil {
+				t.Fatalf("setupPVEToken: %v", err)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr) || !strings.Contains(err.Error(), "Manual Token Setup")) {
+				t.Fatalf("error = %v, want Proxmox's reason %q and the manual steps", err, tt.wantErr)
+			}
+			if value != tt.wantValue {
+				t.Errorf("token value = %q, want %q", value, tt.wantValue)
+			}
+			if got := strings.Join(tokens.calls, " "); got != tt.wantCalls {
+				t.Errorf("token commands = %q, want %q", got, tt.wantCalls)
+			}
+			if tokens.secret != tt.wantKept {
+				t.Errorf("secret held by Proxmox = %q, want %q", tokens.secret, tt.wantKept)
+			}
+		})
 	}
 }
 
