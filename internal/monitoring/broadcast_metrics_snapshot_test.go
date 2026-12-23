@@ -45,7 +45,7 @@ func projectionFixtureRegistry(graph mock.FixtureGraph) *unifiedresources.Resour
 func legacyFrontendProjectionForTest(m *Monitor, snapshot models.StateSnapshot, resources []unifiedresources.Resource, resolver MetricsTargetResourceStore, now time.Time) models.StateFrontend {
 	rows := unifiedresources.CoalescePresentationHostResources(resources)
 	rows = m.applyPersistedMetadataToUnifiedResources(rows)
-	rows = unifiedresources.AttachResourceHealth(rows, resourceHealthAlerts(snapshot.ActiveAlerts), now)
+	rows = unifiedresources.AttachResourceHealth(rows, unifiedresources.ResourceHealthAlertsFromActive(snapshot.ActiveAlerts), now)
 	projected, catalogs := convertResourcesForBroadcastReference(rows, resolver)
 	out := snapshot.ToFrontend()
 	out.Resources = projected
@@ -241,7 +241,7 @@ var completeProjectionJSONSink []byte
 // current reporting gate, conversion and metadata/health decoration.
 func parentFrontendProjectionForTest(m *Monitor, snapshot models.StateSnapshot, resources []unifiedresources.Resource, resolver MetricsTargetResourceStore, now time.Time) models.StateFrontend {
 	rows := unifiedresources.CoalescePresentationHostResources(resources)
-	healthAlerts := resourceHealthAlerts(snapshot.ActiveAlerts)
+	healthAlerts := unifiedresources.ResourceHealthAlertsFromActive(snapshot.ActiveAlerts)
 	for i := range rows {
 		m.applyPersistedMetadataToUnifiedResource(&rows[i])
 		health := unifiedresources.EvaluateResourceHealth(rows[i], healthAlerts, now)
@@ -690,7 +690,56 @@ func TestBroadcastProjectionCacheClockBackupStalenessAndSliceSlabIsolation(t *te
 			_ = json.Unmarshal(row.Health, &vmHealthAfter)
 		}
 	}
-	if vmHealthAfter.Verdict != unifiedresources.HealthAttention || len(vmHealthAfter.Reasons) == 0 || vmHealthAfter.Reasons[0].Code != "backup_stale" {
-		t.Fatalf("post-threshold vm-backup health = %+v, want attention/backup_stale", vmHealthAfter)
+	if vmHealthAfter.Verdict != unifiedresources.HealthOK || len(vmHealthAfter.Reasons) == 0 || vmHealthAfter.Reasons[0].Code != "backup_stale" {
+		t.Fatalf("post-threshold vm-backup health = %+v, want ok/backup_stale", vmHealthAfter)
+	}
+}
+
+// The live state pushed to browsers must bind an alert to its owner on a cold
+// build and on a cache hit, where only the health is evaluated again.
+func TestBroadcastHealthBindsDockerServiceAlertOwner(t *testing.T) {
+	previousMock := mock.IsMockEnabled()
+	mustSetMockEnabled(t, false)
+	t.Cleanup(func() { mustSetMockEnabled(t, previousMock) })
+
+	now := time.Now().UTC().Truncate(time.Second)
+	const serviceID = "x7k2m9q4w1e8r5t3y6u0i2o4p"
+	snapshot := models.StateSnapshot{
+		DockerHosts: []models.DockerHost{{
+			ID: "dh-7f3a", Hostname: "swarm", Status: "online", LastSeen: now,
+			Swarm:    &models.DockerSwarmInfo{NodeID: "n1", NodeRole: "manager", LocalState: "active", ControlAvailable: true, ClusterID: "swarm-1"},
+			Services: []models.DockerService{{ID: serviceID, Name: "web"}},
+		}},
+		LastUpdate: now,
+	}
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(snapshot)
+	m := &Monitor{resourceStore: unifiedresources.NewMonitorAdapter(registry)}
+	verdicts := func(alerts []models.Alert) map[string]unifiedresources.ResourceHealthVerdict {
+		t.Helper()
+		snapshot.ActiveAlerts = alerts
+		state := m.buildBroadcastFrontendStateFromSnapshotWithClock(snapshot, m.mockModeFence.begin(), func() time.Time { return now })
+		out := map[string]unifiedresources.ResourceHealthVerdict{}
+		for _, row := range state.Resources {
+			var health unifiedresources.ResourceHealth
+			if err := json.Unmarshal(row.Health, &health); err != nil {
+				t.Fatalf("health of %s: %v", row.Name, err)
+			}
+			out[row.Name] = health.Verdict
+		}
+		return out
+	}
+	alert := []models.Alert{{ID: "a", ResourceID: "docker:dh-7f3a/service/" + serviceID, Level: "critical", Type: "docker-service-health"}}
+	for _, stage := range []struct {
+		name   string
+		alerts []models.Alert
+	}{{"cold", alert}, {"cached", alert}, {"cleared", nil}, {"raised on a warm cache", alert}} {
+		got := verdicts(stage.alerts)
+		if critical := got["web"] == unifiedresources.HealthCritical; critical != (len(stage.alerts) > 0) {
+			t.Fatalf("%s: service verdict = %q", stage.name, got["web"])
+		}
+		if got["swarm"] == unifiedresources.HealthCritical {
+			t.Fatalf("%s: the service alert marked its host", stage.name)
+		}
 	}
 }

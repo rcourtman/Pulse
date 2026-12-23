@@ -15652,3 +15652,14 @@ After `Load more`, `PatrolAttentionWorkbench.tsx` follows each base read of
 opened, using the same `filter` and `limit`. No parameter, payload or server page
 limit changes. If one of those reads fails, the client drops the extra pages.
 `PatrolAttentionWorkbench.test.tsx` covers both paths.
+
+### Resource health readers bind alert owners (23 December 2026)
+
+`GET /api/resources`, `GET /api/state/summary` and `GET /api/agent/topology`
+bind active alerts to their owners in the registry they answer from before
+attaching health, so one alert gives one verdict on all three. A critical alert
+on a Docker service now makes that service `critical`. `backup_stale` can follow
+an `ok` verdict in `health.reasons`, and no longer raises `verdicts.attention` or
+adds a guest to `attention`. No field, parameter or enum value changes.
+`TestDockerServiceAlertReachesEveryHealthReader` in
+`internal/api/router_state_test.go` covers the three readers.

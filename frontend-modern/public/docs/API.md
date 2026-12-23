@@ -407,7 +407,11 @@ interval. For an agent or a missing reading, see the
 `verdicts` uses the canonical `ok`, `attention`, `critical`, `stale`, `off`,
 and `unknown` fleet-health vocabulary. `attention` is severity ordered and
 capped at 30 entries. Powered-off workloads are neutral (`off`), and stale or
-missing telemetry is never reported as `ok`.
+missing telemetry is never reported as `ok`. An active warning or critical alert
+counts against the resource it is about, including a Docker service or
+container, a filesystem, a pool or a disk. A guest whose last backup is more
+than seven days old keeps its verdict: `GET /api/resources` adds the reason
+`backup_stale` to its `health.reasons`, so an `ok` guest can carry one.
 
 ### Simple Stats (HTML)
 `GET /simple-stats` (authenticated)

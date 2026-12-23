@@ -292,6 +292,62 @@ func TestBuildStateSummaryCountsSnapshotResources(t *testing.T) {
 	}
 }
 
+// The summary, the resource list and the topology read the same verdict, so an
+// alert that names a Docker service must turn that service critical on each.
+func TestDockerServiceAlertReachesEveryHealthReader(t *testing.T) {
+	now := time.Now().UTC()
+	const serviceID = "x7k2m9q4w1e8r5t3y6u0i2o4p"
+	snapshot := models.StateSnapshot{
+		DockerHosts: []models.DockerHost{{
+			ID: "dh-7f3a", Hostname: "swarm", Status: "online", LastSeen: now,
+			Swarm:    &models.DockerSwarmInfo{NodeID: "n1", NodeRole: "manager", LocalState: "active", ControlAvailable: true, ClusterID: "swarm-1"},
+			Services: []models.DockerService{{ID: serviceID, Name: "web"}},
+		}},
+		ActiveAlerts: []models.Alert{{ID: "a", ResourceID: "docker:dh-7f3a/service/" + serviceID, Level: "critical", Type: "docker-service-health"}},
+		LastUpdate:   now,
+	}
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(snapshot)
+	resources := registry.List()
+
+	summary := buildStateSummary(registry, resources, snapshot.ActiveAlerts, now)
+	assert.Equal(t, 1, summary.Verdicts.Critical)
+	if assert.NotEmpty(t, summary.Attention) {
+		assert.Equal(t, "web", summary.Attention[0].Name)
+		assert.Equal(t, "critical_alert", summary.Attention[0].TopReason.Code)
+	}
+
+	handlers := NewResourceHandlers(&config.Config{DataPath: t.TempDir()})
+	handlers.SetStateProvider(resourceUnifiedSeedProvider{snapshot: snapshot, resources: resources})
+	list := httptest.NewRecorder()
+	handlers.HandleListResources(list, httptest.NewRequest(http.MethodGet, "/api/resources", nil))
+	var listed struct {
+		Data []unifiedresources.Resource `json:"data"`
+	}
+	assert.NoError(t, json.Unmarshal(list.Body.Bytes(), &listed))
+	verdicts := map[string]unifiedresources.ResourceHealthVerdict{}
+	for _, resource := range listed.Data {
+		if resource.Health != nil {
+			verdicts[resource.Name] = resource.Health.Verdict
+		}
+	}
+	assert.Equal(t, unifiedresources.HealthCritical, verdicts["web"], "list: %v", verdicts)
+	assert.Equal(t, unifiedresources.HealthOK, verdicts["swarm"], "list: %v", verdicts)
+
+	topology := httptest.NewRecorder()
+	(&AgentContextHandler{resources: handlers}).HandleTopology(topology, httptest.NewRequest(http.MethodGet, "/api/agent/topology", nil))
+	var graph unifiedresources.TopologySnapshot
+	assert.NoError(t, json.Unmarshal(topology.Body.Bytes(), &graph), topology.Body.String())
+	found := false
+	for _, node := range graph.Nodes {
+		if node.Name == "web" && node.Health != nil {
+			found = true
+			assert.Equal(t, unifiedresources.HealthCritical, node.Health.Verdict)
+		}
+	}
+	assert.True(t, found, "topology has no service node")
+}
+
 func TestSummarizeResourceHealthKeepsStaleVisibleAndCapsAttention(t *testing.T) {
 	resources := make([]unifiedresources.Resource, 0, 54)
 	resources = append(resources,

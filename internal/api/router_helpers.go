@@ -131,16 +131,7 @@ func (p *MultiTenantStateProvider) ResourceHealthAlertsForTenant(orgID string) [
 	if monitor == nil {
 		return nil
 	}
-	active := monitor.ActiveAlertsSnapshot()
-	out := make([]unifiedresources.ResourceHealthAlert, 0, len(active))
-	for _, alert := range active {
-		out = append(out, unifiedresources.ResourceHealthAlert{
-			ResourceID: alert.ResourceID,
-			Level:      alert.Level,
-			Type:       alert.Type,
-		})
-	}
-	return out
+	return unifiedresources.ResourceHealthAlertsFromActive(monitor.ActiveAlertsSnapshot())
 }
 
 // SetMultiTenantMonitor updates the multi-tenant monitor manager.

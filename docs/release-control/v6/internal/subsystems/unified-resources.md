@@ -11602,3 +11602,26 @@ beyond `models.Host` and physical disks to every configurable-cadence collector:
 - **Projected Availability (`SourceAvailability`):** `recomputeProjectedAvailabilitySourceStatusLocked` in `internal/unifiedresources/registry.go` derives `target.SourceStatus[SourceAvailability]` from all currently attached checks on both projection and removal, preserving each slow check's cadence without leaking it after a check is removed or shortened.
 
 Missing or non-positive cadences keep existing source defaults (`60s` for `SourceAgent`, `120s` for `SourceDocker`, `SourceK8s`, and `SourceAvailability`), sibling reporters remain isolated, and JSON/registry reconstruction preserves per-sighting cadence. Verified by `TestDockerReportCadenceFollowsAllResourcesAndCapabilities`, `TestKubernetesReportCadenceFollowsAllResourceBuilders`, `TestHostBackedVMCadenceFollowsHostReportInterval`, and `TestProjectedAvailabilityCheckCadenceRecomputesOnAddUpdateAndRemoval` in `internal/unifiedresources/collector_cadence_test.go`.
+
+### Active alerts reach the resource they are about (23 December 2026)
+
+An alert names its subject by the reference its source uses, which for a Docker
+service or container, a filesystem, a pool or a physical disk is not a resource
+ID. `BindResourceHealthAlertOwners` resolves each active alert against the
+registry the evaluated resources came from (`ResolveActiveAlertOwner` on
+`ResourceRegistry` and `MonitorAdapter`), and `EvaluateResourceHealth` accepts
+either the reference or that owner. It accepts exact source identity only, never
+a display name, and a Proxmox disk alert resolves by the hardware it recorded,
+not by its device path. An alert with no certain owner changes no verdict.
+Presentation folds a Docker host into its machine, so an agent row also accepts
+the host's `docker:<host source ID>` reference.
+
+`backup_stale` is a reason, not a verdict: an otherwise healthy guest stays `ok`
+and carries it last, because how often a guest is backed up is the operator's
+schedule. The backup surfaces keep judging that. The first reason explains every
+verdict other than `ok`.
+
+`ResourceHealthAlertsFromActive` is the only conversion from active alerts, so
+no caller builds its own. Verified by
+`TestActiveAlertsReachTheResourceTheyAreAbout` in
+`internal/unifiedresources/health_test.go`.

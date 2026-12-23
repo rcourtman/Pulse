@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
 // ResourceHealthVerdict is the canonical fleet-posture vocabulary shared by
@@ -36,18 +38,91 @@ type ResourceHealth struct {
 
 // ResourceHealthAlert is the minimal alert contract needed to compute fleet
 // posture without coupling the unified-resource package to alert internals.
+// ResourceID is the alert's own reference, which for a Docker service or
+// container, a filesystem, a pool or a physical disk is not a resource ID.
+// OwnerID is the resource that reference belongs to in current inventory
+// (BindResourceHealthAlertOwners).
 type ResourceHealthAlert struct {
 	ResourceID string
+	OwnerID    string
 	Level      string
 	Type       string
+	Metadata   map[string]any
+}
+
+// ResourceHealthAlertOwnerResolver names the resource an active alert is about
+// in current inventory, or "" when none is certain.
+type ResourceHealthAlertOwnerResolver interface {
+	ResolveActiveAlertOwner(ref string, metadata map[string]any) string
+}
+
+// ResourceHealthAlertsFromActive projects active alerts onto the facts the
+// health verdict reads. Callers bind owners before evaluating resources.
+func ResourceHealthAlertsFromActive(active []models.Alert) []ResourceHealthAlert {
+	if len(active) == 0 {
+		return nil
+	}
+	out := make([]ResourceHealthAlert, 0, len(active))
+	for i := range active {
+		out = append(out, ResourceHealthAlert{
+			ResourceID: active[i].ResourceID,
+			Level:      active[i].Level,
+			Type:       active[i].Type,
+			Metadata:   active[i].Metadata,
+		})
+	}
+	return out
+}
+
+// BindResourceHealthAlertOwners returns the alerts with each one's owner
+// resolved against the inventory the evaluated resources came from. Without a
+// resolver an alert only reaches a resource whose own ID it carries.
+func BindResourceHealthAlertOwners(alerts []ResourceHealthAlert, owners any) []ResourceHealthAlert {
+	resolver, ok := owners.(ResourceHealthAlertOwnerResolver)
+	if !ok || len(alerts) == 0 {
+		return alerts
+	}
+	out := make([]ResourceHealthAlert, len(alerts))
+	copy(out, alerts)
+	for i := range out {
+		out[i].OwnerID = resolver.ResolveActiveAlertOwner(out[i].ResourceID, out[i].Metadata)
+	}
+	return out
+}
+
+// ResolveActiveAlertOwner answers for a live alert, so unlike history
+// correlation it accepts any exact current source identity, including a
+// container's short ID. It never matches display names. A Proxmox disk alert
+// names a device path, which is not identity, so the hardware the alert
+// recorded decides.
+func (rr *ResourceRegistry) ResolveActiveAlertOwner(ref string, metadata map[string]any) string {
+	if rr == nil {
+		return ""
+	}
+	ref = CanonicalResourceID(ref)
+	if isProxmoxPhysicalDiskAlertReference(ref) {
+		return rr.proxmoxDiskAlertOwner(ref, metadata)
+	}
+	if id, ok := resolveCanonicalAlertResourceID(rr, ref); ok {
+		return id
+	}
+	binding, _ := rr.ResolveAlertResourceReference(ref)
+	return binding.ResourceID
+}
+
+func (a *MonitorAdapter) ResolveActiveAlertOwner(ref string, metadata map[string]any) string {
+	return a.currentRegistry().ResolveActiveAlertOwner(ref, metadata)
 }
 
 // EvaluateResourceHealth returns one deterministic verdict. Precedence is
 // significant: live alert evidence wins over stale telemetry, while a stopped
 // workload is neutral only when no warning or critical evidence exists. The
-// first reason always explains the verdict. When a stronger verdict wins over
-// a stale source, the stale reason follows it, so a surface can still say the
-// resource stopped reporting instead of presenting its last readings as live.
+// first reason explains any verdict other than ok. When a stronger verdict
+// wins over a stale source, the stale reason follows it, so a surface can still
+// say the resource stopped reporting instead of presenting its last readings as
+// live. An old backup is stated last, as backup_stale, and never changes the
+// verdict: how often a guest is backed up is the operator's schedule, not a
+// fault, so an otherwise healthy guest stays ok and carries the reason.
 var emptyHealthReasons = []ResourceHealthReason{}
 
 func EvaluateResourceHealth(resource Resource, alerts []ResourceHealthAlert, now time.Time) ResourceHealth {
@@ -83,6 +158,12 @@ func evaluateResourceHealthPtr(resource *Resource, alerts []ResourceHealthAlert,
 			Detail: formatHealthAge(now.Sub(resource.LastSeen)),
 		})
 	}
+	if backupAge, stale := staleResourceBackupPtr(resource, now); stale {
+		health.Reasons = append(health.Reasons, ResourceHealthReason{
+			Code:   "backup_stale",
+			Detail: fmt.Sprintf("%dd", int(backupAge.Hours()/24)),
+		})
+	}
 	return health
 }
 
@@ -110,9 +191,6 @@ func evaluateResourceHealthVerdictPtr(resource *Resource, alerts []ResourceHealt
 	}
 	if resource.IncidentSeverity != "" && !strings.EqualFold(strings.TrimSpace(string(resource.IncidentSeverity)), "none") {
 		return healthWithReason(HealthAttention, firstNonEmptyHealthCode(resource.IncidentCode, "resource_risk"), "")
-	}
-	if backupAge, stale := staleResourceBackupPtr(resource, now); stale {
-		return healthWithReason(HealthAttention, "backup_stale", fmt.Sprintf("%dd", int(backupAge.Hours()/24)))
 	}
 
 	if resourceHasStaleSourcePtr(resource) {
@@ -173,8 +251,9 @@ func AttachResourceHealthInPlace(resources []Resource, alerts []ResourceHealthAl
 	}
 }
 
-// Use cap==len==1 on static reason slices so appending telemetry_stale in
-// evaluateResourceHealthPtr always allocates a new backing array.
+// Use cap==len==1 on static reason slices so appending telemetry_stale or
+// backup_stale in evaluateResourceHealthPtr always allocates a new backing
+// array.
 var (
 	reasonsOffline          = []ResourceHealthReason{{Code: "offline"}}[:1:1]
 	reasonsPoweredOff       = []ResourceHealthReason{{Code: "powered_off"}}[:1:1]
@@ -235,10 +314,22 @@ func matchingResourceHealthAlertsPtr(resource *Resource, alerts []ResourceHealth
 	if resource.Proxmox != nil {
 		add(resource.Proxmox.SourceID)
 	}
+	// Presentation folds a Docker host's row into its machine's, so an owner
+	// resolved to the folded row still has to reach the row that is shown.
+	if resource.Docker != nil && CanonicalResourceType(resource.Type) == ResourceTypeAgent {
+		if hostID := strings.TrimSpace(resource.Docker.HostSourceID); hostID != "" {
+			add("docker:" + hostID)
+		}
+	}
 
 	matching := make([]ResourceHealthAlert, 0, 1)
 	for _, alert := range alerts {
-		if _, ok := ids[strings.TrimSpace(alert.ResourceID)]; ok && healthAlertSeverity(alert.Level) > 0 {
+		if healthAlertSeverity(alert.Level) == 0 {
+			continue
+		}
+		_, named := ids[strings.TrimSpace(alert.ResourceID)]
+		_, owned := ids[alert.OwnerID]
+		if named || (owned && alert.OwnerID != "") {
 			matching = append(matching, alert)
 		}
 	}
