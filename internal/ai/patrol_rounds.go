@@ -541,7 +541,7 @@ func (r *patrolRounds) securityUpdates(resource unifiedresources.Resource, updat
 		case resource.Proxmox != nil && resource.Proxmox.PackageUpdates != nil && resource.Proxmox.PackageUpdates.Error != "":
 			return PatrolRoundUnknown, PatrolContainerCheckProblem(resource.Proxmox.PackageUpdates.Error)
 		case resource.Type == unifiedresources.ResourceTypeSystemContainer:
-			return PatrolRoundUnknown, "Pulse can't see its updates. The Pulse agent on its Proxmox machine, with package update checks turned on, adds this."
+			return PatrolRoundUnknown, "Pulse can't see its updates. The Pulse agent on its Proxmox machine, with commands and package update checks turned on, adds this."
 		case resource.Type == unifiedresources.ResourceTypeAgent:
 			return PatrolRoundUnknown, "Pulse can't see its updates. The Pulse agent on it, with package update checks turned on, adds this."
 		default:
@@ -742,11 +742,24 @@ func (r *patrolRounds) follow(looked *PatrolRoundResource, open []PatrolRoundChe
 		default:
 			continue
 		}
-		if !first && !looked.repeats {
+		if !first && !looked.repeats && !r.saidSkipped(entry) {
 			r.write(entry)
 		}
 	}
 	return open
+}
+
+// saidSkipped is true when the log already says so as an update Patrol skipped.
+func (r *patrolRounds) saidSkipped(entry PatrolLogEntry) bool {
+	if entry.Kind != PatrolLogProblem || entry.Check != PatrolRoundUpdates {
+		return false
+	}
+	for _, earlier := range slices.Backward(r.log) {
+		if canonicalPatrolScopeToken(earlier.ResourceID) == canonicalPatrolScopeToken(entry.ResourceID) {
+			return earlier.Kind == PatrolLogSkipped && earlier.Summary == entry.Summary
+		}
+	}
+	return false
 }
 
 func (r *patrolRounds) write(entry PatrolLogEntry) {

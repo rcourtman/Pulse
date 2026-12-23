@@ -10039,6 +10039,9 @@ the infrastructure ledger: `useConnectionsLedger.ts` must derive one canonical
 subtitle (`via platform API`, `via Pulse Agent`, or `via platform API and
 Pulse Agent`) from the shared system/component payload instead of letting page-
 local tables invent their own API-versus-agent badge heuristics.
+When the primary API connection is not delivering while its attached agent is,
+the row status must name the API (`API unreachable`), because `Connection.state`
+on that primary describes the API path and never the agent.
 That same `/api/connections` row contract now also owns the fleet-governance
 projection consumed by the infrastructure workspace. `Connection.fleet` is the
 canonical machine-readable source for enrollment state, liveness, version
@@ -15823,3 +15826,27 @@ resource with an update schedule. Log entries gain the kind `skipped`.
 `GET /api/ai/patrol/updates` returns a `gap` instead of `waiting: 0` when the last
 check on the machine itself failed. Proofs: `patrol_updates_test.go`,
 `patrol_rounds_test.go`.
+
+### No answer from the agent is said plainly (23 December 2026)
+
+An update that Patrol did not start because of `agent_preflight_unavailable` says
+in `last_run` that the Pulse agent did not answer in time. The reason code and the
+reason on the action record are unchanged. Proof: `patrol_updates_test.go`.
+
+### Patrol does not update Proxmox machines (23 December 2026)
+
+`status.gap` of a machine that runs Proxmox VE, Backup Server or Mail Gateway says
+that Patrol leaves it alone, without a `fix`. `PUT /api/ai/patrol/updates` answers
+`422` for it, and a schedule from before is skipped with that reason. The agent
+installs with `apt-get upgrade`, and Proxmox warns that this can leave its own
+machines partly upgraded. Proof: `patrol_updates_test.go`.
+
+### Planning an update again when the resource changed (23 December 2026)
+
+`InstallUpdates` makes a new plan, up to five in one try, when `ValidatePlanFresh`
+refused the last one because the resource changed before anything ran. Every plan
+has its own request and audit record, and is checked against the schedule, the
+window and every stop as the first one was. `GET /api/ai/patrol/updates` adds
+`installing`, set while an update runs. The refusal without an agent connection now
+reads "The Pulse agent on this machine is not connected."
+Proof: `patrol_updates_test.go`, `host_update_action_executor_test.go`.

@@ -200,7 +200,7 @@ func TestPatrolDoesNotInstallWhen(t *testing.T) {
 		says   string
 	}{
 		"nothing waits":   {status: PatrolUpdateStatus{}},
-		"it can't":        {status: PatrolUpdateStatus{Waiting: 1, Gap: "No agent."}, says: "No agent."},
+		"it can't":        {status: PatrolUpdateStatus{Waiting: 1, Gap: "No agent.", Fix: "agent"}, says: "No agent."},
 		"it may not":      {status: PatrolUpdateStatus{Waiting: 1, Blocked: "All stopped."}, says: "All stopped."},
 		"license ended":   {status: PatrolUpdateStatus{Waiting: 1, NeedsPro: true}, says: "Pulse Pro"},
 		"no backup":       {status: PatrolUpdateStatus{Waiting: 1, Guest: true}, plan: func(p *PatrolUpdatePlan) { p.BackupDays = 7 }, says: "has not seen a backup"},
@@ -510,7 +510,7 @@ func TestPatrolRoundSaysWhenAScheduleCannotRun(t *testing.T) {
 		rounds.round(time.Minute)
 		return rounds.check("pihole", PatrolRoundUpdates)
 	}
-	if check := look(PatrolUpdateStatus{Waiting: 2}); check.State != PatrolRoundOK || !strings.Contains(check.Summary, "every day") {
+	if check := look(PatrolUpdateStatus{Waiting: 2}); check.State != PatrolRoundOK || check.Summary != "Patrol keeps it updated." {
 		t.Fatalf("a schedule that works: %+v", check)
 	}
 	if check := rounds.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundOK {
@@ -530,5 +530,90 @@ func TestPatrolRoundSaysWhenAScheduleCannotRun(t *testing.T) {
 	// Somebody else installed them.
 	if check := look(PatrolUpdateStatus{}); check.State != PatrolRoundOK {
 		t.Fatalf("nothing left to install: %+v", check)
+	}
+}
+
+func TestPatrolKeepsWhatItInstalledWhenItOnlyLooksAgain(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.installer.status.Packages = []string{"a", "b", "c"}
+	h.sweep(0)
+	h.installer.status = PatrolUpdateStatus{CanCheck: true}
+	h.installer.run = func(PatrolUpdateRequest) PatrolUpdateRun {
+		return PatrolUpdateRun{State: PatrolUpdateChecked, Summary: "Looked for new updates."}
+	}
+	if plan := h.sweep(24 * time.Hour); len(h.installer.requests) != 2 || plan.LastRun.Summary != "Installed 3 updates: a, b and c." || !plan.Progress.Checked {
+		t.Fatalf("after looking again: %+v, %+v", plan.LastRun, plan.Progress)
+	}
+}
+
+func TestPatrolLogSaysASkippedUpdateOnce(t *testing.T) {
+	rounds := newPatrolRounds()
+	now := time.Now()
+	look := func(summary string) int {
+		looked := &PatrolRoundResource{ResourceID: "pihole", Checks: []PatrolRoundCheck{{ID: PatrolRoundUpdates, State: PatrolRoundAttention, Summary: summary}}}
+		rounds.follow(looked, nil, false, now)
+		return len(rounds.log)
+	}
+	rounds.write(PatrolLogEntry{At: now, Kind: PatrolLogSkipped, ResourceID: "pihole", Summary: "No recent backup."})
+	if entries := look("No recent backup."); entries != 1 {
+		t.Fatalf("%d entries for one skipped update", entries)
+	}
+	if entries := look("Commands are off."); entries != 2 {
+		t.Fatalf("%d entries, and the new problem is missing", entries)
+	}
+}
+
+func TestPatrolLooksAgainSoonAfterAScheduleChanged(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.patrol.rounds.nextAt = h.now.Add(time.Hour)
+	if err := h.patrol.DeleteUpdatePlan("pihole"); err != nil {
+		t.Fatal(err)
+	}
+	if !h.patrol.rounds.nextAt.IsZero() {
+		t.Fatal("the last round still speaks of the schedule")
+	}
+}
+
+func TestPatrolGivesARestartingAgentAMoment(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	waiting := h.installer.status
+	h.installer.status = PatrolUpdateStatus{Gap: "The Pulse agent has not reported its updates yet."}
+	if plan := h.sweep(0); plan.LastRun != nil {
+		t.Fatalf("written down at once: %+v", plan.LastRun)
+	}
+	h.installer.status = waiting
+	if plan := h.sweep(patrolUpdateRecheck + time.Second); plan.LastRun == nil || plan.LastRun.State != PatrolUpdateInstalled {
+		t.Fatalf("once the agent is back: %+v", plan.LastRun)
+	}
+	h = newUpdateHarness(t, nil)
+	h.installer.status = PatrolUpdateStatus{Gap: "No information."}
+	h.sweep(0)
+	if plan := h.sweep(patrolUpdateGapGrace + time.Second); plan.LastRun == nil || plan.LastRun.State != PatrolUpdateSkipped {
+		t.Fatalf("still nothing: %+v", plan.LastRun)
+	}
+}
+
+func TestPatrolSaysThatItIsInstalling(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.patrol.SetUpdateInstaller(h.installer)
+	install := h.installer.run
+	during := PatrolUpdateStatus{}
+	h.installer.run = func(request PatrolUpdateRequest) PatrolUpdateRun {
+		run := install(request)
+		during, _ = h.patrol.UpdateStatus(context.Background(), "pihole")
+		return run
+	}
+	h.sweep(0)
+	after, _ := h.patrol.UpdateStatus(context.Background(), "pihole")
+	if !during.Installing || after.Installing {
+		t.Fatalf("installing: %v while it runs, %v after", during.Installing, after.Installing)
+	}
+}
+
+func TestPatrolDoesNotVouchForWhatItCannotSee(t *testing.T) {
+	plan := dailyUpdatePlan()
+	state, summary := plan.keptUp(PatrolUpdateStatus{Gap: "Its package manager reports a problem."}, time.Now())
+	if state != PatrolRoundUnknown || !strings.Contains(summary, "package manager") {
+		t.Fatalf("%s: %s", state, summary)
 	}
 }

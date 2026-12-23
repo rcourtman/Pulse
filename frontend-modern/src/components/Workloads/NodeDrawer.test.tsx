@@ -19,6 +19,22 @@ vi.mock('@/api/charts', async () => {
   };
 });
 
+const patrol = vi.hoisted(() => ({ looks: false }));
+vi.mock('@/stores/patrolRounds', () => ({
+  patrolRoundsStore: { forResource: () => (patrol.looks ? {} : undefined) },
+}));
+vi.mock('@/stores/sessionCapabilities', async (original) => ({
+  ...(await original<typeof import('@/stores/sessionCapabilities')>()),
+  sessionCanExecuteAI: () => false,
+}));
+vi.mock('@/features/patrol/ResourcePatrolSection', () => ({
+  ResourcePatrolSection: (props: { resourceId: string; resourceName: string }) => (
+    <p>
+      Patrol on {props.resourceName} ({props.resourceId})
+    </p>
+  ),
+}));
+
 vi.mock('@/stores/license', () => ({
   loadRuntimeCapabilities: vi.fn(),
 }));
@@ -753,5 +769,17 @@ describe('NodeDrawer Overview charts', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('shows what Patrol checks on the node once Patrol looks at it', () => {
+    patrol.looks = false;
+    const { unmount } = render(() => <NodeDrawer node={makeNode()} />);
+    expect(screen.queryByRole('tab', { name: 'Patrol' })).toBeNull();
+    unmount();
+    patrol.looks = true;
+    render(() => <NodeDrawer node={makeNode()} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Patrol' }));
+    expect(screen.getByText('Patrol on pve-node-1 (agent:pve-node-1)')).toBeInTheDocument();
+    patrol.looks = false;
   });
 });

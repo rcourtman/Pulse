@@ -74,23 +74,18 @@ func (r *patrolUpdateRegistry) machines() []unified.Resource {
 	return r.shown
 }
 
-// agentOn returns the resource of the agent on a Proxmox node, which is what
-// carries its updates and actions, or the node itself when it has none.
-func (r *patrolUpdateRegistry) agentOn(node unified.Resource) unified.Resource {
-	if slices.Contains(node.Sources, unified.SourceAgent) || node.Proxmox == nil || node.Proxmox.SourceID == "" {
-		return node
+// runsProxmox also covers a node and the agent on it that are held as two
+// resources, where only one of them says that the machine runs Proxmox.
+func (r *patrolUpdateRegistry) runsProxmox(resource unified.Resource) bool {
+	if patrolProxmoxMachine(resource) {
+		return true
 	}
-	for _, machine := range r.machines() {
-		if machine.Agent == nil || machine.Agent.AgentID == "" || machine.Proxmox == nil || machine.Proxmox.SourceID != node.Proxmox.SourceID {
-			continue
-		}
-		for _, agent := range r.ListByType(unified.ResourceTypeAgent) {
-			if agent.Agent != nil && agent.Agent.AgentID == machine.Agent.AgentID {
-				return agent
-			}
-		}
+	if resource.Agent == nil || resource.Agent.AgentID == "" {
+		return false
 	}
-	return node
+	return slices.ContainsFunc(r.machines(), func(machine unified.Resource) bool {
+		return machine.Agent != nil && machine.Agent.AgentID == resource.Agent.AgentID && patrolProxmoxMachine(machine)
+	})
 }
 
 // target finds what installs updates for a resource, or says why nothing does.
@@ -103,7 +98,10 @@ func (i *patrolUpdateInstaller) target(registry *patrolUpdateRegistry, resourceI
 	case unified.ResourceTypeAppContainer:
 		return patrolContainerUpdateTarget(*resource)
 	case unified.ResourceTypeAgent:
-		target, gap := patrolMachineUpdateTarget(registry.agentOn(*resource))
+		if registry.runsProxmox(*resource) {
+			return patrolUpdateTarget{}, patrolProxmoxMachineGap
+		}
+		target, gap := patrolMachineUpdateTarget(*resource)
 		if target.fixHostID != "" {
 			target.fixHostID = resource.ID
 		}
@@ -188,10 +186,25 @@ func patrolGuestContainerUpdateTarget(registry *patrolUpdateRegistry, resource u
 	return patrolUpdateTarget{fix: ai.PatrolUpdateFixAgent}, "Install the Pulse agent on its Proxmox machine, or inside it, and Patrol can keep it updated."
 }
 
+const patrolProxmoxMachineGap = "Patrol doesn't update Proxmox machines themselves, because Proxmox needs a full upgrade that can also remove packages. Update it in Proxmox, under Updates. Patrol can keep the containers on it updated."
+
+// patrolProxmoxMachine says whether this is a machine that runs Proxmox. The
+// agent installs with "apt-get upgrade", which holds packages back. Proxmox
+// warns that this can leave its own machines partly upgraded or broken.
+func patrolProxmoxMachine(resource unified.Resource) bool {
+	if resource.Type != "" && resource.Type != unified.ResourceTypeAgent {
+		return false
+	}
+	// The agent inside a guest can carry the guest's Proxmox details.
+	if resource.Agent != nil && (resource.Agent.LinkedVMID != "" || resource.Agent.LinkedContainerID != "") {
+		return false
+	}
+	return resource.Proxmox != nil || resource.PBS != nil || resource.PMG != nil ||
+		(resource.Agent != nil && strings.Contains(strings.ToLower(resource.Agent.OSName), "proxmox"))
+}
+
 func patrolMachineUpdateTarget(resource unified.Resource) (patrolUpdateTarget, string) {
 	switch agent := resource.Agent; {
-	case resource.Proxmox != nil && (agent == nil || !slices.Contains(resource.Sources, unified.SourceAgent)):
-		return patrolUpdateTarget{fix: ai.PatrolUpdateFixAgent}, "Install the Pulse agent on it, and Patrol can keep it updated."
 	case agent == nil || !slices.Contains(resource.Sources, unified.SourceAgent):
 		// TrueNAS, VMware and others report a machine without a Pulse agent on it.
 		return patrolUpdateTarget{}, "Patrol can't update this kind of machine."
@@ -374,8 +387,28 @@ func (i *patrolUpdateInstaller) permitted(askedID, targetID, capability string, 
 	return state, nil
 }
 
+// patrolUpdatePlanTries is how often Patrol plans one update before it waits for
+// its next try. Pulse refuses a plan when anything about the resource changed
+// since, and a busy one changes all the time.
+const patrolUpdatePlanTries = 5
+
 func (i *patrolUpdateInstaller) InstallUpdates(ctx context.Context, plan ai.PatrolUpdatePlan, request ai.PatrolUpdateRequest) ai.PatrolUpdateRun {
 	ctx = i.context(ctx)
+	id := request.ID
+	for try := 2; ; try++ {
+		run, outdated := i.installUpdates(ctx, plan, request)
+		if !outdated || try > patrolUpdatePlanTries || ctx.Err() != nil {
+			return run
+		}
+		// Nobody approved that particular plan. The schedule allows whatever is
+		// waiting, so plan it again from what Pulse sees now.
+		request.ID, request.ActionID = fmt.Sprintf("%s:%d", id, try), ""
+	}
+}
+
+// installUpdates makes one plan and carries it out. It also says whether the
+// plan was refused, before anything started, because it was no longer current.
+func (i *patrolUpdateInstaller) installUpdates(ctx context.Context, plan ai.PatrolUpdatePlan, request ai.PatrolUpdateRequest) (ai.PatrolUpdateRun, bool) {
 	actionID := request.ActionID
 	if actionID == "" {
 		planned, err := i.plan(ctx, plan, request)
@@ -383,7 +416,7 @@ func (i *patrolUpdateInstaller) InstallUpdates(ctx context.Context, plan ai.Patr
 			err = request.Planned(planned)
 		}
 		if err != nil {
-			return patrolUpdateRun(unified.ActionAuditRecord{ID: planned}, err, request.CheckOnly)
+			return patrolUpdateRun(unified.ActionAuditRecord{ID: planned}, err, request.CheckOnly), false
 		}
 		actionID = planned
 	}
@@ -398,13 +431,14 @@ func (i *patrolUpdateInstaller) InstallUpdates(ctx context.Context, plan ai.Patr
 		current, found, readErr := lifecycle.Get(i.orgID, actionID)
 		if readErr != nil {
 			log.Error().Err(readErr).Str("action_id", actionID).Msg("Patrol updates: action record unavailable")
-			return ai.PatrolUpdateRun{At: time.Now().UTC(), ActionID: actionID, State: ai.PatrolUpdateRunning, Summary: "Pulse can't read the record of this update right now."}
+			return ai.PatrolUpdateRun{At: time.Now().UTC(), ActionID: actionID, State: ai.PatrolUpdateRunning, Summary: "Pulse can't read the record of this update right now."}, false
 		}
 		if found {
 			record = current
 		}
 	}
-	return patrolUpdateRun(record, err, request.CheckOnly || record.Request.CapabilityName == hostPackageCheckCapability)
+	outdated := errors.Is(err, unified.ErrActionPlanDrift) && record.State == unified.ActionStateFailed
+	return patrolUpdateRun(record, err, request.CheckOnly || record.Request.CapabilityName == hostPackageCheckCapability), outdated
 }
 
 func (i *patrolUpdateInstaller) plan(ctx context.Context, plan ai.PatrolUpdatePlan, request ai.PatrolUpdateRequest) (string, error) {
@@ -548,7 +582,7 @@ func patrolUpdateRun(record unified.ActionAuditRecord, err error, checkOnly bool
 		run.Summary = notDone + "It was no longer allowed when it was about to start."
 	default:
 		log.Warn().Err(err).Str("action_id", record.ID).Msg("Patrol updates: not installed")
-		run.Summary = notDone + "Something changed while Patrol was preparing it."
+		run.Summary = notDone + "Something about it changed while Patrol was getting ready."
 	}
 	return run
 }
@@ -576,6 +610,8 @@ func patrolUpdateRefusal(reasonCode, recorded string) string {
 		return "Its package manager reports a problem, such as a half-installed package, that needs fixing first."
 	case agentexec.ActionRefusalPackagePreflightTimedOut:
 		return "The machine took too long to answer."
+	case actionPreflightUnavailable:
+		return "The Pulse agent on the machine did not answer in time."
 	case agentexec.ActionRefusalPackagePreflightFailed:
 		return "Its package manager couldn't work out what to install."
 	}

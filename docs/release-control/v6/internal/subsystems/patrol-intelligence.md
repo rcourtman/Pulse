@@ -3282,7 +3282,8 @@ security updates are waiting and none are out of sight. Otherwise it names where
 they wait, or counts the systems it can't see. **What is worth knowing** and **Why
 some can't be checked** under each check name the resources. A schedule that can't
 run is under **Needs you** with a link to it, and its row offers the setup that
-fixes it. Skipped updates are in **Done for you this week** with the reason.
+fixes it. **Done for you this week** shows installed and failed updates only.
+Skipped ones are in Activity with the reason.
 
 Proofs: `patrolRounds.test.tsx`, `PatrolUpdatesPanel.test.tsx`.
 
@@ -3295,3 +3296,27 @@ browser busy. The Updates card says that Patrol can't install updates here yet
 before it says what is missing.
 
 Proofs: `patrolRounds.test.tsx`, `PatrolUpdateSchedule.test.tsx`.
+
+### A Proxmox node has a Patrol tab (23 December 2026)
+
+`NodeDrawer` shows the same Patrol section as a VM, container or machine, where a
+row already carried the Patrol mark without one. A check with nothing but things
+worth knowing has a blue dot, not a green one. The Overview offers to install
+security updates only where no schedule exists, and a schedule whose last try was
+skipped is amber.
+
+Proofs: `NodeDrawer.test.tsx`, `patrolRounds.test.tsx`.
+
+### Patrol does not update Proxmox machines (23 December 2026)
+
+The Overview still names a Proxmox machine with security updates waiting, but
+offers "Let Patrol install them" only when something else waits too.
+Proof: `patrolRounds.test.tsx`.
+
+### An update while someone is looking (23 December 2026)
+
+Both places that show a schedule read it again every 15 seconds while the page is
+visible and nobody is editing, and say when Patrol is installing. A schedule that
+can't run has no "This is fine". It is fixed, changed or turned off.
+Proof: `PatrolUpdateSchedule.test.tsx`, `PatrolUpdatesPanel.test.tsx`,
+`patrolRounds.test.tsx`.

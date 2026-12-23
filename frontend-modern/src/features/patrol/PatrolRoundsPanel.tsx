@@ -40,7 +40,7 @@ import {
   sessionCanActOnPatrolActions,
   sessionCanManagePatrolObjectives,
 } from './patrolSessionAccess';
-import { usePatrolResourceName } from './usePatrolResourceName';
+import { usePatrolResources } from './usePatrolResourceName';
 import {
   buildPatrolWorkspacePath,
   KEEP_UPDATED_QUERY,
@@ -62,7 +62,7 @@ export const PatrolRoundsPanel: Component<{
   showsSetup?: boolean;
 }> = (props) => {
   const location = useLocation();
-  const Name = usePatrolResourceName();
+  const { Name, runsProxmox } = usePatrolResources();
   const [busy, setBusy] = createSignal('');
   const [error, setError] = createSignal('');
   const rounds = patrolRoundsStore.rounds;
@@ -92,7 +92,16 @@ export const PatrolRoundsPanel: Component<{
   });
   const behind = createMemo(() => {
     const updates = rounds()?.checks.find((check) => check.id === KEEP_UPDATED_SECURITY);
-    return checked() ? (updates?.noted ?? []).flatMap((note) => note.resource_ids) : [];
+    if (!checked()) return [];
+    // A schedule that can't run is listed by itself, with what it needs.
+    const scheduled = new Set(
+      (rounds()?.resources ?? [])
+        .filter((item) => item.issues?.some((issue) => issue.id === 'automatic_updates'))
+        .map((item) => item.resource_id),
+    );
+    return (updates?.noted ?? [])
+      .flatMap((note) => note.resource_ids)
+      .filter((id) => !scheduled.has(id));
   });
   const accepted = createMemo(() => acceptedPatrolRoundIssues(rounds()));
   const canChange = createMemo(() => sessionCanManagePatrolObjectives());
@@ -119,7 +128,8 @@ export const PatrolRoundsPanel: Component<{
   const Issue = (props: { issue: PatrolRoundIssue; undo?: boolean; children: JSX.Element }) => (
     <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
       <p class="min-w-0 wrap-break-word text-sm">{props.children}</p>
-      <Show when={canChange()}>
+      {/* A schedule that can't run is fixed or turned off, not waved through. */}
+      <Show when={canChange() && (props.undo || props.issue.check.id !== 'automatic_updates')}>
         <Button
           variant="ghost"
           size="sm"
@@ -196,7 +206,13 @@ export const PatrolRoundsPanel: Component<{
         <Show when={props.group.advice}>
           <p class="mt-0.5 text-xs text-muted">{props.group.advice}</p>
         </Show>
-        <Show when={props.group.id === KEEP_UPDATED_SECURITY && sessionCanActOnPatrolActions()}>
+        <Show
+          when={
+            props.group.id === KEEP_UPDATED_SECURITY &&
+            sessionCanActOnPatrolActions() &&
+            props.group.issues.some((issue) => !runsProxmox(issue.resourceId))
+          }
+        >
           <ButtonLink
             href={`${buildPatrolWorkspacePath('protection')}?${KEEP_UPDATED_QUERY}=${KEEP_UPDATED_SECURITY}`}
             variant="secondary"
@@ -345,7 +361,7 @@ export const PatrolRoundsPanel: Component<{
             Security updates are waiting on{' '}
             {namePatrolThings(behind().map((id) => patrolRoundName(rounds(), id)))}. Many systems
             install these by themselves, so Patrol asks you after a week.{' '}
-            <Show when={sessionCanActOnPatrolActions()}>
+            <Show when={sessionCanActOnPatrolActions() && behind().some((id) => !runsProxmox(id))}>
               <A
                 href={`${buildPatrolWorkspacePath('protection')}?${KEEP_UPDATED_QUERY}=${KEEP_UPDATED_SECURITY}`}
                 class={`flex w-fit items-center sm:inline-flex ${LINK_CLASS} ${TOUCH}`}
@@ -447,9 +463,11 @@ export const PatrolChecksPanel: Component = () => {
                     variant={
                       check.attention > 0
                         ? 'warning'
-                        : check.ok + check.notes > check.unknown
-                          ? 'success'
-                          : 'muted'
+                        : check.ok + check.notes <= check.unknown
+                          ? 'muted'
+                          : check.ok === 0
+                            ? 'info'
+                            : 'success'
                     }
                   />
                   <span class="min-w-0 flex-1 text-base-content">

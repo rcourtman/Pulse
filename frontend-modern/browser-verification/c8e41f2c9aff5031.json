@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "81ca71e2e4a0717a4d837641d3a4a8b0dc8121ca",
+  "verified_at": "2026-12-23T18:53:52Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx",
+    "frontend-modern/src/components/Settings/connectionsTableModel.ts",
+    "frontend-modern/src/components/Settings/useConnectionsLedger.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx": "8f548b93f22c8dbbb1e8af62ef0b69adbf927e81557e05abaafe13c60bf6c315",
+    "frontend-modern/src/components/Settings/connectionsTableModel.ts": "75ce5bee451c1dbc5d013d0d0678e8cf0920da96501f28dd7b25b6f7d31c0357",
+    "frontend-modern/src/components/Settings/useConnectionsLedger.ts": "b09ab2359e603d6f8f7380cfecd5fe79c0cbc2b31e8b5e563317f9ea8ce5670a"
+  },
+  "routes": [
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "Development build on mock data, with a standalone Proxmox node and a two-node cluster injected into the /api/connections response",
+    "Standalone node with its API unreachable, its agent reporting and an agent update waiting: Agent badge beside API unreachable, last-seen time not clipped",
+    "Cluster node with its API unreachable and its agent reporting; the other node Active",
+    "No horizontal overflow and no page errors"
+  ],
+  "interactions": [
+    "Expanded the cluster's nodes at both widths and read the status tooltips"
+  ]
+}

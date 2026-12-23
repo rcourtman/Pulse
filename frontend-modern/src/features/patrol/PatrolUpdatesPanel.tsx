@@ -5,6 +5,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  onCleanup,
   onMount,
   type Component,
 } from 'solid-js';
@@ -26,6 +27,7 @@ import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentat
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
+  PATROL_UPDATES_REFRESH_MS,
   describePatrolUpdateSchedule,
   patrolBackupAge,
   PatrolUpdateFields,
@@ -93,6 +95,13 @@ export const PatrolUpdatesPanel: Component = () => {
       .then(setSubjects)
       .catch(() => undefined);
   onMount(() => void load());
+  // An update can start, and end, while someone is looking.
+  const refresh = window.setInterval(() => {
+    if (!document.hidden && !draft() && !progress() && all().some((subject) => subject.plan)) {
+      void load();
+    }
+  }, PATROL_UPDATES_REFRESH_MS);
+  onCleanup(() => window.clearInterval(refresh));
 
   const all = createMemo(() => subjects() ?? []);
   const needsPro = createMemo(() => all().some((subject) => subject.status.needs_pro));
@@ -213,7 +222,9 @@ export const PatrolUpdatesPanel: Component = () => {
   const Planned: Component<{ subject: PatrolUpdateSubject }> = (props) => {
     const plan = () => props.subject.plan!;
     const status = () => props.subject.status;
-    const trouble = () => Boolean(plan().stopped || status().gap);
+    const trouble = () =>
+      !status().installing &&
+      Boolean(plan().stopped || status().gap || plan().last_run?.state === 'skipped');
     return (
       <li class="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
         <div class="flex min-w-0 items-start gap-2 text-sm">
@@ -227,22 +238,24 @@ export const PatrolUpdatesPanel: Component = () => {
             <span class="text-muted">
               :{' '}
               <Show
-                when={!plan().stopped && status().gap}
+                when={!plan().stopped && !status().installing && status().gap}
                 fallback={
                   plan().stopped
                     ? `Patrol stopped after a failed update. ${plan().last_run?.summary ?? ''}`
-                    : [
-                        status().waiting > 0
-                          ? `${updates(status().waiting)} waiting for the next window.`
-                          : status().stale_lists
-                            ? 'Its package lists are missing or old. Patrol fetches new ones in the next window.'
-                            : 'No updates waiting.',
-                        plan().last_run
-                          ? `Last time, ${formatRelativeTime(plan().last_run!.at, { now: now() })}: ${plan().last_run!.summary}`
-                          : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' ')
+                    : status().installing
+                      ? 'Patrol is installing updates now.'
+                      : [
+                          status().waiting > 0
+                            ? `${updates(status().waiting)} waiting for the next window.`
+                            : status().stale_lists
+                              ? 'Its package lists are missing or old. Patrol fetches new ones in the next window.'
+                              : 'No updates waiting.',
+                          plan().last_run
+                            ? `Last time, ${formatRelativeTime(plan().last_run!.at, { now: now() })}: ${plan().last_run!.summary}`
+                            : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')
                 }
               >
                 <PatrolUpdateGap status={status()} onChanged={() => void load()} />

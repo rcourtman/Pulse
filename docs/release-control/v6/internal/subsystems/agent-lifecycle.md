@@ -7966,6 +7966,10 @@ API and Pulse Agent`) from the shared ledger contract. The compact landing may
 render its API / Agent / API + Agent badge beside the system name, with the full
 phrase available through accessible metadata and the detail flow, instead of
 spending a separate table column on collection method.
+When a platform API connection is not delivering but its attached agent is, the
+badge says `Agent`, so the status must name the API (`API unreachable`, not
+`Unreachable`) and its tooltip must say the agent is still reporting. The same
+applies to an unreachable cluster member whose own agent reports.
 An agent that is behind the Pulse Agent target or has an update waiting is
 maintenance, not a problem: the row's `Agent update` badge says so once and
 opens Agent Doctor, so `primaryRowProblem` skips signals marked `maintenance`
@@ -12862,3 +12866,22 @@ accept the new code by its shape. Proofs: `container_package_updates_test.go`.
 `internal/api/patrol_updates.go` reads the inspection error that a report already
 carries for the machine itself, and shows why instead of nothing waiting. What
 agents report and how they install are unchanged. Proof: `patrol_updates_test.go`.
+
+### The agent logs why a look at its packages failed (23 December 2026)
+
+When APT can't work out which updates are waiting, the agent writes APT's own
+words to its local log. The report still carries only the closed reason.
+Proof: `package_updates_test.go`.
+
+### Patrol does not update Proxmox machines (23 December 2026)
+
+The agent's package actions are unchanged. Patrol no longer asks the agent on a
+Proxmox machine to install updates on that machine. It still asks it for the LXC
+containers there. Proof: `patrol_updates_test.go`.
+
+### A package report while an update runs (23 December 2026)
+
+`packageUpdateManager.Snapshot` answers with its last inventory when an update holds
+the package manager, instead of calling the system unsupported. Before a first
+inventory there is still none to give. A node reached through a loopback address
+keeps its agent. Proof: `package_updates_test.go`, `state_host_test.go`.

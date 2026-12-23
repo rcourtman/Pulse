@@ -145,7 +145,7 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
                 when={isPlanLockedPatrol()}
                 fallback="Choose on the Patrol page how much Patrol's AI may do by itself."
               >
-                This install runs Watch only. Patrol's AI looks and tells you what it found, and
+                Patrol's AI runs in Watch only here. It looks and tells you what it found, and
                 changes nothing.
               </Show>
             </p>

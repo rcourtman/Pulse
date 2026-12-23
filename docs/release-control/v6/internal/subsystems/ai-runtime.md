@@ -9400,3 +9400,26 @@ a machine made before Patrol's last update there is never acted on. Right after 
 start, a missing command connection is waited for and not reported as turned off.
 A failed check on a machine is `unknown`, never nothing waiting. Proofs:
 `patrol_updates_test.go`, `patrol_rounds_test.go`.
+
+### One skipped update is said once (23 December 2026)
+
+A round does not log an `automatic_updates` problem that the log already carries
+as a skipped update. Looking again without anything to install keeps the last
+install as the last run. A changed schedule makes the next round due at once.
+Proofs: `patrol_updates_test.go`.
+
+### Patrol leaves Proxmox machines alone (23 December 2026)
+
+A schedule never installs on a machine that runs Proxmox itself, and `docs/AI.md`
+says to update it in Proxmox. The installer answers with a reason and without a
+`fix`, so an existing schedule is skipped instead of retried as a failure.
+Proof: `patrol_updates_test.go`.
+
+### What Patrol says around an update (23 December 2026)
+
+`PatrolUpdateStatus.Installing` is set while an update runs, not while Patrol looks
+for new ones. A gap without a `fix` has to last five minutes before a schedule
+records it, because an agent that restarts reports nothing for a moment. The round
+says that it can't tell whether something is up to date while there is a gap, and a
+new round follows an update once the machine has reported.
+Proof: `patrol_updates_test.go`.
