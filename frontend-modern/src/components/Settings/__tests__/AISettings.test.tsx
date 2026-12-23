@@ -32,6 +32,10 @@ const presentationPolicyHidesCommercialSurfacesMock = vi.fn();
 const getRuntimeCapabilityBlockMock = vi.fn();
 const refreshAIAvailabilityMock = vi.fn();
 
+vi.mock('@/stores/patrolRounds', () => ({
+  patrolRoundsStore: { rounds: () => null, use: () => undefined },
+}));
+
 vi.mock('@/stores/aiAvailability', () => ({
   aiAvailabilityStore: {
     enabled: true,
@@ -252,12 +256,12 @@ describe('AISettings model loading error states', () => {
     renderComponent('patrol');
 
     expect(await screen.findByText('Patrol mode')).toBeInTheDocument();
-    expect(screen.getByLabelText('Schedule')).toHaveValue('180');
-    expect(screen.getByLabelText('Enable alert-triggered Patrols')).toBeInTheDocument();
-    expect(screen.getByLabelText('Enable anomaly-triggered Patrols')).toBeInTheDocument();
+    expect(screen.getByLabelText('How often')).toHaveValue('180');
+    expect(screen.getByLabelText('Look when an alert starts or clears')).toBeInTheDocument();
+    expect(screen.getByLabelText('Look when something behaves unlike before')).toBeInTheDocument();
     expect(screen.getByLabelText('Enable container update risk analysis')).toBeInTheDocument();
-    expect(screen.getByLabelText('Investigate immediately')).toHaveValue('warning');
-    expect(screen.getByText('Model readiness')).toBeInTheDocument();
+    expect(screen.getByLabelText('Look right away for')).toHaveValue('warning');
+    expect(screen.getByText('AI model')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Open Patrol/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save Patrol settings/i })).toBeInTheDocument();
     expect(
@@ -432,12 +436,12 @@ describe('AISettings model loading error states', () => {
 
     renderComponent('patrol');
 
-    await screen.findByLabelText('Enable alert-triggered Patrols');
-    fireEvent.change(screen.getByLabelText('Investigate immediately'), {
+    await screen.findByLabelText('Look when an alert starts or clears');
+    fireEvent.change(screen.getByLabelText('Look right away for'), {
       target: { value: 'warning' },
     });
-    fireEvent.click(screen.getByLabelText('Enable alert-triggered Patrols'));
-    fireEvent.click(screen.getByLabelText('Enable anomaly-triggered Patrols'));
+    fireEvent.click(screen.getByLabelText('Look when an alert starts or clears'));
+    fireEvent.click(screen.getByLabelText('Look when something behaves unlike before'));
     fireEvent.click(screen.getByLabelText('Enable container update risk analysis'));
     fireEvent.click(screen.getByRole('button', { name: /Save Patrol settings/i }));
 
@@ -467,7 +471,9 @@ describe('AISettings model loading error states', () => {
 
     renderComponent('patrol');
 
-    const anomalyTrigger = await screen.findByLabelText('Enable anomaly-triggered Patrols');
+    const anomalyTrigger = await screen.findByLabelText(
+      'Look when something behaves unlike before',
+    );
     expect(hasUnsavedSettingsPanelDraft()).toBe(false);
 
     fireEvent.click(anomalyTrigger);
@@ -496,20 +502,20 @@ describe('AISettings model loading error states', () => {
     renderComponent('patrol');
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Schedule')).toHaveValue('180');
+      expect(screen.getByLabelText('How often')).toHaveValue('180');
     });
-    const alertToggle = screen.getByLabelText('Enable alert-triggered Patrols');
+    const alertToggle = screen.getByLabelText('Look when an alert starts or clears');
     expect(alertToggle).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.queryByLabelText('Investigate immediately')).toBeNull();
+    expect(screen.queryByLabelText('Look right away for')).toBeNull();
 
     fireEvent.click(alertToggle);
-    fireEvent.change(screen.getByLabelText('Investigate immediately'), {
+    fireEvent.change(screen.getByLabelText('Look right away for'), {
       target: { value: 'warning' },
     });
     fireEvent.click(alertToggle);
-    expect(screen.queryByLabelText('Investigate immediately')).toBeNull();
+    expect(screen.queryByLabelText('Look right away for')).toBeNull();
     fireEvent.click(alertToggle);
-    expect(screen.getByLabelText('Investigate immediately')).toHaveValue('warning');
+    expect(screen.getByLabelText('Look right away for')).toHaveValue('warning');
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(updateSettingsMock).not.toHaveBeenCalled();
 
@@ -542,7 +548,7 @@ describe('AISettings model loading error states', () => {
 
       renderComponent('patrol');
 
-      const selector = await screen.findByLabelText('Investigate immediately');
+      const selector = await screen.findByLabelText('Look right away for');
       await waitFor(() => expect(selector).toHaveValue('critical'));
       expect(within(selector).getByRole('option', { name: 'Critical only' })).toHaveValue(
         'critical',
@@ -567,7 +573,7 @@ describe('AISettings model loading error states', () => {
 
       renderComponent('patrol');
 
-      const selector = await screen.findByLabelText('Investigate immediately');
+      const selector = await screen.findByLabelText('Look right away for');
       await waitFor(() => expect(selector).toHaveValue('warning'));
       expect(screen.queryByText(sustainedAlertHelp)).toBeNull();
     });
@@ -578,7 +584,7 @@ describe('AISettings model loading error states', () => {
 
       renderComponent('patrol');
 
-      const selector = await screen.findByLabelText('Investigate immediately');
+      const selector = await screen.findByLabelText('Look right away for');
       await waitFor(() => expect(selector).toHaveValue('critical'));
       expect(screen.getByText(/This install runs Watch only/i)).toBeInTheDocument();
       expect(screen.queryByText(sustainedAlertHelp)).toBeNull();
@@ -609,9 +615,9 @@ describe('AISettings model loading error states', () => {
     renderComponent('patrol');
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Schedule')).toHaveValue('180');
+      expect(screen.getByLabelText('How often')).toHaveValue('180');
     });
-    fireEvent.change(screen.getByLabelText('Investigate immediately'), {
+    fireEvent.change(screen.getByLabelText('Look right away for'), {
       target: { value: 'warning' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Save Patrol settings/i }));
@@ -622,7 +628,7 @@ describe('AISettings model loading error states', () => {
       );
     });
     expect(notificationSuccessMock).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('Investigate immediately')).toHaveValue('warning');
+    expect(screen.getByLabelText('Look right away for')).toHaveValue('warning');
 
     fireEvent.click(screen.getByRole('button', { name: /Save Patrol settings/i }));
 
@@ -637,7 +643,7 @@ describe('AISettings model loading error states', () => {
     });
     // The form reloads from the saved response, so an unchanged severity is
     // not sent again.
-    expect(screen.getByLabelText('Schedule')).toHaveValue('360');
+    expect(screen.getByLabelText('How often')).toHaveValue('360');
 
     fireEvent.click(screen.getByRole('button', { name: /Save Patrol settings/i }));
 
@@ -660,12 +666,12 @@ describe('AISettings model loading error states', () => {
 
     renderComponent('patrol');
 
-    await screen.findByLabelText('Enable alert-triggered Patrols');
+    await screen.findByLabelText('Look when an alert starts or clears');
     for (const visibleLabel of [
-      'Alert-triggered Patrols',
-      'Anomaly-triggered Patrols',
+      'An alert starts or clears',
+      'Something behaves unlike before',
       'Container update risk',
-      'Finding notifications',
+      'Tell me about new problems',
     ]) {
       const row = screen.getByText(visibleLabel).parentElement?.parentElement;
       expect(row, visibleLabel).toBeTruthy();
@@ -1723,7 +1729,7 @@ describe('AISettings provider save failure context', () => {
     const effortSelect = (await screen.findByLabelText('Reasoning effort')) as HTMLSelectElement;
     expect(effortSelect.value).toBe('none');
 
-    const scheduleSelect = screen.getByLabelText('Schedule') as HTMLSelectElement;
+    const scheduleSelect = screen.getByLabelText('How often') as HTMLSelectElement;
     fireEvent.change(scheduleSelect, { target: { value: '720' } });
     fireEvent.click(screen.getByRole('button', { name: /Save Patrol settings/i }));
 
@@ -2095,7 +2101,7 @@ describe('AISettings Patrol cost preview and model guidance', () => {
       expect.anything(),
     );
     // The schedule options carry the same estimate so the trade-off is visible where it is made.
-    const schedule = screen.getByLabelText('Schedule') as HTMLSelectElement;
+    const schedule = screen.getByLabelText('How often') as HTMLSelectElement;
     const daily = Array.from(schedule.options).find((option) => option.value === '1440');
     expect(daily?.textContent).toContain('≈ $1.28/month');
     expect(screen.getByTestId('patrol-schedule-cost')).toHaveTextContent(
@@ -2159,7 +2165,7 @@ describe('AISettings Patrol cost preview and model guidance', () => {
     expect(await screen.findByTestId('patrol-cost-preview')).toHaveTextContent(
       'No per-token bill for Patrol',
     );
-    const schedule = screen.getByLabelText('Schedule') as HTMLSelectElement;
+    const schedule = screen.getByLabelText('How often') as HTMLSelectElement;
     expect(schedule.value).toBe('360');
 
     fireEvent.click(screen.getByTitle('Select Patrol model'));
@@ -2193,7 +2199,7 @@ describe('AISettings Patrol cost preview and model guidance', () => {
 
     renderComponent('patrol');
     await screen.findByTestId('patrol-cost-preview');
-    const schedule = screen.getByLabelText('Schedule') as HTMLSelectElement;
+    const schedule = screen.getByLabelText('How often') as HTMLSelectElement;
     expect(schedule.value).toBe('720');
 
     fireEvent.click(screen.getByTitle('Select Patrol model'));

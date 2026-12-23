@@ -84,7 +84,7 @@ export function getPatrolWorkspaceSetupDescription(cause?: string | null): strin
   return PATROL_WORKSPACE_SETUP_DESCRIPTION;
 }
 
-export const PATROL_WORKSPACE_QUEUE_TITLE = 'Open work';
+export const PATROL_WORKSPACE_QUEUE_TITLE = 'What Patrol found';
 
 export const PATROL_WORKSPACE_RUN_RECORD_TITLE = 'Check details';
 

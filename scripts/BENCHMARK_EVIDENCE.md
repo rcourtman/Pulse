@@ -38,6 +38,16 @@ pages and is an instrumentation change, not a controlled comparison with older
 runs. Execution arguments, temporary paths and environment contents are not
 recorded. A failing executable still fails collection.
 
+Paired runs link both trees with `-ldflags=-funcalign=64`. By default the linker
+packs functions at 32-byte boundaries, so code added anywhere can move an
+unchanged function by half a 64-byte cache line. In pull request 7305 that
+accompanied repeatable 12 to 27% changes in `ParseLogLevel` and then
+`HistoryReadFilter`, whose instructions were the same apart from call targets.
+The flag gives each function the same offset in its cache line in both trees. It
+does not control data placement, page alignment or branch predictor effects, and
+the thresholds are unchanged. Released binaries don't use it, so a change that
+only moves code is not measured here. Build a reproduction with the same flag.
+
 These hashes do not retain binaries or establish equivalent instructions,
 linked data, host state or performance. They make later reconstructions
 checkable; a hash mismatch means they are not the original measured bytes.

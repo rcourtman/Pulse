@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"os/exec"
 	"sort"
@@ -43,7 +44,12 @@ type packageUpdateManager struct {
 	stat            func(string) (os.FileInfo, error)
 	aptMetadata     func(time.Time) (time.Time, string)
 	kernelInventory func(context.Context) *agentshost.KernelInventory
-	lease           *packageManagerLease
+	// osRelease identifies the system. Only containers need it.
+	osRelease func(context.Context) (id, version string)
+	// staleLists says whether the package lists were never fetched or are too
+	// old to tell that nothing is waiting.
+	staleLists func(context.Context, time.Time) bool
+	lease      *packageManagerLease
 	// maintenance is held while packages are installed, and by the agent's
 	// self-update. Restarting the agent stops the unit the install runs in.
 	maintenance *sync.Mutex
@@ -130,6 +136,11 @@ func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) a
 	result := m.run(ctx, nil, "apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade")
 	if result.err != nil || result.exitCode != 0 {
 		snapshot.Error = agentshost.APTInspectionFailed
+		// Starting a command in a container can take long on a busy machine.
+		// That says nothing about the container's package manager.
+		if m.scope != "" && (errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(result.err, context.DeadlineExceeded)) {
+			snapshot.Error = agentshost.APTInspectionTimedOut
+		}
 		// Only the opted-in development collector has a metadata reader.
 		if m.aptMetadata != nil {
 			snapshot.APTInspectionIssue = aptInspectionIssue(result)
@@ -152,6 +163,12 @@ func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) a
 		snapshot.KernelInventory = m.kernelInventory(ctx)
 	}
 	snapshot.RebootRequired = m.hostRebootRequired()
+	if m.staleLists != nil && snapshot.PendingCount == 0 && ctx.Err() == nil {
+		snapshot.StaleLists = m.staleLists(ctx, now)
+	}
+	if m.osRelease != nil && ctx.Err() == nil {
+		snapshot.OSName, snapshot.OSVersion = m.osRelease(ctx)
+	}
 	m.storeSnapshot(snapshot)
 	return cloneHostPackageUpdateSnapshot(snapshot)
 }
@@ -382,9 +399,17 @@ func parseAPTSimulatedUpgrades(output string) []agentexec.HostPackageUpdate {
 			Name:             name,
 			InstalledVersion: delimitedValue(line, "[", "]"),
 			AvailableVersion: firstParenthesizedField(line),
+			Security:         fromSecurityArchive(line),
 		})
 	}
 	return updates
+}
+
+// fromSecurityArchive reads where APT gets an update from, for example
+// "(3.0.17 Debian-Security:12/stable-security [amd64])".
+func fromSecurityArchive(line string) bool {
+	_, origin, _ := strings.Cut(line, "(")
+	return strings.Contains(strings.ToLower(origin), "security")
 }
 
 func countAPTSimulatedUpgrades(output string) int {

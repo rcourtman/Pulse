@@ -1,0 +1,560 @@
+import { A, useLocation } from '@solidjs/router';
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  onMount,
+  type Component,
+} from 'solid-js';
+import {
+  getPatrolUpdateSubjects,
+  savePatrolUpdates,
+  stopPatrolUpdates,
+  type PatrolUpdateSchedule as Schedule,
+  type PatrolUpdateStatus,
+  type PatrolUpdateSubject,
+} from '@/api/patrol';
+import { Button } from '@/components/shared/Button';
+import { InlineNotice } from '@/components/shared/InlineNotice';
+import { StatusDot } from '@/components/shared/StatusDot';
+import { UpgradeButtonLink } from '@/components/shared/UpgradeLink';
+import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
+import { useResources } from '@/hooks/useResources';
+import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
+import { patrolRoundsStore } from '@/stores/patrolRounds';
+import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
+import { formatRelativeTime } from '@/utils/format';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import {
+  describePatrolUpdateSchedule,
+  patrolBackupAge,
+  PatrolUpdateFields,
+  suggestedPatrolUpdateSchedule,
+} from './PatrolUpdateFields';
+import { PatrolUpdateGap } from './PatrolUpdateGap';
+import { sessionCanActOnPatrolActions } from './patrolSessionAccess';
+import { KEEP_UPDATED_QUERY, KEEP_UPDATED_SECURITY } from './patrolWorkspaceRouting';
+
+const TOUCH = 'min-h-11 sm:min-h-0';
+const LINK_CLASS = 'text-blue-600 underline-offset-2 hover:underline dark:text-blue-400';
+
+const KINDS = [
+  ['system-container', 'LXC containers'],
+  ['vm', 'VMs'],
+  ['app-container', 'Docker containers'],
+  ['agent', 'Machines'],
+] as const;
+
+interface Draft {
+  schedule: Schedule;
+  chosen: ReadonlySet<string>;
+  /** Set when a schedule that several things share is being changed. */
+  changing: boolean;
+}
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const updates = (n: number) => count(n, 'update', 'updates');
+const errorText = (cause: unknown) =>
+  cause instanceof Error && cause.message ? cause.message : 'Pulse could not save that. Try again.';
+const nameOf = (subject: PatrolUpdateSubject) => subject.name || 'Something Pulse no longer sees';
+
+const scheduleKey = (schedule: Schedule) =>
+  [
+    schedule.days.join(),
+    schedule.start_minute,
+    schedule.end_minute,
+    schedule.timezone,
+    schedule.backup_days,
+  ].join('|');
+
+const scheduleOf = (schedule: Schedule): Schedule => ({
+  days: schedule.days,
+  start_minute: schedule.start_minute,
+  end_minute: schedule.end_minute,
+  timezone: schedule.timezone,
+  backup_days: schedule.backup_days,
+});
+
+/** Lets someone hand the updates of many things to Patrol in one go. */
+export const PatrolUpdatesPanel: Component = () => {
+  const location = useLocation();
+  const now = useRelativeTimeNow();
+  const { resources } = useResources();
+  const [subjects, setSubjects] = createSignal<PatrolUpdateSubject[] | null>(null);
+  const [draft, setDraft] = createSignal<Draft | null>(null);
+  const [progress, setProgress] = createSignal('');
+  const [stopping, setStopping] = createSignal('');
+  const [errors, setErrors] = createSignal<string[]>([]);
+
+  // Without permission to read it, or on an older server, nothing is shown.
+  const load = () =>
+    getPatrolUpdateSubjects()
+      .then(setSubjects)
+      .catch(() => undefined);
+  onMount(() => void load());
+
+  const byId = createMemo(() => new Map(resources().map((item) => [item.id, item] as const)));
+  const all = createMemo(() => subjects() ?? []);
+  const needsPro = createMemo(() => all().some((subject) => subject.status.needs_pro));
+  const canChange = createMemo(() => sessionCanActOnPatrolActions());
+  const available = createMemo(() =>
+    all().filter((subject) => !subject.status.gap && !subject.plan),
+  );
+  const waiting = createMemo(() => available().filter((subject) => subject.status.waiting > 0));
+  const schedules = createMemo(() => {
+    const groups = new Map<string, { schedule: Schedule; subjects: PatrolUpdateSubject[] }>();
+    for (const subject of all()) {
+      if (!subject.plan) continue;
+      const key = scheduleKey(subject.plan);
+      const group = groups.get(key) ?? { schedule: scheduleOf(subject.plan), subjects: [] };
+      group.subjects.push(subject);
+      groups.set(key, group);
+    }
+    return [...groups.values()].sort((a, b) => b.subjects.length - a.subjects.length);
+  });
+  const gaps = createMemo(() => {
+    const reasons = new Map<string, { status: PatrolUpdateStatus; names: string[] }>();
+    for (const subject of all()) {
+      if (!subject.status.gap || subject.plan) continue;
+      const group = reasons.get(subject.status.gap) ?? { status: subject.status, names: [] };
+      group.names.push(nameOf(subject));
+      reasons.set(subject.status.gap, group);
+    }
+    // What a person can fix comes first, and the most there is to win.
+    return [...reasons.values()].sort(
+      (a, b) =>
+        Number(Boolean(b.status.fix)) - Number(Boolean(a.status.fix)) ||
+        b.names.length - a.names.length,
+    );
+  });
+  const offered = createMemo(() =>
+    draft()?.changing
+      ? all().filter((subject) => draft()!.chosen.has(subject.resource_id))
+      : available(),
+  );
+  const chosen = createMemo(() =>
+    offered().filter((subject) => draft()?.chosen.has(subject.resource_id)),
+  );
+
+  const start = (ids: readonly string[] = []) => {
+    setErrors([]);
+    setDraft({
+      schedule: suggestedPatrolUpdateSchedule(true),
+      chosen: new Set(ids),
+      changing: false,
+    });
+  };
+
+  // "Keep them updated" next to waiting security updates leads here.
+  let handedOver = false;
+  createEffect(() => {
+    const wanted =
+      new URLSearchParams(location.search).get(KEEP_UPDATED_QUERY) === KEEP_UPDATED_SECURITY;
+    const rounds = patrolRoundsStore.rounds();
+    if (handedOver || !wanted || !subjects() || !rounds) return;
+    handedOver = true;
+    if (needsPro() || !canChange()) return;
+    const behind = new Set(
+      rounds.resources
+        .filter((resource) => resource.issues?.some((issue) => issue.id === KEEP_UPDATED_SECURITY))
+        .map((resource) => resource.resource_id),
+    );
+    start(
+      available()
+        .map((subject) => subject.resource_id)
+        .filter((id) => behind.has(id)),
+    );
+  });
+
+  const choose = (ids: readonly string[], on: boolean) =>
+    setDraft((current) => {
+      if (!current) return current;
+      const next = new Set(current.chosen);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
+      return { ...current, chosen: next };
+    });
+
+  const save = async () => {
+    const { schedule } = draft()!;
+    const todo = chosen();
+    const failed: string[] = [];
+    setErrors([]);
+    for (const [index, subject] of todo.entries()) {
+      setProgress(`Saving ${index + 1} of ${todo.length}`);
+      try {
+        await savePatrolUpdates(
+          subject.resource_id,
+          { ...schedule, backup_days: subject.status.guest ? schedule.backup_days : 0 },
+          subject.plan?.revision ?? 0,
+        );
+      } catch (cause) {
+        failed.push(`${nameOf(subject)}: ${errorText(cause)}`);
+      }
+    }
+    await load();
+    setProgress('');
+    setErrors(failed);
+    setDraft(null);
+  };
+
+  const stop = async (subject: PatrolUpdateSubject) => {
+    setProgress('Saving');
+    setErrors([]);
+    try {
+      await stopPatrolUpdates(subject.resource_id);
+      setStopping('');
+      await load();
+    } catch (cause) {
+      setErrors([`${nameOf(subject)}: ${errorText(cause)}`]);
+    } finally {
+      setProgress('');
+    }
+  };
+
+  const Name: Component<{ subject: PatrolUpdateSubject }> = (props) => {
+    const href = () => {
+      const resource = byId().get(props.subject.resource_id);
+      return resource && buildResourcePagePath({ id: resource.id, resource });
+    };
+    return (
+      <Show when={href()} fallback={<span>{nameOf(props.subject)}</span>}>
+        {(to) => (
+          <A href={to()} class={LINK_CLASS}>
+            {nameOf(props.subject)}
+          </A>
+        )}
+      </Show>
+    );
+  };
+
+  const Planned: Component<{ subject: PatrolUpdateSubject }> = (props) => {
+    const plan = () => props.subject.plan!;
+    const status = () => props.subject.status;
+    const trouble = () => Boolean(plan().stopped || status().gap);
+    return (
+      <li class="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div class="flex min-w-0 items-start gap-2 text-sm">
+          <StatusDot
+            variant={trouble() ? 'warning' : 'success'}
+            class="mt-1.5"
+            ariaLabel={trouble() ? 'Needs you' : 'Fine'}
+          />
+          <p class="min-w-0 wrap-break-word">
+            <Name subject={props.subject} />
+            <span class="text-muted">
+              :{' '}
+              {plan().stopped
+                ? `Patrol stopped after a failed update. ${plan().last_run?.summary ?? ''}`
+                : status().gap ||
+                  [
+                    status().waiting > 0
+                      ? `${updates(status().waiting)} waiting for the next window.`
+                      : status().stale_lists
+                        ? 'Its package lists are missing or old. Patrol fetches new ones in the next window.'
+                        : 'No updates waiting.',
+                    plan().last_run
+                      ? `${plan().last_run!.summary} ${formatRelativeTime(plan().last_run!.at, { now: now() })}.`
+                      : '',
+                  ].join(' ')}
+              <Show when={status().reboot_required}> It needs a restart to finish.</Show>
+            </span>
+          </p>
+        </div>
+        <Show when={canChange()}>
+          <div class="flex shrink-0 gap-1">
+            <Show
+              when={stopping() === props.subject.resource_id}
+              fallback={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  class={TOUCH}
+                  aria-label={`Turn off updates for ${nameOf(props.subject)}`}
+                  onClick={() => setStopping(props.subject.resource_id)}
+                >
+                  Turn off
+                </Button>
+              }
+            >
+              <Button
+                variant="danger"
+                size="sm"
+                class={TOUCH}
+                isLoading={Boolean(progress())}
+                onClick={() => void stop(props.subject)}
+              >
+                Stop updating it
+              </Button>
+              <Button variant="ghost" size="sm" class={TOUCH} onClick={() => setStopping('')}>
+                Keep
+              </Button>
+            </Show>
+          </div>
+        </Show>
+      </li>
+    );
+  };
+
+  const Picker: Component<{ draft: Draft }> = (props) => (
+    <form
+      class="space-y-4"
+      aria-label="Keep these updated"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <Show
+        when={!props.draft.changing}
+        fallback={<p class="text-sm text-muted">For {chosen().map(nameOf).join(', ')}</p>}
+      >
+        <For each={KINDS}>
+          {([kind, label]) => {
+            const here = () => offered().filter((subject) => subject.type === kind);
+            const ids = () => here().map((subject) => subject.resource_id);
+            const everyone = () => ids().every((id) => props.draft.chosen.has(id));
+            return (
+              <Show when={here().length > 0}>
+                <fieldset>
+                  <legend class="sr-only">{label}</legend>
+                  <div class="flex items-center gap-2">
+                    <span class="text-sm font-medium text-base-content" aria-hidden="true">
+                      {label}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      class={TOUCH}
+                      aria-label={`${everyone() ? 'Clear' : 'Choose all'} ${label}`}
+                      onClick={() => choose(ids(), !everyone())}
+                    >
+                      {everyone() ? 'Clear' : `Choose all ${ids().length}`}
+                    </Button>
+                  </div>
+                  <div class="mt-1 grid gap-x-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <For each={here()}>
+                      {(subject) => (
+                        <label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm sm:min-h-8">
+                          <input
+                            type="checkbox"
+                            class="h-4 w-4 shrink-0"
+                            checked={props.draft.chosen.has(subject.resource_id)}
+                            onChange={(event) =>
+                              choose([subject.resource_id], event.currentTarget.checked)
+                            }
+                          />
+                          <span class="min-w-0 truncate text-base-content">{nameOf(subject)}</span>
+                          <Show when={subject.status.waiting > 0}>
+                            <span class="shrink-0 text-xs text-muted">
+                              {updates(subject.status.waiting)}
+                            </span>
+                          </Show>
+                        </label>
+                      )}
+                    </For>
+                  </div>
+                </fieldset>
+              </Show>
+            );
+          }}
+        </For>
+      </Show>
+      <PatrolUpdateFields
+        schedule={props.draft.schedule}
+        guest={chosen().some((subject) => subject.status.guest)}
+        onChange={(schedule) => setDraft((current) => current && { ...current, schedule })}
+      />
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          type="submit"
+          variant="primary"
+          size="sm"
+          class={TOUCH}
+          disabled={chosen().length === 0}
+          isLoading={Boolean(progress())}
+        >
+          {props.draft.changing
+            ? 'Save'
+            : chosen().length === 0
+              ? 'Choose what to keep updated'
+              : `Keep ${count(chosen().length, 'thing', 'things')} updated`}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          class={TOUCH}
+          disabled={Boolean(progress())}
+          onClick={() => setDraft(null)}
+        >
+          Cancel
+        </Button>
+        <span role="status" class="text-xs text-muted">
+          {progress()}
+        </span>
+      </div>
+    </form>
+  );
+
+  return (
+    <Show when={all().length > 0}>
+      <section
+        aria-labelledby="patrol-updates-title"
+        class="rounded-lg border border-border bg-surface"
+        data-testid="patrol-updates"
+      >
+        <div class="flex flex-col gap-3 border-b border-border px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
+          <div>
+            <h2 id="patrol-updates-title" class="text-base font-semibold text-base-content">
+              What Patrol keeps updated
+            </h2>
+            <p class="mt-1 max-w-3xl text-sm leading-5 text-muted">
+              Choose what Patrol may update by itself, and when. It updates one thing at a time and
+              stops if an update fails.
+            </p>
+          </div>
+          <Show when={canChange() && !draft() && available().length > 0}>
+            <Show
+              when={!needsPro()}
+              fallback={
+                <Show when={!presentationPolicyHidesUpgradePrompts()}>
+                  <UpgradeButtonLink
+                    destination={getUpgradeActionDestination('ai_autofix')}
+                    size="sm"
+                    mobileFullWidth={false}
+                    class={`shrink-0 ${TOUCH}`}
+                  >
+                    Get Pro to turn this on
+                  </UpgradeButtonLink>
+                </Show>
+              }
+            >
+              <Button
+                variant={schedules().length > 0 ? 'secondary' : 'primary'}
+                size="sm"
+                class={`shrink-0 ${TOUCH}`}
+                onClick={() => start()}
+              >
+                {schedules().length > 0 ? 'Keep more updated' : 'Choose what to keep updated'}
+              </Button>
+            </Show>
+          </Show>
+        </div>
+
+        <div class="space-y-4 px-4 py-4 sm:px-5">
+          <Show when={errors().length > 0}>
+            <InlineNotice tone="danger" role="alert">
+              <p>Some of that could not be saved.</p>
+              <ul class="mt-1 list-disc pl-5">
+                <For each={errors()}>{(message) => <li>{message}</li>}</For>
+              </ul>
+            </InlineNotice>
+          </Show>
+          <Show
+            when={draft()}
+            fallback={
+              <>
+                <Show when={needsPro() && schedules().length > 0}>
+                  <p class="text-sm text-base-content">
+                    Patrol isn't installing updates now, because that needs Pulse Pro. These
+                    schedules are kept.
+                  </p>
+                </Show>
+                <Show when={waiting().length > 0}>
+                  <p class="text-sm text-base-content">
+                    {updates(waiting().reduce((sum, subject) => sum + subject.status.waiting, 0))}{' '}
+                    {waiting().length === 1 && waiting()[0].status.waiting === 1 ? 'is' : 'are'}{' '}
+                    waiting on {count(waiting().length, 'thing', 'things')} that nobody keeps
+                    updated.
+                  </p>
+                </Show>
+                <Show when={schedules().length === 0 && waiting().length === 0}>
+                  <p class="text-sm text-muted">
+                    {available().length > 0
+                      ? `Patrol can keep ${count(available().length, 'thing', 'things')} updated here. No updates are waiting now.`
+                      : "Patrol can't update anything here yet."}
+                  </p>
+                </Show>
+                <For each={schedules()}>
+                  {(group) => (
+                    <section aria-label={`Updated ${describePatrolUpdateSchedule(group.schedule)}`}>
+                      <div class="flex flex-wrap items-center justify-between gap-x-3">
+                        <h3 class="text-sm font-medium text-base-content">
+                          {count(group.subjects.length, 'thing', 'things')},{' '}
+                          {describePatrolUpdateSchedule(group.schedule)}
+                          {group.schedule.backup_days > 0
+                            ? `, with a backup from the last ${patrolBackupAge(group.schedule.backup_days)}`
+                            : ''}
+                        </h3>
+                        <Show when={canChange() && !needsPro()}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            class={TOUCH}
+                            aria-label={`Change ${describePatrolUpdateSchedule(group.schedule)}`}
+                            onClick={() => {
+                              setErrors([]);
+                              setDraft({
+                                schedule: group.schedule,
+                                chosen: new Set(
+                                  group.subjects
+                                    .filter((subject) => !subject.status.gap)
+                                    .map((subject) => subject.resource_id),
+                                ),
+                                changing: true,
+                              });
+                            }}
+                          >
+                            Change
+                          </Button>
+                        </Show>
+                      </div>
+                      <ul class="divide-y divide-border-subtle">
+                        <For each={group.subjects}>
+                          {(subject) => <Planned subject={subject} />}
+                        </For>
+                      </ul>
+                    </section>
+                  )}
+                </For>
+              </>
+            }
+          >
+            {(current) => <Picker draft={current()} />}
+          </Show>
+          <Show when={gaps().length > 0}>
+            <details
+              class="text-xs text-muted"
+              open={available().length + schedules().length === 0}
+            >
+              <summary class={`cursor-pointer ${TOUCH}`}>
+                {count(
+                  gaps().reduce((sum, { names }) => sum + names.length, 0),
+                  "thing Patrol can't update yet",
+                  "things Patrol can't update yet",
+                )}
+              </summary>
+              <ul class="mt-1 space-y-1.5">
+                <For each={gaps()}>
+                  {({ status, names }) => (
+                    <li>
+                      <p class="text-base-content">
+                        <PatrolUpdateGap status={status} onChanged={() => void load()} />
+                      </p>
+                      {names.slice(0, 6).join(', ')}
+                      {names.length > 6 ? ` and ${names.length - 6} more` : ''}
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </details>
+          </Show>
+        </div>
+      </section>
+    </Show>
+  );
+};

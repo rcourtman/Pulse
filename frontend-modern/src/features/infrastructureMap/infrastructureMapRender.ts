@@ -566,19 +566,28 @@ const INSPECT_CLASS =
   'cursor-pointer fill-transparent stroke-2 [vector-effect:non-scaling-stroke] outline-none transition-colors hover:fill-slate-400/12 focus-visible:fill-slate-400/15 focus-visible:stroke-blue-500';
 const LINK_CLASS = 'group outline-none';
 
-export type MapPatrolTone = 'ok' | 'attention' | 'idle';
+export type MapPatrolTone = 'ok' | 'attention' | 'idle' | 'round';
 
 const PATROL_BADGE_RADIUS = 7;
 
 /**
- * Marks a tile Patrol has been asked to look after, at its bottom right corner.
+ * Marks a tile Patrol looks after, at its bottom right corner.
  * The other corners carry the status dot and the traffic mark. The badge keeps
- * Patrol's colour. A problem adds a warning dot, and a paused watch fades it.
+ * Patrol's colour. A problem adds a warning dot, and it is fainter where nobody
+ * gave Patrol an instruction. The circle behind it stays unseen until Patrol
+ * finishes a round, when it spreads from one tile after the other.
  */
-const patrolBadgeToSvg = (node: HitSceneNode, tone: MapPatrolTone, palette: MapPalette): string => {
+const patrolBadgeToSvg = (
+  node: HitSceneNode,
+  tone: MapPatrolTone,
+  palette: MapPalette,
+  order: number,
+): string => {
   const radius = Math.min(PATROL_BADGE_RADIUS, node.h / 3);
-  const cx = node.x + node.w - radius + 1;
-  const cy = node.y + node.h - radius + 1;
+  // A wide tile ends in a reading, so there the badge sits on the edge.
+  const wide = node.w > node.h * 1.5;
+  const cx = node.x + node.w - (wide ? 0 : radius - 1);
+  const cy = node.y + node.h - (wide ? 0 : radius - 1);
   // Patrol's own mark is drawn on a 24 unit grid.
   const scale = (radius * 1.7) / 24;
   const warning =
@@ -586,7 +595,8 @@ const patrolBadgeToSvg = (node: HitSceneNode, tone: MapPatrolTone, palette: MapP
       ? `<circle cx="${n(cx + radius * 0.7)}" cy="${n(cy - radius * 0.7)}" r="${n(radius * 0.4)}" fill="${palette.attention}" stroke="${palette.surface}"/>`
       : '';
   return (
-    `<g data-map-patrol="${tone}"${tone === 'idle' ? ' opacity="0.5"' : ''}><circle cx="${n(cx)}" cy="${n(cy)}" r="${n(radius)}" fill="${palette.surface}" stroke="${palette.patrol}"/>` +
+    `<circle data-map-patrol-look="" style="animation-delay:${Math.min(order * 60, 2400)}ms" cx="${n(cx)}" cy="${n(cy)}" r="${n(radius)}" fill="${palette.patrol}" opacity="0"/>` +
+    `<g data-map-patrol="${tone}"${tone === 'idle' || tone === 'round' ? ' opacity="0.6"' : ''}><circle cx="${n(cx)}" cy="${n(cy)}" r="${n(radius)}" fill="${palette.surface}" stroke="${palette.patrol}"/>` +
     `<path transform="translate(${n(cx - 12 * scale)} ${n(cy - 12 * scale)}) scale(${scale.toFixed(3)})" d="M12 12c-2-2.67-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.33 6-4Zm0 0c2 2.67 4 4 6 4a4 4 0 1 0 0-8c-2 0-4 1.33-6 4Z" fill="none" stroke="${palette.patrol}" stroke-width="2.6"/>${warning}</g>`
   );
 };
@@ -609,6 +619,7 @@ export function renderMapSceneBody(
   const anonymizeTileIds = options?.anonymizeTileIds ?? false;
   let hitIndex = 0;
   let inspectIndex = 0;
+  let looked = 0;
   // The named targets describe the drawing. Exposing its individual paths and
   // text fragments as well makes readers traverse the entire map twice.
   const marks: string[] = [];
@@ -631,7 +642,7 @@ export function renderMapSceneBody(
     hitIndex += 1;
     const href = node.hit.navigable || node.hit.checkAddress ? hrefFor(index) : null;
     const patrol = options?.patrolFor?.(node.hit.id);
-    if (patrol) marks.push(patrolBadgeToSvg(node, patrol.tone, palette));
+    if (patrol) marks.push(patrolBadgeToSvg(node, patrol.tone, palette, looked++));
     // Said only where the tile does lead to the form that adds one.
     const adds = Boolean(node.hit.checkAddress) && href !== null;
     const label = escapeXml(

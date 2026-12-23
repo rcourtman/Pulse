@@ -12814,9 +12814,36 @@ the sign-in.
 
 Adding optional `patrol_reasoning_effort` on `/api/settings/ai` (`internal/api/ai_handlers.go`) configures only Patrol AI provider reasoning requests (`Pulse#7280`) and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
 
+### Security updates and the system inside a container (23 December 2026)
+
+An APT inventory marks each waiting package that comes from a security archive
+(`security`), read from the origin that `apt-get` prints. For an LXC container the
+node's agent also reads `/etc/os-release` through the same allowlisted `pct exec`
+path and reports `osName` and `osVersion`. Both are read-only, follow the
+package-check consent, and are optional, so older agents and servers keep working.
+Proofs: `package_updates_test.go`, `container_package_updates_test.go`.
+
+### Patrol names the agent setup it needs for updates (23 December 2026)
+
+`internal/api/patrol_updates.go` returns which setup stops scheduled updates: an
+agent, command access or package update checks, and on which machine. The page opens
+the existing dialogs for them. Enrollment, tokens and the agent's own consent are
+unchanged. Proof: `patrol_updates_test.go`.
+
 ### Summary use counting is adjacent metadata (23 December 2026)
 
 `POST /api/usage/summary` in `internal/api/` records that a browser session
 opened Summary, as a local daily count in its own tally file. It reads
 and changes no agent, enrolment, command, token or install state. The
 security-privacy contract owns the tally and the schema v27 field.
+
+### Nothing waiting is not the same as up to date (23 December 2026)
+
+When an APT simulation finds nothing, the agent also looks at the age of the
+package lists, and sets `staleLists` when they are missing or unchanged for 30
+days. On the machine it reads `/var/lib/apt`. For an LXC container the node's
+agent runs one more allowlisted, read-only command, `ls` of the lists directory.
+One container may take 60 seconds to answer instead of 20, and a timeout is
+reported as `package update inspection timed out`, not as a broken package
+manager. Consent, installing and the inventory hash are unchanged. Proofs:
+`apt_metadata_test.go`, `container_package_updates_test.go`.

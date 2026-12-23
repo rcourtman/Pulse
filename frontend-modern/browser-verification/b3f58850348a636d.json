@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "base_sha": "c302b0036b057e2fe4169edafb73f32a152bca46",
+  "verified_at": "2026-12-23T11:40:40Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/components/Settings/AISettings.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolRoundsSetting.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdateGap.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts",
+    "frontend-modern/src/features/patrol/patrolWorkspaceRouting.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "ef323427f6ba0f6d43a66ffec2eb73edeea16cc48453656ef2dd802ad4a4c937",
+    "frontend-modern/src/components/Settings/AISettings.tsx": "d5c9844320cf4ea9ddd2da06283e279dea1022ab09252e97bba8c2f7dcd2f9b1",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx": "f4fca1d847e8ce0520cb94acb097777d0635f043cae7ab8674f397fa0c092a59",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx": "2a55621da8c45bb98ca810b8d086a6c8da3b693b450cdc51d3de4dec96569ec4",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx": "6ea0bfd645e987e780051d9cb9be5d4248849bcc9f7e9f34661665e0b2b26514",
+    "frontend-modern/src/features/patrol/PatrolRoundsSetting.tsx": "7a3e551410cc8a93102b319e880d3ebf702b04b4844a68bc269b0920f16069d5",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx": "d2f316ddf24112671fcb65cfbb2605dd83ee239b2d0b4741f7bbe4d370cb0deb",
+    "frontend-modern/src/features/patrol/PatrolUpdateGap.tsx": "9cbd4947f461eb5b89c1344770b76a7defa5b3a70d3d4c02569a69efc70c6305",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx": "93a08bb6501e8ebcf267a61f1ccd3ce866ddd9bef5bfdb2259cbe6829213582f",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "cb2ebe0e74cbab5dc211b5444b93ef935c0c550aabf8a83eef7d462b3c170005",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts": "d1c2f4b0a748ca3b87909772cbdb27b1b1b509c9d749cde596a631a21114acd3",
+    "frontend-modern/src/features/patrol/patrolWorkspaceRouting.ts": "e994da03845845f0bedf561dcf2ac1f1c6a40c9304c44057a4ddaacefe9d8cb7"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection",
+    "/patrol/activity",
+    "/settings/pulse-intelligence/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Dark and light, desktop and phone, with no horizontal overflow and no page errors",
+    "Updates panel without a schedule, with a shared schedule, and with the reasons for what can't be updated",
+    "Settings with the everyday checks switch and the AI checks below it"
+  ],
+  "interactions": [
+    "Chose a whole group and opened its schedule form",
+    "Opened the command access dialog from a reason",
+    "Ran the Patrol browser tests against the running build with mock data"
+  ]
+}

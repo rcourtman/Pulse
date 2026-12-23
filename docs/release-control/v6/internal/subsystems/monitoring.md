@@ -11853,3 +11853,16 @@ opens or clears. `TestBroadcastHealthBindsDockerServiceAlertOwner` in
 entries that `applyAgentLXCFilesystems` admitted from the same agent. They expire,
 split and clear with those entries, and APT consent applies to them as it does to
 the node's own updates. Proof: `monitor_package_updates_test.go`.
+
+### Containers carry their system and security updates (23 December 2026)
+
+`models.Container` takes `osName` and `osVersion` with the container's package
+updates, under the same admission and expiry. Each waiting package carries
+`security`. Patrol's rounds read the resource registry and add no collection.
+Proof: `monitor_package_updates_test.go`.
+
+### Ingesting the age of package lists (23 December 2026)
+
+`convertHostPackageUpdateStatus` keeps an agent's `staleLists` for a machine or an
+LXC container only when nothing waits, under the consent rules of the rest of the
+inventory. It adds no polling. Proof: `container_package_updates_test.go`.

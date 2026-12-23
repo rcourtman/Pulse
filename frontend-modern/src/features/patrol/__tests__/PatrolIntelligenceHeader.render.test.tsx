@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PatrolAutonomyLevel } from '@/api/patrol';
 import type { Resource } from '@/types/resource';
-import { settingsTabPath } from '@/components/Settings/settingsNavigationModel';
 import {
   PATROL_CONTROL_ANCHOR,
   PATROL_CONTROL_PATH,
@@ -126,15 +125,11 @@ describe('PatrolIntelligenceHeader Patrol mode placement', () => {
     expect(handleAutonomyChange).toHaveBeenCalledWith('assisted');
   });
 
-  it('offers one Patrol mode selector and routes configuration to Patrol settings', () => {
+  it('offers one Patrol mode selector', () => {
     const { state } = createState();
     renderHeader(state);
 
     expect(screen.getAllByRole('group', { name: 'Patrol mode' })).toHaveLength(1);
-    expect(screen.getByRole('link', { name: 'Open Patrol settings' })).toHaveAttribute(
-      'href',
-      settingsTabPath('system-ai-patrol'),
-    );
   });
 
   it('shows plan-locked installs one inline Patrol mode line instead of a selector', () => {
@@ -145,9 +140,7 @@ describe('PatrolIntelligenceHeader Patrol mode placement', () => {
     expect(screen.queryByRole('group', { name: 'Patrol mode' })).toBeNull();
     expect(document.querySelector('details')).toBeNull();
 
-    const label = screen.getByText('Patrol mode');
-    const line = label.parentElement!;
-    expect(line.textContent).toContain(WATCH_ONLY_DETAIL);
+    const line = screen.getByText(WATCH_ONLY_DETAIL);
     expect(line.closest('#patrol-control')).not.toBeNull();
   });
 
@@ -155,8 +148,7 @@ describe('PatrolIntelligenceHeader Patrol mode placement', () => {
     const { state } = createState({ setupOnly: true });
     renderHeader(state);
 
-    expect(screen.queryByText('Check now')).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Open Patrol settings' })).toBeNull();
+    expect(screen.queryByText('Run AI check')).toBeNull();
     const details = modeDisclosure();
     expect(details.contains(screen.getByRole('group', { name: 'Patrol mode' }))).toBe(true);
   });
@@ -264,7 +256,7 @@ describe('PatrolIntelligenceHeader Patrol mode anchors', () => {
     renderHeaderAt(PATROL_CONTROL_PATH, createState({ autoFixLocked: true }).state);
 
     expect(document.querySelector('details')).toBeNull();
-    expect(screen.getByText('Patrol mode').closest('#patrol-control')).not.toBeNull();
+    expect(screen.getByText(WATCH_ONLY_DETAIL).closest('#patrol-control')).not.toBeNull();
     await nextFrame();
     expect(scrolled).toEqual([]);
   });
@@ -301,11 +293,11 @@ describe('PatrolIntelligenceHeader Pro default mode', () => {
     expect(screen.queryByTestId('patrol-default-mode-notice')).toBeNull();
   });
 
-  it('does not claim Patrol is watching while it still needs setup', () => {
+  it('does not claim AI checks run while they still need setup', () => {
     const { state } = createState({ setupOnly: true });
     renderHeader(state);
-    expect(screen.getByText('Patrol is not running yet')).toBeInTheDocument();
-    expect(screen.queryByText('Watching your infrastructure')).toBeNull();
+    expect(screen.getByText('AI checks are not running yet')).toBeInTheDocument();
+    expect(screen.queryByText('AI checks')).toBeNull();
   });
 });
 
@@ -438,7 +430,7 @@ describe('PatrolIntelligenceHeader command access', () => {
     expect(screen.queryByTestId('patrol-command-access')).toBeNull();
   });
 
-  it('gives Check now an explicit button type and ticks the last patrol age live', async () => {
+  it('gives Run AI check an explicit button type and ticks the last patrol age live', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     vi.setSystemTime(new Date('2026-12-07T20:02:00Z'));
     try {
@@ -449,7 +441,10 @@ describe('PatrolIntelligenceHeader command access', () => {
         }) as ReturnType<PatrolIntelligenceState['patrolStatus']>;
       renderHeader(state);
 
-      expect(screen.getByRole('button', { name: 'Check now' })).toHaveAttribute('type', 'button');
+      expect(screen.getByRole('button', { name: 'Run AI check' })).toHaveAttribute(
+        'type',
+        'button',
+      );
       expect(screen.getByText(/2m ago/)).toBeInTheDocument();
 
       vi.advanceTimersByTime(60_000);

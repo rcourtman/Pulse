@@ -98,7 +98,7 @@ if [[ "$1" == test && "$2" == -c ]]; then
   out_arg="$4"
   if [[ "${out_arg}" == */ && -d "${out_arg%/}" ]]; then
     out_dir="${out_arg%/}"
-    for pkg in "${@:5}"; do
+    for pkg in "${@:6}"; do
       pkg_rel="${pkg#./}"
       pkg_rel="${pkg_rel%/}"
       pkg_base="${pkg_rel##*/}"
@@ -189,8 +189,8 @@ chmod +x "${WORK_DIR}/bin/go"
 # parallel instead of invoking `go test` per package or per round.
 mapfile -t compile_calls < "${WORK_DIR}/go.log"
 [[ "${#compile_calls[@]}" == 2 ]]
-[[ "${compile_calls[0]}" == "${WORK_DIR}/baseline"$'\ttest -c -o '*"/ ./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./cmd/pulse-agent/ ./internal/hostagent/ ./internal/hostmetrics/" ]]
-[[ "${compile_calls[1]}" == "${WORK_DIR}/candidate"$'\ttest -c -o '*"/ ./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./cmd/pulse-agent/ ./internal/hostagent/ ./internal/hostmetrics/" ]]
+[[ "${compile_calls[0]}" == "${WORK_DIR}/baseline"$'\ttest -c -o '*"/ -ldflags=-funcalign=64 ./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./cmd/pulse-agent/ ./internal/hostagent/ ./internal/hostmetrics/" ]]
+[[ "${compile_calls[1]}" == "${WORK_DIR}/candidate"$'\ttest -c -o '*"/ -ldflags=-funcalign=64 ./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./cmd/pulse-agent/ ./internal/hostagent/ ./internal/hostmetrics/" ]]
 
 # Warm-up is baseline then candidate (9 packages each). Measured rounds must
 # alternate which tree goes first, avoiding a permanent order advantage.
@@ -416,8 +416,8 @@ for shard in 0 1 2; do
   # invocation per tree, not per package or per round.
   mapfile -t compile_calls < "${WORK_DIR}/go.log"
   [[ "${#compile_calls[@]}" == 2 ]]
-  [[ "${compile_calls[0]}" == "${WORK_DIR}/baseline"$'\ttest -c -o '*"/ ${expected}" ]]
-  [[ "${compile_calls[1]}" == "${WORK_DIR}/candidate"$'\ttest -c -o '*"/ ${expected}" ]]
+  [[ "${compile_calls[0]}" == "${WORK_DIR}/baseline"$'\ttest -c -o '*"/ -ldflags=-funcalign=64 ${expected}" ]]
+  [[ "${compile_calls[1]}" == "${WORK_DIR}/candidate"$'\ttest -c -o '*"/ -ldflags=-funcalign=64 ${expected}" ]]
   mapfile -t exec_calls < "${WORK_DIR}/exec.log"
   [[ "${#exec_calls[@]}" == $((22 * pkg_count)) ]]
   for ((round=1; round<=10; round++)); do

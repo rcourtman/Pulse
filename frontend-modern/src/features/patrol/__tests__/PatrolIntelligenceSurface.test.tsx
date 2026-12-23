@@ -12,7 +12,10 @@ const patrolState = vi.hoisted(() => ({
   autoFixLocked: false,
   lastDigestEffectiveMode: undefined as string | undefined,
   approvalCount: (): number => 0,
-  activeAlerts: 0,
+  activeAlerts: 1,
+  aiOn: true as boolean | null,
+  canManage: true,
+  findings: [] as unknown[],
   deferInitialLoads: false,
   finishDigest: undefined as (() => void) | undefined,
   finishRecentWork: undefined as (() => void) | undefined,
@@ -33,10 +36,32 @@ vi.mock('../usePatrolIntelligenceState', () => ({
     patrolEnabledLocal: () => patrolState.enabled,
     autonomyLevel: () => patrolState.autonomyLevel,
     autoFixLocked: () => patrolState.autoFixLocked,
+    findingsTabBadgeFindings: () => patrolState.findings,
     setActiveTab: vi.fn(),
     setSelectedRun: vi.fn(),
     setFindingsFilterOverride: vi.fn(),
   }),
+}));
+
+vi.mock('@/stores/aiAvailability', () => ({
+  aiAvailabilityStore: {
+    get enabled() {
+      return patrolState.aiOn;
+    },
+  },
+}));
+
+vi.mock('../patrolSessionAccess', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../patrolSessionAccess')>()),
+  sessionCanManagePatrolSettings: () => patrolState.canManage,
+}));
+
+vi.mock('../PatrolPageHeader', () => ({ PatrolPageHeader: () => <h1>Patrol</h1> }));
+vi.mock('../PatrolUpdatesPanel', () => ({ PatrolUpdatesPanel: () => <div>Updates</div> }));
+vi.mock('../PatrolLogPanel', () => ({ PatrolLogPanel: () => <div>Patrol log</div> }));
+vi.mock('../PatrolRoundsPanel', () => ({
+  PatrolRoundsPanel: () => <div>Needs you</div>,
+  PatrolChecksPanel: () => <div>What Patrol checks</div>,
 }));
 
 vi.mock('../PatrolIntelligenceHeader', () => ({
@@ -155,7 +180,10 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     patrolState.autoFixLocked = false;
     patrolState.lastDigestEffectiveMode = undefined;
     patrolState.approvalCount = () => 0;
-    patrolState.activeAlerts = 0;
+    patrolState.activeAlerts = 1;
+    patrolState.aiOn = true;
+    patrolState.canManage = true;
+    patrolState.findings = [];
     patrolState.deferInitialLoads = false;
     patrolState.finishDigest = undefined;
     patrolState.finishRecentWork = undefined;
@@ -168,9 +196,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     window.history.replaceState(null, '', '/patrol/activity');
     renderSurface();
     fireEvent.click(screen.getByRole('button', { name: /^Finding options and history/ }));
-    expect(
-      screen.getByText(/Resolve or dismiss findings, remember expected behavior/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Mark a problem as solved or expected/)).toBeInTheDocument();
     expect(
       screen.queryByText(/Choose Finding options on an active finding/),
     ).not.toBeInTheDocument();
@@ -179,14 +205,13 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     expect(screen.getByText(/Choose Finding options on an active finding/)).toBeInTheDocument();
   });
 
-  it("lists Patrol's own findings in the Inbox and links to Alerts for the rest", () => {
+  it("lists Patrol's own findings and offers the alert review apart from them", () => {
     patrolState.activeAlerts = 58;
     renderSurface();
 
-    expect(screen.getByRole('tab', { name: 'Inbox' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
-    expect(screen.getByText('58 active alerts are listed in Alerts.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open Alerts' })).toHaveAttribute('href', '/alerts');
+    expect(screen.getByText(/58 active alerts are in Alerts\./)).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Open scoped finding options' }),
     ).not.toBeInTheDocument();
@@ -255,11 +280,14 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
 
     expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Watching' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Your instructions' }));
     await vi.waitFor(() => expect(window.location.pathname).toBe('/patrol/protection'));
-    expect(screen.getByRole('tab', { name: 'Watching' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Your instructions' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Inbox' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     await vi.waitFor(() => expect(window.location.pathname).toBe('/patrol'));
   });
 
@@ -353,7 +381,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     const { scrollIntoView, flushFrames } = await deferHandoff();
     patrolState.finishDigest?.();
     patrolState.finishRecentWork?.();
-    fireEvent.click(screen.getByRole('tab', { name: 'Watching' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Your instructions' }));
     await vi.waitFor(() => expect(window.location.pathname).toBe('/patrol/protection'));
     flushFrames();
     expect(scrollIntoView).not.toHaveBeenCalled();
@@ -382,7 +410,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     await vi.waitFor(() => expect(window.location.pathname).toBe('/patrol/activity'));
     expect(window.location.search).toBe('');
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Inbox' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     await vi.waitFor(() => expect(window.location.pathname).toBe('/patrol'));
     expect(window.location.search).toBe('?attention=chosen');
 
@@ -391,9 +419,38 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     window.history.replaceState(null, '', '/patrol');
     fireEvent.click(screen.getByRole('tab', { name: 'Activity' }));
     await vi.waitFor(() => expect(window.location.pathname).toBe('/patrol/activity'));
-    fireEvent.click(screen.getByRole('tab', { name: 'Inbox' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     await vi.waitFor(() => expect(window.location.pathname).toBe('/patrol'));
     expect(window.location.search).toBe('');
+  });
+
+  it('works without AI, and shows AI only once somebody asks for it', () => {
+    patrolState.aiOn = false;
+    renderSurface();
+
+    expect(screen.getByText('Needs you')).toBeInTheDocument();
+    expect(screen.getByText('What Patrol checks')).toBeInTheDocument();
+    expect(screen.queryByText('Patrol header')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('patrol-workspace')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Review alerts with Patrol' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Connect AI' }));
+    expect(screen.getByText('Patrol header')).toBeInTheDocument();
+    expect(screen.queryByTestId('patrol-ai-offer')).not.toBeInTheDocument();
+  });
+
+  it('does not offer AI to someone who cannot set it up', () => {
+    patrolState.aiOn = false;
+    patrolState.canManage = false;
+    renderSurface();
+    expect(screen.queryByTestId('patrol-ai-offer')).not.toBeInTheDocument();
+  });
+
+  it('keeps findings on screen after AI is turned off', () => {
+    patrolState.aiOn = false;
+    patrolState.findings = [{ id: 'f1', title: 'Disk filling', source: 'ai-analysis' }];
+    renderSurface();
+    expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
   });
 
   it('passes monitor effective mode to PatrolWeeklyDigestCard when autonomy is locked', () => {

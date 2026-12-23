@@ -1,6 +1,6 @@
 # Pulse Intelligence
 
-Pulse Patrol is available to everyone on the Community plan with BYOK (your own AI provider). Pro and Business add hands-on Patrol modes, issue investigation, governed fixes, and verified outcomes, while hosted Cloud, MSP, and Enterprise plans carry those capabilities for hosted and multi-client environments. Learn more at <https://pulserelay.pro> or see [PULSE_PRO.md](PULSE_PRO.md).
+Pulse Patrol is available to everyone on the Community plan. Its [regular checks](#what-patrol-checks-by-itself) need no setup and no AI, and it can do more with BYOK (your own AI provider). Pro and Business add hands-on Patrol modes, issue investigation, governed fixes, and verified outcomes, while hosted Cloud, MSP, and Enterprise plans carry those capabilities for hosted and multi-client environments. Learn more at <https://pulserelay.pro> or see [PULSE_PRO.md](PULSE_PRO.md).
 
 ---
 
@@ -90,6 +90,38 @@ model-reported findings ── validated, deduplicated, stored
 MaybeInvestigateFinding() ── model investigation + governed fix planning/execution
 ```
 
+### What Patrol checks by itself
+
+Patrol looks at everything Pulse monitors every 5 minutes. It needs no AI
+provider and no setup, uses only what Pulse already collects, and changes
+nothing.
+
+| Check | It needs you when |
+| --- | --- |
+| Running | A machine, container or app is not running properly |
+| Disk and storage health | A disk, pool or array reports trouble |
+| Disk space | A disk is nearly full, or filling up fast |
+| Security updates | Security updates have waited for a week |
+| System still supported | The system no longer gets free security fixes |
+| Restart after updates | A restart to finish updating has been due for a week |
+| Backups | The last Proxmox backup is more than a month old |
+| Container images | An image has trouble |
+
+The **Patrol** page starts with **Needs you**, one list with the same problem on
+several machines grouped together. **What Patrol checks** shows how many things
+passed each check, and why some can't be checked. Something Patrol can't check
+never counts as fine. To check security updates, a machine needs the Pulse agent
+with package update checks turned on. [How to turn them on](UNIFIED_AGENT.md).
+
+- **This is fine** stops Patrol asking about one problem until it has cleared up
+  and come back.
+- **Look now** checks again straight away.
+- **Turn off these checks** stops them all. Your own instructions keep working.
+
+These checks don't send notifications. [Alerts](ALERTING.md) and your own
+instructions do. What Patrol noticed, what cleared up and which updates it
+installed are listed under **Patrol → Activity**.
+
 ### Tell Patrol what to look after
 
 Open a VM, container or machine and choose the **Patrol** tab. Write what you want in
@@ -112,11 +144,12 @@ get the data, the watch says so and does not count it as healthy. Maintenance
 windows keep watches quiet, and a problem that is still there afterwards is
 reported then.
 
-You can see what Patrol is watching without opening each one. The Proxmox
-overview has a line with how many things are watched there and when Patrol last
-looked, watched guests carry Patrol's mark in the table and on the
-[Map](MAP.md), and **Patrol → Watching** lists every instruction with its latest
-reading. What needs attention comes first.
+You can see what Patrol looks after without opening each one. The Proxmox,
+Docker and Machines pages have a line with how many things it looks after there
+and when it last looked. What it looks after carries Patrol's mark in the tables
+and on the [Map](MAP.md), and its **Patrol** tab lists every check.
+**Patrol → Your instructions** lists what you asked for with the latest reading.
+What needs attention comes first.
 
 #### Watch what an app is doing
 
@@ -151,9 +184,16 @@ stay the same.
 #### Let Patrol install updates
 
 With Pulse Pro, Patrol can install updates by itself on the machines and
-containers you choose. It is off everywhere until you turn it on. In the
-**Patrol** tab, open **Updates**, then choose the days and the hours in which
-Patrol may do it.
+containers you choose. It is off everywhere until you turn it on.
+
+- **For many at once:** on the **Patrol** page, open **Your instructions**. Under
+  **What Patrol keeps updated**, select **Choose what to keep updated**, tick what
+  you want or choose a whole group, then set the days and hours. The same place
+  shows what shares each schedule, what is waiting, how the last update went, and
+  what Patrol can't update yet with the setup it needs.
+- **From waiting security updates:** under **Needs you**, select **Let Patrol keep
+  them updated**.
+- **For one machine or container:** open it, then **Patrol**, then **Updates**.
 
 | Where | What Patrol installs | What it needs |
 | --- | --- | --- |
@@ -164,7 +204,8 @@ Patrol may do it.
 
 - **Patrol looks first.** Many machines and containers never look for new updates
   by themselves. When nothing seems to be waiting, Patrol refreshes the package
-  lists once in each window, then installs what turned up.
+  lists once in each window, then installs what turned up. Until then, Patrol
+  doesn't call a system up to date when its lists are missing or over a month old.
 - **One at a time.** Patrol updates one machine or container at a time, so a bad
   update can't reach all of them at once.
 - **Backups first.** For a VM or LXC container you can require a recent backup.
@@ -183,9 +224,8 @@ someone who may approve and run actions can set one.
 
 ### Operational objectives and model-authored observers
 
-Patrol objectives retain an operator's desired outcome—for example, “keep
-camera streams available”—instead of requiring the operator or Pulse to encode
-every application-specific check. Active objectives are included as
+A Patrol objective keeps the outcome you want, for example “keep camera streams
+available”. You don't have to write every application-specific check. Active objectives are included as
 value-oriented context in applicable Patrol runs. When an objective has no
 observer, the configured model can use `patrol_propose_observer` to translate
 that outcome into a bounded, versioned read-only observer proposal using the
@@ -198,14 +238,14 @@ validated, install it, give it action authority, or claim that monitoring is
 active. Coverage remains `uncovered` until a core-owned validator, sandbox
 installer, runtime, and health lease have actually accepted the artifact. This
 keeps the intelligence in the model while keeping continuity and authority in
-Pulse—and avoids calling a model repeatedly when a future cheap local observer
+Pulse. It also avoids calling a model repeatedly when a future cheap local observer
 can handle the steady-state signal. Deleting a saved objective uses inline
 **Confirm delete** / **Cancel** controls inside the Patrol objectives panel
 rather than a browser dialog.
 
 ### The Patrol attention queue
 
-The first thing Patrol shows is the **Inbox** tab, a decision inbox headed "N decisions need you" (or "No decisions are waiting"), a single operator queue
+With AI turned on, choose **Review alerts with Patrol** on the **Overview** tab to go through your active alerts. It opens a decision inbox headed "N decisions need you" (or "No decisions are waiting"), a single operator queue
 projected from Pulse's canonical alert lifecycle. It combines current
 operational state with evidence quality and protection context; it does not
 create a second finding lifecycle.
@@ -605,8 +645,8 @@ approved ones.
 
 ## Weekly summary and email
 
-Pulse's **This week** summary adds up retained Patrol activity over the last
-seven days. Open **Patrol → Activity** to read it. Use **Settings → Support → Data & Reports** (`/settings/support/reporting`)
+Pulse's weekly summary adds up Patrol's AI activity over the last seven days.
+Open **Patrol → Activity** and look for **AI checks this week**. Use **Settings → Support → Data & Reports** (`/settings/support/reporting`)
 to schedule the same summary by email. The card, weekly email and **Report type**
 selector are included in **v6.5.0**. An older build can lack these controls.
 
@@ -939,11 +979,11 @@ means Pulse omits the field so the Ollama server's own policy applies; explicit
 duration, seconds, `-1`, and `0` values persist across restart and apply to both
 streaming and non-streaming requests.
 
-In **Settings → Pulse Intelligence → Provider & Models**, you configure the **Shared Default Model** (`model`). To override the model Patrol uses, set **Patrol model** (`patrol_model`) under **Settings → Pulse Intelligence → Patrol → Model readiness**. Web settings no longer expose a `chat_model` override because the in-app Assistant chat window is retired. A previously saved `chat_model` is still read as a compatibility fallback for legacy Pulse Mobile chat (until 31 March 2027) and for server-side narration or analysis when `patrol_model` is unset, and `auto_fix_model` is retained as a compatibility settings key.
+In **Settings → Pulse Intelligence → Provider & Models**, you configure the **Shared Default Model** (`model`). To override the model Patrol uses, set **Patrol model** (`patrol_model`) under **Settings → Pulse Intelligence → Patrol → AI model**. Web settings no longer expose a `chat_model` override because the in-app Assistant chat window is retired. A previously saved `chat_model` is still read as a compatibility fallback for legacy Pulse Mobile chat (until 31 March 2027) and for server-side narration or analysis when `patrol_model` is unset, and `auto_fix_model` is retained as a compatibility settings key.
 
 ### Patrol model readiness advisor
 
-Open **Settings → Pulse Intelligence → Patrol → Model readiness** and select
+Open **Settings → Pulse Intelligence → Patrol → AI model** and select
 **Check Patrol model** to evaluate the exact provider, model, and local runtime.
 The advisor uses synthetic data only and never calls infrastructure tools. It
 checks provider connectivity, exact typed streaming tool calls, two
@@ -990,6 +1030,7 @@ AI settings are stored encrypted at rest in `ai.enc` under the Pulse config dire
 | `ai.enc` | Encrypted AI configuration and credentials |
 | `ai_patrol_apps.enc` | Encrypted addresses and credentials of the apps Patrol watches |
 | `ai_patrol_updates.enc` | Encrypted update schedules and their latest results |
+| `ai_patrol_rounds.enc` | Encrypted results of Patrol's own checks, what you said is fine, and its log |
 | `ai_patrol_containers.enc` | Encrypted names and hosts of the Docker containers your instructions refer to |
 | `ai_findings.json` | Patrol findings |
 | `ai_patrol_runs.json` | Patrol run history |
@@ -1012,7 +1053,9 @@ Config directory: `/etc/pulse` (systemd) or `/data` (Docker/Kubernetes)
 
 ## Schedule and Triggers
 
-Patrol runs on a configurable schedule:
+The checks that use no AI run every few minutes. Turn them on or off with
+**Everyday checks** in **Settings → Pulse Intelligence → Patrol**. AI checks run on
+their own schedule, which you set under **AI checks** on the same page:
 
 | Interval | Description |
 |----------|-------------|
@@ -1020,7 +1063,7 @@ Patrol runs on a configurable schedule:
 | 10 min – 7 days | Configurable interval (default: 6 hours) |
 
 Patrol can also be triggered by:
-- **Manual run**: Click "Check now" in the Patrol header (the button shows "Starting…" or "Running…" while a run is starting or in progress)
+- **Manual run**: Click "Run AI check" on the Patrol page (the button shows "Starting…" or "Running…" while a run is starting or in progress)
 - **Alert-triggered analysis (Pro and above)**: Runs when an alert fires
 - **API call**: `POST /api/ai/patrol/run`
 

@@ -273,11 +273,14 @@ describe('Global update progress authorization', () => {
 });
 
 describe('App architecture', () => {
-  it('gates Patrol navigation on the AI availability session capability (#905)', () => {
+  it('shows Patrol navigation only while Patrol has AI or makes rounds (#905)', () => {
     // The tab itself is rendered in AppLayout.test.tsx; these are the App-level
     // and bootstrap wiring that no render test reaches.
-    expect(appSource).toContain('patrolVisible: () => aiAvailabilityStore.enabled === true');
-    expect(appSource).toContain('patrolVisible={() => aiAvailabilityStore.enabled === true}');
+    expect(appSource).toContain(
+      'const patrolIsVisible = () => aiAvailabilityStore.enabled === true || patrolRoundsStore.on();',
+    );
+    expect(appSource).toContain('patrolVisible: patrolIsVisible');
+    expect(appSource).toContain('patrolVisible={patrolIsVisible}');
     expect(appRuntimeStateSource).toContain(
       'aiAvailabilityStore.setEnabled(securityData?.sessionCapabilities?.assistantEnabled === true)',
     );

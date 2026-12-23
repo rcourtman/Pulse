@@ -55,6 +55,7 @@ import {
   runtimeCapabilitiesLoaded,
   loadRuntimeCapabilities,
 } from '@/stores/license';
+import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { loadCommercialPosture } from '@/stores/licenseCommercial';
 import { sessionCanReadSettings, sessionCanWriteSettings } from '@/stores/sessionCapabilities';
@@ -506,6 +507,7 @@ export const useAppRuntimeState = () => {
     platformAdmissionRequest += 1;
     setPlatformAdmission(null);
     aiAvailabilityStore.clear();
+    patrolRoundsStore.clear();
 
     try {
       localStorage.removeItem(STORAGE_KEYS.GUEST_METADATA);

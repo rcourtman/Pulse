@@ -61,8 +61,8 @@
     "vendor-icons": {
       "baselineGzip": 11260
     },
-    "useUnifiedResources": {
-      "baselineGzip": 10845
+    "typeColumnContract": {
+      "baselineGzip": 11601
     },
     "messages.fr": {
       "baselineGzip": 10775

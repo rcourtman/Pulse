@@ -438,6 +438,9 @@ func New(cfg Config) (*Agent, error) {
 	}
 
 	packageUpdates, storageCleanup := configurePackageManagers(platform, cfg.EnableAPTUpdateChecks, cfg.packageUpdates, cfg.storageCleanup)
+	if inspector, ok := packageUpdates.(*packageUpdateInspector); ok && runtime.GOOS == "linux" {
+		inspector.manager.staleLists = localAPTListsStale
+	}
 	if inspector, ok := packageUpdates.(*packageUpdateInspector); ok && allowAPTMetadata(agentVersion, cfg.EnableAPTUpdateChecks) {
 		inspector.manager.aptMetadata = localAPTMetadata
 		if cfg.EnableKernelInventory && DevelopmentPackageInspection(agentVersion) {
@@ -1584,6 +1587,7 @@ func packageUpdateStatusFromSnapshot(snapshot agentexec.HostPackageUpdateSnapsho
 			Name:             pkg.Name,
 			InstalledVersion: pkg.InstalledVersion,
 			AvailableVersion: pkg.AvailableVersion,
+			Security:         pkg.Security,
 		}
 	}
 	return &agentshost.PackageUpdateStatus{
@@ -1598,6 +1602,9 @@ func packageUpdateStatusFromSnapshot(snapshot agentexec.HostPackageUpdateSnapsho
 		KernelInventory:    snapshot.KernelInventory.Clone(),
 		CheckedAt:          snapshot.CheckedAt,
 		RebootRequired:     snapshot.RebootRequired,
+		StaleLists:         snapshot.StaleLists,
+		OSName:             snapshot.OSName,
+		OSVersion:          snapshot.OSVersion,
 		Error:              snapshot.Error,
 	}
 }

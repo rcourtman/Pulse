@@ -11654,6 +11654,16 @@ container that isn't a template offers `install_os_updates`, or `check_os_update
 when nothing waits, on the terms of a machine. Machines offer `check_os_updates`
 too. Proof: `adapters_test.go`.
 
+### Patrol's mark on every resource it looks after (23 December 2026)
+
+The Proxmox node, Docker host, Docker container and machine tables show
+`PatrolWatchMark` beside the name, and the Docker and Machines pages show
+`PatrolWatchStrip`. A resource drawer has the Patrol tab when Patrol's rounds cover
+the resource. The Map marks the same resources, and its chip counts everything
+Patrol looks after. `ProxmoxData` carries `osName` and `osVersion` of an LXC
+container, and a package update carries `security`.
+Proof: `ProxmoxNodesTable.test.tsx`.
+
 ### Summary page (23 December 2026)
 
 `frontend-modern/src/features/summary/` is one read-only page, `/summary`, that
@@ -11705,3 +11715,9 @@ search, filters, inspectors, history and exports are unchanged, as is `/map`. A
 build without Summary draws the Map exactly as before, with its own title and
 wording. Proof:
 `features/infrastructureMap/__tests__/InfrastructureMapSurface.test.tsx`.
+
+### Nothing waiting is not the same as up to date (23 December 2026)
+
+`AgentPackageUpdateMeta` carries `staleLists` from the agent for machines and LXC
+containers. It changes no count, capability or identity. Proof:
+`patrol_updates_test.go`.

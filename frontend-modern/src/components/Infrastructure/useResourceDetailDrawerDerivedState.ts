@@ -1,3 +1,4 @@
+import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { sessionCanExecuteAI } from '@/stores/sessionCapabilities';
 import { createMemo, type Accessor } from 'solid-js';
 import type { Resource, ResourceAvailabilityMeta, ResourceRelationship } from '@/types/resource';
@@ -568,7 +569,8 @@ export const useResourceDetailDrawerDerivedState = (
       // A resource with stored history charts it on Overview; there is no
       // separate History tab repeating those charts at another range.
       { id: 'overview' as DrawerTab, label: 'Overview' },
-      ...(PATROL_TAB_TYPES.has(resource().type) && sessionCanExecuteAI()
+      ...(PATROL_TAB_TYPES.has(resource().type) &&
+      (sessionCanExecuteAI() || patrolRoundsStore.forResource(resource().id))
         ? [{ id: 'patrol' as DrawerTab, label: 'Patrol' }]
         : []),
       { id: 'manage' as DrawerTab, label: 'Manage' },

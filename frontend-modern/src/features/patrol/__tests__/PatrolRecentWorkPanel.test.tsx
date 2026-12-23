@@ -49,12 +49,10 @@ describe('PatrolRecentWorkPanel', () => {
       );
       const onInitialLoad = vi.fn();
       render(() => <PatrolRecentWorkPanel onInitialLoad={onInitialLoad} />);
-      expect(screen.getByText('Loading verified work…')).toBeInTheDocument();
       expect(onInitialLoad).not.toHaveBeenCalled();
       if (outcome === 'success') finish(response([]));
       else fail(new Error('Receipts unavailable'));
       await waitFor(() => expect(onInitialLoad).toHaveBeenCalledTimes(1));
-      expect(screen.queryByText('Loading verified work…')).not.toBeInTheDocument();
       apiMocks.getReceipts.mockResolvedValue(response([receipt()]));
       document.dispatchEvent(new Event('visibilitychange'));
       await screen.findByText('Jellyfin');
@@ -111,11 +109,11 @@ describe('PatrolRecentWorkPanel', () => {
   it('does not imply successful work when there is no verified receipt', async () => {
     apiMocks.getReceipts.mockResolvedValue(response([]));
 
-    render(() => <PatrolRecentWorkPanel />);
+    const { container } = render(() => <PatrolRecentWorkPanel />);
+    await waitFor(() => expect(apiMocks.getReceipts).toHaveBeenCalled());
+    await Promise.resolve();
 
-    expect(
-      await screen.findByRole('heading', { name: 'No verified outcomes yet' }),
-    ).toBeInTheDocument();
+    expect(container.querySelector('section')).toBeNull();
     expect(screen.queryByText('Verified')).not.toBeInTheDocument();
   });
 

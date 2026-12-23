@@ -10655,6 +10655,20 @@ encrypted config key handling are unchanged. Verified by
 `TestAIConfig_PatrolReasoningEffort` and
 `TestAISettingsHandler_UpdateSettings_PatrolReasoningEffort`.
 
+### Patrol's rounds read backups and storage only (23 December 2026)
+
+`internal/ai/patrol_rounds.go` reads last-backup times, pool states and disk health
+that Pulse already holds, and `internal/api/patrol_rounds.go` returns what it made
+of them. Nothing about collecting, restoring or keeping backups changes. A guest
+without a backup is a note, and one older than 30 days needs attention. The new
+`ai_patrol_rounds.enc` can be lost without harm: the next round makes it again.
+
+### Listing update schedules reads the last backup only (23 December 2026)
+
+The list in `internal/api/patrol_updates.go` returns the last backup time that Pulse
+already holds for each guest. How backups are collected, required before an update,
+kept or restored is unchanged. Proof: `patrol_updates_test.go`.
+
 ### Summary page (23 December 2026)
 
 Summary lists storage pools and the backup verdict but owns neither. Pools link
@@ -10670,3 +10684,9 @@ its policy and recovery points are read, never changed.
 opened Summary, as a local daily count in its own tally file. It opens no
 storage, backup or recovery read or write path and changes no projection. The
 security-privacy contract owns the tally and the schema v27 field.
+
+### Old package lists change no backup rule (23 December 2026)
+
+`internal/api/patrol_updates.go` and `AgentPackageUpdateMeta` now carry whether a
+system's package lists are missing or old. The backup a schedule requires, and how
+its age is read, are unchanged. Proof: `patrol_updates_test.go`.

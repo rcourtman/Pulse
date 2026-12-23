@@ -745,6 +745,8 @@ describe('docsLinks', () => {
       '`destination_not_allowed` when an organization administrator',
     );
     // A schedule is a standing approval, so its gate has to be stated.
+    expect(apiReference).toContain('- `GET /api/ai/patrol/updates` (`ai:execute`)');
+    expect(apiReference).toContain('`fix_host_id`');
     const updates = apiReference.split('- `PUT /api/ai/patrol/updates`')[1].split('\n- `')[0];
     expect(updates).toContain('permission to approve and');
     expect(updates).toContain('Returns `402` without Pro');
@@ -1080,6 +1082,9 @@ describe('docsLinks', () => {
     expect(apiReference).toContain('`POST /api/ai/patrol/objectives`');
     expect(apiReference).toContain('`PATCH /api/ai/patrol/objectives/{id}`');
     expect(apiReference).toContain('`POST /api/ai/patrol/instructions/read`');
+    expect(apiReference).toContain('`stale_lists`');
+    expect(apiReference).toContain('`GET /api/ai/patrol/rounds`');
+    expect(apiReference).toContain('`POST /api/ai/patrol/rounds`');
     expect(apiReference).toContain('Clients cannot submit either');
     expect(apiReference).toContain('validated, installed read-only observer with a live');
     expect(apiReference).toContain('`409 patrol_objective_revision_conflict`');

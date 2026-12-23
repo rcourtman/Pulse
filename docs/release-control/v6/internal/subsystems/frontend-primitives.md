@@ -6068,14 +6068,10 @@ sections inside the drawer must follow the same pattern (or wrap in
 their own local Suspense) rather than relying on `createResource`,
 which propagates suspension to the closest ancestor.
 
-The Patrol page header copy lives in a single canonical helper at
-`frontend-modern/src/utils/patrolPagePresentation.ts`. The page-title
-tooltip on `PatrolIntelligenceHeader.tsx` must read from
-`PATROL_PAGE_TITLE_TOOLTIP` exported alongside the description rather
-than carrying an inline copy, so hover and inline never drift apart on
-what Patrol actually owns: watching infrastructure, detecting issues,
-recording findings, and escalating into governed investigation/action
-only when the selected Patrol mode allows it.
+The Patrol page title and the sentence under it come from
+`frontend-modern/src/utils/patrolPagePresentation.ts`, read by
+`PatrolPageHeader.tsx`. That header also owns "Look now" and the link to Patrol
+settings. `PatrolIntelligenceHeader.tsx` is the "AI checks" strip below it.
 The same `PatrolIntelligenceHeader.tsx` shell renders no
 trust-at-a-glance summary under the page title (Patrol's contract forbids a
 second header trust line), and no page renders a trust counter row:
@@ -6091,11 +6087,6 @@ reads `checked N resources` for every completed run with a positive count
 renders no assessment shell today; if one returns, its coverage caveats must
 come from the same run-history facts so they do not contradict the coverage
 the header line shows.
-The same header row may surface `Trigger status` when
-`getPatrolTriggerStatusSummary` returns a runtime-relevant value from the
-Patrol status payload. That text is page-owned operational metadata inside the
-existing header row, not a new shared primitive, nested status card, or
-secondary verdict band.
 
 Shared frontend empty states, thresholds empty states, and discovery guidance
 that mention the Infrastructure settings destination now consume
@@ -12236,7 +12227,13 @@ existing primitives. Proof: `infrastructureMapDiagram.test.ts`.
 
 `PatrolUpdateSchedule.tsx` sits above Watching in the Patrol tab and uses the shared
 form fields, pill buttons and callouts. No primitive changes. The action origin
-label for a schedule is "From Patrol".
+label for a schedule is "From Patrol". `PatrolUpdatesPanel.tsx` sets the same schedule
+for many resources and shares its fields through `PatrolUpdateFields.tsx`.
+`PatrolUpdateGap.tsx` opens the existing command access and update check dialogs.
+
+The Patrol settings page keeps the settings shell, form fields and toggles. Only its
+labels, its order and the self-saving **Everyday checks** toggle changed. Proof:
+`frontend-modern/src/components/Settings/__tests__/AISettings.test.tsx`.
 
 ### Looking for system updates has a name (23 December 2026)
 
@@ -12294,3 +12291,13 @@ mark, and a paused watch fades it. The Map draws the same badge from
 `MAP_PALETTES`. Proofs: `PulsePatrolLogo.test.tsx`, `PatrolWatchMark.test.tsx`,
 `patrolColour.test.ts`, `infrastructureMapDiagram.test.ts` and
 `AppLayout.test.tsx`.
+
+### Patrol's rounds in shared surfaces (23 December 2026)
+
+`PatrolWatchMark.tsx`, `PatrolWatchStrip.tsx` and the Map read
+`patrolPresenceFor`. A mark is fainter where nobody gave Patrol an instruction. On
+wide Map tiles the badge sits on the edge, clear of the reading. The Map's sweep
+(`patrol-look` in `index.css`) uses Patrol's colour token and respects reduced
+motion. The Patrol tab in `AppLayout.tsx` needs AI or Patrol's rounds.
+Proofs: `frontend-modern/src/__tests__/AppLayout.test.tsx` and
+`frontend-modern/src/features/patrol/__tests__/patrolRounds.test.tsx`.

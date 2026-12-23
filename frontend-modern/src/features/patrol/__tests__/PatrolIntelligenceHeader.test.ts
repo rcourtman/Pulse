@@ -41,9 +41,6 @@ describe('PatrolIntelligenceHeader', () => {
     expect(headerSource).toContain(
       'flex min-h-11 items-center justify-center gap-2 rounded-md border border-border',
     );
-    expect(headerSource).toContain(
-      'flex min-h-11 items-center justify-center gap-2 rounded-md border border-transparent',
-    );
   });
 
   it('makes Patrol mode a simple four-level choice without rendering plan-locked paid modes', () => {

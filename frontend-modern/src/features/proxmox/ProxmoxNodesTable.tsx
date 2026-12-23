@@ -1,4 +1,5 @@
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { PatrolWatchMark } from '@/features/patrol/PatrolWatchMark';
 import {
   describeHostRowStatus,
   getHostRowAlertPresentation,
@@ -726,27 +727,30 @@ export const ProxmoxNodesTable: Component<{
                               }
                             />
                             <div class="min-w-0 flex-1">
-                              <ResourceNameWithWebInterfaceLink
-                                name={name()}
-                                url={externalUrl()}
-                                class={`min-w-0 ${usesCondensedIdentity() ? '[&>a]:hidden' : ''}`}
-                                nameClass="truncate font-semibold text-base-content"
-                                title={
-                                  nativeNodeName() && nativeNodeName() !== name()
-                                    ? `${name()} · Proxmox node ${nativeNodeName()}`
-                                    : `Open ${name()} web interface`
-                                }
-                              >
-                                <PlatformHostScopeNameButton
+                              <span class="flex min-w-0 items-center gap-1.5">
+                                <ResourceNameWithWebInterfaceLink
                                   name={name()}
-                                  workloadNoun="guests"
-                                  controlsId="proxmox-guests-section"
-                                  selected={isGuestFilterSelected()}
-                                  onSelect={showGuests}
+                                  url={externalUrl()}
+                                  class={`min-w-0 ${usesCondensedIdentity() ? '[&>a]:hidden' : ''}`}
+                                  nameClass="truncate font-semibold text-base-content"
+                                  title={
+                                    nativeNodeName() && nativeNodeName() !== name()
+                                      ? `${name()} · Proxmox node ${nativeNodeName()}`
+                                      : `Open ${name()} web interface`
+                                  }
                                 >
-                                  {visibleNodeLabel()}
-                                </PlatformHostScopeNameButton>
-                              </ResourceNameWithWebInterfaceLink>
+                                  <PlatformHostScopeNameButton
+                                    name={name()}
+                                    workloadNoun="guests"
+                                    controlsId="proxmox-guests-section"
+                                    selected={isGuestFilterSelected()}
+                                    onSelect={showGuests}
+                                  >
+                                    {visibleNodeLabel()}
+                                  </PlatformHostScopeNameButton>
+                                </ResourceNameWithWebInterfaceLink>
+                                <PatrolWatchMark resourceId={node.id} />
+                              </span>
                               <Show when={!showReadings()}>
                                 <span
                                   class="block text-[10px] leading-tight font-semibold text-base-content"

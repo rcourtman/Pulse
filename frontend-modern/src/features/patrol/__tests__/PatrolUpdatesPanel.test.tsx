@@ -1,0 +1,169 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
+import { Route, Router } from '@solidjs/router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PatrolRounds, PatrolUpdatePlan, PatrolUpdateSubject } from '@/api/patrol';
+
+const api = vi.hoisted(() => ({
+  getPatrolUpdateSubjects: vi.fn(),
+  savePatrolUpdates: vi.fn(),
+  stopPatrolUpdates: vi.fn(),
+}));
+const access = vi.hoisted(() => ({ canAct: true }));
+const mocks = vi.hoisted(() => ({ rounds: null as unknown }));
+vi.mock('@/api/patrol', () => api);
+vi.mock('@/hooks/useResources', () => ({ useResources: () => ({ resources: () => [] }) }));
+vi.mock('@/stores/patrolRounds', () => ({
+  patrolRoundsStore: { rounds: () => mocks.rounds as PatrolRounds | null },
+}));
+vi.mock('../patrolSessionAccess', () => ({ sessionCanActOnPatrolActions: () => access.canAct }));
+vi.mock('@/stores/sessionPresentationPolicy', async (original) => ({
+  ...(await original<typeof import('@/stores/sessionPresentationPolicy')>()),
+  presentationPolicyHidesUpgradePrompts: () => false,
+}));
+
+import { PatrolUpdatesPanel } from '../PatrolUpdatesPanel';
+
+const subject = (
+  id: string,
+  type: string,
+  status: Partial<PatrolUpdateSubject['status']> = {},
+  plan?: PatrolUpdatePlan,
+): PatrolUpdateSubject => ({
+  resource_id: id,
+  name: id,
+  type,
+  status: { waiting: 0, ...status },
+  ...(plan ? { plan } : {}),
+});
+
+const plan = (overrides: Partial<PatrolUpdatePlan> = {}): PatrolUpdatePlan => ({
+  days: ['sun'],
+  start_minute: 180,
+  end_minute: 300,
+  timezone: 'Europe/London',
+  backup_days: 0,
+  revision: 2,
+  ...overrides,
+});
+
+const show = async (subjects: PatrolUpdateSubject[], path = '/patrol/protection') => {
+  window.history.replaceState(null, '', path);
+  api.getPatrolUpdateSubjects.mockResolvedValue(subjects);
+  render(() => (
+    <Router>
+      <Route path="*" component={PatrolUpdatesPanel} />
+    </Router>
+  ));
+  return screen.findByTestId('patrol-updates');
+};
+
+describe('PatrolUpdatesPanel', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    access.canAct = true;
+    mocks.rounds = null;
+  });
+  afterEach(cleanup);
+
+  it('hands a whole group to Patrol at once, and asks for backups only where there can be one', async () => {
+    api.savePatrolUpdates.mockResolvedValue({});
+    const panel = await show([
+      subject('pihole', 'system-container', { waiting: 3, guest: true }),
+      subject('plex', 'system-container', { waiting: 1, guest: true }),
+      subject('traefik', 'app-container'),
+      subject('windows', 'vm', { gap: 'Install the Pulse agent inside it.', guest: true }),
+    ]);
+    expect(panel).toHaveTextContent('4 updates are waiting on 2 things that nobody keeps updated.');
+    expect(panel).toHaveTextContent('Install the Pulse agent inside it.windows');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose what to keep updated' }));
+    expect(screen.queryByRole('checkbox', { name: /windows/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose all LXC containers' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'traefik' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep 3 things updated' }));
+
+    await waitFor(() => expect(api.savePatrolUpdates).toHaveBeenCalledTimes(3));
+    expect(
+      api.savePatrolUpdates.mock.calls.map(([id, schedule, revision]) => [
+        id,
+        schedule.backup_days,
+        revision,
+      ]),
+    ).toEqual([
+      ['pihole', 7, 0],
+      ['plex', 7, 0],
+      ['traefik', 0, 0],
+    ]);
+    await waitFor(() => expect(api.getPatrolUpdateSubjects).toHaveBeenCalledTimes(2));
+  });
+
+  it('saves the rest when one of them fails, and names it', async () => {
+    api.savePatrolUpdates.mockImplementation(async (id: string) => {
+      if (id === 'one') throw new Error('Pulse no longer sees this.');
+    });
+    await show([subject('one', 'agent'), subject('two', 'agent')]);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose what to keep updated' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose all Machines' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep 2 things updated' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('one: Pulse no longer sees this.');
+    expect(api.savePatrolUpdates).toHaveBeenCalledTimes(2);
+  });
+
+  it('lists what shares a schedule together and changes it together', async () => {
+    api.savePatrolUpdates.mockResolvedValue({});
+    await show([
+      subject('a', 'agent', {}, plan()),
+      subject('b', 'agent', {}, plan({ revision: 5 })),
+      subject('c', 'agent', {}, plan({ days: [], stopped: true })),
+    ]);
+    const sunday = screen.getByRole('region', { name: /every Sunday between 03:00 and 05:00/ });
+    expect(within(sunday).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getByText(/Patrol stopped after a failed update/)).toBeInTheDocument();
+
+    fireEvent.click(within(sunday).getByRole('button', { name: /^Change every Sunday/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Saturday' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.savePatrolUpdates).toHaveBeenCalledTimes(2));
+    expect(api.savePatrolUpdates).toHaveBeenCalledWith(
+      'b',
+      expect.objectContaining({ days: ['sat', 'sun'], timezone: 'Europe/London' }),
+      5,
+    );
+  });
+
+  it('asks before it stops updating something', async () => {
+    api.stopPatrolUpdates.mockResolvedValue(undefined);
+    await show([subject('a', 'agent', {}, plan())]);
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off updates for a' }));
+    expect(api.stopPatrolUpdates).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop updating it' }));
+    await waitFor(() => expect(api.stopPatrolUpdates).toHaveBeenCalledWith('a'));
+  });
+
+  it('comes from waiting security updates with those chosen', async () => {
+    mocks.rounds = {
+      resources: [
+        { resource_id: 'pihole', issues: [{ id: 'security_updates' }] },
+        { resource_id: 'plex', issues: [{ id: 'backup' }] },
+      ],
+    };
+    await show(
+      [subject('pihole', 'system-container'), subject('plex', 'system-container')],
+      '/patrol/protection?keep-updated=security_updates',
+    );
+    expect(await screen.findByRole('checkbox', { name: 'pihole' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'plex' })).not.toBeChecked();
+  });
+
+  it('says what waits and leads to Pro without it', async () => {
+    await show([subject('a', 'agent', { waiting: 2, needs_pro: true })]);
+    expect(screen.getByRole('link', { name: 'Get Pro to turn this on' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Choose what to keep updated' })).toBeNull();
+  });
+
+  it('only shows the schedules to someone who cannot change them', async () => {
+    access.canAct = false;
+    await show([subject('a', 'agent', {}, plan()), subject('b', 'agent')]);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+});

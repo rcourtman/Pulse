@@ -77,12 +77,17 @@ func TestPatrolUpdatePlanRejectsWhatItCannotKeep(t *testing.T) {
 
 type fakeUpdateInstaller struct {
 	status   PatrolUpdateStatus
+	subjects []PatrolUpdateSubject
 	requests []PatrolUpdateRequest
 	run      func(PatrolUpdateRequest) PatrolUpdateRun
 }
 
 func (f *fakeUpdateInstaller) UpdateStatus(context.Context, string) PatrolUpdateStatus {
 	return f.status
+}
+
+func (f *fakeUpdateInstaller) UpdateSubjects(context.Context) ([]PatrolUpdateSubject, error) {
+	return f.subjects, nil
 }
 
 func (f *fakeUpdateInstaller) InstallUpdates(_ context.Context, _ PatrolUpdatePlan, request PatrolUpdateRequest) PatrolUpdateRun {
@@ -406,5 +411,36 @@ func TestPatrolUpdatesWaitForAgentsAfterAStart(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("updates did not start afterwards")
+	}
+}
+
+func TestPatrolListsWhatItCouldKeepUpdated(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.patrol.SetUpdateInstaller(h.installer)
+	planned := dailyUpdatePlan().ResourceID
+	list := func() []PatrolUpdateSubject {
+		t.Helper()
+		subjects, err := h.patrol.UpdateSubjects(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return subjects
+	}
+
+	h.installer.subjects = []PatrolUpdateSubject{
+		{ResourceID: "z", Name: "zeta"}, {ResourceID: planned, Name: "Beta"}, {ResourceID: "inside", Name: "alpha", Repeats: true},
+	}
+	if got := list(); len(got) != 2 || got[0].ResourceID != planned || got[0].Plan == nil || got[1].Plan != nil {
+		t.Fatalf("listed %+v", got)
+	}
+	// A schedule on the agent inside a guest stays in sight.
+	h.installer.subjects = []PatrolUpdateSubject{{ResourceID: planned, Name: "Beta", Repeats: true}}
+	if got := list(); len(got) != 1 || got[0].Plan == nil {
+		t.Fatalf("listed %+v", got)
+	}
+	// So does one for something that is gone, so that it can be removed.
+	h.installer.subjects = nil
+	if got := list(); len(got) != 1 || got[0].ResourceID != planned || got[0].Name != "" {
+		t.Fatalf("listed %+v", got)
 	}
 }

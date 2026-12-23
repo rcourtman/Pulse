@@ -9126,9 +9126,9 @@ Proof: `internal/ai/patrol_host_disk_wake_test.go`.
 ### Patrol navigation counts findings (22 December 2026)
 
 The Patrol navigation count reads open Patrol findings from
-`aiIntelligenceStore.patrolOpenWorkCount`, including findings that wait on an
-approval. It no longer reads the alert attention summary. The tab still appears
-only when the session's AI capability is enabled.
+`aiIntelligenceStore.patrolOpenWorkSubjects`, including findings that wait on an
+approval, together with what needs somebody on Patrol's last round. It no longer reads the alert attention summary. The tab appears
+when the session's AI capability is enabled or Patrol makes rounds.
 
 ### Top-level Availability page and inline management (24 November 2026)
 
@@ -9312,6 +9312,37 @@ Proofs: `account_test.go` and `chatgpt_test.go`.
   - `patrolModelReadinessCacheKey` includes `cfg.GetPatrolReasoningEffort()`, and `aiSettingsUpdateRequiresPatrolPreflight` triggers re-verification when the effective Patrol reasoning effort changes.
 - **Proofs:** `internal/ai/providers/openai_test.go`, `issue1624_ollama_probe_options_test.go`, `subscription_agent_test.go`, `internal/config/ai_config_test.go`, `internal/ai/chat/agentic_additional_test.go`, `internal/ai/patrol_preflight_test.go`, `internal/ai/patrol_model_readiness_test.go`, and `internal/api/ai_handlers_test.go`.
 
+### Patrol's rounds use no model (23 December 2026)
+
+`internal/ai/patrol_rounds.go` looks at everything in the resource registry every
+five minutes, and every minute until agents have settled after a start. Each check
+answers `ok`, `note`, `attention` or `unknown`, and missing data is always
+`unknown`. A round sends nothing to a provider, starts no command, raises no
+finding and sends no notification. Rounds run with AI turned off and can be
+turned off separately.
+
+- Security updates and restarts need attention after they have waited 7 days, and
+  a Proxmox backup after 30. A guest without any backup is a note, because many
+  guests don't need one.
+- `patrol_os_support.go` holds the dates on which systems stop getting free
+  security fixes. A system it doesn't know is `unknown`.
+- "This is fine" lasts until the check passes again, so a problem that returns is
+  shown again.
+- An agent inside a guest is the same thing as the guest and is counted once.
+- The last round, what was accepted and a log of at most 300 entries are stored in
+  `ai_patrol_rounds.enc`. Update schedules write what they installed to the same
+  log.
+
+Proof: `internal/ai/patrol_rounds_test.go`.
+
+### Update schedules for many resources (23 December 2026)
+
+`PatrolService.UpdateSubjects` lists everything a schedule can cover, with the saved
+schedule and the reason where Patrol can't update. It leaves out the agent inside a
+listed guest unless that agent has a schedule, and keeps schedules of resources that
+are gone so a person can remove them. Each resource keeps its own schedule, so one
+that fails stops alone. Proof: `internal/ai/patrol_updates_test.go`.
+
 ### Summary page (23 December 2026)
 
 The Summary route and its two ways in are registered in `App.tsx` and
@@ -9331,3 +9362,11 @@ between tabs can change, so that all of them stay on screen.
 `AppLayout.tsx` draws one entry for Summary and the Map in builds that show
 Summary. Patrol, Assistant and Actions keep their tabs, badges, routes and
 access rules.
+
+### Nothing waiting is not the same as up to date (23 December 2026)
+
+Patrol's rounds answer `unknown`, not `ok`, when nothing waits only because the
+package lists are missing or over a month old, or when a container's Proxmox
+machine could not look inside in time. A Proxmox node without a Pulse agent is
+told which setup it needs. Proofs: `patrol_rounds_test.go`,
+`patrol_updates_test.go`.

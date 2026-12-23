@@ -77,6 +77,12 @@ describe('PatrolUpdateSchedule', () => {
     expect(screen.queryByLabelText('Only with a backup from')).not.toBeInTheDocument();
   });
 
+  it('does not call old package lists up to date', async () => {
+    const card = await show({ status: { waiting: 0, stale_lists: true } });
+    expect(card).toHaveTextContent("Pulse can't tell which updates are waiting");
+    expect(card).not.toHaveTextContent('No updates are waiting');
+  });
+
   it('keeps at least one day', async () => {
     await show({ status: { waiting: 0 }, plan: { ...plan, days: ['sun'] } });
     fireEvent.click(screen.getByRole('button', { name: 'Change' }));

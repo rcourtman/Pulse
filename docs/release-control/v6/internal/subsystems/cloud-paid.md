@@ -4578,8 +4578,10 @@ no longer list history as a paid line. Continuing subscribers lose nothing.
 
 ### Patrol navigation count is not an entitlement (22 December 2026)
 
-The Patrol tab counts open Patrol findings instead of active alerts. Plan gating,
-upgrade prompts and the tab's visibility are unchanged.
+The Patrol tab counts what needs somebody in Patrol instead of active alerts.
+Plan gating and upgrade prompts are unchanged. Since 23 December 2026 the tab also
+shows without AI while Patrol makes its rounds. Rounds are free on every plan, and
+switching organization clears them. Letting Patrol install updates stays Pro.
 
 ### Top-level Availability page and inline management (24 November 2026)
 

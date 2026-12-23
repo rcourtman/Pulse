@@ -677,7 +677,7 @@ describe('aiFindingPresentation', () => {
       expect(findingsPanelSource).toMatch(/\{' · '\}\s*\{reminder\(\)\.label\}/);
     });
 
-    it('keeps the Open work heading free of a duplicate count badge', () => {
+    it('keeps the What Patrol found heading free of a duplicate count badge', () => {
       expect(patrolWorkspaceSource).toContain('queueAffectedResourceCount');
       expect(patrolWorkspaceSource).not.toContain('getPatrolQueueBadgeLabel');
       expect(patrolWorkspaceSource).not.toContain('{queueBadgeLabel()}');
