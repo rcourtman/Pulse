@@ -5718,6 +5718,11 @@ was disabled at process boot. The approval cleanup loop must follow owned AI
 runtime lifetime rather than an HTTP request context, and approval persistence
 may fail closed only when AI is actually disabled instead of because runtime
 enablement happened after startup.
+Patrol follows the same rule. Startup skips an organization whose AI is not set
+up, and wires Patrol without its loop when Patrol is off. A settings save that
+makes Patrol runnable must therefore start it (`ensurePatrolStartedForOrg` in
+`internal/api/router_ai_wiring.go`), on the Router's lifetime and never on the
+request's. `patrol_start_after_settings_test.go` proves both cases.
 Pending approval reads from that store must be deterministic across web, mobile
 relay, and API consumers: live pending approvals are ordered by soonest expiry,
 then highest operational risk, then oldest request time, with approval ID as
