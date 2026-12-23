@@ -1626,6 +1626,115 @@ describe('AISettings provider save failure context', () => {
     expect(screen.getByText(/last evaluated 2h ago/)).toBeInTheDocument();
     expect(runPatrolModelReadinessMock).not.toHaveBeenCalled();
   });
+
+  it('hydrates, updates, resets, and clears patrol_reasoning_effort in Patrol settings (#7280)', async () => {
+    const initial = {
+      ...baseSettings(),
+      enabled: true,
+      configured: true,
+      model: 'openai:qwen3-8b',
+      patrol_model: 'openai:qwen3-8b',
+      openai_configured: true,
+      openai_base_url: 'http://127.0.0.1:8080/v1',
+      configured_providers: ['openai'] as AISettingsType['configured_providers'],
+    };
+    getSettingsMock.mockResolvedValue(initial);
+    updateSettingsMock
+      .mockResolvedValueOnce({
+        ...initial,
+        patrol_reasoning_effort: 'none',
+      })
+      .mockResolvedValueOnce({
+        ...initial,
+      });
+
+    renderComponent('patrol');
+
+    const effortSelect = (await screen.findByLabelText('Reasoning effort')) as HTMLSelectElement;
+    expect(effortSelect.value).toBe('');
+    expect(
+      screen.queryByText(/Save Patrol settings before running Check Patrol model/i),
+    ).not.toBeInTheDocument();
+    expect(hasUnsavedSettingsPanelDraft()).toBe(false);
+
+    // Changing to 'none' marks draft unsaved and shows the save-before-check note.
+    fireEvent.change(effortSelect, { target: { value: 'none' } });
+    expect(effortSelect.value).toBe('none');
+    expect(hasUnsavedSettingsPanelDraft()).toBe(true);
+    expect(
+      screen.getByText(/Save Patrol settings before running Check Patrol model/i),
+    ).toBeInTheDocument();
+
+    // Resetting restores the saved default and clears the unsaved note.
+    fireEvent.click(screen.getByRole('button', { name: /Reset Patrol settings/i }));
+    expect(effortSelect.value).toBe('');
+    expect(hasUnsavedSettingsPanelDraft()).toBe(false);
+    expect(
+      screen.queryByText(/Save Patrol settings before running Check Patrol model/i),
+    ).not.toBeInTheDocument();
+
+    // Saving 'none' sends patrol_reasoning_effort: 'none'.
+    fireEvent.change(effortSelect, { target: { value: 'none' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Patrol settings/i }));
+
+    await waitFor(() => {
+      expect(updateSettingsMock).toHaveBeenCalledTimes(1);
+    });
+    expect(updateSettingsMock.mock.calls[0][0]).toMatchObject({
+      patrol_reasoning_effort: 'none',
+    });
+    expect(effortSelect.value).toBe('none');
+    expect(
+      screen.queryByText(/Save Patrol settings before running Check Patrol model/i),
+    ).not.toBeInTheDocument();
+
+    // Clearing back to default sends patrol_reasoning_effort: ''.
+    fireEvent.change(effortSelect, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Patrol settings/i }));
+
+    await waitFor(() => {
+      expect(updateSettingsMock).toHaveBeenCalledTimes(2);
+    });
+    expect(updateSettingsMock.mock.calls[1][0]).toMatchObject({
+      patrol_reasoning_effort: '',
+    });
+    expect(effortSelect.value).toBe('');
+  });
+
+  it('omits patrol_reasoning_effort from PUT payload when unchanged and hydrates saved values', async () => {
+    const initial = {
+      ...baseSettings(),
+      enabled: true,
+      configured: true,
+      model: 'openai:qwen3-8b',
+      patrol_model: 'openai:qwen3-8b',
+      patrol_reasoning_effort: 'none' as const,
+      openai_configured: true,
+      configured_providers: ['openai'] as AISettingsType['configured_providers'],
+    };
+    getSettingsMock.mockResolvedValue(initial);
+    updateSettingsMock.mockResolvedValue({
+      ...initial,
+      patrol_interval_minutes: 720,
+    });
+
+    renderComponent('patrol');
+
+    const effortSelect = (await screen.findByLabelText('Reasoning effort')) as HTMLSelectElement;
+    expect(effortSelect.value).toBe('none');
+
+    const scheduleSelect = screen.getByLabelText('Schedule') as HTMLSelectElement;
+    fireEvent.change(scheduleSelect, { target: { value: '720' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Patrol settings/i }));
+
+    await waitFor(() => {
+      expect(updateSettingsMock).toHaveBeenCalledTimes(1);
+    });
+    expect(updateSettingsMock.mock.calls[0][0]).toMatchObject({
+      patrol_interval_minutes: 720,
+    });
+    expect(updateSettingsMock.mock.calls[0][0]).not.toHaveProperty('patrol_reasoning_effort');
+  });
 });
 
 describe('AISettings provider setup flow', () => {

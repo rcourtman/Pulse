@@ -7,7 +7,10 @@ import {
 } from '@/components/Settings/AIModelSelectionSection';
 import { AIProviderRuntimeControlsSection } from '@/components/Settings/AIRuntimeControlsSection';
 import { AISettingsStatusAndActions } from '@/components/Settings/AISettingsStatusAndActions';
-import { useAISettingsState } from '@/components/Settings/useAISettingsState';
+import {
+  normalizePatrolReasoningEffort,
+  useAISettingsState,
+} from '@/components/Settings/useAISettingsState';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import SettingsPanel from '@/components/shared/SettingsPanel';
@@ -358,7 +361,39 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
 
       <div class="space-y-3">
         <h3 class="text-sm font-semibold text-base-content">Model readiness</h3>
-        <AIModelOverrideField state={props.state} kind="patrol" includePatrolReadiness />
+        <AIModelOverrideField state={props.state} kind="patrol" includePatrolReadiness>
+          <div class="mt-3">
+            <FormSelect
+              id="ai-patrol-reasoning-effort"
+              label="Reasoning effort"
+              value={props.state.form.patrolReasoningEffort}
+              onChange={(event) =>
+                props.state.setForm(
+                  'patrolReasoningEffort',
+                  normalizePatrolReasoningEffort(event.currentTarget.value),
+                )
+              }
+              disabled={props.state.saving()}
+              fieldClass="gap-1.5"
+              labelClass="text-xs font-medium text-muted"
+              selectBaseClass="w-full min-h-10 rounded-md border border-border bg-surface px-3 py-2 text-sm text-base-content"
+              help="Controls how much thinking budget Patrol requests on supported providers and OpenAI-compatible endpoints. Choose None if a thinking model runs out of output tokens."
+              helpClass="text-[11px] text-muted"
+            >
+              <option value="">Default (low for Watch)</option>
+              <option value="none">None (disable thinking)</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </FormSelect>
+            <Show when={props.state.patrolReasoningEffortUnsaved()}>
+              <p class="mt-1 text-[11px] text-amber-600 dark:text-amber-400" role="status">
+                Save Patrol settings before running Check Patrol model so the check uses this
+                reasoning effort.
+              </p>
+            </Show>
+          </div>
+        </AIModelOverrideField>
       </div>
     </div>
   );

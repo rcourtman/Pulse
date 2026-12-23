@@ -1,5 +1,5 @@
 import { A } from '@solidjs/router';
-import { Component, For, Show, createMemo } from 'solid-js';
+import { Component, For, Show, createMemo, type JSX } from 'solid-js';
 import { AIProviderConfigurationSection } from '@/components/Settings/AIProviderConfigurationSection';
 import { isModelProviderConfigured } from '@/components/Settings/aiSettingsModel';
 import { settingsTabPath } from '@/components/Settings/settingsNavigationModel';
@@ -478,6 +478,7 @@ export const AIModelOverrideField: Component<{
   state: AISettingsState;
   kind: AIModelOverrideKind;
   includePatrolReadiness?: boolean;
+  children?: JSX.Element;
 }> = (props) => {
   const { state } = props;
   const config = () => MODEL_OVERRIDE_CONFIG[props.kind];
@@ -585,6 +586,7 @@ export const AIModelOverrideField: Component<{
       <Show when={guidesPatrol()}>
         <PatrolCostPreview state={state} />
       </Show>
+      {props.children}
       <Show when={props.includePatrolReadiness}>
         <PatrolModelReadinessControl state={state} />
       </Show>
