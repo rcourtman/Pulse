@@ -38,10 +38,10 @@ export const PatrolWatchStrip: Component<{ resourceIds: readonly string[] }> = (
   return (
     <Show when={patrolWatchStore.loaded() && (count().active > 0 || showTip())}>
       <div
-        class="flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+        class="flex items-center gap-2 rounded-lg border border-patrol-edge bg-patrol-tint px-3 py-2 text-sm"
         data-testid="patrol-watch-strip"
       >
-        <PulsePatrolLogo class="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" decorative />
+        <PulsePatrolLogo class="h-4 w-4 shrink-0" decorative />
         <Show
           when={count().active > 0}
           fallback={

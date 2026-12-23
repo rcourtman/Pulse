@@ -2179,7 +2179,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
           <A
             href={buildPatrolWorkspacePath('protection')}
             data-testid="infrastructure-map-patrol"
-            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-blue-800 transition-colors hover:bg-blue-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2.5 sm:py-0.5 dark:border-blue-700/80 dark:bg-blue-900/30 dark:text-blue-200 dark:hover:bg-blue-900/50"
+            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-patrol-edge bg-patrol-tint px-3 py-1.5 text-xs font-medium whitespace-nowrap text-patrol-content transition-colors hover:border-patrol focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2.5 sm:py-0.5"
           >
             <PulsePatrolLogo class="h-3.5 w-3.5 shrink-0" decorative />
             <span>{describePatrolWatchCount(patrolCount())}</span>

@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "base_sha": "423889de3ff6d47601e0c778cce304fd05987159",
+  "verified_at": "2026-12-23T11:47:35Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/index.css"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/AppLayout.tsx": "c669662ecf587884461912d232be8d8db86085e762d4f24545664b24a6ee917f",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "f7fbad9fb38214d8b8ba57150a843a1f15b13af5ec58d027909186108241aa7d",
+    "frontend-modern/src/index.css": "314ba517fa5ae7b27153e67cbd028ba7b42e278417ebec97746f622a38d2fe29"
+  },
+  "routes": [
+    "/summary",
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "One Summary entry in the desktop tab bar and in the phone header. No separate Map tab or button.",
+    "The Summary and Map tabs sit at the same height on both pages, so they do not move when switching.",
+    "On the Map the entry stays highlighted with aria-current true, and the Map tab is the current page.",
+    "The full mock estate's 12 tabs, including Settings and its badge, fit at 1440x900 and at 1024x768.",
+    "Nothing scrolls sideways at 390x844, and the start page button fits beside the two tabs.",
+    "Beside Summary the Map's filter button names what it counts, as in 53 tiles need attention, at 1440x900 and 390x844."
+  ],
+  "interactions": [
+    "Signed in, opened Summary, pressed Map, saw the drawing load and the browser tab title change to Map.",
+    "Used Back to return to Summary.",
+    "Opened both pages at 1440, 1024 and 390 pixels wide.",
+    "Read the console: a 401 from before sign-in, and at times an update plan request cut off by leaving the page."
+  ],
+  "browser": "Headless Chromium against a production build marked as a development build, with a private mock Pulse backend"
+}

@@ -106,6 +106,7 @@ func (m *Manager) checkPMG(pmg models.PMGInstance, observe pmgQueueObservationFu
 	m.mu.RLock()
 	if !m.config.Enabled {
 		m.mu.RUnlock()
+		m.interruptAllRunsWhileDisabled()
 		return
 	}
 	if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("pmg"); allDisabled {

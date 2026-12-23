@@ -147,13 +147,23 @@ func (m *Manager) updateConfigLocked(config AlertConfig) alertConfigDiagnostics 
 		diagnostics.guestDefaults = config.GuestDefaults.Clone()
 	}
 
-	// Pending-only temperature runs have no active alert to re-evaluate.
-	// Disabling and re-enabling between reports must not reuse their grace.
-	if m.reevaluateHostDiskTemperaturePendingNoLock() {
-		m.saveActiveAlertsAsync("disk temperature pending policy disabled")
-	}
-	if m.reevaluateHostNativeSensorPendingNoLock() {
-		m.saveActiveAlertsAsync("native sensor pending policy removed")
+	if !m.config.Enabled {
+		// Global alert pause is a gap in continuous evaluation, not continuous
+		// breach or recovery. Drop every pending activation, confirmation, and
+		// intent-grace run and restart firing recovery windows immediately so
+		// pausing and re-enabling between polls never reuses stale timing.
+		if m.interruptAllRunsNoLock() {
+			m.saveActiveAlertsAsync("alerts disabled globally")
+		}
+	} else {
+		// Pending-only temperature runs have no active alert to re-evaluate.
+		// Disabling and re-enabling between reports must not reuse their grace.
+		if m.reevaluateHostDiskTemperaturePendingNoLock() {
+			m.saveActiveAlertsAsync("disk temperature pending policy disabled")
+		}
+		if m.reevaluateHostNativeSensorPendingNoLock() {
+			m.saveActiveAlertsAsync("native sensor pending policy removed")
+		}
 	}
 
 	// Re-evaluate active alerts against new thresholds
@@ -238,106 +248,52 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() []string {
 	truenasDisabled, _ := m.alertPolicyTypeSwitchesNoLock("truenas-system")
 	vmwareDisabled, _ := m.alertPolicyTypeSwitchesNoLock("vmware-host")
 
-	if nodesOfflineDisabled {
-		var nodeAlerts []string
+	if nodesOfflineDisabled || pbsOfflineDisabled || guestsOfflineDisabled || dockerHostsOfflineDisabled ||
+		containersDisabled || servicesDisabled || kubernetesDisabled || truenasDisabled || vmwareDisabled {
+		var toResolve []string
 		for storageKey, alert := range m.activeAlerts {
 			if alert == nil {
 				continue
 			}
+			id := effectiveAlertID(alert, storageKey)
 			resourceType, _ := alert.Metadata["resourceType"].(string)
-			isCanonicalNodeConnectivity := alert.CanonicalKind == string(alertspecs.AlertSpecKindConnectivity) && resourceType == "node"
-			isLegacyNodeConnectivity := alert.Type == "connectivity" && (strings.HasPrefix(alert.ID, "node-offline-") || strings.HasPrefix(storageKey, "node-offline-"))
-			if isCanonicalNodeConnectivity || isLegacyNodeConnectivity {
-				nodeAlerts = append(nodeAlerts, storageKey)
-			}
-		}
-		cleared = m.resolveConfigClearsNoLock(cleared, nodeAlerts...)
-	}
-
-	if pbsOfflineDisabled {
-		var pbsAlerts []string
-		for storageKey, alert := range m.activeAlerts {
-			if alert != nil && alert.CanonicalKind == string(alertspecs.AlertSpecKindConnectivity) {
-				if resourceType, _ := alert.Metadata["resourceType"].(string); resourceType == "pbs" {
-					pbsAlerts = append(pbsAlerts, storageKey)
-				}
-			}
-		}
-		cleared = m.resolveConfigClearsNoLock(cleared, pbsAlerts...)
-	}
-
-	if guestsOfflineDisabled {
-		var guestAlerts []string
-		for storageKey, alert := range m.activeAlerts {
-			if alert != nil && alert.CanonicalKind == string(alertspecs.AlertSpecKindPoweredState) {
-				guestAlerts = append(guestAlerts, storageKey)
-			}
-		}
-		cleared = m.resolveConfigClearsNoLock(cleared, guestAlerts...)
-	}
-
-	if dockerHostsOfflineDisabled {
-		var hostAlerts []string
-		for storageKey, alert := range m.activeAlerts {
-			if alert != nil && alert.CanonicalKind == string(alertspecs.AlertSpecKindConnectivity) {
-				if resourceType, _ := alert.Metadata["resourceType"].(string); resourceType == "docker-host" {
-					hostAlerts = append(hostAlerts, storageKey)
-				}
-			}
-		}
-		cleared = m.resolveConfigClearsNoLock(cleared, hostAlerts...)
-	}
-
-	if containersDisabled {
-		var containerAlerts []string
-		for storageKey, alert := range m.activeAlerts {
-			id := effectiveAlertID(alert, storageKey)
-			if strings.HasPrefix(id, "docker-container-") || isDockerContainerAlert(alert) {
-				containerAlerts = append(containerAlerts, id)
-			}
-		}
-		cleared = m.resolveConfigClearsNoLock(cleared, containerAlerts...)
-		m.dockerRestartTracking = make(map[string]*dockerRestartRecord)
-		m.dockerUpdateFirstSeen = make(map[string]time.Time)
-		m.dockerUpdateFirstSeenByIdentity = make(map[string]time.Time)
-		clear(m.dockerUpdateIdentityOwner)
-		m.dockerUpdateLastObserved = make(map[string]time.Time)
-	}
-	if m.config.DockerDefaults.UpdateAlertDelayHours < 0 && !containersDisabled {
-		cleared = m.clearDockerContainerUpdateAlertsLocked(cleared)
-		m.dockerUpdateFirstSeen = make(map[string]time.Time)
-		m.dockerUpdateFirstSeenByIdentity = make(map[string]time.Time)
-		clear(m.dockerUpdateIdentityOwner)
-		m.dockerUpdateLastObserved = make(map[string]time.Time)
-	}
-	if servicesDisabled {
-		var serviceAlerts []string
-		for storageKey, alert := range m.activeAlerts {
-			id := effectiveAlertID(alert, storageKey)
-			if strings.HasPrefix(id, "docker-service-") || isDockerServiceAlert(alert) {
-				serviceAlerts = append(serviceAlerts, id)
-			}
-		}
-		cleared = m.resolveConfigClearsNoLock(cleared, serviceAlerts...)
-	}
-
-	if kubernetesDisabled || truenasDisabled || vmwareDisabled {
-		var platformAlerts []string
-		for storageKey, alert := range m.activeAlerts {
+			isConn := alert.CanonicalKind == string(alertspecs.AlertSpecKindConnectivity)
 			primaryType := alertPrimaryResourceType(alert)
-			if primaryType == "" {
-				continue
-			}
 			switch {
-			case kubernetesDisabled && isUnifiedKubernetesAlertType(primaryType):
-				platformAlerts = append(platformAlerts, effectiveAlertID(alert, storageKey))
-			case truenasDisabled && isUnifiedTrueNASAlertType(primaryType):
-				platformAlerts = append(platformAlerts, effectiveAlertID(alert, storageKey))
-			case vmwareDisabled && isUnifiedVMwareAlertType(primaryType):
-				platformAlerts = append(platformAlerts, effectiveAlertID(alert, storageKey))
+			case nodesOfflineDisabled && ((isConn && resourceType == "node") ||
+				(alert.Type == "connectivity" && (strings.HasPrefix(alert.ID, "node-offline-") || strings.HasPrefix(storageKey, "node-offline-")))):
+				toResolve = append(toResolve, storageKey)
+			case pbsOfflineDisabled && isConn && resourceType == "pbs":
+				toResolve = append(toResolve, storageKey)
+			case guestsOfflineDisabled && alert.CanonicalKind == string(alertspecs.AlertSpecKindPoweredState):
+				toResolve = append(toResolve, storageKey)
+			case dockerHostsOfflineDisabled && isConn && resourceType == "docker-host":
+				toResolve = append(toResolve, storageKey)
+			case containersDisabled && (strings.HasPrefix(id, "docker-container-") || isDockerContainerAlert(alert)):
+				toResolve = append(toResolve, id)
+			case servicesDisabled && (strings.HasPrefix(id, "docker-service-") || isDockerServiceAlert(alert)):
+				toResolve = append(toResolve, id)
+			case primaryType != "" && ((kubernetesDisabled && isUnifiedKubernetesAlertType(primaryType)) ||
+				(truenasDisabled && isUnifiedTrueNASAlertType(primaryType)) ||
+				(vmwareDisabled && isUnifiedVMwareAlertType(primaryType))):
+				toResolve = append(toResolve, id)
 			}
 		}
-		cleared = m.resolveConfigClearsNoLock(cleared, platformAlerts...)
+		cleared = m.resolveConfigClearsNoLock(cleared, toResolve...)
+	}
+
+	resetDockerUpdateTracking := func() {
+		m.dockerUpdateFirstSeen = make(map[string]time.Time)
+		m.dockerUpdateFirstSeenByIdentity = make(map[string]time.Time)
+		clear(m.dockerUpdateIdentityOwner)
+		m.dockerUpdateLastObserved = make(map[string]time.Time)
+	}
+	if containersDisabled {
+		m.dockerRestartTracking = make(map[string]*dockerRestartRecord)
+		resetDockerUpdateTracking()
+	} else if m.config.DockerDefaults.UpdateAlertDelayHours < 0 {
+		cleared = m.clearDockerContainerUpdateAlertsLocked(cleared)
+		resetDockerUpdateTracking()
 	}
 	return cleared
 }
@@ -412,6 +368,13 @@ func (m *Manager) reconcileMutedDockerContainersNoLock() []string {
 		if m.dockerContainerResourceMutedNoLock(resourceID) {
 			m.core.DropPendingForResource(resourceID)
 			changed = true
+		}
+	}
+	for key, pending := range m.intentPending {
+		if m.dockerContainerResourceMutedNoLock(pending.ResourceID) {
+			if m.clearIntentPendingNoLock(key) {
+				changed = true
+			}
 		}
 	}
 	for id := range m.dockerRestartTracking {
@@ -849,87 +812,28 @@ func (m *Manager) GetConfig() AlertConfig {
 	return m.config.Clone()
 }
 
+func clonePtr[T any](value *T) *T {
+	if value == nil {
+		return nil
+	}
+	clone := *value
+	return &clone
+}
+
 func cloneThreshold(threshold *HysteresisThreshold) *HysteresisThreshold {
-	if threshold == nil {
-		return nil
-	}
-	clone := *threshold
-	return &clone
+	return clonePtr(threshold)
 }
 
-func cloneStringPtr(value *string) *string {
-	if value == nil {
-		return nil
+func copyPtr[T any](dst **T, src *T) {
+	if src != nil {
+		*dst = clonePtr(src)
 	}
-	v := *value
-	return &v
 }
 
-func cloneInt(value *int) *int {
-	if value == nil {
-		return nil
+func copyThreshold(dst **HysteresisThreshold, src *HysteresisThreshold) {
+	if src != nil {
+		*dst = ensureHysteresisThreshold(clonePtr(src))
 	}
-	clone := *value
-	return &clone
-}
-
-func cloneInt64(value *int64) *int64 {
-	if value == nil {
-		return nil
-	}
-	clone := *value
-	return &clone
-}
-
-func cloneSnapshotConfig(cfg *SnapshotAlertConfig) *SnapshotAlertConfig {
-	if cfg == nil {
-		return nil
-	}
-	clone := *cfg
-	return &clone
-}
-
-func cloneBackupConfig(cfg *BackupAlertConfig) *BackupAlertConfig {
-	if cfg == nil {
-		return nil
-	}
-	clone := *cfg
-	if cfg.AlertOrphaned != nil {
-		value := *cfg.AlertOrphaned
-		clone.AlertOrphaned = &value
-	}
-	if len(cfg.IgnoreVMIDs) > 0 {
-		clone.IgnoreVMIDs = append([]string(nil), cfg.IgnoreVMIDs...)
-	}
-	return &clone
-}
-
-func cloneThresholdConfig(cfg ThresholdConfig) ThresholdConfig {
-	clone := cfg
-	clone.CPU = cloneThreshold(cfg.CPU)
-	clone.Memory = cloneThreshold(cfg.Memory)
-	clone.Disk = cloneThreshold(cfg.Disk)
-	clone.DiskRead = cloneThreshold(cfg.DiskRead)
-	clone.DiskWrite = cloneThreshold(cfg.DiskWrite)
-	clone.NetworkIn = cloneThreshold(cfg.NetworkIn)
-	clone.NetworkOut = cloneThreshold(cfg.NetworkOut)
-	clone.Temperature = cloneThreshold(cfg.Temperature)
-	clone.DiskTemperature = cloneThreshold(cfg.DiskTemperature)
-	clone.SMARTHealthFailure = cloneInt(cfg.SMARTHealthFailure)
-	clone.SMARTReallocated = cloneInt64(cfg.SMARTReallocated)
-	clone.SMARTPending = cloneInt64(cfg.SMARTPending)
-	clone.SMARTUncorrectable = cloneInt64(cfg.SMARTUncorrectable)
-	clone.SMARTMediaErrors = cloneInt64(cfg.SMARTMediaErrors)
-	clone.SMARTCRCErrorDelta = cloneInt64(cfg.SMARTCRCErrorDelta)
-	clone.SMARTLifeWarning = cloneInt(cfg.SMARTLifeWarning)
-	clone.SMARTLifeCritical = cloneInt(cfg.SMARTLifeCritical)
-	clone.SMARTSpareWarning = cloneInt(cfg.SMARTSpareWarning)
-	clone.SMARTSpareCritical = cloneInt(cfg.SMARTSpareCritical)
-	clone.Usage = cloneThreshold(cfg.Usage)
-	clone.Backup = cloneBackupConfig(cfg.Backup)
-	clone.Snapshot = cloneSnapshotConfig(cfg.Snapshot)
-	clone.Note = cloneStringPtr(cfg.Note)
-	return clone
 }
 
 func (m *Manager) applyThresholdOverride(base ThresholdConfig, override ThresholdConfig) ThresholdConfig {
@@ -951,72 +855,31 @@ func (m *Manager) applyThresholdOverride(base ThresholdConfig, override Threshol
 		result.PoweredOffSeverity = NormalizePoweredOffSeverity(override.PoweredOffSeverity)
 	}
 
-	if override.CPU != nil {
-		result.CPU = ensureHysteresisThreshold(cloneThreshold(override.CPU))
-	}
-	if override.Memory != nil {
-		result.Memory = ensureHysteresisThreshold(cloneThreshold(override.Memory))
-	}
-	if override.Disk != nil {
-		result.Disk = ensureHysteresisThreshold(cloneThreshold(override.Disk))
-	}
-	if override.DiskRead != nil {
-		result.DiskRead = ensureHysteresisThreshold(cloneThreshold(override.DiskRead))
-	}
-	if override.DiskWrite != nil {
-		result.DiskWrite = ensureHysteresisThreshold(cloneThreshold(override.DiskWrite))
-	}
-	if override.NetworkIn != nil {
-		result.NetworkIn = ensureHysteresisThreshold(cloneThreshold(override.NetworkIn))
-	}
-	if override.NetworkOut != nil {
-		result.NetworkOut = ensureHysteresisThreshold(cloneThreshold(override.NetworkOut))
-	}
-	if override.Temperature != nil {
-		result.Temperature = ensureHysteresisThreshold(cloneThreshold(override.Temperature))
-	}
-	if override.DiskTemperature != nil {
-		result.DiskTemperature = ensureHysteresisThreshold(cloneThreshold(override.DiskTemperature))
-	}
-	if override.SMARTHealthFailure != nil {
-		result.SMARTHealthFailure = cloneInt(override.SMARTHealthFailure)
-	}
-	if override.SMARTReallocated != nil {
-		result.SMARTReallocated = cloneInt64(override.SMARTReallocated)
-	}
-	if override.SMARTPending != nil {
-		result.SMARTPending = cloneInt64(override.SMARTPending)
-	}
-	if override.SMARTUncorrectable != nil {
-		result.SMARTUncorrectable = cloneInt64(override.SMARTUncorrectable)
-	}
-	if override.SMARTMediaErrors != nil {
-		result.SMARTMediaErrors = cloneInt64(override.SMARTMediaErrors)
-	}
-	if override.SMARTCRCErrorDelta != nil {
-		result.SMARTCRCErrorDelta = cloneInt64(override.SMARTCRCErrorDelta)
-	}
-	if override.SMARTLifeWarning != nil {
-		result.SMARTLifeWarning = cloneInt(override.SMARTLifeWarning)
-	}
-	if override.SMARTLifeCritical != nil {
-		result.SMARTLifeCritical = cloneInt(override.SMARTLifeCritical)
-	}
-	if override.SMARTSpareWarning != nil {
-		result.SMARTSpareWarning = cloneInt(override.SMARTSpareWarning)
-	}
-	if override.SMARTSpareCritical != nil {
-		result.SMARTSpareCritical = cloneInt(override.SMARTSpareCritical)
-	}
-	if override.Usage != nil {
-		result.Usage = ensureHysteresisThreshold(cloneThreshold(override.Usage))
-	}
+	copyThreshold(&result.CPU, override.CPU)
+	copyThreshold(&result.Memory, override.Memory)
+	copyThreshold(&result.Disk, override.Disk)
+	copyThreshold(&result.DiskRead, override.DiskRead)
+	copyThreshold(&result.DiskWrite, override.DiskWrite)
+	copyThreshold(&result.NetworkIn, override.NetworkIn)
+	copyThreshold(&result.NetworkOut, override.NetworkOut)
+	copyThreshold(&result.Temperature, override.Temperature)
+	copyThreshold(&result.DiskTemperature, override.DiskTemperature)
+	copyPtr(&result.SMARTHealthFailure, override.SMARTHealthFailure)
+	copyPtr(&result.SMARTReallocated, override.SMARTReallocated)
+	copyPtr(&result.SMARTPending, override.SMARTPending)
+	copyPtr(&result.SMARTUncorrectable, override.SMARTUncorrectable)
+	copyPtr(&result.SMARTMediaErrors, override.SMARTMediaErrors)
+	copyPtr(&result.SMARTCRCErrorDelta, override.SMARTCRCErrorDelta)
+	copyPtr(&result.SMARTLifeWarning, override.SMARTLifeWarning)
+	copyPtr(&result.SMARTLifeCritical, override.SMARTLifeCritical)
+	copyPtr(&result.SMARTSpareWarning, override.SMARTSpareWarning)
+	copyPtr(&result.SMARTSpareCritical, override.SMARTSpareCritical)
+	copyThreshold(&result.Usage, override.Usage)
 	if override.Backup != nil {
-		result.Backup = cloneBackupConfig(override.Backup)
+		backup := override.Backup.Clone()
+		result.Backup = &backup
 	}
-	if override.Snapshot != nil {
-		result.Snapshot = cloneSnapshotConfig(override.Snapshot)
-	}
+	copyPtr(&result.Snapshot, override.Snapshot)
 
 	if override.Note != nil {
 		note := strings.TrimSpace(*override.Note)

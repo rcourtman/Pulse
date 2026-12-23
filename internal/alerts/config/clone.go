@@ -31,7 +31,7 @@ func (c AlertConfig) Clone() AlertConfig {
 	clone.TrueNASDefaults = c.TrueNASDefaults.Clone()
 	clone.TrueNASDiskDefaults = c.TrueNASDiskDefaults.Clone()
 	clone.VMwareDefaults = c.VMwareDefaults.Clone()
-	clone.BackupDefaults = c.BackupDefaults.clone()
+	clone.BackupDefaults = c.BackupDefaults.Clone()
 	if c.Overrides != nil {
 		clone.Overrides = make(map[string]ThresholdConfig, len(c.Overrides))
 		for id, override := range c.Overrides {
@@ -82,7 +82,7 @@ func (t ThresholdConfig) Clone() ThresholdConfig {
 	clone.SMARTSpareWarning = clonePointer(t.SMARTSpareWarning)
 	clone.SMARTSpareCritical = clonePointer(t.SMARTSpareCritical)
 	if t.Backup != nil {
-		backup := t.Backup.clone()
+		backup := t.Backup.Clone()
 		clone.Backup = &backup
 	}
 	clone.Snapshot = clonePointer(t.Snapshot)
@@ -90,7 +90,8 @@ func (t ThresholdConfig) Clone() ThresholdConfig {
 	return clone
 }
 
-func (b BackupAlertConfig) clone() BackupAlertConfig {
+// Clone returns a deep copy of the backup alert configuration.
+func (b BackupAlertConfig) Clone() BackupAlertConfig {
 	clone := b
 	clone.AlertOrphaned = clonePointer(b.AlertOrphaned)
 	clone.IgnoreVMIDs = slices.Clone(b.IgnoreVMIDs)

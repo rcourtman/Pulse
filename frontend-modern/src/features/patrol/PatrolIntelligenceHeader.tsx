@@ -313,7 +313,7 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
         }
         title={
           <span class="inline-flex items-center gap-2.5" title={headerMeta().titleTooltip}>
-            <PulsePatrolLogo class="w-5 h-5 text-base-content" decorative />
+            <PulsePatrolLogo class="w-5 h-5" decorative />
             <span>{headerMeta().title}</span>
           </span>
         }

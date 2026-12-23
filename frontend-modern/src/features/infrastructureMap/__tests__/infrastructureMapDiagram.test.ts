@@ -832,6 +832,10 @@ describe('layoutServiceDiagram', () => {
     const drawnTimes = ofKind(scene, 'hit').filter((node) => node.hit.id === tile.hit.id).length;
     expect(markup.match(/data-map-patrol="attention"/g)).toHaveLength(drawnTimes);
     expect(markup).toContain('Patrol: 1 of 1 watch needs attention"');
+    // The badge stays in Patrol's colour. The problem is a dot beside it.
+    const badge = markup.match(/<g data-map-patrol="attention">.*?<\/g>/)![0];
+    expect(badge).toContain(`stroke="${MAP_PALETTES.dark.patrol}" stroke-width="2.6"`);
+    expect(badge).toContain(`fill="${MAP_PALETTES.dark.attention}"`);
     expect(renderMapSceneToSvg(scene, MAP_PALETTES.dark)).not.toContain('data-map-patrol');
   });
 

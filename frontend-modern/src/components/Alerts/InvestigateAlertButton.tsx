@@ -1,5 +1,5 @@
 import { Show, createSignal } from 'solid-js';
-import ShieldCheckIcon from 'lucide-solid/icons/shield-check';
+import { PulsePatrolLogo } from '@/components/Brand/PulsePatrolLogo';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { notificationStore } from '@/stores/notifications';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
@@ -118,7 +118,7 @@ export function InvestigateAlertButton(props: InvestigateAlertButtonProps) {
               ${props.class || ''}`}
             title={t('alerts.investigate.title')}
           >
-            <ShieldCheckIcon class="h-3.5 w-3.5 shrink-0" />
+            <PulsePatrolLogo class="h-3.5 w-3.5 shrink-0" decorative />
             <span class="text-xs font-medium">{t('alerts.investigate.label')}</span>
           </button>
         }
@@ -139,7 +139,7 @@ export function InvestigateAlertButton(props: InvestigateAlertButtonProps) {
           title={t('alerts.investigate.title')}
           aria-label={iconLabel()}
         >
-          <ShieldCheckIcon class={props.size === 'md' ? 'h-4 w-4' : 'h-3.5 w-3.5'} />
+          <PulsePatrolLogo class={props.size === 'md' ? 'h-4 w-4' : 'h-3.5 w-3.5'} decorative />
         </button>
       </Show>
     </Show>

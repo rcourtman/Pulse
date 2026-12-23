@@ -23,6 +23,7 @@ import {
 } from './resourceDetailDrawerPresentation';
 import { DockerContainerLifecycleControls } from '@/features/docker/DockerContainerLifecycleControls';
 import { isDockerContainerLifecycleResource } from '@/features/docker/dockerContainerLifecycleActions';
+import { PatrolTabLabel } from '@/features/patrol/PatrolTabLabel';
 import { ResourcePatrolSection } from '@/features/patrol/ResourcePatrolSection';
 import { ResourceOperatorStateSection } from './ResourceOperatorStateSection';
 import { MaintenanceVerificationSection } from './MaintenanceVerificationSection';
@@ -159,7 +160,10 @@ const DrawerContent: Component<ResourceDetailDrawerProps> = (props) => {
         onChange={(value) =>
           drawer.setActiveTab(value as Parameters<typeof drawer.setActiveTab>[0])
         }
-        tabs={drawer.tabs().map((tab) => ({ value: tab.id, label: tab.label }))}
+        tabs={drawer.tabs().map((tab) => ({
+          value: tab.id,
+          label: tab.id === 'patrol' ? <PatrolTabLabel /> : tab.label,
+        }))}
         leading={<HeaderIdentity />}
         trailing={
           <Show when={drawer.activeTab() === 'overview' && drawer.metricsHistoryTarget()}>

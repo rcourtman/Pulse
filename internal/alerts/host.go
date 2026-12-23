@@ -363,6 +363,7 @@ func (m *Manager) CheckHost(host models.Host) {
 	// alerts; the link is registered below once the evaluated metrics are known.
 	if !alertsEnabled {
 		m.applyHostAgentNodeLink(hostAgentNodeLink{agentID: host.ID}, reportSeq)
+		m.interruptAllRunsWhileDisabled()
 		return
 	}
 
@@ -1009,6 +1010,7 @@ func (m *Manager) HandleHostOfflineWithCorrelation(host models.Host, correlation
 	m.mu.RLock()
 	if !m.config.Enabled {
 		m.mu.RUnlock()
+		m.interruptAllRunsWhileDisabled()
 		return
 	}
 	disableAllAgents, disableHostsOffline := m.alertPolicyTypeSwitchesNoLock("agent")

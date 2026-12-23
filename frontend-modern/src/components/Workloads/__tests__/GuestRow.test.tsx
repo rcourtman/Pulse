@@ -4110,7 +4110,7 @@ describe('backup disclosures keep completion separate from guest safety', () => 
 
       const netOut = screen.getByText('24.0 MB/s');
       expect(netOut).toHaveAttribute('data-io-band', 'from-10m');
-      expect(netOut).toHaveClass('text-fuchsia-700', 'font-bold');
+      expect(netOut).toHaveClass('text-indigo-700', 'font-bold');
       expect(netOut.getAttribute('title')).toContain('(Top outlier)');
 
       const diskRead = screen.getByText('2.00 MB/s');

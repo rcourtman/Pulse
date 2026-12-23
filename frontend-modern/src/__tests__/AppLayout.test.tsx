@@ -227,7 +227,7 @@ describe('AppLayout navigation icons', () => {
     const desktopPatrolTab = within(systemGroup as HTMLElement).getByRole('link', {
       name: 'Patrol',
     });
-    expect(desktopPatrolTab.querySelector('svg')).toBeTruthy();
+    expect(desktopPatrolTab.querySelector('svg')).toHaveClass('text-patrol');
     expect(desktopPatrolTab.textContent?.trim()).toBe('Patrol');
     expect(
       within(systemGroup as HTMLElement).getByRole('link', { name: 'Alerts 1' }),
@@ -248,7 +248,7 @@ describe('AppLayout navigation icons', () => {
     const mobilePatrolTab = within(mobileNav).getByRole('link', {
       name: 'Patrol',
     });
-    expect(mobilePatrolTab.querySelector('svg')).toBeTruthy();
+    expect(mobilePatrolTab.querySelector('svg')).toHaveClass('text-patrol');
     expect(within(mobileNav).queryByRole('button', { name: 'More navigation' })).toBeNull();
     const mobileSettingsTab = within(mobileNav).getByRole('link', { name: 'Settings' });
     expect(mobileSettingsTab.querySelector('svg')).toBeTruthy();

@@ -606,6 +606,50 @@ func (s *State) InterruptMetricRun(resourceID, subKey string) bool {
 	return false
 }
 
+// HasInterruptibleRuns reports whether any incident currently holds a pending
+// activation/confirmation run or an in-flight recovery run on a firing alert.
+func (s *State) HasInterruptibleRuns() bool {
+	if s == nil {
+		return false
+	}
+	for _, incident := range s.incidents {
+		if incident.State == StatePending ||
+			(incident.State == StateFiring && (!incident.RecoverySince.IsZero() || incident.RecoveryCount != 0)) {
+			return true
+		}
+	}
+	return false
+}
+
+// InterruptAllRuns ends every in-flight activation, confirmation, and recovery
+// run without resolving any firing incident. Pending incidents are dropped;
+// firing incidents keep their occurrence, severity, and acknowledgement while
+// resetting both metric recovery windows and discrete recovery confirmation
+// counts. It reports whether any run was interrupted.
+func (s *State) InterruptAllRuns() bool {
+	if s == nil {
+		return false
+	}
+	interrupted := false
+	for key, incident := range s.incidents {
+		switch incident.State {
+		case StatePending:
+			delete(s.incidents, key)
+			interrupted = true
+		case StateFiring:
+			if !incident.RecoverySince.IsZero() {
+				resetMetricRecoveryRun(incident)
+				interrupted = true
+			}
+			if incident.RecoveryCount != 0 {
+				incident.RecoveryCount = 0
+				interrupted = true
+			}
+		}
+	}
+	return interrupted
+}
+
 // ShiftResolved moves every resolved-occurrence timestamp by delta
 // (negative = older). It exists for tests and simulations that age
 // resolved records past RefireRetention; production code has no reason to
