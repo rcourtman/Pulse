@@ -631,7 +631,7 @@ test.describe("Patrol runtime-state browser contract", () => {
       page.getByRole("heading", { level: 1, name: "Patrol" }),
     ).toBeVisible();
 
-    await page.getByRole("combobox", { name: "Schedule" }).selectOption("Every hour");
+    await page.getByRole("combobox", { name: "How often" }).selectOption("Every hour");
     await page.getByRole("button", { name: "Save Patrol settings" }).click();
 
     await expect(page.getByRole("alert").filter({ hasText: serverReason })).toBeVisible();
@@ -680,7 +680,7 @@ test.describe("Patrol runtime-state browser contract", () => {
       page.getByRole("heading", { level: 1, name: "Patrol" }),
     ).toBeVisible();
 
-    await page.getByRole("combobox", { name: "Schedule" }).selectOption("Every hour");
+    await page.getByRole("combobox", { name: "How often" }).selectOption("Every hour");
     await page.getByRole("button", { name: "Save Patrol settings" }).click();
 
     const readinessAlert = page

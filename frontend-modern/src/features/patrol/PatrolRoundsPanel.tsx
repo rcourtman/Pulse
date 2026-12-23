@@ -2,7 +2,7 @@ import { A } from '@solidjs/router';
 import { For, Show, createMemo, createSignal, type Component, type JSX } from 'solid-js';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import CheckIcon from 'lucide-solid/icons/check';
-import { Button } from '@/components/shared/Button';
+import { Button, ButtonLink } from '@/components/shared/Button';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
@@ -18,7 +18,15 @@ import {
   type PatrolRoundIssue,
   type PatrolRoundIssueGroup,
 } from './patrolRoundsPresentation';
-import { sessionCanManagePatrolObjectives } from './patrolSessionAccess';
+import {
+  sessionCanActOnPatrolActions,
+  sessionCanManagePatrolObjectives,
+} from './patrolSessionAccess';
+import {
+  buildPatrolWorkspacePath,
+  KEEP_UPDATED_QUERY,
+  KEEP_UPDATED_SECURITY,
+} from './patrolWorkspaceRouting';
 
 const LINK_CLASS = 'text-blue-600 underline-offset-2 hover:underline dark:text-blue-400';
 const NAMED = 4;
@@ -143,6 +151,16 @@ export const PatrolRoundsPanel: Component = () => {
         </Show>
         <Show when={props.group.advice}>
           <p class="mt-0.5 text-xs text-muted">{props.group.advice}</p>
+        </Show>
+        <Show when={props.group.id === KEEP_UPDATED_SECURITY && sessionCanActOnPatrolActions()}>
+          <ButtonLink
+            href={`${buildPatrolWorkspacePath('protection')}?${KEEP_UPDATED_QUERY}=${KEEP_UPDATED_SECURITY}`}
+            variant="secondary"
+            size="sm"
+            class={`mt-2 ${TOUCH}`}
+          >
+            Let Patrol keep {props.group.issues.length === 1 ? 'it' : 'them'} updated
+          </ButtonLink>
         </Show>
       </div>
     </li>

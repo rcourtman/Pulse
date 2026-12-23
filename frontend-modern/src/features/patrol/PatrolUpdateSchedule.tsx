@@ -1,12 +1,4 @@
-import {
-  For,
-  Show,
-  createEffect,
-  createSignal,
-  createUniqueId,
-  on,
-  type Component,
-} from 'solid-js';
+import { Show, createEffect, createSignal, on, type Component } from 'solid-js';
 import {
   getPatrolUpdates,
   savePatrolUpdates,
@@ -15,15 +7,19 @@ import {
   type PatrolUpdateView,
 } from '@/api/patrol';
 import { Button } from '@/components/shared/Button';
-import { controlClass, formField, labelClass } from '@/components/shared/Form';
-import { FormSelect } from '@/components/shared/FormSelect';
 import { InlineNotice } from '@/components/shared/InlineNotice';
-import { SelectablePillButton } from '@/components/shared/SelectablePillButton';
 import { UpgradeButtonLink } from '@/components/shared/UpgradeLink';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
 import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import {
+  describePatrolUpdateSchedule,
+  patrolBackupAge,
+  PatrolUpdateFields,
+  suggestedPatrolUpdateSchedule,
+} from './PatrolUpdateFields';
+import { PatrolUpdateGap } from './PatrolUpdateGap';
 import { sessionCanActOnPatrolActions } from './patrolSessionAccess';
 
 interface PatrolUpdateScheduleProps {
@@ -31,40 +27,8 @@ interface PatrolUpdateScheduleProps {
 }
 
 const BUTTON_CLASS = 'min-h-11 sm:min-h-0';
-const DAYS = [
-  ['mon', 'Monday'],
-  ['tue', 'Tuesday'],
-  ['wed', 'Wednesday'],
-  ['thu', 'Thursday'],
-  ['fri', 'Friday'],
-  ['sat', 'Saturday'],
-  ['sun', 'Sunday'],
-] as const;
-const BACKUP_DAYS = [1, 3, 7, 14, 30];
-
-const toClock = (minute: number) =>
-  `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
-
-const toMinute = (clock: string) => {
-  const [hours, minutes] = clock.split(':').map(Number);
-  return hours * 60 + minutes;
-};
-
-const describeSchedule = (schedule: Schedule) => {
-  const list = (days: readonly (readonly [string, string])[]) =>
-    new Intl.ListFormat(undefined).format(days.map(([, name]) => name));
-  const chosen = DAYS.filter(([day]) => schedule.days.includes(day));
-  const others = DAYS.filter(([day]) => !schedule.days.includes(day));
-  const days =
-    chosen.length === 0 ? 'day' : others.length < 3 ? `day except ${list(others)}` : list(chosen);
-  return `every ${days} between ${toClock(schedule.start_minute)} and ${toClock(schedule.end_minute)}`;
-};
-
-const backupAge = (days: number) => (days === 1 ? 'a day' : `${days} days`);
-
 /** Lets someone hand the updates of one resource to Patrol, at a time that suits them. */
 export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props) => {
-  const id = createUniqueId();
   const now = useRelativeTimeNow();
   const [view, setView] = createSignal<PatrolUpdateView | null>(null);
   const [draft, setDraft] = createSignal<Schedule | null>(null);
@@ -115,26 +79,17 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
   const edit = () => {
     const plan = view()?.plan;
     setError('');
-    setDraft({
-      days: plan?.days ?? [],
-      start_minute: plan?.start_minute ?? 3 * 60,
-      end_minute: plan?.end_minute ?? 5 * 60,
-      timezone: plan?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-      backup_days: plan?.backup_days ?? (view()?.status.guest ? 7 : 0),
-    });
-  };
-
-  const update = (part: Partial<Schedule>) =>
-    setDraft((current) => (current ? { ...current, ...part } : current));
-
-  // No days means every day, so the last one cannot be switched off.
-  const dayChosen = (schedule: Schedule, day: string) =>
-    schedule.days.length === 0 || schedule.days.includes(day);
-  const toggleDay = (schedule: Schedule, day: string) => {
-    const days = DAYS.map(([name]) => name).filter((name) =>
-      name === day ? !dayChosen(schedule, name) : dayChosen(schedule, name),
+    setDraft(
+      plan
+        ? {
+            days: plan.days,
+            start_minute: plan.start_minute,
+            end_minute: plan.end_minute,
+            timezone: plan.timezone,
+            backup_days: plan.backup_days,
+          }
+        : suggestedPatrolUpdateSchedule(Boolean(view()?.status.guest)),
     );
-    if (days.length > 0) update({ days: days.length === DAYS.length ? [] : days });
   };
 
   const waiting = (count: number) =>
@@ -190,7 +145,10 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                       when={plan()}
                       fallback={
                         <p>
-                          <Show when={!status().gap} fallback={status().gap}>
+                          <Show
+                            when={!status().gap}
+                            fallback={<PatrolUpdateGap status={status()} />}
+                          >
                             {waiting(status().waiting)}
                             <Show when={!offersPro() || !presentationPolicyHidesUpgradePrompts()}>
                               {' '}
@@ -210,14 +168,18 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                           </Show>
                           <p classList={{ 'text-base-content': !offersPro() }}>
                             {offersPro() ? 'With Pro, Patrol' : 'Patrol'} installs updates{' '}
-                            {describeSchedule(saved())}
+                            {describePatrolUpdateSchedule(saved())}
                             <Show when={saved().backup_days > 0}>
-                              , with a backup from the last {backupAge(saved().backup_days)}
+                              , with a backup from the last {patrolBackupAge(saved().backup_days)}
                             </Show>
                             .
                           </p>
                           <p>
-                            {status().gap || status().blocked || waiting(status().waiting)}
+                            {status().gap ? (
+                              <PatrolUpdateGap status={status()} />
+                            ) : (
+                              status().blocked || waiting(status().waiting)
+                            )}
                             <Show when={!saved().stopped && saved().last_run}>
                               {(run) => (
                                 <>
@@ -320,74 +282,11 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                     void save(schedule());
                   }}
                 >
-                  <div role="group" aria-label="Days" class="flex flex-wrap gap-1.5">
-                    <For each={DAYS}>
-                      {([day, name]) => (
-                        <SelectablePillButton
-                          active={dayChosen(schedule(), day)}
-                          aria-label={name}
-                          onClick={() => toggleDay(schedule(), day)}
-                        >
-                          {name.slice(0, 3)}
-                        </SelectablePillButton>
-                      )}
-                    </For>
-                  </div>
-                  <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    <div class={formField}>
-                      <label class={labelClass()} for={`${id}-from`}>
-                        Not before
-                      </label>
-                      <input
-                        id={`${id}-from`}
-                        type="time"
-                        required
-                        class={controlClass()}
-                        value={toClock(schedule().start_minute)}
-                        onChange={(event) => {
-                          const value = event.currentTarget.value;
-                          if (value) update({ start_minute: toMinute(value) });
-                        }}
-                      />
-                    </div>
-                    <div class={formField}>
-                      <label class={labelClass()} for={`${id}-to`}>
-                        Not after
-                      </label>
-                      <input
-                        id={`${id}-to`}
-                        type="time"
-                        required
-                        class={controlClass()}
-                        value={toClock(schedule().end_minute)}
-                        onChange={(event) => {
-                          const value = event.currentTarget.value;
-                          if (value) update({ end_minute: toMinute(value) });
-                        }}
-                      />
-                    </div>
-                    <Show when={status().guest}>
-                      <FormSelect
-                        label="Only with a backup from"
-                        fieldClass="col-span-2 sm:col-span-1"
-                        value={String(schedule().backup_days)}
-                        onChange={(event) =>
-                          update({ backup_days: Number(event.currentTarget.value) })
-                        }
-                      >
-                        <For each={BACKUP_DAYS}>
-                          {(days) => (
-                            <option value={String(days)}>the last {backupAge(days)}</option>
-                          )}
-                        </For>
-                        <option value="0">Don't check for a backup</option>
-                      </FormSelect>
-                    </Show>
-                  </div>
-                  <p class="text-xs text-muted">
-                    Times are in {schedule().timezone.replace(/_/g, ' ')}. Services can restart
-                    briefly while an update installs. If one fails, Patrol stops and tells you.
-                  </p>
+                  <PatrolUpdateFields
+                    schedule={schedule()}
+                    guest={status().guest}
+                    onChange={setDraft}
+                  />
                   <div class="flex flex-wrap gap-2">
                     <Button
                       type="submit"

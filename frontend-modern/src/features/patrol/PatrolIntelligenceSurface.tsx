@@ -26,6 +26,7 @@ import { PatrolIntelligenceWorkspace } from './PatrolIntelligenceWorkspace';
 import { PatrolAttentionWorkbench } from './PatrolAttentionWorkbench';
 import { PatrolObjectivesPanel } from './PatrolObjectivesPanel';
 import { PatrolRecentWorkPanel } from './PatrolRecentWorkPanel';
+import { PatrolUpdatesPanel } from './PatrolUpdatesPanel';
 import { PatrolWeeklyDigestCard } from './PatrolWeeklyDigestCard';
 import { PatrolSuppressionRules } from './PatrolSuppressionRules';
 import type { AttentionItem } from '@/api/patrolAttention';
@@ -229,6 +230,14 @@ export function PatrolIntelligenceSurface() {
             fallback={
               <>
                 <PatrolRoundsPanel />
+                <Show when={showsAI() || hasFindings()}>
+                  <section
+                    aria-label="Patrol findings"
+                    class="space-y-3 rounded-lg border border-border bg-surface p-4 sm:space-y-4 sm:p-5"
+                  >
+                    <PatrolIntelligenceWorkspace state={state} />
+                  </section>
+                </Show>
                 <Show
                   when={showsAI()}
                   fallback={
@@ -261,14 +270,6 @@ export function PatrolIntelligenceSurface() {
                 >
                   <PatrolIntelligenceHeader state={state} />
                   <PatrolIntelligenceBanners state={state} />
-                </Show>
-                <Show when={showsAI() || hasFindings()}>
-                  <section
-                    aria-label="Patrol findings"
-                    class="space-y-3 rounded-lg border border-border bg-surface p-4 sm:space-y-4 sm:p-5"
-                  >
-                    <PatrolIntelligenceWorkspace state={state} />
-                  </section>
                 </Show>
                 <PatrolChecksPanel />
                 <Show when={showsAI() && (activeAlertCount() ?? 0) > 0}>
@@ -305,7 +306,13 @@ export function PatrolIntelligenceSurface() {
       </Show>
 
       <Show when={activeView() === 'protection'}>
-        <div id="patrol-protection-panel" role="tabpanel" aria-labelledby="patrol-protection-tab">
+        <div
+          id="patrol-protection-panel"
+          role="tabpanel"
+          aria-labelledby="patrol-protection-tab"
+          class="space-y-4"
+        >
+          <PatrolUpdatesPanel />
           <PatrolObjectivesPanel />
         </div>
       </Show>
@@ -366,7 +373,7 @@ export function PatrolIntelligenceSurface() {
                       </Show>
                     </span>
                     <span class="mt-1 block text-xs font-normal leading-5 text-muted">
-                      Review governed actions and their complete audit trail.
+                      Changes that wait for your yes, and a record of every change made.
                     </span>
                   </span>
                 </span>
@@ -395,8 +402,8 @@ export function PatrolIntelligenceSurface() {
                       Finding options and history
                     </span>
                     <span class="mt-1 block text-xs font-normal leading-5 text-muted">
-                      Resolve or dismiss findings, remember expected behavior, create rules, and
-                      inspect check history.
+                      Mark a problem as solved or expected, stop hearing about it, and look back at
+                      every AI check.
                     </span>
                   </span>
                 </span>

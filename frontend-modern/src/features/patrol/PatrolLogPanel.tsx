@@ -23,7 +23,9 @@ const describe = (entry: PatrolLogEntry): string => {
     case 'started':
       return 'Patrol made its first round.';
     case 'cleared':
-      return `${patrolRoundCheckLabel(entry.check ?? '')} is fine again. ${entry.summary ?? ''}`;
+      return entry.summary
+        ? `Fine again. ${entry.summary}`
+        : `${patrolRoundCheckLabel(entry.check ?? '')} is fine again.`;
     default:
       return entry.summary ?? '';
   }

@@ -739,7 +739,7 @@ test("starts from the normal monitor shell and reaches the canonical attention q
 
   await expect(page).toHaveURL(/\/patrol/);
   await expect(
-    page.getByRole("heading", { name: "Open work", exact: true }),
+    page.getByRole("heading", { name: "What Patrol found", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText(/2 active alerts are in Alerts\./),
@@ -770,9 +770,6 @@ test("starts from the normal monitor shell and reaches the canonical attention q
   ).toHaveCount(0);
 
   await page.getByRole("tab", { name: "Activity", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Verified outcomes", exact: true }),
-  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Review and history", exact: true }),
   ).toBeVisible();
@@ -955,9 +952,12 @@ test("puts the selected detail in view on a phone without page overflow", async 
 test("shows calm only with current coverage and never converts failure into health", async ({
   page,
 }) => {
-  const fixture = await mockAttention(page, "calm");
+  // The review is offered while alerts are active, and stays open as they clear.
+  const fixture = await mockAttention(page, "active");
   await page.goto("/patrol", { waitUntil: "domcontentloaded" });
   await openPatrolAlertReview(page);
+  fixture.setMode("calm");
+  await page.getByRole("button", { name: "Refresh Patrol attention" }).click();
 
   const calm = page.getByRole("heading", { name: "Nothing needs you right now" });
   const noIssues = page.getByText(/^No active issues found\./);

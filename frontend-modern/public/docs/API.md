@@ -2735,11 +2735,18 @@ Runs a focused investigation for an alert payload (used by the UI).
     `destination_not_allowed` when an organization administrator names an
     address on the Pulse server itself.
 - `DELETE /api/ai/patrol/app?resource_id={resource_id}` (`settings:write`)
+- `GET /api/ai/patrol/updates` (`ai:execute`)
+  - Returns `resources`: the machines, VMs, LXC containers and Docker containers,
+    each with `resource_id`, `name`, `type`, `status` and, when it has a schedule,
+    `plan`. `name` is empty for a scheduled resource that Pulse no longer sees.
 - `GET /api/ai/patrol/updates?resource_id={resource_id}` (`ai:execute`)
   - Returns `status` (`waiting`, and when they apply `gap`, `blocked`,
     `needs_pro`, `reboot_required`, `guest`, `last_backup`) and the saved `plan`
     with its `last_run`. The `state` of a run is `installed`, `checked` (looked for
     new updates), `skipped`, `running` or `failed`.
+  - `gap` says why Patrol can't install updates. When setup changes that, `fix` is
+    `agent`, `commands` or `update_checks`, and `fix_host_id` is the machine whose
+    Pulse agent needs it.
 - `PUT /api/ai/patrol/updates` (`ai:execute`, and permission to approve and
   execute actions, Pro only)
   - Body: `{"resource_id", "days", "start_minute", "end_minute", "timezone",

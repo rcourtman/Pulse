@@ -12822,3 +12822,10 @@ node's agent also reads `/etc/os-release` through the same allowlisted `pct exec
 path and reports `osName` and `osVersion`. Both are read-only, follow the
 package-check consent, and are optional, so older agents and servers keep working.
 Proofs: `package_updates_test.go`, `container_package_updates_test.go`.
+
+### Patrol names the agent setup it needs for updates (23 December 2026)
+
+`internal/api/patrol_updates.go` returns which setup stops scheduled updates: an
+agent, command access or package update checks, and on which machine. The page opens
+the existing dialogs for them. Enrollment, tokens and the agent's own consent are
+unchanged. Proof: `patrol_updates_test.go`.

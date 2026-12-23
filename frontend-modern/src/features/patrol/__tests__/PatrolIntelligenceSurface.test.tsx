@@ -57,6 +57,7 @@ vi.mock('../patrolSessionAccess', async (importOriginal) => ({
 }));
 
 vi.mock('../PatrolPageHeader', () => ({ PatrolPageHeader: () => <h1>Patrol</h1> }));
+vi.mock('../PatrolUpdatesPanel', () => ({ PatrolUpdatesPanel: () => <div>Updates</div> }));
 vi.mock('../PatrolLogPanel', () => ({ PatrolLogPanel: () => <div>Patrol log</div> }));
 vi.mock('../PatrolRoundsPanel', () => ({
   PatrolRoundsPanel: () => <div>Needs you</div>,
@@ -195,9 +196,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     window.history.replaceState(null, '', '/patrol/activity');
     renderSurface();
     fireEvent.click(screen.getByRole('button', { name: /^Finding options and history/ }));
-    expect(
-      screen.getByText(/Resolve or dismiss findings, remember expected behavior/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Mark a problem as solved or expected/)).toBeInTheDocument();
     expect(
       screen.queryByText(/Choose Finding options on an active finding/),
     ).not.toBeInTheDocument();

@@ -16,6 +16,7 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import SettingsPanel from '@/components/shared/SettingsPanel';
 import { Toggle } from '@/components/shared/Toggle';
 import { UpgradeLink } from '@/components/shared/UpgradeLink';
+import { PatrolRoundsSetting } from '@/features/patrol/PatrolRoundsSetting';
 import { PATROL_PATH } from '@/routing/resourceLinks';
 import {
   PATROL_ALERT_ANALYSIS_FEATURE_KEY,
@@ -133,17 +134,19 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
 
   return (
     <div class="space-y-6 p-4 sm:p-6">
+      <PatrolRoundsSetting />
+      <h3 class="border-t border-border pt-6 text-sm font-semibold text-base-content">AI checks</h3>
       <div class="rounded-md border border-border bg-surface-alt p-4">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 class="text-sm font-semibold text-base-content">Patrol mode</h3>
+            <h4 class="text-sm font-semibold text-base-content">Patrol mode</h4>
             <p class="mt-1 text-xs text-muted">
               <Show
                 when={isPlanLockedPatrol()}
-                fallback="Choose a Patrol mode on the Patrol page. Keep schedule, triggers, and model readiness here."
+                fallback="Choose on the Patrol page how much Patrol's AI may do by itself."
               >
-                This install runs Watch only. Patrol monitors your infrastructure and reports
-                issues.
+                This install runs Watch only. Patrol's AI looks and tells you what it found, and
+                changes nothing.
               </Show>
             </p>
           </div>
@@ -160,7 +163,7 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
       <div class="grid gap-4 lg:grid-cols-2">
         <FormSelect
           id="ai-patrol-schedule"
-          label="Schedule"
+          label="How often"
           value={String(props.state.form.patrolIntervalMinutes)}
           onChange={(event) =>
             props.state.setForm('patrolIntervalMinutes', parseInt(event.currentTarget.value, 10))
@@ -185,7 +188,7 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
         </FormSelect>
 
         <div class="rounded-md border border-border bg-surface-alt p-3">
-          <p class="text-xs font-medium text-base-content">Current schedule</p>
+          <p class="text-xs font-medium text-base-content">Current setting</p>
           <p class="mt-1 text-sm text-muted">
             {formatPatrolInterval(props.state.form.patrolIntervalMinutes)}
           </p>
@@ -212,14 +215,14 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
       </div>
 
       <div class="space-y-3">
-        <h3 class="text-sm font-semibold text-base-content">Triggers</h3>
+        <h4 class="text-sm font-semibold text-base-content">Also look when</h4>
 
         <div class="grid gap-3 lg:grid-cols-2">
           <div class="rounded-md border border-border bg-surface-alt p-3">
             <div class="flex items-center justify-between gap-3">
               <div>
-                <p class="text-sm font-medium text-base-content">Alert-triggered Patrols</p>
-                <p class="mt-1 text-xs text-muted">Start Patrol when alerts fire or clear.</p>
+                <p class="text-sm font-medium text-base-content">An alert starts or clears</p>
+                <p class="mt-1 text-xs text-muted">Patrol looks at what the alert is about.</p>
               </div>
               <Toggle
                 checked={props.state.form.patrolAlertTriggers}
@@ -227,14 +230,14 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
                   props.state.setForm('patrolAlertTriggers', event.currentTarget.checked)
                 }
                 disabled={props.state.saving()}
-                ariaLabel="Enable alert-triggered Patrols"
+                ariaLabel="Look when an alert starts or clears"
               />
             </div>
 
             <Show when={props.state.form.patrolAlertTriggers}>
               <FormSelect
                 id="ai-patrol-alert-min-severity"
-                label="Investigate immediately"
+                label="Look right away for"
                 value={props.state.form.patrolAlertTriggerMinSeverity}
                 onChange={(event) =>
                   props.state.setForm(
@@ -257,8 +260,8 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
           <div class="rounded-md border border-border bg-surface-alt p-3">
             <div class="flex items-center justify-between gap-3">
               <div>
-                <p class="text-sm font-medium text-base-content">Anomaly-triggered Patrols</p>
-                <p class="mt-1 text-xs text-muted">Start Patrol from learned baseline changes.</p>
+                <p class="text-sm font-medium text-base-content">Something behaves unlike before</p>
+                <p class="mt-1 text-xs text-muted">Pulse learns what is normal for each reading.</p>
               </div>
               <Toggle
                 checked={props.state.form.patrolAnomalyTriggers}
@@ -266,7 +269,7 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
                   props.state.setForm('patrolAnomalyTriggers', event.currentTarget.checked)
                 }
                 disabled={props.state.saving()}
-                ariaLabel="Enable anomaly-triggered Patrols"
+                ariaLabel="Look when something behaves unlike before"
               />
             </div>
           </div>
@@ -276,7 +279,7 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
               <div>
                 <p class="text-sm font-medium text-base-content">Container update risk</p>
                 <p class="mt-1 text-xs text-muted">
-                  Assess risk when container-update alerts fire.
+                  When a container update waits, say how risky it is to install.
                 </p>
                 <Show when={alertAnalysisAvailability().locked}>
                   <p id={alertAnalysisLockId} class="mt-1 text-xs text-muted">
@@ -317,13 +320,13 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
       </div>
 
       <div class="space-y-3">
-        <h3 class="text-sm font-semibold text-base-content">Notifications</h3>
+        <h4 class="text-sm font-semibold text-base-content">Notifications</h4>
         <div class="rounded-md border border-border bg-surface-alt p-3">
           <div class="flex items-center justify-between gap-3">
             <div>
-              <p class="text-sm font-medium text-base-content">Finding notifications</p>
+              <p class="text-sm font-medium text-base-content">Tell me about new problems</p>
               <p class="mt-1 text-xs text-muted">
-                Send new findings to your alert notification channels (email, webhooks).
+                Through your alert channels, such as email and webhooks.
               </p>
             </div>
             <Toggle
@@ -332,14 +335,14 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
                 props.state.setForm('patrolFindingNotifications', event.currentTarget.checked)
               }
               disabled={props.state.saving()}
-              ariaLabel="Enable finding notifications"
+              ariaLabel="Tell me about new problems"
             />
           </div>
 
           <Show when={props.state.form.patrolFindingNotifications}>
             <FormSelect
               id="ai-patrol-finding-notify-min-severity"
-              label="Notify for findings at or above"
+              label="How serious"
               value={props.state.form.patrolFindingNotifyMinSeverity}
               onChange={(event) =>
                 props.state.setForm(
@@ -360,7 +363,7 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
       </div>
 
       <div class="space-y-3">
-        <h3 class="text-sm font-semibold text-base-content">Model readiness</h3>
+        <h4 class="text-sm font-semibold text-base-content">AI model</h4>
         <AIModelOverrideField state={props.state} kind="patrol" includePatrolReadiness>
           <div class="mt-3">
             <FormSelect
@@ -377,7 +380,7 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
               fieldClass="gap-1.5"
               labelClass="text-xs font-medium text-muted"
               selectBaseClass="w-full min-h-10 rounded-md border border-border bg-surface px-3 py-2 text-sm text-base-content"
-              help="Controls how much thinking budget Patrol requests on supported providers and OpenAI-compatible endpoints. Choose None if a thinking model runs out of output tokens."
+              help="How long the model may think. More can cost more. Choose None if a thinking model runs out of output tokens."
               helpClass="text-[11px] text-muted"
             >
               <option value="">Default (low for Watch)</option>

@@ -648,7 +648,7 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
     await expect(
       page.getByRole("button", { name: /Ask Pulse Assistant/ }),
     ).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Open work" })).toHaveCount(
+    await expect(page.getByRole("heading", { name: "What Patrol found" })).toHaveCount(
       0,
     );
     await expect(
@@ -697,12 +697,9 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
       page.getByRole("heading", { level: 1, name: "Patrol" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: "Open work" }),
+      page.getByRole("heading", { level: 2, name: "What Patrol found" }),
     ).toBeVisible();
     await expect(page.getByText("No current issues")).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "Open Alerts", exact: true }),
-    ).toHaveAttribute("href", "/alerts");
     await expect(
       page.getByRole("list", { name: "Patrol protection posture" }),
     ).toHaveCount(0);
@@ -751,7 +748,7 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
       }),
     ).toBeVisible();
     await expect(
-      page.getByText("1 active alert is listed in Alerts.", { exact: true }),
+      page.getByText(/1 active alert is in Alerts\./),
     ).toBeVisible();
     await openPatrolAlertReview(page);
     await expect(

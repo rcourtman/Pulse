@@ -16,6 +16,7 @@ const access = vi.hoisted(() => ({ canManage: true }));
 vi.mock('@/api/patrol', () => api);
 vi.mock('@/hooks/useResources', () => ({ useResources: () => ({ resources: () => [] }) }));
 vi.mock('../patrolSessionAccess', () => ({
+  sessionCanActOnPatrolActions: () => access.canManage,
   sessionCanManagePatrolObjectives: () => access.canManage,
   sessionCanOpenPatrolSettingsLinks: () => access.canManage,
 }));
@@ -112,6 +113,10 @@ describe('what needs you', () => {
       screen.getByText('2 systems have had security updates waiting for over a week'),
     ).toBeInTheDocument();
     expect(screen.getByText('1 you said is fine')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Let Patrol keep them updated' })).toHaveAttribute(
+      'href',
+      '/patrol/protection?keep-updated=security_updates',
+    );
   });
 
   it('lets someone say a problem is fine', async () => {
@@ -233,7 +238,7 @@ describe('the log', () => {
     await show(PatrolLogPanel);
     const items = within(await screen.findByTestId('patrol-log')).getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Pi-hole: Updated 3 packages.');
-    expect(items[1]).toHaveTextContent('Plex: Disk space is fine again. 60% full.');
+    expect(items[1]).toHaveTextContent('Plex: Fine again. 60% full.');
     expect(items[2]).toHaveTextContent('Patrol made its first round.');
   });
 });

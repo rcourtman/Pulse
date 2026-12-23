@@ -2,7 +2,9 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -24,10 +26,23 @@ const (
 	PatrolUpdateFindingSource   = "patrol-update"
 )
 
+// PatrolUpdateFix is setup that lets Patrol install updates somewhere.
+type PatrolUpdateFix string
+
+const (
+	PatrolUpdateFixAgent    PatrolUpdateFix = "agent"
+	PatrolUpdateFixCommands PatrolUpdateFix = "commands"
+	PatrolUpdateFixChecks   PatrolUpdateFix = "update_checks"
+)
+
 // PatrolUpdateStatus is what is known about the updates of one resource.
 type PatrolUpdateStatus struct {
 	// Gap says why Patrol cannot install updates here. Empty means it can.
 	Gap string `json:"gap,omitempty"`
+	// Fix names the setup that closes the gap, when a person can close it.
+	Fix PatrolUpdateFix `json:"fix,omitempty"`
+	// FixHostID is the machine whose Pulse agent needs that setup.
+	FixHostID string `json:"fix_host_id,omitempty"`
 	// Blocked says why it may not right now, for example a stop for everything.
 	Blocked string `json:"blocked,omitempty"`
 	// NeedsPro is set when the license does not cover installing.
@@ -42,10 +57,25 @@ type PatrolUpdateStatus struct {
 	LastBackup time.Time `json:"last_backup,omitzero"`
 }
 
+// PatrolUpdateSubject is one thing whose updates could be handed to Patrol.
+type PatrolUpdateSubject struct {
+	ResourceID string             `json:"resource_id"`
+	Name       string             `json:"name"`
+	Type       string             `json:"type"`
+	Status     PatrolUpdateStatus `json:"status"`
+	Plan       *PatrolUpdatePlan  `json:"plan,omitempty"`
+	// Repeats is set for the agent inside a guest that is listed itself. It is
+	// left out unless someone gave it a schedule.
+	Repeats bool `json:"-"`
+}
+
 // PatrolUpdateInstaller installs updates through the same reviewed actions that
 // a person uses. The API layer provides it.
 type PatrolUpdateInstaller interface {
 	UpdateStatus(ctx context.Context, resourceID string) PatrolUpdateStatus
+	// UpdateSubjects lists everything that has software of its own. It leaves
+	// Blocked empty, because finding that out takes a while for each.
+	UpdateSubjects(ctx context.Context) ([]PatrolUpdateSubject, error)
 	InstallUpdates(ctx context.Context, plan PatrolUpdatePlan, request PatrolUpdateRequest) PatrolUpdateRun
 }
 
@@ -90,6 +120,48 @@ func (p *PatrolService) UpdateStatus(ctx context.Context, resourceID string) (Pa
 		return PatrolUpdateStatus{}, false
 	}
 	return installer.UpdateStatus(ctx, resourceID), true
+}
+
+// UpdateSubjects lists everything whose updates could be handed to Patrol, with
+// the schedules people set. A schedule for something that is gone is listed too,
+// so that it can be removed.
+func (p *PatrolService) UpdateSubjects(ctx context.Context) ([]PatrolUpdateSubject, error) {
+	p.mu.RLock()
+	installer, store := p.updateInstaller, p.updatePlans
+	p.mu.RUnlock()
+	if installer == nil || store == nil {
+		return nil, errors.New("patrol updates are unavailable")
+	}
+	subjects, err := installer.UpdateSubjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	plans := make(map[string]PatrolUpdatePlan)
+	for _, plan := range store.List() {
+		plans[canonicalPatrolScopeToken(plan.ResourceID)] = plan
+	}
+	listed := make([]PatrolUpdateSubject, 0, len(subjects))
+	for _, subject := range subjects {
+		key := canonicalPatrolScopeToken(subject.ResourceID)
+		if plan, found := plans[key]; found {
+			subject.Plan = &plan
+			delete(plans, key)
+		} else if subject.Repeats {
+			continue
+		}
+		listed = append(listed, subject)
+	}
+	for _, plan := range plans {
+		status := installer.UpdateStatus(ctx, plan.ResourceID)
+		listed = append(listed, PatrolUpdateSubject{ResourceID: plan.ResourceID, Status: status, Plan: &plan})
+	}
+	sort.Slice(listed, func(i, j int) bool {
+		if left, right := strings.ToLower(listed[i].Name), strings.ToLower(listed[j].Name); left != right {
+			return left < right
+		}
+		return listed[i].ResourceID < listed[j].ResourceID
+	})
+	return listed, nil
 }
 
 // startDueUpdates installs what is due in the background, one resource after

@@ -393,6 +393,9 @@ export async function disconnectPatrolApp(resourceId: string): Promise<void> {
 export interface PatrolUpdateStatus {
   /** Why Patrol cannot install updates here at all. */
   gap?: string;
+  /** Setup that closes the gap, and the machine whose agent needs it. */
+  fix?: 'agent' | 'commands' | 'update_checks';
+  fix_host_id?: string;
   /** Why it may not install them right now. */
   blocked?: string;
   needs_pro?: boolean;
@@ -428,6 +431,21 @@ export interface PatrolUpdatePlan extends PatrolUpdateSchedule {
 export interface PatrolUpdateView {
   status: PatrolUpdateStatus;
   plan?: PatrolUpdatePlan;
+}
+
+/** One thing whose updates could be handed to Patrol. */
+export interface PatrolUpdateSubject extends PatrolUpdateView {
+  resource_id: string;
+  /** Empty for something Pulse no longer sees. */
+  name: string;
+  type: string;
+}
+
+export async function getPatrolUpdateSubjects(): Promise<PatrolUpdateSubject[]> {
+  const response = await apiFetchJSON<{ resources?: PatrolUpdateSubject[] }>(
+    '/api/ai/patrol/updates',
+  );
+  return arrayOrEmpty(response.resources);
 }
 
 const patrolUpdatesPath = (resourceId: string) =>

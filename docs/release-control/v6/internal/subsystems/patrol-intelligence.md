@@ -3218,3 +3218,26 @@ Proofs: `frontend-modern/src/features/patrol/__tests__/patrolRounds.test.tsx`,
 `PatrolIntelligenceSurface.test.tsx`, `PatrolWatchStrip.test.tsx`,
 `frontend-modern/src/utils/__tests__/patrolPagePresentation.test.ts` and
 `frontend-modern/src/__tests__/AppLayout.test.tsx`.
+
+### What Patrol keeps updated (23 December 2026)
+
+The **Your instructions** tab opens with `PatrolUpdatesPanel.tsx`. It groups what
+shares a schedule, lets a person hand over a whole kind of resource at once, and
+lists what Patrol can't update with the setup that changes it. Waiting security
+updates under **Needs you** lead there with those resources chosen
+(`keep-updated=security_updates`). Changing schedules needs permission to act and
+Pulse Pro. Without Pro the panel shows what waits and an upgrade link.
+
+Proofs: `frontend-modern/src/features/patrol/__tests__/PatrolUpdatesPanel.test.tsx`,
+`PatrolUpdateGap.test.tsx` and `patrolRounds.test.tsx`.
+
+### Patrol settings and wording (23 December 2026)
+
+Patrol's settings page starts with **Everyday checks** (`PatrolRoundsSetting.tsx`),
+which saves by itself through `patrolRoundsStore`. Everything below it is about AI
+checks and keeps its form and stored settings. On the **Overview** tab what Patrol
+found follows directly on **Needs you**, before the AI controls. The findings
+section is called "What Patrol found".
+
+Proofs: `PatrolRoundsSetting.test.tsx`, `AISettings.test.tsx` and
+`PatrolIntelligenceSurface.test.tsx`.

@@ -185,6 +185,11 @@ func TestPatrolUpdateTargets(t *testing.T) {
 		t.Errorf("commands off: %q", gap)
 	}
 	machine = hostUpdateActionResource(time.Now())
+	machine.Sources, machine.Agent.CommandsEnabled = []unified.DataSource{unified.SourceVMware}, false
+	if target, gap := patrolMachineUpdateTarget(machine); target.fix != "" || !strings.Contains(gap, "this kind of machine") {
+		t.Errorf("a machine without a Pulse agent: %q, fix %q", gap, target.fix)
+	}
+	machine = hostUpdateActionResource(time.Now())
 	machine.Agent.PackageUpdates.Manager = "dnf"
 	if _, gap := patrolMachineUpdateTarget(machine); !strings.Contains(gap, "APT") {
 		t.Errorf("another package manager: %q", gap)
@@ -222,6 +227,9 @@ func TestPatrolUpdateScheduleRequests(t *testing.T) {
 	}
 	if response := send(http.MethodGet, "?resource_id=agent:host-1", ""); !strings.Contains(response.Body.String(), `"waiting":3`) || !strings.Contains(response.Body.String(), `"days":["sun"]`) {
 		t.Fatalf("read: %s", response.Body)
+	}
+	if response := send(http.MethodGet, "", ""); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"resources":[{"resource_id":"agent:host-1"`) || !strings.Contains(response.Body.String(), `"days":["sun"]`) {
+		t.Fatalf("list: %d %s", response.Code, response.Body)
 	}
 	if response := send(http.MethodDelete, "?resource_id=agent:host-1", ""); response.Code != http.StatusNoContent {
 		t.Fatalf("removed: %d", response.Code)
@@ -287,7 +295,7 @@ func TestPatrolUpdateSaysHowToAllowUpdateChecks(t *testing.T) {
 	f := newUpdateInstallerFixture(t, func(resource *unified.Resource) {
 		resource.Agent.PackageUpdates, resource.Agent.APTCheckState = nil, "disabled"
 	})
-	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); !strings.Contains(status.Gap, "Package update checks (APT)") {
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); status.Fix != ai.PatrolUpdateFixChecks || status.FixHostID != "agent:host-1" {
 		t.Fatalf("status = %+v", status)
 	}
 }
@@ -363,10 +371,11 @@ func TestPatrolSaysWhatAContainerNeedsForUpdates(t *testing.T) {
 	for name, test := range map[string]struct {
 		node *unified.AgentData
 		says string
+		fix  ai.PatrolUpdateFix
 	}{
-		"no agent on the node": {says: "Install the Pulse agent on its Proxmox machine"},
-		"commands off":         {node: &unified.AgentData{AgentID: "agent-1"}, says: "Commands are not enabled"},
-		"checks off":           {node: &unified.AgentData{AgentID: "agent-1", CommandsEnabled: true, APTCheckState: "disabled"}, says: "doesn't let Pulse check"},
+		"no agent on the node": {says: "Install the Pulse agent on its Proxmox machine", fix: ai.PatrolUpdateFixAgent},
+		"commands off":         {node: &unified.AgentData{AgentID: "agent-1"}, says: "Commands are not enabled", fix: ai.PatrolUpdateFixCommands},
+		"checks off":           {node: &unified.AgentData{AgentID: "agent-1", CommandsEnabled: true, APTCheckState: "disabled"}, says: "turned off on node", fix: ai.PatrolUpdateFixChecks},
 		"not reported":         {node: &unified.AgentData{AgentID: "agent-1", CommandsEnabled: true}, says: "Debian and Ubuntu"},
 	} {
 		registry := unified.NewRegistry(nil)
@@ -376,8 +385,12 @@ func TestPatrolSaysWhatAContainerNeedsForUpdates(t *testing.T) {
 				Proxmox: &unified.ProxmoxData{NodeName: "node", Instance: "pve"},
 			}})
 		}
-		if _, gap := patrolGuestContainerUpdateTarget(registry, container); !strings.Contains(gap, test.says) {
-			t.Errorf("%s: %q", name, gap)
+		target, gap := patrolGuestContainerUpdateTarget(registry, container)
+		if !strings.Contains(gap, test.says) || target.fix != test.fix {
+			t.Errorf("%s: %q, fix %q", name, gap, target.fix)
+		}
+		if onNode := test.fix == ai.PatrolUpdateFixCommands || test.fix == ai.PatrolUpdateFixChecks; onNode != (target.fixHostID != "") {
+			t.Errorf("%s: fix on %q", name, target.fixHostID)
 		}
 	}
 }

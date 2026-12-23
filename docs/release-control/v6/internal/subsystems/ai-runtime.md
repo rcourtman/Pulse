@@ -9334,3 +9334,11 @@ turned off separately.
   log.
 
 Proof: `internal/ai/patrol_rounds_test.go`.
+
+### Update schedules for many resources (23 December 2026)
+
+`PatrolService.UpdateSubjects` lists everything a schedule can cover, with the saved
+schedule and the reason where Patrol can't update. It leaves out the agent inside a
+listed guest unless that agent has a schedule, and keeps schedules of resources that
+are gone so a person can remove them. Each resource keeps its own schedule, so one
+that fails stops alone. Proof: `internal/ai/patrol_updates_test.go`.

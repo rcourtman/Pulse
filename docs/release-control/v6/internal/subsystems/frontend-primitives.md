@@ -12227,7 +12227,13 @@ existing primitives. Proof: `infrastructureMapDiagram.test.ts`.
 
 `PatrolUpdateSchedule.tsx` sits above Watching in the Patrol tab and uses the shared
 form fields, pill buttons and callouts. No primitive changes. The action origin
-label for a schedule is "From Patrol".
+label for a schedule is "From Patrol". `PatrolUpdatesPanel.tsx` sets the same schedule
+for many resources and shares its fields through `PatrolUpdateFields.tsx`.
+`PatrolUpdateGap.tsx` opens the existing command access and update check dialogs.
+
+The Patrol settings page keeps the settings shell, form fields and toggles. Only its
+labels, its order and the self-saving **Everyday checks** toggle changed. Proof:
+`frontend-modern/src/components/Settings/__tests__/AISettings.test.tsx`.
 
 ### Looking for system updates has a name (23 December 2026)
 

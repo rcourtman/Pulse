@@ -150,6 +150,7 @@ vi.mock('@/api/patrol', () => ({
   getPatrolObjectives: vi.fn().mockResolvedValue([]),
   getPatrolRounds: vi.fn().mockRejectedValue(new Error('Not here')),
   getPatrolRoundChecks: vi.fn().mockResolvedValue([]),
+  getPatrolUpdateSubjects: vi.fn().mockResolvedValue([]),
   getPatrolLog: vi.fn().mockResolvedValue([]),
   PATROL_DIGEST_DEFAULT_DAYS: 7,
   getPatrolDigest: vi.fn().mockResolvedValue({
@@ -820,7 +821,7 @@ describe('AIIntelligence entitlement gating', () => {
         'The selected Patrol model is a reasoning-only model family that commonly does not emit tool calls.',
       ),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Open work' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'What Patrol found' })).not.toBeInTheDocument();
     expect(screen.queryByText('Patrol setup issue')).not.toBeInTheDocument();
     expect(screen.queryByText('Patrol readiness issue')).not.toBeInTheDocument();
     expect(screen.queryByText(/Automation:/)).not.toBeInTheDocument();
@@ -1861,7 +1862,7 @@ describe('AIIntelligence entitlement gating', () => {
     await openPatrolActivityMode();
 
     await waitFor(() => {
-      expect(screen.getByText('Open work')).toBeInTheDocument();
+      expect(screen.getByText('What Patrol found')).toBeInTheDocument();
       expect(screen.queryByText('Next:')).not.toBeInTheDocument();
       expect(screen.queryByText('Verify full coverage')).not.toBeInTheDocument();
       expect(screen.queryByTestId('patrol-recommended-next-step-action')).not.toBeInTheDocument();
@@ -2083,7 +2084,7 @@ describe('AIIntelligence entitlement gating', () => {
     expect(screen.queryByText('Latest activity')).not.toBeInTheDocument();
     expect(screen.queryByTestId('patrol-status-bar')).not.toBeInTheDocument();
 
-    expect(screen.queryByRole('heading', { name: 'Open work' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'What Patrol found' })).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Patrol findings' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Active' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'All' })).not.toBeInTheDocument();

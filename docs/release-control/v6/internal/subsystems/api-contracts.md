@@ -15724,6 +15724,12 @@ also refuse with `package_updates_unavailable` when the connected agent did not
 report that it can install them. An action from a schedule has the origin surface
 `patrol_schedule`. Proofs: `patrol_updates_test.go`, `route_inventory_test.go`.
 
+`GET /api/ai/patrol/updates` without `resource_id` returns `resources`, one entry for
+each machine, guest and app container with its `status` and any `plan`. A `status`
+with a `gap` names the setup that closes it in `fix` (`agent`, `commands` or
+`update_checks`) and the machine that needs it in `fix_host_id`. A machine that no
+Pulse agent reports has no `fix`. Proof: `patrol_updates_test.go`.
+
 ### Package updates inside LXC containers, and looking for them (23 December 2026)
 
 `hostUpdateActionExecutor` acts on a subject: an agent's own machine, or an LXC

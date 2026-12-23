@@ -184,9 +184,16 @@ stay the same.
 #### Let Patrol install updates
 
 With Pulse Pro, Patrol can install updates by itself on the machines and
-containers you choose. It is off everywhere until you turn it on. In the
-**Patrol** tab, open **Updates**, then choose the days and the hours in which
-Patrol may do it.
+containers you choose. It is off everywhere until you turn it on.
+
+- **For many at once:** on the **Patrol** page, open **Your instructions**. Under
+  **What Patrol keeps updated**, select **Choose what to keep updated**, tick what
+  you want or choose a whole group, then set the days and hours. The same place
+  shows what shares each schedule, what is waiting, how the last update went, and
+  what Patrol can't update yet with the setup it needs.
+- **From waiting security updates:** under **Needs you**, select **Let Patrol keep
+  them updated**.
+- **For one machine or container:** open it, then **Patrol**, then **Updates**.
 
 | Where | What Patrol installs | What it needs |
 | --- | --- | --- |
@@ -216,9 +223,8 @@ someone who may approve and run actions can set one.
 
 ### Operational objectives and model-authored observers
 
-Patrol objectives retain an operator's desired outcome—for example, “keep
-camera streams available”—instead of requiring the operator or Pulse to encode
-every application-specific check. Active objectives are included as
+A Patrol objective keeps the outcome you want, for example “keep camera streams
+available”. You don't have to write every application-specific check. Active objectives are included as
 value-oriented context in applicable Patrol runs. When an objective has no
 observer, the configured model can use `patrol_propose_observer` to translate
 that outcome into a bounded, versioned read-only observer proposal using the
@@ -231,7 +237,7 @@ validated, install it, give it action authority, or claim that monitoring is
 active. Coverage remains `uncovered` until a core-owned validator, sandbox
 installer, runtime, and health lease have actually accepted the artifact. This
 keeps the intelligence in the model while keeping continuity and authority in
-Pulse—and avoids calling a model repeatedly when a future cheap local observer
+Pulse. It also avoids calling a model repeatedly when a future cheap local observer
 can handle the steady-state signal. Deleting a saved objective uses inline
 **Confirm delete** / **Cancel** controls inside the Patrol objectives panel
 rather than a browser dialog.
@@ -972,11 +978,11 @@ means Pulse omits the field so the Ollama server's own policy applies; explicit
 duration, seconds, `-1`, and `0` values persist across restart and apply to both
 streaming and non-streaming requests.
 
-In **Settings → Pulse Intelligence → Provider & Models**, you configure the **Shared Default Model** (`model`). To override the model Patrol uses, set **Patrol model** (`patrol_model`) under **Settings → Pulse Intelligence → Patrol → Model readiness**. Web settings no longer expose a `chat_model` override because the in-app Assistant chat window is retired. A previously saved `chat_model` is still read as a compatibility fallback for legacy Pulse Mobile chat (until 31 March 2027) and for server-side narration or analysis when `patrol_model` is unset, and `auto_fix_model` is retained as a compatibility settings key.
+In **Settings → Pulse Intelligence → Provider & Models**, you configure the **Shared Default Model** (`model`). To override the model Patrol uses, set **Patrol model** (`patrol_model`) under **Settings → Pulse Intelligence → Patrol → AI model**. Web settings no longer expose a `chat_model` override because the in-app Assistant chat window is retired. A previously saved `chat_model` is still read as a compatibility fallback for legacy Pulse Mobile chat (until 31 March 2027) and for server-side narration or analysis when `patrol_model` is unset, and `auto_fix_model` is retained as a compatibility settings key.
 
 ### Patrol model readiness advisor
 
-Open **Settings → Pulse Intelligence → Patrol → Model readiness** and select
+Open **Settings → Pulse Intelligence → Patrol → AI model** and select
 **Check Patrol model** to evaluate the exact provider, model, and local runtime.
 The advisor uses synthetic data only and never calls infrastructure tools. It
 checks provider connectivity, exact typed streaming tool calls, two
@@ -1046,7 +1052,9 @@ Config directory: `/etc/pulse` (systemd) or `/data` (Docker/Kubernetes)
 
 ## Schedule and Triggers
 
-Patrol runs on a configurable schedule:
+The checks that use no AI run every few minutes. Turn them on or off with
+**Everyday checks** in **Settings → Pulse Intelligence → Patrol**. AI checks run on
+their own schedule, which you set under **AI checks** on the same page:
 
 | Interval | Description |
 |----------|-------------|

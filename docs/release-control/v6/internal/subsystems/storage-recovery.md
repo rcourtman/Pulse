@@ -10662,3 +10662,9 @@ that Pulse already holds, and `internal/api/patrol_rounds.go` returns what it ma
 of them. Nothing about collecting, restoring or keeping backups changes. A guest
 without a backup is a note, and one older than 30 days needs attention. The new
 `ai_patrol_rounds.enc` can be lost without harm: the next round makes it again.
+
+### Listing update schedules reads the last backup only (23 December 2026)
+
+The list in `internal/api/patrol_updates.go` returns the last backup time that Pulse
+already holds for each guest. How backups are collected, required before an update,
+kept or restored is unchanged. Proof: `patrol_updates_test.go`.
