@@ -561,6 +561,28 @@ const INSPECT_CLASS =
   'cursor-pointer fill-transparent stroke-2 [vector-effect:non-scaling-stroke] outline-none transition-colors hover:fill-slate-400/12 focus-visible:fill-slate-400/15 focus-visible:stroke-blue-500';
 const LINK_CLASS = 'group outline-none';
 
+export type MapPatrolTone = 'ok' | 'attention' | 'idle';
+
+const PATROL_BADGE_RADIUS = 7;
+
+/**
+ * Marks a tile Patrol has been asked to look after, at its bottom right corner.
+ * The other corners carry the status dot and the traffic mark.
+ */
+const patrolBadgeToSvg = (node: HitSceneNode, tone: MapPatrolTone, palette: MapPalette): string => {
+  const color =
+    tone === 'ok' ? palette.accent : tone === 'attention' ? palette.attention : palette.muted;
+  const radius = Math.min(PATROL_BADGE_RADIUS, node.h / 3);
+  const cx = node.x + node.w - radius + 1;
+  const cy = node.y + node.h - radius + 1;
+  // Patrol's own mark is drawn on a 24 unit grid.
+  const scale = (radius * 1.7) / 24;
+  return (
+    `<g data-map-patrol="${tone}"><circle cx="${n(cx)}" cy="${n(cy)}" r="${n(radius)}" fill="${palette.surface}" stroke="${color}"/>` +
+    `<path transform="translate(${n(cx - 12 * scale)} ${n(cy - 12 * scale)}) scale(${scale.toFixed(3)})" d="M12 12c-2-2.67-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.33 6-4Zm0 0c2 2.67 4 4 6 4a4 4 0 1 0 0-8c-2 0-4 1.33-6 4Z" fill="none" stroke="${color}" stroke-width="2.6"/></g>`
+  );
+};
+
 /**
  * The inside of the on-page map: the drawn marks, then one target per
  * resource on top. A target the page can open is a link to that resource's
@@ -571,7 +593,10 @@ export function renderMapSceneBody(
   scene: MapScene,
   palette: MapPalette,
   hrefFor: (hitIndex: number) => string | null,
-  options?: { anonymizeTileIds?: boolean },
+  options?: {
+    anonymizeTileIds?: boolean;
+    patrolFor?: (resourceId: string) => { tone: MapPatrolTone; label: string } | null;
+  },
 ): string {
   const anonymizeTileIds = options?.anonymizeTileIds ?? false;
   let hitIndex = 0;
@@ -597,10 +622,14 @@ export function renderMapSceneBody(
     const index = hitIndex;
     hitIndex += 1;
     const href = node.hit.navigable || node.hit.checkAddress ? hrefFor(index) : null;
+    const patrol = options?.patrolFor?.(node.hit.id);
+    if (patrol) marks.push(patrolBadgeToSvg(node, patrol.tone, palette));
     // Said only where the tile does lead to the form that adds one.
     const adds = Boolean(node.hit.checkAddress) && href !== null;
     const label = escapeXml(
-      [node.hit.name, node.hit.meta, adds ? 'add a check' : ''].filter(Boolean).join(', '),
+      [node.hit.name, node.hit.meta, patrol?.label, adds ? 'add a check' : '']
+        .filter(Boolean)
+        .join(', '),
     );
     const interactive = Boolean(href || node.hit.inspectTarget);
     const rect = `x="${n(node.x)}" y="${n(node.y)}" width="${n(node.w)}" height="${n(node.h)}" rx="${n(node.r)}" pointer-events="all" class="${interactive ? HIT_CLASS : HIT_STATIC_CLASS}"`;

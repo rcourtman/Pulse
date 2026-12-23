@@ -6018,3 +6018,40 @@ already-authenticated linked host-agent SMART inventory (`Pulse#4504`). It does
 not alter authentication, authorization, TLS pinning, or outbound SSRF
 boundaries. Verified by `TestPVEInstancePhysicalDiskAgentOnlyCopyMergeAndPersistence`
 and `TestPVEPhysicalDiskAgentOnlyCRUD`.
+
+### Patrol watches and the instruction reader (23 December 2026)
+
+`POST /api/ai/patrol/instructions/read` (`internal/api/router.go`,
+`internal/api/router_routes_ai_relay.go`) has the same gate as an objective
+write: `ai:execute` plus the action-execute capability. It writes nothing and
+sends the text to no model. Watches are read-only, use only data Pulse already
+collects, and run without an AI provider, so they send nothing outside Pulse
+except the operator's own notifications. Proofs: `security_regression_test.go`
+scope and capability tables.
+
+### Patrol reads the apps people run (23 December 2026)
+
+`/api/ai/patrol/app` (`internal/api/router_routes_ai_relay.go`,
+`internal/api/patrol_apps.go`) stores a credential and makes the server send
+requests to an address the caller chose, so writes need `settings:write`, not
+`ai:execute`. Both successful and failed attempts are audited.
+
+- The client follows no redirect, refuses link-local addresses, caps the response
+  size, and never disables certificate checks: an unknown certificate is trusted
+  only by the exact fingerprint the operator confirmed.
+- A stored secret is reused only for the same app, address and user, so changing
+  the address cannot send it elsewhere.
+- Errors are Pulse's own sentences. An app's answer is never returned.
+
+Private addresses are allowed, because that is where these apps run. Proofs:
+`patrol_apps_test.go` in `internal/ai` and `internal/api`, and
+`security_regression_test.go`.
+
+### Patrol app connections keep the saving actor's outbound boundary (23 December 2026)
+
+`PUT /api/ai/patrol/app` carries the tenant outbound policy, and the connection saves
+it as `outbound_policy`, as TrueNAS and VMware connections do. An organization
+administrator can't point Patrol at loopback, link-local or metadata addresses, nor
+at private networks on Pulse Cloud, and later background checks keep that limit. The
+instance's own administrator may use loopback, because the app can run beside Pulse.
+Tenant connections use no proxy. An unknown saved policy gets the narrowest rules.

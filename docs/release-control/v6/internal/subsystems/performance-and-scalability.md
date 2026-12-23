@@ -4974,3 +4974,19 @@ row whole (0.65 to 1.0s on Settings); agent rows and rows whose delta moves
 `platformData` leaf still take the full merge (about 8 percent of the rows a
 refresh changes on this estate); and the Map's own model, fit and draw run on
 every refresh that changes a row it reads.
+
+### Patrol marks in the guest table (23 December 2026)
+
+`WorkloadPanel.tsx` subscribes once to `patrolWatchStore`, so the guest table
+adds one `GET /api/ai/patrol/objectives` on mount and every 30 seconds while the
+page is visible, whatever the row count. Rows look their mark up in one shared
+index by canonical resource ID, and a refresh reconciles by objective ID, so an
+unchanged objective re-renders no row. On the server a sweep builds the resource
+map at most once, only when a watch is due, and disk history is read every 5
+minutes per disk watch.
+
+### Patrol reads the apps people run (23 December 2026)
+
+Each connected app adds one short background read a minute, only while an active
+watch uses it. Opening a Patrol tab adds one `GET /api/ai/patrol/app`. Nothing is
+added to the guest table or to resource polling.

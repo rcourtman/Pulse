@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { Route, Router } from '@solidjs/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PatrolObjectivesPanel } from '../PatrolObjectivesPanel';
 
@@ -42,6 +43,13 @@ const objective = {
   updated_at: '2026-08-14T00:00:00Z',
 };
 
+const renderPanel = () =>
+  render(() => (
+    <Router>
+      <Route path="*" component={PatrolObjectivesPanel} />
+    </Router>
+  ));
+
 describe('PatrolObjectivesPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -52,16 +60,16 @@ describe('PatrolObjectivesPanel', () => {
   });
 
   it('creates an abstract estate-wide objective from one simple statement', async () => {
-    render(() => <PatrolObjectivesPanel />);
-    expect(await screen.findByText('Choose what matters most')).toBeInTheDocument();
+    renderPanel();
+    expect(await screen.findByText('Tell Patrol what to look after')).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Add objective' }).at(-1)!);
-    const outcome = screen.getByLabelText('What should Patrol keep true?');
+    fireEvent.click(screen.getByRole('button', { name: 'Add instruction' }));
+    const outcome = screen.getByLabelText('What should Patrol look after?');
     fireEvent.input(outcome, { target: { value: 'Keep Jellyfin playback from buffering' } });
     fireEvent.input(screen.getByLabelText('Useful context (optional)'), {
       target: { value: 'Prefer local event evidence' },
     });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Add objective' }).at(-1)!);
+    fireEvent.click(screen.getByRole('button', { name: 'Start watching' }));
 
     await waitFor(() =>
       expect(api.create).toHaveBeenCalledWith({
@@ -73,24 +81,28 @@ describe('PatrolObjectivesPanel', () => {
   });
 
   it('turns a starter outcome into an editable objective draft', async () => {
-    render(() => <PatrolObjectivesPanel />);
-    expect(await screen.findByText('Choose what matters most')).toBeInTheDocument();
+    renderPanel();
+    expect(await screen.findByText('Tell Patrol what to look after')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Warn me before storage fills up' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Tell me 7 days before the disk fills up' }),
+    );
 
-    expect(screen.getByRole('dialog', { name: 'Add a Patrol objective' })).toBeInTheDocument();
-    expect(screen.getByLabelText('What should Patrol keep true?')).toHaveValue(
-      'Warn me before storage fills up',
+    expect(
+      screen.getByRole('dialog', { name: 'Tell Patrol what to look after' }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('What should Patrol look after?')).toHaveValue(
+      'Tell me 7 days before the disk fills up',
     );
   });
 
   it('shows truthful coverage and supports pause, edit, and inline delete confirmation controls', async () => {
     api.get.mockResolvedValue([objective]);
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    render(() => <PatrolObjectivesPanel />);
+    renderPanel();
 
     expect(await screen.findByText('Keep cameras available')).toBeInTheDocument();
-    expect(screen.getByText('Watching in background')).toBeInTheDocument();
+    expect(screen.getByText('Watching')).toBeInTheDocument();
     expect(screen.getByText(objective.coverage.summary)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
@@ -101,14 +113,14 @@ describe('PatrolObjectivesPanel', () => {
 
     const editButton = screen.getByRole('button', { name: 'Edit' });
     fireEvent.click(editButton);
-    expect(screen.getByRole('dialog', { name: 'Edit Patrol objective' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Edit instruction' })).toBeInTheDocument();
     expect(screen.getByDisplayValue('Keep cameras available')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Close objective dialog' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close instruction dialog' }));
     await waitFor(() => expect(editButton).toHaveFocus());
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(confirmSpy).not.toHaveBeenCalled();
-    expect(screen.getByText('Stop watching this outcome?')).toBeInTheDocument();
+    expect(screen.getByText('Stop watching this?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(api.remove).not.toHaveBeenCalled();
 
@@ -131,11 +143,11 @@ describe('PatrolObjectivesPanel', () => {
         },
       },
     ]);
-    render(() => <PatrolObjectivesPanel />);
+    renderPanel();
 
     expect(await screen.findByText('Keep Jellyfin playback smooth')).toBeInTheDocument();
-    expect(screen.getByText('Useful signal only')).toBeInTheDocument();
-    expect(screen.queryByText('Watching in background')).not.toBeInTheDocument();
+    expect(screen.getByText('Partly watching')).toBeInTheDocument();
+    expect(screen.queryByText('Watching')).not.toBeInTheDocument();
     expect(
       screen.getByText(
         'A healthy local signal is installed, but it does not directly measure the full objective.',
@@ -143,11 +155,32 @@ describe('PatrolObjectivesPanel', () => {
     ).toBeInTheDocument();
   });
 
+  it('puts what needs attention first, with the reading behind it', async () => {
+    const watch = (id: string, brief: string, state: string, summary: string) => ({
+      ...objective,
+      id,
+      brief,
+      watch: { kind: 'running', state, summary, checked_at: new Date().toISOString() },
+    });
+    api.get.mockResolvedValue([
+      watch('a', 'Tell me if pihole stops', 'ok', 'Running.'),
+      watch('b', 'Tell me if radarr stops', 'tripped', 'radarr has stopped.'),
+    ]);
+    renderPanel();
+
+    expect(await screen.findByText('Patrol is watching 2 things.')).toBeInTheDocument();
+    expect(screen.getByText('1 needs attention.')).toBeInTheDocument();
+    const rows = screen.getAllByRole('article');
+    expect(rows[0]).toHaveTextContent('Tell me if radarr stops');
+    expect(rows[0]).toHaveTextContent('radarr has stopped.');
+    expect(rows[1]).toHaveTextContent('Tell me if pihole stops');
+  });
+
   it('does not convert a failed objectives read into a broken Patrol route', async () => {
     api.get.mockRejectedValue(new Error('offline'));
-    render(() => <PatrolObjectivesPanel />);
+    renderPanel();
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Patrol objectives could not be loaded.');
+    expect(alert).toHaveTextContent('What Patrol is watching could not be loaded.');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 });

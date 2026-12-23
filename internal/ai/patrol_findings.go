@@ -1399,6 +1399,10 @@ func (a *patrolFindingCreatorAdapter) ResolveFinding(findingID, reason string) e
 		}
 	}
 
+	if IsPatrolWatchFinding(finding) {
+		return fmt.Errorf("cannot resolve %s: it comes from a watch the operator set, which clears it when its own checks pass", findingID)
+	}
+
 	// Event/persistent categories (backup, reliability, security, general)
 	// must not be auto-resolved on absence — see the contract at
 	// findings.go:CategorySupportsStaleAutoResolve. Before today's gate,

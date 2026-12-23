@@ -755,15 +755,15 @@ test("starts from the normal monitor shell and reaches the canonical attention q
     page.getByRole("tab", { name: "Inbox", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await expect(
-    page.getByRole("heading", { name: "Protected outcomes", exact: true }),
+    page.getByRole("heading", { name: "What you asked Patrol to watch", exact: true }),
   ).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "Verified outcomes", exact: true }),
   ).toHaveCount(0);
 
-  await page.getByRole("tab", { name: "Protection", exact: true }).click();
+  await page.getByRole("tab", { name: "Watching", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Protected outcomes", exact: true }),
+    page.getByRole("heading", { name: "What you asked Patrol to watch", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Patrol decision inbox" }),
@@ -777,7 +777,7 @@ test("starts from the normal monitor shell and reaches the canonical attention q
     page.getByRole("heading", { name: "Review and history", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Protected outcomes", exact: true }),
+    page.getByRole("heading", { name: "What you asked Patrol to watch", exact: true }),
   ).toHaveCount(0);
 
   await page.getByRole("tab", { name: "Inbox", exact: true }).click();

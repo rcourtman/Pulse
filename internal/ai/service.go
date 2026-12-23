@@ -276,6 +276,7 @@ type Service struct {
 	patrolAutopilotPolicy    func() unifiedresources.PatrolAutopilotServerPolicy
 	patrolAutonomyRevision   uint64 // Counts ApplyPatrolAutonomyConfig publications; guarded by mu
 	patrolObjectiveStore     *PatrolObjectiveStore
+	patrolAppStore           *PatrolAppStore
 	patrolService            *PatrolService        // Background AI monitoring service
 	thresholdProvider        ThresholdProvider     // User-configured alert thresholds; nil means factory defaults
 	metadataProvider         MetadataProvider      // Enables AI to update resource URLs
@@ -356,6 +357,7 @@ func NewService(persistence *config.ConfigPersistence, agentServer AgentServer) 
 	var knowledgeStore *knowledge.Store
 	costStore := cost.NewStore(cost.DefaultMaxDays)
 	objectiveStore := NewInMemoryPatrolObjectiveStore()
+	appStore := NewInMemoryPatrolAppStore()
 	if persistence != nil {
 		var err error
 		knowledgeStore, err = knowledge.NewStore(persistence.DataDir())
@@ -370,6 +372,11 @@ func NewService(persistence *config.ConfigPersistence, agentServer AgentServer) 
 			objectiveStore = nil
 			log.Error().Err(err).Msg("failed to initialize encrypted Patrol objective store")
 		}
+		appStore, err = NewPatrolAppStore(persistence.DataDir())
+		if err != nil {
+			appStore = nil
+			log.Error().Err(err).Msg("failed to initialize encrypted Patrol app store")
+		}
 	}
 
 	svc := &Service{
@@ -380,6 +387,7 @@ func NewService(persistence *config.ConfigPersistence, agentServer AgentServer) 
 		knowledgeStore:       knowledgeStore,
 		costStore:            costStore,
 		patrolObjectiveStore: objectiveStore,
+		patrolAppStore:       appStore,
 		limits: executionLimits{
 			chatSlots:   make(chan struct{}, 4),
 			patrolSlots: make(chan struct{}, 1),
@@ -570,6 +578,7 @@ func (s *Service) initPatrolServiceLocked() {
 
 	s.patrolService = NewPatrolService(s, s.stateProvider)
 	s.patrolService.SetObjectiveStore(s.patrolObjectiveStore)
+	s.patrolService.SetAppStore(s.patrolAppStore)
 	if s.thresholdProvider != nil {
 		s.patrolService.SetThresholdProvider(s.thresholdProvider)
 	}
@@ -1179,6 +1188,7 @@ func (s *Service) StopPatrol() {
 	s.mu.RUnlock()
 
 	if patrol != nil {
+		patrol.StopWatches()
 		patrol.Stop()
 	}
 	if alertAnalyzer != nil {

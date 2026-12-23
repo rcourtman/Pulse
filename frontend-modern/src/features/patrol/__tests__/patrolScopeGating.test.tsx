@@ -527,22 +527,22 @@ describe('Patrol session-scope and read-only gating', () => {
 
   it('keeps PatrolObjectivesPanel readable while hiding create/edit/pause/delete controls for viewers', async () => {
     setViewerSession();
-    render(() => <PatrolObjectivesPanel />);
+    renderInRouter(() => <PatrolObjectivesPanel />);
 
     expect(await screen.findByText('Keep database backups current')).toBeInTheDocument();
-    expect(screen.getByText('Watching in background')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add objective' })).toBeNull();
+    expect(screen.getByText('Watching')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add instruction' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
 
     cleanup();
     mocks.getPatrolObjectives.mockResolvedValueOnce([]);
-    render(() => <PatrolObjectivesPanel />);
-    expect(await screen.findByText('No protected outcomes configured yet')).toBeInTheDocument();
+    renderInRouter(() => <PatrolObjectivesPanel />);
     expect(
-      screen.queryByRole('button', { name: 'Keep my critical services available' }),
-    ).toBeNull();
+      await screen.findByText("Patrol hasn't been asked to watch anything yet"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tell me if it stops' })).toBeNull();
   });
 
   it('hides Remove rule in PatrolSuppressionRules for viewers while preserving it for org managers', async () => {

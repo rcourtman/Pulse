@@ -124,6 +124,12 @@ vi.mock('@/api/resourceOperatorState', () => ({
   clearResourceOperatorState: vi.fn(),
 }));
 
+vi.mock('@/features/patrol/ResourcePatrolSection', () => ({
+  ResourcePatrolSection: (props: { resourceId: string; hasDisk?: boolean }) => (
+    <div data-testid="patrol-section">{`${props.resourceId} disk:${props.hasDisk}`}</div>
+  ),
+}));
+
 class ResizeObserverMock {
   constructor(_callback: ResizeObserverCallback) {}
   observe() {}
@@ -147,6 +153,23 @@ const baseResource = (overrides: Partial<Resource>): Resource => ({
   lastSeen: Date.now(),
   platformData: { sources: ['agent'] },
   ...overrides,
+});
+
+describe('ResourceDetailDrawer Patrol tab', () => {
+  it.each([
+    { type: 'app-container' as const, section: 'resource-1 disk:false' },
+    { type: 'agent' as const, section: 'resource-1 disk:true' },
+  ])('lets people tell Patrol what to look after on a $type', ({ type, section }) => {
+    render(() => <ResourceDetailDrawer resource={baseResource({ type })} />);
+    expect(screen.queryByTestId('patrol-section')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Patrol' }));
+    expect(screen.getByTestId('patrol-section')).toHaveTextContent(section);
+  });
+
+  it('is not offered on what Patrol cannot watch', () => {
+    render(() => <ResourceDetailDrawer resource={baseResource({ type: 'storage' })} />);
+    expect(screen.queryByRole('tab', { name: 'Patrol' })).not.toBeInTheDocument();
+  });
 });
 
 describe('TrueNAS system drawer history timing', () => {

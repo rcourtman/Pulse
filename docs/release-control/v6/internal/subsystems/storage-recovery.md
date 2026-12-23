@@ -10590,3 +10590,29 @@ filesystem or a disk now reach that storage resource's own verdict. A failed
 pool or device therefore marks the pool it is about. Verified by
 `TestActiveAlertsReachTheResourceTheyAreAbout` in
 `internal/unifiedresources/health_test.go`.
+
+### Patrol watches use existing storage (23 December 2026)
+
+A watch is an ordinary record in `ai_patrol_objectives.enc` with an observer
+artifact whose runtime is `pulse-watch/v1`; there is no schema migration. A
+Pulse version without this runtime rejects the observer and shows the objective
+as uncovered, and a later version reinstalls it from the saved brief. The health
+lease is 30 minutes, so a healthy watch rewrites the encrypted file at most
+every 15 minutes. Findings now load when watches start, before AI is enabled,
+and load once until Patrol stops.
+
+### Patrol is visible on the pages people already use (23 December 2026)
+
+`ProxmoxPageSurface.tsx` renders the Patrol strip on Overview only. The Storage
+and Backups tabs, and what they read, are unchanged.
+
+### Patrol reads the apps people run (23 December 2026)
+
+`ai_patrol_apps.enc` in the data directory holds app connections, encrypted with
+the installation key like other credentials. Older versions ignore the file.
+Losing it loses only the connections: their watches then say what to connect.
+
+### Patrol app connections record their outbound policy (23 December 2026)
+
+`ai_patrol_apps.enc` gains an optional `outbound_policy` per connection. No released
+version has written this file, so there is no older record to migrate.

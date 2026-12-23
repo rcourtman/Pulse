@@ -3136,3 +3136,41 @@ its thread, but the page does not move. Proofs:
 `frontend-modern/src/hooks/__tests__/createNonSuspendingQuery.test.tsx`, and the
 `InvestigationSection`, `ApprovalSection`, `InvestigationMessages` and
 `RunToolCallTrace` tests under `frontend-modern/src/components/patrol/__tests__/`.
+
+### The Patrol tab on a guest (23 December 2026)
+
+The guest drawer has a Patrol tab (`ResourcePatrolSection.tsx`) between Overview
+and Manage. The operator writes what to look after in their own words, sees how
+Patrol understood each part, and starts it. Nothing is saved before that
+confirmation. The tab lists the resource's objectives with the latest watch
+reading, and needs no AI provider for the parts Patrol reads itself. Sessions
+without `ai:execute` do not get the tab; sessions that cannot write objectives
+see the list without controls.
+
+`PatrolWatchMark.tsx` marks each guest row that has an active objective. Missing
+data is muted and never green. Both read `patrolWatchStore`, which makes one
+shared request while something on screen uses it and updates rows in place.
+Proof: `frontend-modern/src/features/patrol/__tests__/ResourcePatrolSection.test.tsx`.
+
+### Patrol is visible on the pages people already use (23 December 2026)
+
+`PatrolWatchStrip.tsx` states how many instructions Patrol watches among the
+resources it is given, when it last looked, and how many need attention. The
+Proxmox overview renders it. With nothing watched it shows one dismissible tip,
+and only to sessions that can add instructions.
+
+`countPatrolWatches` is the one count behind the strip, the Map chip and
+**Patrol, Watching**. An instruction without a reading is not counted as watched.
+`PatrolObjectivesPanel.tsx` lists instructions with their latest reading and
+linked resources, attention first. The route stays `/patrol/protection`; its tab
+reads "Watching". Proofs: `PatrolWatchStrip.test.tsx`,
+`PatrolObjectivesPanel.test.tsx`.
+
+### Patrol reads the apps people run (23 December 2026)
+
+The Patrol tab shows `PatrolAppConnection.tsx` to sessions that can change Patrol
+settings. It recognises an app from the resource's name or image, tries the
+connection before it is saved, asks before it trusts a certificate, and offers
+the app's own instruction once connected. The resource drawer has the same Patrol
+tab for Docker containers and machines. Proof:
+`frontend-modern/src/features/patrol/__tests__/PatrolAppConnection.test.tsx`.

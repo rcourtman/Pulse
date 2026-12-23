@@ -255,12 +255,9 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
 
     expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Protection' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Watching' }));
     await vi.waitFor(() => expect(window.location.pathname).toBe('/patrol/protection'));
-    expect(screen.getByRole('tab', { name: 'Protection' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(screen.getByRole('tab', { name: 'Watching' })).toHaveAttribute('aria-selected', 'true');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Inbox' }));
     await vi.waitFor(() => expect(window.location.pathname).toBe('/patrol'));
@@ -356,7 +353,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     const { scrollIntoView, flushFrames } = await deferHandoff();
     patrolState.finishDigest?.();
     patrolState.finishRecentWork?.();
-    fireEvent.click(screen.getByRole('tab', { name: 'Protection' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Watching' }));
     await vi.waitFor(() => expect(window.location.pathname).toBe('/patrol/protection'));
     flushFrames();
     expect(scrollIntoView).not.toHaveBeenCalled();
