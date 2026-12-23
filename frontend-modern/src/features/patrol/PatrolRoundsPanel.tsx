@@ -18,6 +18,7 @@ import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { StatusDot } from '@/components/shared/StatusDot';
 import type { PatrolRoundReason } from '@/api/patrol';
 import { aiIntelligenceStore, type UnifiedFinding } from '@/stores/aiIntelligence';
+import { summaryListsNeeds } from '@/stores/patrolAvailability';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import {
   getFindingTitlePresentation,
@@ -54,7 +55,88 @@ const TOUCH = 'min-h-11 sm:min-h-0';
 const activeFindings = (): UnifiedFinding[] =>
   aiIntelligenceStore.patrolFindings.filter((finding) => finding.status === 'active');
 
-/** Everything that needs somebody, whichever way Patrol noticed it. */
+/** One problem, with the button that says it is fine, or that takes that back. */
+const Issue: Component<{
+  issue: PatrolRoundIssue;
+  undo?: boolean;
+  onError: (message: string) => void;
+  children: JSX.Element;
+}> = (props) => {
+  const [busy, setBusy] = createSignal(false);
+  const canChange = createMemo(() => sessionCanManagePatrolObjectives());
+  const accept = async () => {
+    setBusy(true);
+    props.onError('');
+    try {
+      await patrolRoundsStore.change({
+        resource_id: props.issue.resourceId,
+        check: props.issue.check.id,
+        accepted: !props.undo,
+      });
+    } catch (cause) {
+      props.onError(
+        cause instanceof Error && cause.message ? cause.message : 'Pulse could not save that.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+      <p class="min-w-0 wrap-break-word text-sm">{props.children}</p>
+      {/* A schedule that can't run is fixed or turned off, not waved through. */}
+      <Show when={canChange() && (props.undo || props.issue.check.id !== 'automatic_updates')}>
+        <Button
+          variant="ghost"
+          size="sm"
+          class={`shrink-0 self-start sm:self-auto ${TOUCH}`}
+          isLoading={busy()}
+          title={
+            props.undo
+              ? undefined
+              : 'Patrol stops asking about this until it has been fine and goes wrong again.'
+          }
+          aria-label={`${props.undo ? 'Ask me again' : 'This is fine'}: ${props.issue.name}, ${patrolRoundCheckLabel(props.issue.check.id)}`}
+          onClick={() => void accept()}
+        >
+          {props.undo ? 'Ask me again' : 'This is fine'}
+        </Button>
+      </Show>
+    </div>
+  );
+};
+
+/** What somebody said is fine, and a way to take that back. */
+const Accepted: Component<{ class: string; onError: (message: string) => void }> = (props) => {
+  const { Name } = usePatrolResources();
+  const accepted = createMemo(() => acceptedPatrolRoundIssues(patrolRoundsStore.rounds()));
+  return (
+    <Show when={accepted().length > 0}>
+      <details class={props.class}>
+        <summary class={`cursor-pointer text-xs text-muted ${TOUCH}`}>
+          {accepted().length} you said {accepted().length === 1 ? 'is' : 'are'} fine
+        </summary>
+        <ul class="mt-2 space-y-1.5 pb-1">
+          <For each={accepted()}>
+            {(issue) => (
+              <li>
+                <Issue issue={issue} undo onError={props.onError}>
+                  <Name id={issue.resourceId} name={issue.name} />
+                  <span class="text-muted">: {issue.check.summary}</span>
+                </Issue>
+              </li>
+            )}
+          </For>
+        </ul>
+      </details>
+    </Show>
+  );
+};
+
+/**
+ * Everything that needs somebody, whichever way Patrol noticed it. Where Summary
+ * lists that, only what the AI model found is left, because it is dealt with here.
+ */
 export const PatrolRoundsPanel: Component<{
   /** What there is to say and do about a finding. Drawn once its row is open. */
   review?: (finding: UnifiedFinding) => JSX.Element;
@@ -63,10 +145,11 @@ export const PatrolRoundsPanel: Component<{
 }> = (props) => {
   const location = useLocation();
   const { Name, runsProxmox } = usePatrolResources();
-  const [busy, setBusy] = createSignal('');
   const [error, setError] = createSignal('');
   const rounds = patrolRoundsStore.rounds;
-  const checked = () => Boolean(rounds()?.enabled && rounds()?.completed_at && rounds()!.total > 0);
+  const checked = () =>
+    !summaryListsNeeds() &&
+    Boolean(rounds()?.enabled && rounds()?.completed_at && rounds()!.total > 0);
   const needs = createMemo(() =>
     listPatrolNeeds(
       checked() ? rounds() : null,
@@ -103,52 +186,6 @@ export const PatrolRoundsPanel: Component<{
       .flatMap((note) => note.resource_ids)
       .filter((id) => !scheduled.has(id));
   });
-  const accepted = createMemo(() => acceptedPatrolRoundIssues(rounds()));
-  const canChange = createMemo(() => sessionCanManagePatrolObjectives());
-
-  const accept = async (issue: PatrolRoundIssue, value: boolean) => {
-    const key = `${issue.resourceId}/${issue.check.id}`;
-    setBusy(key);
-    setError('');
-    try {
-      await patrolRoundsStore.change({
-        resource_id: issue.resourceId,
-        check: issue.check.id,
-        accepted: value,
-      });
-    } catch (cause) {
-      setError(
-        cause instanceof Error && cause.message ? cause.message : 'Pulse could not save that.',
-      );
-    } finally {
-      setBusy('');
-    }
-  };
-
-  const Issue = (props: { issue: PatrolRoundIssue; undo?: boolean; children: JSX.Element }) => (
-    <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-      <p class="min-w-0 wrap-break-word text-sm">{props.children}</p>
-      {/* A schedule that can't run is fixed or turned off, not waved through. */}
-      <Show when={canChange() && (props.undo || props.issue.check.id !== 'automatic_updates')}>
-        <Button
-          variant="ghost"
-          size="sm"
-          class={`shrink-0 self-start sm:self-auto ${TOUCH}`}
-          isLoading={busy() === `${props.issue.resourceId}/${props.issue.check.id}`}
-          title={
-            props.undo
-              ? undefined
-              : 'Patrol stops asking about this until it has been fine and goes wrong again.'
-          }
-          aria-label={`${props.undo ? 'Ask me again' : 'This is fine'}: ${props.issue.name}, ${patrolRoundCheckLabel(props.issue.check.id)}`}
-          onClick={() => void accept(props.issue, !props.undo)}
-        >
-          {props.undo ? 'Ask me again' : 'This is fine'}
-        </Button>
-      </Show>
-    </div>
-  );
-
   const Group = (props: { group: PatrolRoundIssueGroup }) => (
     <li class="flex items-start gap-3 px-4 py-3 sm:px-5" data-check={props.group.id}>
       <StatusDot variant="warning" class="mt-1.5" />
@@ -156,7 +193,7 @@ export const PatrolRoundsPanel: Component<{
         <Show
           when={props.group.issues.length > 1}
           fallback={
-            <Issue issue={props.group.issues[0]}>
+            <Issue issue={props.group.issues[0]} onError={setError}>
               <span class="font-medium">
                 <Name id={props.group.issues[0].resourceId} name={props.group.issues[0].name} />
               </span>
@@ -183,7 +220,7 @@ export const PatrolRoundsPanel: Component<{
               <For each={props.group.issues}>
                 {(issue) => (
                   <li>
-                    <Issue issue={issue}>
+                    <Issue issue={issue} onError={setError}>
                       <Name id={issue.resourceId} name={issue.name} />
                       <span class="text-muted">: {issue.check.summary}</span>
                     </Issue>
@@ -301,7 +338,7 @@ export const PatrolRoundsPanel: Component<{
           id="patrol-needs-you"
           class="border-b border-border px-4 py-3 text-sm font-semibold text-base-content sm:px-5"
         >
-          Needs you
+          {summaryListsNeeds() ? 'What Patrol found' : 'Needs you'}
         </h2>
         <Show when={error()}>
           <InlineNotice tone="danger" role="alert" class="m-3">
@@ -387,24 +424,8 @@ export const PatrolRoundsPanel: Component<{
             </p>
           )}
         </Show>
-        <Show when={accepted().length > 0}>
-          <details class="border-t border-border px-4 py-2 sm:px-5">
-            <summary class={`cursor-pointer text-xs text-muted ${TOUCH}`}>
-              {accepted().length} you said {accepted().length === 1 ? 'is' : 'are'} fine
-            </summary>
-            <ul class="mt-2 space-y-1.5 pb-1">
-              <For each={accepted()}>
-                {(issue) => (
-                  <li>
-                    <Issue issue={issue} undo>
-                      <Name id={issue.resourceId} name={issue.name} />
-                      <span class="text-muted">: {issue.check.summary}</span>
-                    </Issue>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </details>
+        <Show when={checked()}>
+          <Accepted class="border-t border-border px-4 py-2 sm:px-5" onError={setError} />
         </Show>
       </section>
     </Show>
@@ -502,6 +523,12 @@ export const PatrolChecksPanel: Component = () => {
             )}
           </For>
         </ul>
+        <Show when={summaryListsNeeds()}>
+          <Accepted
+            class="border-t border-border-subtle py-2"
+            onError={(message) => message && showError(message)}
+          />
+        </Show>
         <Show when={sessionCanManagePatrolObjectives()}>
           <p class="mt-1 flex flex-wrap items-center gap-x-1 border-t border-border-subtle pt-2 text-xs text-muted">
             Don't want this?

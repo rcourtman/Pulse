@@ -10726,3 +10726,10 @@ backup checks and recovery actions are unchanged.
 A new plan in `internal/api/patrol_updates.go` follows only a plan that was refused
 before anything ran. The backup check comes before the first one and still holds.
 The storage cleanup executor only words a missing agent connection differently.
+
+### Old backups on Summary (23 December 2026)
+
+Summary lists guests whose last backup is more than a month old in one line, from
+Patrol's rounds, and leaves a guest out where a backup alert or finding is active.
+Its Backups box, the Backups page and how backups are rated are unchanged.
+Proof: `summaryModel.test.ts`.

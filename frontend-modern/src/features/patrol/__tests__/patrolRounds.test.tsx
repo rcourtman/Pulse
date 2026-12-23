@@ -17,7 +17,11 @@ const found = vi.hoisted(() => ({
   error: null as string | null,
 }));
 const access = vi.hoisted(() => ({ canManage: true }));
+const build = vi.hoisted(() => ({ summary: false }));
 
+vi.mock('@/utils/featureReleases', () => ({
+  isFeatureAvailable: (feature: string) => feature !== 'summary' || build.summary,
+}));
 vi.mock('@/api/patrol', () => api);
 vi.mock('@/stores/aiIntelligence', () => ({
   aiIntelligenceStore: {
@@ -128,6 +132,7 @@ const show = async (ui: Component | (() => JSX.Element), rounds: PatrolRounds = 
 beforeEach(() => {
   vi.clearAllMocks();
   access.canManage = true;
+  build.summary = false;
   found.findings = [];
   found.resources = [];
   found.error = null;
@@ -153,6 +158,17 @@ describe('what needs you', () => {
       'href',
       '/patrol/protection?keep-updated=security_updates',
     );
+  });
+
+  it('names a guest once, and not again for the agent inside it', async () => {
+    const [guest] = round().resources;
+    await show(
+      PatrolRoundsPanel,
+      round({ resources: [guest, { ...guest, resource_id: 'agent', repeats: true }] }),
+    );
+    const panel = within(screen.getByTestId('patrol-rounds'));
+    expect(panel.getAllByText('Pi-hole')).toHaveLength(2);
+    expect(panel.queryByText(/2 systems/)).toBeNull();
   });
 
   it('lets someone say a problem is fine', async () => {
@@ -370,6 +386,61 @@ describe('what Patrol checks', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Turn off these checks' }));
     await waitFor(() => expect(screen.queryByTestId('patrol-checks')).toBeNull());
     expect(api.changePatrolRounds).toHaveBeenCalledWith({ enabled: false });
+  });
+});
+
+describe('where Summary lists what needs you', () => {
+  beforeEach(() => {
+    build.summary = true;
+  });
+
+  it('keeps no second list, and still says what somebody called fine', async () => {
+    api.changePatrolRounds.mockResolvedValue(round());
+    await show(() => (
+      <>
+        <PatrolRoundsPanel />
+        <PatrolChecksPanel />
+      </>
+    ));
+    expect(screen.queryByTestId('patrol-rounds')).toBeNull();
+    expect(screen.queryByText('Needs you')).toBeNull();
+    const checks = within(screen.getByTestId('patrol-checks'));
+    fireEvent.click(checks.getByText('1 you said is fine'));
+    fireEvent.click(checks.getByRole('button', { name: /^Ask me again: Old box/ }));
+    await waitFor(() =>
+      expect(api.changePatrolRounds).toHaveBeenCalledWith({
+        resource_id: 'old',
+        check: 'os_support',
+        accepted: false,
+      }),
+    );
+  });
+
+  it('keeps what the AI model found, because it is dealt with here', async () => {
+    found.findings = [finding('nas')];
+    await show(() => <PatrolRoundsPanel review={() => <button type="button">Solved</button>} />);
+    const panel = within(screen.getByTestId('patrol-rounds'));
+    expect(panel.getByRole('heading', { name: 'What Patrol found' })).toBeInTheDocument();
+    expect(panel.getAllByRole('listitem')).toHaveLength(1);
+    fireEvent.click(panel.getByText('Problem on nas'));
+    expect(await panel.findByRole('button', { name: 'Solved' })).toBeInTheDocument();
+  });
+
+  it('leads to Summary instead of counting', async () => {
+    await show(PatrolPageHeader);
+    const status = screen.getByTestId('patrol-status');
+    expect(status).toHaveTextContent('Patrol checked 4 things. What needs you is on Summary.');
+    expect(within(status).getByRole('link', { name: 'Summary' })).toHaveAttribute(
+      'href',
+      '/summary',
+    );
+  });
+
+  it('claims nothing about a round that never happened', async () => {
+    await show(PatrolPageHeader, round({ enabled: false, completed_at: undefined, total: 0 }));
+    expect(screen.getByTestId('patrol-status').textContent?.trim()).toBe(
+      "Patrol's checks are turned off.",
+    );
   });
 });
 

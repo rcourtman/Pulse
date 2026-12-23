@@ -739,6 +739,22 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
         json: { ...(await response.json()), featureReleaseTestBuild: true },
       });
     });
+    // Summary lists what Patrol finds there, so Patrol has a tab once somebody
+    // has given it something to do.
+    const nextRound = page.waitForResponse(
+      (response) => response.url().includes("/api/ai/patrol/rounds"),
+      { timeout: 60_000 },
+    );
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await nextRound;
+    await expect(page.getByTestId("proxmox-page")).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(tab).toHaveCount(0);
+
+    await page.route("**/api/ai/patrol/rounds*", (route) =>
+      route.fulfill({ json: { ...looksAfterEverything, instructions: 1 } }),
+    );
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(tab).toBeVisible({ timeout: 30_000 });
   });

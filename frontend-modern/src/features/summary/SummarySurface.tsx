@@ -34,6 +34,7 @@ import {
 } from '@/routing/resourceLinks';
 import { actionInboxStore } from '@/stores/actionInbox';
 import { aiIntelligenceStore } from '@/stores/aiIntelligence';
+import { patrolRoundsStore } from '@/stores/patrolRounds';
 import {
   sessionCanReadInfrastructureSettings,
   sessionCanReadNotificationHealth,
@@ -42,7 +43,7 @@ import { formatRelativeTime } from '@/utils/format';
 import { getMetricColorClass } from '@/utils/metricThresholds';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getStartPage, setStartPage } from '@/utils/startPage';
-import { HostCard, RailRow, RowLink, ToneDot, toneTextClass } from './SummaryRows';
+import { HostCard, RailRow, RowLink, ToneDot, UpkeepRow, toneTextClass } from './SummaryRows';
 import {
   EMPTY_SUMMARY,
   buildSummaryModel,
@@ -100,6 +101,7 @@ export function SummarySurface() {
   });
   // Counted once per browser session. Nothing the page lists is sent.
   onMount(recordSummaryOpen);
+  patrolRoundsStore.use();
 
   const compute = (): SummaryModel => {
     const alerts = Object.values({ ...ws.activeAlerts });
@@ -112,6 +114,7 @@ export function SummarySurface() {
       }),
       alerts,
       findings: aiIntelligenceStore.patrolFindings,
+      rounds: patrolRoundsStore.rounds(),
       pendingActions: actionInboxStore.pendingActionCount,
       nowMs,
     });
@@ -267,17 +270,25 @@ export function SummarySurface() {
               )}
             </For>
           </ul>
+          <Show when={model.needs.length > NEEDS_SHOWN}>
+            <button
+              type="button"
+              class={`min-h-9 px-1 text-xs sm:min-h-6 ${linkClass}`}
+              aria-expanded={allNeeds()}
+              onClick={() => setAllNeeds(!allNeeds())}
+            >
+              {allNeeds() ? 'Show fewer' : `Show ${model.needs.length - NEEDS_SHOWN} more`}
+            </button>
+          </Show>
+          <Show when={model.upkeep.length > 0}>
+            <div class="mt-1 border-t border-border-subtle pt-1.5" data-testid="summary-upkeep">
+              <h3 class="px-1 text-xs font-semibold text-muted">When you have time</h3>
+              <ul>
+                <For each={model.upkeep}>{(job) => <UpkeepRow job={job} />}</For>
+              </ul>
+            </div>
+          </Show>
           <div class="flex flex-wrap items-center gap-x-4 px-1 text-xs text-muted">
-            <Show when={model.needs.length > NEEDS_SHOWN}>
-              <button
-                type="button"
-                class={`min-h-9 sm:min-h-6 ${linkClass}`}
-                aria-expanded={allNeeds()}
-                onClick={() => setAllNeeds(!allNeeds())}
-              >
-                {allNeeds() ? 'Show fewer' : `Show ${model.needs.length - NEEDS_SHOWN} more`}
-              </button>
-            </Show>
             <Show when={model.acknowledgedAlerts > 0}>
               <A href="/alerts" class={`inline-flex min-h-7 items-center sm:min-h-6 ${linkClass}`}>
                 {model.acknowledgedAlerts} acknowledged
@@ -290,6 +301,21 @@ export function SummarySurface() {
               >
                 {model.minorFindings} minor from Patrol
               </A>
+            </Show>
+            <Show when={model.patrol}>
+              {(patrol) => (
+                <A
+                  href={PATROL_PATH}
+                  class={`inline-flex min-h-7 items-center sm:min-h-6 ${linkClass}`}
+                >
+                  Patrol checked {patrol().checked.toLocaleString()}{' '}
+                  {patrol().checked === 1 ? 'thing' : 'things'}
+                  <Show when={patrol().atMs}>
+                    {' '}
+                    {formatRelativeTime(patrol().atMs, { now: now() })}
+                  </Show>
+                </A>
+              )}
             </Show>
           </div>
         </section>

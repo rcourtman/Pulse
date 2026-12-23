@@ -69,9 +69,9 @@ import {
 } from '@/routing/resourceLinks';
 import { getKioskModePreference, setKioskMode } from '@/utils/url';
 import { updateStore } from '@/stores/updates';
-import { countPatrolNeedsYou } from '@/features/patrol/patrolPresence';
+import { countPatrolNeedsYou, showsPatrolTab } from '@/features/patrol/patrolPresence';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
-import { aiAvailabilityStore } from '@/stores/aiAvailability';
+import { summaryListsNeeds } from '@/stores/patrolAvailability';
 import { getActionApprovalBadgePresentation } from '@/features/actions/actionPresentation';
 import { actionInboxStore } from '@/stores/actionInbox';
 import { isPro } from '@/stores/licenseCommercial';
@@ -527,9 +527,10 @@ export function AppLayout(props: AppLayoutProps) {
   const actionApprovalBadge = createMemo(() =>
     getActionApprovalBadgePresentation(actionInboxStore.pendingActionCount),
   );
-  // What needs somebody in Patrol. Alerts are counted on the Alerts tab.
+  // What needs somebody in Patrol, until Summary lists it. Alerts are counted on
+  // the Alerts tab.
   patrolRoundsStore.use();
-  const patrolFindingCount = createMemo(countPatrolNeedsYou);
+  const patrolFindingCount = createMemo(() => (summaryListsNeeds() ? 0 : countPatrolNeedsYou()));
   const patrolFindingCountLabel = createMemo(() => {
     const count = patrolFindingCount();
     if (count <= 0) return undefined;
@@ -661,10 +662,9 @@ export function AppLayout(props: AppLayoutProps) {
         approvals: actionApprovalBadge() ?? undefined,
         icon: BellIcon,
       },
-      // Patrol makes its rounds without AI, so its tab needs either those or an
-      // AI provider. Turning both off hides it (#905); the route itself stays
-      // reachable for links and the settings handoff.
-      ...(aiAvailabilityStore.enabled === true || patrolRoundsStore.on()
+      // Without AI, and with nothing asked of it, Patrol needs no tab (#905). The
+      // route itself stays reachable for links and the settings handoff.
+      ...(showsPatrolTab()
         ? [
             {
               id: 'ai' as const,

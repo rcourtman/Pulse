@@ -35,8 +35,7 @@ const UpdateProgressModal = lazy(() =>
   import('./components/UpdateProgressModal').then((m) => ({ default: m.UpdateProgressModal })),
 );
 import { UpdatesAPI, type UpdateStatus } from './api/updates';
-import { patrolRoundsStore } from '@/stores/patrolRounds';
-import { aiAvailabilityStore } from './stores/aiAvailability';
+import { showsPatrolTab } from '@/features/patrol/patrolPresence';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useKioskMode } from '@/hooks/useKioskMode';
 import { getStartPage } from '@/utils/startPage';
@@ -146,8 +145,6 @@ const SetupCompletionPreviewPage = lazy(() =>
   })),
 );
 const ROOT_PATROL_PATH = PATROL_PATH;
-// Patrol makes its rounds without AI.
-const patrolIsVisible = () => aiAvailabilityStore.enabled === true || patrolRoundsStore.on();
 
 const PRIMARY_INFRASTRUCTURE_ROUTE_BY_ID: Record<PrimaryPlatformNavId, string> = {
   proxmox: buildProxmoxPath(),
@@ -495,7 +492,7 @@ function App() {
     useKeyboardShortcuts({
       enabled: () => !runtime.needsAuth(),
       platformVisibility: platformNavigationVisibility,
-      patrolVisible: patrolIsVisible,
+      patrolVisible: showsPatrolTab,
       isShortcutsOpen: shortcutsOpen,
       isCommandPaletteOpen: commandPaletteOpen,
       onToggleShortcuts: () => {
@@ -625,7 +622,7 @@ function App() {
                           isOpen={shortcutsOpen()}
                           onClose={() => setShortcutsOpen(false)}
                           platformVisibility={platformNavigationVisibility}
-                          patrolVisible={patrolIsVisible}
+                          patrolVisible={showsPatrolTab}
                         />
                       </Show>
                       <Show when={commandPaletteOpen()}>

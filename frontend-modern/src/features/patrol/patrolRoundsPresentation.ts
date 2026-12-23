@@ -45,6 +45,11 @@ const CHECKS: Record<string, CheckWords> = {
 };
 
 const ORDER = Object.keys(CHECKS);
+const PRESSING = new Set(['running', 'health', 'disk']);
+
+/** True for a check that finds something broken. The rest can wait for a quiet evening. */
+export const isPressingPatrolCheck = (id: string): boolean => PRESSING.has(id);
+
 const rank = (id: string) => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
 
 /** Everything with security updates waiting, however long they have waited. */
@@ -86,13 +91,17 @@ export interface PatrolRoundIssueGroup {
   issues: PatrolRoundIssue[];
 }
 
-/** The problems of a round, one entry per kind, so ten of the same read as one. */
+/**
+ * The problems of a round, one entry per kind, so ten of the same read as one. A
+ * guest and the agent inside it are one machine, and the guest speaks for both.
+ */
 export function groupPatrolRoundIssues(
   rounds: PatrolRounds | null,
   skip: (resourceId: string, checkId: string) => boolean = () => false,
 ): PatrolRoundIssueGroup[] {
   const groups = new Map<string, PatrolRoundIssue[]>();
   for (const resource of rounds?.resources ?? []) {
+    if (resource.repeats) continue;
     for (const check of resource.issues ?? []) {
       if (check.accepted || skip(resource.resource_id, check.id)) continue;
       groups.set(check.id, [
@@ -116,7 +125,7 @@ export function groupPatrolRoundIssues(
 
 export const acceptedPatrolRoundIssues = (rounds: PatrolRounds | null): PatrolRoundIssue[] =>
   (rounds?.resources ?? []).flatMap((resource) =>
-    (resource.issues ?? [])
+    (resource.repeats ? [] : (resource.issues ?? []))
       .filter((check) => check.accepted)
       .map((check) => ({
         resourceId: resource.resource_id,
