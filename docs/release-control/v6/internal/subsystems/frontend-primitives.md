@@ -12301,3 +12301,10 @@ wide Map tiles the badge sits on the edge, clear of the reading. The Map's sweep
 motion. The Patrol tab in `AppLayout.tsx` needs AI or Patrol's rounds.
 Proofs: `frontend-modern/src/__tests__/AppLayout.test.tsx` and
 `frontend-modern/src/features/patrol/__tests__/patrolRounds.test.tsx`.
+
+### Plain words in Patrol settings (23 December 2026)
+
+`AISettings.tsx` and `AIModelSelectionSection.tsx` say what a setting does for the
+person instead of naming how it works inside, such as **How much the model thinks**
+with **Automatic** and **None**. Stored values and controls are unchanged. Proof:
+`frontend-modern/src/components/Settings/__tests__/AISettings.test.tsx`.

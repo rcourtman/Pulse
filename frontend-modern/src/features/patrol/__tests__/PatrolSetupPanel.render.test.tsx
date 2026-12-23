@@ -6,6 +6,8 @@ import { PatrolSetupPanel } from '../PatrolSetupPanel';
 
 const mocks = vi.hoisted(() => ({
   updateSettings: vi.fn(),
+  getSettings: vi.fn(),
+  completeChatGPTSignIn: vi.fn(),
   getModels: vi.fn(),
   testProvider: vi.fn(),
   getPatrolCostPreview: vi.fn(),
@@ -18,6 +20,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/api/ai', () => ({
   AIAPI: {
     updateSettings: mocks.updateSettings,
+    getSettings: mocks.getSettings,
+    getChatGPTStatus: async () => ({ connected: false }),
+    startChatGPTSignIn: async () => ({ url: 'https://auth.openai.com/authorize' }),
+    completeChatGPTSignIn: mocks.completeChatGPTSignIn,
     getModels: mocks.getModels,
     testProvider: mocks.testProvider,
   },
@@ -73,6 +79,7 @@ describe('PatrolSetupPanel', () => {
       ],
     });
     mocks.getPatrolCostPreview.mockResolvedValue(haikuProjection);
+    mocks.getSettings.mockResolvedValue(settings({ enabled: false }));
     mocks.testProvider.mockResolvedValue({ success: true, message: 'ok', provider: 'anthropic' });
   });
 
@@ -103,6 +110,48 @@ describe('PatrolSetupPanel', () => {
       'true',
     );
     expect(screen.getByLabelText('Google Gemini API key')).toBeInTheDocument();
+  });
+
+  it('offers a ChatGPT plan only where OpenAI allows the sign-in', async () => {
+    renderPanel();
+    await screen.findByText('claude-haiku-4-5');
+    expect(screen.queryByRole('button', { name: /ChatGPT plan/ })).toBeNull();
+  });
+
+  it('carries on by itself after a ChatGPT sign-in, with the first model of the plan', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    mocks.getSettings.mockResolvedValue(
+      settings({ providers: [{ id: 'chatgpt' }] } as Partial<AISettings>),
+    );
+    mocks.completeChatGPTSignIn.mockResolvedValue({ connected: true });
+    mocks.updateSettings.mockResolvedValue(settings());
+    mocks.getModels.mockResolvedValue({
+      models: [
+        { id: 'chatgpt:best', name: 'Best', provider: 'chatgpt' },
+        { id: 'chatgpt:other', name: 'Other', provider: 'chatgpt' },
+      ],
+    });
+    mocks.runPatrolModelReadiness.mockResolvedValue({
+      status: 'pass',
+      max_verified_mode: 'approval',
+      summary: '',
+    } as PatrolModelReadinessSnapshot);
+    renderPanel();
+
+    fireEvent.click(await screen.findByRole('button', { name: /ChatGPT plan/ }));
+    expect(screen.queryByRole('button', { name: 'Connect and check' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue with ChatGPT' }));
+    fireEvent.input(await screen.findByLabelText('Address'), {
+      target: { value: 'http://127.0.0.1:1455/auth/callback?code=x' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Finish sign-in' }));
+
+    expect(await screen.findByTestId('patrol-setup-ready')).toBeInTheDocument();
+    expect(mocks.updateSettings).toHaveBeenNthCalledWith(1, { enabled: true });
+    expect(mocks.updateSettings).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ patrol_model: 'chatgpt:best' }),
+    );
   });
 
   it('connects, picks and saves the guided model, checks it, and offers the first run', async () => {

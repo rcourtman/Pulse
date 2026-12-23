@@ -1,23 +1,40 @@
-import { A } from '@solidjs/router';
-import { For, Show, createMemo, createSignal, type Component, type JSX } from 'solid-js';
+import { A, useLocation } from '@solidjs/router';
+import {
+  For,
+  Match,
+  Show,
+  Switch,
+  createEffect,
+  createMemo,
+  createSignal,
+  type Component,
+  type JSX,
+} from 'solid-js';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import CheckIcon from 'lucide-solid/icons/check';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { InlineNotice } from '@/components/shared/InlineNotice';
+import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
 import { useResources } from '@/hooks/useResources';
+import { aiIntelligenceStore, type UnifiedFinding } from '@/stores/aiIntelligence';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
+import {
+  getFindingTitlePresentation,
+  getPatrolFindingActionableState,
+  isPatrolRuntimeFinding,
+} from '@/utils/aiFindingPresentation';
 import { showError } from '@/utils/toast';
 import {
   acceptedPatrolRoundIssues,
   describePatrolRoundInterval,
-  groupPatrolRoundIssues,
   patrolRoundCheckLabel,
-  sortedPatrolRoundChecks,
+  sortPatrolRoundChecks,
   type PatrolRoundIssue,
   type PatrolRoundIssueGroup,
 } from './patrolRoundsPresentation';
+import { listPatrolNeeds, patrolCheckTotals } from './patrolNeeds';
 import {
   sessionCanActOnPatrolActions,
   sessionCanManagePatrolObjectives,
@@ -30,16 +47,49 @@ import {
 
 const LINK_CLASS = 'text-blue-600 underline-offset-2 hover:underline dark:text-blue-400';
 const NAMED = 4;
+const PREVIEW = 8;
 const TOUCH = 'min-h-11 sm:min-h-0';
 
-/** What needs somebody, from Patrol's own rounds. */
-export const PatrolRoundsPanel: Component = () => {
+const activeFindings = (): UnifiedFinding[] =>
+  aiIntelligenceStore.patrolFindings.filter((finding) => finding.status === 'active');
+
+/** Everything that needs somebody, whichever way Patrol noticed it. */
+export const PatrolRoundsPanel: Component<{
+  /** What there is to say and do about a finding. Drawn once its row is open. */
+  review?: (finding: UnifiedFinding) => JSX.Element;
+  /** Setup is on screen and already says why the AI model cannot run. */
+  showsSetup?: boolean;
+}> = (props) => {
+  const location = useLocation();
   const { resources } = useResources();
   const byId = createMemo(() => new Map(resources().map((item) => [item.id, item] as const)));
   const [busy, setBusy] = createSignal('');
   const [error, setError] = createSignal('');
   const rounds = patrolRoundsStore.rounds;
-  const groups = createMemo(() => groupPatrolRoundIssues(rounds()));
+  const checked = () => Boolean(rounds()?.enabled && rounds()?.completed_at && rounds()!.total > 0);
+  const needs = createMemo(() =>
+    listPatrolNeeds(
+      checked() ? rounds() : null,
+      activeFindings().filter((finding) => !props.showsSetup || !isPatrolRuntimeFinding(finding)),
+    ),
+  );
+  const unread = () => Boolean(aiIntelligenceStore.patrolFindingsError);
+  const [showsAll, setShowsAll] = createSignal(false);
+  // Rows keep their place on screen and stay open while the data behind them
+  // is read again, so the list goes by key.
+  const keys = createMemo(() => needs().map((need) => need.key), [], {
+    equals: (a, b) => a.length === b.length && a.every((key, index) => key === b[index]),
+  });
+  const byKey = createMemo(() => new Map(needs().map((need) => [need.key, need] as const)));
+  const visible = createMemo(() =>
+    showsAll() || keys().length <= PREVIEW + 1 ? keys() : keys().slice(0, PREVIEW),
+  );
+  const unseen = createMemo(() => {
+    const updates = rounds()?.checks.find((check) => check.id === KEEP_UPDATED_SECURITY);
+    if (!updates || !checked()) return null;
+    const total = updates.ok + updates.notes + updates.attention + updates.unknown;
+    return updates.unknown * 2 > total ? { count: updates.unknown, total } : null;
+  });
   const accepted = createMemo(() => acceptedPatrolRoundIssues(rounds()));
   const canChange = createMemo(() => sessionCanManagePatrolObjectives());
 
@@ -168,8 +218,72 @@ export const PatrolRoundsPanel: Component = () => {
     </li>
   );
 
+  const Finding = (row: { finding: UnifiedFinding }) => {
+    const id = () => `finding-${row.finding.id}`;
+    const [open, setOpen] = createSignal(false);
+    let element: HTMLLIElement | undefined;
+    createEffect(() => {
+      if (location.hash !== `#${id()}`) return;
+      setOpen(true);
+      requestAnimationFrame(() => element?.scrollIntoView?.({ block: 'start' }));
+    });
+    const title = () => getFindingTitlePresentation(row.finding).label;
+    const state = () =>
+      getPatrolFindingActionableState(
+        row.finding,
+        aiIntelligenceStore.patrolPendingApprovals,
+        undefined,
+        aiIntelligenceStore.approvalsReadState,
+      );
+    return (
+      <li ref={element} id={id()} class="flex items-start gap-3 px-4 py-3 sm:px-5">
+        <StatusDot
+          variant={row.finding.severity === 'critical' ? 'danger' : 'warning'}
+          class="mt-1.5"
+        />
+        <details
+          class="group min-w-0 flex-1"
+          open={open()}
+          onToggle={(event) => setOpen(event.currentTarget.open)}
+        >
+          <summary
+            class={`flex cursor-pointer list-none items-start gap-x-2 text-sm [&::-webkit-details-marker]:hidden focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 ${TOUCH}`}
+          >
+            <ChevronRightIcon
+              class="mt-0.5 h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90"
+              aria-hidden="true"
+            />
+            <span class="min-w-0 flex-1">
+              <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <Show when={row.finding.severity === 'critical'}>
+                  <MetadataBadge tone="danger" size="xs" shape="rounded">
+                    Urgent
+                  </MetadataBadge>
+                </Show>
+                <span class="min-w-0 wrap-break-word font-medium text-base-content">{title()}</span>
+                <Show when={state()}>
+                  {(current) => (
+                    <MetadataBadge tone={current().tone} size="xs" shape="rounded">
+                      {current().label}
+                    </MetadataBadge>
+                  )}
+                </Show>
+              </span>
+              <Show when={!open()}>
+                <span class="mt-0.5 line-clamp-2 text-xs text-muted">
+                  {row.finding.description}
+                </span>
+              </Show>
+            </span>
+          </summary>
+          <Show when={open()}>{props.review?.(row.finding)}</Show>
+        </details>
+      </li>
+    );
+  };
+
   return (
-    <Show when={rounds()?.enabled && rounds()?.completed_at && rounds()!.total > 0}>
+    <Show when={checked() || needs().length > 0 || unread()}>
       <section
         aria-labelledby="patrol-needs-you"
         class="rounded-lg border border-border bg-surface"
@@ -186,8 +300,13 @@ export const PatrolRoundsPanel: Component = () => {
             {error()}
           </InlineNotice>
         </Show>
+        <Show when={unread()}>
+          <p class="px-4 py-3 text-sm text-muted sm:px-5">
+            Pulse could not load everything Patrol found, so this list may be incomplete.
+          </p>
+        </Show>
         <Show
-          when={groups().length > 0}
+          when={needs().length > 0 || unread()}
           fallback={
             <p class="flex items-center gap-2 px-4 py-4 text-sm text-base-content sm:px-5">
               <CheckIcon
@@ -199,8 +318,48 @@ export const PatrolRoundsPanel: Component = () => {
           }
         >
           <ul class="divide-y divide-border">
-            <For each={groups()}>{(group) => <Group group={group} />}</For>
+            <For each={visible()}>
+              {(key) => {
+                const need = () => byKey().get(key);
+                const group = () => {
+                  const current = need();
+                  return current?.kind === 'group' ? current.group : undefined;
+                };
+                const finding = () => {
+                  const current = need();
+                  return current?.kind === 'finding' ? current.finding : undefined;
+                };
+                return (
+                  <Switch>
+                    <Match when={group()}>{(current) => <Group group={current()} />}</Match>
+                    <Match when={finding()}>{(current) => <Finding finding={current()} />}</Match>
+                  </Switch>
+                );
+              }}
+            </For>
           </ul>
+          <Show when={visible().length < keys().length}>
+            <div class="border-t border-border px-2 py-1 sm:px-3">
+              <Button variant="ghost" size="sm" class={TOUCH} onClick={() => setShowsAll(true)}>
+                Show all {keys().length}
+              </Button>
+            </div>
+          </Show>
+        </Show>
+        <Show when={unseen()}>
+          {(gap) => (
+            <p class="border-t border-border px-4 py-2 text-sm text-muted sm:px-5">
+              Patrol can't see security updates on {gap().count} of {gap().total} systems.{' '}
+              <Show when={sessionCanManagePatrolObjectives()}>
+                <A
+                  href={buildPatrolWorkspacePath('protection')}
+                  class={`inline-flex items-center ${LINK_CLASS} ${TOUCH}`}
+                >
+                  See what each one needs
+                </A>
+              </Show>
+            </p>
+          )}
         </Show>
         <Show when={accepted().length > 0}>
           <details class="border-t border-border px-4 py-2 sm:px-5">
@@ -229,6 +388,9 @@ export const PatrolRoundsPanel: Component = () => {
 /** What Patrol looks at on its rounds, and where it can't. */
 export const PatrolChecksPanel: Component = () => {
   const rounds = patrolRoundsStore.rounds;
+  const checks = createMemo(() =>
+    sortPatrolRoundChecks(patrolCheckTotals(rounds(), activeFindings())),
+  );
   return (
     <Show when={rounds()?.enabled && rounds()?.completed_at && rounds()!.total > 0}>
       <section
@@ -244,7 +406,7 @@ export const PatrolChecksPanel: Component = () => {
           collects. It uses no AI and changes nothing.
         </p>
         <ul class="mt-2 divide-y divide-border-subtle">
-          <For each={sortedPatrolRoundChecks(rounds())}>
+          <For each={checks()}>
             {(check) => (
               <li class="py-2 text-sm">
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
@@ -252,7 +414,7 @@ export const PatrolChecksPanel: Component = () => {
                     variant={
                       check.attention > 0
                         ? 'warning'
-                        : check.ok + check.notes > 0
+                        : check.ok + check.notes > check.unknown
                           ? 'success'
                           : 'muted'
                     }
@@ -260,14 +422,20 @@ export const PatrolChecksPanel: Component = () => {
                   <span class="min-w-0 flex-1 text-base-content">
                     {patrolRoundCheckLabel(check.id)}
                   </span>
-                  <span class="text-xs text-muted tabular-nums">
+                  <span class="w-full pl-5 text-xs text-muted tabular-nums sm:w-auto sm:pl-0">
                     {[
+                      // What it can't see comes first where that is most of it.
+                      check.unknown > check.ok + check.notes + check.attention
+                        ? `${check.unknown} can't be checked`
+                        : '',
                       check.ok > 0 ? `${check.ok} fine` : '',
                       check.notes > 0 ? `${check.notes} to know about` : '',
                       check.attention > 0
                         ? `${check.attention} ${check.attention === 1 ? 'needs' : 'need'} you`
                         : '',
-                      check.unknown > 0 ? `${check.unknown} can't be checked` : '',
+                      check.unknown > 0 && check.unknown <= check.ok + check.notes + check.attention
+                        ? `${check.unknown} can't be checked`
+                        : '',
                     ]
                       .filter(Boolean)
                       .join(' · ')}
@@ -275,7 +443,7 @@ export const PatrolChecksPanel: Component = () => {
                 </div>
                 <Show when={check.unknown > 0 && check.gaps?.length}>
                   <details class="ml-5 text-xs text-muted">
-                    <summary class={`cursor-pointer ${TOUCH}`}>Why some can't be checked</summary>
+                    <summary class="cursor-pointer py-3 sm:py-0">Why some can't be checked</summary>
                     <ul class="mt-1 space-y-1">
                       <For each={check.gaps}>
                         {(gap) => (

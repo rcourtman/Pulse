@@ -60,11 +60,14 @@ export interface PatrolRoundIssueGroup {
 }
 
 /** The problems of a round, one entry per kind, so ten of the same read as one. */
-export function groupPatrolRoundIssues(rounds: PatrolRounds | null): PatrolRoundIssueGroup[] {
+export function groupPatrolRoundIssues(
+  rounds: PatrolRounds | null,
+  skip: (resourceId: string, checkId: string) => boolean = () => false,
+): PatrolRoundIssueGroup[] {
   const groups = new Map<string, PatrolRoundIssue[]>();
   for (const resource of rounds?.resources ?? []) {
     for (const check of resource.issues ?? []) {
-      if (check.accepted) continue;
+      if (check.accepted || skip(resource.resource_id, check.id)) continue;
       groups.set(check.id, [
         ...(groups.get(check.id) ?? []),
         { resourceId: resource.resource_id, name: resource.name, type: resource.type, check },
@@ -96,8 +99,8 @@ export const acceptedPatrolRoundIssues = (rounds: PatrolRounds | null): PatrolRo
       })),
   );
 
-export const sortedPatrolRoundChecks = (rounds: PatrolRounds | null) =>
-  [...(rounds?.checks ?? [])].sort((a, b) => rank(a.id) - rank(b.id));
+export const sortPatrolRoundChecks = <T extends { id: string }>(checks: readonly T[]): T[] =>
+  [...checks].sort((a, b) => rank(a.id) - rank(b.id));
 
 export function describePatrolRoundInterval(seconds = 300): string {
   const minutes = Math.max(1, Math.round(seconds / 60));

@@ -985,6 +985,17 @@ export function getFindingEvidencePresentation(
       return 'Pulse could not safely present the bounded package-cleanup observation. Refresh before acting.';
     return `${formatBytes(bytes)} of downloaded package data was reclaimable while the filesystem was ${usage}% full. The agent checked at ${checkedAt}, and Pulse received that observation at ${receivedAt}.`;
   }
+  // Readings that were noted down as "usage=87% used=436 GiB".
+  if (/^[a-z][a-z_]*=/.test(evidence)) {
+    const sentence = evidence
+      .split(/\s+(?=[a-z][a-z_]*=)/)
+      .map((reading) => {
+        const at = reading.indexOf('=');
+        return `${reading.slice(0, at).replaceAll('_', ' ')} ${reading.slice(at + 1)}`;
+      })
+      .join(', ');
+    return sentence.charAt(0).toUpperCase() + sentence.slice(1);
+  }
   return evidence;
 }
 

@@ -648,7 +648,7 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
     await expect(
       page.getByRole("button", { name: /Ask Pulse Assistant/ }),
     ).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "What Patrol found" })).toHaveCount(
+    await expect(page.getByRole("heading", { name: "Needs you" })).toHaveCount(
       0,
     );
     await expect(
@@ -697,9 +697,10 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
       page.getByRole("heading", { level: 1, name: "Patrol" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: "What Patrol found" }),
+      page.getByRole("heading", { level: 2, name: "AI checks" }),
     ).toBeVisible();
-    await expect(page.getByText("No current issues")).toBeVisible();
+    // The list of what needs somebody has nothing from Patrol's AI checks.
+    await expect(page.locator('[id^="finding-"]')).toHaveCount(0);
     await expect(
       page.getByRole("list", { name: "Patrol protection posture" }),
     ).toHaveCount(0);
@@ -743,9 +744,9 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
     await primaryNavigationLink(page, /Patrol/).click();
     await expect(page).toHaveURL(/\/patrol$/);
     await expect(
-      page.getByRole("button", {
-        name: "Review issue for High CPU pressure on pve-main",
-      }),
+      page
+        .getByRole("region", { name: "Needs you" })
+        .getByText("High CPU pressure on pve-main"),
     ).toBeVisible();
     await expect(
       page.getByText(/1 active alert is in Alerts\./),
@@ -876,7 +877,7 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
     ).toBeVisible();
     await page.getByRole("tab", { name: "Activity", exact: true }).click();
     await page
-      .getByRole("button", { name: /Finding options and history/ })
+      .getByRole("button", { name: /Everything Patrol found/ })
       .click();
     await expect(
       page.getByText("Operating system updates need review").first(),
@@ -923,7 +924,7 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("tab", { name: "Activity", exact: true }).click();
     await page
-      .getByRole("button", { name: /Finding options and history/ })
+      .getByRole("button", { name: /Everything Patrol found/ })
       .click();
     const cleanupTitle = page
       .getByText("Downloaded package data is using needed space")
@@ -981,7 +982,7 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("tab", { name: "Activity", exact: true }).click();
     await page
-      .getByRole("button", { name: /Finding options and history/ })
+      .getByRole("button", { name: /Everything Patrol found/ })
       .click();
     await page.getByRole("button", { name: "Resolved", exact: true }).click();
     const resolvedTitle = page

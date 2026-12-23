@@ -9378,3 +9378,12 @@ when Pulse reaches the node at an address the agent doesn't report. Patrol's rou
 and updates join them as the resources API does, and keep apart what an operator
 split. Updates still run on the agent's own resource. Proofs:
 `patrol_rounds_test.go`, `patrol_updates_test.go`.
+
+### An AI model is an extra for Patrol (23 December 2026)
+
+Patrol setup says that the everyday checks and automatic updates work without a
+model. The ChatGPT plan is one of its choices where the provider registry lists
+`chatgpt`. After the sign-in, setup turns Pulse Intelligence on, saves the first
+model of the plan as the Patrol model and runs the usual model check. Pulse has no
+price or model advice of its own for a plan. The full list of findings is called
+**Everything Patrol found**. Proof: `PatrolSetupPanel.render.test.tsx`.

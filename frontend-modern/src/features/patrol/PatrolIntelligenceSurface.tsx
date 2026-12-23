@@ -10,6 +10,8 @@ import ArrowLeftIcon from 'lucide-solid/icons/arrow-left';
 import ArrowRightIcon from 'lucide-solid/icons/arrow-right';
 import ClipboardCheckIcon from 'lucide-solid/icons/clipboard-check';
 import HistoryIcon from 'lucide-solid/icons/history';
+import { FindingsPanel } from '@/components/AI/FindingsPanel';
+import { ApprovalBanner } from '@/components/patrol';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { actionInboxStore } from '@/stores/actionInbox';
@@ -18,7 +20,8 @@ import { aiIntelligenceStore } from '@/stores/aiIntelligence';
 import { usePatrolIntelligenceState } from './usePatrolIntelligenceState';
 import { PatrolIntelligenceHeader } from './PatrolIntelligenceHeader';
 import { PatrolPageHeader } from './PatrolPageHeader';
-import { PatrolLogPanel } from './PatrolLogPanel';
+import { PatrolHandledPanel, PatrolLogPanel } from './PatrolLogPanel';
+import { patrolFindingHandoffs } from './patrolFindingHandoffs';
 import { PatrolChecksPanel, PatrolRoundsPanel } from './PatrolRoundsPanel';
 import { sessionCanManagePatrolSettings } from './patrolSessionAccess';
 import { PatrolIntelligenceBanners } from './PatrolIntelligenceBanners';
@@ -32,7 +35,6 @@ import { PatrolSuppressionRules } from './PatrolSuppressionRules';
 import type { AttentionItem } from '@/api/patrolAttention';
 import { parsePatrolAttentionItemId } from '@/routing/resourceLinks';
 import { patrolAttentionStore } from '@/stores/patrolAttention';
-import { isPatrolRuntimeFinding } from '@/utils/aiFindingPresentation';
 import { resolvePatrolCheckReadinessState } from './patrolControlPresentation';
 
 interface FindingResourceScope {
@@ -66,12 +68,17 @@ export function PatrolIntelligenceSurface() {
   // Patrol's rounds and instructions work without AI. Everything about AI stays
   // out of the way until there is one, or somebody asks for it.
   const [connectingAI, setConnectingAI] = createSignal(location.hash === '#connect-ai');
-  const showsAI = createMemo(() => aiAvailabilityStore.enabled === true || connectingAI());
+  const hasAI = createMemo(() => aiAvailabilityStore.enabled === true);
+  const showsAI = createMemo(() => hasAI() || connectingAI());
   const canOfferAI = createMemo(
     () => aiAvailabilityStore.enabled === false && sessionCanManagePatrolSettings(),
   );
-  const hasFindings = createMemo(() =>
-    state.findingsTabBadgeFindings().some((finding) => !isPatrolRuntimeFinding(finding)),
+  const findingHandoffs = patrolFindingHandoffs(state);
+  // Setup in progress stays on screen until it is finished, though the answer
+  // to whether it is still needed changes on the way.
+  const [settingUp, setSettingUp] = createSignal(false);
+  const showsSetup = createMemo(
+    () => showsAI() && (!hasAI() || state.shouldShowPatrolSetupOnly() || settingUp()),
   );
   const closeAlertReview = () => {
     setAlertReviewOpen(false);
@@ -229,13 +236,30 @@ export function PatrolIntelligenceSurface() {
             when={alertReviewOpen()}
             fallback={
               <>
-                <PatrolRoundsPanel />
-                <Show when={showsAI() || hasFindings()}>
+                <ApprovalBanner />
+                <PatrolRoundsPanel
+                  showsSetup={showsSetup()}
+                  review={(finding) => (
+                    <FindingsPanel
+                      reviewOnly
+                      findingsSource="patrol"
+                      filterFindingIds={[finding.id]}
+                      autonomyLevel={state.autonomyLevel()}
+                      {...findingHandoffs}
+                    />
+                  )}
+                />
+                <PatrolHandledPanel />
+                <Show when={showsSetup()}>
                   <section
-                    aria-label="Patrol findings"
+                    aria-label="Patrol setup"
                     class="space-y-3 rounded-lg border border-border bg-surface p-4 sm:space-y-4 sm:p-5"
                   >
-                    <PatrolIntelligenceWorkspace state={state} />
+                    <PatrolIntelligenceWorkspace
+                      setupOnly
+                      state={state}
+                      onSetupActive={setSettingUp}
+                    />
                   </section>
                 </Show>
                 <Show
@@ -268,8 +292,10 @@ export function PatrolIntelligenceSurface() {
                     </Show>
                   }
                 >
-                  <PatrolIntelligenceHeader state={state} />
-                  <PatrolIntelligenceBanners state={state} />
+                  <Show when={hasAI()}>
+                    <PatrolIntelligenceHeader state={state} />
+                    <PatrolIntelligenceBanners state={state} />
+                  </Show>
                 </Show>
                 <PatrolChecksPanel />
                 <Show when={showsAI() && (activeAlertCount() ?? 0) > 0}>
@@ -399,7 +425,7 @@ export function PatrolIntelligenceSurface() {
                   </span>
                   <span class="min-w-0">
                     <span class="text-sm font-semibold text-base-content">
-                      Finding options and history
+                      Everything Patrol found
                     </span>
                     <span class="mt-1 block text-xs font-normal leading-5 text-muted">
                       Mark a problem as solved or expected, stop hearing about it, and look back at
@@ -425,7 +451,7 @@ export function PatrolIntelligenceSurface() {
             open={findingsOpen()}
             onToggle={(event) => setFindingsOpen(event.currentTarget.open)}
           >
-            <summary class="sr-only">Finding options and history</summary>
+            <summary class="sr-only">Everything Patrol found</summary>
             <div class="space-y-3 border-t border-border p-4 sm:space-y-4 sm:p-5">
               {/* The concrete approval handoff replaces repeated generic help. The
                   same outcome/history guidance stays in the opener above. Scoped
@@ -441,9 +467,8 @@ export function PatrolIntelligenceSurface() {
                       when={findingResourceScope()}
                       fallback={
                         <>
-                          Choose Finding options on an active finding to resolve it, dismiss it,
-                          remember it as expected, or create a suppression rule. Check history
-                          remains available here for the forensic trail.
+                          Finding options on an open problem marks it as solved or expected, or
+                          stops Patrol from mentioning it again. History lists every AI check.
                         </>
                       }
                     >

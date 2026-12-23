@@ -368,7 +368,7 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
           <div class="mt-3">
             <FormSelect
               id="ai-patrol-reasoning-effort"
-              label="Reasoning effort"
+              label="How much the model thinks"
               value={props.state.form.patrolReasoningEffort}
               onChange={(event) =>
                 props.state.setForm(
@@ -380,11 +380,11 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
               fieldClass="gap-1.5"
               labelClass="text-xs font-medium text-muted"
               selectBaseClass="w-full min-h-10 rounded-md border border-border bg-surface px-3 py-2 text-sm text-base-content"
-              help="How long the model may think. More can cost more. Choose None if a thinking model runs out of output tokens."
+              help="More thinking can find more, and costs more. Choose None if the model's answers break off."
               helpClass="text-[11px] text-muted"
             >
-              <option value="">Default (low for Watch)</option>
-              <option value="none">None (disable thinking)</option>
+              <option value="">Automatic</option>
+              <option value="none">None</option>
               <option value="low">Low</option>
               <option value="medium">Medium</option>
               <option value="high">High</option>

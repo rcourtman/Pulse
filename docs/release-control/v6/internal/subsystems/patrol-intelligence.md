@@ -3235,9 +3235,7 @@ Proofs: `frontend-modern/src/features/patrol/__tests__/PatrolUpdatesPanel.test.t
 
 Patrol's settings page starts with **Everyday checks** (`PatrolRoundsSetting.tsx`),
 which saves by itself through `patrolRoundsStore`. Everything below it is about AI
-checks and keeps its form and stored settings. On the **Overview** tab what Patrol
-found follows directly on **Needs you**, before the AI controls. The findings
-section is called "What Patrol found".
+checks and keeps its form and stored settings.
 
 Proofs: `PatrolRoundsSetting.test.tsx`, `AISettings.test.tsx` and
 `PatrolIntelligenceSurface.test.tsx`.
@@ -3247,3 +3245,32 @@ Proofs: `PatrolRoundsSetting.test.tsx`, `AISettings.test.tsx` and
 The Updates card and the updates panel say that the package lists are missing or
 old where they would otherwise say that nothing waits. Proof:
 `PatrolUpdateSchedule.test.tsx`.
+
+### One list of what needs somebody (23 December 2026)
+
+**Needs you** on the Overview holds the everyday checks and the findings together,
+worst first (`patrolNeeds.ts`). A finding takes the place of the everyday check
+that noticed the same thing on the same resource, and the totals under **What
+Patrol checks** count it as needing somebody. A check that is mostly unknown is
+grey and leads with what can't be checked. The list says so when it can't see most
+security updates, and it never says that all is in order when the findings could
+not be loaded. Opening a finding draws the same review as Activity
+(`FindingsPanel` with `reviewOnly`). The list with filters and history is
+**Everything Patrol found** in Activity.
+
+**Done for you this week** (`PatrolHandledPanel`) shows installed and failed
+updates from the Patrol log, or where to hand Patrol something.
+
+### AI is an extra (23 December 2026)
+
+Where there is no model yet, setup is called **Connect an AI model**, says that the
+everyday checks and automatic updates work without one, and is not a warning.
+**Connect AI** opens it even when Patrol already has findings. An amber
+**AI checks can't run yet** is kept for a model or provider that was set up and
+fails. The ChatGPT plan is one of the choices where the provider registry offers
+it (self-hosted only). After the sign-in, setup goes on by itself with the first
+model of the plan and the usual model check.
+
+Proofs: `patrolRounds.test.tsx`, `PatrolIntelligenceSurface.test.tsx`,
+`PatrolSetupPanel.render.test.tsx`, `patrolFindingHandoffs.test.ts` and
+`AIIntelligence.test.tsx`.

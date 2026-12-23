@@ -11,9 +11,23 @@ const api = vi.hoisted(() => ({
   changePatrolRounds: vi.fn(),
   getPatrolObjectives: vi.fn(),
 }));
+const found = vi.hoisted(() => ({ findings: [] as unknown[], error: null as string | null }));
 const access = vi.hoisted(() => ({ canManage: true }));
 
 vi.mock('@/api/patrol', () => api);
+vi.mock('@/stores/aiIntelligence', () => ({
+  aiIntelligenceStore: {
+    get patrolFindings() {
+      return found.findings;
+    },
+    get patrolFindingsError() {
+      return found.error;
+    },
+    patrolOpenWorkSubjects: [],
+    patrolPendingApprovals: [],
+    approvalsReadState: 'ready',
+  },
+}));
 vi.mock('@/hooks/useResources', () => ({ useResources: () => ({ resources: () => [] }) }));
 vi.mock('../patrolSessionAccess', () => ({
   sessionCanActOnPatrolActions: () => access.canManage,
@@ -23,9 +37,10 @@ vi.mock('../patrolSessionAccess', () => ({
 
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { describePatrolPresence } from '../patrolPresence';
-import { PatrolLogPanel } from '../PatrolLogPanel';
+import { PatrolHandledPanel, PatrolLogPanel } from '../PatrolLogPanel';
 import { PatrolPageHeader } from '../PatrolPageHeader';
 import { PatrolChecksPanel, PatrolRoundsPanel } from '../PatrolRoundsPanel';
+import { listPatrolNeeds, patrolCheckTotals } from '../patrolNeeds';
 import { ResourcePatrolChecks } from '../ResourcePatrolChecks';
 
 const issue = (id: string, summary: string, accepted = false): PatrolRoundCheck => ({
@@ -82,6 +97,18 @@ const round = (overrides: Partial<PatrolRounds> = {}): PatrolRounds => ({
   ...overrides,
 });
 
+const finding = (id: string, overrides: Record<string, unknown> = {}) => ({
+  id,
+  status: 'active',
+  severity: 'warning',
+  category: 'reliability',
+  resourceId: id,
+  resourceName: id,
+  title: `Problem on ${id}`,
+  description: `What is wrong with ${id}.`,
+  ...overrides,
+});
+
 const show = async (ui: Component | (() => JSX.Element), rounds: PatrolRounds = round()) => {
   api.getPatrolRounds.mockResolvedValue(rounds);
   await patrolRoundsStore.refresh();
@@ -95,6 +122,8 @@ const show = async (ui: Component | (() => JSX.Element), rounds: PatrolRounds = 
 beforeEach(() => {
   vi.clearAllMocks();
   access.canManage = true;
+  found.findings = [];
+  found.error = null;
   patrolRoundsStore.clear();
   api.getPatrolLog.mockResolvedValue([]);
   api.getPatrolRoundChecks.mockResolvedValue([]);
@@ -149,9 +178,70 @@ describe('what needs you', () => {
     await show(PatrolRoundsPanel, round({ attention: 0, resources: [] }));
     expect(screen.getByText('Everything Patrol checked is in order.')).toBeInTheDocument();
   });
+
+  it('puts what a finding calls critical first, in the same list', async () => {
+    found.findings = [
+      finding('gateway'),
+      finding('tank', { severity: 'critical', category: 'capacity' }),
+      finding('old', { status: 'resolved' }),
+    ];
+    await show(() => <PatrolRoundsPanel review={(item) => <p>Review of {item.id}</p>} />);
+    const rows = [...screen.getByTestId('patrol-rounds').querySelectorAll('ul:first-of-type > li')];
+    expect(rows[0]).toHaveTextContent('UrgentProblem on tank');
+    expect(screen.getByText('Problem on gateway')).toBeInTheDocument();
+    expect(screen.queryByText('Problem on old')).toBeNull();
+    // The review is only drawn for a row somebody opens.
+    expect(screen.queryByText('Review of tank')).toBeNull();
+    const row = rows[0].querySelector('details')!;
+    row.open = true;
+    fireEvent(row, new Event('toggle'));
+    expect(screen.getByText('Review of tank')).toBeInTheDocument();
+  });
+
+  it('shows findings where the everyday checks are off', async () => {
+    found.findings = [finding('tank')];
+    await show(
+      PatrolRoundsPanel,
+      round({ enabled: false, completed_at: undefined, resources: [] }),
+    );
+    expect(screen.getByText('Problem on tank')).toBeInTheDocument();
+  });
+
+  it('does not call things fine when it could not load what it found', async () => {
+    found.error = 'Failed to fetch';
+    await show(PatrolRoundsPanel, round({ attention: 0, resources: [] }));
+    expect(screen.queryByText('Everything Patrol checked is in order.')).toBeNull();
+    expect(screen.getByText(/this list may be incomplete/)).toBeInTheDocument();
+  });
+
+  it('names one problem once, whoever noticed it', () => {
+    const needs = listPatrolNeeds(round(), [finding('pihole', { category: 'backup' })] as never);
+    expect(needs.map((need) => need.key)).toEqual(['pihole', 'security_updates']);
+    // An open port is not a missing update.
+    const other = listPatrolNeeds(round(), [finding('plex', { category: 'security' })] as never);
+    expect(other).toHaveLength(3);
+  });
+
+  it('says so when it cannot see most of the updates', async () => {
+    const blind = { id: 'security_updates', ok: 3, notes: 0, attention: 0, unknown: 60 };
+    await show(PatrolRoundsPanel, round({ checks: [blind], resources: [] }));
+    expect(screen.getByText(/can't see security updates on 60 of 63 systems/)).toBeInTheDocument();
+  });
 });
 
 describe('what Patrol checks', () => {
+  it('does not call something fine that a finding calls a problem', () => {
+    const totals = patrolCheckTotals(round(), [finding('plex')] as never);
+    expect(totals.find((check) => check.id === 'running')).toMatchObject({ ok: 3, attention: 1 });
+    expect(totals.find((check) => check.id === 'backup')).toMatchObject({ ok: 1, attention: 1 });
+  });
+
+  it('leads with what it cannot see where that is most of it', async () => {
+    const blind = { id: 'security_updates', ok: 3, notes: 0, attention: 0, unknown: 60 };
+    await show(PatrolChecksPanel, round({ checks: [blind] }));
+    expect(screen.getByText("60 can't be checked · 3 fine")).toBeInTheDocument();
+  });
+
   it('says how many it could not check, and why', async () => {
     await show(PatrolChecksPanel);
     expect(screen.getByText("2 need you · 1 can't be checked")).toBeInTheDocument();
@@ -213,7 +303,31 @@ describe('one machine', () => {
     // Someone said the only problem is fine.
     expect(describePatrolPresence([], old)?.tone).toBe('round');
     expect(describePatrolPresence([], undefined)).toBeNull();
+    expect(describePatrolPresence([], old, 'The disk is full')?.tone).toBe('attention');
     expect(describePatrolPresence([], { ...old, state: 'unknown', issues: [] })).toBeNull();
+  });
+});
+
+describe('what Patrol did', () => {
+  it('lists what it handled this week, and not what it only noticed', async () => {
+    const at = new Date(Date.now() - 3_600_000).toISOString();
+    api.getPatrolLog.mockResolvedValue([
+      { at, kind: 'updated', name: 'Pi-hole', summary: 'Updated 3 packages.' },
+      { at, kind: 'problem', name: 'Plex', summary: 'The disk is 95% full.' },
+      { at: '2026-01-01T09:00:00Z', kind: 'updated', name: 'Old', summary: 'Long ago.' },
+    ]);
+    await show(PatrolHandledPanel);
+    expect(await screen.findByText('Pi-hole')).toBeInTheDocument();
+    expect(screen.queryByText('Plex')).toBeNull();
+    expect(screen.queryByText('Old')).toBeNull();
+  });
+
+  it('says how to hand it something when it has nothing to show', async () => {
+    await show(PatrolHandledPanel);
+    expect(screen.getByRole('link', { name: 'Choose what it keeps updated' })).toHaveAttribute(
+      'href',
+      '/patrol/protection',
+    );
   });
 });
 

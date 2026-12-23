@@ -739,7 +739,7 @@ test("starts from the normal monitor shell and reaches the canonical attention q
 
   await expect(page).toHaveURL(/\/patrol/);
   await expect(
-    page.getByRole("heading", { name: "What Patrol found", exact: true }),
+    page.getByRole("heading", { name: "AI checks", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText(/2 active alerts are in Alerts\./),

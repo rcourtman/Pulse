@@ -52,7 +52,18 @@ export const PatrolPageHeader: Component = () => {
           {(current) => (
             <p class="mt-1 text-base text-base-content" role="status" data-testid="patrol-status">
               {describePatrolRound(current(), countPatrolNeedsYou())}
-              <Show when={current().completed_at}>
+              <Show when={current().enabled && current().completed_at && current().total === 0}>
+                {' '}
+                <Show when={sessionCanOpenPatrolSettingsLinks()}>
+                  <A
+                    href={settingsTabPath('infrastructure-systems')}
+                    class="text-blue-600 underline-offset-2 hover:underline dark:text-blue-400"
+                  >
+                    Add your first system
+                  </A>
+                </Show>
+              </Show>
+              <Show when={current().total > 0 && current().completed_at}>
                 {(at) => (
                   <span class="text-sm text-muted">
                     {' '}

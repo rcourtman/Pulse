@@ -2,7 +2,6 @@ import { createMemo, createSignal, For, lazy, Show, Suspense } from 'solid-js';
 import HistoryIcon from 'lucide-solid/icons/history';
 import SettingsIcon from 'lucide-solid/icons/settings';
 import ShieldAlertIcon from 'lucide-solid/icons/shield-alert';
-import ListChecksIcon from 'lucide-solid/icons/list-checks';
 import { FindingsPanel } from '@/components/AI/FindingsPanel';
 import { ApprovalBanner, RunHistoryPanel } from '@/components/patrol';
 import { aiIntelligenceStore } from '@/stores/aiIntelligence';
@@ -26,12 +25,11 @@ import { StatusIndicatorBadge } from '@/components/shared/StatusIndicatorBadge';
 import {
   getPatrolSetupAction,
   getPatrolSetupHint,
+  isPatrolConfigLevelCause,
   isPatrolConnectCause,
 } from '@/utils/patrolRuntimeActions';
 
 import {
-  getPatrolProInvestigationHandoff,
-  getPatrolWatchOnlyInvestigationNudge,
   getPatrolQueueWorkspaceDescription,
   getPatrolWorkspaceWorkGroups,
   isPatrolCoverageStale,
@@ -41,6 +39,7 @@ import {
   PATROL_WORKSPACE_RUN_RECORD_DESCRIPTION,
   PATROL_WORKSPACE_RUN_RECORD_TITLE,
   PATROL_WORKSPACE_SETUP_ACTIVE_DESCRIPTION,
+  PATROL_WORKSPACE_CONNECT_TITLE,
   PATROL_WORKSPACE_SETUP_TITLE,
   getPatrolWorkspaceSetupDescription,
 } from './patrolControlPresentation';
@@ -48,11 +47,8 @@ import {
   resolvePatrolBlockedActionCause,
   type PatrolIntelligenceState,
 } from './usePatrolIntelligenceState';
-import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
-import {
-  presentationPolicyHidesCommercialSurfaces,
-  presentationPolicyIsReadOnly,
-} from '@/stores/sessionPresentationPolicy';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { patrolFindingHandoffs } from './patrolFindingHandoffs';
 import {
   sessionCanManagePatrolSettings,
   sessionCanOpenPatrolSettingsLinks,
@@ -67,8 +63,12 @@ export function PatrolIntelligenceWorkspace(props: {
   state: PatrolIntelligenceState;
   findingResourceId?: string;
   findingResourceName?: string;
+  onSetupActive?: (active: boolean) => void;
+  /** Show setup and nothing else, on a page that has its own list of problems. */
+  setupOnly?: boolean;
 }) {
   const state = props.state;
+  const findingHandoffs = patrolFindingHandoffs(state);
   const canManagePatrol = createMemo(() => sessionCanManagePatrolSettings());
   const canOpenSettings = createMemo(() => sessionCanOpenPatrolSettingsLinks());
   // The selected run stays as picked when run history is re-read, so its start
@@ -115,11 +115,15 @@ export function PatrolIntelligenceWorkspace(props: {
   // polling flips the readiness cause mid-setup (no provider, then model
   // check failed or passed) and would otherwise unmount the panel along
   // with its verdict.
-  const [setupPanelActive, setSetupPanelActive] = createSignal(false);
+  const [setupPanelActive, setSetupPanel] = createSignal(false);
+  const setSetupPanelActive = (active: boolean) => {
+    setSetupPanel(active);
+    props.onSetupActive?.(active);
+  };
   const isSetupOnly = () =>
     !isHistoryOpen() &&
     !state.selectedRun() &&
-    (state.shouldShowPatrolSetupOnly() || setupPanelActive());
+    (props.setupOnly || state.shouldShowPatrolSetupOnly() || setupPanelActive());
   const setupFinding = () => state.findingsTabBadgeFindings().find(isPatrolRuntimeFinding);
   // A runtime block (a used-up cost budget) outranks the readiness cause,
   // which reads "none" while Patrol is configured but paused. The block state
@@ -131,6 +135,8 @@ export function PatrolIntelligenceWorkspace(props: {
       state.blockedCause() || setupFindingCause(),
       state.patrolReadiness()?.cause,
     );
+  // Nothing is wrong where there is no model yet: AI is optional.
+  const isConnecting = () => setupPanelActive() || isPatrolConfigLevelCause(setupCause());
   const setupAction = () => getPatrolSetupAction(setupCause());
   const setupHint = () => getPatrolSetupHint(setupCause());
   const setupReason = () => {
@@ -146,7 +152,9 @@ export function PatrolIntelligenceWorkspace(props: {
     isHistoryOpen()
       ? 'Patrol history'
       : isSetupOnly()
-        ? PATROL_WORKSPACE_SETUP_TITLE
+        ? isConnecting()
+          ? PATROL_WORKSPACE_CONNECT_TITLE
+          : PATROL_WORKSPACE_SETUP_TITLE
         : state.selectedRun()
           ? PATROL_WORKSPACE_RUN_RECORD_TITLE
           : PATROL_WORKSPACE_QUEUE_TITLE;
@@ -215,7 +223,9 @@ export function PatrolIntelligenceWorkspace(props: {
 
   return (
     <>
-      <ApprovalBanner targetIds={scopedFindingIds()} />
+      <Show when={!props.setupOnly}>
+        <ApprovalBanner targetIds={scopedFindingIds()} />
+      </Show>
 
       <div class="border-b border-border pb-3">
         <div class="flex items-center justify-between gap-3">
@@ -339,107 +349,75 @@ export function PatrolIntelligenceWorkspace(props: {
               findingsSource="patrol"
               runSnapshot={state.selectedRun() ?? undefined}
               showControls={!state.selectedRun()}
-              patrolProHandoff={(finding) =>
-                getPatrolProInvestigationHandoff({
-                  autoFixLocked: state.autoFixLocked(),
-                  commercialSurfacesHidden: presentationPolicyHidesCommercialSurfaces(),
-                  upgradePromptsHidden: presentationPolicyHidesCommercialSurfaces(),
-                  upgradeDestination: getUpgradeActionDestination('ai_autofix'),
-                  severity: finding.severity,
-                  status: finding.status,
-                })
-              }
-              patrolModeNudge={(finding) =>
-                canManagePatrol()
-                  ? getPatrolWatchOnlyInvestigationNudge({
-                      autoFixLocked: state.autoFixLocked(),
-                      autonomyLevel: state.autonomyLevel(),
-                      severity: finding.severity,
-                      status: finding.status,
-                    })
-                  : undefined
-              }
-              onPatrolModeNudgeAction={() => void state.handleAutonomyChange('approval')}
-              patrolModeNudgeBusy={state.isUpdatingAutonomy()}
+              {...findingHandoffs}
             />
           }
         >
-          <div class="overflow-hidden rounded-md border border-amber-300 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/20">
-            <div class="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,0.7fr)] lg:p-5">
-              <div class="min-w-0">
+          <div
+            class={
+              isConnecting()
+                ? ''
+                : 'rounded-md border border-amber-300 bg-amber-50/70 p-4 dark:border-amber-800 dark:bg-amber-950/20'
+            }
+          >
+            <div class="max-w-3xl">
+              <Show when={!isConnecting()}>
                 <div class="flex items-center gap-2 text-amber-800 dark:text-amber-200">
                   <ShieldAlertIcon class="h-5 w-5 shrink-0" aria-hidden="true" />
-                  <h3 class="text-sm font-semibold">
-                    {setupPanelActive() ? 'Set up Patrol' : 'Patrol cannot run yet'}
-                  </h3>
+                  <h3 class="text-sm font-semibold">AI checks can't run yet</h3>
                 </div>
-                <Show when={!setupPanelActive()}>
-                  <p class="mt-2 text-sm leading-6 text-base-content">{setupReason()}</p>
-                </Show>
-                <Show
-                  when={
-                    canManagePatrol() && (setupPanelActive() || isPatrolConnectCause(setupCause()))
-                  }
-                  fallback={
-                    <>
-                      <Show when={setupHint()}>
-                        <p class="mt-1 text-xs leading-5 text-muted">{setupHint()}</p>
-                      </Show>
-                      <Show
-                        when={canOpenSettings()}
-                        fallback={
-                          <p class="mt-2 text-xs leading-5 text-muted">
-                            {presentationPolicyIsReadOnly()
-                              ? 'Patrol setup cannot be changed in a read-only session.'
-                              : 'An administrator can connect a model and finish Patrol setup in Settings.'}
-                          </p>
-                        }
+                <p class="mt-2 text-sm leading-6 text-base-content">{setupReason()}</p>
+              </Show>
+              <Show
+                when={
+                  canManagePatrol() && (setupPanelActive() || isPatrolConnectCause(setupCause()))
+                }
+                fallback={
+                  <>
+                    <Show when={setupHint()}>
+                      <p class="mt-1 text-xs leading-5 text-muted">{setupHint()}</p>
+                    </Show>
+                    <Show
+                      when={canOpenSettings()}
+                      fallback={
+                        <p class="mt-2 text-xs leading-5 text-muted">
+                          {presentationPolicyIsReadOnly()
+                            ? 'Patrol setup cannot be changed in a read-only session.'
+                            : 'An administrator can connect a model and finish Patrol setup in Settings.'}
+                        </p>
+                      }
+                    >
+                      <ButtonLink
+                        href={setupAction().href}
+                        variant="primary"
+                        size="sm"
+                        class="mt-4 gap-1.5"
                       >
-                        <ButtonLink
-                          href={setupAction().href}
-                          variant="primary"
-                          size="sm"
-                          class="mt-4 gap-1.5"
-                        >
-                          <SettingsIcon class="h-4 w-4" aria-hidden="true" />
-                          {setupAction().label}
-                        </ButtonLink>
-                      </Show>
-                    </>
-                  }
-                >
-                  <div class="mt-4">
-                    <Suspense fallback={null}>
-                      <PatrolSetupPanel
-                        readinessProvider={state.patrolReadiness()?.provider}
-                        onStart={() => setSetupPanelActive(true)}
-                        onDone={() => {
-                          setSetupPanelActive(false);
-                          void state.handleRefreshPatrol();
-                        }}
-                        onRunPatrol={() => {
-                          setSetupPanelActive(false);
-                          // Readiness must be re-read before the run gate opens.
-                          void state.handleRefreshPatrol().then(() => state.handleRunPatrol());
-                        }}
-                      />
-                    </Suspense>
-                  </div>
-                </Show>
-              </div>
-              <div class="rounded-md border border-amber-200 p-3 dark:border-amber-900/25">
-                <div class="flex items-center gap-2">
-                  <ListChecksIcon class="h-4 w-4 text-muted" aria-hidden="true" />
-                  <p class="text-xs font-semibold uppercase tracking-wider text-muted">
-                    Once ready
-                  </p>
+                        <SettingsIcon class="h-4 w-4" aria-hidden="true" />
+                        {setupAction().label}
+                      </ButtonLink>
+                    </Show>
+                  </>
+                }
+              >
+                <div class={isConnecting() ? '' : 'mt-4'}>
+                  <Suspense fallback={null}>
+                    <PatrolSetupPanel
+                      readinessProvider={state.patrolReadiness()?.provider}
+                      onStart={() => setSetupPanelActive(true)}
+                      onDone={() => {
+                        setSetupPanelActive(false);
+                        void state.handleRefreshPatrol();
+                      }}
+                      onRunPatrol={() => {
+                        setSetupPanelActive(false);
+                        // Readiness must be re-read before the run gate opens.
+                        void state.handleRefreshPatrol().then(() => state.handleRunPatrol());
+                      }}
+                    />
+                  </Suspense>
                 </div>
-                <ul class="mt-2 space-y-2 text-xs leading-5 text-muted">
-                  <li>Patrol checks monitored infrastructure for current issues.</li>
-                  <li>Findings, approvals, and next steps stay together in Inbox.</li>
-                  <li>Weekly summaries, verified outcomes, and past checks stay in Activity.</li>
-                </ul>
-              </div>
+              </Show>
             </div>
           </div>
         </Show>

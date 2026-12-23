@@ -505,7 +505,7 @@ describe('Patrol session-scope and read-only gating', () => {
       <PatrolIntelligenceWorkspace state={makeMockState({ setupOnly: true })} />
     ));
 
-    expect(screen.getByText('Patrol cannot run yet')).toBeInTheDocument();
+    expect(screen.getByText('Connect an AI model')).toBeInTheDocument();
     expect(screen.queryByTestId('patrol-setup-panel')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
     expect(

@@ -14,6 +14,7 @@ export interface PatrolPresence {
 export function describePatrolPresence(
   objectives: readonly PatrolObjective[],
   looked: PatrolRoundResource | undefined,
+  finding?: string,
 ): PatrolPresence | null {
   const watches = summarizePatrolWatches(objectives);
   if (watches?.tone === 'attention') return watches;
@@ -25,6 +26,7 @@ export function describePatrolPresence(
       label: `Patrol: ${issues[0].summary}${more > 0 ? ` And ${more} more.` : ''}`,
     };
   }
+  if (finding) return { tone: 'attention', label: `Patrol: ${finding}` };
   if (watches) return watches;
   if (!looked || looked.state === 'unknown') return null;
   return { tone: 'round', label: 'Patrol checks this. Nothing needs you.' };
@@ -34,6 +36,9 @@ export const patrolPresenceFor = (resourceId: string): PatrolPresence | null =>
   describePatrolPresence(
     patrolWatchStore.forResource(resourceId),
     patrolRoundsStore.forResource(resourceId),
+    aiIntelligenceStore.patrolFindings.find(
+      (finding) => finding.status === 'active' && finding.resourceId === resourceId,
+    )?.title,
   );
 
 /**

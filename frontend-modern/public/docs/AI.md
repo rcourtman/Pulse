@@ -423,7 +423,7 @@ findings. It leaves the other rules and finding history intact.
 ##### Use the rule controls when available
 
 1. Sign in as an authorised administrator and select the correct organisation.
-   Open **Patrol → Activity** and expand **Suppression rules**, or follow
+   Open **Patrol → Activity** and expand **What Patrol ignores for good**, or follow
    **Manage suppression rules** from the finding's rule-creation control.
 2. Match the resource, category, reason and **Rule ID** before choosing
    **Remove rule**. **All resources** or **All categories** means a broad rule,
@@ -438,13 +438,13 @@ After an organisation or access change, reload the rules in the intended
 organisation before making another change. If you cannot load or verify them,
 stop; do not bypass the failure with the console workaround. Other rules may
 still cover the same scope, so removal does not guarantee a new finding.
-To undo an individual dismissal, use **Reopen finding** in **Finding options
-and history** instead.
+To undo an individual dismissal, use **Reopen finding** in **Everything
+Patrol found** instead.
 
 ##### Older builds without rule controls
 
 In v6.4.5, **Create rule** has no corresponding rule-list or delete control in
-the UI. If your build has no **Suppression rules** control, the existing API
+the UI. If your build has no **What Patrol ignores for good** control, the existing API
 workaround below can remove one manual rule without an upgrade or restart.
 It is not a way around denied access or a failed removal in the UI.
 

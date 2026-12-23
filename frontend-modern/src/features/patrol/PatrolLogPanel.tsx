@@ -1,3 +1,4 @@
+import { A } from '@solidjs/router';
 import { For, Show, createEffect, createMemo, createSignal, on, type Component } from 'solid-js';
 import { getPatrolLog, type PatrolLogEntry } from '@/api/patrol';
 import { Button } from '@/components/shared/Button';
@@ -7,6 +8,8 @@ import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { patrolRoundCheckLabel } from './patrolRoundsPresentation';
+import { sessionCanActOnPatrolActions } from './patrolSessionAccess';
+import { buildPatrolWorkspacePath } from './patrolWorkspaceRouting';
 
 const PREVIEW = 12;
 
@@ -31,13 +34,31 @@ const describe = (entry: PatrolLogEntry): string => {
   }
 };
 
-/** What Patrol noticed and did, newest first. */
-export const PatrolLogPanel: Component = () => {
+const LogEntry: Component<{ entry: PatrolLogEntry }> = (props) => {
   const now = useRelativeTimeNow();
-  const [entries, setEntries] = createSignal<PatrolLogEntry[]>([]);
-  const [showsAll, setShowsAll] = createSignal(false);
-  const visible = createMemo(() => (showsAll() ? entries() : entries().slice(0, PREVIEW)));
+  return (
+    <li class="flex items-start gap-3 px-4 py-2.5 text-sm sm:px-5">
+      <StatusDot variant={VARIANT[props.entry.kind]} class="mt-1.5" />
+      <p class="min-w-0 flex-1 wrap-break-word text-muted">
+        <Show when={props.entry.name}>
+          <span class="font-medium text-base-content">{props.entry.name}</span>:{' '}
+        </Show>
+        {describe(props.entry)}
+      </p>
+      <time
+        dateTime={props.entry.at}
+        title={new Date(props.entry.at).toLocaleString()}
+        class="shrink-0 text-xs text-muted"
+      >
+        {formatRelativeTime(props.entry.at, { now: now() })}
+      </time>
+    </li>
+  );
+};
 
+/** Reads the log now, and again whenever Patrol finishes a round. */
+function usePatrolLog() {
+  const [entries, setEntries] = createSignal<PatrolLogEntry[]>([]);
   createEffect(
     on(
       () => patrolRoundsStore.rounds()?.completed_at,
@@ -48,6 +69,76 @@ export const PatrolLogPanel: Component = () => {
       },
     ),
   );
+  return entries;
+}
+
+const RECENT_MS = 7 * 24 * 60 * 60_000;
+const HANDLED = 4;
+
+/** What Patrol did by itself this week, and where to hand it more. */
+export const PatrolHandledPanel: Component = () => {
+  const now = useRelativeTimeNow();
+  const entries = usePatrolLog();
+  const handled = createMemo(() =>
+    entries().filter(
+      (entry) =>
+        (entry.kind === 'updated' || entry.kind === 'failed') &&
+        now() - Date.parse(entry.at) < RECENT_MS,
+    ),
+  );
+  const canHandOver = createMemo(
+    () => sessionCanActOnPatrolActions() && (patrolRoundsStore.rounds()?.total ?? 0) > 0,
+  );
+  const linkClass = `inline-flex items-center text-blue-600 underline-offset-2 hover:underline dark:text-blue-400 min-h-11 sm:min-h-0`;
+
+  return (
+    <Show when={patrolRoundsStore.on() && (handled().length > 0 || canHandOver())}>
+      <section
+        aria-labelledby="patrol-handled-title"
+        class="rounded-lg border border-border bg-surface"
+        data-testid="patrol-handled"
+      >
+        <h2
+          id="patrol-handled-title"
+          class="border-b border-border px-4 py-3 text-sm font-semibold text-base-content sm:px-5"
+        >
+          Done for you this week
+        </h2>
+        <Show
+          when={handled().length > 0}
+          fallback={
+            <div class="px-4 py-3 text-sm text-muted sm:px-5">
+              <p>
+                Nothing yet. Patrol can install updates while you sleep. For a VM or container it
+                waits for a recent backup first.
+              </p>
+              <A href={buildPatrolWorkspacePath('protection')} class={linkClass}>
+                Choose what it keeps updated
+              </A>
+            </div>
+          }
+        >
+          <ol class="divide-y divide-border">
+            <For each={handled().slice(0, HANDLED)}>{(entry) => <LogEntry entry={entry} />}</For>
+          </ol>
+          <p class="border-t border-border px-4 py-2 text-sm sm:px-5">
+            <A href={buildPatrolWorkspacePath('activity')} class={linkClass}>
+              {handled().length > HANDLED
+                ? `See all ${handled().length}`
+                : 'See everything Patrol noticed'}
+            </A>
+          </p>
+        </Show>
+      </section>
+    </Show>
+  );
+};
+
+/** What Patrol noticed and did, newest first. */
+export const PatrolLogPanel: Component = () => {
+  const entries = usePatrolLog();
+  const [showsAll, setShowsAll] = createSignal(false);
+  const visible = createMemo(() => (showsAll() ? entries() : entries().slice(0, PREVIEW)));
 
   return (
     <Show when={entries().length > 0}>
@@ -63,26 +154,7 @@ export const PatrolLogPanel: Component = () => {
           What Patrol noticed and did
         </h2>
         <ol class="divide-y divide-border">
-          <For each={visible()}>
-            {(entry) => (
-              <li class="flex items-start gap-3 px-4 py-2.5 text-sm sm:px-5">
-                <StatusDot variant={VARIANT[entry.kind]} class="mt-1.5" />
-                <p class="min-w-0 flex-1 wrap-break-word text-muted">
-                  <Show when={entry.name}>
-                    <span class="font-medium text-base-content">{entry.name}</span>:{' '}
-                  </Show>
-                  {describe(entry)}
-                </p>
-                <time
-                  dateTime={entry.at}
-                  title={new Date(entry.at).toLocaleString()}
-                  class="shrink-0 text-xs text-muted"
-                >
-                  {formatRelativeTime(entry.at, { now: now() })}
-                </time>
-              </li>
-            )}
-          </For>
+          <For each={visible()}>{(entry) => <LogEntry entry={entry} />}</For>
         </ol>
         <Show when={!showsAll() && entries().length > PREVIEW}>
           <div class="border-t border-border px-2 py-1 sm:px-3">
