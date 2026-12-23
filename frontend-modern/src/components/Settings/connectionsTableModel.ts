@@ -1027,6 +1027,8 @@ export interface InfrastructureSystemMemberRow {
   hostAliases?: string[];
   coverageLabels: string[];
   statusLabel: string;
+  /** Says what the label is about when the label alone could be misread. */
+  statusTitle?: string;
   statusClassName: string;
   lastActivityText: string;
   fleetSignals: FleetGovernanceSignal[];
@@ -1048,6 +1050,8 @@ export interface InfrastructureSystemRow {
   /** The saved platform API scope has every option off, independent of health. */
   apiScopeOff?: boolean;
   statusLabel: string;
+  /** Says what the label is about when the label alone could be misread. */
+  statusTitle?: string;
   statusClassName: string;
   agentUpdateCount: number;
   lastActivityText: string;

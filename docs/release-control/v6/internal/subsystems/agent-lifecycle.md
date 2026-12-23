@@ -7966,6 +7966,10 @@ API and Pulse Agent`) from the shared ledger contract. The compact landing may
 render its API / Agent / API + Agent badge beside the system name, with the full
 phrase available through accessible metadata and the detail flow, instead of
 spending a separate table column on collection method.
+When a platform API connection is not delivering but its attached agent is, the
+badge says `Agent`, so the status must name the API (`API unreachable`, not
+`Unreachable`) and its tooltip must say the agent is still reporting. The same
+applies to an unreachable cluster member whose own agent reports.
 An agent that is behind the Pulse Agent target or has an update waiting is
 maintenance, not a problem: the row's `Agent update` badge says so once and
 opens Agent Doctor, so `primaryRowProblem` skips signals marked `maintenance`

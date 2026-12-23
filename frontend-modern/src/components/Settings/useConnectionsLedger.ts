@@ -179,6 +179,27 @@ const sourceFor = (connections: readonly Connection[]): InfrastructureSourceKind
   return 'unknown';
 };
 
+interface RowStatusPresentation {
+  label: string;
+  title?: string;
+  badgeClass: string;
+}
+
+const statusFor = (state: ConnectionState): RowStatusPresentation =>
+  STATE_PRESENTATION[state] ?? STATE_PRESENTATION.pending;
+
+// A row whose only live source is the Pulse Agent carries an "Agent" badge, so
+// a bare "Unreachable" beside it reads as the agent being down. Name the API,
+// which is the half that failed.
+const apiStatusWithReportingAgent = (state: ConnectionState): RowStatusPresentation => {
+  const status = statusFor(state);
+  return {
+    ...status,
+    label: `API ${status.label.toLowerCase()}`,
+    title: 'This status is for the platform API. The Pulse Agent is still reporting.',
+  };
+};
+
 const agentUpdateCountFor = (connections: readonly Connection[]): number =>
   connections.filter(
     (connection) =>
@@ -314,8 +335,12 @@ const buildMemberRow = (
   // Member status reflects the Proxmox-side view of the node. An optional
   // paired agent being silent is reported as a separate "Agent offline" chip
   // so the headline state doesn't make a working node look down.
-  const state = member.state;
-  const presentation = STATE_PRESENTATION[state] ?? STATE_PRESENTATION.pending;
+  // Only "unreachable" is about the API path; a member is also "stale" when the
+  // node itself has a warning.
+  const status =
+    source === 'both' && member.state === 'unreachable'
+      ? apiStatusWithReportingAgent(member.state)
+      : statusFor(member.state);
   const lastSeen = member.lastSeen ?? agentConnection?.lastSeen;
   const fleetSignals = agentConnection ? fleetGovernanceSignalsForConnection(agentConnection) : [];
   const fleetHighlights = visibleFleetGovernanceSignals(fleetSignals);
@@ -335,8 +360,9 @@ const buildMemberRow = (
     host: member.endpoint?.trim() || undefined,
     hostAliases: member.hostAliases?.filter((alias) => alias.trim().length > 0) ?? [],
     coverageLabels: agentConnection ? coverageLabelsFor([agentConnection]) : [],
-    statusLabel: presentation.label,
-    statusClassName: presentation.badgeClass,
+    statusLabel: status.label,
+    statusTitle: status.title,
+    statusClassName: status.badgeClass,
     lastActivityText: lastActivityTextFromLastSeen(lastSeen),
     fleetSignals,
     fleetHighlights,
@@ -355,14 +381,18 @@ const buildRow = (
   rollup?: ClusterRollup,
 ): InfrastructureSystemRow => {
   const rolledState = rollup?.state ?? primaryConnection.state;
-  const presentation = STATE_PRESENTATION[rolledState] ?? STATE_PRESENTATION.pending;
+  const source: InfrastructureSourceKind = sourceFor(componentConnections);
+  const status =
+    source === 'agent' && PLATFORM_API_TYPES.has(primaryConnection.type)
+      ? apiStatusWithReportingAgent(rolledState)
+      : statusFor(rolledState);
   const clusterName = system?.clusterName?.trim();
   const isCluster = ownerType === 'pve' && Boolean(clusterName) && members.length > 0;
   const isStandaloneAgent = !isCluster && primaryConnection.type === 'agent';
   const statusLabel =
     rolledState === 'pending' && primaryConnection.type === 'agent'
       ? AGENT_WAITING_FOR_FIRST_REPORT_LABEL
-      : presentation.label;
+      : status.label;
   const name =
     ownerType === 'pve' && clusterName
       ? clusterName
@@ -393,7 +423,6 @@ const buildRow = (
       ? 'warning'
       : 'critical'
     : undefined;
-  const source: InfrastructureSourceKind = sourceFor(componentConnections);
   const hostTelemetryLabel = surfaceLabel('host');
   const coverageLabels =
     isCluster && source !== 'both'
@@ -452,7 +481,8 @@ const buildRow = (
     coverageLabels,
     apiScopeOff,
     statusLabel,
-    statusClassName: presentation.badgeClass,
+    statusTitle: status.title,
+    statusClassName: status.badgeClass,
     agentUpdateCount: agentUpdateCountFor(componentConnections),
     lastActivityText: rollup
       ? lastActivityTextFromLastSeen(rollup.lastSeen)
