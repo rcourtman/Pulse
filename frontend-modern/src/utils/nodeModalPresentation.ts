@@ -10,6 +10,7 @@ export interface NodeModalFormData {
   name: string;
   host: string;
   guestURL: string;
+  proxyAgentId: string;
   authType: NodeModalAuthType;
   setupMode: NodeModalSetupMode;
   user: string;
@@ -61,6 +62,7 @@ export function getNodeModalDefaultFormData(nodeType: NodeModalNodeType): NodeMo
     name: '',
     host: '',
     guestURL: '',
+    proxyAgentId: '',
     authType: nodeType === 'pmg' ? 'password' : 'token',
     setupMode,
     user: '',

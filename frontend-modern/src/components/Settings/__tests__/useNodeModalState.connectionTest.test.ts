@@ -469,4 +469,52 @@ describe('Proxmox connection tests', () => {
       verifySSL: true,
     });
   });
+
+  it.each(['pve', 'pbs'] as const)(
+    'tests %s through NodesAPI.testConnection when proxyAgentId is selected',
+    async (platform) => {
+      vi.mocked(NodesAPI.testConnection).mockResolvedValueOnce({
+        status: 'success',
+        message: 'Connected via agent proxy.',
+        proxyAgentId: 'agent-nat-1',
+      });
+      const { state } = mountEditor(platform, undefined, {
+        hasToken: false,
+        hasPassword: false,
+        tokenName: '',
+        user: '',
+      });
+      state.updateField('proxyAgentId', 'agent-nat-1');
+
+      await state.handleTestConnection();
+
+      expect(NodesAPI.testExistingNode).not.toHaveBeenCalled();
+      expect(NodesAPI.testConnection).toHaveBeenCalledExactlyOnceWith({
+        type: platform,
+        name: 'saved',
+        host: 'https://node.example.test:8006',
+        proxyAgentId: 'agent-nat-1',
+      });
+      expect(state.testResult()).toMatchObject({
+        status: 'success',
+        message: 'Connected via agent proxy.',
+      });
+    },
+  );
+
+  it('falls back to direct saved test when a proxied node is switched back to direct polling', async () => {
+    const { state } = mountEditor('pve', undefined, {
+      proxyAgentId: 'agent-nat-1',
+    });
+    expect(state.formData().proxyAgentId).toBe('agent-nat-1');
+
+    state.updateField('proxyAgentId', '');
+    await state.handleTestConnection();
+
+    expect(NodesAPI.testConnection).not.toHaveBeenCalled();
+    expect(NodesAPI.testExistingNode).toHaveBeenCalledExactlyOnceWith('pve-saved', {
+      verifySSL: true,
+      fingerprint: 'saved-pin',
+    });
+  });
 });

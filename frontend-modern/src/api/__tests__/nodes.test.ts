@@ -226,6 +226,30 @@ describe('NodesAPI', () => {
       });
     });
 
+    it('normalizes proxyAgentId on PVE and PBS nodes', async () => {
+      const pve = makePveNode({ proxyAgentId: ' agent-pve-1 ' });
+      const pbs = {
+        id: 'pbs-1',
+        type: 'pbs',
+        name: 'PBS 1',
+        host: 'https://pbs.local:8007',
+        user: 'pulse@pbs',
+        verifySSL: true,
+        monitorDatastores: true,
+        monitorSyncJobs: true,
+        monitorVerifyJobs: true,
+        monitorPruneJobs: true,
+        monitorGarbageJobs: true,
+        excludeDatastores: [],
+        proxyAgentId: '   ',
+      } as NodeConfig;
+      vi.mocked(apiFetchJSON).mockResolvedValueOnce([pve, pbs]);
+
+      const [readPve, readPbs] = await NodesAPI.getNodes();
+      expect(readPve).toMatchObject({ type: 'pve', proxyAgentId: 'agent-pve-1' });
+      expect(readPbs).toMatchObject({ type: 'pbs', proxyAgentId: undefined });
+    });
+
     it('preserves nodes without array clusterEndpoints', async () => {
       const mockNodes = [
         {

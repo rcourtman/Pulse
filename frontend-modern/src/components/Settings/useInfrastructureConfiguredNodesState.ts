@@ -343,9 +343,19 @@ export const useInfrastructureConfiguredNodesState = ({
                     ),
                   }
                 : undefined;
+            const normalizedProxyPatch =
+              'proxyAgentId' in nodePatch
+                ? {
+                    proxyAgentId:
+                      typeof nodePatch.proxyAgentId === 'string' && nodePatch.proxyAgentId.trim()
+                        ? nodePatch.proxyAgentId.trim()
+                        : undefined,
+                  }
+                : undefined;
             return {
               ...node,
               ...nodePatch,
+              ...normalizedProxyPatch,
               ...endpointPatch,
               hasPassword: nodeData.password ? true : node.hasPassword,
               hasToken: nodeData.tokenValue ? true : node.hasToken,
@@ -358,7 +368,8 @@ export const useInfrastructureConfiguredNodesState = ({
         if (
           clusterEndpointOverrides?.length ||
           clusterEndpointTrustOverrides?.length ||
-          'fingerprint' in nodeData
+          'fingerprint' in nodeData ||
+          'proxyAgentId' in nodeData
         )
           await loadNodes();
         notificationStore.success('Node updated successfully');
