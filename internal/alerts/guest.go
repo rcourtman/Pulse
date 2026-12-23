@@ -116,10 +116,7 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 
 	if !enabled {
 		log.Debug().Msg("checkGuest: alerts disabled globally")
-		return
-	}
-	if disableAllGuests {
-		log.Debug().Msg("checkGuest: all guest alerts disabled")
+		m.interruptAllRunsWhileDisabled()
 		return
 	}
 
@@ -128,6 +125,13 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 		log.Debug().
 			Str("type", fmt.Sprintf("%T", guest)).
 			Msg("CheckGuest: unsupported guest type")
+		return
+	}
+	if disableAllGuests {
+		log.Debug().Msg("checkGuest: all guest alerts disabled")
+		if cleared := m.suppressGuestAlerts(snapshot.ID); cleared {
+			m.saveActiveAlertsAsync("all guest alerts disabled")
+		}
 		return
 	}
 
@@ -716,7 +720,7 @@ func parsePulseTags(tags []string) pulseTagSettings {
 // switched Off (trigger <= 0) stays Off, since relaxing a guest must never
 // raise an alert its config turned off.
 func applyRelaxedGuestThresholds(cfg ThresholdConfig) ThresholdConfig {
-	relaxed := cloneThresholdConfig(cfg)
+	relaxed := cfg.Clone()
 
 	adjust := func(th **HysteresisThreshold, minTrigger float64) {
 		if *th == nil {

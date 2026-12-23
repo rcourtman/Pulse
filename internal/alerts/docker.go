@@ -295,6 +295,7 @@ func (m *Manager) CheckDockerHost(host models.DockerHost) {
 	ignoredPrefixes := append([]string(nil), m.config.DockerIgnoredContainerPrefixes...)
 	m.mu.RUnlock()
 	if !alertsEnabled {
+		m.interruptAllRunsWhileDisabled()
 		return
 	}
 	if disableAllDockerHosts {
@@ -789,6 +790,7 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 	m.mu.RLock()
 	if !m.config.Enabled {
 		m.mu.RUnlock()
+		m.interruptAllRunsWhileDisabled()
 		return
 	}
 	disableAllDockerHosts, disableDockerHostsOffline := m.alertPolicyTypeSwitchesNoLock("docker-host")
@@ -1813,6 +1815,14 @@ func (m *Manager) cleanupDockerContainerAlertsWithTracking(host models.DockerHos
 			}
 		}
 	}
+	intentChanged := false
+	for key, pending := range m.intentPending {
+		if strings.HasPrefix(pending.ResourceID, prefix) {
+			if _, exists := seen[pending.ResourceID]; !exists {
+				intentChanged = m.clearIntentPendingNoLock(key) || intentChanged
+			}
+		}
+	}
 	// Cleanup update tracking for removed containers
 	for resourceID := range m.dockerUpdateFirstSeen {
 		if strings.HasPrefix(resourceID, prefix) {
@@ -1833,6 +1843,9 @@ func (m *Manager) cleanupDockerContainerAlertsWithTracking(host models.DockerHos
 		}
 	}
 	m.mu.Unlock()
+	if intentChanged {
+		m.saveActiveAlertsAsync("removed docker container pending intent cleared")
+	}
 
 	for _, alertID := range toClear {
 		m.clearAlert(alertID)
@@ -1856,6 +1869,12 @@ func (m *Manager) clearDockerHostContainerAlerts(host models.DockerHost) {
 			m.core.DropPendingForResource(resourceID)
 		}
 	}
+	intentChanged := false
+	for key, pending := range m.intentPending {
+		if strings.HasPrefix(pending.ResourceID, prefix) {
+			intentChanged = m.clearIntentPendingNoLock(key) || intentChanged
+		}
+	}
 	for resourceID := range m.dockerRestartTracking {
 		if strings.HasPrefix(resourceID, prefix) {
 			delete(m.dockerRestartTracking, resourceID)
@@ -1873,6 +1892,9 @@ func (m *Manager) clearDockerHostContainerAlerts(host models.DockerHost) {
 		}
 	}
 	m.mu.Unlock()
+	if intentChanged {
+		m.saveActiveAlertsAsync("docker host container pending intent cleared")
+	}
 
 	for _, alertID := range toClear {
 		m.clearAlert(alertID)

@@ -255,3 +255,56 @@ func TestDeterminism(t *testing.T) {
 		}
 	}
 }
+
+func TestInterruptAllRuns(t *testing.T) {
+	state := NewState()
+	if state.HasInterruptibleRuns() {
+		t.Fatal("empty state should not report interruptible runs")
+	}
+
+	// 1. Pending metric run
+	state.ApplyMetric(MetricSignal{ResourceID: "res-1", Key: "cpu", Metric: "cpu", Value: 95, ObservedAt: t0}, MetricRule{Trigger: 80, Clear: 70, DelaySeconds: 300})
+	// 2. Pending discrete confirmation run
+	state.ApplyDiscrete(DiscreteSignal{ResourceID: "res-2", Key: "conn", Matched: true, Severity: SeverityCritical, ObservedAt: t0}, DiscreteRule{Confirmations: 3})
+	// 3. Firing metric incident with in-flight recovery window and acknowledgement
+	state.ApplyMetric(MetricSignal{ResourceID: "res-3", Key: "mem", Metric: "memory", Value: 95, ObservedAt: t0}, MetricRule{Trigger: 80, Clear: 70, RecoveryDelaySeconds: 300})
+	state.Acknowledge("res-3", "mem", "alice", t0.Add(time.Second))
+	state.ApplyMetric(MetricSignal{ResourceID: "res-3", Key: "mem", Metric: "memory", Value: 50, ObservedAt: t0.Add(10 * time.Second)}, MetricRule{Trigger: 80, Clear: 70, RecoveryDelaySeconds: 300})
+	// 4. Firing discrete incident with in-flight recovery confirmations
+	state.ApplyDiscrete(DiscreteSignal{ResourceID: "res-4", Key: "wearout", Matched: true, Severity: SeverityWarning, ObservedAt: t0}, DiscreteRule{Confirmations: 1, RecoveryConfirmations: 3})
+	state.ApplyDiscrete(DiscreteSignal{ResourceID: "res-4", Key: "wearout", Matched: false, Severity: SeverityWarning, ObservedAt: t0.Add(10 * time.Second)}, DiscreteRule{Confirmations: 1, RecoveryConfirmations: 3})
+
+	if !state.HasInterruptibleRuns() {
+		t.Fatal("expected state with pending and recovery runs to report HasInterruptibleRuns")
+	}
+	if !state.InterruptAllRuns() {
+		t.Fatal("expected InterruptAllRuns to report interruption")
+	}
+	if state.HasInterruptibleRuns() {
+		t.Fatal("expected no interruptible runs remaining after InterruptAllRuns")
+	}
+	if state.InterruptAllRuns() {
+		t.Fatal("second InterruptAllRuns should report no-op")
+	}
+
+	if _, ok := state.Incident("res-1", "cpu"); ok {
+		t.Fatal("pending metric run was not dropped")
+	}
+	if _, ok := state.Incident("res-2", "conn"); ok {
+		t.Fatal("pending discrete run was not dropped")
+	}
+	memInc, ok := state.Incident("res-3", "mem")
+	if !ok || memInc.State != StateFiring || !memInc.Acknowledged || memInc.AckUser != "alice" {
+		t.Fatalf("firing metric incident was not preserved intact: %+v (ok=%v)", memInc, ok)
+	}
+	if !memInc.RecoverySince.IsZero() {
+		t.Fatalf("expected firing metric RecoverySince to reset, got %v", memInc.RecoverySince)
+	}
+	wearInc, ok := state.Incident("res-4", "wearout")
+	if !ok || wearInc.State != StateFiring {
+		t.Fatalf("firing discrete incident was not preserved intact: %+v (ok=%v)", wearInc, ok)
+	}
+	if wearInc.RecoveryCount != 0 {
+		t.Fatalf("expected firing discrete RecoveryCount to reset to 0, got %d", wearInc.RecoveryCount)
+	}
+}

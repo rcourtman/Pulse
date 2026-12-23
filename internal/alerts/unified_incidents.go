@@ -271,7 +271,9 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 		if required > 1 {
 			if _, resourceObserved := resourcesByID[resourceID]; !resourceObserved {
 				// Missing provider/resource telemetry is unknown, not recovery
-				// for incidents that opt into confirmed recovery.
+				// for incidents that opt into confirmed recovery; restart any
+				// in-flight recovery run so a gap never bridges consecutive polls.
+				delete(m.unifiedIncidentRecoveries, storageKey)
 				continue
 			}
 			m.unifiedIncidentRecoveries[storageKey]++

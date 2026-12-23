@@ -204,31 +204,29 @@ func (m *Manager) unifiedPlatformAlertsDisabledNoLock(typeKey string) bool {
 func (m *Manager) defaultThresholdsForResourceType(typeKey string) ThresholdConfig {
 	switch typeKey {
 	case "vm", "system-container", "app-container":
-		return cloneThresholdConfig(m.config.GuestDefaults)
+		return m.config.GuestDefaults.Clone()
 	case "agent":
-		return cloneThresholdConfig(m.config.AgentDefaults)
+		return m.config.AgentDefaults.Clone()
 	case "node":
-		return cloneThresholdConfig(m.config.NodeDefaults)
+		return m.config.NodeDefaults.Clone()
 	case "pbs":
-		return cloneThresholdConfig(m.config.PBSDefaults)
+		return m.config.PBSDefaults.Clone()
 	case "storage":
 		return ThresholdConfig{Usage: cloneThreshold(&m.config.StorageDefault)}
 	case "k8s-cluster", "k8s-node", "k8s-deployment", "pod":
-		return cloneThresholdConfig(m.config.KubernetesDefaults)
+		return m.config.KubernetesDefaults.Clone()
 	case "k8s-namespace":
 		return ThresholdConfig{}
 	case "truenas-system":
-		return cloneThresholdConfig(m.config.TrueNASDefaults)
+		return m.config.TrueNASDefaults.Clone()
 	case "truenas-pool", "truenas-dataset":
-		defaults := cloneThresholdConfig(m.config.TrueNASDefaults)
-		return ThresholdConfig{Usage: cloneThreshold(defaults.Usage)}
+		return ThresholdConfig{Usage: cloneThreshold(m.config.TrueNASDefaults.Usage)}
 	case "truenas-disk":
-		return cloneThresholdConfig(m.config.TrueNASDiskDefaults)
+		return m.config.TrueNASDiskDefaults.Clone()
 	case "vmware-host", "vmware-vm":
-		return cloneThresholdConfig(m.config.VMwareDefaults)
+		return m.config.VMwareDefaults.Clone()
 	case "vmware-datastore":
-		defaults := cloneThresholdConfig(m.config.VMwareDefaults)
-		return ThresholdConfig{Usage: cloneThreshold(defaults.Usage)}
+		return ThresholdConfig{Usage: cloneThreshold(m.config.VMwareDefaults.Usage)}
 	case "vmware-network":
 		return ThresholdConfig{}
 	default:
@@ -871,13 +869,13 @@ func (m *Manager) CheckUnifiedResourceWithCapacityTrend(input *UnifiedResourceIn
 	m.mu.RLock()
 	if !m.config.Enabled {
 		m.mu.RUnlock()
-		m.forgetUnifiedMetricRuns(input.ID, input.Type, "alerts disabled globally")
+		m.interruptUnifiedMetricRuns(input.ID, input.Type, "alerts disabled globally")
 		return
 	}
 	if m.unifiedPlatformAlertsDisabledNoLock(input.Type) {
 		m.mu.RUnlock()
 		m.clearUnifiedMetricAlerts(input.ID, input.Type)
-		m.forgetUnifiedMetricRuns(input.ID, input.Type, "unified platform alerts disabled")
+		m.interruptUnifiedMetricRuns(input.ID, input.Type, "unified platform alerts disabled")
 		return
 	}
 
@@ -886,7 +884,7 @@ func (m *Manager) CheckUnifiedResourceWithCapacityTrend(input *UnifiedResourceIn
 
 	if thresholds.Disabled {
 		m.clearUnifiedMetricAlerts(input.ID, input.Type)
-		m.forgetUnifiedMetricRuns(input.ID, input.Type, "unified resource alerts disabled")
+		m.interruptUnifiedMetricRuns(input.ID, input.Type, "unified resource alerts disabled")
 		return
 	}
 
@@ -997,25 +995,6 @@ func (m *Manager) interruptUnifiedMetricRuns(resourceID, typeKey, saveReason str
 	intentChanged := false
 	for _, metric := range metrics {
 		if m.interruptMetricRunNoLock(resourceID, canonicalMetricSpecID(resourceID, metric), canonicalMetricStateID(resourceID, metric)) {
-			intentChanged = true
-		}
-	}
-	m.mu.Unlock()
-	if intentChanged {
-		m.saveActiveAlertsAsync(saveReason)
-	}
-}
-
-func (m *Manager) forgetUnifiedMetricRuns(resourceID, typeKey, saveReason string) {
-	if resourceID == "" {
-		return
-	}
-	metrics := unifiedMetricsForType(typeKey)
-	m.mu.Lock()
-	now := m.policyNow()
-	intentChanged := false
-	for _, metric := range metrics {
-		if m.forgetSpecNoLock(resourceID, canonicalMetricSpecID(resourceID, metric), canonicalMetricStateID(resourceID, metric), now) {
 			intentChanged = true
 		}
 	}

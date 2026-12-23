@@ -24,6 +24,7 @@ func (m *Manager) CheckStorageWithCapacityTrend(storage models.Storage, trend Ca
 	m.mu.RLock()
 	if !m.config.Enabled {
 		m.mu.RUnlock()
+		m.interruptAllRunsWhileDisabled()
 		return
 	}
 	resourceIDs := storageAlertResourceIDs(storage)
