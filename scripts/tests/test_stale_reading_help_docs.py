@@ -455,7 +455,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             agent_doc.split("## External Probes (Pro)\n", 1)[1].split("\n## ", 1)[0]
         )
         for phrase in (
-            "Open **Availability** (`/availability`",
+            "Open **Settings → Monitoring → Availability checks**, or **Availability** once you have a check",
             "**Observation locations**",
             "**This Pulse server**",
         ):

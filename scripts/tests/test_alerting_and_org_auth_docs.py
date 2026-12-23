@@ -335,7 +335,7 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
                 self.assertIn(token, docker_text)
 
         for token in (
-            "Viewing **Actions** (`/actions`) and **Docker → Applications → Service deployments** history requires administrator privileges or a role or token with action-approval access (`settingsCapabilities.actionApprove`)",
+            "Viewing **Alerts → Actions** (`/actions`) and **Docker → Applications → Service deployments** history requires administrator privileges or a role or token with action-approval access (`settingsCapabilities.actionApprove`)",
             "Checking Patrol's Watch-only status on **Actions** also requires instance-administrator `settings:write` authority.",
             "In read-only or demo sessions, per-container **Update** buttons are hidden (keeping update status badges visible), and container start/stop/restart controls are hidden in the resource detail drawer and shown as `—` in the Docker table.",
         ):

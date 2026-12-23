@@ -171,7 +171,7 @@ the page, and deleting a Patrol objective uses inline **Confirm delete** /
 
 ### Reading action outcomes and pending receipts
 
-While the **Alerts → Actions** list is loading its initial list, Pulse shows a status
+While **Alerts → Actions** is loading its initial list, Pulse shows a status
 notice (`Loading open actions…` or `Loading action history…`) instead of an
 empty queue. Each action row's last-updated age ticks live while the page is
 open and shows the full timestamp on hover. When no valid timestamp is
