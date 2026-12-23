@@ -211,6 +211,65 @@ describe('what needs you', () => {
     expect(screen.getByText(/can't see security updates on 1 of 3 systems\./)).toBeInTheDocument();
   });
 
+  it('does not offer to install what a stuck schedule already covers', async () => {
+    await show(
+      PatrolRoundsPanel,
+      round({
+        checks: [
+          {
+            id: 'security_updates',
+            ok: 0,
+            notes: 1,
+            attention: 0,
+            unknown: 0,
+            noted: [{ summary: '1 security update waiting.', resource_ids: ['pve'] }],
+          },
+        ],
+        resources: [
+          {
+            resource_id: 'pve',
+            name: 'pve',
+            type: 'agent',
+            state: 'attention',
+            issues: [issue('automatic_updates', 'Commands are off.')],
+          },
+        ],
+      }),
+    );
+    expect(screen.queryByText(/Security updates are waiting/)).toBeNull();
+  });
+
+  it('does not offer to update a Proxmox machine', async () => {
+    const waiting = (...ids: string[]) =>
+      round({
+        checks: [
+          {
+            id: 'security_updates',
+            ok: 0,
+            notes: ids.length,
+            attention: 0,
+            unknown: 0,
+            noted: [{ summary: '1 security update waiting.', resource_ids: ids }],
+          },
+        ],
+        resources: ids.map((id) => ({
+          resource_id: id,
+          name: id,
+          type: 'agent',
+          state: 'note' as const,
+        })),
+      });
+    const before = found.resources;
+    found.resources = [{ id: 'pve', type: 'agent', name: 'pve', proxmox: {} }] as typeof before;
+    await show(PatrolRoundsPanel, waiting('pve'));
+    expect(screen.getByText(/Security updates are waiting on pve\./)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Let Patrol install them/ })).toBeNull();
+    cleanup();
+    await show(PatrolRoundsPanel, waiting('pve', 'nas'));
+    expect(screen.getByRole('link', { name: /Let Patrol install them/ })).toBeInTheDocument();
+    found.resources = before;
+  });
+
   it('leads to the schedules that cannot run', async () => {
     const stuck = "Patrol can't keep it updated. Commands are off.";
     await show(
@@ -348,6 +407,14 @@ describe('one machine', () => {
     const checks = await screen.findByTestId('resource-patrol-checks');
     expect(within(checks).getAllByRole('listitem')).toHaveLength(2);
     expect(within(checks).getAllByRole('button', { name: 'This is fine' })).toHaveLength(1);
+  });
+
+  it('does not wave a schedule through that cannot run', async () => {
+    const stuck = issue('automatic_updates', 'Patrol could not update it. Commands are off.');
+    api.getPatrolRoundChecks.mockResolvedValue([stuck]);
+    await show(() => <ResourcePatrolChecks resourceId="pihole" />);
+    expect(await screen.findByText(/Commands are off/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'This is fine' })).toBeNull();
   });
 
   it('is marked by the worst thing Patrol knows about it', () => {

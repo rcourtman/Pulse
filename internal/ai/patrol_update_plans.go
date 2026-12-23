@@ -65,6 +65,10 @@ type PatrolUpdateProgress struct {
 	// got as far as changing anything.
 	ActionID  string    `json:"action_id,omitempty"`
 	StartedAt time.Time `json:"started_at,omitzero"`
+	// Looking is set while Patrol only looks for new updates.
+	Looking bool `json:"looking,omitempty"`
+	// GapSince is when Patrol first could not update it in this window.
+	GapSince time.Time `json:"gap_since,omitzero"`
 	// Updates says what is being installed.
 	Updates string `json:"updates,omitempty"`
 }

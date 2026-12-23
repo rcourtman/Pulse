@@ -11734,3 +11734,9 @@ containers. It changes no count, capability or identity. Proof:
 `LegacyActionVerificationFromV2` fills `RanAt` from the newest evidence and leaves
 it zero, and so out of the JSON, without any. The canonical V2 result is unchanged.
 Proof: `host_apt_action_result_test.go`.
+
+### No inline styles on the map (23 December 2026)
+
+`infrastructureMapRender.ts` names a step in `data-map-patrol-look` instead of
+writing a `style` attribute, which the content security policy blocks. Resources and
+their relations are unchanged. Proof: `infrastructureMapDiagram.test.ts`.

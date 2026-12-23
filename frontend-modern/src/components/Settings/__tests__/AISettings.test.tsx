@@ -284,7 +284,7 @@ describe('AISettings model loading error states', () => {
     renderComponent('patrol');
 
     expect(await screen.findByText('Patrol mode')).toBeInTheDocument();
-    expect(screen.getByText(/This install runs Watch only/i)).toBeInTheDocument();
+    expect(screen.getByText(/Patrol's AI runs in Watch only here/i)).toBeInTheDocument();
     expect(screen.queryByText(/Choose a Patrol mode on the Patrol page/i)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Open Patrol/i })).toBeInTheDocument();
   });
@@ -586,7 +586,7 @@ describe('AISettings model loading error states', () => {
 
       const selector = await screen.findByLabelText('Look right away for');
       await waitFor(() => expect(selector).toHaveValue('critical'));
-      expect(screen.getByText(/This install runs Watch only/i)).toBeInTheDocument();
+      expect(screen.getByText(/Patrol's AI runs in Watch only here/i)).toBeInTheDocument();
       expect(screen.queryByText(sustainedAlertHelp)).toBeNull();
     });
   });

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -404,17 +405,40 @@ func TestPatrolSaysWhatAContainerNeedsForUpdates(t *testing.T) {
 	}
 }
 
-// Proxmox reports a node that has no Pulse agent. One install away from being
-// kept updated is not a kind of machine that Patrol can't update.
-func TestPatrolAsksForAnAgentOnAProxmoxNode(t *testing.T) {
-	node := unified.Resource{Type: unified.ResourceTypeAgent, Sources: []unified.DataSource{unified.SourceProxmox}, Proxmox: &unified.ProxmoxData{NodeName: "node"}}
-	if target, gap := patrolMachineUpdateTarget(node); target.fix != ai.PatrolUpdateFixAgent || !strings.Contains(gap, "Install the Pulse agent") {
-		t.Fatalf("a Proxmox node: %q, fix %q", gap, target.fix)
+// Proxmox warns against "apt-get upgrade" on its own machines, and that is what
+// the agent runs.
+func TestPatrolLeavesProxmoxMachinesAlone(t *testing.T) {
+	for name, change := range map[string]func(*unified.Resource){
+		"node with an agent": func(r *unified.Resource) { r.Proxmox = &unified.ProxmoxData{NodeName: "pve"} },
+		"node without an agent": func(r *unified.Resource) {
+			r.Sources, r.Agent, r.Proxmox = []unified.DataSource{unified.SourceProxmox}, nil, &unified.ProxmoxData{NodeName: "pve"}
+		},
+		"agent on an unconnected node": func(r *unified.Resource) { r.Agent.OSName = "Proxmox VE" },
+		"backup server":                func(r *unified.Resource) { r.PBS = &unified.PBSData{} },
+		"mail gateway":                 func(r *unified.Resource) { r.PMG = &unified.PMGData{} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newUpdateInstallerFixture(t, change)
+			status := f.installer.UpdateStatus(context.Background(), "agent:host-1")
+			if !strings.Contains(status.Gap, "Proxmox needs a full upgrade") || status.Fix != "" {
+				t.Fatalf("status = %+v", status)
+			}
+			if run, _ := f.install(true); run.State != ai.PatrolUpdateSkipped || !strings.Contains(run.Summary, "Proxmox needs a full upgrade") {
+				t.Fatalf("a schedule from before: %+v", run)
+			}
+		})
 	}
 }
 
-// Pulse can hold a node and the agent on it as two resources. Patrol must give
-// the one machine the pages show, under each of its IDs, the agent's answer.
+func TestPatrolUpdatesTheMachineInsideAProxmoxGuest(t *testing.T) {
+	f := newUpdateInstallerFixture(t, func(r *unified.Resource) { r.Agent.LinkedVMID = "pve:100" })
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); status.Gap != "" {
+		t.Fatalf("status = %+v", status)
+	}
+}
+
+// Pulse can hold a node and the agent on it as two resources. Patrol must see
+// a Proxmox node under each of its IDs, and ask the agent for its containers.
 func TestPatrolSeesANodeAndItsAgentAsOneMachine(t *testing.T) {
 	registry := unified.NewRegistry(nil)
 	now := time.Now()
@@ -440,8 +464,8 @@ func TestPatrolSeesANodeAndItsAgentAsOneMachine(t *testing.T) {
 	installer := &patrolUpdateInstaller{}
 	for _, id := range []string{"agent-node", "agent-inside"} {
 		target, gap := installer.target(view, id)
-		if target.fix != ai.PatrolUpdateFixCommands || target.fixHostID != id {
-			t.Errorf("%s: %q, fix %q on %q", id, gap, target.fix, target.fixHostID)
+		if gap != patrolProxmoxMachineGap || target.fix != "" {
+			t.Errorf("%s: %q, fix %q", id, gap, target.fix)
 		}
 	}
 	container := unified.Resource{Type: unified.ResourceTypeSystemContainer, Proxmox: &unified.ProxmoxData{VMID: 111, NodeName: "pvelab", Instance: "lab", RuntimeStatus: "running"}}
@@ -470,5 +494,43 @@ func TestPatrolUpdateWordsSuitWhatWasAsked(t *testing.T) {
 		if run.State != ai.PatrolUpdateSkipped || run.Summary != starts+patrolUpdateListChanged {
 			t.Errorf("run = %+v", run)
 		}
+	}
+}
+
+// Something about a busy machine changes all the time, and Pulse then refuses
+// the plan. That must not cost the whole night.
+func TestPatrolPlansAgainWhenSomethingChanged(t *testing.T) {
+	for name, test := range map[string]struct{ changes, plans, installs int }{
+		"nothing":    {changes: 0, plans: 1, installs: 1},
+		"twice":      {changes: 2, plans: 3, installs: 1},
+		"every time": {changes: 99, plans: patrolUpdatePlanTries},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newUpdateInstallerFixture(t, nil)
+			planned := []string{}
+			run := f.installer.InstallUpdates(context.Background(), f.plan, ai.PatrolUpdateRequest{
+				ID: "patrol-update:test",
+				Planned: func(actionID string) error {
+					planned = append(planned, actionID)
+					if len(planned) <= test.changes {
+						now := time.Now().UTC()
+						resource := hostUpdateActionResource(now)
+						resource.Name = fmt.Sprintf("host-%d", len(planned)+1)
+						f.installer.resources.SetStateProvider(resourceUnifiedSeedProvider{snapshot: models.StateSnapshot{LastUpdate: now}, resources: []unified.Resource{resource}})
+					}
+					return nil
+				},
+				Allowed: func(time.Time) bool { return true },
+			})
+			if len(planned) != test.plans || len(f.agent.requests) != test.installs {
+				t.Fatalf("%d plans and %d installs: %+v", len(planned), len(f.agent.requests), run)
+			}
+			if want := map[bool]ai.PatrolUpdateState{true: ai.PatrolUpdateInstalled, false: ai.PatrolUpdateSkipped}[test.installs > 0]; run.State != want {
+				t.Fatalf("run = %+v", run)
+			}
+			if run.ActionID != planned[len(planned)-1] {
+				t.Fatalf("the run names %s, not the last of %v", run.ActionID, planned)
+			}
+		})
 	}
 }

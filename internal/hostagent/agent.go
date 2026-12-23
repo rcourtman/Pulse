@@ -438,8 +438,11 @@ func New(cfg Config) (*Agent, error) {
 	}
 
 	packageUpdates, storageCleanup := configurePackageManagers(platform, cfg.EnableAPTUpdateChecks, cfg.packageUpdates, cfg.storageCleanup)
-	if inspector, ok := packageUpdates.(*packageUpdateInspector); ok && runtime.GOOS == "linux" {
-		inspector.manager.staleLists = localAPTListsStale
+	if inspector, ok := packageUpdates.(*packageUpdateInspector); ok {
+		inspector.manager.logger = logger
+		if runtime.GOOS == "linux" {
+			inspector.manager.staleLists = localAPTListsStale
+		}
 	}
 	if inspector, ok := packageUpdates.(*packageUpdateInspector); ok && allowAPTMetadata(agentVersion, cfg.EnableAPTUpdateChecks) {
 		inspector.manager.aptMetadata = localAPTMetadata

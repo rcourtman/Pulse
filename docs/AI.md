@@ -114,7 +114,8 @@ never counts as fine. To check security updates, a machine needs the Pulse agent
 with package update checks turned on. [How to turn them on](UNIFIED_AGENT.md).
 
 - **This is fine** stops Patrol asking about one problem until it has cleared up
-  and come back.
+  and come back. A schedule for updates that can't run has no such button. Change
+  it or turn it off instead.
 - **Look now** checks again straight away.
 - **Turn off these checks** stops them all. Your own instructions keep working.
 
@@ -199,6 +200,7 @@ containers you choose. It is off everywhere until you turn it on.
 | --- | --- | --- |
 | Debian, Ubuntu and other systems that use APT | The waiting system updates. It never removes a package or restarts the machine, and tells you when a restart is needed | A current Pulse agent that runs as its systemd service, with commands and package update checks turned on. [How to turn them on](UNIFIED_AGENT.md) |
 | A Debian or Ubuntu LXC container | The same, inside it | The Pulse agent on its Proxmox node, set up as above. Nothing has to be installed in the container. A Pulse agent inside it works too |
+| A Proxmox machine itself | Nothing. Proxmox needs a full upgrade, which can also remove packages. Update it in Proxmox, under **Updates** | Patrol still says when updates are waiting |
 | A VM | The same, inside it | The Pulse agent inside it |
 | A Docker container | The latest version of its image | Commands turned on for the agent on its host. Containers from a registered Compose file, and containers that share a network with others, still need your review each time |
 
@@ -211,7 +213,8 @@ containers you choose. It is off everywhere until you turn it on.
 - **Backups first.** For a VM or LXC container you can require a recent backup.
   Without one Patrol installs nothing and says so.
 - **When something goes wrong.** If nothing was changed, Patrol tries up to 3 times
-  in the same window. If an update fails partway, Patrol tells you and stops
+  in the same window. If something about the machine changed since Patrol planned the
+  update, it plans again. If an update fails partway, Patrol tells you and stops
   updating that machine until you save the schedule again.
 - **When a schedule can't run.** If Patrol can't do what you asked, for example
   because commands were turned off or there was no recent backup, it is listed

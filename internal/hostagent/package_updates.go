@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
@@ -58,6 +59,8 @@ type packageUpdateManager struct {
 	mu            sync.Mutex
 	cached        *agentexec.HostPackageUpdateSnapshot
 	cachedChanges uint64
+	// last is the cached snapshot for a reader that can't get the lease.
+	last atomic.Pointer[agentexec.HostPackageUpdateSnapshot]
 }
 
 func newPackageUpdateManager(platform string, lease *packageManagerLease) *packageUpdateManager {
@@ -79,6 +82,11 @@ func (m *packageUpdateManager) Snapshot(ctx context.Context, force bool) agentex
 	}
 	release, err := m.lease.acquire(ctx)
 	if err != nil {
+		// The package manager is in use, for example by an update in one of the
+		// containers. That changes nothing about what this machine is.
+		if last := m.last.Load(); last != nil {
+			return cloneHostPackageUpdateSnapshot(*last)
+		}
 		return agentexec.HostPackageUpdateSnapshot{CheckedAt: m.currentTime(), Error: "package update inspection canceled"}
 	}
 	defer release()
@@ -183,6 +191,7 @@ func (m *packageUpdateManager) inventory(ctx context.Context, now time.Time) age
 	snapshot.Manager = "apt"
 	result := m.run(ctx, nil, "apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade")
 	if result.err != nil || result.exitCode != 0 {
+		m.logFailure("APT could not work out which updates are waiting", result)
 		snapshot.Error = agentshost.APTInspectionFailed
 		if m.scope != "" {
 			snapshot.Error = m.inspectionError(ctx, result.err)
@@ -518,6 +527,7 @@ func (m *packageUpdateManager) storeSnapshot(snapshot agentexec.HostPackageUpdat
 	m.cachedChanges = m.lease.changes.Load()
 	copy := cloneHostPackageUpdateSnapshot(snapshot)
 	m.cached = &copy
+	m.last.Store(&copy)
 }
 
 func cloneHostPackageUpdateSnapshot(snapshot agentexec.HostPackageUpdateSnapshot) agentexec.HostPackageUpdateSnapshot {

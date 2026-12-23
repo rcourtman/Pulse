@@ -4588,7 +4588,9 @@ func (s *State) UpdateNodesForInstance(instanceName string, nodes []Node) {
 				}
 			}
 		}
-		if nodeIP := normalizeIPAddress(extractHostEndpoint(node.Host)); nodeIP != "" {
+		// A port forward or tunnel to the node gives a loopback address, which
+		// every machine has and which says nothing about this one.
+		if nodeIP := normalizeIPAddress(extractHostEndpoint(node.Host)); nodeIP != "" && !net.ParseIP(nodeIP).IsLoopback() {
 			if ips := hostIPsByID[hostID]; len(ips) > 0 {
 				if _, known := ips[nodeIP]; !known && !inventory.corroborates(node, hostByID[hostID]) {
 					return true

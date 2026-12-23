@@ -1082,8 +1082,63 @@ describe('useConnectionsLedger', () => {
 
     await waitFor(() => expect(result.rows()).toHaveLength(1));
     expect(result.rows()[0].statusLabel).toBe('Unreachable');
+    // The agent on minipc still reports, so its row names the API.
     expect(result.rows()[0].members.find((member) => member.id === 'node-minipc')).toMatchObject({
-      statusLabel: 'Unreachable',
+      source: 'both',
+      statusLabel: 'API unreachable',
+      statusTitle: 'This status is for the platform API. The Pulse Agent is still reporting.',
     });
   });
+
+  it.each([
+    ['pve', 'unreachable', 'active', 'agent', 'API unreachable'],
+    ['pve', 'unauthorized', 'active', 'agent', 'API unauthorized'],
+    ['pve', 'stale', 'active', 'agent', 'API stale'],
+    ['pbs', 'unreachable', 'active', 'agent', 'API unreachable'],
+    // Nothing to misread: the badge names the API, or both sources report.
+    ['pve', 'unreachable', 'stale', 'api', 'Unreachable'],
+    ['pve', 'active', 'active', 'both', 'Active'],
+  ] as const)(
+    'labels a %s row with a %s API and a %s agent',
+    async (type, apiState, agentState, source, statusLabel) => {
+      const connection = (id: string, connectionType: string, state: string) => ({
+        id,
+        type: connectionType,
+        name: 'delly',
+        address: 'https://delly:8006',
+        state,
+        stateReason: '',
+        enabled: true,
+        surfaces: ['host'],
+        scope: { host: true },
+        lastSeen: '2026-04-23T12:00:00Z',
+        lastError: null,
+        source: 'agent',
+        capabilities: { supportsPause: true, supportsScope: true, supportsTest: true },
+      });
+      const id = `${type}:delly`;
+      vi.spyOn(ConnectionsAPI, 'list').mockResolvedValue({
+        connections: [
+          connection(id, type, apiState),
+          connection('agent:delly', 'agent', agentState),
+        ] as Connection[],
+        systems: [
+          {
+            id,
+            type,
+            components: [
+              { connectionId: id, type, role: 'primary' },
+              { connectionId: 'agent:delly', type: 'agent', role: 'attachment' },
+            ],
+          },
+        ],
+      });
+
+      const { result } = renderHook(() => useConnectionsLedger());
+
+      await waitFor(() => expect(result.rows()).toHaveLength(1));
+      expect(result.rows()[0]).toMatchObject({ source, statusLabel });
+      expect(Boolean(result.rows()[0].statusTitle)).toBe(source === 'agent');
+    },
+  );
 });

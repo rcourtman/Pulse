@@ -832,6 +832,9 @@ describe('layoutServiceDiagram', () => {
     const drawnTimes = ofKind(scene, 'hit').filter((node) => node.hit.id === tile.hit.id).length;
     expect(markup.match(/data-map-patrol="attention"/g)).toHaveLength(drawnTimes);
     expect(markup).toContain('Patrol: 1 of 1 watch needs attention"');
+    // Pulse's own content security policy blocks inline styles.
+    expect(markup).not.toContain(' style="');
+    expect(markup).toContain('data-map-patrol-look="0"');
     // The badge stays in Patrol's colour. The problem is a dot beside it.
     const badge = markup.match(/<g data-map-patrol="attention">.*?<\/g>/)![0];
     expect(badge).toContain(`stroke="${MAP_PALETTES.dark.patrol}" stroke-width="2.6"`);

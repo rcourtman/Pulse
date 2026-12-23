@@ -405,6 +405,8 @@ export interface PatrolUpdateStatus {
   fix_host_id?: string;
   /** Why it may not install them right now. */
   blocked?: string;
+  /** Patrol is installing updates here now. */
+  installing?: boolean;
   needs_pro?: boolean;
   waiting: number;
   /** Nothing seems to wait, but only because the package lists are missing or old. */

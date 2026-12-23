@@ -85,6 +85,14 @@ describe('PatrolUpdatesPanel', () => {
     expect(screen.getByText(/Last time, .*: Installed 2 updates: a and b\./)).toBeInTheDocument();
   });
 
+  it('says which machine is being updated right now', async () => {
+    const panel = await show([
+      subject('nas', 'agent', { waiting: 3, installing: true, gap: 'No information.' }, plan()),
+    ]);
+    expect(panel).toHaveTextContent('Patrol is installing updates now.');
+    expect(panel).not.toHaveTextContent('No information.');
+  });
+
   it('hands a whole group to Patrol at once, and asks for backups only where there can be one', async () => {
     api.savePatrolUpdates.mockResolvedValue({});
     const panel = await show([
