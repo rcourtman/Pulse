@@ -1369,6 +1369,7 @@ func buildServerTelemetrySnapshotCollector(
 			router.ApplyUpdateTelemetrySnapshot(&snap, now)
 			router.ApplyLicensedFeatureTelemetrySnapshot(&snap, now)
 			router.ApplyWorkloadHistoryTelemetrySnapshot(&snap, now)
+			router.ApplySummaryTelemetrySnapshot(&snap, now)
 			if readOnlyTelemetrySnap {
 				router.ApplyInfrastructureMapTelemetrySnapshotReadOnly(&snap, now)
 			} else {

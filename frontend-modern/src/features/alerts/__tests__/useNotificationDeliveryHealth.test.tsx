@@ -2,6 +2,7 @@ import { createEffect, createRoot } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationsAPI } from '@/api/notifications';
+import { RelayAPI } from '@/api/relay';
 import { notificationStore } from '@/stores/notifications';
 
 import { useNotificationDeliveryHealth } from '../useNotificationDeliveryHealth';
@@ -12,6 +13,17 @@ vi.mock('@/api/notifications', () => ({
     dismissTerminalFailures: vi.fn(),
     retryTerminalFailures: vi.fn(),
   },
+}));
+
+const access = vi.hoisted(() => ({ relayFeature: false, canReadRelay: true }));
+vi.mock('@/api/relay', () => ({ RelayAPI: { getConfig: vi.fn() } }));
+vi.mock('@/stores/license', () => ({
+  loadRuntimeCapabilities: () => Promise.resolve(),
+  hasFeature: (feature: string) => feature === 'relay' && access.relayFeature,
+}));
+vi.mock('@/stores/sessionSettingsCapabilities', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/stores/sessionSettingsCapabilities')>()),
+  sessionCanReadRelaySettings: () => access.canReadRelay,
 }));
 
 vi.mock('@/stores/notifications', () => ({
@@ -469,4 +481,36 @@ describe('useNotificationDeliveryHealth', () => {
         dispose();
       }
     }));
+
+  it('says no destination is enabled only when Pulse Mobile is not one either', async () => {
+    const noneCounted = {
+      queue: { status: 'healthy' },
+      destinations: { available: true, enabledCount: 0 },
+    } as never;
+    const read = (relayFeature: boolean, canReadRelay: boolean, config: () => Promise<unknown>) =>
+      createRoot(async (dispose) => {
+        Object.assign(access, { relayFeature, canReadRelay });
+        vi.mocked(RelayAPI.getConfig)
+          .mockReset()
+          .mockImplementation(config as never);
+        vi.mocked(NotificationsAPI.getHealth).mockResolvedValue(noneCounted);
+        const state = useNotificationDeliveryHealth();
+        await state.loadDeliveryHealth();
+        const seen = [state.phonePushes(), state.hasNoEnabledDestinations()];
+        dispose();
+        return [...seen, vi.mocked(RelayAPI.getConfig).mock.calls.length];
+      });
+    const enabled = (value: boolean) => () => Promise.resolve({ enabled: value });
+
+    expect(await read(false, true, enabled(true))).toEqual(['off', true, 0]);
+    expect(await read(true, true, enabled(false))).toEqual(['off', true, 1]);
+    expect(await read(true, true, enabled(true))).toEqual(['on', false, 1]);
+    // Not knowing is not the same as none.
+    expect(await read(true, false, enabled(true))).toEqual(['unknown', false, 0]);
+    expect(await read(true, true, () => Promise.reject(new Error('down')))).toEqual([
+      'unknown',
+      false,
+      1,
+    ]);
+  });
 });

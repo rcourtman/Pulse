@@ -1,4 +1,5 @@
 import type { NotificationHealth } from '@/api/notifications';
+import type { PhonePushes } from '@/features/alerts/useNotificationDeliveryHealth';
 import { getMetricAlertPresentation } from '@/features/alerts/metricAlertPresentation';
 import {
   describeResourceAttention,
@@ -191,6 +192,10 @@ export const withoutSubject = (text: string, subject: string): string => {
   return rest === text || rest.length < 3 ? text : rest.charAt(0).toUpperCase() + rest.slice(1);
 };
 
+/** "Tower (sdf)" already says it is on Tower. "pve10" does not say it is on pve1. */
+const alreadyNames = (subject: string, where: string): boolean =>
+  subject.startsWith(where) && !/^[.-]?\w/.test(subject.slice(where.length));
+
 const resourceName = (resource: Resource): string =>
   clean(resource.displayName) || clean(resource.name) || resource.id;
 
@@ -276,7 +281,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       tone: alertTone(alert.level),
       subject,
       // A connection's address is not a place anyone would recognise.
-      ...(where && where !== subject && !where.includes('://') ? { where } : {}),
+      ...(where && !alreadyNames(subject, where) && !where.includes('://') ? { where } : {}),
       text: withoutSubject(alertText(alert, nowMs), subject),
       sinceMs: epoch(alert.startTime),
       href: hrefFor(owner ?? machineOf(alert)) ?? '/alerts',
@@ -297,7 +302,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     add(owner?.id ?? (clean(finding.resourceId) || finding.id), {
       tone: finding.severity,
       subject,
-      ...(where && where !== subject ? { where } : {}),
+      ...(where && !alreadyNames(subject, where) ? { where } : {}),
       text: withoutSubject(clean(finding.title), subject),
       sinceMs: epoch(finding.detectedAt),
       href: PATROL_PATH,
@@ -318,22 +323,33 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     if (hasFailingCheck(resource)) return [];
     return [{ resource, tone }];
   });
-  const worst = new Map<string, number>();
-  const cover = (id: string | undefined, tone: 'critical' | 'warning') => {
-    if (id) worst.set(id, Math.min(worst.get(id) ?? Infinity, TONE_RANK[tone]));
+  // What has a line of its own, and what only owns something that has one. The
+  // second says nothing about the owner's other parts, so it never hides them.
+  const listed = new Map<string, number>();
+  const ownsListed = new Map<string, number>();
+  const cover = (
+    where: Map<string, number>,
+    id: string | undefined,
+    tone: 'critical' | 'warning',
+  ) => {
+    if (id) where.set(id, Math.min(where.get(id) ?? Infinity, TONE_RANK[tone]));
   };
   for (const [thing, list] of problems) {
     for (const { tone } of list) {
-      cover(thing, tone);
-      cover(byId.get(thing)?.parentId, tone);
+      cover(listed, thing, tone);
+      cover(ownsListed, byId.get(thing)?.parentId, tone);
     }
   }
-  const covered = (id: string | undefined, tone: SummaryTone): boolean =>
-    id !== undefined && (worst.get(id) ?? Infinity) <= TONE_RANK[tone];
+  const covered = (resource: Resource, tone: SummaryTone): boolean =>
+    Math.min(
+      listed.get(resource.id) ?? Infinity,
+      ownsListed.get(resource.id) ?? Infinity,
+      listed.get(resource.parentId ?? '') ?? Infinity,
+    ) <= TONE_RANK[tone];
   // Owners before their parts, so a part finds its owner already listed.
   const isPart = (resource: Resource) => Number(Boolean(resource.parentId));
   for (const { resource, tone } of marked.sort((a, b) => isPart(a.resource) - isPart(b.resource))) {
-    if (covered(resource.id, tone) || covered(resource.parentId, tone)) continue;
+    if (covered(resource, tone)) continue;
     const where = ownerName(resource);
     add(resource.id, {
       tone,
@@ -345,7 +361,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       ),
       href: hrefFor(resource) ?? '/alerts',
     });
-    cover(resource.id, tone);
+    cover(listed, resource.id, tone);
   }
 
   const byUrgency = (a: Problem, b: Problem): number =>
@@ -577,6 +593,7 @@ export function summaryHeadline(model: SummaryModel): string {
 /** Where alerts go, in one sentence, or null while Pulse has not said. */
 export function describeAlertDelivery(
   health: NotificationHealth | null,
+  phonePushes: PhonePushes,
 ): { text: string; tone: SummaryTone } | null {
   if (!health) return null;
   if (health.queue.status === 'degraded') {
@@ -585,7 +602,10 @@ export function describeAlertDelivery(
   const destinations = health.destinations;
   if (!destinations?.available) return null;
   if (destinations.enabledCount === 0) {
-    return { text: 'Alerts are not sent anywhere', tone: 'warning' };
+    if (phonePushes === 'unknown') return null;
+    return phonePushes === 'on'
+      ? { text: 'Alerts are sent to Pulse Mobile only', tone: 'ok' }
+      : { text: 'Alerts are not sent anywhere', tone: 'warning' };
   }
   return {
     text: `Alerts are sent to ${plural(destinations.enabledCount, 'destination', 'destinations')}`,

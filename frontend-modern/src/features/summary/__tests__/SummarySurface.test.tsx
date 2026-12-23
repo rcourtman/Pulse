@@ -4,6 +4,7 @@ import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
+import { recordSummaryOpen } from '@/api/summaryActivity';
 import { SummarySurface } from '../SummarySurface';
 
 const state = vi.hoisted(() => ({
@@ -25,6 +26,7 @@ vi.mock('@/contexts/appRuntime', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/contexts/appRuntime')>()),
   useWebSocket: () => ({ activeAlerts: state.alerts }),
 }));
+vi.mock('@/api/summaryActivity', () => ({ recordSummaryOpen: vi.fn() }));
 vi.mock('@/hooks/useKioskMode', () => ({ useKioskMode: () => () => false }));
 vi.mock('@/hooks/useProtectionPostures', () => ({
   useProtectionPostures: () => ({
@@ -38,10 +40,11 @@ vi.mock('@/features/alerts/useNotificationDeliveryHealth', () => ({
   useNotificationDeliveryHealth: () => ({
     loadDeliveryHealth: vi.fn(),
     deliveryHealth: () => null,
+    phonePushes: () => 'unknown',
   }),
 }));
 vi.mock('@/stores/actionInbox', () => ({
-  actionInboxStore: { pendingActionCount: 0, loadPendingActionCount: vi.fn() },
+  actionInboxStore: { pendingActionCount: 0 },
 }));
 vi.mock('@/stores/aiIntelligence', () => ({ aiIntelligenceStore: { patrolFindings: [] } }));
 vi.mock('@/stores/sessionSettingsCapabilities', async (importOriginal) => ({
@@ -156,6 +159,25 @@ describe('SummarySurface', () => {
     await waitFor(() => expect(row()).toHaveAccessibleName(/CPU 77%/));
     expect(row()).toBe(before);
     expect(document.activeElement).toBe(before);
+  });
+
+  it('says each row aloud from what it shows, with the words sighted people get from colour', () => {
+    open();
+    const host = within(screen.getByTestId('summary-host'));
+    for (const link of host.getAllByRole('link')) expect(link).not.toHaveAttribute('aria-label');
+    const [node, payroll, wiki] = host.getAllByRole('link');
+    expect(node).toHaveAccessibleName(/^alpha ?, healthy ?, CPU 20%$/);
+    expect(payroll).toHaveAccessibleName(/^payroll ?, .+, CPU 12%$/);
+    expect(wiki).toHaveAccessibleName(/^wiki ?, healthy$/);
+  });
+
+  it('counts one opening however often it redraws', () => {
+    vi.mocked(recordSummaryOpen).mockClear();
+    const [cpu, setCpu] = createSignal(12);
+    state.resources = () => estate(cpu());
+    open();
+    setCpu(30);
+    expect(recordSummaryOpen).toHaveBeenCalledTimes(1);
   });
 
   it('is the start page only for someone who asks for it', () => {

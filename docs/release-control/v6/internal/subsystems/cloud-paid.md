@@ -4677,3 +4677,11 @@ checks and upgrade links are untouched, and Summary has no paid part. The first
 page after sign-in changes only in a browser where someone chose Summary as the
 start page. `tests/integration/tests/83-product-trust-accessibility.spec.ts`
 scans the page inside the authenticated shell in both themes.
+
+### The desktop tab bar fits its tabs (23 December 2026)
+
+`AppLayout.tsx` draws its desktop tabs in `FittedTabBar`, which only changes
+their spacing. The tabs, their order, their access rules, organization bootstrap
+and hosted sign-in are unchanged.
+`tests/integration/tests/83-product-trust-accessibility.spec.ts` scans the
+authenticated shell with the bar at its tightest.

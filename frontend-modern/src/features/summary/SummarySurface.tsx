@@ -11,6 +11,7 @@ import {
 } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import LayoutListIcon from 'lucide-solid/icons/layout-list';
+import { recordSummaryOpen } from '@/api/summaryActivity';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -96,7 +97,8 @@ export function SummarySurface() {
     deliveryAsked = true;
     void delivery.loadDeliveryHealth();
   });
-  onMount(() => void actionInboxStore.loadPendingActionCount());
+  // Counted once per browser session. Nothing the page lists is sent.
+  onMount(recordSummaryOpen);
 
   const compute = (): SummaryModel => {
     const alerts = Object.values({ ...ws.activeAlerts });
@@ -140,7 +142,9 @@ export function SummarySurface() {
       : null,
   );
   const alertDelivery = () =>
-    canReadDelivery() ? describeAlertDelivery(delivery.deliveryHealth()) : null;
+    canReadDelivery()
+      ? describeAlertDelivery(delivery.deliveryHealth(), delivery.phonePushes())
+      : null;
 
   // Everything marked, then the fullest of the rest.
   const pools = () => model.pools.slice(0, model.poolsMarked + HEALTHY_POOLS_SHOWN);
@@ -230,7 +234,7 @@ export function SummarySurface() {
                   <RowLink
                     href={need.href}
                     title={[need.text, ...need.others].join('\n')}
-                    class="grid min-h-9 grid-cols-[0.5rem_minmax(0,1fr)_auto] content-center items-baseline gap-x-2 rounded-sm px-1 py-1 text-xs sm:min-h-6 sm:grid-cols-[0.5rem_14rem_minmax(0,1fr)_auto] sm:py-0.5"
+                    class="grid min-h-9 grid-cols-[0.5rem_minmax(0,1fr)_auto] content-center items-baseline gap-x-2 rounded-sm px-1 py-1 text-xs sm:min-h-6 sm:grid-cols-[0.5rem_14rem_minmax(0,1fr)_auto] sm:py-0.5 lg:grid-cols-[0.5rem_20rem_minmax(0,1fr)_auto] xl:grid-cols-[0.5rem_26rem_minmax(0,1fr)_auto]"
                   >
                     <span class="self-center">
                       <ToneDot tone={need.tone} />

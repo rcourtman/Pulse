@@ -68,7 +68,7 @@ function EstateNavTab(props: { page: EstatePage }) {
       onFocus={() => warm(path)}
       data-testid={`${testId}-nav-tab`}
     >
-      <Icon class="w-4 h-4 shrink-0" aria-hidden="true" />
+      <Icon class="tab-icon w-4 h-4 shrink-0" aria-hidden="true" />
       <span>{label}</span>
     </A>
   );

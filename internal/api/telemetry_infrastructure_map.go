@@ -2,15 +2,12 @@ package api
 
 import (
 	"context"
-	"encoding/json"
-	"io"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
-	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/telemetry"
 	internalauth "github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 	"github.com/rs/zerolog/log"
@@ -29,57 +26,15 @@ func currentTelemetryConsentGeneration() uint64 {
 	return config.TelemetryConsentGeneration()
 }
 
-type infrastructureMapActivityRequest struct {
-	Activity string `json:"activity"`
-}
-
 // HandleInfrastructureMapActivity accepts one closed, content-free map
 // milestone: the page was opened, an image was saved, or an image was saved
-// with names hidden. The browser deduplicates each value per session;
-// this boundary rejects everything outside the declared set and persists only
-// counts. Nothing the map draws is ever part of the request.
+// with names hidden. Nothing the map draws is ever part of the request.
 func (r *Router) HandleInfrastructureMapActivity(w http.ResponseWriter, req *http.Request) {
-	if req.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	var payload infrastructureMapActivityRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, req.Body, 1024))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&payload); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
-		return
-	}
-	var discard json.RawMessage
-	if err := dec.Decode(&discard); err != io.EOF {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
-		return
-	}
-
-	activity := strings.TrimSpace(payload.Activity)
-	if !config.IsInfrastructureMapActivity(activity) {
-		http.Error(w, "Unknown infrastructure map activity", http.StatusBadRequest)
-		return
-	}
-
-	if mock.IsMockEnabled() {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-
-	consentGen, enabled, indeterminate := r.topologyConsentSnapshotDetailed()
-	if !enabled || indeterminate {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	persistence := r.persistenceForOrgReadOnly(req.Context())
-	if persistence != nil {
-		if _, err := persistence.RecordInfrastructureMapActivityWithRootConsent(r.persistence, activity, time.Now().UTC(), consentGen); err != nil {
-			log.Debug().Err(err).Str("activity", activity).Msg("Failed to record infrastructure map activity")
-		}
-	}
-	w.WriteHeader(http.StatusNoContent)
+	r.handlePageActivity(w, req, pageActivity{
+		page:   "infrastructure map",
+		known:  config.IsInfrastructureMapActivity,
+		record: (*config.ConfigPersistence).RecordInfrastructureMapActivityWithRootConsent,
+	})
 }
 
 func (r *Router) topologyClockNow(completedAt time.Time) time.Time {
@@ -650,28 +605,15 @@ func (r *Router) applyInfrastructureMapTelemetrySnapshot(s *telemetry.Snapshot, 
 	nowUTC := now.UTC()
 	since := nowUTC.Add(-telemetry.PulseIntelligenceTelemetryWindow)
 
-	if orgIDs, orgErr := r.pulseIntelligenceTelemetryOrgIDs(); orgErr == nil {
-		for _, orgID := range orgIDs {
-			persistence := r.persistence
-			if orgID != "default" && r.multiTenant != nil {
-				var err error
-				persistence, err = r.multiTenant.GetPersistenceReadOnly(orgID)
-				if err != nil {
-					continue
-				}
-			}
-			if persistence == nil {
-				continue
-			}
-			tally, err := persistence.LoadInfrastructureMapActivityTally()
-			if err != nil || tally == nil {
-				continue
-			}
-			s.InfrastructureMapOpenSessions30d += tally.CountSince(config.InfrastructureMapActivityOpen, since)
-			s.InfrastructureMapExportSessions30d += tally.CountSince(config.InfrastructureMapActivityExport, since)
-			s.InfrastructureMapExportNamesHiddenSessions30d += tally.CountSince(config.InfrastructureMapActivityExportNamesHidden, since)
+	r.eachOrgPersistenceForTelemetry(func(persistence *config.ConfigPersistence) {
+		tally, err := persistence.LoadInfrastructureMapActivityTally()
+		if err != nil || tally == nil {
+			return
 		}
-	}
+		s.InfrastructureMapOpenSessions30d += tally.CountSince(config.InfrastructureMapActivityOpen, since)
+		s.InfrastructureMapExportSessions30d += tally.CountSince(config.InfrastructureMapActivityExport, since)
+		s.InfrastructureMapExportNamesHiddenSessions30d += tally.CountSince(config.InfrastructureMapActivityExportNamesHidden, since)
+	})
 
 	s.InfrastructureMapTopologyTelemetryAvailable = false
 	s.InfrastructureMapTopologyReadDays30d = 0

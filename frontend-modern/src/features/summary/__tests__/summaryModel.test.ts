@@ -190,6 +190,32 @@ describe('buildSummaryModel', () => {
     });
   });
 
+  it("does not let one guest's alert hide another marked guest on the same host", () => {
+    const marked = (code: string) => ({ verdict: 'attention' as const, reasons: [{ code }] });
+    const rows = estate();
+    rows[0] = resource({ ...rows[0], health: marked('degraded') });
+    rows[1] = resource({ ...rows[1], health: marked('warning_alert') });
+    rows[2] = resource({ ...rows[2], status: 'online', health: marked('degraded') });
+    const model = build(rows, {
+      alerts: [alert({ id: 'a', resourceId: 'vm-1', resourceName: 'mail', level: 'critical' })],
+    });
+    // The host is only marked because of what is on it, so it gets no line.
+    expect(model.needs.map((need) => need.id)).toEqual(['vm-1', 'vm-2']);
+  });
+
+  it('says where a thing is only when its name does not already say it', () => {
+    const at = (resourceName: string, node: string) =>
+      build(estate(), {
+        alerts: [alert({ id: 'a', resourceId: 'elsewhere', resourceName, node })],
+      }).needs[0].where;
+    expect(at('Tower (sdf)', 'Tower')).toBeUndefined();
+    expect(at('Tower - Unraid Array', 'Tower')).toBeUndefined();
+    expect(at('Tower', 'Tower')).toBeUndefined();
+    expect(at('pve10', 'pve1')).toBe('pve1');
+    expect(at('tower-backups', 'tower')).toBe('tower');
+    expect(at('mail', 'pve-1')).toBe('pve-1');
+  });
+
   it('does not repeat a resource whose mark comes from an alert already listed', () => {
     const rows = estate();
     rows[1] = resource({
@@ -342,17 +368,25 @@ describe('describeAlertDelivery', () => {
     >[0];
 
   it('says where alerts go, and stays silent when the server has not said', () => {
-    expect(describeAlertDelivery(null)).toBeNull();
-    expect(describeAlertDelivery(health('healthy'))).toBeNull();
-    expect(describeAlertDelivery(health('healthy', { available: true, enabledCount: 2 }))).toEqual({
+    const none = health('healthy', { available: true, enabledCount: 0 });
+    const two = health('healthy', { available: true, enabledCount: 2 });
+    expect(describeAlertDelivery(null, 'off')).toBeNull();
+    expect(describeAlertDelivery(health('healthy'), 'off')).toBeNull();
+    expect(describeAlertDelivery(two, 'unknown')).toEqual({
       text: 'Alerts are sent to 2 destinations',
       tone: 'ok',
     });
-    expect(describeAlertDelivery(health('healthy', { available: true, enabledCount: 0 }))).toEqual({
+    expect(describeAlertDelivery(none, 'off')).toEqual({
       text: 'Alerts are not sent anywhere',
       tone: 'warning',
     });
-    expect(describeAlertDelivery(health('degraded'))?.tone).toBe('warning');
+    // Pulse Mobile is a destination too, and not knowing is not the same as none.
+    expect(describeAlertDelivery(none, 'on')).toEqual({
+      text: 'Alerts are sent to Pulse Mobile only',
+      tone: 'ok',
+    });
+    expect(describeAlertDelivery(none, 'unknown')).toBeNull();
+    expect(describeAlertDelivery(health('degraded'), 'on')?.tone).toBe('warning');
   });
 });
 

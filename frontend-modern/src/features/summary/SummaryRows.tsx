@@ -13,6 +13,8 @@ import {
   type SummaryTone,
 } from './summaryModel';
 
+const READING_WORDS: Record<MetricType, string> = { cpu: 'CPU', memory: 'memory', disk: 'disk' };
+
 const DOT: Record<SummaryTone, StatusIndicatorVariant> = {
   critical: 'danger',
   warning: 'warning',
@@ -95,7 +97,6 @@ export function RailRow(props: {
 export function RowLink(props: {
   href: string | null;
   class: string;
-  label?: string;
   title?: string;
   children: JSX.Element;
 }) {
@@ -103,7 +104,6 @@ export function RowLink(props: {
     <Dynamic
       component={props.href ? A : 'div'}
       {...(props.href ? { href: props.href } : {})}
-      aria-label={props.href ? props.label : undefined}
       title={props.title}
       class={`${props.class} ${
         props.href
@@ -116,10 +116,12 @@ export function RowLink(props: {
   );
 }
 
+/** The columns have headings only sighted people see, so each number says its own to a reader. */
 function Reading(props: { metric: MetricType; value?: number }) {
   return (
     <span class="flex items-center justify-end gap-1 text-[11px] tabular-nums text-muted">
       <Show when={props.value !== undefined} fallback={<span aria-hidden="true">-</span>}>
+        <span class="sr-only">{`, ${READING_WORDS[props.metric]} `}</span>
         <ProgressBar
           value={props.value!}
           class="hidden h-1.5 min-w-0 flex-1 sm:block"
@@ -138,17 +140,10 @@ const ROW_COLUMNS =
 const hasReadings = (row: SummaryGuest): boolean =>
   row.cpu !== undefined || row.memory !== undefined || row.disk !== undefined;
 
-const readingWords = (row: SummaryGuest): string =>
-  [
-    row.cpu !== undefined ? `CPU ${Math.round(row.cpu)}%` : '',
-    row.memory !== undefined ? `memory ${Math.round(row.memory)}%` : '',
-    row.disk !== undefined ? `disk ${Math.round(row.disk)}%` : '',
-  ]
-    .filter(Boolean)
-    .join(', ');
-
-const rowLabel = (row: SummaryGuest): string =>
-  [row.name, row.note ?? TONE_WORDS[row.tone], readingWords(row)].filter(Boolean).join(', ');
+/** What the dot's colour and the bars say, for people who can't see them. */
+function SpokenState(props: { row: SummaryGuest }) {
+  return <span class="sr-only">{`, ${props.row.note ?? TONE_WORDS[props.row.tone]}`}</span>;
+}
 
 function GuestRow(props: { guest: SummaryGuest }) {
   const problem = () => isSummaryProblem(props.guest.tone);
@@ -156,7 +151,6 @@ function GuestRow(props: { guest: SummaryGuest }) {
     <li>
       <RowLink
         href={props.guest.href}
-        label={rowLabel(props.guest)}
         title={problem() ? props.guest.note : undefined}
         class={`${ROW_COLUMNS} min-h-9 text-xs sm:min-h-6`}
       >
@@ -167,7 +161,15 @@ function GuestRow(props: { guest: SummaryGuest }) {
           <span class={props.guest.off ? 'text-muted' : 'text-base-content'}>
             {props.guest.name}
           </span>
-          <Show when={problem()}>
+          <Show
+            when={problem()}
+            fallback={
+              <Show when={!props.guest.off}>
+                <SpokenState row={props.guest} />
+              </Show>
+            }
+          >
+            <span class="sr-only">, </span>
             <span class={`ml-1.5 ${toneTextClass(props.guest.tone)}`}>{props.guest.note}</span>
           </Show>
         </span>
@@ -207,11 +209,13 @@ export function HostCard(props: { host: SummaryHost; fold: boolean }) {
     >
       <RowLink
         href={props.host.href}
-        label={[rowLabel(props.host), facts()].filter(Boolean).join(', ')}
         class={`${ROW_COLUMNS} min-h-9 text-sm font-semibold sm:min-h-6`}
       >
         <ToneDot tone={props.host.tone} />
-        <span class="min-w-0 truncate text-base-content">{props.host.name}</span>
+        <span class="min-w-0 truncate text-base-content">
+          {props.host.name}
+          <SpokenState row={props.host} />
+        </span>
         <Show when={hasReadings(props.host)}>
           <Reading metric="cpu" value={props.host.cpu} />
           <Reading metric="memory" value={props.host.memory} />

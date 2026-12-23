@@ -9319,3 +9319,9 @@ The Summary route and its two ways in are registered in `App.tsx` and
 tabs, routes and access rules. Summary only reads Patrol's active findings and
 the count of actions waiting for a decision, and links to the pages that own
 them. It starts no run, asks no model and decides no action.
+
+### The desktop tab bar fits its tabs (23 December 2026)
+
+`AppLayout.tsx` draws its desktop tabs in `FittedTabBar`. Patrol, Assistant and
+Actions keep their tabs, badges, routes and access rules. Only the spacing
+between tabs can change, so that all of them stay on screen.
