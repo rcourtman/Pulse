@@ -88,8 +88,8 @@ func (m *Manager) releaseCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec,
 	}
 	storageKey := canonicalTrackingKeyForSpec(spec, spec.ID)
 	m.mu.Lock()
-	for _, state := range m.mirrorStatesNoLock() {
-		state.ApplyMetric(reducer.MetricSignal{
+	if m.core != nil {
+		m.core.ApplyMetric(reducer.MetricSignal{
 			ResourceID: spec.ResourceID,
 			Key:        spec.ID,
 			Metric:     spec.MetricThreshold.Metric,
@@ -189,7 +189,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 			if existingAlert.AckTime != nil {
 				ackAt = *existingAlert.AckTime
 			}
-			m.core.SeedFiringIncident(spec.ResourceID, spec.ID, shadowSeverityForLevel(existingAlert.Level), existingAlert.StartTime, existingAlert.Acknowledged, existingAlert.AckUser, ackAt)
+			m.core.SeedFiringIncident(spec.ResourceID, spec.ID, reducerSeverityForLevel(existingAlert.Level), existingAlert.StartTime, existingAlert.Acknowledged, existingAlert.AckUser, ackAt)
 		}
 	}
 

@@ -42,8 +42,10 @@ type ProxmoxDiskTemperatureReading struct {
 // A disk a linked agent lists is the agent's: its open alert here closes as
 // moved to the agent rather than recovered, so the disk never alerts twice.
 // An excluded disk, or a policy switched off by the agent Disk Temp default,
-// closes its alert. A disk with no current reading keeps its alert as it is,
-// since no reading shows it cooled.
+// closes its alert. A disk with no current reading (or while alerts are
+// globally disabled) keeps any open alert as it is, since no reading shows it
+// cooled, while interrupting any pending activation or recovery run so a gap
+// in evidence never completes a stability window.
 func (m *Manager) CheckProxmoxDiskTemperature(instance, node string, reading ProxmoxDiskTemperatureReading) {
 	if m == nil {
 		return
@@ -58,6 +60,7 @@ func (m *Manager) CheckProxmoxDiskTemperature(instance, node string, reading Pro
 	threshold := m.proxmoxDiskTemperatureThresholdNoLock(diskType, false)
 	m.mu.RUnlock()
 	if !enabled {
+		m.interruptMetricRunIDs(resourceID, canonicalMetricSpecID(resourceID, proxmoxDiskTemperatureMetric), canonicalMetricStateID(resourceID, proxmoxDiskTemperatureMetric))
 		return
 	}
 
@@ -74,6 +77,7 @@ func (m *Manager) CheckProxmoxDiskTemperature(instance, node string, reading Pro
 		return
 	}
 	if reading.Celsius <= 0 {
+		m.interruptMetricRunIDs(resourceID, canonicalMetricSpecID(resourceID, proxmoxDiskTemperatureMetric), canonicalMetricStateID(resourceID, proxmoxDiskTemperatureMetric))
 		return
 	}
 

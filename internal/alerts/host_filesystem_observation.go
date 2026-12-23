@@ -15,8 +15,8 @@ func (m *Manager) reconcileHostFilesystemObservationGaps(host models.Host, seen 
 	var clears alertClearDiagnostics
 	m.mu.Lock()
 	resources := make(map[string]struct{})
-	for _, state := range m.mirrorStatesNoLock() {
-		state.CollectPendingResourceIDs(resources, func(resourceID string) bool {
+	if m.core != nil {
+		m.core.CollectPendingResourceIDs(resources, func(resourceID string) bool {
 			return strings.HasPrefix(resourceID, prefix)
 		})
 	}

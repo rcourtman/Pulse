@@ -16,12 +16,11 @@ import (
 )
 
 // Include multiple pending metrics for one resource, overlap between core,
-// shadow, intent and active state, and identities seen only by one owner.
+// intent and active state, and identities seen only by one owner.
 // Nothing here needs an event store or a running manager worker.
 func pendingCollectionFixture(hosts int, mode string) *Manager {
 	m := &Manager{
 		core:          reducer.NewState(),
-		shadow:        &shadowFeed{state: reducer.NewState()},
 		activeAlerts:  make(map[string]*Alert),
 		intentPending: make(map[string]IntentPendingState),
 		hostTracker: hostTracker{
@@ -44,17 +43,15 @@ func pendingCollectionFixture(hosts int, mode string) *Manager {
 		} {
 			pending := mode == "pending" || mode == "mixed" && (h+i)%2 == 0
 			key := canonicalMetricSpecID(resource.id, resource.metric)
-			for _, state := range m.mirrorStatesNoLock() {
-				if pending {
-					state.ApplyMetric(reducer.MetricSignal{ResourceID: resource.id, Key: key, Metric: resource.metric, Value: 85, ObservedAt: at},
-						reducer.MetricRule{Trigger: 80, DelaySeconds: 3600})
-					// A second pending key on the same resource must not make
-					// cleanup run twice or create a duplicate collection entry.
-					state.ApplyDiscrete(reducer.DiscreteSignal{ResourceID: resource.id, Key: "another-condition", Matched: true, ObservedAt: at},
-						reducer.DiscreteRule{Confirmations: 3})
-				} else {
-					state.SeedFiringIncident(resource.id, key, reducer.SeverityWarning, at, true, "operator", at)
-				}
+			if pending {
+				m.core.ApplyMetric(reducer.MetricSignal{ResourceID: resource.id, Key: key, Metric: resource.metric, Value: 85, ObservedAt: at},
+					reducer.MetricRule{Trigger: 80, DelaySeconds: 3600})
+				// A second pending key on the same resource must not make
+				// cleanup run twice or create a duplicate collection entry.
+				m.core.ApplyDiscrete(reducer.DiscreteSignal{ResourceID: resource.id, Key: "another-condition", Matched: true, ObservedAt: at},
+					reducer.DiscreteRule{Confirmations: 3})
+			} else {
+				m.core.SeedFiringIncident(resource.id, key, reducer.SeverityWarning, at, true, "operator", at)
 			}
 			if pending {
 				m.intentPending[resource.id] = IntentPendingState{ResourceID: resource.id, Signal: MetricAlertIntentSignal(resource.metric)}
@@ -79,13 +76,13 @@ func TestHostPendingResourceCollectionIsolation(t *testing.T) {
 			m := pendingCollectionFixture(12, mode)
 			hostID := "host-0000"
 			want := map[string]struct{}{HostNativeSensorResourceID(hostID, "chip/temp1"): {}}
-			// These have no live configuration or core incident. Cleanup
-			// must still reach a shadow-only run and an intent-only run.
-			shadowOnly := HostNativeSensorResourceID(hostID, "shadow/temp2")
-			m.shadow.state.ApplyDiscrete(reducer.DiscreteSignal{ResourceID: shadowOnly, Key: "health", Matched: true}, reducer.DiscreteRule{Confirmations: 2})
+			// These have no live configuration. Cleanup must still reach
+			// a core-only run and an intent-only run.
+			coreOnly := HostNativeSensorResourceID(hostID, "core/temp2")
+			m.core.ApplyDiscrete(reducer.DiscreteSignal{ResourceID: coreOnly, Key: "health", Matched: true}, reducer.DiscreteRule{Confirmations: 2})
 			intentOnly := HostNativeSensorResourceID(hostID, "intent/temp3")
 			m.intentPending[intentOnly] = IntentPendingState{ResourceID: intentOnly, Signal: MetricAlertIntentSignal("temperature")}
-			want[shadowOnly], want[intentOnly] = struct{}{}, struct{}{}
+			want[coreOnly], want[intentOnly] = struct{}{}, struct{}{}
 			if got := m.hostNativeSensorTrackedResourcesNoLock(hostID); !reflect.DeepEqual(got, want) {
 				t.Fatalf("native sensor resources = %v, want %v", got, want)
 			}
@@ -93,10 +90,10 @@ func TestHostPendingResourceCollectionIsolation(t *testing.T) {
 				t.Fatalf("namesake prefix collected another host's sensors: %v", got)
 			}
 
-			beforeCore, beforeShadow := m.core.PendingCount(), m.shadow.state.PendingCount()
+			beforeCore := m.core.PendingCount()
 			seen := map[string]struct{}{hostDiskTemperatureResourceID(hostID, "/dev/sda"): {}}
 			m.interruptHostDiskTemperatureRunsExcept(hostID, seen)
-			if m.core.PendingCount() != beforeCore || m.shadow.state.PendingCount() != beforeShadow {
+			if m.core.PendingCount() != beforeCore {
 				t.Fatal("observed disk or other-host pending state was interrupted")
 			}
 			if len(m.hostDiskTempAbsences) != 11 {
@@ -152,7 +149,7 @@ func BenchmarkHostPendingResourceCollection(b *testing.B) {
 					m.mu.Lock()
 					m.config = AlertConfig{Enabled: true, ActivationState: ActivationActive, Overrides: fleet.config.Overrides,
 						AgentDefaults: ThresholdConfig{DiskTemperature: &HysteresisThreshold{Trigger: 80, Clear: 75}}}
-					m.core, m.shadow = fleet.core, fleet.shadow
+					m.core = fleet.core
 					m.activeAlerts, m.intentPending = fleet.activeAlerts, fleet.intentPending
 					m.hostDiskTempPendingContexts = fleet.hostDiskTempPendingContexts
 					m.hostDiskTempAbsences = fleet.hostDiskTempAbsences
@@ -178,15 +175,15 @@ func BenchmarkHostPendingResourceCollection(b *testing.B) {
 }
 
 // Keep a small executable reference of the old collect-then-filter algorithm.
-// This is also a check on early prefix admission: core/shadow, old active
-// records and intent-only runs must all still reach the same cleanup set.
+// This is also a check on early prefix admission: core, old active records and
+// intent-only runs must all still reach the same cleanup set.
 func legacyDiskTemperatureResources(m *Manager, prefix string) map[string]struct{} {
 	all := make(map[string]struct{})
 	for id := range m.hostDiskTempPendingContexts {
 		all[id] = struct{}{}
 	}
-	for _, state := range m.mirrorStatesNoLock() {
-		for _, id := range state.PendingResourceIDs() {
+	if m.core != nil {
+		for _, id := range m.core.PendingResourceIDs() {
 			all[id] = struct{}{}
 		}
 	}
@@ -215,8 +212,8 @@ func TestHostPendingResourceCollectionMatchesLegacySets(t *testing.T) {
 		m.activeAlerts["nil-entry"] = nil
 		contextOnly := hostDiskTemperatureResourceID("host-0000", "/dev/context-only")
 		m.hostDiskTempPendingContexts[contextOnly] = hostDiskTempContext{hostID: "host-0000"}
-		shadowOnly := hostDiskTemperatureResourceID("host-0000", "/dev/shadow-only")
-		m.shadow.state.ApplyDiscrete(reducer.DiscreteSignal{ResourceID: shadowOnly, Key: "health", Matched: true}, reducer.DiscreteRule{Confirmations: 2})
+		coreOnly := hostDiskTemperatureResourceID("host-0000", "/dev/core-only")
+		m.core.ApplyDiscrete(reducer.DiscreteSignal{ResourceID: coreOnly, Key: "health", Matched: true}, reducer.DiscreteRule{Confirmations: 2})
 		intentOnly := hostDiskTemperatureResourceID("host-0000", "/dev/intent-only")
 		m.intentPending[intentOnly] = IntentPendingState{ResourceID: intentOnly, Signal: MetricAlertIntentSignal("diskTemperature")}
 		for _, prefix := range []string{"", hostDiskTemperatureResourcePrefix("host-0000"), hostDiskTemperatureResourcePrefix("host-000"), "unmatched/"} {

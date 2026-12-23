@@ -870,8 +870,8 @@ func (m *Manager) interruptHostUsageMetricRuns(hostID string) {
 		changed = m.interruptMetricRunNoLock(resourceID, canonicalMetricSpecID(resourceID, metric), canonicalMetricStateID(resourceID, metric)) || changed
 	}
 	filesystems := make(map[string]struct{})
-	for _, state := range m.mirrorStatesNoLock() {
-		state.CollectPendingResourceIDs(filesystems, func(id string) bool { return strings.HasPrefix(id, filesystemPrefix) })
+	if m.core != nil {
+		m.core.CollectPendingResourceIDs(filesystems, func(id string) bool { return strings.HasPrefix(id, filesystemPrefix) })
 	}
 	for _, alert := range m.activeAlerts {
 		if alert != nil && alert.Type == "disk" && strings.HasPrefix(alert.ResourceID, filesystemPrefix) {
@@ -1185,8 +1185,8 @@ func (m *Manager) clearHostDiskAlerts(hostID string) {
 	}
 
 	pendingDiskResources := make(map[string]struct{})
-	for _, state := range m.mirrorStatesNoLock() {
-		state.CollectPendingResourceIDs(pendingDiskResources, matchesDiskPrefix)
+	if m.core != nil {
+		m.core.CollectPendingResourceIDs(pendingDiskResources, matchesDiskPrefix)
 	}
 	for _, pending := range m.intentPending {
 		if matchesDiskPrefix(pending.ResourceID) {

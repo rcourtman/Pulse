@@ -426,8 +426,8 @@ func (m *Manager) ClearActiveAlerts() {
 	m.activeAlerts = make(map[string]*Alert)
 	m.restoredBackupNotifications = nil
 	m.activeAlertAlias = make(map[string]string)
-	for _, state := range m.mirrorStatesNoLock() {
-		state.Reset()
+	if m.core != nil {
+		m.core.Reset()
 	}
 	m.hostDiskTempPendingContexts = nil
 	m.hostNativeSensorPendingCtx = nil

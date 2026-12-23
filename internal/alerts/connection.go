@@ -168,8 +168,8 @@ func (m *Manager) suppressConnectionDegradedAlert(snap ConnectionSnapshot) {
 // Callers hold m.mu.
 func (m *Manager) interruptConnectionDegradedRunNoLock(resourceID string) {
 	specKey := canonicalDiscreteStateSpecID(resourceID, connectionDegradedStateKey)
-	for _, state := range m.mirrorStatesNoLock() {
-		state.InterruptDiscreteRun(resourceID, specKey)
+	if m.core != nil {
+		m.core.InterruptDiscreteRun(resourceID, specKey)
 	}
 	m.clearConnectionDegradedIntentNoLock(resourceID)
 }
@@ -334,7 +334,6 @@ func (m *Manager) clearConnectionDegradedAlert(snap ConnectionSnapshot) {
 		m.mu.Unlock()
 		diagnostic.emit("Connection", snap.Name, snap.ID, offlineRecoveryConfirmationsDefault)
 	}()
-	defer m.shadowObserveRecoveryNoLock(snap.ID, specKey, alertID, offlineRecoveryConfirmationsDefault)
 
 	// Healthy evidence ends pending activation grace as well as the reducer's
 	// activation count. A firing incident still uses the recovery gate below.

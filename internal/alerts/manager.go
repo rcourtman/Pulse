@@ -131,10 +131,6 @@ type Manager struct {
 	// successful backup evaluation confirms they are still overdue. Under mu.
 	restoredBackupNotifications map[string]time.Time
 
-	// Shadow-mode reducer feed (Phase 1 capstone). Nil until
-	// EnableShadowFeed; all access is under m.mu.
-	shadow *shadowFeed
-
 	// Cached timezone for quiet hours
 	quietHoursLoc *time.Location
 	now           func() time.Time

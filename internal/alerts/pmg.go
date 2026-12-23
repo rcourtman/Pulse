@@ -179,11 +179,11 @@ func (m *Manager) dropPendingPMGMetricRuns(pmgID string, keepConnectivity bool, 
 	connSpecID := canonicalConnectivitySpecID(pmgID)
 	connStateID := canonicalConnectivityStateID(pmgID)
 	m.mu.Lock()
-	for _, state := range m.mirrorStatesNoLock() {
+	if m.core != nil {
 		if keepConnectivity {
-			state.DropPendingForResourceExcept(pmgID, connSpecID)
+			m.core.DropPendingForResourceExcept(pmgID, connSpecID)
 		} else {
-			state.DropPendingForResource(pmgID)
+			m.core.DropPendingForResource(pmgID)
 		}
 	}
 	intentChanged := false
