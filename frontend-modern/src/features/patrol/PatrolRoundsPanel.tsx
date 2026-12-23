@@ -118,21 +118,23 @@ export const PatrolRoundsPanel: Component = () => {
         >
           <details class="group">
             <summary
-              class={`flex cursor-pointer list-none flex-wrap items-center gap-x-2 text-sm [&::-webkit-details-marker]:hidden focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 ${TOUCH}`}
+              class={`flex cursor-pointer list-none items-center gap-x-2 text-sm [&::-webkit-details-marker]:hidden focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 ${TOUCH}`}
             >
               <ChevronRightIcon
                 class="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90"
                 aria-hidden="true"
               />
-              <span class="font-medium text-base-content">{props.group.title}</span>
-              <span class="min-w-0 basis-full truncate pl-6 text-xs text-muted group-open:hidden">
-                {props.group.issues
-                  .slice(0, NAMED)
-                  .map((issue) => issue.name)
-                  .join(', ')}
-                {props.group.issues.length > NAMED
-                  ? ` and ${props.group.issues.length - NAMED} more`
-                  : ''}
+              <span class="min-w-0 flex-1">
+                <span class="block font-medium text-base-content">{props.group.title}</span>
+                <span class="block truncate text-xs text-muted group-open:hidden">
+                  {props.group.issues
+                    .slice(0, NAMED)
+                    .map((issue) => issue.name)
+                    .join(', ')}
+                  {props.group.issues.length > NAMED
+                    ? ` and ${props.group.issues.length - NAMED} more`
+                    : ''}
+                </span>
               </span>
             </summary>
             <ul class="mt-2 space-y-1.5 border-l border-border pl-3">
