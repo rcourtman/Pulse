@@ -17,7 +17,7 @@ const investigationOutputLimitRecoverySystemPrompt = `You are Pulse Patrol compl
 
 const investigationOutputLimitRecoveryAllowance = 4_096
 
-func applyInvestigationOutputLimitRecoveryRequest(req *providers.ChatRequest, profile aitools.ExecutionProfile) bool {
+func applyInvestigationOutputLimitRecoveryRequest(req *providers.ChatRequest, profile aitools.ExecutionProfile, configuredEffort providers.ReasoningEffort) bool {
 	if req == nil || !isPatrolInvestigationExecution(profile) {
 		return false
 	}
@@ -25,7 +25,7 @@ func applyInvestigationOutputLimitRecoveryRequest(req *providers.ChatRequest, pr
 	req.ToolChoice = nil
 	req.System = investigationOutputLimitRecoverySystemPrompt
 	req.MaxTokens = investigationOutputLimitRecoveryAllowance
-	req.ReasoningEffort = providers.ReasoningEffortLow
+	req.ReasoningEffort = effectivePatrolRecoveryReasoningEffort(configuredEffort)
 	return true
 }
 

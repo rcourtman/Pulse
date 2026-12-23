@@ -614,6 +614,217 @@ func TestOpenAIClient_Chat_NonOpenRouterOmitsReasoningEffort(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Nil(t, captured.Reasoning)
+	assert.Empty(t, captured.ReasoningEffort)
+}
+
+func TestOpenAIClient_ChatAndStream_CustomEndpointForwardsReasoningEffort(t *testing.T) {
+	var chatCaptured openaiRequest
+	client := NewOpenAIClient("sk-test", "qwen3-35b-a3b", "http://127.0.0.1:8080/v1", 0)
+	client.client = &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if err := json.NewDecoder(r.Body).Decode(&chatCaptured); err != nil {
+				return nil, err
+			}
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body: io.NopCloser(strings.NewReader(
+					`{"id":"chatcmpl-1","model":"qwen3-35b-a3b","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`,
+				)),
+			}, nil
+		}),
+	}
+
+	_, err := client.Chat(context.Background(), ChatRequest{
+		Messages:        []Message{{Role: "user", Content: "Check cluster"}},
+		ReasoningEffort: ReasoningEffortNone,
+	})
+	require.NoError(t, err)
+	assert.Nil(t, chatCaptured.Reasoning)
+	assert.Equal(t, ReasoningEffortNone, chatCaptured.ReasoningEffort)
+
+	var streamCaptured openaiStreamRequest
+	client.streamClient = &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if err := json.NewDecoder(r.Body).Decode(&streamCaptured); err != nil {
+				return nil, err
+			}
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+				Body: io.NopCloser(strings.NewReader(
+					"data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n" +
+						"data: [DONE]\n",
+				)),
+			}, nil
+		}),
+	}
+
+	err = client.ChatStream(context.Background(), ChatRequest{
+		Messages:        []Message{{Role: "user", Content: "Check cluster"}},
+		ReasoningEffort: ReasoningEffortNone,
+	}, func(StreamEvent) {})
+	require.NoError(t, err)
+	assert.Nil(t, streamCaptured.Reasoning)
+	assert.Equal(t, ReasoningEffortNone, streamCaptured.ReasoningEffort)
+}
+
+func TestOpenAIClient_Chat_OfficialReasoningModelForwardsReasoningEffortAndDeepSeekOmits(t *testing.T) {
+	official := NewOpenAIClient("sk-test", "gpt-5-mini", "https://api.openai.com/v1", 0)
+	assert.Equal(t, ReasoningEffortLow, official.openAICompatibleReasoningEffort("gpt-5-mini", ReasoningEffortLow))
+	assert.Equal(t, ReasoningEffortNone, official.openAICompatibleReasoningEffort("gpt-5-mini", ReasoningEffortNone))
+	assert.Empty(t, official.openAICompatibleReasoningEffort("gpt-4o", ReasoningEffortLow))
+
+	deepseek := NewOpenAICompatibleClient("deepseek", "sk-test", "deepseek-chat", "https://api.deepseek.com", 0)
+	assert.Empty(t, deepseek.openAICompatibleReasoningEffort("deepseek-chat", ReasoningEffortLow))
+
+	openrouter := NewOpenAICompatibleClient("openrouter", "sk-test", "qwen/qwen3.5-plus", "https://openrouter.ai/api/v1", 0)
+	assert.Empty(t, openrouter.openAICompatibleReasoningEffort("qwen/qwen3.5-plus", ReasoningEffortNone))
+	require.NotNil(t, openrouter.openRouterReasoning(ReasoningEffortNone))
+	assert.Equal(t, ReasoningEffortNone, openrouter.openRouterReasoning(ReasoningEffortNone).Effort)
+}
+
+func TestOpenAIClient_Chat_DropsReasoningEffortWhenEndpointRejectsIt(t *testing.T) {
+	var requests []openaiRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req openaiRequest
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&req))
+		requests = append(requests, req)
+		if req.ReasoningEffort != "" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"Unrecognized request argument supplied: reasoning_effort","type":"invalid_request_error"}}`))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(openaiResponse{
+			ID:    "chatcmpl-1",
+			Model: req.Model,
+			Choices: []openaiChoice{{
+				Message:      openaiRespMsg{Role: "assistant", Content: "ok"},
+				FinishReason: "stop",
+			}},
+		})
+	}))
+	defer server.Close()
+
+	client := NewOpenAIClient("key", "qwen3-8b", server.URL, 0)
+	req := ChatRequest{
+		Messages:        []Message{{Role: "user", Content: "Hi"}},
+		ReasoningEffort: ReasoningEffortNone,
+	}
+	resp, err := client.Chat(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, "ok", resp.Content)
+	require.Len(t, requests, 2)
+	assert.Equal(t, ReasoningEffortNone, requests[0].ReasoningEffort)
+	assert.Empty(t, requests[1].ReasoningEffort)
+	assert.True(t, client.reasoningEffortUnsupported.Load())
+
+	// Subsequent calls on the same client omit reasoning_effort proactively.
+	_, err = client.Chat(context.Background(), req)
+	require.NoError(t, err)
+	require.Len(t, requests, 3)
+	assert.Empty(t, requests[2].ReasoningEffort)
+}
+
+func TestOpenAIClient_ChatStream_DropsReasoningEffortWhenEndpointRejectsIt(t *testing.T) {
+	var requests []openaiStreamRequest
+	client := NewOpenAIClient("key", "qwen3-8b", "https://gateway.example.com/v1", 0)
+	client.streamClient = &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			var req openaiStreamRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				return nil, err
+			}
+			requests = append(requests, req)
+			if req.ReasoningEffort != "" {
+				return &http.Response{
+					StatusCode: http.StatusUnprocessableEntity,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"error":{"message":"Extra inputs are not permitted: reasoning_effort"}}`)),
+				}, nil
+			}
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+				Body: io.NopCloser(strings.NewReader(
+					"data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n" +
+						"data: [DONE]\n",
+				)),
+			}, nil
+		}),
+	}
+
+	var content strings.Builder
+	err := client.ChatStream(context.Background(), ChatRequest{
+		Messages:        []Message{{Role: "user", Content: "Hi"}},
+		ReasoningEffort: ReasoningEffortNone,
+	}, func(event StreamEvent) {
+		if event.Type == "content" {
+			content.WriteString(event.Data.(ContentEvent).Text)
+		}
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "ok", content.String())
+	require.Len(t, requests, 2)
+	assert.Equal(t, ReasoningEffortNone, requests[0].ReasoningEffort)
+	assert.Empty(t, requests[1].ReasoningEffort)
+	assert.True(t, client.reasoningEffortUnsupported.Load())
+
+	// Second streamed call omits reasoning_effort directly.
+	err = client.ChatStream(context.Background(), ChatRequest{
+		Messages:        []Message{{Role: "user", Content: "Hi again"}},
+		ReasoningEffort: ReasoningEffortLow,
+	}, func(StreamEvent) {})
+	require.NoError(t, err)
+	require.Len(t, requests, 3)
+	assert.Empty(t, requests[2].ReasoningEffort)
+}
+
+func TestOpenAIClient_Chat_ComposesMaxCompletionTokensAndReasoningEffortFallback(t *testing.T) {
+	var requests []openaiRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req openaiRequest
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&req))
+		requests = append(requests, req)
+		if req.MaxTokens > 0 {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write(maxTokensRejection())
+			return
+		}
+		if req.ReasoningEffort != "" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"Unsupported parameter: 'reasoning_effort' is not supported with this model."}}`))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(openaiResponse{
+			ID:    "chatcmpl-1",
+			Model: req.Model,
+			Choices: []openaiChoice{{
+				Message:      openaiRespMsg{Role: "assistant", Content: "ok"},
+				FinishReason: "stop",
+			}},
+		})
+	}))
+	defer server.Close()
+
+	client := NewOpenAIClient("key", "opaque-model", server.URL, 0)
+	resp, err := client.Chat(context.Background(), ChatRequest{
+		MaxTokens:       512,
+		ReasoningEffort: ReasoningEffortNone,
+		Messages:        []Message{{Role: "user", Content: "Hi"}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "ok", resp.Content)
+	require.Len(t, requests, 3)
+	assert.Equal(t, 512, requests[0].MaxTokens)
+	assert.Equal(t, ReasoningEffortNone, requests[0].ReasoningEffort)
+	assert.Equal(t, 512, requests[1].MaxCompletionTokens)
+	assert.Equal(t, ReasoningEffortNone, requests[1].ReasoningEffort)
+	assert.Equal(t, 512, requests[2].MaxCompletionTokens)
+	assert.Empty(t, requests[2].ReasoningEffort)
+	assert.True(t, client.completionBudgetLearned.Load())
+	assert.True(t, client.reasoningEffortUnsupported.Load())
 }
 
 func TestOpenAIClient_OpenRouterOmitsInvalidReasoningEffort(t *testing.T) {

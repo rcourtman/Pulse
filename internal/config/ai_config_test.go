@@ -1225,6 +1225,42 @@ func TestAIConfig_PatrolEventTriggerSettings(t *testing.T) {
 	})
 }
 
+func TestAIConfig_PatrolReasoningEffort(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name         string
+		cfg          *AIConfig
+		wantEff      string
+		wantOverride string
+	}{
+		{name: "nil receiver defaults to low", cfg: nil, wantEff: PatrolReasoningEffortLow, wantOverride: ""},
+		{name: "empty defaults to low", cfg: &AIConfig{}, wantEff: PatrolReasoningEffortLow, wantOverride: ""},
+		{name: "none preserved", cfg: &AIConfig{PatrolReasoningEffort: PatrolReasoningEffortNone}, wantEff: PatrolReasoningEffortNone, wantOverride: PatrolReasoningEffortNone},
+		{name: "mixed case trimmed", cfg: &AIConfig{PatrolReasoningEffort: " High "}, wantEff: PatrolReasoningEffortHigh, wantOverride: PatrolReasoningEffortHigh},
+		{name: "medium preserved", cfg: &AIConfig{PatrolReasoningEffort: PatrolReasoningEffortMedium}, wantEff: PatrolReasoningEffortMedium, wantOverride: PatrolReasoningEffortMedium},
+		{name: "invalid falls back to low", cfg: &AIConfig{PatrolReasoningEffort: "extreme"}, wantEff: PatrolReasoningEffortLow, wantOverride: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.cfg.GetPatrolReasoningEffort(); got != tt.wantEff {
+				t.Fatalf("GetPatrolReasoningEffort() = %q, want %q", got, tt.wantEff)
+			}
+			if got := tt.cfg.GetPatrolReasoningEffortOverride(); got != tt.wantOverride {
+				t.Fatalf("GetPatrolReasoningEffortOverride() = %q, want %q", got, tt.wantOverride)
+			}
+		})
+	}
+	if got, ok := NormalizePatrolReasoningEffort("  NONE "); !ok || got != PatrolReasoningEffortNone {
+		t.Fatalf("NormalizePatrolReasoningEffort(NONE) = (%q, %v)", got, ok)
+	}
+	if got, ok := NormalizePatrolReasoningEffort(""); !ok || got != "" {
+		t.Fatalf("NormalizePatrolReasoningEffort(empty) = (%q, %v)", got, ok)
+	}
+	if _, ok := NormalizePatrolReasoningEffort("turbo"); ok {
+		t.Fatal("NormalizePatrolReasoningEffort accepted invalid value")
+	}
+}
+
 func TestAIConfig_GetPatrolAlertTriggerMinSeverity(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

@@ -124,6 +124,11 @@ func (s *Service) ExecuteInvestigationStream(ctx context.Context, req Investigat
 	loop := NewAgenticLoop(provider, executor, systemPrompt)
 	loop.SetOrgID(s.orgID)
 	loop.SetExecutionProfile(tools.ProfilePatrolInvestigation)
+	if cfg != nil {
+		if effort := cfg.GetPatrolReasoningEffortOverride(); effort != "" {
+			loop.SetPatrolReasoningEffort(providers.ReasoningEffort(effort))
+		}
+	}
 	loop.SetExecutionID(req.ExecutionID)
 	loop.SetRequestSanitizer(modelboundary.RequestSanitizerForModel(investigationModel, unifiedResourceProvider))
 	if req.MaxTurns > 0 {

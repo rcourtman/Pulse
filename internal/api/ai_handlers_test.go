@@ -1245,6 +1245,79 @@ func TestAISettingsHandler_UpdateSettingsRejectsInvalidPatrolAlertTriggerMinSeve
 	require.Contains(t, rec.Body.String(), "patrol_alert_trigger_min_severity")
 }
 
+func TestAISettingsHandler_UpdateSettings_PatrolReasoningEffort(t *testing.T) {
+	t.Parallel()
+
+	tmp := t.TempDir()
+	cfg := &config.Config{DataPath: tmp}
+	persistence := config.NewConfigPersistence(tmp)
+	handler := newTestAISettingsHandler(cfg, persistence, nil)
+
+	// Set to "none" (case/whitespace normalized)
+	body, err := json.Marshal(AISettingsUpdateRequest{
+		PatrolReasoningEffort: ptr(" NONE "),
+	})
+	require.NoError(t, err)
+
+	req := newLoopbackRequest(http.MethodPut, "/api/settings/ai/update", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	handler.HandleUpdateAISettings(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	var resp AISettingsResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	require.Equal(t, config.PatrolReasoningEffortNone, resp.PatrolReasoningEffort)
+
+	saved, err := persistence.LoadAIConfig()
+	require.NoError(t, err)
+	require.Equal(t, config.PatrolReasoningEffortNone, saved.PatrolReasoningEffort)
+
+	// GET projects saved override
+	getReq := newLoopbackRequest(http.MethodGet, "/api/settings/ai", nil)
+	getRec := httptest.NewRecorder()
+	handler.HandleGetAISettings(getRec, getReq)
+	require.Equal(t, http.StatusOK, getRec.Code, getRec.Body.String())
+	var getResp AISettingsResponse
+	require.NoError(t, json.Unmarshal(getRec.Body.Bytes(), &getResp))
+	require.Equal(t, config.PatrolReasoningEffortNone, getResp.PatrolReasoningEffort)
+
+	// Invalid value returns 400 without mutating stored setting
+	badBody, err := json.Marshal(AISettingsUpdateRequest{
+		PatrolReasoningEffort: ptr("maximum"),
+	})
+	require.NoError(t, err)
+	badReq := newLoopbackRequest(http.MethodPut, "/api/settings/ai/update", bytes.NewReader(badBody))
+	badRec := httptest.NewRecorder()
+	handler.HandleUpdateAISettings(badRec, badReq)
+	require.Equal(t, http.StatusBadRequest, badRec.Code, badRec.Body.String())
+	require.Contains(t, badRec.Body.String(), "patrol_reasoning_effort")
+
+	savedAfterBad, err := persistence.LoadAIConfig()
+	require.NoError(t, err)
+	require.Equal(t, config.PatrolReasoningEffortNone, savedAfterBad.PatrolReasoningEffort)
+
+	// Clearing with empty string restores default and omits from wire JSON
+	clearBody, err := json.Marshal(AISettingsUpdateRequest{
+		PatrolReasoningEffort: ptr(""),
+	})
+	require.NoError(t, err)
+	clearReq := newLoopbackRequest(http.MethodPut, "/api/settings/ai/update", bytes.NewReader(clearBody))
+	clearRec := httptest.NewRecorder()
+	handler.HandleUpdateAISettings(clearRec, clearReq)
+	require.Equal(t, http.StatusOK, clearRec.Code, clearRec.Body.String())
+	require.NotContains(t, clearRec.Body.String(), `"patrol_reasoning_effort"`)
+
+	savedAfterClear, err := persistence.LoadAIConfig()
+	require.NoError(t, err)
+	require.Empty(t, savedAfterClear.PatrolReasoningEffort)
+
+	// Verify change triggers provider config refresh and Patrol preflight invalidation
+	require.True(t, aiSettingsUpdateTouchesProviderConfig(AISettingsUpdateRequest{PatrolReasoningEffort: ptr("none")}))
+	oldCfg := &config.AIConfig{Enabled: true, PatrolModel: "openai:qwen3-8b", OpenAIBaseURL: "http://127.0.0.1:8080/v1"}
+	newCfg := &config.AIConfig{Enabled: true, PatrolModel: "openai:qwen3-8b", OpenAIBaseURL: "http://127.0.0.1:8080/v1", PatrolReasoningEffort: config.PatrolReasoningEffortNone}
+	require.True(t, aiSettingsUpdateRequiresPatrolPreflight(oldCfg, newCfg))
+}
+
 func TestAISettingsHandler_GetAIService_TenantPatrolUsesCanonicalProviders(t *testing.T) {
 	tmp := t.TempDir()
 	mtp := config.NewMultiTenantPersistence(tmp)

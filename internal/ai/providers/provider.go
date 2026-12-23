@@ -75,6 +75,7 @@ type ToolChoice struct {
 type ReasoningEffort string
 
 const (
+	ReasoningEffortNone   ReasoningEffort = "none"
 	ReasoningEffortLow    ReasoningEffort = "low"
 	ReasoningEffortMedium ReasoningEffort = "medium"
 	ReasoningEffortHigh   ReasoningEffort = "high"
@@ -82,7 +83,7 @@ const (
 
 func (e ReasoningEffort) Valid() bool {
 	switch e {
-	case "", ReasoningEffortLow, ReasoningEffortMedium, ReasoningEffortHigh:
+	case "", ReasoningEffortNone, ReasoningEffortLow, ReasoningEffortMedium, ReasoningEffortHigh:
 		return true
 	default:
 		return false

@@ -131,18 +131,22 @@ type ollamaRequest struct {
 }
 
 // ollamaThinkingForRequest translates Pulse's provider-neutral reasoning hint
-// into Ollama's native think control. For hybrid-thinking models, low effort is
-// the explicit fast/non-thinking path; medium and high retain thinking. GPT-OSS
-// is the exception documented by Ollama: it accepts named effort levels and
-// does not support disabling thinking entirely.
+// into Ollama's native think control. For hybrid-thinking models, none and low
+// effort are the explicit fast/non-thinking path; medium and high retain
+// thinking. GPT-OSS is the exception documented by Ollama: it accepts named
+// effort levels and does not support disabling thinking entirely, so none maps
+// to low there.
 func ollamaThinkingForRequest(model string, effort ReasoningEffort) any {
 	if !effort.Valid() || effort == "" {
 		return nil
 	}
 	if strings.Contains(strings.ToLower(model), "gpt-oss") {
+		if effort == ReasoningEffortNone {
+			return string(ReasoningEffortLow)
+		}
 		return string(effort)
 	}
-	if effort == ReasoningEffortLow {
+	if effort == ReasoningEffortNone || effort == ReasoningEffortLow {
 		return false
 	}
 	return true

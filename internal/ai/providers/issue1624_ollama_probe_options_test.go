@@ -138,9 +138,11 @@ func TestOllamaReasoningEffortMapsToNativeThinkControl(t *testing.T) {
 		want   any
 	}{
 		{name: "model default remains absent", model: "qwen3:8b", want: nil},
+		{name: "qwen none disables thinking", model: "qwen3:8b", effort: ReasoningEffortNone, want: false},
 		{name: "qwen low disables thinking", model: "qwen3:8b", effort: ReasoningEffortLow, want: false},
 		{name: "qwen medium retains thinking", model: "qwen3:8b", effort: ReasoningEffortMedium, want: true},
 		{name: "qwen high retains thinking", model: "qwen3:8b", effort: ReasoningEffortHigh, want: true},
+		{name: "gpt oss none maps to low", model: "gpt-oss:20b", effort: ReasoningEffortNone, want: "low"},
 		{name: "gpt oss low uses named level", model: "gpt-oss:20b", effort: ReasoningEffortLow, want: "low"},
 		{name: "gpt oss high uses named level", model: "gpt-oss:20b", effort: ReasoningEffortHigh, want: "high"},
 		{name: "invalid hint stays absent", model: "qwen3:8b", effort: ReasoningEffort("unbounded"), want: nil},

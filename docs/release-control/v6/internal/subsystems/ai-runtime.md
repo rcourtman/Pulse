@@ -9296,3 +9296,18 @@ Proof: `TestPatrolLooksForNewUpdatesOncePerWindow`.
 
 `crypto.SealedFile` replaces the file helper that Patrol's stores kept in this package.
 Proofs: `account_test.go` and `chatgpt_test.go`.
+
+### OpenAI-compatible `reasoning_effort` forwarding and configurable `patrol_reasoning_effort` (23 December 2026)
+
+`providers.ReasoningEffort` (`internal/ai/providers/provider.go`) now includes `ReasoningEffortNone` (`"none"`) beside `low`, `medium`, and `high`, so thinking models behind custom OpenAI-compatible gateways (such as llama.cpp or Ollama's `/v1/chat/completions` endpoint, `Pulse#7280`) can disable reasoning without widening Patrol's 2,048/turn and 7,000/run output allowances.
+
+- **Provider transport (`internal/ai/providers/openai.go`, `ollama.go`, `subscription_agent.go`):**
+  - OpenRouter keeps its nested `reasoning.effort` payload (now accepting `"none"`).
+  - Non-OpenRouter OpenAI-compatible endpoints (custom base URLs, compatible providers, and official/Azure OpenAI reasoning-family models) forward top-level `reasoning_effort` on both `Chat` and `ChatStream`. Direct DeepSeek and non-reasoning official/Azure models omit it proactively.
+  - When an endpoint rejects `reasoning_effort` with HTTP `400` or `422` mentioning `reasoning_effort`, `OpenAIClient` strips `reasoning_effort`, retries once immediately without backoff, and records `reasoningEffortUnsupported` so later requests on that client omit it proactively (composing cleanly with `completionBudgetLearned`).
+  - Native Ollama maps `ReasoningEffortNone` to `think: false` (and `"low"` for `gpt-oss`, which does not support disabling thinking). Claude subscription CLI maps `ReasoningEffortNone` to `--effort low`, while Codex forwards `model_reasoning_effort="none"`.
+- **Patrol runtime wiring (`internal/config/ai.go`, `internal/ai/chat/`, `internal/ai/patrol_preflight.go`, `internal/ai/patrol_model_readiness.go`):**
+  - `AIConfig.PatrolReasoningEffort` (`patrol_reasoning_effort`, normalized via `NormalizePatrolReasoningEffort`) accepts `""` (default), `"none"`, `"low"`, `"medium"`, or `"high"`.
+  - Patrol Watch turns, Watch summary turns, Patrol preflight, and Patrol model readiness probes use `GetPatrolReasoningEffort()` (defaulting to `"low"` when unset). Patrol investigations preserve provider defaults when unset and apply an explicit override when configured. Output-limit recovery turns keep `"none"` when configured as `"none"` and cap higher efforts back to `"low"`.
+  - `patrolModelReadinessCacheKey` includes `cfg.GetPatrolReasoningEffort()`, and `aiSettingsUpdateRequiresPatrolPreflight` triggers re-verification when the effective Patrol reasoning effort changes.
+- **Proofs:** `internal/ai/providers/openai_test.go`, `issue1624_ollama_probe_options_test.go`, `subscription_agent_test.go`, `internal/config/ai_config_test.go`, `internal/ai/chat/agentic_additional_test.go`, `internal/ai/patrol_preflight_test.go`, `internal/ai/patrol_model_readiness_test.go`, and `internal/api/ai_handlers_test.go`.

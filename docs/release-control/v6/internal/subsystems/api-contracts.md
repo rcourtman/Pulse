@@ -15743,3 +15743,13 @@ directory. Responses are `no-store` and never hold a token. The provider registr
 leaves `chatgpt` out on hosted Pulse. Removing the provider through the settings
 update also signs out.
 Proofs: `ai_chatgpt_handlers_test.go`, `route_inventory_test.go`, `contract_test.go`.
+
+### Optional `patrol_reasoning_effort` on `/api/settings/ai` (23 December 2026)
+
+`AISettingsResponse` and `AISettingsUpdateRequest` in `internal/api/ai_handlers.go` add optional `patrol_reasoning_effort` (`string`, `omitempty` on response; `*string` on update request, `Pulse#7280`):
+
+- `PUT /api/settings/ai` (and `/api/settings/ai/update`) validates `patrol_reasoning_effort` via `config.NormalizePatrolReasoningEffort`, accepting `""` (clear override back to default `"low"`), `"none"`, `"low"`, `"medium"`, or `"high"` (case-insensitive, trimmed). Invalid values return HTTP `400` without mutating saved settings.
+- `GET /api/settings/ai` and `PUT` responses include `patrol_reasoning_effort` when an explicit override is stored and omit it when unset so existing payload shapes remain unchanged.
+- Updating `patrol_reasoning_effort` counts as a provider-config update (`aiSettingsUpdateTouchesProviderConfig`) and triggers Patrol readiness cache invalidation and async preflight when the effective value changes (`aiSettingsUpdateRequiresPatrolPreflight`).
+
+Verified by `TestAISettingsHandler_UpdateSettings_PatrolReasoningEffort`.
