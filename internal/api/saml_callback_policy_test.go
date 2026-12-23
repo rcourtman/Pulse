@@ -220,7 +220,7 @@ func runSAMLCallbackPolicy(t *testing.T, idp *samlManualCertTestIdP, action stri
 	r.handleSAMLACS(replay, replayReq)
 	result.ReplayTarget = replay.Header().Get("Location")
 	for _, c := range replay.Result().Cookies() {
-		if action != "idp-initiated" && (c.Name == cookieNameSession || c.Name == cookieNameSessionSecure) {
+		if c.Name == cookieNameSession || c.Name == cookieNameSessionSecure {
 			t.Error("replay wrote a session cookie")
 		}
 	}
@@ -247,10 +247,11 @@ func TestSAMLCallbackPolicyWithdrawal(t *testing.T) {
 					t.Errorf("superseded SAML callback changed roles, identity or session: %+v", result)
 				}
 			}
-			// The opt-in change now explicitly permits unsolicited signed responses.
-			// Preserve that current policy, rather than inventing a replay gate
-			// on the deliberately opt-in IdP-initiated path.
-			if parsed, err := url.Parse(result.ReplayTarget); err != nil || (parsed.Query().Get("saml") == "success") != (action == "idp-initiated") {
+			// The replayed Response answers a login request, so even the opt-in
+			// IdP-initiated path refuses it: crewjam/saml v0.6.3 only accepts an
+			// unsolicited Response there, or one answering an outstanding request,
+			// which ProcessResponse spends.
+			if parsed, err := url.Parse(result.ReplayTarget); err != nil || parsed.Query().Get("saml") == "success" {
 				t.Errorf("replay/explicit IdP-initiated policy mismatch: %+v", result)
 			}
 		})

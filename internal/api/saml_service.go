@@ -1,8 +1,6 @@
 package api
 
 import (
-	"bytes"
-	"compress/flate"
 	"context"
 	"crypto/rsa"
 	"crypto/x509"
@@ -52,9 +50,6 @@ const (
 	// login or logout may take, matching the OIDC login state lifetime.
 	samlRequestTTL        = 10 * time.Minute
 	maxSAMLRequestEntries = 1024
-	// samlLogoutResponseMaxBytes matches crewjam/saml's inflate limit for the
-	// HTTP-Redirect binding.
-	samlLogoutResponseMaxBytes = 10 << 20
 )
 
 // errSAMLLogoutResponseUnbound marks a LogoutResponse that verified but does
@@ -156,6 +151,24 @@ func (s *samlRequestStore) outstanding(bindingKey string, now time.Time) (reques
 	return requestIDs, bound
 }
 
+// take removes and returns the unexpired request requestID, whichever browser
+// it is bound to. It serves providers that allow IdP-initiated logins, whose
+// ACS cannot see the login cookie.
+func (s *samlRequestStore) take(requestID string, now time.Time) (samlRequestRecord, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	entry, ok := s.entries[requestID]
+	if requestID == "" || !ok {
+		return samlRequestRecord{}, fmt.Errorf("%w: no outstanding request matches InResponseTo %q", errSAMLResponseUnbound, requestID)
+	}
+	delete(s.entries, requestID)
+	if !now.Before(entry.expiresAt) {
+		return samlRequestRecord{}, fmt.Errorf("%w: request %q expired", errSAMLResponseUnbound, requestID)
+	}
+	return entry, nil
+}
+
 // spend removes and returns the unexpired request a verified ACS Response
 // answers, provided it is bound to bindingKey, the presenting browser. A
 // request bound to another browser is left for that browser, so presenting a
@@ -250,15 +263,27 @@ func (s *SAMLService) matchesConfig(cfg *config.SAMLProviderConfig) bool {
 
 // matchesInitializedService compares already captured effective settings, not
 // just saved paths/URLs: their signing files or metadata may have changed while
-// two initializers ran. candidate is unpublished and immutable. Request stores
-// and refresh timestamps are deliberately not part of this comparison.
+// two initializers ran. candidate is unpublished and immutable. Request stores,
+// refresh timestamps and each service's own outbound HTTP client (which
+// samlSPSettings drops) are deliberately not part of this comparison.
 func (s *SAMLService) matchesInitializedService(candidate *SAMLService) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return candidate != nil && s.baseURL == candidate.baseURL &&
 		reflect.DeepEqual(s.config, candidate.config) &&
 		reflect.DeepEqual(s.idpMetadata, candidate.idpMetadata) &&
-		reflect.DeepEqual(s.sp, candidate.sp)
+		reflect.DeepEqual(samlSPSettings(s.sp), samlSPSettings(candidate.sp))
+}
+
+// samlSPSettings returns a copy of sp without its HTTPClient, which every
+// service builds for itself and which holds functions DeepEqual never matches.
+func samlSPSettings(sp *saml.ServiceProvider) *saml.ServiceProvider {
+	if sp == nil {
+		return nil
+	}
+	settings := *sp
+	settings.HTTPClient = nil
+	return &settings
 }
 
 func newSAMLHTTPClient() *http.Client {
@@ -478,6 +503,12 @@ func (s *SAMLService) initServiceProviderLocked() error {
 		IDPMetadata:       s.idpMetadata,
 		AllowIDPInitiated: s.config.AllowIDPInitiated,
 		ForceAuthn:        &forceAuthn,
+		// SOAP artifact resolution reaches the ArtifactResolutionService
+		// the IdP metadata names, so it keeps the SSO outbound boundary of
+		// the metadata fetch. crewjam/saml v0.6.3 also requires an https
+		// endpoint (AllowInsecureSOAPEndpoints stays false) and follows no
+		// redirect off https.
+		HTTPClient: s.httpClient,
 	}
 
 	// Set SLO URL if the IdP supports it
@@ -779,9 +810,15 @@ func (s *SAMLService) AllowsIDPInitiated() bool {
 // samlSignedContent). The returned path is the one recorded with the request,
 // not the posted RelayState. Binding failures wrap errSAMLResponseUnbound.
 //
-// With IdP-initiated logins allowed, crewjam skips InResponseTo entirely, so a
-// Response answering any request, or none, is accepted in any browser and
-// returns to its posted RelayState, as before request binding existed.
+// With IdP-initiated logins allowed, an unsolicited Response (one whose signed
+// content answers no request) is accepted in any browser and returns to its
+// posted RelayState, as before request binding existed. A Response that does
+// answer a request must still answer an unexpired AuthnRequest from
+// MakeAuthRequest (crewjam/saml v0.6.3 refuses any other InResponseTo), and it
+// spends that request and returns to the path recorded with it, so a solicited
+// Response completes at most once and cannot be replayed as an unsolicited
+// one. The IdP's cross-site POST withholds the login cookie and this mode has
+// no repost, so that request is spent whichever browser presents it.
 func (s *SAMLService) ProcessResponse(r *http.Request, browserKey string) (*SAMLAuthResult, string, error) {
 	s.mu.RLock()
 	requestSP, err := s.serviceProviderForRequestLocked(r)
@@ -806,13 +843,9 @@ func (s *SAMLService) ProcessResponse(r *http.Request, browserKey string) (*SAML
 	// every outstanding AuthnRequest here; spend then decides whether it is
 	// this browser's.
 	now := time.Now()
-	possibleRequestIDs := []string{""}
-	if !requestSP.AllowIDPInitiated {
-		var bound bool
-		possibleRequestIDs, bound = s.authnRequests.outstanding(browserKey, now)
-		if !bound {
-			return nil, relayState, fmt.Errorf("%w: this browser has no login in progress", errSAMLResponseUnbound)
-		}
+	possibleRequestIDs, bound := s.authnRequests.outstanding(browserKey, now)
+	if !requestSP.AllowIDPInitiated && !bound {
+		return nil, relayState, fmt.Errorf("%w: this browser has no login in progress", errSAMLResponseUnbound)
 	}
 
 	// Parse and validate the SAML assertion on a copy of the service provider
@@ -835,7 +868,22 @@ func (s *SAMLService) ProcessResponse(r *http.Request, browserKey string) (*SAML
 		return nil, relayState, fmt.Errorf("%w: service provider changed during response validation", errSAMLResponseUnbound)
 	}
 
-	if !requestSP.AllowIDPInitiated {
+	if requestSP.AllowIDPInitiated {
+		// crewjam accepted this Response either as unsolicited or as the
+		// answer to one of possibleRequestIDs. Spend the request the signed
+		// content answers, if any, so it is used once.
+		if requestID, err := signed.inResponseTo(assertion.ID); err == nil {
+			request, err := s.authnRequests.take(requestID, time.Now())
+			if err != nil {
+				return nil, relayState, err
+			}
+			relayState = request.returnTo
+		} else if samlAssertionNamesRequest(assertion) {
+			// The assertion answers a request, but no signature
+			// settles which one; do not let it pass as unsolicited.
+			return nil, relayState, fmt.Errorf("%w: %v", errSAMLResponseUnbound, err)
+		}
+	} else {
 		requestID, err := signed.inResponseTo(assertion.ID)
 		if err != nil {
 			return nil, relayState, fmt.Errorf("%w: %v", errSAMLResponseUnbound, err)
@@ -979,7 +1027,8 @@ func (s *SAMLService) makeLogoutRequest(request *http.Request, nameID, sessionId
 }
 
 // ValidateLogoutResponse verifies an incoming IdP-signed SAML LogoutResponse,
-// checking the XML-DSig signature against the IdP's published certificate as
+// checking its signature (an HTTP-Redirect query string signature or an
+// enveloped XML-DSig one) against the IdP's published certificate as
 // well as the standard LogoutResponse temporal / target invariants, and then
 // binds it to the request it answers: its InResponseTo must name an
 // unexpired LogoutRequest from MakeLogoutRequest, which it spends, and
@@ -1004,81 +1053,44 @@ func (s *SAMLService) ValidateLogoutResponse(req *http.Request, sessionKey strin
 		return err
 	}
 
-	inResponseTo, err := s.verifiedLogoutResponseInResponseTo(req, sp)
+	now := time.Now()
+	inResponseTo, err := verifiedLogoutResponseInResponseTo(req, sp, &s.logoutRequests, now)
 	if err != nil {
 		return err
 	}
-	return s.logoutRequests.consume(inResponseTo, sessionKey, time.Now())
+	return s.logoutRequests.consume(inResponseTo, sessionKey, now)
 }
 
-// verifiedLogoutResponseInResponseTo selects the SAMLResponse payload the way
-// crewjam/saml's ValidateLogoutResponseRequest does (the HTTP-Redirect query
-// parameter first, then the HTTP-POST form field), has crewjam verify exactly
-// that payload, and reads InResponseTo from the same bytes.
-func (s *SAMLService) verifiedLogoutResponseInResponseTo(req *http.Request, sp *saml.ServiceProvider) (string, error) {
-	var raw []byte
-	if data := req.URL.Query().Get("SAMLResponse"); data != "" {
-		if err := sp.ValidateLogoutResponseRedirect(data); err != nil {
-			return "", err
+// verifiedLogoutResponseInResponseTo has crewjam/saml verify the
+// LogoutResponse req carries, over the HTTP-Redirect (query string or
+// enveloped signature), HTTP-POST or HTTP-POST-SimpleSign binding, and
+// returns its InResponseTo, which crewjam has checked names one of the
+// unexpired LogoutRequests in requests. crewjam reads InResponseTo from the
+// signed element after dropping namespace declarations and prefixed
+// attributes, so an xmlns:InResponseTo="..." outside the signature cannot
+// override it. A verified response answering no outstanding request wraps
+// errSAMLLogoutResponseUnbound.
+func verifiedLogoutResponseInResponseTo(req *http.Request, sp *saml.ServiceProvider, requests *samlRequestStore, now time.Time) (string, error) {
+	possibleRequestIDs, _ := requests.outstanding("", now)
+	resp, err := sp.ParseLogoutResponse(req, possibleRequestIDs)
+	if err != nil {
+		if samlRequestIDMismatch(err) {
+			return "", fmt.Errorf("%w: %v", errSAMLLogoutResponseUnbound, err)
 		}
-		compressed, err := base64.StdEncoding.DecodeString(data)
-		if err != nil {
-			return "", fmt.Errorf("decode logout response: %w", err)
-		}
-		raw, err = io.ReadAll(io.LimitReader(flate.NewReader(bytes.NewReader(compressed)), samlLogoutResponseMaxBytes))
-		if err != nil {
-			return "", fmt.Errorf("inflate logout response: %w", err)
-		}
-	} else {
-		if err := req.ParseForm(); err != nil {
-			return "", fmt.Errorf("parse logout response form: %w", err)
-		}
-		data := req.PostForm.Get("SAMLResponse")
-		if err := sp.ValidateLogoutResponseForm(data); err != nil {
-			return "", err
-		}
-		var err error
-		raw, err = base64.StdEncoding.DecodeString(data)
-		if err != nil {
-			return "", fmt.Errorf("decode logout response: %w", err)
-		}
+		return "", err
 	}
-	return logoutResponseInResponseTo(raw)
+	return resp.InResponseTo, nil
 }
 
-// logoutResponseInResponseTo returns the root LogoutResponse's InResponseTo
-// attribute as written without a prefix, the one the IdP's enveloped signature
-// covers, or "" when it has none. The attributes are read by hand, lexically,
-// because encoding/xml would also fill an un-namespaced attribute field from a
-// namespace declaration such as xmlns:InResponseTo="...", which exclusive
-// canonicalization can leave out of the signed form when nothing uses it. crewjam
-// has already checked that the root is a protocol LogoutResponse.
-func logoutResponseInResponseTo(raw []byte) (string, error) {
-	decoder := xml.NewDecoder(bytes.NewReader(raw))
-	for {
-		token, err := decoder.RawToken()
-		if err != nil {
-			return "", fmt.Errorf("parse logout response: %w", err)
-		}
-		start, ok := token.(xml.StartElement)
-		if !ok {
-			continue
-		}
-		if start.Name.Local != "LogoutResponse" {
-			return "", fmt.Errorf("parse logout response: unexpected root element %q", start.Name.Local)
-		}
-		inResponseTo, found := "", false
-		for _, attr := range start.Attr {
-			if attr.Name.Space != "" || attr.Name.Local != "InResponseTo" {
-				continue
-			}
-			if found {
-				return "", errors.New("parse logout response: duplicate InResponseTo")
-			}
-			inResponseTo, found = attr.Value, true
-		}
-		return inResponseTo, nil
+// samlRequestIDMismatch reports whether err is crewjam/saml's refusal of a
+// message whose InResponseTo names none of the possible request IDs. The
+// reason sits in InvalidResponseError.PrivateErr, whose Error hides it.
+func samlRequestIDMismatch(err error) bool {
+	var invalid *saml.InvalidResponseError
+	if errors.As(err, &invalid) && invalid.PrivateErr != nil {
+		return errors.Is(invalid.PrivateErr, saml.ErrRequestIDMismatch)
 	}
+	return errors.Is(err, saml.ErrRequestIDMismatch)
 }
 
 // samlSignedContent is the signature verifier ProcessResponse gives crewjam/saml
@@ -1180,6 +1192,20 @@ func (c *samlSignedContent) inResponseTo(assertionID string) (string, error) {
 		return "", errors.New("the signed assertion has no subject confirmation naming a request")
 	}
 	return requestID, nil
+}
+
+// samlAssertionNamesRequest reports whether any subject confirmation of
+// assertion, as crewjam/saml parsed it, answers a request.
+func samlAssertionNamesRequest(assertion *saml.Assertion) bool {
+	if assertion == nil || assertion.Subject == nil {
+		return false
+	}
+	for _, confirmation := range assertion.Subject.SubjectConfirmations {
+		if confirmation.SubjectConfirmationData != nil && confirmation.SubjectConfirmationData.InResponseTo != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // samlChildElement returns el's first child element with local name tag.
