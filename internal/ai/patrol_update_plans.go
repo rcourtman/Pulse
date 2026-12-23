@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/crypto"
 )
 
 const (
@@ -173,7 +175,7 @@ type patrolUpdatePlanDocument struct {
 type PatrolUpdatePlanStore struct {
 	mu    sync.RWMutex
 	plans map[string]PatrolUpdatePlan
-	file  *patrolSealedFile
+	file  *crypto.SealedFile
 }
 
 func NewInMemoryPatrolUpdatePlanStore() *PatrolUpdatePlanStore {
@@ -184,7 +186,7 @@ func NewPatrolUpdatePlanStore(dataDir string) (*PatrolUpdatePlanStore, error) {
 	document := patrolUpdatePlanDocument{Version: patrolUpdatePlanDocumentVersion}
 	// Encrypted, so that write access to the data directory alone cannot add a
 	// standing instruction.
-	file, err := openPatrolSealedFile(dataDir, "ai_patrol_updates.enc", &document)
+	file, err := crypto.OpenSealedFile(dataDir, "ai_patrol_updates.enc", &document)
 	if err != nil {
 		return nil, err
 	}
@@ -317,7 +319,7 @@ func (s *PatrolUpdatePlanStore) change(apply func(map[string]PatrolUpdatePlan) e
 		document.Plans = append(document.Plans, plan)
 	}
 	sort.Slice(document.Plans, func(i, j int) bool { return document.Plans[i].ResourceID < document.Plans[j].ResourceID })
-	if err := s.file.save(document); err != nil {
+	if err := s.file.Save(document); err != nil {
 		return err
 	}
 	s.plans = next

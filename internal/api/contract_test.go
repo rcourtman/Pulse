@@ -2589,6 +2589,7 @@ func TestContract_AISettingsProviderRegistryMetadata(t *testing.T) {
 		"cerebras",
 		"together",
 		"fireworks",
+		"chatgpt",
 		"codex-subscription",
 		"claude-subscription",
 		"ollama",

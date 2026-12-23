@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/crypto"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 )
 
@@ -44,7 +45,7 @@ type patrolAppDocument struct {
 type PatrolAppStore struct {
 	mu   sync.RWMutex
 	apps map[string]PatrolAppConnection
-	file *patrolSealedFile
+	file *crypto.SealedFile
 }
 
 func NewInMemoryPatrolAppStore() *PatrolAppStore {
@@ -53,7 +54,7 @@ func NewInMemoryPatrolAppStore() *PatrolAppStore {
 
 func NewPatrolAppStore(dataDir string) (*PatrolAppStore, error) {
 	document := patrolAppDocument{Version: patrolAppDocumentVersion}
-	file, err := openPatrolSealedFile(dataDir, "ai_patrol_apps.enc", &document)
+	file, err := crypto.OpenSealedFile(dataDir, "ai_patrol_apps.enc", &document)
 	if err != nil {
 		return nil, err
 	}
@@ -155,5 +156,5 @@ func (s *PatrolAppStore) persist(apps map[string]PatrolAppConnection) error {
 		document.Apps = append(document.Apps, connection)
 	}
 	sort.Slice(document.Apps, func(i, j int) bool { return document.Apps[i].ResourceID < document.Apps[j].ResourceID })
-	return s.file.save(document)
+	return s.file.Save(document)
 }

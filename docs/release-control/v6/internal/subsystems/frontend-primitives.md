@@ -12242,3 +12242,11 @@ label for a schedule is "From Patrol".
 
 `formatActionName` shows `check_os_updates` as "Check for operating system updates".
 No primitive changes. Proof: `actionNames.test.ts`.
+
+### ChatGPT sign-in in provider settings (23 December 2026)
+
+`ChatGPTSignIn.tsx` serves both the setup dialog and the provider list. It uses the
+shared button, callout, link and form styles. The provider list has a `sign-in` input
+type without a form field, because signing in saves on its own. Both places leave
+the option out unless the server's provider registry lists `chatgpt`.
+Proofs: `ChatGPTSignIn.test.tsx`, `settingsArchitecture.test.ts`.

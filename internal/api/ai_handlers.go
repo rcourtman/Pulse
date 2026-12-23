@@ -24,6 +24,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/approval"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/chat"
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/chatgptaccount"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/circuit"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/cost"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/forecast"
@@ -1811,6 +1812,9 @@ func aiSettingsUpdateRequiresPatrolPreflight(oldCfg, newCfg *config.AIConfig) bo
 	if provider == "" {
 		return false
 	}
+	if provider == config.AIProviderChatGPT {
+		return oldCfg.ChatGPTConnected != newCfg.ChatGPTConnected
+	}
 	if provider == config.AIProviderCodexSubscription {
 		return oldCfg.CodexSubscriptionEnabled != newCfg.CodexSubscriptionEnabled
 	}
@@ -2446,6 +2450,7 @@ type AISettingsResponse struct {
 	OllamaKeepAlive           string                         `json:"ollama_keep_alive"`         // Ollama keep_alive value; empty uses server default
 	OpenAIBaseURL             string                         `json:"openai_base_url,omitempty"` // Custom OpenAI base URL
 	ZaiBaseURL                string                         `json:"zai_base_url,omitempty"`    // Custom Z.ai base URL (e.g. coding endpoint)
+	ChatGPTConnected          bool                           `json:"chatgpt_connected,omitempty"`
 	CodexSubscriptionEnabled  bool                           `json:"codex_subscription_enabled,omitempty"`
 	ClaudeSubscriptionEnabled bool                           `json:"claude_subscription_enabled,omitempty"`
 	ConfiguredProviders       []string                       `json:"configured_providers"` // List of provider names with credentials
@@ -2545,7 +2550,7 @@ func aiProviderDefinitionResponses(settings *config.AIConfig) []AIProviderDefini
 	defs := config.AIProviderDefinitions()
 	responses := make([]AIProviderDefinitionResponse, 0, len(defs))
 	for _, def := range defs {
-		if !def.UserConfigurable {
+		if !def.UserConfigurable || (def.ID == config.AIProviderChatGPT && hostedModeEnabledFromEnv()) {
 			continue
 		}
 		responses = append(responses, AIProviderDefinitionResponse{
@@ -2774,6 +2779,7 @@ func (h *AISettingsHandler) HandleGetAISettings(w http.ResponseWriter, r *http.R
 		OllamaKeepAlive:           settings.GetOllamaKeepAlive(),
 		OpenAIBaseURL:             settings.OpenAIBaseURL,
 		ZaiBaseURL:                settings.ZaiBaseURL,
+		ChatGPTConnected:          settings.ChatGPTConnected,
 		CodexSubscriptionEnabled:  settings.CodexSubscriptionEnabled,
 		ClaudeSubscriptionEnabled: settings.ClaudeSubscriptionEnabled,
 		ConfiguredProviders:       settings.GetConfiguredProviders(),
@@ -3219,6 +3225,15 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 		writeErrorResponse(w, http.StatusInternalServerError, "ai_settings_save_failed", "Failed to save Pulse Intelligence settings", nil)
 		return
 	}
+	if _, removed := removedProviders[config.AIProviderChatGPT]; removed {
+		account, err := chatgptaccount.ForDir(settings.DataDir)
+		if err == nil {
+			_, err = account.SignOut(r.Context())
+		}
+		if err != nil {
+			log.Error().Err(err).Msg("Failed to delete the ChatGPT sign-in")
+		}
+	}
 
 	// Reload the AI service with new settings
 	if err := h.GetAIService(r.Context()).Reload(); err != nil {
@@ -3331,6 +3346,7 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 		OllamaKeepAlive:           settings.GetOllamaKeepAlive(),
 		OpenAIBaseURL:             settings.OpenAIBaseURL,
 		ZaiBaseURL:                settings.ZaiBaseURL,
+		ChatGPTConnected:          settings.ChatGPTConnected,
 		CodexSubscriptionEnabled:  settings.CodexSubscriptionEnabled,
 		ClaudeSubscriptionEnabled: settings.ClaudeSubscriptionEnabled,
 		ConfiguredProviders:       settings.GetConfiguredProviders(),

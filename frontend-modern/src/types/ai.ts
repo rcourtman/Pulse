@@ -13,6 +13,7 @@ export type AIProvider =
   | 'cerebras'
   | 'together'
   | 'fireworks'
+  | 'chatgpt'
   | 'codex-subscription'
   | 'claude-subscription';
 export type AuthMethod = 'api_key' | 'oauth';
@@ -109,6 +110,7 @@ export interface AISettings {
   cerebras_configured?: boolean; // true if Cerebras API key is set
   together_configured?: boolean; // true if Together AI API key is set
   fireworks_configured?: boolean; // true if Fireworks AI API key is set
+  chatgpt_connected?: boolean; // signed in with ChatGPT to use the person's own plan
   codex_subscription_enabled?: boolean; // local Codex CLI signed in with ChatGPT
   claude_subscription_enabled?: boolean; // local Claude CLI signed in with a Claude plan
   ollama_configured: boolean; // true (always available for attempt)
@@ -302,6 +304,12 @@ export interface AIProviderTestResult {
   action?: string;
 }
 
+export interface ChatGPTSignInStatus {
+  connected: boolean;
+  needs_sign_in: boolean;
+  email?: string;
+}
+
 // Provider descriptions
 export const PROVIDER_DESCRIPTIONS: Record<AIProvider, string> = {
   anthropic: 'Claude models from Anthropic',
@@ -316,6 +324,7 @@ export const PROVIDER_DESCRIPTIONS: Record<AIProvider, string> = {
   cerebras: 'Cerebras Inference models',
   together: 'Together AI hosted models',
   fireworks: 'Fireworks AI hosted models',
+  chatgpt: 'OpenAI models on your own ChatGPT plan',
   'codex-subscription': 'Models through a locally authenticated Codex CLI',
   'claude-subscription': 'Models through a locally authenticated Claude CLI',
 };

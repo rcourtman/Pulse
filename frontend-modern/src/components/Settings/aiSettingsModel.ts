@@ -30,8 +30,9 @@ type AIProviderConfig = {
   provider: AIProvider;
   title: string;
   configuredLabel?: string;
-  inputType: 'password' | 'url' | 'toggle';
-  inputField: keyof AIProviderCredentialsFormState;
+  inputType: 'password' | 'url' | 'toggle' | 'sign-in';
+  /** Every input type except sign-in edits this form field. */
+  inputField?: keyof AIProviderCredentialsFormState;
   inputLabel?: string;
   placeholder: string;
   configuredPlaceholder?: string;
@@ -63,6 +64,7 @@ export type ProviderHealthState = {
 export type ProviderTestResult = AIProviderTestResult;
 
 export const AI_PROVIDERS: AIProvider[] = [
+  'chatgpt',
   'anthropic',
   'openai',
   'openrouter',
@@ -80,8 +82,9 @@ export const AI_PROVIDERS: AIProvider[] = [
 ];
 
 export const AI_SETUP_PROVIDER_OPTIONS: SelectionCardOption<AIProvider>[] = [
+  { value: 'chatgpt', title: 'ChatGPT plan', description: 'No API key' },
   { value: 'anthropic', title: 'Anthropic', description: 'Claude' },
-  { value: 'openai', title: 'OpenAI', description: 'ChatGPT' },
+  { value: 'openai', title: 'OpenAI', description: 'GPT' },
   { value: 'openrouter', title: 'OpenRouter', description: 'Gateway' },
   { value: 'deepseek', title: 'DeepSeek', description: 'V4' },
   { value: 'gemini', title: 'Gemini', description: 'Google' },
@@ -97,6 +100,17 @@ export const AI_SETUP_PROVIDER_OPTIONS: SelectionCardOption<AIProvider>[] = [
 ];
 
 export const AI_PROVIDER_CONFIGS: AIProviderConfig[] = [
+  {
+    provider: 'chatgpt',
+    title: 'ChatGPT plan (preview)',
+    configuredLabel: 'Connected',
+    inputType: 'sign-in',
+    placeholder: '',
+    actionLinkLabel: 'About using your plan in other apps →',
+    actionLinkHref:
+      'https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites',
+    clearTitle: 'Sign out of ChatGPT',
+  },
   {
     provider: 'anthropic',
     title: 'Anthropic',
@@ -334,10 +348,15 @@ export const createInitialProviderHealth = (): Record<AIProvider, ProviderHealth
   cerebras: { status: 'not_configured', message: '' },
   together: { status: 'not_configured', message: '' },
   fireworks: { status: 'not_configured', message: '' },
+  chatgpt: { status: 'not_configured', message: '' },
   'codex-subscription': { status: 'not_configured', message: '' },
   'claude-subscription': { status: 'not_configured', message: '' },
   ollama: { status: 'not_configured', message: '' },
 });
+
+/** Hosted Pulse leaves ChatGPT out of its registry, because OpenAI allows this sign-in only for self-hosted apps. */
+export const isChatGPTSignInOffered = (settings: AISettingsType | null): boolean =>
+  Boolean(settings?.providers?.some((provider) => provider.id === 'chatgpt'));
 
 export function getAIProviderConfig(provider: AIProvider): AIProviderConfig {
   const config = AI_PROVIDER_CONFIGS.find((entry) => entry.provider === provider);
@@ -375,6 +394,8 @@ export function isAIProviderConfigured(
       return Boolean(settings.together_configured);
     case 'fireworks':
       return Boolean(settings.fireworks_configured);
+    case 'chatgpt':
+      return Boolean(settings.chatgpt_connected);
     case 'codex-subscription':
       return Boolean(settings.codex_subscription_enabled);
     case 'claude-subscription':

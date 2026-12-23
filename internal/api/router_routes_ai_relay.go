@@ -87,6 +87,10 @@ func (r *Router) registerAIRelayRoutesGroup() {
 	})))
 	r.mux.HandleFunc("/api/ai/cost/reset", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandleResetAICostHistory)))
 	r.mux.HandleFunc("/api/ai/cost/export", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.aiSettingsHandler.HandleExportAICostHistory)))
+	r.mux.HandleFunc("GET /api/ai/chatgpt", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.aiSettingsHandler.HandleChatGPTStatus)))
+	r.mux.HandleFunc("POST /api/ai/chatgpt/start", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandleChatGPTStart)))
+	r.mux.HandleFunc("POST /api/ai/chatgpt/complete", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandleChatGPTComplete)))
+	r.mux.HandleFunc("POST /api/ai/chatgpt/sign-out", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandleChatGPTSignOut)))
 	// Legacy OAuth cleanup endpoints. Setup/exchange fail closed; disconnect
 	// requires settings:write so low-privilege tokens cannot modify credentials.
 	r.mux.HandleFunc("/api/ai/oauth/start", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandleOAuthStart)))

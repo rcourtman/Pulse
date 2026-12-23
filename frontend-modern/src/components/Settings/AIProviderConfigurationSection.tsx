@@ -3,6 +3,7 @@ import type { SetStoreFunction } from 'solid-js/store';
 import { CalloutCard } from '@/components/shared/CalloutCard';
 import { CopyCommandBlock } from '@/components/Settings/CopyCommandBlock';
 import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
+import { ChatGPTSignIn } from '@/components/Settings/ChatGPTSignIn';
 import { HelpIcon } from '@/components/shared/HelpIcon';
 import { controlClass } from '@/components/shared/Form';
 import { getAIProviderHealthPresentation } from '@/utils/aiProviderHealthPresentation';
@@ -16,6 +17,7 @@ import {
   type ProviderHealthState,
   type ProviderTestResult,
   isAIProviderConfigured,
+  isChatGPTSignInOffered,
 } from '@/components/Settings/aiSettingsModel';
 
 interface AIProviderConfigurationSectionProps {
@@ -33,6 +35,7 @@ interface AIProviderConfigurationSectionProps {
   saving: Accessor<boolean>;
   runProviderPreflight: () => Promise<void>;
   handleTestProvider: (provider: AIProvider) => Promise<void>;
+  handleChatGPTSignedIn: () => Promise<void>;
   handleClearProvider: (provider: AIProvider) => Promise<void>;
 }
 
@@ -48,6 +51,11 @@ export const AIProviderConfigurationSection: Component<AIProviderConfigurationSe
     }
     props.setExpandedProviders(next);
   };
+
+  const providerConfigs = () =>
+    isChatGPTSignInOffered(props.settings())
+      ? AI_PROVIDER_CONFIGS
+      : AI_PROVIDER_CONFIGS.filter((config) => config.provider !== 'chatgpt');
 
   const isConfigured = (provider: AIProvider) => isAIProviderConfigured(provider, props.settings());
 
@@ -84,8 +92,8 @@ export const AIProviderConfigurationSection: Component<AIProviderConfigurationSe
           </button>
         </div>
         <p class="text-xs text-muted mt-1">
-          Configure API keys, subscription logins, or local/custom endpoints. Models returned by
-          every configured provider will appear in the model selectors.
+          Configure sign-ins, API keys, or local/custom endpoints. Models returned by every
+          configured provider will appear in the model selectors.
         </p>
         <Show when={props.preflightLastCheckedAt()}>
           <p class="text-[11px] text-muted">
@@ -118,7 +126,7 @@ export const AIProviderConfigurationSection: Component<AIProviderConfigurationSe
       </div>
 
       <div class="space-y-2">
-        <For each={AI_PROVIDER_CONFIGS}>
+        <For each={providerConfigs()}>
           {(config) => {
             const configured = () => isConfigured(config.provider);
             const expanded = () => props.expandedProviders().has(config.provider);
@@ -203,45 +211,58 @@ export const AIProviderConfigurationSection: Component<AIProviderConfigurationSe
                     <Show when={config.inputLabel}>
                       <span class="text-xs text-muted">{config.inputLabel}</span>
                     </Show>
-                    <Show
-                      when={config.inputType === 'toggle'}
-                      fallback={
-                        <input
-                          type={config.inputType}
-                          value={String(props.form[config.inputField])}
-                          onInput={(event) =>
-                            props.setForm(config.inputField, event.currentTarget.value)
+                    <Show when={config.inputType === 'sign-in'}>
+                      <ChatGPTSignIn
+                        connected={configured()}
+                        disabled={props.saving()}
+                        onSignedIn={() => void props.handleChatGPTSignedIn()}
+                      />
+                    </Show>
+                    <Show when={config.inputField} keyed>
+                      {(inputField) => (
+                        <Show
+                          when={config.inputType === 'toggle'}
+                          fallback={
+                            <input
+                              type={config.inputType}
+                              value={String(props.form[inputField])}
+                              onInput={(event) =>
+                                props.setForm(inputField, event.currentTarget.value)
+                              }
+                              placeholder={
+                                configured() && config.configuredPlaceholder
+                                  ? config.configuredPlaceholder
+                                  : config.placeholder
+                              }
+                              aria-label={`${getAIProviderDisplayName(config.provider)} ${
+                                config.inputType === 'url' ? 'server URL' : 'API key'
+                              }`}
+                              autocomplete={
+                                config.inputType === 'password' ? 'new-password' : 'off'
+                              }
+                              class={controlClass()}
+                              disabled={props.saving()}
+                            />
                           }
-                          placeholder={
-                            configured() && config.configuredPlaceholder
-                              ? config.configuredPlaceholder
-                              : config.placeholder
-                          }
-                          aria-label={`${getAIProviderDisplayName(config.provider)} ${
-                            config.inputType === 'url' ? 'server URL' : 'API key'
-                          }`}
-                          autocomplete={config.inputType === 'password' ? 'new-password' : 'off'}
-                          class={controlClass()}
-                          disabled={props.saving()}
-                        />
-                      }
-                    >
-                      <label class="flex items-start gap-3 rounded-md border border-border bg-surface p-3 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(props.form[config.inputField])}
-                          onChange={(event) =>
-                            props.setForm(config.inputField, event.currentTarget.checked)
-                          }
-                          disabled={props.saving()}
-                          aria-label={`Enable ${getAIProviderDisplayName(config.provider)}`}
-                          class="mt-0.5 h-4 w-4 rounded-sm border-border"
-                        />
-                        <span>
-                          Use this machine's existing subscription login. Pulse stores no OAuth
-                          token and continues to execute all infrastructure tools itself.
-                        </span>
-                      </label>
+                        >
+                          <label class="flex items-start gap-3 rounded-md border border-border bg-surface p-3 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(props.form[inputField])}
+                              onChange={(event) =>
+                                props.setForm(inputField, event.currentTarget.checked)
+                              }
+                              disabled={props.saving()}
+                              aria-label={`Enable ${getAIProviderDisplayName(config.provider)}`}
+                              class="mt-0.5 h-4 w-4 rounded-sm border-border"
+                            />
+                            <span>
+                              Use this machine's existing subscription login. Pulse stores no OAuth
+                              token and continues to execute all infrastructure tools itself.
+                            </span>
+                          </label>
+                        </Show>
+                      )}
                     </Show>
 
                     <For each={config.extraFields || []}>

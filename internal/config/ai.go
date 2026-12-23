@@ -52,11 +52,17 @@ type AIConfig struct {
 	FireworksAPIKey           string `json:"fireworks_api_key,omitempty"`           // Fireworks AI API key
 	CodexSubscriptionEnabled  bool   `json:"codex_subscription_enabled,omitempty"`  // Use the locally authenticated Codex CLI for Pulse model turns
 	ClaudeSubscriptionEnabled bool   `json:"claude_subscription_enabled,omitempty"` // Use the locally authenticated Claude CLI for Pulse model turns
+	ChatGPTConnected          bool   `json:"chatgpt_connected,omitempty"`           // Use the ChatGPT plan of the person who signed in; its tokens live in their own encrypted file
 	OllamaBaseURL             string `json:"ollama_base_url,omitempty"`             // Ollama server URL (default: http://localhost:11434)
 	OllamaUsername            string `json:"ollama_username,omitempty"`             // Optional Basic Auth username for Ollama
 	OllamaPassword            string `json:"ollama_password,omitempty"`             // Optional Basic Auth password for Ollama
 	OllamaKeepAlive           string `json:"ollama_keep_alive"`                     // Ollama keep_alive value; empty uses the server default
 	OpenAIBaseURL             string `json:"openai_base_url,omitempty"`             // Custom OpenAI-compatible base URL (optional)
+
+	// DataDir is where this config was loaded from. Provider sign-ins that
+	// refresh themselves keep their tokens there, so that saving settings can
+	// never put back a token that has since been replaced.
+	DataDir string `json:"-"`
 
 	// Legacy Anthropic OAuth fields are retained only for cleanup/migration.
 	AuthMethod        AuthMethod `json:"auth_method,omitempty"`         // "api_key" or legacy "oauth"
@@ -143,6 +149,7 @@ const (
 	AIProviderCerebras           = "cerebras"
 	AIProviderTogether           = "together"
 	AIProviderFireworks          = "fireworks"
+	AIProviderChatGPT            = "chatgpt"
 	AIProviderCodexSubscription  = "codex-subscription"
 	AIProviderClaudeSubscription = "claude-subscription"
 	AIProviderQuickstart         = "quickstart" // Retired Pulse-hosted proxy marker retained only for legacy config migration.
@@ -449,6 +456,8 @@ func (c *AIConfig) HasProvider(provider string) bool {
 	case AIProviderOllama:
 		// Ollama is only "configured" if user has explicitly set a base URL
 		return c.OllamaBaseURL != ""
+	case AIProviderChatGPT:
+		return c.ChatGPTConnected
 	case AIProviderCodexSubscription:
 		return c.CodexSubscriptionEnabled
 	case AIProviderClaudeSubscription:
@@ -533,6 +542,8 @@ func (c *AIConfig) RemoveProvider(provider string) error {
 		c.OllamaUsername = ""
 		c.OllamaPassword = ""
 		c.OllamaKeepAlive = DefaultOllamaKeepAlive
+	case AIProviderChatGPT:
+		c.ChatGPTConnected = false
 	case AIProviderCodexSubscription:
 		c.CodexSubscriptionEnabled = false
 	case AIProviderClaudeSubscription:

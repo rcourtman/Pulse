@@ -418,6 +418,7 @@ func TestAIProviderDefinitions_CanonicalDirectProviderRegistry(t *testing.T) {
 		AIProviderCerebras,
 		AIProviderTogether,
 		AIProviderFireworks,
+		AIProviderChatGPT,
 		AIProviderCodexSubscription,
 		AIProviderClaudeSubscription,
 		AIProviderOllama,

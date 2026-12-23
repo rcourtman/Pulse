@@ -63,6 +63,8 @@ func inferenceRouteForProvider(provider string) string {
 	switch strings.ToLower(strings.TrimSpace(provider)) {
 	case "codex-subscription", "claude-subscription":
 		return "local_subscription_agent"
+	case "chatgpt":
+		return "chatgpt_plan_allowance"
 	case "ollama":
 		return "local_model_server"
 	default:

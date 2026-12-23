@@ -468,6 +468,7 @@ export const AISettings: Component<{ page?: AISettingsPage }> = (props) => {
       </div>
 
       <AISettingsDialogs
+        settings={state.settings}
         showSetupModal={state.showSetupModal}
         setupProvider={state.setupProvider}
         setSetupProvider={state.setSetupProvider}
@@ -476,6 +477,7 @@ export const AISettings: Component<{ page?: AISettingsPage }> = (props) => {
         setupOllamaUrl={state.setupOllamaUrl}
         setSetupOllamaUrl={state.setSetupOllamaUrl}
         setupSaving={state.setupSaving}
+        handleChatGPTSignedIn={state.handleChatGPTSignedIn}
         handleCloseSetupModal={state.handleCloseSetupModal}
         handleSetupSubmit={state.handleSetupSubmit}
       />

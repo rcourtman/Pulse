@@ -9272,3 +9272,27 @@ needs no backup and doesn't count as an attempt once it worked. It then waits fo
 the next report and installs under the usual rules. The installer refuses a
 request to look where updates wait and a request to install where none do.
 Proof: `TestPatrolLooksForNewUpdatesOncePerWindow`.
+
+### ChatGPT plan as a provider (23 December 2026)
+
+`chatgpt` is a provider of its own. `internal/ai/chatgptaccount` owns the sign-in and
+`internal/ai/providers/chatgpt.go` the model turns. It is separate from the local
+`codex-subscription` route and from the `openai` API key.
+
+- One `Account` exists per data directory. Token changes run one at a time, because
+  OpenAI replaces the refresh token on every use. A refresh finishes even when the
+  request that needed it is cancelled.
+- Tokens live in `ai_chatgpt.enc`, outside `ai.enc`, so saving settings can't restore a
+  replaced token. `AIConfig` holds only `chatgpt_connected`. Tokens and OpenAI's error
+  text never reach a log.
+- Only a refusal that OpenAI marks as final ends the sign-in. It surfaces as
+  `ErrChatGPTSignInRequired`, with its own explanation in Patrol and provider checks.
+- Tool calls are handed over only after `response.completed`. A cut-off, failed or
+  incomplete stream is an error and never leads to an action.
+- There is no fallback to a metered route. Qualification reports use
+  `inference_route=chatgpt_plan_allowance` with `budget_applicable=false`.
+- Hosted Pulse doesn't offer it. OpenAI allows this flow for open-source and locally
+  hosted apps.
+
+`crypto.SealedFile` replaces the file helper that Patrol's stores kept in this package.
+Proofs: `account_test.go` and `chatgpt_test.go`.

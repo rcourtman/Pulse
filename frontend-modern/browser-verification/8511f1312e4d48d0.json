@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "1071ade86e4dea73dc98bed359c1e242e29354e7",
+  "verified_at": "2026-12-23T04:50:41Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/ai.ts",
+    "frontend-modern/src/components/Settings/AIModelSelectionSection.tsx",
+    "frontend-modern/src/components/Settings/AIProviderConfigurationSection.tsx",
+    "frontend-modern/src/components/Settings/AISettings.tsx",
+    "frontend-modern/src/components/Settings/AISettingsDialogs.tsx",
+    "frontend-modern/src/components/Settings/ChatGPTSignIn.tsx",
+    "frontend-modern/src/components/Settings/aiSettingsModel.ts",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts",
+    "frontend-modern/src/types/ai.ts",
+    "frontend-modern/src/utils/aiPatrolCostPresentation.ts",
+    "frontend-modern/src/utils/aiProviderPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/ai.ts": "128c70ac5fee50a4ad9b22dc54381d56d85d282cf38306b21a18630c16500334",
+    "frontend-modern/src/components/Settings/AIModelSelectionSection.tsx": "e064c2eb81c8283191a5be64884a576e377ff6bd9feba9dfe851d74b32f79253",
+    "frontend-modern/src/components/Settings/AIProviderConfigurationSection.tsx": "ad7d81c626536ab86b59260e476b40202d4a3a3d2fd609d24e6bdffa58b36553",
+    "frontend-modern/src/components/Settings/AISettings.tsx": "2efeb3175fdd8c0be2bdbcce804abfad1a40c9c2ced2bb165cbee366fc38d07f",
+    "frontend-modern/src/components/Settings/AISettingsDialogs.tsx": "474d6efe80a0e7cf358f0ae55876a87e97f6a0d0f3f001652fd3f7891a8c9f68",
+    "frontend-modern/src/components/Settings/ChatGPTSignIn.tsx": "14a5e7ea19de90432c614ccce126d664993caf9fe93111956508d9939a4289f3",
+    "frontend-modern/src/components/Settings/aiSettingsModel.ts": "f268143f32b6ad0e276ff6cb067d911a08ca259c56a29135ffb2752c9bb328c8",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts": "9a6757775984871816c513012c404ff590cf6a6c05d1c836ef5fdb24cab659f5",
+    "frontend-modern/src/types/ai.ts": "c0b01b0d6d131b2b619cb095cf16c216bd800b133dd80578c5060662b4d73859",
+    "frontend-modern/src/utils/aiPatrolCostPresentation.ts": "92c1a1e105860f225a155e6fe587a41aa18fc5b03a1b148f04f5d0cf3d1a42b3",
+    "frontend-modern/src/utils/aiProviderPresentation.ts": "60516b1a8b0a54e2148dcb57ce151adfe3010f6e0bd307b2f7487e5e60b4a84c"
+  },
+  "routes": [
+    "/settings/pulse-intelligence/provider"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1280x1000 dark and phone 390x844 light, with no horizontal overflow and no page errors",
+    "Setup dialog before, during and after the sign-in",
+    "ChatGPT plan in the provider list when connected, removed, refused and connected again",
+    "Plan wording in place of a cost estimate"
+  ],
+  "interactions": [
+    "Signed in from the setup dialog against a local stand-in for OpenAI and enabled Pulse Intelligence",
+    "Removed the plan, pasted a wrong address, then the right one with Enter, and dismissed the notice"
+  ]
+}
