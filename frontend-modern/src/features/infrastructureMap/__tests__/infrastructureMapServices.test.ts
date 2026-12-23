@@ -143,6 +143,22 @@ describe('resolveMapApp', () => {
     expect(resolveMapApp({ name: 'ps4-ctrl' })).toBeUndefined();
   });
 
+  it('ignores a number on the end of a name with no separator', () => {
+    expect(resolveMapApp({ name: 'tailscale2' })).toMatchObject({ id: 'tailscale', role: 'VPN' });
+    expect(resolveMapApp({ name: 'pihole2' })).toMatchObject({ id: 'pihole', role: 'DNS' });
+    expect(resolveMapApp({ name: 'pi-hole02' })?.id).toBe('pihole');
+    expect(resolveMapApp({ name: 'lab-plex2-old' })?.id).toBe('plex');
+    expect(resolveMapApp({ name: 'nginx-proxy-manager2' })?.id).toBe('nginxproxymanager');
+    expect(resolveMapApp({ name: 'pulse2' })?.id).toBe('pulse');
+    // Digits inside a name still belong to it, and an unknown word stays unknown.
+    expect(resolveMapApp({ name: 'zigbee2mqtt2' })?.id).toBe('zigbee2mqtt');
+    expect(resolveMapApp({ name: 'jdownloader2' })?.id).toBe('jdownloader');
+    expect(resolveMapApp({ name: 'n8n' })?.id).toBe('n8n');
+    expect(resolveMapApp({ name: 'plexiglass2' })).toBeUndefined();
+    expect(resolveMapApp({ name: 'docs-nginx2' })).toBeUndefined();
+    expect(resolveMapApp({ name: 'pulse2-backup-lab' })).toBeUndefined();
+  });
+
   it('names an app as itself and not as the one it replaces', () => {
     // Byparr stands in for FlareSolverr. With names hidden the tile is
     // labelled by its app, and the wrong app's name would be published.
