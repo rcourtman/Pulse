@@ -75,11 +75,14 @@ export interface ModelInfo {
   provider?: string;
 }
 
+export type PatrolReasoningEffort = '' | 'none' | 'low' | 'medium' | 'high';
+
 export interface AISettings {
   enabled: boolean;
   model: string;
   chat_model?: string; // Model for interactive chat (empty = use default)
   patrol_model?: string; // Model for background patrol (empty = use default)
+  patrol_reasoning_effort?: PatrolReasoningEffort; // Reasoning effort hint for Patrol (empty = default low for Watch)
   auto_fix_model?: string; // Model for Patrol fix actions (empty = use patrol model)
   configured: boolean; // true if AI is ready to use
   custom_context: string; // user-provided infrastructure context
@@ -226,6 +229,7 @@ export interface AISettingsUpdateRequest {
   // Model overrides for different use cases
   chat_model?: string; // Model for interactive chat
   patrol_model?: string; // Model for background patrol
+  patrol_reasoning_effort?: PatrolReasoningEffort; // Reasoning effort hint for Patrol ('', 'none', 'low', 'medium', 'high')
   auto_fix_model?: string; // Model for Patrol fix actions
   // Patrol settings for token efficiency
   patrol_interval_minutes?: number; // Custom interval in minutes (0 = disabled, minimum 10)

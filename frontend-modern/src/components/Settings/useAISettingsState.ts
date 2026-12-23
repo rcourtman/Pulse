@@ -31,6 +31,7 @@ import type {
   ModelInfo,
   PatrolCostProjection,
   PatrolModelGuidanceResponse,
+  PatrolReasoningEffort,
 } from '@/types/ai';
 import {
   getPatrolIntervalAutoAdjust,
@@ -80,6 +81,21 @@ const AI_SETTINGS_PROVIDER_PAYLOAD_FIELDS: Record<AIProvider, string[]> = {
   chatgpt: [],
   'codex-subscription': ['codex_subscription_enabled'],
   'claude-subscription': ['claude_subscription_enabled'],
+};
+
+export const normalizePatrolReasoningEffort = (value?: string): PatrolReasoningEffort => {
+  switch ((value ?? '').trim().toLowerCase()) {
+    case 'none':
+      return 'none';
+    case 'low':
+      return 'low';
+    case 'medium':
+      return 'medium';
+    case 'high':
+      return 'high';
+    default:
+      return '';
+  }
 };
 
 const compactUnique = (values: Array<string | undefined>): string[] => {
@@ -369,6 +385,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
     enabled: false,
     model: '',
     patrolModel: '',
+    patrolReasoningEffort: '' as PatrolReasoningEffort,
     autoFixModel: '',
     authMethod: 'api_key' as AuthMethod,
     patrolIntervalMinutes: 360,
@@ -446,6 +463,11 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
   });
 
   const effectivePatrolModel = createMemo(() => (form.patrolModel || form.model).trim());
+  const patrolReasoningEffortUnsaved = createMemo(
+    () =>
+      form.patrolReasoningEffort !==
+      normalizePatrolReasoningEffort(settings()?.patrol_reasoning_effort),
+  );
   const upgradeAutofixDestination = () => getUpgradeActionDestination('ai_autofix');
 
   const hasProviderBackedModels = (data: AISettingsType | null | undefined) =>
@@ -468,6 +490,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
         enabled: false,
         model: '',
         patrolModel: '',
+        patrolReasoningEffort: '',
         autoFixModel: '',
         authMethod: 'api_key',
         patrolIntervalMinutes: 360,
@@ -512,6 +535,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       enabled: data.enabled,
       model: data.model || '',
       patrolModel: data.patrol_model || '',
+      patrolReasoningEffort: normalizePatrolReasoningEffort(data.patrol_reasoning_effort),
       autoFixModel: data.auto_fix_model || '',
       authMethod: data.auth_method || 'api_key',
       patrolIntervalMinutes: data.patrol_interval_minutes ?? 360,
@@ -1035,6 +1059,12 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       if (form.patrolModel !== (settings()?.patrol_model || '')) {
         payload.patrol_model = form.patrolModel;
       }
+      if (
+        form.patrolReasoningEffort !==
+        normalizePatrolReasoningEffort(settings()?.patrol_reasoning_effort)
+      ) {
+        payload.patrol_reasoning_effort = form.patrolReasoningEffort;
+      }
       if (form.autoFixModel !== (settings()?.auto_fix_model || '')) {
         payload.auto_fix_model = form.autoFixModel;
       }
@@ -1371,6 +1401,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
     patrolModelGuidance,
     patrolModelReadinessResult,
     patrolModelReadinessRunning,
+    patrolReasoningEffortUnsaved,
     preflightLastCheckedAt,
     preflightRunning,
     providerHealth,
