@@ -7338,21 +7338,22 @@ runs the configured AI narrator, a paid provider call recorded in the cost
 ledger; that is a known open exception, not part of this contract.
 
 The SAML SLO callback at `/api/saml/{id}/slo` accepts a LogoutResponse only as
-the answer to a logout this SP started. crewjam/saml verifies the response's
-signature, `Destination`, `Issuer` and `Status` and rejects one issued more
-than 90 seconds ago, but never checks its `InResponseTo`, and the IdP signs its
-answer to every user's logout, so a valid signature alone let one user replay
-the answer to their own logout through a cross-site `GET` and clear another
-user's session. `SAMLService.MakeLogoutRequest` in
+the answer to a logout this SP started. The IdP signs its answer to every
+user's logout, so a valid signature alone let one user replay the answer to
+their own logout through a cross-site `GET` and clear another user's session. `SAMLService.MakeLogoutRequest` in
 `internal/api/saml_service.go` therefore records each LogoutRequest ID, on the
 provider's own service, against the session-store hash of the session
 `handleSAMLLogout` is ending. A record is honored for ten minutes unless the
 1,024-record cap evicts it first, oldest first. `SAMLService.ValidateLogoutResponse`
-reads `InResponseTo` from the same payload crewjam verified, taking only the
-root element's attribute written without a prefix, the one the signature
-covers (a namespace declaration such as `xmlns:InResponseTo` is ignored,
-because exclusive canonicalization can leave an unused one out of the signed
-form), and
+has crewjam/saml v0.6.3 `ParseLogoutResponse` verify the response over the
+HTTP-Redirect binding (a `SigAlg`/`Signature` query string signature, as IdPs
+send it, or an enveloped one), HTTP-POST or HTTP-POST-SimpleSign, check its
+`Destination`, `Issuer`, `Status` and age (no more than 90 seconds old), and
+require its `InResponseTo` to name an unexpired recorded request. crewjam reads
+`InResponseTo` from the signed element after dropping namespace declarations
+and prefixed attributes, so an `xmlns:InResponseTo` that exclusive
+canonicalization left out of the signed form is ignored. A response answering
+no recorded request is refused as unbound, and an accepted one
 spends the matching record. The response is accepted only when that record
 exists and is unexpired, and the browser carries either no session cookie (the
 normal case, because `handleSAMLLogout` clears the cookie before redirecting to
@@ -7377,14 +7378,21 @@ in `internal/api/audit_handlers_test.go` replays one user's signed response
 into another user's browser and proves the victim's session survives and the
 refusal is audited.
 
-SAML assertions are read through crewjam/saml v0.5.2, which fixes GO-2026-6909.
+SAML assertions are read through crewjam/saml v0.6.3, which fixes GO-2026-6909.
 It binds assertion fields to the SAML assertion namespace, discards an assertion
 with no bearer `SubjectConfirmation` or no `AudienceRestriction` naming this
-service provider, and no longer decrypts RSA PKCS#1 v1.5 key transport. An IdP
-relying on any of those now gets the existing validation-failed redirect. A
-discarded assertion cannot lend a login its identity:
-`TestHandleSAMLACS_BindsTheAssertionItReturns` places an unconfirmed assertion
-for another user ahead of the victim's and proves the session is the victim's.
+service provider, no longer decrypts RSA PKCS#1 v1.5 key transport, and refuses
+an unsigned Response that carries more than one assertion. An IdP relying on any
+of those now gets the existing validation-failed redirect. An unconfirmed
+assertion cannot lend a login its identity:
+`TestHandleSAMLACS_BindsTheAssertionItReturns` places an unconfirmed signed
+assertion for another user ahead of the victim's in an unsigned Response, proves
+that login is refused without spending the victim's request, and proves the
+victim's own Response then logs in as the victim. SAML artifact resolution sends
+`ArtifactResolve` only to an https `ArtifactResolutionService`, for a
+well-formed type 0x0004 artifact, through the provider's SSO outbound HTTP client
+(the same boundary as the IdP metadata fetch, `PULSE_SSO_TRUSTED_ORIGINS`
+included), following no redirect off https.
 
 The SAML ACS at `/api/saml/{id}/acs` accepts a Response, at default settings,
 only as the IdP's answer to a login the presenting browser started. crewjam/saml
@@ -7423,9 +7431,18 @@ own query string is not cut short at the IdP. A Response answering another brows
 expired or already spent request, or none is refused with the
 `saml_validation_failed` redirect and a failed `saml_login` audit event, and
 refusing another browser's Response leaves that browser's record for it. With
-`allowIdpInitiated` on, crewjam skips `InResponseTo`, so a Response answering
-any request or none is accepted in any browser without the cookie or the
-repost and returns to its posted `RelayState`, as before. In both modes the
+`allowIdpInitiated` on, an unsolicited Response (one whose signed content
+answers no request) is accepted in any browser without the cookie or the
+repost and returns to its posted `RelayState`, as before. A Response in that
+mode that does answer a request must answer an unexpired recorded one
+(crewjam/saml v0.6.3 refuses any other `InResponseTo`); it spends that record,
+whichever browser presents it, because the IdP's cross-site POST carries no
+login cookie and this mode has no repost, and returns to the recorded
+`returnTo`. So a solicited Response completes at most once and cannot be
+replayed as an unsolicited one, and an assertion whose subject confirmation
+names a request no signature settles is refused rather than treated as
+unsolicited. `TestHandleSAMLACS_IDPInitiatedProviderSpendsSolicitedResponses`
+in `internal/api/saml_handlers_more_test.go` proves this. In both modes the
 signature verifier refuses signed content carrying a prefixed attribute or a
 namespace declaration named like an un-namespaced attribute crewjam reads from
 a Response or Assertion, such as `xmlns:IssueInstant`, `xmlns:NotOnOrAfter` or

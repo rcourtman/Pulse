@@ -478,15 +478,19 @@ binding checks, only final local role/identity/session effects hold the shared
 configuration read lock. No body read, assertion validation, artifact HTTP or
 response-body write holds it. Superseded callbacks return existing invalid-state
 retry without cookies, role/identity writes or replacing an existing local
-session. Explicit IdP-initiated opt-in keeps its existing behavior; this is not
-a new replay gate for deliberately unsolicited responses. Already-issued
+session. Explicit IdP-initiated opt-in still accepts deliberately unsolicited
+responses without a replay gate. Since the crewjam/saml v0.6.3 migration, a
+Response in that mode that answers a login request must answer an unexpired
+recorded one and spends it, so a solicited Response is no longer replayable as
+an unsolicited one. Already-issued
 sessions are not changed. SAML initialization ownership is maintained separately
 below; the callback fence remains mandatory regardless of cache admission.
 
 `TestSAMLCallbackPolicyWithdrawal` uses signed synthetic SAML and a real body-read
 barrier while management/persistence publish changes; it verifies both denied
 and valid controls, saved-policy reversion, snapshot writes, session preservation
-and the existing opt-in/replay distinction. `TestSAMLCallbackRejectsMismatchedService`
+and that a replayed solicited Response is refused in every mode, IdP-initiated
+opt-in included. `TestSAMLCallbackRejectsMismatchedService`
 covers old verifier/new saved-policy admission. Both SAML and OIDC local-commit
 ordering tests pin publication exclusion and concurrent immutable reads.
 Available native proof does not substitute for comparable consuming Login

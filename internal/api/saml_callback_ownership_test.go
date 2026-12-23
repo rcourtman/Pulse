@@ -1,6 +1,10 @@
 package api
 
 import (
+	"crypto/rand"
+	"crypto/sha1"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/xml"
 	"fmt"
@@ -35,12 +39,9 @@ func newSAMLHeldArtifact(t *testing.T, allowIDPInitiated bool) *samlHeldArtifact
 	release := make(chan struct{})
 	var once sync.Once
 	f.release = func() { once.Do(func() { close(release) }) }
-	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.URL.Path == "/metadata" {
-			w.Header().Set("Content-Type", "application/xml")
-			_, _ = io.WriteString(w, f.metadata.Load().(string))
-			return
-		}
+	// crewjam/saml v0.6.3 sends ArtifactResolve only to an https endpoint.
+	// The metadata stays on plain http, which the SSO fetch boundary allows.
+	server := newIPv4TLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.URL.Path != "/artifact" || req.Method != http.MethodPost {
 			http.NotFound(w, req)
 			return
@@ -76,25 +77,57 @@ func newSAMLHeldArtifact(t *testing.T, allowIDPInitiated bool) *samlHeldArtifact
 	}))
 	t.Cleanup(server.Close)
 	t.Cleanup(f.release)
+	metadataServer := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path != "/metadata" {
+			http.NotFound(w, req)
+			return
+		}
+		w.Header().Set("Content-Type", "application/xml")
+		_, _ = io.WriteString(w, f.metadata.Load().(string))
+	}))
+	t.Cleanup(metadataServer.Close)
 	metadata := strings.Replace(f.idp.metadataXML(), "</IDPSSODescriptor>", `<ArtifactResolutionService Binding="urn:oasis:names:tc:SAML:2.0:bindings:SOAP" Location="`+server.URL+`/artifact" index="0"/></IDPSSODescriptor>`, 1)
 	f.metadata.Store(metadata)
 	useSAMLTestAuthStores(t)
 	p := testSAMLProvider(samlACSTestProvider, true)
 	p.Name, p.DisplayName = "Synthetic SAML", "Synthetic SAML"
-	p.SAML.IDPMetadataURL = server.URL + "/metadata"
+	p.SAML.IDPMetadataURL = metadataServer.URL + "/metadata"
 	p.SAML.AllowIDPInitiated = allowIDPInitiated
 	f.router = newSAMLRouter(t, p)
 	if err := f.router.InitializeSAMLProviders(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	f.service = f.router.samlManager.GetService(p.ID)
+	// Trust the fixture's TLS certificate through the same SSO outbound
+	// client production uses, for this SP and any trust refresh.
+	roots := x509.NewCertPool()
+	roots.AddCert(server.Certificate())
+	client := newSSOHTTPClient(30*time.Second, &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12})
+	f.service.mu.Lock()
+	f.service.httpClient = client
+	f.service.sp.HTTPClient = client
+	f.service.mu.Unlock()
 	return f
+}
+
+// samlTestArtifact returns a SAML 2.0 type 0x0004 artifact
+// (saml-bindings-2.0-os §3.6.4) naming the IdP entityID and the
+// ArtifactResolutionService at index 0, with a fresh message handle.
+func samlTestArtifact(t *testing.T, entityID string) string {
+	t.Helper()
+	sourceID := sha1.Sum([]byte(entityID))
+	handle := make([]byte, 20)
+	if _, err := rand.Read(handle); err != nil {
+		t.Fatal(err)
+	}
+	artifact := append([]byte{0x00, 0x04, 0x00, 0x00}, sourceID[:]...)
+	return base64.StdEncoding.EncodeToString(append(artifact, handle...))
 }
 
 func (f *samlHeldArtifact) start(t *testing.T, requestID, token string) (*httptest.ResponseRecorder, <-chan struct{}) {
 	t.Helper()
 	f.response = f.idp.responseXML(t, f.service, requestID)
-	form := url.Values{"SAMLart": {"synthetic-artifact"}, "RelayState": {"/untrusted-return"}}
+	form := url.Values{"SAMLart": {samlTestArtifact(t, samlManualCertTestIdPEntityID)}, "RelayState": {"/untrusted-return"}}
 	req := httptest.NewRequest("POST", "/api/saml/okta/acs", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if token != "" {
