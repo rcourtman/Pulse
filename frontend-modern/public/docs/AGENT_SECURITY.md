@@ -230,6 +230,30 @@ granting `agent:exec`, opening inbound firewall ports, or running a VPN:
   that split-port agent ingest currently routes `/api/agent/ws` and
   `/api/agents/*` rather than `/api/agent/proxmox-proxy/ws`.
 
+#### Choose the polling route in Settings
+
+From `v6.12.0`, you can set the route without using the API:
+
+1. Install the agent with `--enable-proxmox` on the Proxmox VE or PBS host itself.
+   The agent only reads the Proxmox API on its own machine.
+2. Open **Settings → Infrastructure** and edit the saved PVE or PBS connection.
+   The choice isn't offered while you are adding a new one.
+3. Under **API polling route**, choose **Via agent:** followed by the agent's
+   name. Agents already matched to this connection are listed first and marked
+   **paired**.
+4. Select **Test connection**, then save.
+
+The connection then shows an **Agent proxy** badge. While this route is selected,
+Pulse doesn't use the API credentials or TLS settings saved on the connection.
+To go back, choose **Direct polling (from Pulse server)**.
+
+If the agent sends to this Pulse server as an
+[observer destination](UNIFIED_AGENT.md#observer-destinations), update the agent
+to `v6.12.0` too. The route also needs that destination's `provisionProxmox`
+setting to be on, which is the default. If you turned it off, read
+[what it allows](UNIFIED_AGENT.md#choose-telemetry-only-or-proxmox-registration)
+before changing it. Older agents open the proxy channel only to their primary server.
+
 ## Proxmox Deployment Choices
 
 You do not need a Pulse agent on every Proxmox-related host just to see basic
@@ -247,7 +271,7 @@ manual probes during a freeze or thaw.
 | Goal | Recommended path | Host privilege needed? |
 |---|---|---|
 | PVE/PBS/PMG inventory, node status, VM/container status, storage usage, and normal Proxmox API metrics | Add the Proxmox connection with a read-only or narrowly scoped API token | No |
-| PVE or PBS behind NAT/firewalls without opening inbound API ports or a VPN | Install the monitoring-only agent with `--enable-proxmox` (`proxyAgentId` on the node) so read-only `GET /api2/json/...` runs over `/api/agent/proxmox-proxy/ws` without `--enable-commands` or `agent:exec` (see [Read-Only Outbound Proxmox and PBS API Proxy](#read-only-outbound-proxmox-and-pbs-api-proxy)) | Yes (host agent on the PVE/PBS node, while direct API-only stays preferred when reachable directly) |
+| PVE or PBS behind NAT/firewalls without opening inbound API ports or a VPN | Install the monitoring-only agent with `--enable-proxmox` and [choose it as the polling route](#choose-the-polling-route-in-settings) so read-only `GET /api2/json/...` runs over `/api/agent/proxmox-proxy/ws` without `--enable-commands` or `agent:exec` (see [Read-Only Outbound Proxmox and PBS API Proxy](#read-only-outbound-proxmox-and-pbs-api-proxy)) | Yes (host agent on the PVE/PBS node, while direct API-only stays preferred when reachable directly) |
 | VM filesystem usage and guest information through QEMU Guest Agent | On PVE 9+, use `VM.GuestAgent.Audit` for intended guests; PVE 8 uses the legacy `VM.Monitor` privilege | No host agent for the Proxmox node |
 | Linux guest-memory detail by reading `/proc/meminfo` through QEMU Guest Agent | On PVE 9+, this separate read also needs `VM.GuestAgent.FileRead`; PVE 8 uses `VM.Monitor`. Leave file reads denied if they are not intended — Pulse setup does not grant file-read access automatically | No host agent for the Proxmox node |
 | Configured LXC filesystem capacities and usage | Install the Unified Agent on the owning PVE node; the safe profile uses [socket-free discovery and bounded mount probes](#proxmox-lxc-filesystem-readings-with-the-typed-helper) | Yes, but the safe profile confines it to the root helper rather than a root collector |

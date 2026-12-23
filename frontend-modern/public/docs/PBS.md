@@ -61,15 +61,17 @@ datastore status or backup history to Pulse.
 
 **Zero-VPN outbound agent proxy (NAT or hosted Pulse Cloud):** When Pulse cannot
 reach PBS directly over a LAN or VPN, a monitoring-only agent installed on the
-PBS host with `--enable-proxmox --proxmox-type pbs` can bind `proxyAgentId` on
-the PBS node and proxy strictly read-only `GET /api2/json/...` PBS API queries
+PBS host with `--enable-proxmox --proxmox-type pbs` can proxy strictly
+read-only `GET /api2/json/...` PBS API queries
 over `/api/agent/proxmox-proxy/ws` without enabling `--enable-commands`,
 granting `agent:exec`, or opening inbound firewall ports. The agent keeps its
 local read-only PBS API token on disk in `proxmox-pbs-proxy.json` (`0600`),
 dials local loopback (`https://127.0.0.1:8007`) pinning
-`/etc/proxmox-backup/proxy.pem` when readable, and supports node updates and
-**Test Connection** via `proxyAgentId` without inline PBS credentials in the
-request. Direct API-only remains preferred whenever Pulse can reach PBS
+`/etc/proxmox-backup/proxy.pem` when readable, and needs no PBS credentials in
+Pulse. From `v6.12.0`, you can
+[choose the agent route in Settings](AGENT_SECURITY.md#choose-the-polling-route-in-settings).
+API clients set the same route with `proxyAgentId`.
+Direct API-only remains preferred whenever Pulse can reach PBS
 directly. See
 [Read-Only Outbound Proxmox and PBS API Proxy](AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy).
 
@@ -523,6 +525,12 @@ the pause. Monitoring and alerts are unavailable while Pulse is stopped.
 verified backup point no more than seven days old from a direct PBS connection,
 even if the datastore has no verify job. The verification window is not
 configurable. **Fresh Hours** and backup-age alert settings don't change it.
+If you choose not to run verify jobs, for example on an S3-backed datastore,
+`v6.12.0` and later let you turn this check off. Open
+**Settings → Infrastructure**, edit the PBS connection and untick
+**Expect backup verification**. It is on by default and applies to the whole
+connection, not to one datastore. Turning it off doesn't verify anything:
+Coverage only stops asking for a recent verification from that connection.
 Use **By date** to check when backups arrived and expand a point for its
 **Verification**. Pulse does not see the results of independent restore checks.
 
