@@ -172,7 +172,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                             {offersPro() ? 'With Pro, Patrol' : 'Patrol'} installs updates{' '}
                             {describePatrolUpdateSchedule(saved())}
                             <Show when={saved().backup_days > 0}>
-                              , with a backup from the last {patrolBackupAge(saved().backup_days)}
+                              , with a backup from {patrolBackupAge(saved().backup_days)}
                             </Show>
                             .
                           </p>

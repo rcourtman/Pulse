@@ -38,10 +38,37 @@ const CHECKS: Record<string, CheckWords> = {
     advice: 'Check the backup job on its Proxmox machine.',
   },
   image: { label: 'Container images', several: (n) => `${n} images have trouble` },
+  automatic_updates: {
+    label: 'Updates Patrol installs',
+    several: (n) => `Patrol can't keep ${n} systems updated as you asked`,
+  },
 };
 
 const ORDER = Object.keys(CHECKS);
 const rank = (id: string) => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
+
+/** Everything with security updates waiting, however long they have waited. */
+export const patrolBehindOnSecurity = (rounds: PatrolRounds): Set<string> =>
+  new Set([
+    ...rounds.resources
+      .filter((resource) => resource.issues?.some((issue) => issue.id === 'security_updates'))
+      .map((resource) => resource.resource_id),
+    ...rounds.checks
+      .filter((check) => check.id === 'security_updates')
+      .flatMap((check) => check.noted ?? [])
+      .flatMap((note) => note.resource_ids),
+  ]);
+
+/** Names a few things, and counts the rest. */
+export function namePatrolThings(names: readonly string[], shown = 4): string {
+  const more = names.length - shown;
+  const last = more > 0 ? `${more} more` : names.at(-1);
+  const first = more > 0 ? names.slice(0, shown) : names.slice(0, -1);
+  return first.length > 0 ? `${first.join(', ')} and ${last}` : (last ?? '');
+}
+
+export const patrolRoundName = (rounds: PatrolRounds | null | undefined, id: string): string =>
+  rounds?.resources.find((resource) => resource.resource_id === id)?.name ?? id;
 
 export const patrolRoundCheckLabel = (id: string): string => CHECKS[id]?.label ?? id;
 

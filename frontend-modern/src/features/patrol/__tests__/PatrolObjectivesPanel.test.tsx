@@ -61,7 +61,7 @@ describe('PatrolObjectivesPanel', () => {
 
   it('creates an abstract estate-wide objective from one simple statement', async () => {
     renderPanel();
-    expect(await screen.findByText('Tell Patrol what to look after')).toBeInTheDocument();
+    expect(await screen.findByText('Nothing yet')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Add instruction' }));
     const outcome = screen.getByLabelText('What should Patrol look after?');
@@ -82,7 +82,7 @@ describe('PatrolObjectivesPanel', () => {
 
   it('turns a starter outcome into an editable objective draft', async () => {
     renderPanel();
-    expect(await screen.findByText('Tell Patrol what to look after')).toBeInTheDocument();
+    expect(await screen.findByText('Nothing yet')).toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Tell me 7 days before the disk fills up' }),

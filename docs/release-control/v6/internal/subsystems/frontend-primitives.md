@@ -12308,3 +12308,9 @@ Proofs: `frontend-modern/src/__tests__/AppLayout.test.tsx` and
 person instead of naming how it works inside, such as **How much the model thinks**
 with **Automatic** and **None**. Stored values and controls are unchanged. Proof:
 `frontend-modern/src/components/Settings/__tests__/AISettings.test.tsx`.
+
+### Reasons under a Patrol check (23 December 2026)
+
+The lists under **What Patrol checks** use the native `details` element, as the one
+for gaps already did. No shared control changed. Proof:
+`frontend-modern/src/features/patrol/__tests__/patrolRounds.test.tsx`.

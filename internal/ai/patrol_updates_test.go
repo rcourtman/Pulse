@@ -444,3 +444,91 @@ func TestPatrolListsWhatItCouldKeepUpdated(t *testing.T) {
 		t.Fatalf("listed %+v", got)
 	}
 }
+
+func TestPatrolWritesDownWhatItInstalledAndWhyItDidNot(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.installer.status = PatrolUpdateStatus{Gap: "The node did not answer."}
+	h.sweep(0)
+	h.sweep(patrolUpdateRetryAfter)
+	if entries := h.patrol.Log(); len(entries) != 1 || entries[0].Kind != PatrolLogSkipped || entries[0].Summary != "Patrol could not update it. The node did not answer." {
+		t.Fatalf("the same reason in one window belongs in the log once: %+v", entries)
+	}
+	h.installer.status = PatrolUpdateStatus{Waiting: 4, Packages: []string{"bash", "openssl", "curl", "sudo"}}
+	const says = "Installed 4 updates: bash, openssl, curl and 1 more."
+	if plan := h.sweep(patrolUpdateRetryAfter); plan.LastRun.Summary != says {
+		t.Fatalf("last run: %+v", plan.LastRun)
+	}
+	if entries := h.patrol.Log(); len(entries) != 2 || entries[0].Kind != PatrolLogUpdated || entries[0].Summary != says {
+		t.Fatalf("log: %+v", entries)
+	}
+	for says, status := range map[string]PatrolUpdateStatus{
+		"":                                      {Waiting: 1},
+		"Installed 1 update: bash.":             {Waiting: 1, Packages: []string{"bash"}},
+		"Installed 2 updates: bash and curl.":   {Waiting: 2, Packages: []string{"bash", "curl"}},
+		"Installed 9 updates: bash and 8 more.": {Waiting: 9, Packages: []string{"bash"}},
+	} {
+		if got := status.installedSentence(); got != says {
+			t.Errorf("got %q, want %q", got, says)
+		}
+	}
+}
+
+func TestPatrolIgnoresACountFromBeforeItsUpdate(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.installer.status = PatrolUpdateStatus{Waiting: 3, Packages: []string{"a", "b", "c"}, CheckedAt: h.now.Add(-time.Minute)}
+	plan := h.sweep(0)
+	if plan.LastRun.State != PatrolUpdateInstalled {
+		t.Fatalf("last run: %+v", plan.LastRun)
+	}
+	h.patrol.SetUpdateInstaller(h.installer)
+	if status, _ := h.patrol.UpdateStatus(context.Background(), "pihole"); status.Waiting != 0 {
+		t.Fatalf("still counts what was installed: %+v", status)
+	}
+	h.sweep(24 * time.Hour)
+	if len(h.installer.requests) != 1 {
+		t.Fatal("acted on a count from before the last update")
+	}
+	h.installer.status.CheckedAt = h.now
+	if h.sweep(patrolUpdateRecheck + time.Second); len(h.installer.requests) != 2 {
+		t.Fatal("did not install what came after")
+	}
+}
+
+func TestPatrolRoundSaysWhenAScheduleCannotRun(t *testing.T) {
+	container := roundContainer()
+	rounds := newRoundHarness(t, container)
+	store := NewInMemoryPatrolUpdatePlanStore()
+	installer := &fakeUpdateInstaller{}
+	rounds.patrol.SetUpdatePlanStore(store)
+	rounds.patrol.SetUpdateInstaller(installer)
+	rounds.patrol.updatesFrom = rounds.now
+	if _, err := store.Save(dailyUpdatePlan(), rounds.now); err != nil {
+		t.Fatal(err)
+	}
+	look := func(status PatrolUpdateStatus) PatrolRoundCheck {
+		installer.subjects = []PatrolUpdateSubject{{ResourceID: "pihole", Status: status}}
+		rounds.round(time.Minute)
+		return rounds.check("pihole", PatrolRoundUpdates)
+	}
+	if check := look(PatrolUpdateStatus{Waiting: 2}); check.State != PatrolRoundOK || !strings.Contains(check.Summary, "every day") {
+		t.Fatalf("a schedule that works: %+v", check)
+	}
+	if check := rounds.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundOK {
+		t.Fatalf("security updates that Patrol installs are taken care of: %+v", check)
+	}
+	if check := look(PatrolUpdateStatus{Gap: "Commands are off.", Fix: PatrolUpdateFixCommands}); check.State != PatrolRoundAttention || !strings.HasSuffix(check.Summary, "Commands are off.") {
+		t.Fatalf("a schedule that needs setup: %+v", check)
+	}
+	if err := store.record("pihole", func(plan *PatrolUpdatePlan) {
+		plan.LastRun = &PatrolUpdateRun{At: rounds.now, State: PatrolUpdateSkipped, Summary: "No recent backup."}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if check := look(PatrolUpdateStatus{Waiting: 2}); check.State != PatrolRoundAttention || check.Summary != "No recent backup." {
+		t.Fatalf("a window that passed without an update: %+v", check)
+	}
+	// Somebody else installed them.
+	if check := look(PatrolUpdateStatus{}); check.State != PatrolRoundOK {
+		t.Fatalf("nothing left to install: %+v", check)
+	}
+}

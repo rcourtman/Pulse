@@ -34,6 +34,7 @@ import {
   suggestedPatrolUpdateSchedule,
 } from './PatrolUpdateFields';
 import { PatrolUpdateGap } from './PatrolUpdateGap';
+import { patrolBehindOnSecurity } from './patrolRoundsPresentation';
 import { sessionCanActOnPatrolActions } from './patrolSessionAccess';
 import { KEEP_UPDATED_QUERY, KEEP_UPDATED_SECURITY } from './patrolWorkspaceRouting';
 
@@ -156,11 +157,7 @@ export const PatrolUpdatesPanel: Component = () => {
     if (handedOver || !wanted || !subjects() || !rounds) return;
     handedOver = true;
     if (needsPro() || !canChange()) return;
-    const behind = new Set(
-      rounds.resources
-        .filter((resource) => resource.issues?.some((issue) => issue.id === KEEP_UPDATED_SECURITY))
-        .map((resource) => resource.resource_id),
-    );
+    const behind = patrolBehindOnSecurity(rounds);
     start(
       available()
         .map((subject) => subject.resource_id)
@@ -248,19 +245,27 @@ export const PatrolUpdatesPanel: Component = () => {
             <Name subject={props.subject} />
             <span class="text-muted">
               :{' '}
-              {plan().stopped
-                ? `Patrol stopped after a failed update. ${plan().last_run?.summary ?? ''}`
-                : status().gap ||
-                  [
-                    status().waiting > 0
-                      ? `${updates(status().waiting)} waiting for the next window.`
-                      : status().stale_lists
-                        ? 'Its package lists are missing or old. Patrol fetches new ones in the next window.'
-                        : 'No updates waiting.',
-                    plan().last_run
-                      ? `${plan().last_run!.summary} ${formatRelativeTime(plan().last_run!.at, { now: now() })}.`
-                      : '',
-                  ].join(' ')}
+              <Show
+                when={!plan().stopped && status().gap}
+                fallback={
+                  plan().stopped
+                    ? `Patrol stopped after a failed update. ${plan().last_run?.summary ?? ''}`
+                    : [
+                        status().waiting > 0
+                          ? `${updates(status().waiting)} waiting for the next window.`
+                          : status().stale_lists
+                            ? 'Its package lists are missing or old. Patrol fetches new ones in the next window.'
+                            : 'No updates waiting.',
+                        plan().last_run
+                          ? `Last time, ${formatRelativeTime(plan().last_run!.at, { now: now() })}: ${plan().last_run!.summary}`
+                          : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')
+                }
+              >
+                <PatrolUpdateGap status={status()} onChanged={() => void load()} />
+              </Show>
               <Show when={status().reboot_required}> It needs a restart to finish.</Show>
             </span>
           </p>
@@ -487,7 +492,7 @@ export const PatrolUpdatesPanel: Component = () => {
                           {count(group.subjects.length, 'thing', 'things')},{' '}
                           {describePatrolUpdateSchedule(group.schedule)}
                           {group.schedule.backup_days > 0
-                            ? `, with a backup from the last ${patrolBackupAge(group.schedule.backup_days)}`
+                            ? `, with a backup from ${patrolBackupAge(group.schedule.backup_days)}`
                             : ''}
                         </h3>
                         <Show when={canChange() && !needsPro()}>

@@ -3252,8 +3252,8 @@ old where they would otherwise say that nothing waits. Proof:
 worst first (`patrolNeeds.ts`). A finding takes the place of the everyday check
 that noticed the same thing on the same resource, and the totals under **What
 Patrol checks** count it as needing somebody. A check that is mostly unknown is
-grey and leads with what can't be checked. The list says so when it can't see most
-security updates, and it never says that all is in order when the findings could
+grey and leads with what can't be checked. The list says so when it can't see
+security updates somewhere, and it never says that all is in order when the findings could
 not be loaded. Opening a finding draws the same review as Activity
 (`FindingsPanel` with `reviewOnly`). The list with filters and history is
 **Everything Patrol found** in Activity.
@@ -3274,3 +3274,14 @@ model of the plan and the usual model check.
 Proofs: `patrolRounds.test.tsx`, `PatrolIntelligenceSurface.test.tsx`,
 `PatrolSetupPanel.render.test.tsx`, `patrolFindingHandoffs.test.ts` and
 `AIIntelligence.test.tsx`.
+
+### What waits is said, not hidden (23 December 2026)
+
+When nothing needs anybody, the Overview says that all is in order only if no
+security updates are waiting and none are out of sight. Otherwise it names where
+they wait, or counts the systems it can't see. **What is worth knowing** and **Why
+some can't be checked** under each check name the resources. A schedule that can't
+run is under **Needs you** with a link to it, and its row offers the setup that
+fixes it. Skipped updates are in **Done for you this week** with the reason.
+
+Proofs: `patrolRounds.test.tsx`, `PatrolUpdatesPanel.test.tsx`.

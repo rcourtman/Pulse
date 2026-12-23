@@ -204,6 +204,10 @@ func patrolMachineUpdateTarget(resource unified.Resource) (patrolUpdateTarget, s
 	case !agent.PackageUpdates.Supported || strings.TrimSpace(agent.PackageUpdates.Manager) != "apt":
 		return patrolUpdateTarget{}, "Patrol can install updates on Debian, Ubuntu and other systems that use APT, and this is not one of them."
 	}
+	if gap := ai.PatrolMachineCheckProblem(resource.Agent.PackageUpdates.Error); gap != "" {
+		// A count of zero says nothing when the check itself failed.
+		return patrolUpdateTarget{}, gap
+	}
 	return packageUpdateTarget(resource, resource.Agent.PackageUpdates), ""
 }
 
@@ -306,6 +310,12 @@ func (i *patrolUpdateInstaller) status(registry *patrolUpdateRegistry, resourceI
 		subject, _ := hostUpdateSubjectOf(target.resource)
 		status.StaleLists = subject.updates.StaleLists
 	}
+	if subject, found := hostUpdateSubjectOf(target.resource); found && subject.updates != nil {
+		status.CheckedAt = subject.updates.CheckedAt
+		for _, pkg := range subject.updates.Packages {
+			status.Packages = append(status.Packages, pkg.Name)
+		}
+	}
 	if target.resource.Agent != nil && target.resource.Agent.PackageUpdates != nil {
 		status.RebootRequired = target.resource.Agent.PackageUpdates.RebootRequired
 	}
@@ -334,7 +344,7 @@ func (i *patrolUpdateInstaller) blocked(ctx context.Context, resourceID string, 
 	}
 	for _, refused := range catalog.Refused {
 		if refused.Name == target.capability {
-			return refused.Reason
+			return patrolUpdateRefusal(refused.ReasonCode, refused.Reason)
 		}
 	}
 	for _, capability := range catalog.Runnable {
@@ -373,7 +383,7 @@ func (i *patrolUpdateInstaller) InstallUpdates(ctx context.Context, plan ai.Patr
 			err = request.Planned(planned)
 		}
 		if err != nil {
-			return patrolUpdateRun(unified.ActionAuditRecord{ID: planned}, err)
+			return patrolUpdateRun(unified.ActionAuditRecord{ID: planned}, err, request.CheckOnly)
 		}
 		actionID = planned
 	}
@@ -394,7 +404,7 @@ func (i *patrolUpdateInstaller) InstallUpdates(ctx context.Context, plan ai.Patr
 			record = current
 		}
 	}
-	return patrolUpdateRun(record, err)
+	return patrolUpdateRun(record, err, request.CheckOnly || record.Request.CapabilityName == hostPackageCheckCapability)
 }
 
 func (i *patrolUpdateInstaller) plan(ctx context.Context, plan ai.PatrolUpdatePlan, request ai.PatrolUpdateRequest) (string, error) {
@@ -407,7 +417,7 @@ func (i *patrolUpdateInstaller) plan(ctx context.Context, plan ai.PatrolUpdatePl
 		return "", &patrolUpdateGapError{gap}
 	}
 	if request.CheckOnly != (target.capability == hostPackageCheckCapability) {
-		return "", &patrolUpdateGapError{"Not installed. The list of updates changed while Patrol was preparing them."}
+		return "", &patrolUpdateGapError{patrolUpdateNotDone(request.CheckOnly) + patrolUpdateListChanged}
 	}
 	proposal := aicontracts.ActionProposal{ResourceID: target.resource.ID, CapabilityName: target.capability}
 	broker := &patrolActionBroker{orgID: i.orgID, lifecycle: i.resources.ActionLifecycle, policy: i.policy}
@@ -490,7 +500,8 @@ func (e *patrolUpdateGapError) Error() string { return e.gap }
 
 // patrolUpdateRun says what happened. Only a record that shows nothing was
 // changed may be tried again without a person.
-func patrolUpdateRun(record unified.ActionAuditRecord, err error) ai.PatrolUpdateRun {
+func patrolUpdateRun(record unified.ActionAuditRecord, err error, checkOnly bool) ai.PatrolUpdateRun {
+	notDone := patrolUpdateNotDone(checkOnly)
 	run := ai.PatrolUpdateRun{At: time.Now().UTC(), ActionID: record.ID}
 	switch record.State {
 	case unified.ActionStateExecuting:
@@ -506,7 +517,7 @@ func patrolUpdateRun(record unified.ActionAuditRecord, err error) ai.PatrolUpdat
 		result := unified.CanonicalActionResultV2(record)
 		switch {
 		case result.Execution.Status == unified.ActionExecutionNotRun:
-			run.State, run.Summary = ai.PatrolUpdateSkipped, "Not installed. "+patrolUpdateRefusal(result.Execution)
+			run.State, run.Summary = ai.PatrolUpdateSkipped, notDone+patrolUpdateRefusal(result.Execution.ReasonCode, result.Execution.Summary)
 		case result.Execution.Status != unified.ActionExecutionSucceeded:
 			run.State, run.Summary = ai.PatrolUpdateFailed, result.Execution.Summary
 			if record.Request.CapabilityName == hostPackageUpdateCapability {
@@ -532,31 +543,43 @@ func patrolUpdateRun(record unified.ActionAuditRecord, err error) ai.PatrolUpdat
 	case errors.As(err, &gap):
 		run.Summary = gap.gap
 	case errors.As(err, &refused) && refused.Readiness.Reason != "":
-		run.Summary = "Not installed. " + refused.Readiness.Reason
+		run.Summary = notDone + patrolUpdateRefusal(refused.Readiness.ReasonCode, refused.Readiness.Reason)
 	case errors.Is(err, unified.ErrActionPolicyAuthorizationRevoked), errors.Is(err, unified.ErrActionEmergencyStop):
-		run.Summary = "Not installed, because it was no longer allowed when it was about to start."
+		run.Summary = notDone + "It was no longer allowed when it was about to start."
 	default:
 		log.Warn().Err(err).Str("action_id", record.ID).Msg("Patrol updates: not installed")
-		run.Summary = "Not installed. Something changed while Patrol was preparing the update."
+		run.Summary = notDone + "Something changed while Patrol was preparing it."
 	}
 	return run
 }
 
-// patrolUpdateRefusal says in plain words why a machine changed nothing.
-func patrolUpdateRefusal(execution unified.ActionExecutionTruth) string {
-	switch execution.ReasonCode {
+const patrolUpdateListChanged = "The list of updates changed while Patrol was preparing them."
+
+func patrolUpdateNotDone(checkOnly bool) string {
+	if checkOnly {
+		return "Patrol could not look for new updates. "
+	}
+	return "Not installed. "
+}
+
+// patrolUpdateRefusal says in plain words why a machine changed nothing. The
+// reasons on record are written for a person who approves an action.
+func patrolUpdateRefusal(reasonCode, recorded string) string {
+	switch reasonCode {
 	case agentexec.ActionRefusalPackageIndexRefreshFailed:
 		return "The machine couldn't refresh its package lists. The Pulse agent's log there has the details."
 	case agentexec.ActionRefusalPackageInventoryChanged:
-		return "The list of updates changed while Patrol was preparing them."
+		return patrolUpdateListChanged
 	case agentexec.ActionRefusalPackageManagerBusy:
 		return "The Pulse agent was busy with other package work."
 	case agentexec.ActionRefusalPackageManagerUnhealthy:
 		return "Its package manager reports a problem, such as a half-installed package, that needs fixing first."
+	case agentexec.ActionRefusalPackagePreflightTimedOut:
+		return "The machine took too long to answer."
 	case agentexec.ActionRefusalPackagePreflightFailed:
 		return "Its package manager couldn't work out what to install."
 	}
-	return execution.Summary
+	return strings.TrimSuffix(recorded, " Refresh the plan before approving it.")
 }
 
 type patrolUpdateView struct {

@@ -19,6 +19,7 @@ const VARIANT: Record<PatrolLogEntry['kind'], StatusIndicatorVariant> = {
   cleared: 'success',
   updated: 'success',
   failed: 'danger',
+  skipped: 'warning',
 };
 
 const describe = (entry: PatrolLogEntry): string => {
@@ -82,7 +83,7 @@ export const PatrolHandledPanel: Component = () => {
   const handled = createMemo(() =>
     entries().filter(
       (entry) =>
-        (entry.kind === 'updated' || entry.kind === 'failed') &&
+        (entry.kind === 'updated' || entry.kind === 'failed' || entry.kind === 'skipped') &&
         now() - Date.parse(entry.at) < RECENT_MS,
     ),
   );

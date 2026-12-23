@@ -247,6 +247,11 @@ export interface PatrolRoundResource {
   issues?: PatrolRoundCheck[];
 }
 
+export interface PatrolRoundReason {
+  summary: string;
+  resource_ids: string[];
+}
+
 export interface PatrolRoundCheckTotals {
   id: string;
   ok: number;
@@ -254,7 +259,9 @@ export interface PatrolRoundCheckTotals {
   attention: number;
   unknown: number;
   /** Why Patrol couldn't check, most common reason first. */
-  gaps?: { summary: string; resource_ids: string[] }[];
+  gaps?: PatrolRoundReason[];
+  /** What is worth knowing and needs nothing done. */
+  noted?: PatrolRoundReason[];
 }
 
 /** Patrol's last look at everything. It uses no AI. */
@@ -286,7 +293,7 @@ export async function getPatrolRoundChecks(resourceId: string): Promise<PatrolRo
 /** Something Patrol noticed or did. */
 export interface PatrolLogEntry {
   at: string;
-  kind: 'started' | 'problem' | 'cleared' | 'updated' | 'failed';
+  kind: 'started' | 'problem' | 'cleared' | 'updated' | 'failed' | 'skipped';
   resource_id?: string;
   name?: string;
   check?: string;

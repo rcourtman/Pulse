@@ -49,6 +49,10 @@ type PatrolUpdateStatus struct {
 	NeedsPro       bool `json:"needs_pro,omitempty"`
 	Waiting        int  `json:"waiting"`
 	RebootRequired bool `json:"reboot_required,omitempty"`
+	// Packages names what is waiting, for the record of what was installed.
+	Packages []string `json:"-"`
+	// CheckedAt is when the machine counted what is waiting, where it said so.
+	CheckedAt time.Time `json:"-"`
 	// CanCheck is set when nothing is waiting as far as the machine knows, and
 	// it can be asked to look again. Many never refresh their package lists.
 	CanCheck bool `json:"-"`
@@ -122,7 +126,35 @@ func (p *PatrolService) UpdateStatus(ctx context.Context, resourceID string) (Pa
 	if installer == nil {
 		return PatrolUpdateStatus{}, false
 	}
-	return installer.UpdateStatus(ctx, resourceID), true
+	var plan *PatrolUpdatePlan
+	if store := p.GetUpdatePlanStore(); store != nil {
+		if found, ok := store.Get(resourceID); ok {
+			plan = &found
+		}
+	}
+	return p.settledUpdateStatus(installer.UpdateStatus(ctx, resourceID), plan, time.Now()), true
+}
+
+// settledUpdateStatus leaves out what the machine has not caught up with yet.
+func (p *PatrolService) settledUpdateStatus(status PatrolUpdateStatus, plan *PatrolUpdatePlan, now time.Time) PatrolUpdateStatus {
+	p.mu.RLock()
+	from := p.updatesFrom
+	p.mu.RUnlock()
+	if status.Fix == PatrolUpdateFixCommands && now.Before(from) {
+		// An agent says whether it takes commands only once it has reconnected.
+		status.Gap, status.Fix, status.FixHostID = "Pulse has just started and is waiting for its agent to report.", "", ""
+	}
+	if plan != nil && plan.countsInstalled(status) {
+		status.Waiting, status.Packages = 0, nil
+	}
+	return status
+}
+
+// countsInstalled is true while a machine's count is from before Patrol's last
+// update there, so it still counts what has been installed.
+func (p PatrolUpdatePlan) countsInstalled(status PatrolUpdateStatus) bool {
+	return p.LastRun != nil && p.LastRun.State == PatrolUpdateInstalled &&
+		!status.CheckedAt.IsZero() && status.CheckedAt.Before(p.LastRun.At)
 }
 
 // UpdateSubjects lists everything whose updates could be handed to Patrol, with
@@ -152,6 +184,7 @@ func (p *PatrolService) UpdateSubjects(ctx context.Context) ([]PatrolUpdateSubje
 		} else if subject.Repeats {
 			continue
 		}
+		subject.Status = p.settledUpdateStatus(subject.Status, subject.Plan, time.Now())
 		listed = append(listed, subject)
 	}
 	for _, plan := range plans {
@@ -233,10 +266,15 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 	checkOnly := false
 	if !resuming {
 		status := installer.UpdateStatus(ctx, plan.ResourceID)
-		reason := status.Gap
+		reason := ""
 		checkOnly = status.CanCheck && !progress.Checked
 		switch {
-		case reason != "":
+		case status.Gap != "":
+			reason = "Patrol could not update it. " + status.Gap
+		case plan.countsInstalled(status):
+			progress.NextTry = now.Add(patrolUpdateRecheck)
+			save(nil, false)
+			return
 		case status.NeedsPro:
 			reason = "Not installed, because installing updates needs Pulse Pro."
 		case status.Waiting == 0 && !checkOnly:
@@ -245,14 +283,20 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 			save(nil, false)
 			return
 		case status.Blocked != "":
-			reason = status.Blocked
+			reason = "Patrol could not update it. " + status.Blocked
 		case !checkOnly:
 			reason = plan.backupGap(status, now)
 		}
 		if reason != "" {
 			progress.NextTry = now.Add(patrolUpdateRetryAfter)
-			save(&PatrolUpdateRun{At: now, State: PatrolUpdateSkipped, Summary: reason}, false)
+			run := PatrolUpdateRun{At: now, State: PatrolUpdateSkipped, Summary: reason}
+			save(&run, false)
+			p.logSkippedUpdate(plan, run, progress.Window)
 			return
+		}
+		progress.Updates = ""
+		if !checkOnly {
+			progress.Updates = status.installedSentence()
 		}
 		progress.Attempt++
 		progress.StartedAt = now
@@ -289,6 +333,9 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		run.State = PatrolUpdateFailed
 		run.Summary = "Patrol lost contact during the update and can't tell whether it finished."
 	}
+	if run.State == PatrolUpdateInstalled && progress.Updates != "" {
+		run.Summary = progress.Updates
+	}
 	switch run.State {
 	case PatrolUpdateRunning:
 		progress.NextTry = now.Add(patrolUpdateRecheck)
@@ -303,10 +350,87 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		progress.RequestID, progress.ActionID, progress.NextTry, progress.Done = "", "", time.Time{}, true
 	}
 	save(&run, run.State == PatrolUpdateFailed)
-	p.logUpdate(plan.ResourceID, run)
+	if run.State == PatrolUpdateSkipped {
+		p.logSkippedUpdate(plan, run, progress.Window)
+	} else {
+		p.logUpdate(plan.ResourceID, run)
+	}
 	if run.State == PatrolUpdateFailed {
 		p.raiseUpdateFinding(plan, run)
 	}
+}
+
+// installedSentence says what is about to be installed, for when it has been.
+func (s PatrolUpdateStatus) installedSentence() string {
+	if s.Waiting == 0 || len(s.Packages) == 0 {
+		return ""
+	}
+	const named = 3
+	names := s.Packages[:min(named, len(s.Packages))]
+	sentence := "Installed " + patrolCount(s.Waiting, "update", "updates") + ": "
+	if more := s.Waiting - len(names); more > 0 {
+		return sentence + strings.Join(names, ", ") + fmt.Sprintf(" and %d more.", more)
+	}
+	if last := len(names) - 1; last > 0 {
+		return sentence + strings.Join(names[:last], ", ") + " and " + names[last] + "."
+	}
+	return sentence + names[0] + "."
+}
+
+// logSkippedUpdate writes down why nothing was installed, once per window. Patrol
+// tries again every few minutes, and mostly for the same reason.
+func (p *PatrolService) logSkippedUpdate(plan PatrolUpdatePlan, run PatrolUpdateRun, window time.Time) {
+	if last := plan.LastRun; last != nil && last.State == PatrolUpdateSkipped && last.Summary == run.Summary && !last.At.Before(window) {
+		return
+	}
+	p.logUpdate(plan.ResourceID, run)
+}
+
+// plannedUpdateChecks says for each schedule whether Patrol can do what it was
+// asked. An instruction that can't be carried out needs somebody.
+func (p *PatrolService) plannedUpdateChecks(now time.Time) map[string]PatrolRoundCheck {
+	p.mu.RLock()
+	installer, store, from := p.updateInstaller, p.updatePlans, p.updatesFrom
+	p.mu.RUnlock()
+	if installer == nil || store == nil || len(store.List()) == 0 {
+		return nil
+	}
+	subjects, err := p.UpdateSubjects(context.Background())
+	if err != nil {
+		log.Warn().Err(err).Msg("Patrol could not check its update schedules")
+		return nil
+	}
+	checks := make(map[string]PatrolRoundCheck)
+	for _, subject := range subjects {
+		// A failed update already has a finding of its own.
+		if subject.Plan == nil || subject.Plan.Stopped {
+			continue
+		}
+		check := PatrolRoundCheck{ID: PatrolRoundUpdates}
+		if now.Before(from) {
+			check.State, check.Summary = PatrolRoundUnknown, "Pulse has just started and is waiting for fresh data."
+		} else {
+			check.State, check.Summary = subject.Plan.keptUp(subject.Status, now)
+		}
+		checks[canonicalPatrolScopeToken(subject.ResourceID)] = check
+	}
+	return checks
+}
+
+func (p PatrolUpdatePlan) keptUp(status PatrolUpdateStatus, now time.Time) (PatrolRoundState, string) {
+	switch {
+	case status.NeedsPro:
+		return PatrolRoundAttention, "Patrol no longer keeps it updated, because installing updates needs Pulse Pro."
+	case status.Fix != "":
+		return PatrolRoundAttention, "Patrol can't keep it updated. " + status.Gap
+	}
+	// Anything else may sort itself out while a window is open.
+	_, open := p.OpenWindow(now)
+	pending := status.Gap != "" || status.Waiting > 0 || status.CanCheck
+	if last := p.LastRun; !open && pending && last != nil && last.State == PatrolUpdateSkipped && !last.At.Before(p.UpdatedAt) {
+		return PatrolRoundAttention, last.Summary
+	}
+	return PatrolRoundOK, "Patrol keeps it updated " + p.Schedule() + "."
 }
 
 // backupGap says which backup is missing before Patrol may change a guest.

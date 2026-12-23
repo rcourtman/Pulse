@@ -175,8 +175,55 @@ describe('what needs you', () => {
   });
 
   it('says when nothing needs anybody', async () => {
-    await show(PatrolRoundsPanel, round({ attention: 0, resources: [] }));
+    await show(PatrolRoundsPanel, round({ attention: 0, checks: [], resources: [] }));
     expect(screen.getByText('Everything Patrol checked is in order.')).toBeInTheDocument();
+  });
+
+  it('does not call things in order while updates wait or cannot be seen', async () => {
+    const pihole = { resource_id: 'pihole', name: 'Pi-hole', type: 'vm', state: 'ok' as const };
+    await show(
+      PatrolRoundsPanel,
+      round({
+        attention: 0,
+        checks: [
+          {
+            id: 'security_updates',
+            ok: 1,
+            notes: 1,
+            attention: 0,
+            unknown: 1,
+            noted: [{ summary: '2 security updates are waiting.', resource_ids: ['pihole'] }],
+            gaps: [{ summary: 'Update checks are off.', resource_ids: ['nas'] }],
+          },
+        ],
+        resources: [pihole],
+      }),
+    );
+    expect(screen.queryByText('Everything Patrol checked is in order.')).toBeNull();
+    expect(screen.getByText(/Security updates are waiting on Pi-hole\./)).toBeInTheDocument();
+    expect(screen.getByText(/can't see security updates on 1 of 3 systems\./)).toBeInTheDocument();
+  });
+
+  it('leads to the schedules that cannot run', async () => {
+    const stuck = "Patrol can't keep it updated. Commands are off.";
+    await show(
+      PatrolRoundsPanel,
+      round({
+        resources: [
+          {
+            resource_id: 'pve',
+            name: 'pve',
+            type: 'agent',
+            state: 'attention',
+            issues: [issue('automatic_updates', stuck)],
+          },
+        ],
+      }),
+    );
+    expect(screen.getByRole('link', { name: 'Open the update schedule' })).toHaveAttribute(
+      'href',
+      '/patrol/protection',
+    );
   });
 
   it('puts what a finding calls critical first, in the same list', async () => {
@@ -245,7 +292,9 @@ describe('what Patrol checks', () => {
   it('says how many it could not check, and why', async () => {
     await show(PatrolChecksPanel);
     expect(screen.getByText("2 need you · 1 can't be checked")).toBeInTheDocument();
-    expect(screen.getByText('1: Update checks are off.')).toBeInTheDocument();
+    expect(screen.getByText(/Update checks are off\.$/)).toHaveTextContent(
+      'nas: Update checks are off.',
+    );
     expect(screen.getByText(/^Every 5 minutes, using/)).toBeInTheDocument();
   });
 

@@ -16,6 +16,7 @@ import { Button, ButtonLink } from '@/components/shared/Button';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { StatusDot } from '@/components/shared/StatusDot';
+import type { PatrolRoundReason } from '@/api/patrol';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
 import { useResources } from '@/hooks/useResources';
 import { aiIntelligenceStore, type UnifiedFinding } from '@/stores/aiIntelligence';
@@ -29,7 +30,9 @@ import { showError } from '@/utils/toast';
 import {
   acceptedPatrolRoundIssues,
   describePatrolRoundInterval,
+  namePatrolThings,
   patrolRoundCheckLabel,
+  patrolRoundName,
   sortPatrolRoundChecks,
   type PatrolRoundIssue,
   type PatrolRoundIssueGroup,
@@ -46,7 +49,6 @@ import {
 } from './patrolWorkspaceRouting';
 
 const LINK_CLASS = 'text-blue-600 underline-offset-2 hover:underline dark:text-blue-400';
-const NAMED = 4;
 const PREVIEW = 8;
 const TOUCH = 'min-h-11 sm:min-h-0';
 
@@ -88,7 +90,11 @@ export const PatrolRoundsPanel: Component<{
     const updates = rounds()?.checks.find((check) => check.id === KEEP_UPDATED_SECURITY);
     if (!updates || !checked()) return null;
     const total = updates.ok + updates.notes + updates.attention + updates.unknown;
-    return updates.unknown * 2 > total ? { count: updates.unknown, total } : null;
+    return updates.unknown > 0 ? { count: updates.unknown, total } : null;
+  });
+  const behind = createMemo(() => {
+    const updates = rounds()?.checks.find((check) => check.id === KEEP_UPDATED_SECURITY);
+    return checked() ? (updates?.noted ?? []).flatMap((note) => note.resource_ids) : [];
   });
   const accepted = createMemo(() => acceptedPatrolRoundIssues(rounds()));
   const canChange = createMemo(() => sessionCanManagePatrolObjectives());
@@ -177,13 +183,7 @@ export const PatrolRoundsPanel: Component<{
               <span class="min-w-0 flex-1">
                 <span class="block font-medium text-base-content">{props.group.title}</span>
                 <span class="block truncate text-xs text-muted group-open:hidden">
-                  {props.group.issues
-                    .slice(0, NAMED)
-                    .map((issue) => issue.name)
-                    .join(', ')}
-                  {props.group.issues.length > NAMED
-                    ? ` and ${props.group.issues.length - NAMED} more`
-                    : ''}
+                  {namePatrolThings(props.group.issues.map((issue) => issue.name))}
                 </span>
               </span>
             </summary>
@@ -200,6 +200,16 @@ export const PatrolRoundsPanel: Component<{
               </For>
             </ul>
           </details>
+        </Show>
+        <Show when={props.group.id === 'automatic_updates' && sessionCanActOnPatrolActions()}>
+          <ButtonLink
+            href={buildPatrolWorkspacePath('protection')}
+            variant="secondary"
+            size="sm"
+            class={`mt-2 ${TOUCH}`}
+          >
+            Open the update {props.group.issues.length === 1 ? 'schedule' : 'schedules'}
+          </ButtonLink>
         </Show>
         <Show when={props.group.advice}>
           <p class="mt-0.5 text-xs text-muted">{props.group.advice}</p>
@@ -313,7 +323,9 @@ export const PatrolRoundsPanel: Component<{
                 class="h-4 w-4 text-emerald-600 dark:text-emerald-400"
                 aria-hidden="true"
               />
-              Everything Patrol checked is in order.
+              {unseen() || behind().length > 0
+                ? 'Nothing needs you right now.'
+                : 'Everything Patrol checked is in order.'}
             </p>
           }
         >
@@ -346,14 +358,30 @@ export const PatrolRoundsPanel: Component<{
             </div>
           </Show>
         </Show>
+        <Show when={behind().length > 0}>
+          <p class="border-t border-border px-4 py-2 text-sm text-muted sm:px-5">
+            Security updates are waiting on{' '}
+            {namePatrolThings(behind().map((id) => patrolRoundName(rounds(), id)))}. Many systems
+            install these by themselves, so Patrol asks you after a week.{' '}
+            <Show when={sessionCanActOnPatrolActions()}>
+              <A
+                href={`${buildPatrolWorkspacePath('protection')}?${KEEP_UPDATED_QUERY}=${KEEP_UPDATED_SECURITY}`}
+                class={`flex w-fit items-center sm:inline-flex ${LINK_CLASS} ${TOUCH}`}
+              >
+                Let Patrol install them
+              </A>
+            </Show>
+          </p>
+        </Show>
         <Show when={unseen()}>
           {(gap) => (
             <p class="border-t border-border px-4 py-2 text-sm text-muted sm:px-5">
-              Patrol can't see security updates on {gap().count} of {gap().total} systems.{' '}
+              Patrol can't see security updates on {gap().count} of {gap().total}{' '}
+              {gap().total === 1 ? 'system' : 'systems'}.{' '}
               <Show when={sessionCanManagePatrolObjectives()}>
                 <A
                   href={buildPatrolWorkspacePath('protection')}
-                  class={`inline-flex items-center ${LINK_CLASS} ${TOUCH}`}
+                  class={`flex w-fit items-center sm:inline-flex ${LINK_CLASS} ${TOUCH}`}
                 >
                   See what each one needs
                 </A>
@@ -384,6 +412,29 @@ export const PatrolRoundsPanel: Component<{
     </Show>
   );
 };
+
+/** Why a check says what it says, with the things it says it about. */
+const Reasons: Component<{ title: string; reasons?: PatrolRoundReason[] }> = (props) => (
+  <Show when={props.reasons?.length}>
+    <details class="ml-5 text-xs text-muted">
+      <summary class="cursor-pointer py-3 sm:py-0.5">{props.title}</summary>
+      <ul class="mt-1 space-y-1">
+        <For each={props.reasons}>
+          {(reason) => (
+            <li class="wrap-break-word">
+              <span class="text-base-content">
+                {namePatrolThings(
+                  reason.resource_ids.map((id) => patrolRoundName(patrolRoundsStore.rounds(), id)),
+                )}
+              </span>
+              : {reason.summary}
+            </li>
+          )}
+        </For>
+      </ul>
+    </details>
+  </Show>
+);
 
 /** What Patrol looks at on its rounds, and where it can't. */
 export const PatrolChecksPanel: Component = () => {
@@ -441,19 +492,11 @@ export const PatrolChecksPanel: Component = () => {
                       .join(' · ')}
                   </span>
                 </div>
-                <Show when={check.unknown > 0 && check.gaps?.length}>
-                  <details class="ml-5 text-xs text-muted">
-                    <summary class="cursor-pointer py-3 sm:py-0">Why some can't be checked</summary>
-                    <ul class="mt-1 space-y-1">
-                      <For each={check.gaps}>
-                        {(gap) => (
-                          <li>
-                            {gap.resource_ids.length}: {gap.summary}
-                          </li>
-                        )}
-                      </For>
-                    </ul>
-                  </details>
+                <Show when={check.notes > 0}>
+                  <Reasons title="What is worth knowing" reasons={check.noted} />
+                </Show>
+                <Show when={check.unknown > 0}>
+                  <Reasons title="Why some can't be checked" reasons={check.gaps} />
                 </Show>
               </li>
             )}

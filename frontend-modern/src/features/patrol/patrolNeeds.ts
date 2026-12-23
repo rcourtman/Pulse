@@ -71,11 +71,20 @@ export function listPatrolNeeds<F extends Finding>(
 export function patrolCheckTotals(rounds: PatrolRounds | null, findings: readonly Finding[]) {
   return (rounds?.checks ?? []).map((check) => {
     let { ok, notes, attention, unknown } = check;
+    let noted = check.noted;
     for (const resource of rounds?.resources ?? []) {
       if (!findings.some((finding) => covers(finding, resource.resource_id, check.id))) continue;
       if (resource.issues?.some((issue) => issue.id === check.id && !issue.accepted)) continue;
       if (check.gaps?.some((gap) => gap.resource_ids.includes(resource.resource_id))) {
         unknown = Math.max(0, unknown - 1);
+      } else if (noted?.some((note) => note.resource_ids.includes(resource.resource_id))) {
+        notes = Math.max(0, notes - 1);
+        noted = noted
+          .map((note) => ({
+            ...note,
+            resource_ids: note.resource_ids.filter((id) => id !== resource.resource_id),
+          }))
+          .filter((note) => note.resource_ids.length > 0);
       } else if (check.id === 'health' || check.id === 'running') {
         // One category, two checks. Each thing is looked at by one of them.
         const storage = resource.type === 'storage' || resource.type === 'physical_disk';
@@ -86,6 +95,6 @@ export function patrolCheckTotals(rounds: PatrolRounds | null, findings: readonl
       }
       attention += 1;
     }
-    return { ...check, ok, notes, attention, unknown };
+    return { ...check, ok, notes, attention, unknown, noted };
   });
 }

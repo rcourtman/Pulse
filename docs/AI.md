@@ -213,6 +213,10 @@ containers you choose. It is off everywhere until you turn it on.
 - **When something goes wrong.** If nothing was changed, Patrol tries up to 3 times
   in the same window. If an update fails partway, Patrol tells you and stops
   updating that machine until you save the schedule again.
+- **When a schedule can't run.** If Patrol can't do what you asked, for example
+  because commands were turned off or there was no recent backup, it is listed
+  under **Needs you** with the reason. Each update Patrol installed or skipped is
+  listed by name under **Activity**.
 - **You can always stop it.** The emergency stop and a **never automatic** setting on
   a resource win over every schedule. The end of the window stops new updates from
   starting. An update that has already begun is always finished, because breaking

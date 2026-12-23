@@ -9,11 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/actionlifecycle"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
 type updateInstallerFixture struct {
@@ -446,5 +448,27 @@ func TestPatrolSeesANodeAndItsAgentAsOneMachine(t *testing.T) {
 	target, gap := patrolGuestContainerUpdateTarget(view, container)
 	if target.fix != ai.PatrolUpdateFixCommands || target.fixHostID != view.machines()[0].ID {
 		t.Fatalf("container: %q, fix %q on %q", gap, target.fix, target.fixHostID)
+	}
+}
+
+func TestPatrolDoesNotTakeAFailedCheckForNothingWaiting(t *testing.T) {
+	f := newUpdateInstallerFixture(t, func(resource *unified.Resource) {
+		updates := resource.Agent.PackageUpdates
+		updates.PendingCount, updates.Packages, updates.Error = 0, nil, agentshost.APTInspectionFailed
+	})
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); !strings.Contains(status.Gap, "The last check failed") {
+		t.Fatalf("status = %+v", status)
+	}
+}
+
+func TestPatrolUpdateWordsSuitWhatWasAsked(t *testing.T) {
+	refused := &actionlifecycle.AvailabilityRefusedError{Readiness: unified.ResourceActionReadiness{
+		ReasonCode: agentexec.ActionRefusalPackageInventoryChanged, Reason: "Refresh the plan before approving it.",
+	}}
+	for checkOnly, starts := range map[bool]string{false: "Not installed. ", true: "Patrol could not look for new updates. "} {
+		run := patrolUpdateRun(unified.ActionAuditRecord{}, refused, checkOnly)
+		if run.State != ai.PatrolUpdateSkipped || run.Summary != starts+patrolUpdateListChanged {
+			t.Errorf("run = %+v", run)
+		}
 	}
 }

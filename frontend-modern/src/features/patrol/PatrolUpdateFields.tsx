@@ -34,7 +34,8 @@ export const describePatrolUpdateSchedule = (schedule: Schedule) => {
   return `every ${days} between ${toClock(schedule.start_minute)} and ${toClock(schedule.end_minute)}`;
 };
 
-export const patrolBackupAge = (days: number) => (days === 1 ? 'a day' : `${days} days`);
+export const patrolBackupAge = (days: number) =>
+  days === 1 ? 'the last day' : `the last ${days} days`;
 
 export const suggestedPatrolUpdateSchedule = (guest: boolean): Schedule => ({
   days: [],
@@ -120,7 +121,7 @@ export const PatrolUpdateFields: Component<{
             onChange={(event) => update({ backup_days: Number(event.currentTarget.value) })}
           >
             <For each={BACKUP_DAYS}>
-              {(days) => <option value={String(days)}>the last {patrolBackupAge(days)}</option>}
+              {(days) => <option value={String(days)}>{patrolBackupAge(days)}</option>}
             </For>
             <option value="0">Don't check for a backup</option>
           </FormSelect>
