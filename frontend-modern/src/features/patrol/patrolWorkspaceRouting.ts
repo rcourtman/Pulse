@@ -19,3 +19,7 @@ export function parsePatrolWorkspaceView(pathname: string): PatrolWorkspaceView 
   const match = /^\/patrol\/(protection|activity)\/?$/.exec(pathname);
   return match ? (match[1] as PatrolWorkspaceView) : 'inbox';
 }
+
+/** Opens the picker of what Patrol keeps updated with something chosen. */
+export const KEEP_UPDATED_QUERY = 'keep-updated';
+export const KEEP_UPDATED_SECURITY = 'security_updates';

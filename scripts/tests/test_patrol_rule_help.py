@@ -87,7 +87,7 @@ class PatrolRuleHelpTests(unittest.TestCase):
     def test_documented_controls_match_the_existing_production_flow(self):
         guide = GUIDE.read_text().split("##### Older builds without rule controls\n", 1)[0]
         ui = (ROOT / "frontend-modern/src/features/patrol/PatrolSuppressionRules.tsx").read_text()
-        for label in ["Suppression rules", "Remove rule", "Remove this rule", "Cancel",
+        for label in ["What Patrol ignores for good", "Remove rule", "Remove this rule", "Cancel",
                       "Reload rules", "Rule ID", "All resources", "All categories"]:
             with self.subTest(label=label):
                 self.assertIn(f"**{label}**", guide)
@@ -115,7 +115,7 @@ class PatrolRuleHelpTests(unittest.TestCase):
         self.assertIn("automatically reopen previously dismissed", guide)
         self.assertIn("other rules and finding history intact", guide)
         self.assertIn("**Reopen finding**", guide)
-        self.assertIn("**Finding options\nand history**", guide)
+        self.assertIn("use **Reopen finding** in **Everything\nPatrol found**", guide)
 
     def test_cancel_is_read_only_and_hides_finding_decisions(self):
         result = self.run_snippet()

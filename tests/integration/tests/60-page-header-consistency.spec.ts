@@ -29,8 +29,8 @@ const PAGE_HEADER_ROUTES = [
     slug: "patrol",
     route: "/patrol",
     title: "Patrol",
-    description:
-      "See what needs a decision, choose the next step, and keep a verified record.",
+    // Patrol says how things are now instead of describing the page.
+    description: /^Patrol (checked \d+ things?\.|is making|has nothing)/,
   },
 ] as const;
 

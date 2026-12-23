@@ -36,6 +36,9 @@ func TestHostAPTActionResultPreservesAgentObservedAndServerReceivedTimes(t *test
 	if !truth.Evidence[0].ObservedAt.Equal(checkedAt) || !truth.Evidence[0].ReceivedAt.Equal(observedAt) {
 		t.Fatalf("evidence timestamps = %#v", truth.Evidence[0])
 	}
+	if !result.Verification.RanAt.Equal(checkedAt) {
+		t.Fatalf("the record says it was verified at %v", result.Verification.RanAt)
+	}
 	if truth.Evidence[0].ObserverTrustDomain != truth.Evidence[0].ExecutorTrustDomain {
 		t.Fatalf("same-agent evidence was falsely independent: %#v", truth.Evidence[0])
 	}

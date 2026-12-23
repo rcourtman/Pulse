@@ -707,14 +707,25 @@ func ApplyActionResultV2(result *ExecutionResult, canonical ActionResultV2) (*Ex
 func LegacyActionVerificationFromV2(canonical ActionResultV2) *ActionVerificationResult {
 	switch canonical.Verification.Status {
 	case ActionVerificationConfirmed:
-		return &ActionVerificationResult{Ran: true, Success: true, Note: canonical.Verification.Summary}
+		return &ActionVerificationResult{Ran: true, Success: true, RanAt: newestEvidenceAt(canonical.Verification.Evidence), Note: canonical.Verification.Summary}
 	case ActionVerificationContradicted:
-		return &ActionVerificationResult{Ran: true, Success: false, Note: canonical.Verification.Summary}
+		return &ActionVerificationResult{Ran: true, Success: false, RanAt: newestEvidenceAt(canonical.Verification.Evidence), Note: canonical.Verification.Summary}
 	case ActionVerificationInconclusive:
 		return &ActionVerificationResult{Ran: false, Success: false}
 	default:
 		return nil
 	}
+}
+
+// newestEvidenceAt is when the state was last read, or zero without evidence.
+func newestEvidenceAt(evidence []ActionEvidence) time.Time {
+	var newest time.Time
+	for _, item := range evidence {
+		if item.ObservedAt.After(newest) {
+			newest = item.ObservedAt
+		}
+	}
+	return newest
 }
 
 // LegacyActionResultProjection derives the one-window compatibility result

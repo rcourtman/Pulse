@@ -22,11 +22,16 @@ vi.mock('@/features/platformPage/PlatformResourceDetailTableRow', async () => {
     ...actual,
     PlatformResourceDetailTableRow: (props: {
       resource: Resource;
+      parentHost?: Resource;
       open: boolean;
       detailRowId: string;
     }) => (
       <Show when={props.open}>
-        <tr id={props.detailRowId} data-testid={`vm-drawer-${props.resource.id}`}>
+        <tr
+          id={props.detailRowId}
+          data-testid={`vm-drawer-${props.resource.id}`}
+          data-parent-host-id={props.parentHost?.id ?? ''}
+        >
           <td colSpan={7}>Drawer for {props.resource.name}</td>
         </tr>
       </Show>
@@ -338,5 +343,80 @@ describe('StandaloneVirtualMachinesTable', () => {
     expect(screen.getByText('vm-alpha')).toBeInTheDocument();
     expect(screen.getByText('vm-beta')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+  });
+
+  it('dims retained VM metrics when the host agent is stale, keeps live rows crisp, and forwards parentHost to the drawer', () => {
+    const staleHost = makeResource({
+      id: 'agent:stale-box',
+      name: 'StaleBox',
+      type: 'agent',
+      sourceStatus: { agent: { status: 'stale' } },
+    });
+    const staleVm = makeResource({
+      id: 'agent:stale-box:libvirt:domain-stale',
+      name: 'kvm-stale',
+      parentId: 'agent:stale-box',
+      parentName: 'StaleBox',
+      technology: 'libvirt',
+      virtualMachine: { runtimeState: 'running', hypervisor: 'libvirt', vcpus: 4 },
+      cpu: { current: 42 },
+      memory: { current: 64, used: 8 * 1024 ** 3, total: 12 * 1024 ** 3 },
+      diskIO: { readRate: 1024 * 1024, writeRate: 1024 * 512 },
+      network: { rxBytes: 1024 * 256, txBytes: 1024 * 128 },
+    });
+
+    render(() => (
+      <StandaloneVirtualMachinesTable
+        vms={[pulseDev, staleVm]}
+        machines={[tower, staleHost]}
+        emptyIcon={<span />}
+        emptyTitle="No virtual machines"
+        emptyDescription="Empty"
+      />
+    ));
+
+    const liveRow = document.querySelector(
+      '[data-standalone-vm-row="agent:tower:libvirt:domain-1"]',
+    )!;
+    expect(liveRow.querySelectorAll('[data-standalone-vm-reading="last-known"]')).toHaveLength(0);
+    expect(liveRow.querySelectorAll('.opacity-50')).toHaveLength(0);
+
+    const staleRow = document.querySelector(
+      '[data-standalone-vm-row="agent:stale-box:libvirt:domain-stale"]',
+    )!;
+    const dimmedReadings = staleRow.querySelectorAll('[data-standalone-vm-reading="last-known"]');
+    expect(dimmedReadings).toHaveLength(4);
+    for (const node of dimmedReadings) {
+      expect(node).toHaveClass('opacity-50');
+      expect(node).toHaveTextContent(', last known');
+    }
+    // Name, host, and stale cue stay at full opacity.
+    expect(
+      within(staleRow as HTMLElement)
+        .getByText('kvm-stale')
+        .closest('.opacity-50'),
+    ).toBeNull();
+    expect(
+      within(staleRow as HTMLElement)
+        .getByText('StaleBox')
+        .closest('.opacity-50'),
+    ).toBeNull();
+    expect(
+      within(staleRow as HTMLElement)
+        .getByLabelText('Running · Stale')
+        .closest('.opacity-50'),
+    ).toBeNull();
+    expect(
+      within(staleRow as HTMLElement)
+        .getByText(/^stale(?:\s·|$)/i)
+        .closest('.opacity-50'),
+    ).toBeNull();
+
+    // Expanding the VM drawer passes the resolved parentHost so drawer history sees parent staleness.
+    fireEvent.click(within(staleRow as HTMLElement).getByText('kvm-stale'));
+    expect(screen.getByTestId('vm-drawer-agent:stale-box:libvirt:domain-stale')).toHaveAttribute(
+      'data-parent-host-id',
+      'agent:stale-box',
+    );
   });
 });

@@ -2,6 +2,7 @@ package hostagent
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,8 +17,9 @@ import (
 )
 
 // containerInspectionTimeout bounds one container, so that a slow one can't
-// use up the time of the others.
-const containerInspectionTimeout = 20 * time.Second
+// use up the time of the others. Starting a command in a container takes a
+// second, but many times that on a busy node.
+const containerInspectionTimeout = time.Minute
 
 var containerPackageCommands = [][]string{
 	{"apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade"},
@@ -25,6 +27,8 @@ var containerPackageCommands = [][]string{
 	{"env", "DEBIAN_FRONTEND=noninteractive", "APT_LISTCHANGES_FRONTEND=none", "NEEDRESTART_MODE=a",
 		"apt-get", "-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold", "upgrade"},
 	{"dpkg", "--audit"},
+	{"cat", "/etc/os-release"},
+	{"ls", "-lan", "--time-style=+%s", aptListsDir},
 }
 
 // isContainerPackageInvocation accepts `pct exec <vmid> -- ` followed by one of
@@ -103,6 +107,27 @@ func (c *containerPackageUpdates) manager(vmid int) *packageUpdateManager {
 		command = append(append(command, name), args...)
 		return packageCommandResult(c.typed.runCommand(ctx, nil, typedActionCatalogContainerPackage, "pct", command...))
 	}
+	// Proxmox knows only which family the system belongs to, not its version.
+	manager.osRelease = func(ctx context.Context) (string, string) {
+		result := manager.run(ctx, nil, "cat", "/etc/os-release")
+		if result.err != nil || result.exitCode != 0 {
+			return "", ""
+		}
+		return parseOSRelease(result.stdout)
+	}
+	manager.staleLists = func(ctx context.Context, now time.Time) (bool, error) {
+		result := manager.run(ctx, nil, "ls", "-lan", "--time-style=+%s", aptListsDir)
+		switch {
+		case result.exitCode == 2:
+			// What ls answers when the directory itself is not there.
+			return true, nil
+		case result.err != nil:
+			return false, result.err
+		case result.exitCode != 0:
+			return false, fmt.Errorf("listing the package lists: exit code %d", result.exitCode)
+		}
+		return aptListingStale(result.stdout, now), nil
+	}
 	c.managers[vmid] = manager
 	return manager
 }
@@ -130,6 +155,28 @@ func proxmoxLXCUsesAPT(config string) bool {
 		}
 	}
 	return false
+}
+
+// parseOSRelease reads the ID and version of a system. The file is data from
+// inside a container, so anything but a plain word is left out.
+func parseOSRelease(content string) (id, version string) {
+	value := func(raw string) string {
+		raw = strings.Trim(strings.TrimSpace(raw), `"'`)
+		if len(raw) > 32 || strings.ContainsFunc(raw, func(r rune) bool {
+			return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '.' && r != '-' && r != '_'
+		}) {
+			return ""
+		}
+		return raw
+	}
+	for line := range strings.Lines(content) {
+		if raw, found := strings.CutPrefix(line, "ID="); found {
+			id = value(raw)
+		} else if raw, found := strings.CutPrefix(line, "VERSION_ID="); found {
+			version = value(raw)
+		}
+	}
+	return id, version
 }
 
 // refresh inspects the running containers in the background, one at a time.

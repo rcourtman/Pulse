@@ -4757,6 +4757,7 @@ func convertHostPackageUpdateStatus(report *agentshost.Report, observedAt time.T
 			Name:             strings.TrimSpace(pkg.Name),
 			InstalledVersion: strings.TrimSpace(pkg.InstalledVersion),
 			AvailableVersion: strings.TrimSpace(pkg.AvailableVersion),
+			Security:         pkg.Security,
 		}
 	}
 	result := &models.HostPackageUpdateStatus{
@@ -4769,6 +4770,9 @@ func convertHostPackageUpdateStatus(report *agentshost.Report, observedAt time.T
 		CheckedAt:          status.CheckedAt.UTC(),
 		ObservedAt:         observedAt.UTC(),
 		RebootRequired:     status.RebootRequired,
+		StaleLists:         status.StaleLists && status.PendingCount <= 0,
+		OSName:             strings.TrimSpace(status.OSName),
+		OSVersion:          strings.TrimSpace(status.OSVersion),
 		Error:              strings.TrimSpace(status.Error),
 	}
 	// Legacy reports keep their package count, never a fabricated refresh.

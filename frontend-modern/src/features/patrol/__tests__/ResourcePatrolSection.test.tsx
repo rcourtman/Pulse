@@ -10,6 +10,9 @@ const api = vi.hoisted(() => ({
   deletePatrolObjective: vi.fn(),
   getPatrolApp: vi.fn(),
   getPatrolUpdates: vi.fn(),
+  getPatrolRounds: vi.fn(),
+  getPatrolRoundChecks: vi.fn(),
+  changePatrolRounds: vi.fn(),
 }));
 const access = vi.hoisted(() => ({ canManage: true }));
 
@@ -55,6 +58,8 @@ describe('ResourcePatrolSection', () => {
     api.getPatrolObjectives.mockImplementation(async () => [...saved]);
     api.getPatrolApp.mockResolvedValue({ apps: [] });
     api.getPatrolUpdates.mockResolvedValue({ apps: [] });
+    api.getPatrolRounds.mockRejectedValue(new Error('Not here'));
+    api.getPatrolRoundChecks.mockResolvedValue([]);
     api.createPatrolObjective.mockImplementation(async (input) => {
       saved.push(watch({ id: input.brief, brief: input.brief }));
     });
@@ -76,7 +81,7 @@ describe('ResourcePatrolSection', () => {
       { kind: 'do', text: 'keep it updated', detail: "It won't change anything.", ready: false },
     ]);
     show();
-    fireEvent.input(screen.getByLabelText('What should Patrol look after in Pi-hole?'), {
+    fireEvent.input(screen.getByLabelText('What else should Patrol look after in Pi-hole?'), {
       target: { value: 'tell me if it stops and keep it updated' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
@@ -117,7 +122,7 @@ describe('ResourcePatrolSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop watching' }));
     await waitFor(() => expect(api.deletePatrolObjective).toHaveBeenCalledWith('one', 4));
     expect(
-      await screen.findByText('Patrol is not watching anything here yet.'),
+      await screen.findByText('You have not given Patrol any instructions here yet.'),
     ).toBeInTheDocument();
   });
 

@@ -475,18 +475,22 @@ function getFindingsNeedingAttentionFor(findings: UnifiedFinding[]) {
   );
 }
 
-function getPatrolOpenWorkCount(): number {
-  const activeFindingIds = new Set(
+// What Patrol's open findings are about: the resource, or the finding itself
+// where there is none. A fix that waits for approval counts before its finding
+// has loaded.
+function getPatrolOpenWorkSubjects(): string[] {
+  const open = new Map(
     patrolFindings()
       .filter((finding) => finding.status === 'active')
-      .map((finding) => finding.id),
+      .map((finding) => [finding.id, finding.resourceId || finding.id] as const),
   );
   for (const approval of getLivePatrolPendingApprovals()) {
-    if (approval.targetId) {
-      activeFindingIds.add(approval.targetId);
+    const id = approval.targetId;
+    if (id && !open.has(id)) {
+      open.set(id, patrolFindings().find((finding) => finding.id === id)?.resourceId || id);
     }
   }
-  return activeFindingIds.size;
+  return [...new Set(open.values())];
 }
 
 // ============================================
@@ -727,8 +731,8 @@ export const aiIntelligenceStore = {
   get patrolNeedsAttentionCount() {
     return this.patrolFindingsNeedingAttention.length;
   },
-  get patrolOpenWorkCount() {
-    return getPatrolOpenWorkCount();
+  get patrolOpenWorkSubjects() {
+    return getPatrolOpenWorkSubjects();
   },
 
   async loadPendingApprovals() {

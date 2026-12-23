@@ -175,7 +175,7 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
             "Newly created or recreated Proxmox VE clients stay `pending` with no `lastError` until their first connectivity poll completes",
             "classify transport or TLS errors as `unreachable` rather than `unauthorized`",
             "ICMP ping, TCP port, UDP, DNS, HTTP, or HTTPS probes.",
-            "top-level **Availability** page (`/availability`)",
+            "**Settings → Monitoring → Availability checks** or, once a check exists, the **Availability** page (`/availability`)",
         ):
             with self.subTest(api_phrase=phrase):
                 self.assertIn(phrase, api_text)

@@ -23,7 +23,7 @@
       "baselineGzip": 103570
     },
     "AIIntelligence": {
-      "baselineGzip": 79585
+      "baselineGzip": 91570
     },
     "useWorkloadsState": {
       "baselineGzip": 57035
@@ -61,8 +61,8 @@
     "vendor-icons": {
       "baselineGzip": 11260
     },
-    "useUnifiedResources": {
-      "baselineGzip": 10845
+    "typeColumnContract": {
+      "baselineGzip": 11601
     },
     "messages.fr": {
       "baselineGzip": 10775
@@ -128,7 +128,7 @@
       "baselineGzip": 6654
     },
     "aiPatrolCost": {
-      "baselineGzip": 6019
+      "baselineGzip": 7875
     },
     "AvailabilityDrawerHistory": {
       "baselineGzip": 5935

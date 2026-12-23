@@ -56,7 +56,7 @@ describe('Patrol weekly summary help', () => {
     expect(text).toContain('largest number checked in one run, not a count of distinct resources');
     expect(text).toContain('older open findings are not included');
     expect(text).toContain('current mode, not a history of mode changes');
-    expect(text).toContain('zero in this summary is not proof that no action took place');
+    expect(text).toContain('Zero in this summary is not proof that no action took place');
     expect(text).toContain('Pending approvals can include actions created before the window');
   });
 

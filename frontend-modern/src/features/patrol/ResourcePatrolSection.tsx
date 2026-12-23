@@ -18,6 +18,7 @@ import { patrolWatchStore } from '@/stores/patrolWatches';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { PatrolAppConnection } from './PatrolAppConnection';
+import { ResourcePatrolChecks } from './ResourcePatrolChecks';
 import { PatrolUpdateSchedule } from './PatrolUpdateSchedule';
 import { presentPatrolWatch } from './patrolWatchPresentation';
 import {
@@ -130,6 +131,10 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
         </InlineNotice>
       </Show>
 
+      <ResourcePatrolChecks resourceId={props.resourceId} />
+
+      <PatrolUpdateSchedule resourceId={props.resourceId} />
+
       <Show when={sessionCanManagePatrolSettings()}>
         <PatrolAppConnection
           resourceId={props.resourceId}
@@ -152,7 +157,7 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
               }}
             >
               <FormTextarea
-                label={`What should Patrol look after in ${props.resourceName}?`}
+                label={`What else should Patrol look after in ${props.resourceName}?`}
                 rows="2"
                 maxlength="2048"
                 density="compact"
@@ -263,22 +268,20 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
         </Show>
       </Show>
 
-      <PatrolUpdateSchedule resourceId={props.resourceId} />
-
       <section aria-label="What Patrol is watching here">
         <Show
           when={objectives().length > 0}
           fallback={
             <p class="text-sm text-muted">
               {patrolWatchStore.failed() && !patrolWatchStore.loaded()
-                ? "Pulse couldn't load what Patrol is watching."
+                ? "Pulse couldn't load your instructions."
                 : patrolWatchStore.loaded()
-                  ? 'Patrol is not watching anything here yet.'
+                  ? 'You have not given Patrol any instructions here yet.'
                   : 'Loading…'}
             </p>
           }
         >
-          <h4 class="text-sm font-semibold text-base-content">Watching</h4>
+          <h4 class="text-sm font-semibold text-base-content">Your instructions</h4>
           <ul class="mt-1.5 divide-y divide-border rounded-lg border border-border">
             <For each={objectives()}>
               {(objective) => {

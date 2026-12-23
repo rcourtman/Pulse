@@ -1,6 +1,7 @@
+import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { sessionCanExecuteAI } from '@/stores/sessionCapabilities';
 import { createMemo, type Accessor } from 'solid-js';
-import type { Resource, ResourceRelationship } from '@/types/resource';
+import type { Resource, ResourceAvailabilityMeta, ResourceRelationship } from '@/types/resource';
 import type { HostNetworkInterface } from '@/types/api';
 import { requiresGovernedResourceDisplay } from '@/types/resource';
 import type { ResourceVMwareMeta } from '@/types/resource';
@@ -52,7 +53,11 @@ import {
   type KubernetesPlatformData,
   type PlatformData,
 } from '@/components/Infrastructure/resourceDetailMappers';
-import { getAgentReadingsLastKnownReason } from '@/features/standalone/standaloneStaleness';
+import {
+  getAgentReadingsLastKnownReason,
+  getStandaloneMachineStaleness,
+  getStandaloneVMStaleness,
+} from '@/features/standalone/standaloneStaleness';
 import {
   getResourceGuestReadPrecaution,
   toDiscoveryConfig,
@@ -81,6 +86,8 @@ import {
   getResourceMetricsHistoryGroups,
   getResourceMetricsHistoryTarget,
   hasLiveResourceMetricsHistoryStaleAge,
+  isStandaloneAgentVM,
+  isTrueNASScopedResource,
   resourceSupportsMetricsHistory,
 } from './resourceDetailDrawerMetricsHistoryModel';
 import {
@@ -93,7 +100,12 @@ import { buildVMwareDetailSections } from './resourceDetailDrawerVmwareModel';
 import { buildTrueNASDetailSections } from './resourceDetailDrawerTrueNASModel';
 import { buildKubernetesDetailSections } from './resourceDetailDrawerKubernetesModel';
 import { getResourceHealthIssuePresentation } from './resourceHealthPresentation';
-import { getKubernetesSourceFreshnessNotice } from '@/features/platformPage/resourceStaleness';
+import {
+  getKubernetesSourceFreshnessNotice,
+  getResourceStaleness,
+  hasUnrelatedImpairedSourceFor,
+} from '@/features/platformPage/resourceStaleness';
+import { getAvailabilityProbePresentation } from '@/utils/availabilityProbePresentation';
 import { getPBSServerPollStaleness } from '@/features/proxmox/proxmoxBackupStaleness';
 import { getCephClusterStaleNotice } from '@/features/proxmox/proxmoxCephClusterDrawerModel';
 import { getMailGatewayStaleNotice } from '@/features/proxmox/ProxmoxMailGatewayDrawer';
@@ -114,14 +126,6 @@ interface UseResourceDetailDrawerDerivedStateOptions {
   resourceRelationships?: Accessor<readonly ResourceRelationship[] | null | undefined>;
 }
 
-const isTrueNASDirectDrawerResource = (resource: Resource): boolean =>
-  resource.platformType === 'truenas' ||
-  resource.platformScopes?.includes('truenas') === true ||
-  resource.sources?.includes('truenas') === true ||
-  resource.storage?.platform === 'truenas' ||
-  Boolean(resource.truenas) ||
-  isTrueNASSystemResource(resource);
-
 export const useResourceDetailDrawerDerivedState = (
   options: UseResourceDetailDrawerDerivedStateOptions,
 ) => {
@@ -138,19 +142,18 @@ export const useResourceDetailDrawerDerivedState = (
   const resolveResourceLabel = (resourceId: string): string =>
     resolveResourceLabelInput?.(resourceId)?.trim() || resourceId;
   const dockerContainerStaleNoticeBase = createMemo(() =>
-    resource().type === 'app-container' && !isTrueNASDirectDrawerResource(resource())
+    resource().type === 'app-container' && !isTrueNASScopedResource(resource())
       ? getDockerContainerStaleNotice(resource(), parentHost())
       : null,
   );
   // A container's dot reads its run state, health check, and Docker source
   // freshness, the same mapper its table row uses, so a stale or unhealthy
-  // container is not green here while amber/red in the row above. Kubernetes,
-  // VMware, Proxmox secondary, and TrueNAS resources opened directly without a
-  // table-supplied indicator likewise avoid reading green when collection is
-  // stale, degraded, or errored.
+  // container is not green here while amber/red in the row above. Directly
+  // opened platform, standalone, and availability drawers likewise avoid
+  // reading green when collection is stale, degraded, or errored.
   const statusIndicator = createMemo(() => {
     const current = resource();
-    if (current.type === 'app-container' && !isTrueNASDirectDrawerResource(current)) {
+    if (current.type === 'app-container' && !isTrueNASScopedResource(current)) {
       return applyDockerSourceFreshness(current, mapDockerContainerStatus(current), () =>
         dockerContainerStaleNoticeBase(),
       );
@@ -158,31 +161,30 @@ export const useResourceDetailDrawerDerivedState = (
     const base =
       getAgentFirstReportStatusIndicator(current) ??
       getAgentStatusIndicator({ status: current.status });
-    if (
-      isTrueNASDirectDrawerResource(current) &&
-      base.variant !== 'danger' &&
-      base.variant !== 'warning'
-    ) {
+    if (base.variant === 'danger' || base.variant === 'warning') {
+      return base;
+    }
+    if (isTrueNASScopedResource(current)) {
       const truenasFreshness = getTrueNASStaleNotice(current);
       if (truenasFreshness) {
         return { variant: 'warning' as const, label: truenasFreshness.badge };
       }
     }
-    const isKubernetesDirectResource =
+    if (
       current.type.startsWith('k8s-') ||
       current.type === 'pod' ||
-      current.platformType === 'kubernetes';
-    if (isKubernetesDirectResource && base.variant !== 'danger' && base.variant !== 'warning') {
+      current.platformType === 'kubernetes'
+    ) {
       const k8sFreshness = getKubernetesSourceFreshnessNotice(current);
       if (k8sFreshness) {
         return { variant: 'warning' as const, label: k8sFreshness.label };
       }
     }
-    const isVmwareDirectResource =
+    if (
       current.platformType === 'vmware-vsphere' ||
       current.platformScopes?.includes('vmware-vsphere') === true ||
-      Boolean(current.vmware);
-    if (isVmwareDirectResource && base.variant !== 'danger' && base.variant !== 'warning') {
+      Boolean(current.vmware)
+    ) {
       const vmwareFreshness = getVmwareStaleNotice(current);
       if (vmwareFreshness) {
         return {
@@ -191,17 +193,53 @@ export const useResourceDetailDrawerDerivedState = (
         };
       }
     }
-    if (base.variant !== 'danger' && base.variant !== 'warning') {
-      const proxmoxFreshness =
-        current.type === 'pbs' || current.platformType === 'proxmox-pbs'
-          ? getPBSServerPollStaleness(current, getServerNow())?.badge
-          : current.type === 'pmg' || current.platformType === 'proxmox-pmg'
-            ? getMailGatewayStaleNotice(current)?.badge
-            : current.type === 'ceph'
-              ? getCephClusterStaleNotice(current)?.badge
-              : null;
-      if (proxmoxFreshness) {
-        return { variant: 'warning' as const, label: proxmoxFreshness };
+    const proxmoxFreshness =
+      current.type === 'pbs' || current.platformType === 'proxmox-pbs'
+        ? getPBSServerPollStaleness(current, getServerNow())?.badge
+        : current.type === 'pmg' || current.platformType === 'proxmox-pmg'
+          ? getMailGatewayStaleNotice(current)?.badge
+          : current.type === 'ceph'
+            ? getCephClusterStaleNotice(current)?.badge
+            : null;
+    if (proxmoxFreshness) {
+      return { variant: 'warning' as const, label: proxmoxFreshness };
+    }
+    if (
+      current.type === 'agent' &&
+      current.platformType !== 'vmware-vsphere' &&
+      !current.vmware &&
+      !isTrueNASScopedResource(current)
+    ) {
+      const machineFreshness = getStandaloneMachineStaleness(current, getServerNow(), {
+        includeClockStale: false,
+      });
+      if (machineFreshness) {
+        return {
+          variant: 'warning' as const,
+          label: machineFreshness.kind === 'collection-error' ? 'Collection error' : 'Stale',
+        };
+      }
+    }
+    if (isStandaloneAgentVM(current)) {
+      if (getStandaloneVMStaleness(current, parentHost(), getServerNow())) {
+        return { variant: 'warning' as const, label: 'Stale' };
+      }
+    }
+    if (current.type === 'network-endpoint' || current.platformType === 'availability') {
+      const availability =
+        current.availability ??
+        (current.platformData?.availability as ResourceAvailabilityMeta | undefined);
+      if (availability && availability.enabled !== false) {
+        const probe = getAvailabilityProbePresentation(current, new Date(getServerNow()));
+        if (
+          availability.probeOutcome === 'stale' ||
+          probe?.freshnessLabel === 'stale' ||
+          (probe?.freshnessLabel !== 'fresh' &&
+            getResourceStaleness(current) !== null &&
+            !hasUnrelatedImpairedSourceFor(current, 'availability', { countSourceErrors: true }))
+        ) {
+          return { variant: 'warning' as const, label: 'Stale' };
+        }
       }
     }
     return base;
@@ -531,7 +569,8 @@ export const useResourceDetailDrawerDerivedState = (
       // A resource with stored history charts it on Overview; there is no
       // separate History tab repeating those charts at another range.
       { id: 'overview' as DrawerTab, label: 'Overview' },
-      ...(PATROL_TAB_TYPES.has(resource().type) && sessionCanExecuteAI()
+      ...(PATROL_TAB_TYPES.has(resource().type) &&
+      (sessionCanExecuteAI() || patrolRoundsStore.forResource(resource().id))
         ? [{ id: 'patrol' as DrawerTab, label: 'Patrol' }]
         : []),
       { id: 'manage' as DrawerTab, label: 'Manage' },

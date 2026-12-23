@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "179ec5de39a4ab1f3c05f143e72e6ecbe6bda2fe",
+  "verified_at": "2026-12-23T15:38:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolObjectivesPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx",
+    "frontend-modern/src/features/patrol/patrolNeeds.ts",
+    "frontend-modern/src/features/patrol/patrolRoundsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "8ab2b05a5e5c26f3609659f6beb1e074669b25737cded5f70d5023da5741fc86",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx": "d29bbe1a0f4c08bb731b57ad8275fc111a5758808d29aac6b98503f8ee3fd5f4",
+    "frontend-modern/src/features/patrol/PatrolObjectivesPanel.tsx": "93e78271b697ce23da12f6967bce4d1053a80c4ac0fb4866c42181a5982a5938",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx": "ccce83bd494c2dd0ebe3421774178e3af2654088def1a9275b54b143c7b2c09e",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx": "ac4c1957f7995f0334f636b38ae05caf51f55a4b91f78b2431da4ca4637a1603",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx": "3befcf9e154c525d8cbf2fea148d2d5fbea235148d60850e53946af886fd7cf8",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "378749f373a7d86a389d72c6c04a038be8edee165e96693d3447f4c75891b74b",
+    "frontend-modern/src/features/patrol/patrolNeeds.ts": "441e52a3732c724fae0a9a1ac2a1c1cd6ccd38d6b490b4123458ef4edd3e280d",
+    "frontend-modern/src/features/patrol/patrolRoundsPresentation.ts": "db88d27f6d2089ad267ec12e0b77155680b8869d4bf3ad36577b9a9f228d4e9f"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection",
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1500
+    },
+    {
+      "width": 390,
+      "height": 1900
+    }
+  ],
+  "states": [
+    "Desktop 1440 and phone 390 wide, with no horizontal overflow and no page errors",
+    "Nothing needs anybody while security updates wait and one machine can't be checked",
+    "A schedule that can't run because commands are off",
+    "Installed updates by name and a skipped update with its reason"
+  ],
+  "interactions": [
+    "Opened What is worth knowing and Why some can't be checked",
+    "Opened Your instructions from a schedule that can't run"
+  ]
+}

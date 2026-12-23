@@ -163,29 +163,3 @@ describe('patrolInvestigationContextModel', () => {
     },
   );
 });
-
-describe('Patrol page header IA framing', () => {
-  it('names the operator job on the canonical Patrol surface when control is available', async () => {
-    // The Patrol page header is the most visible piece of operator-facing
-    // copy on the canonical Patrol surface. The IA framing must keep the
-    // product boundary clear without turning the page header into a
-    // mini spec for the full operations loop.
-    const { getPatrolPageHeaderMeta, PATROL_PAGE_DESCRIPTION, PATROL_PAGE_TITLE_TOOLTIP } =
-      await import('@/utils/patrolPagePresentation');
-    expect(PATROL_PAGE_DESCRIPTION).toBe(
-      'See what needs a decision, choose the next step, and keep a verified record.',
-    );
-    expect(PATROL_PAGE_DESCRIPTION).toContain('verified record');
-    expect(PATROL_PAGE_TITLE_TOOLTIP).toBe(PATROL_PAGE_DESCRIPTION);
-    expect(getPatrolPageHeaderMeta()).toMatchObject({
-      title: 'Patrol',
-      description: PATROL_PAGE_DESCRIPTION,
-      titleTooltip: PATROL_PAGE_DESCRIPTION,
-    });
-    expect(getPatrolPageHeaderMeta({ autonomyLocked: true })).toMatchObject({
-      title: 'Patrol',
-      description: PATROL_PAGE_DESCRIPTION,
-      titleTooltip: PATROL_PAGE_DESCRIPTION,
-    });
-  });
-});

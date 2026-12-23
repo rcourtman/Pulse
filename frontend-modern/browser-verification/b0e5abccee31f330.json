@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "ab6eaa0a533f12f59a2531725087d3a9ae24b9ed",
+  "verified_at": "2026-12-23T13:24:43Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "cd393ad1da825644aafb4e9291210c039d3abc333302d2bd33fc3b07fb136188",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx": "641f008a1e3f4b23c87465ad0d8bd88327d7463564752996b0c5dd7cb620643e",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "e395b6772e1e58b70a9d4f73e5062171be90449fc0503735bda9a2581a66f426"
+  },
+  "routes": [
+    "/patrol/protection",
+    "/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Updates panel and a container's Updates card where the package lists are missing or old, with the API answer stubbed",
+    "Container without update information"
+  ],
+  "interactions": [
+    "Opened a container's Patrol tab from the Proxmox table",
+    "Opened the updates panel with a saved schedule"
+  ]
+}

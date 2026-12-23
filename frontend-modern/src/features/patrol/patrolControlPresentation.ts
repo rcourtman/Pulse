@@ -51,29 +51,31 @@ export const PATROL_WORKSPACE_HISTORY_DESCRIPTION = 'Past checks and what Patrol
 
 export const PATROL_WORKSPACE_RUN_RECORD_DESCRIPTION = 'What Patrol found during this run.';
 
-export const PATROL_WORKSPACE_SETUP_TITLE = 'Patrol needs setup';
+export const PATROL_WORKSPACE_SETUP_TITLE = 'AI checks need setup';
 
 export const PATROL_WORKSPACE_SETUP_DESCRIPTION =
-  'Patrol cannot check infrastructure until its selected model passes the Patrol tool check.';
+  'AI checks start once the chosen model passes Patrol’s check. The everyday checks carry on without it.';
 
 export const PATROL_WORKSPACE_BUDGET_PAUSED_DESCRIPTION =
-  'Patrol is paused until the 30-day AI cost budget is raised or the 30-day window rolls on.';
+  'AI checks are paused until the 30-day AI cost budget is raised or the 30-day window rolls on.';
 
 /**
  * The setup workspace subtitle follows the block cause: a used-up cost budget
  * is a spending decision, not a model that failed the tool check (#1789).
  */
+export const PATROL_WORKSPACE_CONNECT_TITLE = 'Connect an AI model';
+
 export const PATROL_WORKSPACE_CONNECT_DESCRIPTION =
-  'Patrol needs an AI model before it can check your infrastructure.';
+  'Optional. The everyday checks and automatic updates work without one.';
 
 export const PATROL_WORKSPACE_RECONNECT_DESCRIPTION =
-  'Your AI provider refused Patrol’s connection. Reconnect it so Patrol can run.';
+  'Your AI provider refused Patrol’s connection. Reconnect it so the AI checks can run.';
 
 export const PATROL_WORKSPACE_UNREACHABLE_DESCRIPTION =
   'Pulse cannot reach your AI provider. Check its address and status on Provider & Models.';
 
 export const PATROL_WORKSPACE_SETUP_ACTIVE_DESCRIPTION =
-  'Connect a model and check it here. Patrol starts once the check passes.';
+  'The AI checks start once the model passes Patrol’s check.';
 
 export function getPatrolWorkspaceSetupDescription(cause?: string | null): string {
   if (cause === 'budget_exhausted') return PATROL_WORKSPACE_BUDGET_PAUSED_DESCRIPTION;
@@ -84,7 +86,7 @@ export function getPatrolWorkspaceSetupDescription(cause?: string | null): strin
   return PATROL_WORKSPACE_SETUP_DESCRIPTION;
 }
 
-export const PATROL_WORKSPACE_QUEUE_TITLE = 'Open work';
+export const PATROL_WORKSPACE_QUEUE_TITLE = 'What Patrol found';
 
 export const PATROL_WORKSPACE_RUN_RECORD_TITLE = 'Check details';
 

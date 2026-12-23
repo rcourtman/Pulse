@@ -5909,14 +5909,9 @@ the authoritative analysis outcome.
    The canonical Patrol page header copy is owned by the
    patrol-intelligence subsystem and must consume from
    `frontend-modern/src/utils/patrolPagePresentation.ts`. The
-   `PatrolIntelligenceHeader` shell on the Patrol API surface reads
-   the title, description, and title tooltip from
-   `getPatrolPageHeaderMeta()` rather than carrying inline copy, so the
-   operator-facing framing of what Patrol owns (watching infrastructure,
-   detecting issues, recording findings, and escalating into governed
-   investigation/action only when the selected Patrol mode
-   allows it) stays tied to the contract instead of drifting between
-   hover and inline.
+   `PatrolPageHeader` reads the title and the one-sentence status from it
+   (`describePatrolRound`), which never calls anything fine before Patrol has
+   looked.
    The Patrol page must not introduce header or workspace trust strips over
    this payload. High-signal trust facts from
    `state.patrolStatus()?.trust` (the `FindingsTrustSummary` block already
@@ -15730,6 +15725,12 @@ also refuse with `package_updates_unavailable` when the connected agent did not
 report that it can install them. An action from a schedule has the origin surface
 `patrol_schedule`. Proofs: `patrol_updates_test.go`, `route_inventory_test.go`.
 
+`GET /api/ai/patrol/updates` without `resource_id` returns `resources`, one entry for
+each machine, guest and app container with its `status` and any `plan`. A `status`
+with a `gap` names the setup that closes it in `fix` (`agent`, `commands` or
+`update_checks`) and the machine that needs it in `fix_host_id`. A machine that no
+Pulse agent reports has no `fix`. Proof: `patrol_updates_test.go`.
+
 ### Package updates inside LXC containers, and looking for them (23 December 2026)
 
 `hostUpdateActionExecutor` acts on a subject: an agent's own machine, or an LXC
@@ -15762,6 +15763,19 @@ Proofs: `ai_chatgpt_handlers_test.go`, `route_inventory_test.go`, `contract_test
 
 Verified by `TestAISettingsHandler_UpdateSettings_PatrolReasoningEffort`.
 
+### Patrol's rounds (23 December 2026)
+
+`GET /api/ai/patrol/rounds` needs `monitoring:read` and returns the last round:
+`enabled`, `completed_at`, `next_at`, `interval_seconds`, `total`, `attention`,
+`checks` (totals and why some can't be checked) and `resources` (`state`,
+`issues`). `?resource_id=` returns every check of one resource, and `?log` what
+Patrol noticed and did. `POST` needs `ai:execute` and the capability to execute
+actions, and takes exactly one of `now`, `enabled`, or `resource_id` with `check`
+and `accepted`. Rounds work with AI turned off. Agent reports carry `security` on
+a waiting package update, and `osName` and `osVersion` for an LXC container.
+Proofs: `patrol_rounds_test.go`, `route_inventory_test.go`,
+`security_regression_test.go`.
+
 ### Summary use counting is a closed contract at schema v27 (23 December 2026)
 
 `POST /api/usage/summary` takes exactly `{ "activity": "open" }`. Like
@@ -15776,3 +15790,36 @@ and type. The Map's route, values and responses are unchanged. Proofs:
 `internal/api/telemetry_page_activity_test.go`,
 `internal/api/telemetry_infrastructure_map_test.go` and
 `frontend-modern/src/api/__tests__/summaryActivity.test.ts`.
+
+### Nothing waiting is not the same as up to date (23 December 2026)
+
+A package update status in agent reports and resources can carry `staleLists`, and
+`GET /api/ai/patrol/updates` returns it as `stale_lists`. It is omitted when false
+and by older agents. Proofs: `patrol_updates_test.go`,
+`PatrolUpdateSchedule.test.tsx`.
+
+### A record says when it was verified (23 December 2026)
+
+`ranAt` of an action's `verification` is the time of the newest evidence, and is
+left out when there is none, where it used to be `0001-01-01T00:00:00Z`. A refusal
+can carry the reason code `package_preflight_timed_out`. `GET
+/api/ai/patrol/updates` lists a Proxmox node and its agent once, under the ID that
+`GET /api/resources` gives the machine. Proofs: `host_apt_action_result_test.go`,
+`patrol_updates_test.go`.
+
+### Patrol page reads existing payloads (23 December 2026)
+
+The single **Needs you** list and the corrected check totals are put together in
+the browser from the rounds and findings payloads as they are. Setup reads
+`providers` and `chatgpt_connected` from the AI settings to decide whether to
+offer the ChatGPT plan. No field is added or changes meaning. Proofs:
+`patrolRounds.test.tsx` and `PatrolSetupPanel.render.test.tsx`.
+
+### Patrol says what waits and why an update did not run (23 December 2026)
+
+An entry of `checks` in `GET /api/ai/patrol/rounds` can carry `noted`, shaped like
+`gaps`, for what is worth knowing. The check `automatic_updates` exists only for a
+resource with an update schedule. Log entries gain the kind `skipped`.
+`GET /api/ai/patrol/updates` returns a `gap` instead of `waiting: 0` when the last
+check on the machine itself failed. Proofs: `patrol_updates_test.go`,
+`patrol_rounds_test.go`.

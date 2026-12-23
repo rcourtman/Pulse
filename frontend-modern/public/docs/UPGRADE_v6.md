@@ -587,6 +587,8 @@ Do not blindly run another updater or downgrade just because the target changed.
 Pulse v6.0.0-rc.6 and later prereleases ship with the platform-shaped top-level
 navigation existing v5 operators already know: Proxmox, Docker, Kubernetes,
 TrueNAS, vSphere, Machines, Availability, Alerts, Patrol, Actions, and Settings.
+In newer releases, **Actions** is a section of **Alerts**, and **Availability**
+appears once you have a check.
 
 The backend unified resource model and `/api/resources` contract remain
 canonical, but the retired rc.1 through rc.5 `/infrastructure`, `/workloads`,

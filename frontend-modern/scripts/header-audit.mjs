@@ -22,6 +22,8 @@ const NON_VISUAL_PAGE_WRAPPERS = new Set([
   'src/pages/Operations.tsx',
   // Bootstrap route that only resolves the workspace destination before navigation.
   'src/pages/RuntimeHome.tsx',
+  // A section of the Alerts page, which draws the header above it.
+  'src/pages/Actions.tsx',
 ]);
 
 const SETTINGS_PANEL_SHIMS = new Set([]);

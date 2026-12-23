@@ -183,7 +183,7 @@ describe('patrolControlPresentation', () => {
   ] satisfies Array<[PatrolAutonomyLevel, string, string]>)(
     'describes %s mode without generic control-level wording',
     (autonomyLevel, currentWorkDetail, workspaceDescription) => {
-      expect(PATROL_WORKSPACE_QUEUE_TITLE).toBe('Open work');
+      expect(PATROL_WORKSPACE_QUEUE_TITLE).toBe('What Patrol found');
       expect(getPatrolReadyWorkDetail({ autonomyLevel })).toBe(currentWorkDetail);
       expect(getPatrolQueueWorkspaceDescription({ autonomyLevel })).toBe(workspaceDescription);
     },

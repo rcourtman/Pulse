@@ -1,0 +1,100 @@
+import type { PatrolRounds } from '@/api/patrol';
+import type { UnifiedFinding } from '@/stores/aiIntelligence';
+import { groupPatrolRoundIssues, type PatrolRoundIssueGroup } from './patrolRoundsPresentation';
+
+type Finding = Pick<UnifiedFinding, 'id' | 'resourceId' | 'category' | 'severity'>;
+
+/** Something that needs somebody, whoever noticed it. */
+export type PatrolNeed<F extends Finding = UnifiedFinding> =
+  | { kind: 'group'; key: string; urgent: false; group: PatrolRoundIssueGroup }
+  | { kind: 'finding'; key: string; urgent: boolean; finding: F };
+
+// What a finding of this category is about, in the words of the everyday
+// checks. Security is left out: an open port and a missing update are not the
+// same problem.
+const CHECKS_OF: Record<string, readonly string[]> = {
+  reliability: ['running', 'health'],
+  capacity: ['disk'],
+  backup: ['backup'],
+};
+
+const covers = (finding: Finding, resourceId: string, checkId: string) =>
+  finding.resourceId === resourceId && Boolean(CHECKS_OF[finding.category]?.includes(checkId));
+
+// Broken things first, then what can wait for a quiet evening.
+const PRESSING = new Set(['running', 'health', 'disk']);
+
+function order(need: PatrolNeed<Finding>): number {
+  if (need.kind === 'group') return PRESSING.has(need.group.id) ? 1 : 3;
+  switch (need.finding.severity) {
+    case 'critical':
+      return 0;
+    case 'warning':
+      return 2;
+    default:
+      return 4;
+  }
+}
+
+/**
+ * One list of what needs somebody, worst first. A finding says more than the
+ * everyday check that noticed the same thing, so it takes that check's place.
+ */
+export function listPatrolNeeds<F extends Finding>(
+  rounds: PatrolRounds | null,
+  findings: readonly F[],
+): PatrolNeed<F>[] {
+  const groups = groupPatrolRoundIssues(rounds, (resourceId, checkId) =>
+    findings.some((finding) => covers(finding, resourceId, checkId)),
+  );
+  const needs: PatrolNeed<F>[] = [
+    ...groups.map(
+      (group) => ({ kind: 'group', key: group.id, urgent: false, group }) as PatrolNeed<F>,
+    ),
+    ...findings.map(
+      (finding) =>
+        ({
+          kind: 'finding',
+          key: finding.id,
+          urgent: finding.severity === 'critical',
+          finding,
+        }) as PatrolNeed<F>,
+    ),
+  ];
+  return needs.sort((a, b) => order(a) - order(b));
+}
+
+/**
+ * The totals of the everyday checks, corrected by what Patrol found besides
+ * them. A disk that a finding calls too full is not one of those that are fine.
+ */
+export function patrolCheckTotals(rounds: PatrolRounds | null, findings: readonly Finding[]) {
+  return (rounds?.checks ?? []).map((check) => {
+    let { ok, notes, attention, unknown } = check;
+    let noted = check.noted;
+    for (const resource of rounds?.resources ?? []) {
+      if (!findings.some((finding) => covers(finding, resource.resource_id, check.id))) continue;
+      if (resource.issues?.some((issue) => issue.id === check.id && !issue.accepted)) continue;
+      if (check.gaps?.some((gap) => gap.resource_ids.includes(resource.resource_id))) {
+        unknown = Math.max(0, unknown - 1);
+      } else if (noted?.some((note) => note.resource_ids.includes(resource.resource_id))) {
+        notes = Math.max(0, notes - 1);
+        noted = noted
+          .map((note) => ({
+            ...note,
+            resource_ids: note.resource_ids.filter((id) => id !== resource.resource_id),
+          }))
+          .filter((note) => note.resource_ids.length > 0);
+      } else if (check.id === 'health' || check.id === 'running') {
+        // One category, two checks. Each thing is looked at by one of them.
+        const storage = resource.type === 'storage' || resource.type === 'physical_disk';
+        if (storage !== (check.id === 'health')) continue;
+        ok = Math.max(0, ok - 1);
+      } else {
+        ok = Math.max(0, ok - 1);
+      }
+      attention += 1;
+    }
+    return { ...check, ok, notes, attention, unknown, noted };
+  });
+}

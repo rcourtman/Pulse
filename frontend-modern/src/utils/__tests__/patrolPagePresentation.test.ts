@@ -1,60 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import {
-  PATROL_PAGE_DESCRIPTION,
-  PATROL_PAGE_MONITOR_DESCRIPTION,
-  PATROL_PAGE_TITLE,
-  PATROL_PAGE_TITLE_TOOLTIP,
-  PATROL_PAGE_WATCH_ONLY_DESCRIPTION,
-  getPatrolPageHeaderMeta,
-} from '@/utils/patrolPagePresentation';
+import type { PatrolRounds } from '@/api/patrol';
+import { describePatrolRound, PATROL_PAGE_TITLE } from '@/utils/patrolPagePresentation';
+
+const round = (overrides: Partial<PatrolRounds> = {}): PatrolRounds => ({
+  enabled: true,
+  completed_at: '2026-12-23T10:00:00Z',
+  total: 12,
+  attention: 0,
+  checks: [],
+  resources: [],
+  ...overrides,
+});
 
 describe('patrolPagePresentation', () => {
-  it('returns canonical Patrol page header metadata in simple operator language', () => {
-    // The page header is the most visible piece of operator-facing copy on
-    // the Patrol surface. It must name the product boundary without making
-    // users learn the full operations-loop model.
+  it('says how things are in one plain sentence', () => {
     expect(PATROL_PAGE_TITLE).toBe('Patrol');
-    expect(PATROL_PAGE_DESCRIPTION).toBe(
-      'See what needs a decision, choose the next step, and keep a verified record.',
+    expect(describePatrolRound(round(), 0)).toBe('Patrol checked 12 things. Nothing needs you.');
+    expect(describePatrolRound(round(), 1)).toBe('Patrol checked 12 things. 1 needs you.');
+    expect(describePatrolRound(round({ total: 1 }), 1)).toBe(
+      'Patrol checked 1 thing. 1 needs you.',
     );
-    expect(PATROL_PAGE_TITLE_TOOLTIP).toBe(PATROL_PAGE_DESCRIPTION);
-    expect(getPatrolPageHeaderMeta()).toEqual({
-      title: 'Patrol',
-      description: 'See what needs a decision, choose the next step, and keep a verified record.',
-      titleTooltip: 'See what needs a decision, choose the next step, and keep a verified record.',
-    });
   });
 
-  it('separates locked watch-only capability from Pro Watch only mode', () => {
-    expect(PATROL_PAGE_WATCH_ONLY_DESCRIPTION).toBe(
-      'See what needs a decision, choose the next step, and keep a verified record.',
+  it('never calls things fine before Patrol has looked', () => {
+    expect(describePatrolRound(round({ completed_at: undefined }), 0)).toBe(
+      'Patrol is making its first round.',
     );
-    expect(PATROL_PAGE_MONITOR_DESCRIPTION).toBe(
-      'Watch only: Patrol checks your estate and brings every current issue to you.',
+    expect(describePatrolRound(round({ total: 0 }), 0)).toBe(
+      'Patrol has nothing to look after yet.',
     );
-    expect(getPatrolPageHeaderMeta({ autonomyLocked: true })).toEqual({
-      title: 'Patrol',
-      description: PATROL_PAGE_WATCH_ONLY_DESCRIPTION,
-      titleTooltip: PATROL_PAGE_WATCH_ONLY_DESCRIPTION,
-    });
-    expect(getPatrolPageHeaderMeta({ autonomyLevel: 'monitor' })).toEqual({
-      title: 'Patrol',
-      description: PATROL_PAGE_MONITOR_DESCRIPTION,
-      titleTooltip: PATROL_PAGE_MONITOR_DESCRIPTION,
-    });
-  });
-
-  it('describes each governed Patrol mode level by what it can actually do', () => {
-    expect(getPatrolPageHeaderMeta({ autonomyLevel: 'approval' })).toMatchObject({
-      description:
-        'Ask first: Patrol investigates and prepares fixes, but every change waits for approval.',
-    });
-    expect(getPatrolPageHeaderMeta({ autonomyLevel: 'assisted' })).toMatchObject({
-      description: 'Safe auto-fix: Patrol may run low- or medium-risk fixes allowed by policy.',
-    });
-    expect(getPatrolPageHeaderMeta({ autonomyLevel: 'full' })).toMatchObject({
-      description:
-        'Autopilot: Patrol may act automatically within policy and still asks when approval is required.',
-    });
+    expect(describePatrolRound(round({ enabled: false }), 0)).toBe(
+      "Patrol's checks are turned off.",
+    );
   });
 });

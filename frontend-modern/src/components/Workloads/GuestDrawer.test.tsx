@@ -493,7 +493,7 @@ describe('GuestDrawer', () => {
     expect(screen.queryByTestId('resource-patrol-section')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Patrol' }));
     expect(screen.getByTestId('resource-patrol-section')).toHaveTextContent(
-      `What should Patrol look after in ${guest.name}?`,
+      `What else should Patrol look after in ${guest.name}?`,
     );
   });
 

@@ -140,6 +140,8 @@ interface FindingsPanelProps {
   filterOverride?: FindingsPanelFilter;
   filterFindingIds?: string[];
   showControls?: boolean;
+  /** Only what the review of the one finding in `filterFindingIds` says, for a list that has its own rows. */
+  reviewOnly?: boolean;
   scopeResourceIds?: string[];
   scopeResourceTypes?: string[];
   showScopeWarnings?: boolean;
@@ -2009,8 +2011,8 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
             </div>
             <p class="text-[11px] text-muted mb-1.5">
               Future findings matching this resource and category will be auto-dismissed by Patrol
-              without surfacing as new findings. Remove this permanent rule under Activity →
-              Suppression rules. Reopen finding only undoes an individual dismissal.
+              without surfacing as new findings. Remove this permanent rule under Activity → What
+              Patrol ignores for good. Reopen finding only undoes an individual dismissal.
             </p>
             <ButtonLink
               href={PATROL_SUPPRESSION_RULES_PATH}
@@ -2161,256 +2163,268 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
         onClose={() => setActionReviewDetail(null)}
         onChanged={actionReviewChanged}
       />
-      {/* Controls */}
-      <Show when={showFilterControls()}>
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <FilterSegmentedControl
-            aria-label="Filter findings"
-            value={filter()}
-            onChange={(value) => setFilter(value as FindingsPanelFilter)}
-            options={filterSegments()}
-          />
-          <Show when={patrolFindingDisplayGroups().length > 1}>
-            <FormSelect
-              label="Sort findings"
-              labelClass="sr-only"
-              fieldBaseClass="contents"
-              value={sortBy()}
-              onChange={(e) => setSortBy(e.currentTarget.value as 'severity' | 'time')}
-              selectBaseClass="min-h-11 rounded-sm border border-border bg-surface px-2 py-1 text-xs sm:min-h-0"
-            >
-              <option value="severity">By Severity</option>
-              <option value="time">By Time</option>
-            </FormSelect>
-          </Show>
-        </div>
+      <Show when={props.reviewOnly && filteredFindings()[0]}>
+        {(finding) => renderExpandedContent(finding())}
       </Show>
-
-      {/* Loading/Error states */}
-      <Show when={shouldShowLoadingState()}>
-        <div role="status" class="p-4 text-sm text-muted flex items-center gap-2">
-          <LoadingSpinner size="md" />
-          Loading findings...
-        </div>
-      </Show>
-
-      <Show when={sourceFindingsError() && !sourceFindingsLoading()}>
-        <InlineNotice tone="danger" role="alert" data-testid="findings-load-error">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <span class="min-w-0 flex-1">{sourceFindingsError()}</span>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              class="min-h-11 shrink-0 sm:min-h-0"
-              onClick={() => {
-                if (isPatrolFindingsSource()) {
-                  const f = filter();
-                  void aiIntelligenceStore.loadPatrolFindings(
-                    f === 'resolved' || f === 'all' ? { includeResolved: true } : undefined,
-                  );
-                } else {
-                  void aiIntelligenceStore.loadFindings();
-                }
-              }}
-            >
-              Retry
-            </Button>
-          </div>
-        </InlineNotice>
-      </Show>
-
-      <Show when={!shouldShowLoadingState()}>
-        <div
-          class={
-            selectedPatrolFinding()
-              ? 'grid items-start gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(24rem,1.1fr)]'
-              : ''
-          }
-        >
-          <Card padding="none" class="overflow-hidden">
-            {/* Content */}
-            <div class="divide-y divide-border-subtle">
-              <Show
-                when={
-                  patrolFindingDisplayGroups().length === 0 && alertMirroredFindings().length === 0
-                }
+      <Show when={!props.reviewOnly}>
+        {/* Controls */}
+        <Show when={showFilterControls()}>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <FilterSegmentedControl
+              aria-label="Filter findings"
+              value={filter()}
+              onChange={(value) => setFilter(value as FindingsPanelFilter)}
+              options={filterSegments()}
+            />
+            <Show when={patrolFindingDisplayGroups().length > 1}>
+              <FormSelect
+                label="Sort findings"
+                labelClass="sr-only"
+                fieldBaseClass="contents"
+                value={sortBy()}
+                onChange={(e) => setSortBy(e.currentTarget.value as 'severity' | 'time')}
+                selectBaseClass="min-h-11 rounded-sm border border-border bg-surface px-2 py-1 text-xs sm:min-h-0"
               >
-                <div class="p-6 text-sm text-muted text-center">
-                  <Show when={shouldShowRichEmptyState()}>
-                    <div class="flex flex-col items-center gap-3">
-                      <Show
-                        when={emptyStateCopy().tone === 'success'}
-                        fallback={
-                          <Show
-                            when={emptyStateCopy().tone === 'error'}
-                            fallback={
-                              <Show
-                                when={emptyStateCopy().tone === 'warning'}
-                                fallback={
-                                  <InfoIcon class={`w-10 h-10 ${emptyStateTone().iconClass}`} />
-                                }
-                              >
-                                <AlertTriangleIcon
-                                  class={`w-10 h-10 ${emptyStateTone().iconClass}`}
-                                />
-                              </Show>
-                            }
-                          >
-                            <AlertTriangleIcon class={`w-10 h-10 ${emptyStateTone().iconClass}`} />
-                          </Show>
-                        }
-                      >
-                        <CheckCircleIcon class={`w-10 h-10 ${emptyStateTone().iconClass}`} />
-                      </Show>
-                      <div>
-                        <p class="font-medium text-base-content">{emptyStateCopy().title}</p>
-                        <Show when={emptyStateCopy().body}>
-                          <p class="text-xs mt-1">{emptyStateCopy().body}</p>
-                        </Show>
-                      </div>
-                    </div>
-                  </Show>
-                  <Show when={filter() === 'attention'}>{emptyStateCopy().title}</Show>
-                  <Show when={filter() === 'approvals'}>{emptyStateCopy().title}</Show>
-                  <Show when={filter() === 'overdue'}>No overdue will-fix-later commitments.</Show>
-                  <Show
-                    when={
-                      filter() !== 'active' &&
-                      filter() !== 'attention' &&
-                      filter() !== 'approvals' &&
-                      filter() !== 'overdue' &&
-                      props.runSnapshot === undefined
-                    }
-                  >
-                    {emptyStateCopy().title}
-                  </Show>
-                  <Show
-                    when={
-                      filter() !== 'active' &&
-                      props.runSnapshot === undefined &&
-                      props.showControls !== false
-                    }
-                  >
-                    <div class="mt-3 flex justify-center">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        class="min-h-11 sm:min-h-0"
-                        onClick={() => setFilter('active')}
-                      >
-                        Show active findings
-                      </Button>
-                    </div>
-                  </Show>
-                </div>
-              </Show>
-              <For each={patrolFindingDisplayGroups()}>
-                {(group) => (
-                  <Show
-                    when={group.findings.length > 1}
-                    fallback={renderFindingItem(group.primaryFinding, false)}
-                  >
-                    <section
-                      class="divide-y divide-border-subtle"
-                      aria-label={`${group.label}: ${getPatrolFindingIssueCountLabel(group.findings.length)}`}
-                    >
-                      <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
-                        <span class="font-semibold text-base-content">{group.label}</span>
-                        <span class="text-muted">
-                          {getPatrolFindingIssueCountLabel(group.findings.length)}
-                          <Show when={group.affectedResourceCount > 1}>
-                            {` · ${group.affectedResourceCount} resources`}
-                          </Show>
-                        </span>
-                      </div>
-                      {renderFindingItem(group.primaryFinding, false, {
-                        hideSubject: true,
-                        relatedFindings: group.relatedFindings,
-                      })}
-                    </section>
-                  </Show>
-                )}
-              </For>
-              <Show when={alertMirroredFindings().length > 0}>
-                <details class="">
-                  <summary class="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
-                    <span class="font-semibold text-base-content">
-                      {alertMirroredFindings().length}{' '}
-                      {alertMirroredFindings().length === 1 ? 'finding mirrors' : 'findings mirror'}{' '}
-                      an active alert
-                    </span>
-                    <span class="text-muted">
-                      Already shown as alerts. Expand to manage the Patrol findings.
-                    </span>
-                  </summary>
-                  <div class="divide-y divide-border-subtle border-t border-border-subtle">
-                    <For each={alertMirroredFindings()}>
-                      {(finding) => renderFindingItem(finding, false)}
-                    </For>
-                  </div>
-                </details>
-              </Show>
-            </div>
-          </Card>
+                <option value="severity">By Severity</option>
+                <option value="time">By Time</option>
+              </FormSelect>
+            </Show>
+          </div>
+        </Show>
 
-          <Show when={selectedPatrolFinding()}>
-            {(finding) => {
-              const group = () => selectedPatrolGroup();
-              const title = () => getFindingTitlePresentation(finding());
-              const subject = () => getFindingSubjectPresentation(finding());
-              const recency = () => getFindingRecencyPresentation(finding());
-              const severity = () => getFindingSeverityPresentation(finding());
-              return (
-                <aside
-                  id={`finding-${finding().id}-details`}
-                  aria-label={`Review ${title().label}`}
-                  class="overflow-hidden rounded-md border border-border bg-surface shadow-xs xl:sticky xl:top-4"
+        {/* Loading/Error states */}
+        <Show when={shouldShowLoadingState()}>
+          <div role="status" class="p-4 text-sm text-muted flex items-center gap-2">
+            <LoadingSpinner size="md" />
+            Loading findings...
+          </div>
+        </Show>
+
+        <Show when={sourceFindingsError() && !sourceFindingsLoading()}>
+          <InlineNotice tone="danger" role="alert" data-testid="findings-load-error">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <span class="min-w-0 flex-1">{sourceFindingsError()}</span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                class="min-h-11 shrink-0 sm:min-h-0"
+                onClick={() => {
+                  if (isPatrolFindingsSource()) {
+                    const f = filter();
+                    void aiIntelligenceStore.loadPatrolFindings(
+                      f === 'resolved' || f === 'all' ? { includeResolved: true } : undefined,
+                    );
+                  } else {
+                    void aiIntelligenceStore.loadFindings();
+                  }
+                }}
+              >
+                Retry
+              </Button>
+            </div>
+          </InlineNotice>
+        </Show>
+
+        <Show when={!shouldShowLoadingState()}>
+          <div
+            class={
+              selectedPatrolFinding()
+                ? 'grid items-start gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(24rem,1.1fr)]'
+                : ''
+            }
+          >
+            <Card padding="none" class="overflow-hidden">
+              {/* Content */}
+              <div class="divide-y divide-border-subtle">
+                <Show
+                  when={
+                    patrolFindingDisplayGroups().length === 0 &&
+                    alertMirroredFindings().length === 0
+                  }
                 >
-                  <div class="flex items-start justify-between gap-3 border-b border-border-subtle px-4 py-3">
-                    <div class="min-w-0">
-                      <div class="flex flex-wrap items-center gap-2">
-                        <MetadataBadge
-                          {...FINDING_ROW_BADGE_PROPS}
-                          tone={severity().badgeTone}
-                          uppercase={severity().uppercase}
+                  <div class="p-6 text-sm text-muted text-center">
+                    <Show when={shouldShowRichEmptyState()}>
+                      <div class="flex flex-col items-center gap-3">
+                        <Show
+                          when={emptyStateCopy().tone === 'success'}
+                          fallback={
+                            <Show
+                              when={emptyStateCopy().tone === 'error'}
+                              fallback={
+                                <Show
+                                  when={emptyStateCopy().tone === 'warning'}
+                                  fallback={
+                                    <InfoIcon class={`w-10 h-10 ${emptyStateTone().iconClass}`} />
+                                  }
+                                >
+                                  <AlertTriangleIcon
+                                    class={`w-10 h-10 ${emptyStateTone().iconClass}`}
+                                  />
+                                </Show>
+                              }
+                            >
+                              <AlertTriangleIcon
+                                class={`w-10 h-10 ${emptyStateTone().iconClass}`}
+                              />
+                            </Show>
+                          }
                         >
-                          {severity().label}
-                        </MetadataBadge>
-                        <span class="text-xs font-medium text-muted">Review issue</span>
+                          <CheckCircleIcon class={`w-10 h-10 ${emptyStateTone().iconClass}`} />
+                        </Show>
+                        <div>
+                          <p class="font-medium text-base-content">{emptyStateCopy().title}</p>
+                          <Show when={emptyStateCopy().body}>
+                            <p class="text-xs mt-1">{emptyStateCopy().body}</p>
+                          </Show>
+                        </div>
                       </div>
-                      <h3 class="mt-2 text-sm font-semibold leading-5 text-base-content">
-                        {title().label}
-                      </h3>
-                      <p class="mt-1 text-xs text-muted">
-                        {subject().label} {' · '} {recency().label}{' '}
-                        {formatTime(recency().timestamp)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={`Close review panel for ${title().label}`}
-                      onClick={closeReviewPanel}
-                      class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 sm:min-w-0"
+                    </Show>
+                    <Show when={filter() === 'attention'}>{emptyStateCopy().title}</Show>
+                    <Show when={filter() === 'approvals'}>{emptyStateCopy().title}</Show>
+                    <Show when={filter() === 'overdue'}>
+                      No overdue will-fix-later commitments.
+                    </Show>
+                    <Show
+                      when={
+                        filter() !== 'active' &&
+                        filter() !== 'attention' &&
+                        filter() !== 'approvals' &&
+                        filter() !== 'overdue' &&
+                        props.runSnapshot === undefined
+                      }
                     >
-                      <XIcon class="h-4 w-4" aria-hidden="true" />
-                    </button>
+                      {emptyStateCopy().title}
+                    </Show>
+                    <Show
+                      when={
+                        filter() !== 'active' &&
+                        props.runSnapshot === undefined &&
+                        props.showControls !== false
+                      }
+                    >
+                      <div class="mt-3 flex justify-center">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          class="min-h-11 sm:min-h-0"
+                          onClick={() => setFilter('active')}
+                        >
+                          Show active findings
+                        </Button>
+                      </div>
+                    </Show>
                   </div>
-                  <div class="max-h-[calc(100vh-12rem)] overflow-y-auto px-4 pb-4">
-                    {renderExpandedContent(finding(), {
-                      // A getter, so the review is redrawn only when its own
-                      // finding changes, not when a related one does.
-                      get relatedFindings() {
-                        return group()?.relatedFindings ?? [];
-                      },
-                    })}
-                  </div>
-                </aside>
-              );
-            }}
-          </Show>
-        </div>
+                </Show>
+                <For each={patrolFindingDisplayGroups()}>
+                  {(group) => (
+                    <Show
+                      when={group.findings.length > 1}
+                      fallback={renderFindingItem(group.primaryFinding, false)}
+                    >
+                      <section
+                        class="divide-y divide-border-subtle"
+                        aria-label={`${group.label}: ${getPatrolFindingIssueCountLabel(group.findings.length)}`}
+                      >
+                        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                          <span class="font-semibold text-base-content">{group.label}</span>
+                          <span class="text-muted">
+                            {getPatrolFindingIssueCountLabel(group.findings.length)}
+                            <Show when={group.affectedResourceCount > 1}>
+                              {` · ${group.affectedResourceCount} resources`}
+                            </Show>
+                          </span>
+                        </div>
+                        {renderFindingItem(group.primaryFinding, false, {
+                          hideSubject: true,
+                          relatedFindings: group.relatedFindings,
+                        })}
+                      </section>
+                    </Show>
+                  )}
+                </For>
+                <Show when={alertMirroredFindings().length > 0}>
+                  <details class="">
+                    <summary class="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
+                      <span class="font-semibold text-base-content">
+                        {alertMirroredFindings().length}{' '}
+                        {alertMirroredFindings().length === 1
+                          ? 'finding mirrors'
+                          : 'findings mirror'}{' '}
+                        an active alert
+                      </span>
+                      <span class="text-muted">
+                        Already shown as alerts. Expand to manage the Patrol findings.
+                      </span>
+                    </summary>
+                    <div class="divide-y divide-border-subtle border-t border-border-subtle">
+                      <For each={alertMirroredFindings()}>
+                        {(finding) => renderFindingItem(finding, false)}
+                      </For>
+                    </div>
+                  </details>
+                </Show>
+              </div>
+            </Card>
+
+            <Show when={selectedPatrolFinding()}>
+              {(finding) => {
+                const group = () => selectedPatrolGroup();
+                const title = () => getFindingTitlePresentation(finding());
+                const subject = () => getFindingSubjectPresentation(finding());
+                const recency = () => getFindingRecencyPresentation(finding());
+                const severity = () => getFindingSeverityPresentation(finding());
+                return (
+                  <aside
+                    id={`finding-${finding().id}-details`}
+                    aria-label={`Review ${title().label}`}
+                    class="overflow-hidden rounded-md border border-border bg-surface shadow-xs xl:sticky xl:top-4"
+                  >
+                    <div class="flex items-start justify-between gap-3 border-b border-border-subtle px-4 py-3">
+                      <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <MetadataBadge
+                            {...FINDING_ROW_BADGE_PROPS}
+                            tone={severity().badgeTone}
+                            uppercase={severity().uppercase}
+                          >
+                            {severity().label}
+                          </MetadataBadge>
+                          <span class="text-xs font-medium text-muted">Review issue</span>
+                        </div>
+                        <h3 class="mt-2 text-sm font-semibold leading-5 text-base-content">
+                          {title().label}
+                        </h3>
+                        <p class="mt-1 text-xs text-muted">
+                          {subject().label} {' · '} {recency().label}{' '}
+                          {formatTime(recency().timestamp)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={`Close review panel for ${title().label}`}
+                        onClick={closeReviewPanel}
+                        class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 sm:min-w-0"
+                      >
+                        <XIcon class="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <div class="max-h-[calc(100vh-12rem)] overflow-y-auto px-4 pb-4">
+                      {renderExpandedContent(finding(), {
+                        // A getter, so the review is redrawn only when its own
+                        // finding changes, not when a related one does.
+                        get relatedFindings() {
+                          return group()?.relatedFindings ?? [];
+                        },
+                      })}
+                    </div>
+                  </aside>
+                );
+              }}
+            </Show>
+          </div>
+        </Show>
       </Show>
     </div>
   );

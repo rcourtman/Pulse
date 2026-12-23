@@ -462,20 +462,16 @@ describe('Patrol session-scope and read-only gating', () => {
     dispose();
   });
 
-  it('hides Patrol header mutations, settings links, and fabricated mode badges for non-admin viewers', () => {
+  it('hides AI check mutations and fabricated mode badges for non-admin viewers', () => {
     setViewerSession();
     renderInRouter(() => (
       <PatrolIntelligenceHeader state={makeMockState({ defaultModeApplied: true })} />
     ));
 
-    expect(screen.getByText('Watching your infrastructure')).toBeInTheDocument();
-    expect(
-      screen.getByText('Patrol monitors your infrastructure and brings current issues to you.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('AI checks')).toBeInTheDocument();
     expect(screen.queryByText(/Watch only:/)).toBeNull();
-    expect(screen.queryByRole('switch', { name: 'Toggle Patrol' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Open Patrol settings' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Toggle AI checks' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Run AI check' })).toBeNull();
     expect(screen.queryByText('Mode and automation')).toBeNull();
     expect(screen.queryByText('Ask first')).toBeNull();
     expect(screen.queryByTestId('patrol-default-mode-notice')).toBeNull();
@@ -487,12 +483,10 @@ describe('Patrol session-scope and read-only gating', () => {
       <PatrolIntelligenceHeader state={makeMockState({ autonomyLevel: 'approval' })} />
     ));
 
-    expect(screen.getByText('Watching your infrastructure')).toBeInTheDocument();
+    expect(screen.getByText('AI checks')).toBeInTheDocument();
     expect(screen.getByText('Ask first')).toBeInTheDocument();
-    expect(screen.getByText('Patrol mode')).toBeInTheDocument();
-    expect(screen.queryByRole('switch', { name: 'Toggle Patrol' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Open Patrol settings' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Toggle AI checks' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Run AI check' })).toBeNull();
     expect(screen.queryByText('Mode and automation')).toBeNull();
   });
 
@@ -511,7 +505,7 @@ describe('Patrol session-scope and read-only gating', () => {
       <PatrolIntelligenceWorkspace state={makeMockState({ setupOnly: true })} />
     ));
 
-    expect(screen.getByText('Patrol cannot run yet')).toBeInTheDocument();
+    expect(screen.getByText('Connect an AI model')).toBeInTheDocument();
     expect(screen.queryByTestId('patrol-setup-panel')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
     expect(

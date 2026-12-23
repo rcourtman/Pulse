@@ -4938,6 +4938,11 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+### Browser helpers follow Patrol's page (23 December 2026)
+
+`tests/integration/tests/helpers.ts` opens the alert review from Patrol's Overview.
+Installing, updating and packaging Pulse are unchanged.
+
 ### Integration helper for the alert review (22 December 2026)
 
 `openPatrolAlertReview` in `tests/integration/tests/helpers.ts` opens the alert
