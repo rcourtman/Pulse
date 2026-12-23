@@ -724,22 +724,7 @@ describe('docsLinks', () => {
     expect(apiReference).toContain('](#resource-maintenance-and-operator-state)');
   });
 
-  it('says which health verdicts alerts and old backups change, in both API references', () => {
-    const apiReference = readFileSync(path.join(repoRoot, 'docs', 'API.md'), 'utf8');
-    expect(readFileSync(path.join(frontendRoot, 'public', 'docs', 'API.md'), 'utf8')).toBe(
-      apiReference,
-    );
-    const verdicts = apiReference
-      .split('`verdicts` uses the canonical')[1]
-      .split('\n### ')[0]
-      .replace(/\s+/g, ' ');
-    expect(verdicts).toContain('counts against the resource it is about');
-    expect(verdicts).toContain('including a Docker service or container');
-    expect(verdicts).toContain('more than seven days old keeps its verdict');
-    expect(verdicts).toContain('so an `ok` guest can carry one');
-  });
-
-  it('ships the Pulse Mobile retirement and plan-free history ranges in the published API reference', () => {
+  it('ships the Pulse Mobile retirement, plan-free history ranges and health verdict rules in the published API reference', () => {
     const apiReference = readFileSync(path.join(repoRoot, 'docs', 'API.md'), 'utf8');
     const shippedAPIReference = readFileSync(
       path.join(frontendRoot, 'public', 'docs', 'API.md'),
@@ -757,6 +742,15 @@ describe('docsLinks', () => {
     expect(history).toContain('Maximum `365d` (`8760h`) per request');
     expect(history).toContain('Invalid or longer ranges return `400`');
     expect(history).toContain('The same request limit applies on every plan');
+    // Which health verdicts alerts and old backups change.
+    const verdicts = apiReference
+      .split('`verdicts` uses the canonical')[1]
+      .split('\n### ')[0]
+      .replace(/\s+/g, ' ');
+    expect(verdicts).toContain('counts against the resource it is about');
+    expect(verdicts).toContain('including a Docker service or container');
+    expect(verdicts).toContain('more than seven days old keeps its verdict');
+    expect(verdicts).toContain('so an `ok` guest can carry one');
   });
 
   it('keeps report narration behind both POST and the token spending scope', () => {
