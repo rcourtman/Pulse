@@ -55,6 +55,17 @@ func (p *PatrolService) Start(ctx context.Context) {
 	go p.objectiveObserverLoop(ctx)
 }
 
+// IsStarted reports whether the background Patrol loop has been started. It says
+// nothing about whether a run is in progress or Patrol is enabled.
+func (p *PatrolService) IsStarted() bool {
+	if p == nil {
+		return false
+	}
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.running
+}
+
 // Stop stops the patrol service. It signals the patrol loop to exit, then
 // waits up to 15 seconds for in-flight investigations to finish and
 // force-saves findings/investigation state to disk.
