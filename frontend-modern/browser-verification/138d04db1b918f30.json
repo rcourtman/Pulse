@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "5266ded299bc060c4841146a17dd559813487372",
+  "verified_at": "2026-12-23T00:03:39Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/AppLayout.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/AppLayout.tsx": "9a01935c081529933c69873058d08babd25a3e8038b65a1a2bacd2df36d36d98"
+  },
+  "routes": [
+    "/vmware"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    },
+    {
+      "width": 360,
+      "height": 740,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Waiting for data, Connected, Sync reconnecting and Reconnecting: the phone header stays 36px high with a 24px badge in all four. Before this change it was 76px while waiting and 36px once connected.",
+    "Desktop keeps the 40px header with the wording beside the dot for the three unhealthy states.",
+    "Lost connection past 30 seconds: the in-page notice explains it at both phone and desktop widths."
+  ],
+  "interactions": [
+    "Held back the first live update for six seconds and tracked the first host row: it stayed at 378px on 360, 390 and 430 wide phones when the state changed. Before, it moved from 418px to 378px at 360 and 390.",
+    "Opened the esxi-01 details with its chevron at all three sizes.",
+    "Closed the live connection, then blocked the health check in the browser. The blocked requests are the only console messages. No sideways page scroll."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the running app with demo data"
+}
