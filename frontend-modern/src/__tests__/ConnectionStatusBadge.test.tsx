@@ -126,4 +126,29 @@ describe('ConnectionStatusBadge', () => {
       }
     }
   });
+
+  it('keeps the badge one size on phones in every state so the header never wraps', () => {
+    const statuses = [
+      { kind: 'connected' as const, tone: 'healthy' as const },
+      { kind: 'waiting-for-data' as const, tone: 'warning' as const },
+      { kind: 'reconnecting' as const, tone: 'offline' as const },
+      { kind: 'disconnected' as const, tone: 'offline' as const },
+    ];
+
+    for (const status of statuses) {
+      cleanup();
+      render(() => (
+        <ConnectionStatusBadge
+          connectionStatus={() => ({ ...status, label: 'State label', detail: 'State detail' })}
+        />
+      ));
+      expect(screen.getByRole('status', { name: 'State detail' })).toHaveClass(
+        'max-sm:h-6',
+        'max-sm:w-6',
+        'max-sm:p-0',
+      );
+      // Unprefixed, so the wording takes no width below the sm breakpoint.
+      expect(screen.getByText('State label')).toHaveClass('max-w-0', 'opacity-0');
+    }
+  });
 });
