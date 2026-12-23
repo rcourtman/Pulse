@@ -12713,6 +12713,15 @@ compatible. Verified by `TestReadActivePeersFrom_FiltersPrivacyAndDetectsDirecti
 
 The additive `autoUpdatePreviewConsent` and `autoUpdateCapability` fields on server system settings (`internal/api/system_settings.go`, `internal/api/router.go`, `internal/api/configapi/config_system_handlers.go`) govern only server unattended updates and do not alter agent update endpoints, registration, or command scopes.
 
+### Agent Doctor offers the installer's connection choices (23 December 2026)
+
+`AgentConnectionOptions` owns the agent-to-Pulse address, custom CA path and
+certificate-verification controls. The installer and Agent Doctor both render it
+over the shared operations state, so an update, repair or uninstall command can
+be copied for a host that trusts a private certificate. Verification stays on by
+default, and Agent Doctor shows the controls only when it has a host command.
+Proof: `InfrastructureAgentDoctorPage.test.tsx`.
+
 ### Agent Doctor leads a silent agent to its service (22 December 2026)
 
 When an agent has stopped or never started reporting and its credential is not

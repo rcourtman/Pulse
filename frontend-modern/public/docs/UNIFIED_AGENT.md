@@ -1079,6 +1079,12 @@ with the token; it does not copy the command. Close the dialog, open that
 agent's details and use the copy button beside its update or
 authentication-repair command. Keep the token and the copied command private.
 
+If your Pulse server uses a self-signed or private certificate, open
+**Connection options** on the Agent Doctor page before you copy a command. Give
+the CA certificate's path on that host, or skip certificate verification if that
+is how the agent already connects. Every command on the page then uses that
+choice.
+
 **Keep a deliberate Proxmox opt-out on manual Linux updates.** Current
 installers preserve the selected agent's installed Proxmox setup choice during
 `--update` (keeping an unmarked install off with `--enable-proxmox=false`).

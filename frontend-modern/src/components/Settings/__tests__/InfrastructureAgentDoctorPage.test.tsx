@@ -5,6 +5,8 @@ import { InfrastructureAgentDoctorPage } from '../InfrastructureAgentDoctorPage'
 import type { InfrastructureAgentDoctorTarget } from '../infrastructureAgentUpdateCommandsModel';
 
 const issueCredential = vi.hoisted(() => vi.fn());
+const setInsecureMode = vi.hoisted(() => vi.fn());
+const setCustomCaPath = vi.hoisted(() => vi.fn());
 
 vi.mock('@/api/agentDiagnostics', async () => {
   const actual =
@@ -25,6 +27,14 @@ vi.mock('../useInfrastructureOperationsState', () => ({
     selectedAgentUrl: () => 'https://pulse.example.test',
     insecureMode: () => false,
     customCaPath: () => '/etc/pulse/ca.pem',
+    agentUrl: () => 'https://pulse.example.test',
+    customAgentUrl: () => '',
+    isGeneratingToken: () => false,
+    requiresToken: () => true,
+    getAgentConnectionUpgradeCommand: () => '',
+    setInsecureMode,
+    setCustomCaPath,
+    setCustomAgentUrl: vi.fn(),
   }),
 }));
 
@@ -410,5 +420,34 @@ describe('InfrastructureAgentDoctorPage action-runner enrollment', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Collapse host-2 details' }));
     expect(screen.queryByTestId('agent-doctor-detail')).toBeNull();
+  });
+});
+
+describe('InfrastructureAgentDoctorPage connection options', () => {
+  it('offers the certificate and address choices beside commands that need them', () => {
+    render(() => (
+      <InfrastructureAgentDoctorPage
+        targets={[targetFixture({ status: 'warning', needsUpdate: true })]}
+      />
+    ));
+
+    const options = screen.getByTestId('agent-doctor-connection-options');
+    options.setAttribute('open', '');
+    fireEvent(options, new Event('toggle'));
+
+    fireEvent.click(
+      within(options).getByRole('checkbox', { name: /Skip TLS certificate verification/ }),
+    );
+    expect(setInsecureMode).toHaveBeenCalledWith(true);
+    fireEvent.input(within(options).getByLabelText('Custom CA certificate path (optional)'), {
+      target: { value: 'C:\\Pulse\\ca.cer' },
+    });
+    expect(setCustomCaPath).toHaveBeenCalledWith('C:\\Pulse\\ca.cer');
+    expect(within(options).getByLabelText('Connection URL (Agent → Pulse)')).toBeInTheDocument();
+  });
+
+  it('leaves the choices out when there is no host command to change', () => {
+    render(() => <InfrastructureAgentDoctorPage targets={[targetFixture()]} />);
+    expect(screen.queryByTestId('agent-doctor-connection-options')).not.toBeInTheDocument();
   });
 });
