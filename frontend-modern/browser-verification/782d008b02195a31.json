@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "base_sha": "bbd33933592e79cb95b3ca3f1cb5f3a7bdc7a16f",
+  "verified_at": "2026-12-23T01:49:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/features/truenas/TrueNASAppsTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts": "ca7509f637af9460b0240289be09604eb6c6f251ae403385fa806a13f8a16c73",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "5016252bbdb90c2b34833c9e39cae7a4df50a2f252f058f411b692e0a8e70f7f",
+    "frontend-modern/src/features/truenas/TrueNASAppsTable.tsx": "ffa3eb389b60be6e999ecbe623140ee1f8a391764f4f060cffb06f5e2ad6b2f8",
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx": "1eb028488ac177f867bdbe754ebf39afcce1eaa239dbc679568d5f3a795ce15e",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "a1c70adeaffccc803777c9b67bff658afffa4e698c3e97a93cfeb327e98fcd2c"
+  },
+  "routes": [
+    "/truenas/storage",
+    "/truenas/apps",
+    "/truenas/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Paired BEFORE (bbd3393359) vs AFTER on /truenas/storage at desktop light (1280x900) and mobile light (390x844): AFTER dims retained pool/dataset Usage bars (archive-pool 81%, tank-vmdata 68%, tank-vmdata/images 54%), pool disk counts, and physical disk size/endurance/temperature (nvme0n1 2.00 TB, 88% left, 41.0\u00b0C) to opacity 0.5 with data-*-reading=last-known while keeping Collection error \u00b7 15m, Stale data \u00b7 25m, Health reasons, and live fast-nvme/nvme1n1 crisp at opacity 1.0.",
+    "Paired BEFORE vs AFTER on /truenas/apps at desktop light (1280x900): AFTER appends live silence ages (Collection error \u00b7 15m on immich, Stale data \u00b7 25m on nextcloud) and dims retained CPU, Memory, Containers, and Updates cells to opacity 0.5 while live jellyfin stays crisp at opacity 1.0.",
+    "Expanded collection-errored immich TrueNAS App drawer at desktop dark (1280x900): BEFORE displayed CPU 28.4% current and Memory 60.0% current; AFTER switches both Utilization readouts to last known with TrueNAS collection-error deferred notices (CPU reading / Memory reading: TrueNAS collection error: WebSocket read timed out (last report 15m ago).) and renders zero false Docker stale notices.",
+    "Verified /truenas/protection stale vs live rows (snap-err vs snap-live): AFTER dims retained Completed and Size cells to opacity 0.5 with data-completed-reading=last-known and data-size-reading=last-known while keeping live rows and badges crisp at opacity 1.0. All 8 paired PNG captures were directly pixel-reviewed via read_file with 0 console/page/network errors and 0px horizontal overflow."
+  ],
+  "interactions": [
+    "Served matching BEFORE (bbd3393359) and AFTER Vite production builds in headless Chromium via pulse-worker-browser using deterministic /api/resources, WebSocket, /api/recovery/points, and /api/metrics-store/history fixtures.",
+    "Measured computed opacity and last-known attributes across /truenas/storage (All and Physical disks filter), /truenas/apps, and /truenas/protection on collection-errored, stale, and live TrueNAS rows.",
+    "Clicked Physical disks filter on /truenas/storage to verify disk size, endurance, and temperature dimming on nvme0n1 vs live nvme1n1.",
+    "Expanded collection-errored immich (carrying a docker metadata facet) on /truenas/apps in dark theme and verified last-known Utilization readouts and TrueNAS deferred chart messages without Docker misclassification, plus verified 0px overflow on mobile light (390x844)."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium via pulse-worker-browser"
+}

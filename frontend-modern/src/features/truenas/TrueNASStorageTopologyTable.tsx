@@ -59,6 +59,7 @@ import {
   getTrueNASStorageIssue,
   partitionTrueNASWarningSystems,
   type TrueNASDiskTemperatureThresholdResolver,
+  type TrueNASStaleNotice,
   type TrueNASStorageIssue,
   type TrueNASStorageStatusFilter,
   type TrueNASStorageKindFilter,
@@ -139,27 +140,49 @@ const capacitySublabel = (row: TrueNASStorageTopologyRow): string | undefined =>
   return undefined;
 };
 
-const CapacityCell: Component<{ row: TrueNASStorageTopologyRow }> = (props) => {
+const CapacityCell: Component<{
+  row: TrueNASStorageTopologyRow;
+  staleNotice?: TrueNASStaleNotice | null;
+}> = (props) => {
   if (props.row.kind === 'disk') {
+    const label = () => diskSizeLabel(props.row);
+    const isStale = () => Boolean(props.staleNotice) && label() !== '—';
     return (
-      <span class="text-base-content tabular-nums" title={diskSizeLabel(props.row)}>
-        {diskSizeLabel(props.row)}
+      <span
+        class={`text-base-content tabular-nums ${isStale() ? 'opacity-50' : ''}`}
+        title={isStale() ? `${label()} · ${props.staleNotice!.detail}` : label()}
+        data-usage-reading={isStale() ? 'last-known' : undefined}
+      >
+        {label()}
+        <Show when={isStale()}>
+          <span class="sr-only">, last known</span>
+        </Show>
       </span>
     );
   }
   const percent = () => capacityPercent(props.row.resource);
   const sublabel = () => capacitySublabel(props.row);
   const metricsKey = () => buildMetricKeyForUnifiedResource(props.row.resource);
+  const isStale = () => Boolean(props.staleNotice) && percent() !== undefined;
   return (
-    <ResponsiveMetricCell
-      class="w-full"
-      value={percent() ?? 0}
-      type="disk"
-      sublabel={sublabel()}
-      resourceId={metricsKey()}
-      isRunning={percent() !== undefined}
-      showMobile={false}
-    />
+    <div
+      class={isStale() ? 'opacity-50' : undefined}
+      title={isStale() ? props.staleNotice!.detail : undefined}
+      data-usage-reading={isStale() ? 'last-known' : undefined}
+    >
+      <ResponsiveMetricCell
+        class="w-full"
+        value={percent() ?? 0}
+        type="disk"
+        sublabel={sublabel()}
+        resourceId={metricsKey()}
+        isRunning={percent() !== undefined}
+        showMobile={false}
+      />
+      <Show when={isStale()}>
+        <span class="sr-only">, last known</span>
+      </Show>
+    </div>
   );
 };
 
@@ -201,14 +224,28 @@ const diskEndurance = (
   };
 };
 
-const DiskEnduranceCell: Component<{ row: TrueNASStorageTopologyRow }> = (props) => {
+const DiskEnduranceCell: Component<{
+  row: TrueNASStorageTopologyRow;
+  staleNotice?: TrueNASStaleNotice | null;
+}> = (props) => {
   const endurance = () => diskEndurance(props.row);
+  const isStale = () => Boolean(props.staleNotice) && Boolean(endurance());
   return (
     <span
-      class={`tabular-nums ${endurance()?.class ?? 'text-muted'}`}
-      title={endurance() ? `Disk endurance: ${endurance()!.label}` : 'Endurance not reported'}
+      class={`tabular-nums ${endurance()?.class ?? 'text-muted'} ${isStale() ? 'opacity-50' : ''}`}
+      title={
+        endurance()
+          ? isStale()
+            ? `Disk endurance: ${endurance()!.label} · ${props.staleNotice!.detail}`
+            : `Disk endurance: ${endurance()!.label}`
+          : 'Endurance not reported'
+      }
+      data-endurance-reading={isStale() ? 'last-known' : undefined}
     >
       {endurance()?.label ?? '—'}
+      <Show when={isStale()}>
+        <span class="sr-only">, last known</span>
+      </Show>
     </span>
   );
 };
@@ -226,18 +263,27 @@ const diskTemperatureReading = (row: TrueNASStorageTopologyRow) => {
 };
 
 // A retained reading reads as last known, never as the disk's temperature now.
-const DiskTemperatureCell: Component<{ row: TrueNASStorageTopologyRow }> = (props) => {
+const DiskTemperatureCell: Component<{
+  row: TrueNASStorageTopologyRow;
+  staleNotice?: TrueNASStaleNotice | null;
+}> = (props) => {
   const reading = () => diskTemperatureReading(props.row);
   const value = () =>
     props.row.kind === 'disk' ? props.row.resource.physicalDisk?.temperature : undefined;
+  const hasTemperature = () =>
+    typeof value() === 'number' && Number.isFinite(value()!) && (value() as number) > 0;
+  const isLastKnown = () =>
+    reading()?.current === false || (Boolean(props.staleNotice) && hasTemperature());
+  const lastKnownTitle = () =>
+    reading()?.current === false ? reading()?.title : props.staleNotice?.detail;
   return (
     <Show
-      when={reading()?.current === false}
+      when={isLastKnown()}
       fallback={<PlatformTableTemperatureValue value={value()} emptyText="—" />}
     >
       <span
-        class={PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS}
-        title={reading()?.title}
+        class={`${PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS}${props.staleNotice ? ' opacity-50' : ''}`}
+        title={lastKnownTitle()}
         data-temperature-reading="last-known"
       >
         <PlatformTableTemperatureValue value={value()} />
@@ -630,6 +676,7 @@ export const TrueNASStorageTopologyTable: Component<{
                     data-truenas-storage-kind={row.kind}
                     data-truenas-storage-resource={resource().id}
                     data-truenas-storage-depth={row.depth}
+                    data-truenas-storage-metrics-stale={staleNotice() ? 'true' : undefined}
                     onClick={() => drawer.toggle(resource())}
                   >
                     <TableCell class={getPlatformTableCellClassForKind('name')}>
@@ -661,7 +708,7 @@ export const TrueNASStorageTopologyTable: Component<{
                       <span class="text-base-content">{kindLabel(row.kind)}</span>
                     </TableCell>
                     <TableCell class={getPlatformTableCellClassForKind('metric-bar')}>
-                      <CapacityCell row={row} />
+                      <CapacityCell row={row} staleNotice={staleNotice()} />
                     </TableCell>
                     <TableCell
                       class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
@@ -669,13 +716,31 @@ export const TrueNASStorageTopologyTable: Component<{
                       <Show
                         when={kindFilter() === 'disks'}
                         fallback={
-                          <PlatformTableNumberValue
-                            value={row.kind === 'pool' ? row.counts.disks : undefined}
-                            emptyText="—"
-                          />
+                          <Show
+                            when={
+                              Boolean(staleNotice()) &&
+                              row.kind === 'pool' &&
+                              typeof row.counts.disks === 'number'
+                            }
+                            fallback={
+                              <PlatformTableNumberValue
+                                value={row.kind === 'pool' ? row.counts.disks : undefined}
+                                emptyText="—"
+                              />
+                            }
+                          >
+                            <span
+                              class="opacity-50"
+                              title={staleNotice()!.detail}
+                              data-disks-reading="last-known"
+                            >
+                              <PlatformTableNumberValue value={row.counts.disks} emptyText="—" />
+                              <span class="sr-only">, last known</span>
+                            </span>
+                          </Show>
                         }
                       >
-                        <DiskEnduranceCell row={row} />
+                        <DiskEnduranceCell row={row} staleNotice={staleNotice()} />
                       </Show>
                     </TableCell>
                     <TableCell
@@ -683,7 +748,7 @@ export const TrueNASStorageTopologyTable: Component<{
                         kindFilter() === 'disks' ? 'table-cell' : 'hidden lg:table-cell'
                       } text-base-content`}
                     >
-                      <DiskTemperatureCell row={row} />
+                      <DiskTemperatureCell row={row} staleNotice={staleNotice()} />
                     </TableCell>
                     <TableCell
                       class={`${getPlatformTableCellClassForKind('text')} platform-table-phone-hidden`}
