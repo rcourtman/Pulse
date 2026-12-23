@@ -2,10 +2,9 @@ package alerts
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
-	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/reducer"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rs/zerolog/log"
@@ -57,6 +56,13 @@ func (m *Manager) SyncExternalProbes(snapshots []ExternalProbeSnapshot) {
 	if m == nil {
 		return
 	}
+	m.mu.RLock()
+	enabled := m.config.Enabled
+	m.mu.RUnlock()
+	if !enabled {
+		m.interruptAllRunsWhileDisabled()
+		return
+	}
 
 	seen := make(map[string]struct{}, len(snapshots))
 	for _, snapshot := range snapshots {
@@ -89,10 +95,14 @@ func (m *Manager) SyncExternalProbes(snapshots []ExternalProbeSnapshot) {
 func (m *Manager) checkExternalProbe(snapshot ExternalProbeSnapshot) {
 	m.mu.RLock()
 	enabled := m.config.Enabled
-	_, disabled := m.alertPolicyTypeSwitchesNoLock("agent")
+	allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock("agent")
 	thresholds := m.resolveHostThresholdsNoLock(snapshot.AgentID, "", "", "")
 	m.mu.RUnlock()
-	if !enabled || disabled || thresholds.Disabled || thresholds.DisableConnectivity {
+	if !enabled {
+		m.interruptAllRunsWhileDisabled()
+		return
+	}
+	if allDisabled || offlineDisabled || thresholds.Disabled || thresholds.DisableConnectivity {
 		m.clearExternalProbeAlert(snapshot.AgentID)
 		return
 	}
@@ -188,35 +198,24 @@ func (m *Manager) clearExternalProbeAlert(agentID string) {
 		return
 	}
 	resourceID := hostResourceID(agentID)
-	alertID := canonicalDiscreteStateStateID(resourceID, externalProbeUnavailableStateKey)
-
-	m.mu.Lock()
-	// Clear any pending core run alongside the alert.
-	m.core.ApplyDiscrete(reducer.DiscreteSignal{ResourceID: resourceID, Key: canonicalDiscreteStateSpecID(resourceID, externalProbeUnavailableStateKey), Matched: false, ObservedAt: m.policyNow()}, reducer.DiscreteRule{})
-	exists := m.hasActiveAlertNoLock(alertID)
-	m.mu.Unlock()
-	if exists {
-		m.clearAlert(alertID)
-	}
+	m.clearDisabledSpecAlert(
+		resourceID,
+		canonicalDiscreteStateSpecID(resourceID, externalProbeUnavailableStateKey),
+		canonicalDiscreteStateStateID(resourceID, externalProbeUnavailableStateKey),
+		"external probe alert cleared",
+	)
 }
 
 func normalizedExternalProbeTargetIDs(values []string) []string {
 	if len(values) == 0 {
 		return nil
 	}
-	seen := make(map[string]struct{}, len(values))
 	out := make([]string, 0, len(values))
 	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value == "" {
-			continue
+		if value = strings.TrimSpace(value); value != "" {
+			out = append(out, value)
 		}
-		if _, ok := seen[value]; ok {
-			continue
-		}
-		seen[value] = struct{}{}
-		out = append(out, value)
 	}
-	sort.Strings(out)
-	return out
+	slices.Sort(out)
+	return slices.Compact(out)
 }
