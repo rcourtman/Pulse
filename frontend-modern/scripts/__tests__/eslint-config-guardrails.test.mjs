@@ -203,13 +203,18 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
       expect.stringContaining('Undefined DaisyUI class "border-base-300"'),
     );
 
-    // Pre-existing DaisyUI files still enforce dead bg-base checks.
+    // ReportingPanel enforces both dead bg-base and undefined DaisyUI checks (zero exemptions remain).
     const daisyTrackedErrors = await lintSnippet(
       'src/components/Settings/ReportingPanel.tsx',
-      `export const Section = () => <div class="bg-base" />;`,
+      `export const Section = () => <div class="bg-base border-base-300 text-warning" />;`,
     );
-    expect(daisyTrackedErrors.map((entry) => entry.message)).toContainEqual(
-      expect.stringContaining('Dead CSS class "bg-base"'),
+    const daisyTrackedMessages = daisyTrackedErrors.map((entry) => entry.message);
+    expect(daisyTrackedMessages).toContainEqual(expect.stringContaining('Dead CSS class "bg-base"'));
+    expect(daisyTrackedMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "border-base-300"'),
+    );
+    expect(daisyTrackedMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "text-warning"'),
     );
 
     // Dead DaisyUI outline-* tokens are blocked alongside bg/text/border/ring utilities.
@@ -225,12 +230,24 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
       expect.stringContaining('Undefined DaisyUI class "focus-visible:outline-accent"'),
     );
 
-    // Newly fixed Availability, Branding, Alerts, Docker, Kubernetes, Proxmox,
-    // Settings, Standalone, and shared header files are no longer exempt.
+    // All previously exempt Availability, Branding, Alerts, Docker, Kubernetes, Proxmox,
+    // Settings, Standalone, and shared header files are enforced with zero exemptions remaining.
     const newlyEnforcedFiles = [
       ['src/components/Infrastructure/AvailabilityDrawerHistory.tsx', 'bg-base-200/70'],
       ['src/components/Infrastructure/AvailabilityProbeStatusCard.tsx', 'bg-base-200'],
       ['src/components/Settings/BrandingSettingsCard.tsx', 'text-error'],
+      [
+        'src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityPushConfigSection.tsx',
+        'text-warning',
+      ],
+      [
+        'src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx',
+        'border-warning/40',
+      ],
+      ['src/components/Settings/ProLicensePlanSection.tsx', 'bg-primary'],
+      ['src/components/Settings/ReportScheduleEditor.tsx', 'border-base-300'],
+      ['src/components/Settings/ReportingPanel.tsx', 'bg-base-200/30'],
+      ['src/components/Settings/SelfHostedCommercialRecoverySection.tsx', 'text-primary'],
       ['src/components/Settings/UpdateHistorySection.tsx', 'text-primary'],
       ['src/components/shared/TableCardHeader.tsx', 'bg-base-200'],
       ['src/features/alerts/AlertResourceIncidentsPanel.tsx', 'text-error'],

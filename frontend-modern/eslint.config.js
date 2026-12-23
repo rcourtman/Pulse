@@ -861,17 +861,6 @@ const API_COLLECTION_FALLBACK_PREEXISTING_FILES = [
   'src/api/vmware.ts',
 ];
 
-// Pre-existing files containing undefined DaisyUI classes; remove each entry as
-// its visual fix lands (with browser verification) so the ratchet tightens to zero.
-const UNDEFINED_DAISYUI_PREEXISTING_FILES = [
-  'src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityPushConfigSection.tsx',
-  'src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx',
-  'src/components/Settings/ProLicensePlanSection.tsx',
-  'src/components/Settings/ReportScheduleEditor.tsx',
-  'src/components/Settings/ReportingPanel.tsx',
-  'src/components/Settings/SelfHostedCommercialRecoverySection.tsx',
-];
-
 const FEATURE_UI_SAFETY_RULES = [
   ...SHARED_HELPER_CENTRALIZATION_RULES,
   ...SHARED_CSS_SAFETY_RULES,
@@ -1000,11 +989,10 @@ export default tseslint.config(
       'pulse/no-dead-bg-base': 'error',
     },
   },
-  // Block undefined DaisyUI classes across production UI source while tracking
-  // pre-existing files until their browser-verified visual fixes land.
+  // Block undefined DaisyUI classes everywhere in production UI source.
   {
     files: PRODUCTION_UI_SOURCE_FILES,
-    ignores: ['**/__tests__/**', '**/*.test.{ts,tsx}', ...UNDEFINED_DAISYUI_PREEXISTING_FILES],
+    ignores: ['**/__tests__/**', '**/*.test.{ts,tsx}'],
     plugins: { pulse: pulseCssGuardPlugin },
     rules: {
       'pulse/no-undefined-daisyui-classes': 'error',
