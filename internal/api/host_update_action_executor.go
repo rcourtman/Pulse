@@ -432,7 +432,7 @@ func hostUpdateUnavailableReason(err error, resource unified.Resource) string {
 	case "updates_already_waiting":
 		return "Updates are already waiting."
 	case actionlifecycle.ReasonCodeCommandAgentDisconnected:
-		return "The host command agent is not connected."
+		return "The Pulse agent on this machine is not connected."
 	default:
 		return "Typed host package updates are not currently available."
 	}

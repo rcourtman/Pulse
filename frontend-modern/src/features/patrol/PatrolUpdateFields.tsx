@@ -23,6 +23,9 @@ const toMinute = (clock: string) => {
   return hours * 60 + minutes;
 };
 
+/** How often an open page looks whether an update has started or finished. */
+export const PATROL_UPDATES_REFRESH_MS = 15_000;
+
 /** When Patrol may install, for the end of a sentence. */
 export const describePatrolUpdateSchedule = (schedule: Schedule) => {
   const list = (days: readonly (readonly [string, string])[]) =>

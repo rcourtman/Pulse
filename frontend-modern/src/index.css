@@ -1715,6 +1715,87 @@
     transform-origin: center;
   }
 
+  /* The steps in which the tiles follow each other. */
+  [data-map-patrol-look='1'] {
+    animation-delay: 120ms;
+  }
+
+  [data-map-patrol-look='2'] {
+    animation-delay: 240ms;
+  }
+
+  [data-map-patrol-look='3'] {
+    animation-delay: 360ms;
+  }
+
+  [data-map-patrol-look='4'] {
+    animation-delay: 480ms;
+  }
+
+  [data-map-patrol-look='5'] {
+    animation-delay: 600ms;
+  }
+
+  [data-map-patrol-look='6'] {
+    animation-delay: 720ms;
+  }
+
+  [data-map-patrol-look='7'] {
+    animation-delay: 840ms;
+  }
+
+  [data-map-patrol-look='8'] {
+    animation-delay: 960ms;
+  }
+
+  [data-map-patrol-look='9'] {
+    animation-delay: 1080ms;
+  }
+
+  [data-map-patrol-look='10'] {
+    animation-delay: 1200ms;
+  }
+
+  [data-map-patrol-look='11'] {
+    animation-delay: 1320ms;
+  }
+
+  [data-map-patrol-look='12'] {
+    animation-delay: 1440ms;
+  }
+
+  [data-map-patrol-look='13'] {
+    animation-delay: 1560ms;
+  }
+
+  [data-map-patrol-look='14'] {
+    animation-delay: 1680ms;
+  }
+
+  [data-map-patrol-look='15'] {
+    animation-delay: 1800ms;
+  }
+
+  [data-map-patrol-look='16'] {
+    animation-delay: 1920ms;
+  }
+
+  [data-map-patrol-look='17'] {
+    animation-delay: 2040ms;
+  }
+
+  [data-map-patrol-look='18'] {
+    animation-delay: 2160ms;
+  }
+
+  [data-map-patrol-look='19'] {
+    animation-delay: 2280ms;
+  }
+
+  [data-map-patrol-look='20'] {
+    animation-delay: 2400ms;
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     [data-patrol-sweep] [data-map-patrol-look] {
       animation-duration: 1.2s;

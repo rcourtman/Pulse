@@ -12874,3 +12874,10 @@ Proof: `package_updates_test.go`.
 The agent's package actions are unchanged. Patrol no longer asks the agent on a
 Proxmox machine to install updates on that machine. It still asks it for the LXC
 containers there. Proof: `patrol_updates_test.go`.
+
+### A package report while an update runs (23 December 2026)
+
+`packageUpdateManager.Snapshot` answers with its last inventory when an update holds
+the package manager, instead of calling the system unsupported. Before a first
+inventory there is still none to give. A node reached through a loopback address
+keeps its agent. Proof: `package_updates_test.go`, `state_host_test.go`.

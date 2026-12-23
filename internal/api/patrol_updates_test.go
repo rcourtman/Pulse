@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -493,5 +494,43 @@ func TestPatrolUpdateWordsSuitWhatWasAsked(t *testing.T) {
 		if run.State != ai.PatrolUpdateSkipped || run.Summary != starts+patrolUpdateListChanged {
 			t.Errorf("run = %+v", run)
 		}
+	}
+}
+
+// Something about a busy machine changes all the time, and Pulse then refuses
+// the plan. That must not cost the whole night.
+func TestPatrolPlansAgainWhenSomethingChanged(t *testing.T) {
+	for name, test := range map[string]struct{ changes, plans, installs int }{
+		"nothing":    {changes: 0, plans: 1, installs: 1},
+		"twice":      {changes: 2, plans: 3, installs: 1},
+		"every time": {changes: 99, plans: patrolUpdatePlanTries},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newUpdateInstallerFixture(t, nil)
+			planned := []string{}
+			run := f.installer.InstallUpdates(context.Background(), f.plan, ai.PatrolUpdateRequest{
+				ID: "patrol-update:test",
+				Planned: func(actionID string) error {
+					planned = append(planned, actionID)
+					if len(planned) <= test.changes {
+						now := time.Now().UTC()
+						resource := hostUpdateActionResource(now)
+						resource.Name = fmt.Sprintf("host-%d", len(planned)+1)
+						f.installer.resources.SetStateProvider(resourceUnifiedSeedProvider{snapshot: models.StateSnapshot{LastUpdate: now}, resources: []unified.Resource{resource}})
+					}
+					return nil
+				},
+				Allowed: func(time.Time) bool { return true },
+			})
+			if len(planned) != test.plans || len(f.agent.requests) != test.installs {
+				t.Fatalf("%d plans and %d installs: %+v", len(planned), len(f.agent.requests), run)
+			}
+			if want := map[bool]ai.PatrolUpdateState{true: ai.PatrolUpdateInstalled, false: ai.PatrolUpdateSkipped}[test.installs > 0]; run.State != want {
+				t.Fatalf("run = %+v", run)
+			}
+			if run.ActionID != planned[len(planned)-1] {
+				t.Fatalf("the run names %s, not the last of %v", run.ActionID, planned)
+			}
+		})
 	}
 }

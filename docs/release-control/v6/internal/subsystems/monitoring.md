@@ -11866,3 +11866,10 @@ Proof: `monitor_package_updates_test.go`.
 `convertHostPackageUpdateStatus` keeps an agent's `staleLists` for a machine or an
 LXC container only when nothing waits, under the consent rules of the rest of the
 inventory. It adds no polling. Proof: `container_package_updates_test.go`.
+
+### A node behind a port forward keeps its agent (23 December 2026)
+
+`hostContradictsNode` gives a loopback node address no weight, since no agent
+reports one. Each poll dropped the link that the agent's next report restored, which
+changed the parent of every guest on the node. Any other address that the agent
+does not report still counts as before. Proof: `state_host_test.go`.

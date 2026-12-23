@@ -18,6 +18,11 @@ const (
 	// went quiet, which is normal while its machine restarts services.
 	patrolUpdateRecheck = 2 * time.Minute
 	patrolUpdateLost    = time.Hour
+	// patrolUpdateGapGrace is how long something may be missing before Patrol
+	// writes down that it could not update.
+	patrolUpdateGapGrace = 5 * time.Minute
+	// patrolUpdateReported is how soon a machine has reported after an update.
+	patrolUpdateReported = 20 * time.Second
 	// patrolUpdateSettle is how long agents get to report after Pulse started.
 	// Until then Pulse can't tell what a machine allows.
 	patrolUpdateSettle = 2 * time.Minute
@@ -45,6 +50,8 @@ type PatrolUpdateStatus struct {
 	FixHostID string `json:"fix_host_id,omitempty"`
 	// Blocked says why it may not right now, for example a stop for everything.
 	Blocked string `json:"blocked,omitempty"`
+	// Installing is set while Patrol installs updates here.
+	Installing bool `json:"installing,omitempty"`
 	// NeedsPro is set when the license does not cover installing.
 	NeedsPro       bool `json:"needs_pro,omitempty"`
 	Waiting        int  `json:"waiting"`
@@ -147,6 +154,7 @@ func (p *PatrolService) settledUpdateStatus(status PatrolUpdateStatus, plan *Pat
 	if plan != nil && plan.countsInstalled(status) {
 		status.Waiting, status.Packages = 0, nil
 	}
+	status.Installing = plan != nil && plan.Progress.ActionID != "" && !plan.Progress.Looking
 	return status
 }
 
@@ -268,7 +276,17 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		status := installer.UpdateStatus(ctx, plan.ResourceID)
 		reason := ""
 		checkOnly = status.CanCheck && !progress.Checked
+		if status.Gap == "" {
+			progress.GapSince = time.Time{}
+		} else if progress.GapSince.IsZero() {
+			progress.GapSince = now
+		}
 		switch {
+		case status.Gap != "" && status.Fix == "" && now.Sub(progress.GapSince) < patrolUpdateGapGrace:
+			// An agent that restarts has nothing to report for a moment.
+			progress.NextTry = now.Add(patrolUpdateRecheck)
+			save(nil, false)
+			return
 		case status.Gap != "":
 			reason = "Patrol could not update it. " + status.Gap
 		case plan.countsInstalled(status):
@@ -300,6 +318,7 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		}
 		progress.Attempt++
 		progress.StartedAt = now
+		progress.Looking = checkOnly
 		progress.RequestID = fmt.Sprintf("patrol-update:%s:%d", plan.ResourceID, now.UnixNano())
 		// Saved before anything happens, so that a restart asks about this
 		// update instead of starting another. Without that, do not start.
@@ -362,6 +381,10 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 	}
 	if run.State == PatrolUpdateFailed {
 		p.raiseUpdateFinding(plan, run)
+	}
+	if run.State == PatrolUpdateInstalled || run.State == PatrolUpdateFailed {
+		// What the last round said about waiting updates is no longer true.
+		p.lookAgainSoon(time.Now().Add(patrolUpdateReported))
 	}
 }
 
@@ -435,6 +458,9 @@ func (p PatrolUpdatePlan) keptUp(status PatrolUpdateStatus, now time.Time) (Patr
 	if last := p.LastRun; !open && pending && last != nil && last.State == PatrolUpdateSkipped && !last.At.Before(p.UpdatedAt) {
 		return PatrolRoundAttention, last.Summary
 	}
+	if status.Gap != "" {
+		return PatrolRoundUnknown, "Patrol can't tell whether it is up to date. " + status.Gap
+	}
 	return PatrolRoundOK, "Patrol keeps it updated."
 }
 
@@ -488,7 +514,7 @@ func (p *PatrolService) SaveUpdatePlan(plan PatrolUpdatePlan, now time.Time) (Pa
 	saved, err := p.GetUpdatePlanStore().Save(plan, now)
 	if err == nil {
 		p.resolveSettledUpdateFindings()
-		p.lookAgainSoon()
+		p.lookAgainSoon(time.Time{})
 	}
 	return saved, err
 }
@@ -497,20 +523,22 @@ func (p *PatrolService) DeleteUpdatePlan(resourceID string) error {
 	err := p.GetUpdatePlanStore().Delete(resourceID)
 	if err == nil {
 		p.resolveSettledUpdateFindings()
-		p.lookAgainSoon()
+		p.lookAgainSoon(time.Time{})
 	}
 	return err
 }
 
-// lookAgainSoon makes the next round due, so that what it says about a schedule
+// lookAgainSoon makes the next round due by then, so that what it says about a schedule
 // doesn't stay behind for minutes after someone changed it.
-func (p *PatrolService) lookAgainSoon() {
+func (p *PatrolService) lookAgainSoon(by time.Time) {
 	if p.rounds == nil {
 		return
 	}
 	p.rounds.mu.Lock()
 	defer p.rounds.mu.Unlock()
-	p.rounds.nextAt = time.Time{}
+	if by.Before(p.rounds.nextAt) {
+		p.rounds.nextAt = by
+	}
 }
 
 // resolveSettledUpdateFindings closes the findings of failed updates that no

@@ -2745,7 +2745,7 @@ Runs a focused investigation for an alert payload (used by the UI).
 - `GET /api/ai/patrol/updates?resource_id={resource_id}` (`ai:execute`)
   - Returns `status` (`waiting`, and when they apply `gap`, `blocked`,
     `needs_pro`, `reboot_required`, `guest`, `last_backup`) and the saved `plan`
-    with its `last_run`. The `state` of a run is `installed`, `checked` (looked for
+    with its `last_run`. `installing` is set while Patrol installs. The `state` of a run is `installed`, `checked` (looked for
     new updates), `skipped`, `running` or `failed`.
   - `gap` says why Patrol can't install updates. When setup changes that, `fix` is
     `agent`, `commands` or `update_checks`, and `fix_host_id` is the machine whose

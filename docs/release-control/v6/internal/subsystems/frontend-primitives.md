@@ -12314,3 +12314,9 @@ with **Automatic** and **None**. Stored values and controls are unchanged. Proof
 The lists under **What Patrol checks** use the native `details` element, as the one
 for gaps already did. No shared control changed. Proof:
 `frontend-modern/src/features/patrol/__tests__/patrolRounds.test.tsx`.
+
+### The steps of the Patrol round on the map (23 December 2026)
+
+`index.css` holds the delays of `data-map-patrol-look` in 20 steps, because the
+content security policy blocks `style` attributes. No shared control changed.
+Proof: `App.architecture.test.ts`.

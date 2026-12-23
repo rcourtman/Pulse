@@ -95,7 +95,13 @@ export const ResourcePatrolChecks: Component<{ resourceId: string }> = (props) =
                       </span>
                     </p>
                   </div>
-                  <Show when={check.state === 'attention' && sessionCanManagePatrolObjectives()}>
+                  <Show
+                    when={
+                      check.state === 'attention' &&
+                      (check.accepted || check.id !== 'automatic_updates') &&
+                      sessionCanManagePatrolObjectives()
+                    }
+                  >
                     <Button
                       variant="ghost"
                       size="sm"

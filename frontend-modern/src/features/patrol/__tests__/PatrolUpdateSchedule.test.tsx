@@ -16,6 +16,7 @@ vi.mock('@/stores/sessionPresentationPolicy', async (original) => ({
   presentationPolicyHidesUpgradePrompts: () => false,
 }));
 
+import { PATROL_UPDATES_REFRESH_MS } from '../PatrolUpdateFields';
 import { PatrolUpdateSchedule } from '../PatrolUpdateSchedule';
 
 const plan: PatrolUpdatePlan = {
@@ -75,6 +76,26 @@ describe('PatrolUpdateSchedule', () => {
     await show({ status: { waiting: 1 } });
     fireEvent.click(screen.getByRole('button', { name: 'Keep it updated' }));
     expect(screen.queryByLabelText('Only with a backup from')).not.toBeInTheDocument();
+  });
+
+  it('says that it is installing, and when it is done', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const last_run = {
+      at: '2026-12-22T03:10:00Z',
+      state: 'installed' as const,
+      summary: 'Installed 3 updates: a, b and c.',
+    };
+    const panel = await show({ status: { ...guest.status, installing: true }, plan });
+    expect(panel).toHaveTextContent('Patrol is installing updates now.');
+    expect(panel).not.toHaveTextContent('waiting');
+    api.getPatrolUpdates.mockResolvedValue({
+      status: { waiting: 0, guest: true },
+      plan: { ...plan, last_run },
+    });
+    vi.advanceTimersByTime(PATROL_UPDATES_REFRESH_MS);
+    await waitFor(() => expect(panel).toHaveTextContent('Installed 3 updates: a, b and c.'));
+    expect(panel).not.toHaveTextContent('installing updates now');
+    vi.useRealTimers();
   });
 
   it('does not call old package lists up to date', async () => {
