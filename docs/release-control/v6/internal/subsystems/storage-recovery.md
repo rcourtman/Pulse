@@ -7978,6 +7978,10 @@ canonical structured errors.
 That same dependency also assumes rerun token-rotation detection uses exact
 managed token-name matches, so adjacent setup flows do not collide with
 unrelated partial-name tokens and rotate the wrong state.
+An in-place rotation keeps the token's existing roles, so the generated PVE
+setup script and the root installer drop `PVEDatastoreAdmin` on `/storage` from
+a regenerated token and grant it again only when backup access was requested.
+Re-running setup without backup access must not leave that role behind.
 That same dependency also assumes generated PBS setup scripts only print the
 token-copy banner after a successful token-create result, so adjacent setup
 flows do not advertise a non-existent token on failure.

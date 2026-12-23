@@ -985,7 +985,7 @@ func TestRootInstallScriptAutoRegisterUsesSecureContractShape(t *testing.T) {
 		`AUTO_NODE_REGISTERED_NAME="$register_node_name"`,
 		`curl -q --retry 3 --retry-delay 2 --connect-timeout 5 --max-time 15 -fsS -X POST "$pulse_url/api/setup-script-url" -H "Content-Type: application/json" -d "$setup_payload"`,
 		`printf %s "$register_payload" | curl -q --retry 3 --retry-delay 2 --connect-timeout 5 --max-time 60 -fsS -X POST "$pulse_url/api/auto-register" -H "Content-Type: application/json" -d @-`,
-		`token_output=$(pveum user token add pulse-monitor@pve "$token_name" --privsep 1 2>&1)`,
+		`create_output=$(pveum user token add pulse-monitor@pve "$token_name" --privsep 1 2>&1)`,
 		`pveum aclmod / -token "$token_id" -role PVEAuditor`,
 		`pveum aclmod / -token "$token_id" -role PulseMonitor`,
 		`pveum aclmod /storage -token "$token_id" -role PVEDatastoreAdmin`,
@@ -1546,7 +1546,7 @@ func TestRootInstallAutoRegisterPrefersJsonTokenForm(t *testing.T) {
 	}
 
 	jsonIdx := strings.Index(script, `--privsep 1 --output-format json 2>&1`)
-	bareIdx := strings.Index(script, "\n        token_output=$(pveum user token add pulse-monitor@pve \"$token_name\" --privsep 1 2>&1)")
+	bareIdx := strings.Index(script, "\n        create_output=$(pveum user token add pulse-monitor@pve \"$token_name\" --privsep 1 2>&1)")
 	if jsonIdx < 0 || bareIdx < 0 || jsonIdx > bareIdx {
 		t.Fatalf("expected JSON token form to precede the legacy table fallback (json=%d bare=%d)", jsonIdx, bareIdx)
 	}
@@ -1560,11 +1560,9 @@ func TestRootInstallAutoRegisterRotatesExistingDeterministicToken(t *testing.T) 
 	script := string(content)
 
 	required := []string{
-		`pve_token_already_exists_error() {`,
-		`create_pve_auto_register_token() {`,
 		`create_pve_auto_register_token "$token_name" token_output token_status`,
 		`pve_token_already_exists_error "$token_output"`,
-		`pveum user token remove pulse-monitor@pve "$token_name"`,
+		`rotate_pve_auto_register_token "$token_name" token_output token_status`,
 		`Existing Proxmox monitoring token '${token_name}' found; rotating it so Pulse receives a fresh secret`,
 	}
 	for _, needle := range required {
@@ -1572,15 +1570,140 @@ func TestRootInstallAutoRegisterRotatesExistingDeterministicToken(t *testing.T) 
 			t.Fatalf("install.sh missing deterministic token rotation contract: %s", needle)
 		}
 	}
-
-	alreadyExistsIdx := strings.Index(script, `pve_token_already_exists_error "$token_output"`)
-	removeIdx := strings.Index(script, `pveum user token remove pulse-monitor@pve "$token_name"`)
-	retryIdx := strings.LastIndex(script, `create_pve_auto_register_token "$token_name" token_output token_status`)
-	if alreadyExistsIdx < 0 || removeIdx < 0 || retryIdx < 0 || !(alreadyExistsIdx < removeIdx && removeIdx < retryIdx) {
-		t.Fatalf("expected existing-token detection to remove then retry token creation (exists=%d remove=%d retry=%d)", alreadyExistsIdx, removeIdx, retryIdx)
+	if got := strings.Count(script, `pveum user token remove pulse-monitor@pve`); got != 1 {
+		t.Fatalf("monitoring token removals in install.sh = %d, want only the rotation fallback", got)
 	}
-	if strings.Contains(script, `pveum user token remove pulse-monitor@pve`) && !strings.Contains(script, `pve_token_already_exists_error "$token_output"`) {
-		t.Fatalf("token removal must stay gated by an explicit existing-token create error")
+}
+
+// fakeTokenPveum answers token commands the way Proxmox VE does: 9.3 with a
+// token policy, or a release that cannot regenerate a secret. The secret
+// Proxmox holds is in $STATE/secret.
+const fakeTokenPveum = `
+pveum() {
+    [ "$1 $2" = "user token" ] || return 0
+    echo "$3" >> "$STATE/calls"
+    case "$3" in
+        list)
+            [ "$4" = pulse-monitor@pve ] && [ -f "$STATE/secret" ] || return 0
+            printf '┌─┐\n│ tokenid │ expire │\n╞═╡\n│ %s │ 0 │\n└─┘\n' "$TOKEN" ;;
+        add)
+            if [ -f "$STATE/secret" ]; then
+                printf '400 Parameter verification failed.\ntokenid: Token already exists.\n' >&2; return 255
+            fi
+            if [ "$REQUIRE_EXPIRY" = 1 ]; then
+                echo 'generating token failed: the datacenter token policy requires an expiration date' >&2; return 255
+            fi
+            echo added-secret > "$STATE/secret"
+            echo '{"full-tokenid":"pulse-monitor@pve!t","info":{"privsep":1},"value":"added-secret"}' ;;
+        modify)
+            if [ "$CAN_REGENERATE" != 1 ]; then
+                printf 'Unknown option: regenerate\n400 unable to parse option\n' >&2; return 255
+            fi
+            if [ -n "$REGENERATE_ERROR" ]; then
+                echo "$REGENERATE_ERROR" >&2; return 255
+            fi
+            echo regenerated-secret > "$STATE/secret"
+            echo '{"expire":'"$EXPIRE"',"full-tokenid":"pulse-monitor@pve!t","privsep":1,"value":"regenerated-secret"}' ;;
+        remove)
+            rm -f "$STATE/secret" ;;
+    esac
+}
+`
+
+type tokenRotationCase struct {
+	name       string
+	exists     bool
+	env        []string
+	wantValue  string
+	wantCalls  string
+	wantOutput string
+	wantKept   string
+}
+
+func tokenRotationCases() []tokenRotationCase {
+	const past, future = "EXPIRE=1000000000", "EXPIRE=9999999999"
+	return []tokenRotationCase{
+		{"policy requires expiry", true, []string{"REQUIRE_EXPIRY=1", "CAN_REGENERATE=1", "EXPIRE=0"}, "regenerated-secret", "add modify", "", "regenerated-secret"},
+		{"unexpired date is kept", true, []string{"REQUIRE_EXPIRY=1", "CAN_REGENERATE=1", future}, "regenerated-secret", "add modify", "", "regenerated-secret"},
+		{"older Proxmox VE", true, []string{"EXPIRE=0"}, "added-secret", "add modify remove add", "", "added-secret"},
+		{"expired token is replaced", true, []string{"CAN_REGENERATE=1", past}, "added-secret", "add modify remove add", "", "added-secret"},
+		{"failed regeneration keeps the token", true, []string{"CAN_REGENERATE=1", "EXPIRE=0", "REGENERATE_ERROR=cluster not ready - no quorum?"}, "", "add modify", "cluster not ready - no quorum?", "old"},
+		{"first setup", false, []string{"CAN_REGENERATE=1", "EXPIRE=0"}, "added-secret", "add", "", "added-secret"},
+		{"first setup refused", false, []string{"REQUIRE_EXPIRY=1", "CAN_REGENERATE=1", "EXPIRE=0"}, "", "add", "the datacenter token policy requires an expiration date", ""},
+	}
+}
+
+func runTokenRotation(t *testing.T, tc tokenRotationCase, script string, extraEnv ...string) (string, string, string) {
+	t.Helper()
+	state := t.TempDir()
+	if tc.exists {
+		if err := os.WriteFile(filepath.Join(state, "secret"), []byte("old\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("bash", "-c", fakeTokenPveum+script)
+	cmd.Stdin = nil
+	cmd.Env = append(append(append(os.Environ(), "STATE="+state, "REQUIRE_EXPIRY=", "CAN_REGENERATE=", "REGENERATE_ERROR="), tc.env...), extraEnv...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("script failed: %v\n%s", err, out)
+	}
+	read := func(name string) string {
+		body, err := os.ReadFile(filepath.Join(state, name))
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		return strings.Join(strings.Fields(string(body)), " ")
+	}
+	return string(out), read("calls"), read("secret")
+}
+
+// TestRootInstallTokenRotationKeepsAWorkingToken runs the installer's own token
+// functions, called the way auto_register_pve_node calls them.
+func TestRootInstallTokenRotationKeepsAWorkingToken(t *testing.T) {
+	content, err := os.ReadFile(filepath.Join("..", "..", "install.sh"))
+	if err != nil {
+		t.Fatalf("read root install.sh: %v", err)
+	}
+	const start, end = "    local token_output=\"\"\n    local token_status=0\n    create_pve_auto_register_token ", "    local token_id=\"pulse-monitor@pve!${token_name}\""
+	block := string(content)
+	from := strings.Index(block, start)
+	if from < 0 {
+		t.Fatal("token block not found in auto_register_pve_node")
+	}
+	block = block[from:]
+	to := strings.Index(block, end)
+	if to < 0 {
+		t.Fatal("end of token block not found in auto_register_pve_node")
+	}
+	block = block[:to]
+
+	script := "set -euo pipefail\nprint_info() { echo \"$1\"; }\nprint_warn() { echo \"$1\"; }\n"
+	for _, name := range []string{
+		"extract_pve_token_value", "pve_token_already_exists_error", "create_pve_auto_register_token",
+		"pve_token_regenerate_unsupported", "pve_token_output_expired", "pve_token_failure_reason",
+		"print_pve_token_failure_help", "rotate_pve_auto_register_token",
+	} {
+		script += extractRootInstallShellFunction(t, name) + "\n"
+	}
+	script += "register() {\n    local token_name=pulse-node\n" + block + "    echo \"registered with $token_value\"\n}\nregister\n"
+
+	for _, tc := range tokenRotationCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			output, calls, secret := runTokenRotation(t, tc, script)
+			if registered := strings.Contains(output, "registered with "); registered != (tc.wantValue != "") || !strings.Contains(output, tc.wantValue) {
+				t.Errorf("want registration with %q, got output:\n%s", tc.wantValue, output)
+			}
+			if tc.wantOutput != "" && (!strings.Contains(output, "Proxmox said: ") || !strings.Contains(output, tc.wantOutput) || !strings.Contains(output, "Manual Token Setup")) {
+				t.Errorf("want Proxmox's reason %q and the manual steps, got:\n%s", tc.wantOutput, output)
+			}
+			if calls != tc.wantCalls {
+				t.Errorf("token commands = %q, want %q", calls, tc.wantCalls)
+			}
+			if secret != tc.wantKept {
+				t.Errorf("secret held by Proxmox = %q, want %q", secret, tc.wantKept)
+			}
+		})
 	}
 }
 
