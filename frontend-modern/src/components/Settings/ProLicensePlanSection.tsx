@@ -646,7 +646,7 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
               <For each={props.currentPlanSummary.includedExtras}>
                 {(feature) => (
                   <li class="text-sm text-base-content flex items-center gap-2">
-                    <span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-blue-400"></span>
                     {feature}
                   </li>
                 )}

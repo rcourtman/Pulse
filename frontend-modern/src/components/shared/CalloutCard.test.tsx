@@ -21,8 +21,15 @@ describe('CalloutCard', () => {
     expect(screen.getByTestId('info-icon')).toBeInTheDocument();
   });
 
-  it('supports warning tone styling', () => {
-    render(() => <CalloutCard title="Warning" description="Act carefully" tone="warning" />);
+  it('supports warning tone styling without bg-surface override or empty icon slots', () => {
+    const { container } = render(() => (
+      <CalloutCard title="Warning" description="Act carefully" tone="warning" scale="compact" />
+    ));
+
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).toContain('bg-amber-50');
+    expect(root.className).not.toContain('bg-surface');
+    expect(container.querySelector('.bg-amber-100')).toBeNull();
 
     const description = screen.getByText('Act carefully');
     expect(description.className).toContain('text-amber-800');

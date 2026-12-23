@@ -43,8 +43,12 @@ export const SelfHostedCommercialRecoverySection: Component<
               {SELF_HOSTED_RECOVERY_PRESENTATION.disclosureDescription}
             </p>
           </div>
-          <span class="text-xs font-medium text-primary group-open:hidden">Show</span>
-          <span class="hidden text-xs font-medium text-primary group-open:inline">Hide</span>
+          <span class="text-xs font-medium text-blue-600 dark:text-blue-400 group-open:hidden">
+            Show
+          </span>
+          <span class="hidden text-xs font-medium text-blue-600 dark:text-blue-400 group-open:inline">
+            Hide
+          </span>
         </div>
       </summary>
 

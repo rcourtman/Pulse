@@ -62,7 +62,7 @@ export default function ReportScheduleEditor(props: { state: EditorState }) {
     !!performanceReport() ||
     isBackupHealthForm();
   return (
-    <section class="space-y-4 border-y border-base-300 py-4">
+    <section class="space-y-4 border-y border-border py-4">
       <Show when={showReportTypeSelect()}>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormSelect

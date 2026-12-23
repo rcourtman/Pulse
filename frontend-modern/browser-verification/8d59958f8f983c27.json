@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "74f97347714c9ce7548b66d00f543b34498be9a2",
+  "verified_at": "2026-12-23T18:41:41Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx",
+    "frontend-modern/src/components/shared/CalloutCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx": "ea8c67a4b4523ac0fa0525a0a210c8259c20bae2005c0b8cbcf1277db6945404",
+    "frontend-modern/src/components/shared/CalloutCard.tsx": "b3abdc0d808d41508a7656fcabcd291c93e689992efe9c448cce808152a061ba"
+  },
+  "routes": [
+    "/settings/monitoring/availability"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 960
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1280x960 light comparing base (d3541b3e07) vs change on /settings/monitoring/availability managing an HTTPS POST availability check in AvailabilityTargetSlot: base rendered disconnected observation-location cards with transparent rgba(0, 0, 0, 0) fill, rgb(229, 231, 235) border, and plain text; change composes CalloutCard (tone=warning, scale=compact, padding=sm) with CalloutCard forwarding tone to Card and conditional Show slots so the card renders warm amber fill rgb(255, 251, 235), amber border rgb(253, 230, 138), aligned checkbox with no phantom icon box, amber Not currently connected text rgb(180, 83, 9), and red Remove stored body action rgb(220, 38, 38)",
+    "Desktop 1280x960 dark and mobile 390x844 dark comparing base (d3541b3e07) vs change on /settings/monitoring/availability: base rendered glaring light-gray rgb(229, 231, 235) borders and uncolored text; change renders dark amber CalloutCard fill rgba(120, 53, 15, 0.25), amber border rgb(146, 64, 14), light semantic text-base-content title rgb(241, 245, 249), amber Not currently connected rgb(252, 211, 77), and red Remove stored body rgb(248, 113, 113) with 0px horizontal overflow and 0 console/page errors"
+  ],
+  "interactions": [
+    "Loaded /settings/monitoring/availability against base (d3541b3e07) and change production dist bundles in headless Chromium via pulse-worker-browser across 1280x960 light/dark and 390x844 dark, clicked Manage on Public API webhook to open AvailabilityTargetSlot with disconnected observation locations and a stored HTTP POST body, verified computed card/border/text/button styles, and visually reviewed all 6 paired captures",
+    "Clicked the disconnected observation-location CalloutCard checkbox label in desktop dark mode to confirm unchecking removes the disconnected location entry cleanly, and clicked Remove stored body to confirm the stored-body prompt clears with 0 console errors and 0 page errors"
+  ]
+}

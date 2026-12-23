@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "a9179bf7a0a065176a0f4a48f7e66878663dc600",
+  "verified_at": "2026-12-23T14:48:01Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityPushConfigSection.tsx",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx",
+    "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx",
+    "frontend-modern/src/components/Settings/ReportScheduleEditor.tsx",
+    "frontend-modern/src/components/Settings/ReportingPanel.tsx",
+    "frontend-modern/src/components/Settings/SelfHostedCommercialRecoverySection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityPushConfigSection.tsx": "74125d0d7efd0633bfef4b7151d2b4ae550a3228d58868256aab4d4207e68ba3",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx": "d8232f76bd262e92f98c4b7675ae0b7f26dfe12c5df0a0ac10150d479d51fe83",
+    "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx": "01db9c7c73a518a2bf28745888c8b988c94f0e87a82ea936b89085224e3cb104",
+    "frontend-modern/src/components/Settings/ReportScheduleEditor.tsx": "1ebefca19534123f0a6f74fc6240b743204e9975e511e5615815562ecf5ec87a",
+    "frontend-modern/src/components/Settings/ReportingPanel.tsx": "71466cbe865cdf3b6ef14f861e8c18cbd3e7634e53f620332bd5a2a789c6fe12",
+    "frontend-modern/src/components/Settings/SelfHostedCommercialRecoverySection.tsx": "6898dbf290e74b2e408e9446a0e0d77517c9699b345ec364e766a27673a8401f"
+  },
+  "routes": [
+    "/settings/support/reporting",
+    "/settings/monitoring/availability",
+    "/settings/pulse-intelligence/billing/plan"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 960
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1280x960 light/dark and mobile 390x844 dark comparing base (a9179bf7a0) vs change on /settings/support/reporting (ReportingPanel and ReportScheduleEditor): base rendered glaring rgb(229, 231, 235) fallback borders/dividers in dark mode, transparent rgba(0, 0, 0, 0) Inventory export section and column cards, and plain uncolored delivery warnings; change renders theme-aware border-border (rgb(51, 65, 85) dark / rgb(226, 232, 240) light), bg-surface-alt and bg-surface cards, and amber delivery/failure warnings (rgb(180, 83, 9) light / rgb(252, 211, 77) dark)",
+    "Desktop 1280x960 light/dark and mobile 390x844 dark comparing base (a9179bf7a0) vs change on /settings/monitoring/availability managing an HTTPS target in AvailabilityTargetSlot: base rendered disconnected observation-location cards with transparent rgba(0, 0, 0, 0) fill, rgb(229, 231, 235) border, and uncolored Not currently connected and Remove stored body text; change renders amber warning cards (rgb(255, 251, 235) light / rgba(120, 53, 15, 0.25) dark with amber borders), amber Not currently connected labels, semantic text-base-content labels, and red Remove stored body actions (rgb(220, 38, 38) light / rgb(248, 113, 113) dark)",
+    "Desktop 1280x960 light/dark and mobile 390x844 dark comparing base (a9179bf7a0) vs change on /settings/pulse-intelligence/billing/plan (ProLicensePlanSection and SelfHostedCommercialRecoverySection): base rendered completely invisible rgba(0, 0, 0, 0) bullet dots next to Included extras and uncolored Show/Hide disclosure cues; change renders visible blue bullets and blue Show/Hide labels (rgb(37, 99, 235) light / rgb(96, 165, 250) dark) with 0px overflow and 0 console/page errors"
+  ],
+  "interactions": [
+    "Loaded /settings/support/reporting against base (a9179bf7a0) and change production dist bundles in headless Chromium via pulse-worker-browser across 1280x960 light/dark and 390x844 dark, expanded Report details, opened Edit Weekly Infrastructure Summary to inspect ReportScheduleEditor borders, and visually reviewed all 8 paired Reporting captures",
+    "Loaded /settings/monitoring/availability against base and change bundles across 1280x960 light/dark and 390x844 dark, clicked Manage on Customer Billing API to open AvailabilityTargetSlot with a disconnected observation agent and stored HTTP body, verified computed card/text/button colors, and visually reviewed all 6 paired captures",
+    "Loaded /settings/pulse-intelligence/billing/plan against base and change bundles across 1280x960 light/dark and 390x844 dark, verified Included extras bullet fills and commercial recovery Show/Hide cue contrast, and visually reviewed all 6 paired captures with 0 console/page errors and 0px overflow"
+  ]
+}
