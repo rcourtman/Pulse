@@ -107,6 +107,7 @@ const open = () =>
 describe('SummarySurface', () => {
   beforeEach(() => {
     localStorage.clear();
+    window.history.replaceState(null, '');
     state.resources = () => estate();
     state.loading = false;
     state.error = undefined;
@@ -213,6 +214,56 @@ describe('SummarySurface', () => {
     open();
     setCpu(30);
     expect(recordSummaryOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps what was opened when someone comes back, and starts folded on a new visit', () => {
+    const many = Array.from({ length: 12 }, (_, i) => `db-${i}`);
+    state.resources = () => [
+      ...estate(),
+      ...many.map((id) => resource({ id, type: 'vm', name: id, parentId: 'node-1' })),
+    ];
+    state.alerts = Object.fromEntries(
+      many.map((id) => [id, alert(id, { resourceId: id, resourceName: id })]),
+    );
+    state.rounds = {
+      enabled: true,
+      completed_at: new Date(now).toISOString(),
+      total: 2,
+      attention: 2,
+      checks: [],
+      resources: ['vm-2', 'node-1'].map((id) => ({
+        resource_id: id,
+        name: id,
+        type: 'vm',
+        state: 'attention',
+        issues: [{ id: 'os_support', state: 'attention', summary: 'Debian 10 is too old.' }],
+      })),
+    };
+    const shown = () => ({
+      problems: within(screen.getByTestId('summary-needs')).getAllByRole('link', { name: /^db-/ })
+        .length,
+      upkeep: screen.getByTestId('summary-upkeep').querySelector('details')!.open,
+      guests: screen.getByRole('button', { name: / on alpha$/ }).getAttribute('aria-expanded'),
+    });
+    const folded = { problems: 10, upkeep: false, guests: 'true' };
+    const opened = { problems: 12, upkeep: true, guests: 'false' };
+    open();
+    expect(shown()).toEqual(folded);
+    fireEvent.click(screen.getByRole('button', { name: /^Show \d+ more$/ }));
+    fireEvent.click(screen.getByRole('button', { name: / on alpha$/ }));
+    const upkeep = screen.getByTestId('summary-upkeep').querySelector('details')!;
+    upkeep.open = true;
+    fireEvent(upkeep, new Event('toggle'));
+    expect(shown()).toEqual(opened);
+
+    cleanup();
+    open();
+    expect(shown()).toEqual(opened);
+
+    cleanup();
+    window.history.pushState(null, '');
+    open();
+    expect(shown()).toEqual(folded);
   });
 
   it('names itself once and switches to the Map', () => {

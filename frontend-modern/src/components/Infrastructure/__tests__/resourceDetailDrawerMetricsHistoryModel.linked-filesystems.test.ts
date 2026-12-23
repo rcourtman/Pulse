@@ -403,3 +403,31 @@ describe('canonical History filesystem source ownership', () => {
     expect(deferred(recoveredVm).cpu).toBeUndefined();
   });
 });
+
+describe('physical disk History temperature', () => {
+  const disk = (temperature: number, sourceStatus?: Resource['sourceStatus']) =>
+    ({
+      id: 'truenas:disk:sda',
+      type: 'physical_disk',
+      name: 'sda',
+      displayName: 'sda',
+      status: 'online',
+      platformId: 'truenas-1',
+      platformType: 'truenas',
+      platformScopes: ['truenas'],
+      sourceType: 'api',
+      sources: ['truenas'],
+      lastSeen: Date.now(),
+      sourceStatus,
+      physicalDisk: { devPath: '/dev/sda', temperature, health: 'PASSED' },
+    }) as Resource;
+
+  it('shows a reading and never presents a missing one as 0 °C', () => {
+    expect(current(disk(36)).smart_temp).toBe(36);
+    expect(current(disk(0)).smart_temp).toBeUndefined();
+
+    const failed = { truenas: { status: 'error', error: 'API key unauthorized' } };
+    expect(deferred(disk(36, failed)).smart_temp?.lastKnownValue).toBe(36);
+    expect(deferred(disk(0, failed)).smart_temp).toBeUndefined();
+  });
+});

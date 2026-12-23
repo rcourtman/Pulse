@@ -93,6 +93,18 @@ describe('PatrolUpdatesPanel', () => {
     expect(panel).not.toHaveTextContent('No information.');
   });
 
+  it('does not speak of the next window while this one is open', async () => {
+    const skipped = { at: '2026-12-22T03:10:00Z', state: 'skipped' as const, summary: 'Busy.' };
+    const panel = await show([
+      subject('nas', 'agent', { waiting: 3, due: true }, plan({ last_run: skipped })),
+      subject('web', 'agent', { waiting: 2, due: true }, plan()),
+      subject('db', 'agent', { waiting: 1 }, plan()),
+    ]);
+    expect(panel).toHaveTextContent('3 updates waiting. Patrol tries again in a few minutes.');
+    expect(panel).toHaveTextContent('2 updates waiting. Patrol installs them in a few minutes.');
+    expect(panel).toHaveTextContent('1 update waiting for the next window.');
+  });
+
   it('hands a whole group to Patrol at once, and asks for backups only where there can be one', async () => {
     api.savePatrolUpdates.mockResolvedValue({});
     const panel = await show([

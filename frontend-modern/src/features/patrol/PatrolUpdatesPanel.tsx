@@ -246,7 +246,9 @@ export const PatrolUpdatesPanel: Component = () => {
                       ? 'Patrol is installing updates now.'
                       : [
                           status().waiting > 0
-                            ? `${updates(status().waiting)} waiting for the next window.`
+                            ? status().due
+                              ? `${updates(status().waiting)} waiting. Patrol ${plan().last_run?.state === 'skipped' ? 'tries again' : 'installs them'} in a few minutes.`
+                              : `${updates(status().waiting)} waiting for the next window.`
                             : status().stale_lists
                               ? 'Its package lists are missing or old. Patrol fetches new ones in the next window.'
                               : 'No updates waiting.',

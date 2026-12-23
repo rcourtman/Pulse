@@ -534,3 +534,25 @@ func TestPatrolPlansAgainWhenSomethingChanged(t *testing.T) {
 		})
 	}
 }
+
+// Patrol waits a moment for what passes, and writes down at once what doesn't.
+func TestPatrolKnowsWhichRefusalsPass(t *testing.T) {
+	f := newUpdateInstallerFixture(t, nil)
+	f.agent.connected = false
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); status.Blocked == "" || !status.Passing {
+		t.Fatalf("agent away: %+v", status)
+	}
+	f = newUpdateInstallerFixture(t, nil)
+	f.snapshot.EmergencyStop = true
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); status.Blocked == "" || status.Passing {
+		t.Fatalf("emergency stop: %+v", status)
+	}
+	for reason, passes := range map[string]bool{
+		agentexec.ActionRefusalPackagePreflightTimedOut: true, agentexec.ActionRefusalPackageManagerBusy: true,
+		agentexec.ActionRefusalPackageManagerUnhealthy: false, agentexec.ActionRefusalCapabilityUnavailable: false,
+	} {
+		if patrolUpdateRefusalPasses(reason) != passes {
+			t.Errorf("%s: want %v", reason, passes)
+		}
+	}
+}

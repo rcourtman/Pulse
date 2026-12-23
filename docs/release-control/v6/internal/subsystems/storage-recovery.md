@@ -10727,9 +10727,21 @@ A new plan in `internal/api/patrol_updates.go` follows only a plan that was refu
 before anything ran. The backup check comes before the first one and still holds.
 The storage cleanup executor only words a missing agent connection differently.
 
+### A refusal that passes is not a missing backup (23 December 2026)
+
+`internal/api/patrol_updates.go` marks refusals that can end by themselves. The
+backup check is not one of them, and is recorded at once as before.
+
 ### Old backups on Summary (23 December 2026)
 
 Summary lists guests whose last backup is more than a month old in one line, from
 Patrol's rounds, and leaves a guest out where a backup alert or finding is active.
 Its Backups box, the Backups page and how backups are rated are unchanged.
 Proof: `summaryModel.test.ts`.
+
+### The app shell keeps a page's place (23 December 2026)
+
+Back from another section returns to the same place in the storage and backup tables,
+through `useAppShellScrollMemory` in `App.tsx`. Moving between Proxmox tabs keeps the
+place as before. No storage or recovery data changes.
+Proof: `useAppShellScrollMemory.test.tsx`.

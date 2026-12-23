@@ -6989,6 +6989,14 @@ make no new native call. Native Celsius values retain their original sample
 times; downsampling and existing canonical metrics-target resolution remain.
 Neither chart pads a missing or single sample into a fabricated flat history.
 
+TrueNAS SCALE 25.04 and later name each `disktemp` graph after the device,
+type, model and serial, and one unknown name empties the whole answer (#2346).
+When a disk has no reading, `internal/truenas/disk_temperature_graphs.go` asks
+`reporting.netdata_graphs` for the names at most every 15 minutes, or sooner
+when names that had been answering stop. It then requests only listed graphs
+and maps their answers back to device names, for current readings and History
+alike. A refused listing keeps the names already in use.
+
 A successful `reporting.get_data` response with missing disk series permits
 one `reporting.netdata_get_data` query for those identifiers alone. Both reads
 share the original start/end window, `aggregate:true`, authenticated session

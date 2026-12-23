@@ -320,3 +320,36 @@ test("the window itself has nothing to scroll, whatever the page holds", async (
     }
   }
 });
+
+test("another section opens at its top, and Back returns to where you were", async ({
+  page,
+}) => {
+  await page.goto("/proxmox/overview", { waitUntil: "domcontentloaded" });
+  const shell = page.locator(".app-scroll-shell");
+  const room = () =>
+    shell.evaluate((el) => el.scrollHeight - el.clientHeight);
+  await expect.poll(room, { timeout: 60_000 }).toBeGreaterThan(600);
+  await shell.evaluate((el) => {
+    el.scrollTop = 500;
+  });
+  const scrollTop = () => shell.evaluate((el) => Math.round(el.scrollTop));
+  await expect.poll(scrollTop).toBe(500);
+
+  // The app's own link, clicked where it is: a phone has it in the bottom bar.
+  await page
+    .locator('a[href="/alerts"], [data-tab-id="alerts"]')
+    .filter({ visible: true })
+    .first()
+    .dispatchEvent("click");
+  await expect(page).toHaveURL(/\/alerts/, { timeout: 30_000 });
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Alerts" }),
+  ).toBeAttached({ timeout: 30_000 });
+  expect(await scrollTop()).toBe(0);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/proxmox\/overview/);
+  await expect
+    .poll(async () => Math.abs((await scrollTop()) - 500), { timeout: 10_000 })
+    .toBeLessThanOrEqual(2);
+});

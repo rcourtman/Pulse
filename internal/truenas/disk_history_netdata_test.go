@@ -22,6 +22,16 @@ func diskHistoryFixture(identifier string, end int64) map[string]any {
 	}
 }
 
+// writeDiskTemperatureGraphs answers the listing that follows an unanswered disk.
+func writeDiskTemperatureGraphs(t *testing.T, conn *websocket.Conn, identifiers ...string) {
+	t.Helper()
+	request := readRPCRequest(t, conn)
+	if request.Method != "reporting.netdata_graphs" {
+		t.Fatalf("listing method %q", request.Method)
+	}
+	writeRPCResult(t, conn, request.ID, []any{map[string]any{"name": "disktemp", "identifiers": identifiers}})
+}
+
 func TestDiskHistoryFillsOnlyMissingSeriesFromNetdata(t *testing.T) {
 	var calls atomic.Int32
 	var end int64
@@ -40,6 +50,7 @@ func TestDiskHistoryFillsOnlyMissingSeriesFromNetdata(t *testing.T) {
 			t.Fatalf("primary graphs: %#v", params[0])
 		}
 		writeRPCResult(t, conn, primary.ID, []any{diskHistoryFixture("sda", end)})
+		writeDiskTemperatureGraphs(t, conn, "sda", "sdb")
 		native := readRPCRequest(t, conn)
 		calls.Add(1)
 		if native.Method != "reporting.netdata_get_data" {
@@ -113,6 +124,7 @@ func TestDiskHistoryNetdataFailureKeepsIndependentSeries(t *testing.T) {
 				calls.Add(1)
 				end := int64(req.Params.([]any)[1].(map[string]any)["end"].(float64))
 				writeRPCResult(t, conn, req.ID, []any{diskHistoryFixture("sda", end)})
+				writeDiskTemperatureGraphs(t, conn, "sda", "sdb")
 				req = readRPCRequest(t, conn)
 				calls.Add(1)
 				writeReportingRPCFailure(t, conn, req.ID, test.code, test.name, "fixture failure")
@@ -140,6 +152,9 @@ func TestDiskHistoryEmptyNetdataDoesNotInventSamples(t *testing.T) {
 				t.Fatalf("method %q want %q", req.Method, method)
 			}
 			writeRPCResult(t, conn, req.ID, []any{})
+			if method == "reporting.get_data" {
+				writeDiskTemperatureGraphs(t, conn)
+			}
 		}
 	})
 	t.Cleanup(server.Close)

@@ -75,6 +75,8 @@ func TestTrueNASDiskHistoryAuthenticatedRoute(t *testing.T) {
 				}
 				auths.Add(1)
 				result = true
+			case "reporting.netdata_graphs":
+				result = []any{map[string]any{"name": "disktemp", "identifiers": []string{"sdb"}}}
 			case "reporting.get_data", "reporting.netdata_get_data":
 				reads.Add(1)
 				if len(request.Params) != 2 {
