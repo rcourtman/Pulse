@@ -285,6 +285,14 @@ export const DockerImagesTable: Component<
                         ? `${operational().updateDetail} ${stale.detail}`
                         : operational().updateDetail;
                     };
+                    const sizeText = () => dockerByteValue(resource.docker?.sizeBytes);
+                    const hasSize = () => sizeText() !== '—';
+                    const consumerTitle = () => {
+                      const stale = staleNotice();
+                      return stale
+                        ? `${operational().consumerSummary} — ${stale.detail}`
+                        : operational().consumerSummary;
+                    };
                     const detailRowId = () => drawer.detailRowId(resource);
                     const isExpanded = () => drawer.isExpanded(resource);
                     return (
@@ -319,25 +327,47 @@ export const DockerImagesTable: Component<
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('text')} text-base-content platform-table-phone-hidden`}
                           >
-                            <span class="block truncate" title={operational().consumerSummary}>
+                            <span
+                              class={`block truncate${staleNotice() ? ' opacity-50' : ''}`}
+                              title={consumerTitle()}
+                              data-consumers-reading={staleNotice() ? 'last-known' : 'current'}
+                            >
                               {operational().consumerSummary}
+                              <Show when={staleNotice()}>
+                                <span class="sr-only">, last known</span>
+                              </Show>
                             </span>
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
                           >
-                            {dockerByteValue(resource.docker?.sizeBytes)}
+                            <Show when={hasSize()} fallback="—">
+                              <span
+                                class={staleNotice() ? 'opacity-50' : undefined}
+                                title={staleNotice()?.detail}
+                                data-size-reading={staleNotice() ? 'last-known' : 'current'}
+                              >
+                                {sizeText()}
+                                <Show when={staleNotice()}>
+                                  <span class="sr-only">, last known</span>
+                                </Show>
+                              </span>
+                            </Show>
                           </TableCell>
                           <TableCell class={getPlatformTableCellClassForKind('badge')}>
                             <Show
                               when={operational().updateTone === 'danger'}
                               fallback={
                                 <span
-                                  class={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${updateToneClass[updateBadgeTone()]}`}
+                                  class={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${updateToneClass[updateBadgeTone()]}${staleNotice() ? ' opacity-50' : ''}`}
                                   title={updateBadgeTitle()}
                                   data-docker-image-update-tone={updateBadgeTone()}
+                                  data-update-reading={staleNotice() ? 'last-known' : 'current'}
                                 >
                                   {operational().updateLabel}
+                                  <Show when={staleNotice()}>
+                                    <span class="sr-only">, last known</span>
+                                  </Show>
                                 </span>
                               }
                             >
@@ -348,6 +378,7 @@ export const DockerImagesTable: Component<
                                 aria-expanded={isExpanded()}
                                 aria-controls={detailRowId()}
                                 title={updateBadgeTitle()}
+                                data-update-reading={staleNotice() ? 'last-known' : 'current'}
                                 onClick={(event) => {
                                   event.stopPropagation();
                                   drawer.toggle(resource);

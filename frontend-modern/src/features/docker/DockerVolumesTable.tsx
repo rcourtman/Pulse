@@ -270,6 +270,11 @@ export const DockerVolumesTable: Component<
                         resource,
                         getSimpleStatusIndicator(resource.status),
                       );
+                    const sizeText = () => dockerByteValue(resource.docker?.sizeBytes);
+                    const hasSize = () => sizeText() !== '—';
+                    const hasRefs = () =>
+                      typeof resource.docker?.refCount === 'number' &&
+                      Number.isFinite(resource.docker.refCount);
                     const detailRowId = () => drawer.detailRowId(resource);
                     const isExpanded = () => drawer.isExpanded(resource);
                     return (
@@ -307,12 +312,37 @@ export const DockerVolumesTable: Component<
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
                           >
-                            {dockerByteValue(resource.docker?.sizeBytes)}
+                            <Show when={hasSize()} fallback="—">
+                              <span
+                                class={staleNotice() ? 'opacity-50' : undefined}
+                                title={staleNotice()?.detail}
+                                data-size-reading={staleNotice() ? 'last-known' : 'current'}
+                              >
+                                {sizeText()}
+                                <Show when={staleNotice()}>
+                                  <span class="sr-only">, last known</span>
+                                </Show>
+                              </span>
+                            </Show>
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
                           >
-                            {dockerNumberValue(resource.docker?.refCount)}
+                            <Show
+                              when={hasRefs()}
+                              fallback={dockerNumberValue(resource.docker?.refCount)}
+                            >
+                              <span
+                                class={staleNotice() ? 'opacity-50' : undefined}
+                                title={staleNotice()?.detail}
+                                data-refs-reading={staleNotice() ? 'last-known' : 'current'}
+                              >
+                                {dockerNumberValue(resource.docker?.refCount)}
+                                <Show when={staleNotice()}>
+                                  <span class="sr-only">, last known</span>
+                                </Show>
+                              </span>
+                            </Show>
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('text')} text-base-content`}
