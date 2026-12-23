@@ -2,6 +2,7 @@ package hostagent
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -114,9 +115,18 @@ func (c *containerPackageUpdates) manager(vmid int) *packageUpdateManager {
 		}
 		return parseOSRelease(result.stdout)
 	}
-	manager.staleLists = func(ctx context.Context, now time.Time) bool {
+	manager.staleLists = func(ctx context.Context, now time.Time) (bool, error) {
 		result := manager.run(ctx, nil, "ls", "-lan", "--time-style=+%s", aptListsDir)
-		return result.err == nil && result.exitCode == 0 && aptListingStale(result.stdout, now)
+		switch {
+		case result.exitCode == 2:
+			// What ls answers when the directory itself is not there.
+			return true, nil
+		case result.err != nil:
+			return false, result.err
+		case result.exitCode != 0:
+			return false, fmt.Errorf("listing the package lists: exit code %d", result.exitCode)
+		}
+		return aptListingStale(result.stdout, now), nil
 	}
 	c.managers[vmid] = manager
 	return manager

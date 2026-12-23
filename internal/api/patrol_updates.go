@@ -48,8 +48,53 @@ type patrolUpdateTarget struct {
 	fixHostID string
 }
 
+// patrolUpdateRegistry adds the machines as Pulse shows them. Pulse can hold a
+// Proxmox node and the agent on it as two resources, for one when it reaches
+// the node at an address the agent doesn't know. Every page shows them as one
+// machine, and Patrol has to as well.
+type patrolUpdateRegistry struct {
+	*unified.ResourceRegistry
+	shown []unified.Resource
+}
+
+func newPatrolUpdateRegistry(registry *unified.ResourceRegistry) *patrolUpdateRegistry {
+	return &patrolUpdateRegistry{ResourceRegistry: registry}
+}
+
+// machines lists them once per question that Patrol asks.
+func (r *patrolUpdateRegistry) machines() []unified.Resource {
+	if r.shown == nil {
+		r.shown = []unified.Resource{}
+		for _, resource := range r.ListForPresentation() {
+			if resource.Type == unified.ResourceTypeAgent {
+				r.shown = append(r.shown, resource)
+			}
+		}
+	}
+	return r.shown
+}
+
+// agentOn returns the resource of the agent on a Proxmox node, which is what
+// carries its updates and actions, or the node itself when it has none.
+func (r *patrolUpdateRegistry) agentOn(node unified.Resource) unified.Resource {
+	if slices.Contains(node.Sources, unified.SourceAgent) || node.Proxmox == nil || node.Proxmox.SourceID == "" {
+		return node
+	}
+	for _, machine := range r.machines() {
+		if machine.Agent == nil || machine.Agent.AgentID == "" || machine.Proxmox == nil || machine.Proxmox.SourceID != node.Proxmox.SourceID {
+			continue
+		}
+		for _, agent := range r.ListByType(unified.ResourceTypeAgent) {
+			if agent.Agent != nil && agent.Agent.AgentID == machine.Agent.AgentID {
+				return agent
+			}
+		}
+	}
+	return node
+}
+
 // target finds what installs updates for a resource, or says why nothing does.
-func (i *patrolUpdateInstaller) target(registry *unified.ResourceRegistry, resourceID string) (patrolUpdateTarget, string) {
+func (i *patrolUpdateInstaller) target(registry *patrolUpdateRegistry, resourceID string) (patrolUpdateTarget, string) {
 	resource, _, found := registry.GetByReference(resourceID)
 	if !found {
 		return patrolUpdateTarget{}, "Pulse no longer sees this."
@@ -58,7 +103,11 @@ func (i *patrolUpdateInstaller) target(registry *unified.ResourceRegistry, resou
 	case unified.ResourceTypeAppContainer:
 		return patrolContainerUpdateTarget(*resource)
 	case unified.ResourceTypeAgent:
-		return patrolMachineUpdateTarget(*resource)
+		target, gap := patrolMachineUpdateTarget(registry.agentOn(*resource))
+		if target.fixHostID != "" {
+			target.fixHostID = resource.ID
+		}
+		return target, gap
 	case unified.ResourceTypeVM, unified.ResourceTypeSystemContainer:
 		for _, agent := range registry.ListByType(unified.ResourceTypeAgent) {
 			if agent.Agent == nil {
@@ -108,7 +157,7 @@ func patrolContainerUpdateTarget(resource unified.Resource) (patrolUpdateTarget,
 
 // patrolGuestContainerUpdateTarget covers an LXC container without an agent of
 // its own. The agent on its Proxmox node looks inside and installs.
-func patrolGuestContainerUpdateTarget(registry *unified.ResourceRegistry, resource unified.Resource) (patrolUpdateTarget, string) {
+func patrolGuestContainerUpdateTarget(registry *patrolUpdateRegistry, resource unified.Resource) (patrolUpdateTarget, string) {
 	const installInside = "Install the Pulse agent inside it, and Patrol can keep it updated."
 	if resource.Proxmox == nil {
 		return patrolUpdateTarget{fix: ai.PatrolUpdateFixAgent}, installInside
@@ -122,7 +171,7 @@ func patrolGuestContainerUpdateTarget(registry *unified.ResourceRegistry, resour
 	if resource.Proxmox.RuntimeStatus != "running" {
 		return patrolUpdateTarget{}, "Pulse can check it for updates once it is running."
 	}
-	for _, agent := range registry.ListByType(unified.ResourceTypeAgent) {
+	for _, agent := range registry.machines() {
 		if agent.Agent == nil || agent.Proxmox == nil || agent.Proxmox.Instance != resource.Proxmox.Instance || agent.Proxmox.NodeName != resource.Proxmox.NodeName {
 			continue
 		}
@@ -187,7 +236,7 @@ func (i *patrolUpdateInstaller) UpdateStatus(ctx context.Context, resourceID str
 		log.Error().Err(err).Msg("Patrol updates: resources unavailable")
 		return ai.PatrolUpdateStatus{Gap: "Pulse can't read its resources right now."}
 	}
-	status, target := i.status(registry, resourceID)
+	status, target := i.status(newPatrolUpdateRegistry(registry), resourceID)
 	if status.Gap == "" {
 		status.Blocked = i.blocked(ctx, resourceID, target)
 	}
@@ -196,15 +245,20 @@ func (i *patrolUpdateInstaller) UpdateStatus(ctx context.Context, resourceID str
 
 // UpdateSubjects lists machines, guests and app containers.
 func (i *patrolUpdateInstaller) UpdateSubjects(ctx context.Context) ([]ai.PatrolUpdateSubject, error) {
-	registry, err := i.resources.buildRegistry(i.orgID)
+	built, err := i.resources.buildRegistry(i.orgID)
 	if err != nil {
 		return nil, err
 	}
+	registry := newPatrolUpdateRegistry(built)
 	subjects := []ai.PatrolUpdateSubject{}
 	for _, kind := range []unified.ResourceType{
 		unified.ResourceTypeSystemContainer, unified.ResourceTypeVM, unified.ResourceTypeAppContainer, unified.ResourceTypeAgent,
 	} {
-		for _, resource := range registry.ListByType(kind) {
+		resources := registry.machines()
+		if kind != unified.ResourceTypeAgent {
+			resources = registry.ListByType(kind)
+		}
+		for _, resource := range resources {
 			if resource.Proxmox != nil && resource.Proxmox.Template {
 				continue
 			}
@@ -218,7 +272,7 @@ func (i *patrolUpdateInstaller) UpdateSubjects(ctx context.Context) ([]ai.Patrol
 	return subjects, nil
 }
 
-func patrolUpdateAgentInGuest(registry *unified.ResourceRegistry, resource unified.Resource) bool {
+func patrolUpdateAgentInGuest(registry *patrolUpdateRegistry, resource unified.Resource) bool {
 	if resource.Type != unified.ResourceTypeAgent || resource.Agent == nil {
 		return false
 	}
@@ -234,7 +288,7 @@ func patrolUpdateAgentInGuest(registry *unified.ResourceRegistry, resource unifi
 }
 
 // status is what the registry alone can tell.
-func (i *patrolUpdateInstaller) status(registry *unified.ResourceRegistry, resourceID string) (ai.PatrolUpdateStatus, patrolUpdateTarget) {
+func (i *patrolUpdateInstaller) status(registry *patrolUpdateRegistry, resourceID string) (ai.PatrolUpdateStatus, patrolUpdateTarget) {
 	var status ai.PatrolUpdateStatus
 	if resource, _, found := registry.GetByReference(resourceID); found && resource.Proxmox != nil {
 		if resource.Type == unified.ResourceTypeVM || resource.Type == unified.ResourceTypeSystemContainer {
@@ -348,7 +402,7 @@ func (i *patrolUpdateInstaller) plan(ctx context.Context, plan ai.PatrolUpdatePl
 	if err != nil {
 		return "", err
 	}
-	target, gap := i.target(registry, plan.ResourceID)
+	target, gap := i.target(newPatrolUpdateRegistry(registry), plan.ResourceID)
 	if gap != "" {
 		return "", &patrolUpdateGapError{gap}
 	}

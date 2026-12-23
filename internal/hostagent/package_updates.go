@@ -48,7 +48,7 @@ type packageUpdateManager struct {
 	osRelease func(context.Context) (id, version string)
 	// staleLists says whether the package lists were never fetched or are too
 	// old to tell that nothing is waiting.
-	staleLists func(context.Context, time.Time) bool
+	staleLists func(context.Context, time.Time) (bool, error)
 	lease      *packageManagerLease
 	// maintenance is held while packages are installed, and by the agent's
 	// self-update. Restarting the agent stops the unit the install runs in.
@@ -98,9 +98,14 @@ func (m *packageUpdateManager) Preflight(ctx context.Context, req agentexec.Host
 	defer release()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	snapshot := m.snapshotLocked(ctx, true)
+	// Only what the refusals below read. In a container each further question is
+	// one more process to start, and this check has seconds.
+	snapshot := m.inventory(ctx, m.currentTime())
 	if !snapshot.Supported {
 		return false, agentexec.ActionRefusalCapabilityUnavailable
+	}
+	if snapshot.Error == agentshost.APTInspectionTimedOut {
+		return false, agentexec.ActionRefusalPackagePreflightTimedOut
 	}
 	if snapshot.Error != "" {
 		return false, agentexec.ActionRefusalPackagePreflightFailed
@@ -109,6 +114,9 @@ func (m *packageUpdateManager) Preflight(ctx context.Context, req agentexec.Host
 		return false, agentexec.ActionRefusalPackageInventoryChanged
 	}
 	checked, healthy := m.checkPackageManagerHealth(ctx)
+	if !checked && ctx.Err() != nil {
+		return false, agentexec.ActionRefusalPackagePreflightTimedOut
+	}
 	if !checked || !healthy {
 		return false, agentexec.ActionRefusalPackageManagerUnhealthy
 	}
@@ -121,38 +129,11 @@ func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) a
 		return cloneHostPackageUpdateSnapshot(*m.cached)
 	}
 
-	snapshot := agentexec.HostPackageUpdateSnapshot{CheckedAt: now}
-	if !supportsAPTPlatform(m.platform) {
+	snapshot := m.inventory(ctx, now)
+	if !snapshot.Supported || snapshot.Error != "" {
 		m.storeSnapshot(snapshot)
 		return snapshot
 	}
-	if _, err := m.lookPath("apt-get"); err != nil {
-		m.storeSnapshot(snapshot)
-		return snapshot
-	}
-
-	snapshot.Supported = true
-	snapshot.Manager = "apt"
-	result := m.run(ctx, nil, "apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade")
-	if result.err != nil || result.exitCode != 0 {
-		snapshot.Error = agentshost.APTInspectionFailed
-		// Starting a command in a container can take long on a busy machine.
-		// That says nothing about the container's package manager.
-		if m.scope != "" && (errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(result.err, context.DeadlineExceeded)) {
-			snapshot.Error = agentshost.APTInspectionTimedOut
-		}
-		// Only the opted-in development collector has a metadata reader.
-		if m.aptMetadata != nil {
-			snapshot.APTInspectionIssue = aptInspectionIssue(result)
-		}
-		snapshot.RebootRequired = m.hostRebootRequired()
-		m.storeSnapshot(snapshot)
-		return snapshot
-	}
-
-	snapshot.Packages = parseAPTSimulatedUpgrades(result.stdout)
-	snapshot.PendingCount = countAPTSimulatedUpgrades(result.stdout)
-	snapshot.InventoryHash = scopedAPTUpgradeInventoryHash(m.scope, result.stdout)
 	// Bind the evidence to this simulation, never to a later heartbeat.
 	if m.aptMetadata != nil && ctx.Err() == nil {
 		snapshot.APTRefreshMarkerAt, snapshot.APTMetadataIssue = m.aptMetadata(snapshot.CheckedAt)
@@ -162,15 +143,63 @@ func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) a
 	if m.kernelInventory != nil && ctx.Err() == nil {
 		snapshot.KernelInventory = m.kernelInventory(ctx)
 	}
-	snapshot.RebootRequired = m.hostRebootRequired()
-	if m.staleLists != nil && snapshot.PendingCount == 0 && ctx.Err() == nil {
-		snapshot.StaleLists = m.staleLists(ctx, now)
+	if m.staleLists != nil && snapshot.PendingCount == 0 {
+		stale, err := m.staleLists(ctx, now)
+		snapshot.StaleLists = stale
+		// Nothing waits, or nobody ever looked. A report must not take the first
+		// for granted. An update has just fetched the lists and does not need it.
+		if err != nil && !force {
+			snapshot.Error = m.inspectionError(ctx, err)
+		}
 	}
 	if m.osRelease != nil && ctx.Err() == nil {
 		snapshot.OSName, snapshot.OSVersion = m.osRelease(ctx)
 	}
 	m.storeSnapshot(snapshot)
 	return cloneHostPackageUpdateSnapshot(snapshot)
+}
+
+// inspectionError tells a slow machine from a broken package manager. Starting
+// a command in a container can take long on a busy node, and that says nothing
+// about the container.
+func (m *packageUpdateManager) inspectionError(ctx context.Context, err error) string {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+		return agentshost.APTInspectionTimedOut
+	}
+	return agentshost.APTInspectionFailed
+}
+
+// inventory asks APT what an upgrade would install.
+func (m *packageUpdateManager) inventory(ctx context.Context, now time.Time) agentexec.HostPackageUpdateSnapshot {
+	snapshot := agentexec.HostPackageUpdateSnapshot{CheckedAt: now}
+	if !supportsAPTPlatform(m.platform) {
+		return snapshot
+	}
+	if _, err := m.lookPath("apt-get"); err != nil {
+		return snapshot
+	}
+
+	snapshot.Supported = true
+	snapshot.Manager = "apt"
+	result := m.run(ctx, nil, "apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade")
+	if result.err != nil || result.exitCode != 0 {
+		snapshot.Error = agentshost.APTInspectionFailed
+		if m.scope != "" {
+			snapshot.Error = m.inspectionError(ctx, result.err)
+		}
+		// Only the opted-in development collector has a metadata reader.
+		if m.aptMetadata != nil {
+			snapshot.APTInspectionIssue = aptInspectionIssue(result)
+		}
+		snapshot.RebootRequired = m.hostRebootRequired()
+		return snapshot
+	}
+
+	snapshot.Packages = parseAPTSimulatedUpgrades(result.stdout)
+	snapshot.PendingCount = countAPTSimulatedUpgrades(result.stdout)
+	snapshot.InventoryHash = scopedAPTUpgradeInventoryHash(m.scope, result.stdout)
+	snapshot.RebootRequired = m.hostRebootRequired()
+	return snapshot
 }
 
 func (m *packageUpdateManager) Apply(ctx context.Context, req agentexec.HostUpdatePayload) (result agentexec.HostUpdateResultPayload) {

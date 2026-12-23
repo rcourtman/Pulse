@@ -2,6 +2,7 @@ package hostagent
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strconv"
 	"strings"
@@ -17,11 +18,14 @@ import (
 // fakeContainerNode is a Proxmox node whose containers 105 (Ubuntu) and 106
 // (Alpine) are running. pending is what each package list shows as waiting.
 type fakeContainerNode struct {
-	updates  *containerPackageUpdates
-	pending  string
-	found    string
-	listing  string
-	hangs    bool
+	updates *containerPackageUpdates
+	pending string
+	found   string
+	listing string
+	hangs   bool
+	// hangsAt is the command from which nothing answers any more.
+	hangsAt  string
+	noLists  bool
 	commands []string
 }
 
@@ -39,9 +43,11 @@ func newFakeContainerNode(t *testing.T) *fakeContainerNode {
 		command := strings.Join(args, " ")
 		node.commands = append(node.commands, command)
 		switch {
-		case node.hangs:
+		case node.hangs, node.hangsAt != "" && strings.Contains(command, node.hangsAt):
 			<-ctx.Done()
 			return typedActionCommandResult{exitCode: -1, err: ctx.Err()}
+		case strings.Contains(command, " ls ") && node.noLists:
+			return typedActionCommandResult{exitCode: 2, err: errors.New("typed action exited with status 2")}
 		case strings.Contains(command, " ls "):
 			return typedActionCommandResult{stdout: node.listing}
 		case strings.Contains(command, " -s "):
@@ -217,5 +223,43 @@ func TestSlowContainerIsNotReportedAsBroken(t *testing.T) {
 	defer cancel()
 	if snapshot := node.updates.manager(105).Snapshot(ctx, true); snapshot.Error != agentshost.APTInspectionTimedOut {
 		t.Fatalf("error = %q", snapshot.Error)
+	}
+}
+
+// Nothing seems to wait in a container whose lists were never fetched. When
+// the node is too slow to look at the lists, that is not known to be good news.
+func TestContainerIsNotUpToDateWhenItsListsCouldNotBeRead(t *testing.T) {
+	node := newFakeContainerNode(t)
+	node.hangsAt = " ls "
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	manager := node.updates.manager(105)
+	if snapshot := manager.Snapshot(ctx, false); snapshot.Error != agentshost.APTInspectionTimedOut {
+		t.Fatalf("error = %q", snapshot.Error)
+	}
+
+	node = newFakeContainerNode(t)
+	node.noLists = true
+	if snapshot := node.updates.manager(105).Snapshot(context.Background(), false); !snapshot.StaleLists || snapshot.Error != "" {
+		t.Fatalf("without the directory: %+v", snapshot)
+	}
+}
+
+func TestSlowPreflightDoesNotBlameThePackageManager(t *testing.T) {
+	for _, slow := range []string{" -s ", "dpkg --audit"} {
+		node := newFakeContainerNode(t)
+		node.pending, node.hangsAt = containerFixtureUpdate, slow
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		feasible, reason := node.updates.preflight(ctx, containerUpdateRequest(105, scopedAPTUpgradeInventoryHash("lxc:105", node.pending)))
+		cancel()
+		if feasible || reason != agentexec.ActionRefusalPackagePreflightTimedOut {
+			t.Errorf("slow at %q: feasible = %t, reason = %q", slow, feasible, reason)
+		}
+	}
+	// It has seconds, so it starts only what it needs to decide.
+	node := newFakeContainerNode(t)
+	node.updates.preflight(context.Background(), containerUpdateRequest(105, scopedAPTUpgradeInventoryHash("lxc:105", "")))
+	if len(node.commands) != 2 {
+		t.Fatalf("ran %v", node.commands)
 	}
 }

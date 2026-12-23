@@ -9370,3 +9370,11 @@ package lists are missing or over a month old, or when a container's Proxmox
 machine could not look inside in time. A Proxmox node without a Pulse agent is
 told which setup it needs. Proofs: `patrol_rounds_test.go`,
 `patrol_updates_test.go`.
+
+### A node and its agent are one machine to Patrol (23 December 2026)
+
+The registry can hold a Proxmox node and the agent on it as two resources, for one
+when Pulse reaches the node at an address the agent doesn't report. Patrol's rounds
+and updates join them as the resources API does, and keep apart what an operator
+split. Updates still run on the agent's own resource. Proofs:
+`patrol_rounds_test.go`, `patrol_updates_test.go`.

@@ -11721,3 +11721,9 @@ wording. Proof:
 `AgentPackageUpdateMeta` carries `staleLists` from the agent for machines and LXC
 containers. It changes no count, capability or identity. Proof:
 `patrol_updates_test.go`.
+
+### A record says when it was verified (23 December 2026)
+
+`LegacyActionVerificationFromV2` fills `RanAt` from the newest evidence and leaves
+it zero, and so out of the JSON, without any. The canonical V2 result is unchanged.
+Proof: `host_apt_action_result_test.go`.

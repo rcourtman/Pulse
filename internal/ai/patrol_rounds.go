@@ -241,9 +241,37 @@ func (p *PatrolService) MakeRoundNow(now time.Time) {
 	p.makeRound(now)
 }
 
+// roundResources lists the resources as Pulse shows them. A Proxmox node and
+// the agent on it can be two resources, and are one machine to look after.
+func (p *PatrolService) roundResources() map[string]unifiedresources.Resource {
+	p.mu.RLock()
+	provider := p.unifiedResourceProvider
+	p.mu.RUnlock()
+	if provider == nil {
+		return nil
+	}
+	listed := provider.GetAll()
+	shown, ok := listed, false
+	if keepsSplits, supported := provider.(interface {
+		CoalesceForPresentation([]unifiedresources.Resource, map[unifiedresources.DataSource]time.Duration) ([]unifiedresources.Resource, bool)
+	}); supported {
+		shown, ok = keepsSplits.CoalesceForPresentation(listed, nil)
+	}
+	if !ok {
+		shown = unifiedresources.CoalescePresentationHostResources(listed)
+	}
+	resources := make(map[string]unifiedresources.Resource, len(shown))
+	for _, resource := range shown {
+		if token := canonicalPatrolScopeToken(resource.ID); token != "" {
+			resources[token] = resource
+		}
+	}
+	return resources
+}
+
 func (p *PatrolService) makeRound(now time.Time) {
 	p.refreshReadStateForRun()
-	resources := p.watchResources()
+	resources := p.roundResources()
 	settling := p.watchRuntime.settling(now)
 	interval := patrolRoundInterval
 	if settling || len(resources) == 0 {
