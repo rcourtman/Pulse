@@ -10684,3 +10684,9 @@ its policy and recovery points are read, never changed.
 opened Summary, as a local daily count in its own tally file. It opens no
 storage, backup or recovery read or write path and changes no projection. The
 security-privacy contract owns the tally and the schema v27 field.
+
+### Old package lists change no backup rule (23 December 2026)
+
+`internal/api/patrol_updates.go` and `AgentPackageUpdateMeta` now carry whether a
+system's package lists are missing or old. The backup a schedule requires, and how
+its age is read, are unchanged. Proof: `patrol_updates_test.go`.

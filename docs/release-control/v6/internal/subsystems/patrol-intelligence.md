@@ -3241,3 +3241,9 @@ section is called "What Patrol found".
 
 Proofs: `PatrolRoundsSetting.test.tsx`, `AISettings.test.tsx` and
 `PatrolIntelligenceSurface.test.tsx`.
+
+### Nothing waiting is not the same as up to date (23 December 2026)
+
+The Updates card and the updates panel say that the package lists are missing or
+old where they would otherwise say that nothing waits. Proof:
+`PatrolUpdateSchedule.test.tsx`.

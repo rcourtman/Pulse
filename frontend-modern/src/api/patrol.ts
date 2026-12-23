@@ -400,6 +400,8 @@ export interface PatrolUpdateStatus {
   blocked?: string;
   needs_pro?: boolean;
   waiting: number;
+  /** Nothing seems to wait, but only because the package lists are missing or old. */
+  stale_lists?: boolean;
   reboot_required?: boolean;
   /** Set when a Proxmox backup could protect the resource. */
   guest?: boolean;

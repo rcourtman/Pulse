@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"os/exec"
 	"sort"
@@ -45,7 +46,10 @@ type packageUpdateManager struct {
 	kernelInventory func(context.Context) *agentshost.KernelInventory
 	// osRelease identifies the system. Only containers need it.
 	osRelease func(context.Context) (id, version string)
-	lease     *packageManagerLease
+	// staleLists says whether the package lists were never fetched or are too
+	// old to tell that nothing is waiting.
+	staleLists func(context.Context, time.Time) bool
+	lease      *packageManagerLease
 	// maintenance is held while packages are installed, and by the agent's
 	// self-update. Restarting the agent stops the unit the install runs in.
 	maintenance *sync.Mutex
@@ -132,6 +136,11 @@ func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) a
 	result := m.run(ctx, nil, "apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade")
 	if result.err != nil || result.exitCode != 0 {
 		snapshot.Error = agentshost.APTInspectionFailed
+		// Starting a command in a container can take long on a busy machine.
+		// That says nothing about the container's package manager.
+		if m.scope != "" && (errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(result.err, context.DeadlineExceeded)) {
+			snapshot.Error = agentshost.APTInspectionTimedOut
+		}
 		// Only the opted-in development collector has a metadata reader.
 		if m.aptMetadata != nil {
 			snapshot.APTInspectionIssue = aptInspectionIssue(result)
@@ -154,6 +163,9 @@ func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) a
 		snapshot.KernelInventory = m.kernelInventory(ctx)
 	}
 	snapshot.RebootRequired = m.hostRebootRequired()
+	if m.staleLists != nil && snapshot.PendingCount == 0 && ctx.Err() == nil {
+		snapshot.StaleLists = m.staleLists(ctx, now)
+	}
 	if m.osRelease != nil && ctx.Err() == nil {
 		snapshot.OSName, snapshot.OSVersion = m.osRelease(ctx)
 	}

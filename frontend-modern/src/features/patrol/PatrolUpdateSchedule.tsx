@@ -92,12 +92,14 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
     );
   };
 
-  const waiting = (count: number) =>
-    count === 0
-      ? 'No updates are waiting.'
-      : count === 1
+  const waiting = (status: PatrolUpdateView['status']) =>
+    status.waiting > 1
+      ? `${status.waiting} updates are waiting.`
+      : status.waiting === 1
         ? '1 update is waiting.'
-        : `${count} updates are waiting.`;
+        : status.stale_lists
+          ? "Pulse can't tell which updates are waiting, because its package lists are missing or old. Patrol fetches new ones before it installs."
+          : 'No updates are waiting.';
 
   return (
     <Show when={view()}>
@@ -149,7 +151,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                             when={!status().gap}
                             fallback={<PatrolUpdateGap status={status()} />}
                           >
-                            {waiting(status().waiting)}
+                            {waiting(status())}
                             <Show when={!offersPro() || !presentationPolicyHidesUpgradePrompts()}>
                               {' '}
                               Patrol can install updates for you, at a time you choose.
@@ -178,7 +180,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                             {status().gap ? (
                               <PatrolUpdateGap status={status()} />
                             ) : (
-                              status().blocked || waiting(status().waiting)
+                              status().blocked || waiting(status())
                             )}
                             <Show when={!saved().stopped && saved().last_run}>
                               {(run) => (

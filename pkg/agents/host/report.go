@@ -303,12 +303,13 @@ const (
 type APTInspectionIssue string
 
 const (
-	APTInspectionFailed                     = "package update inspection failed"
-	APTTempReadOnly      APTInspectionIssue = "tmp-read-only"
-	APTTempDenied        APTInspectionIssue = "tmp-denied"
-	APTTempFull          APTInspectionIssue = "tmp-full"
-	APTInspectionTimeout APTInspectionIssue = "timeout"
-	APTOutputLimit       APTInspectionIssue = "output-limit"
+	APTInspectionFailed                      = "package update inspection failed"
+	APTInspectionTimedOut                    = "package update inspection timed out"
+	APTTempReadOnly       APTInspectionIssue = "tmp-read-only"
+	APTTempDenied         APTInspectionIssue = "tmp-denied"
+	APTTempFull           APTInspectionIssue = "tmp-full"
+	APTInspectionTimeout  APTInspectionIssue = "timeout"
+	APTOutputLimit        APTInspectionIssue = "output-limit"
 )
 
 // AllowsAPTMetadata requires both a compatible report and explicit original consent.
@@ -357,6 +358,9 @@ type PackageUpdateStatus struct {
 	KernelInventory    *KernelInventory   `json:"kernelInventory,omitzero"`
 	CheckedAt          time.Time          `json:"checkedAt,omitempty"`
 	RebootRequired     bool               `json:"rebootRequired,omitempty"`
+	// StaleLists is set when nothing is waiting, but only because the package
+	// lists were never fetched or are over a month old.
+	StaleLists bool `json:"staleLists,omitempty"`
 	// OSName and OSVersion identify the system inside an LXC container, which
 	// Proxmox itself can't tell. A machine reports its own separately.
 	OSName    string `json:"osName,omitempty"`

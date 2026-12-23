@@ -114,8 +114,8 @@ func patrolGuestContainerUpdateTarget(registry *unified.ResourceRegistry, resour
 		return patrolUpdateTarget{fix: ai.PatrolUpdateFixAgent}, installInside
 	}
 	if updates := resource.Proxmox.PackageUpdates; updates != nil && updates.Supported && resource.Proxmox.PackageUpdateAgentID != "" {
-		if strings.TrimSpace(updates.Error) != "" {
-			return patrolUpdateTarget{}, "Pulse can't check it for updates. Its package manager reports a problem."
+		if gap := ai.PatrolContainerCheckProblem(updates.Error); gap != "" {
+			return patrolUpdateTarget{}, gap
 		}
 		return packageUpdateTarget(resource, updates), ""
 	}
@@ -141,9 +141,9 @@ func patrolGuestContainerUpdateTarget(registry *unified.ResourceRegistry, resour
 
 func patrolMachineUpdateTarget(resource unified.Resource) (patrolUpdateTarget, string) {
 	switch agent := resource.Agent; {
-	case agent == nil:
-		return patrolUpdateTarget{}, "Patrol can't update this kind of machine."
-	case !slices.Contains(resource.Sources, unified.SourceAgent):
+	case resource.Proxmox != nil && (agent == nil || !slices.Contains(resource.Sources, unified.SourceAgent)):
+		return patrolUpdateTarget{fix: ai.PatrolUpdateFixAgent}, "Install the Pulse agent on it, and Patrol can keep it updated."
+	case agent == nil || !slices.Contains(resource.Sources, unified.SourceAgent):
 		// TrueNAS, VMware and others report a machine without a Pulse agent on it.
 		return patrolUpdateTarget{}, "Patrol can't update this kind of machine."
 	case !agent.CommandsEnabled:
@@ -248,6 +248,10 @@ func (i *patrolUpdateInstaller) status(registry *unified.ResourceRegistry, resou
 	}
 	status.Waiting = target.waiting()
 	status.CanCheck = target.capability == hostPackageCheckCapability
+	if status.CanCheck {
+		subject, _ := hostUpdateSubjectOf(target.resource)
+		status.StaleLists = subject.updates.StaleLists
+	}
 	if target.resource.Agent != nil && target.resource.Agent.PackageUpdates != nil {
 		status.RebootRequired = target.resource.Agent.PackageUpdates.RebootRequired
 	}

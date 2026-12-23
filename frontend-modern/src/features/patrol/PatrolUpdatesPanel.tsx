@@ -254,7 +254,9 @@ export const PatrolUpdatesPanel: Component = () => {
                   [
                     status().waiting > 0
                       ? `${updates(status().waiting)} waiting for the next window.`
-                      : 'No updates waiting.',
+                      : status().stale_lists
+                        ? 'Its package lists are missing or old. Patrol fetches new ones in the next window.'
+                        : 'No updates waiting.',
                     plan().last_run
                       ? `${plan().last_run!.summary} ${formatRelativeTime(plan().last_run!.at, { now: now() })}.`
                       : '',

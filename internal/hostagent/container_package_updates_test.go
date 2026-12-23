@@ -3,9 +3,11 @@ package hostagent
 import (
 	"context"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
@@ -18,6 +20,8 @@ type fakeContainerNode struct {
 	updates  *containerPackageUpdates
 	pending  string
 	found    string
+	listing  string
+	hangs    bool
 	commands []string
 }
 
@@ -25,7 +29,7 @@ func newFakeContainerNode(t *testing.T) *fakeContainerNode {
 	t.Helper()
 	node := &fakeContainerNode{}
 	typed := &collectorTypedActions{ready: true, hasGuests: func() bool { return true }}
-	typed.run = func(_ context.Context, supervisor typedActionSupervisor, _ []string, catalog typedActionCatalog, name string, args ...string) typedActionCommandResult {
+	typed.run = func(ctx context.Context, supervisor typedActionSupervisor, _ []string, catalog typedActionCatalog, name string, args ...string) typedActionCommandResult {
 		if err := validateTypedActionInvocation(catalog, name, args); err != nil {
 			t.Errorf("%s %v: %v", name, args, err)
 		}
@@ -35,6 +39,11 @@ func newFakeContainerNode(t *testing.T) *fakeContainerNode {
 		command := strings.Join(args, " ")
 		node.commands = append(node.commands, command)
 		switch {
+		case node.hangs:
+			<-ctx.Done()
+			return typedActionCommandResult{exitCode: -1, err: ctx.Err()}
+		case strings.Contains(command, " ls "):
+			return typedActionCommandResult{stdout: node.listing}
 		case strings.Contains(command, " -s "):
 			return typedActionCommandResult{stdout: node.pending}
 		case strings.HasSuffix(command, "apt-get update"):
@@ -167,5 +176,46 @@ func TestParseOSRelease(t *testing.T) {
 	}
 	if id, version = parseOSRelease("ID=$(reboot)\nVERSION_ID=<b>12</b>\n"); id != "" || version != "" {
 		t.Fatalf("kept %q, %q", id, version)
+	}
+}
+
+// A container that never fetched its package lists has nothing waiting as far
+// as APT knows. That is not the same as being up to date.
+func TestContainerPackageUpdatesSayWhenTheListsAreOld(t *testing.T) {
+	now := time.Now()
+	entry := func(size string, at time.Time, name string) string {
+		return "drwxr-xr-x 3 0 0 " + size + " " + strconv.FormatInt(at.Unix(), 10) + " " + name + "\n"
+	}
+	fetched := entry("812", now, "deb.debian.org_debian_dists_bookworm_main_binary-amd64_Packages")
+	for name, test := range map[string]struct {
+		listing string
+		pending string
+		stale   bool
+	}{
+		"never fetched":    {listing: "total 8\n" + entry("4096", now, ".") + entry("0", now, "lock"), stale: true},
+		"a month ago":      {listing: entry("4096", now.Add(-40*24*time.Hour), ".") + fetched, stale: true},
+		"yesterday":        {listing: entry("4096", now.Add(-24*time.Hour), ".") + fetched},
+		"can't tell":       {listing: "ls: unrecognized option\n"},
+		"updates do wait":  {listing: "total 0\n" + entry("4096", now, "."), pending: containerFixtureUpdate},
+		"no usable answer": {},
+	} {
+		node := newFakeContainerNode(t)
+		node.listing, node.pending = test.listing, test.pending
+		node.updates.inspect(context.Background(), 105)
+		inventory := &agentshost.ProxmoxLXCInventory{Containers: []agentshost.ProxmoxLXCContainer{{VMID: 105}}}
+		node.updates.annotate(inventory)
+		if got := inventory.Containers[0].PackageUpdates.StaleLists; got != test.stale {
+			t.Errorf("%s: stale = %t", name, got)
+		}
+	}
+}
+
+func TestSlowContainerIsNotReportedAsBroken(t *testing.T) {
+	node := newFakeContainerNode(t)
+	node.hangs = true
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if snapshot := node.updates.manager(105).Snapshot(ctx, true); snapshot.Error != agentshost.APTInspectionTimedOut {
+		t.Fatalf("error = %q", snapshot.Error)
 	}
 }

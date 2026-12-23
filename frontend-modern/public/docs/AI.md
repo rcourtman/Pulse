@@ -204,7 +204,8 @@ containers you choose. It is off everywhere until you turn it on.
 
 - **Patrol looks first.** Many machines and containers never look for new updates
   by themselves. When nothing seems to be waiting, Patrol refreshes the package
-  lists once in each window, then installs what turned up.
+  lists once in each window, then installs what turned up. Until then, Patrol
+  doesn't call a system up to date when its lists are missing or over a month old.
 - **One at a time.** Patrol updates one machine or container at a time, so a bad
   update can't reach all of them at once.
 - **Backups first.** For a VM or LXC container you can require a recent backup.

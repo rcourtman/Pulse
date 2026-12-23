@@ -11860,3 +11860,9 @@ the node's own updates. Proof: `monitor_package_updates_test.go`.
 updates, under the same admission and expiry. Each waiting package carries
 `security`. Patrol's rounds read the resource registry and add no collection.
 Proof: `monitor_package_updates_test.go`.
+
+### Ingesting the age of package lists (23 December 2026)
+
+`convertHostPackageUpdateStatus` keeps an agent's `staleLists` for a machine or an
+LXC container only when nothing waits, under the consent rules of the rest of the
+inventory. It adds no polling. Proof: `container_package_updates_test.go`.

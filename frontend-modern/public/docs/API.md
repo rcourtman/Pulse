@@ -2747,6 +2747,8 @@ Runs a focused investigation for an alert payload (used by the UI).
   - `gap` says why Patrol can't install updates. When setup changes that, `fix` is
     `agent`, `commands` or `update_checks`, and `fix_host_id` is the machine whose
     Pulse agent needs it.
+  - `stale_lists` is set when `waiting` is 0 only because the package lists are
+    missing or over a month old.
 - `PUT /api/ai/patrol/updates` (`ai:execute`, and permission to approve and
   execute actions, Pro only)
   - Body: `{"resource_id", "days", "start_minute", "end_minute", "timezone",

@@ -9362,3 +9362,11 @@ between tabs can change, so that all of them stay on screen.
 `AppLayout.tsx` draws one entry for Summary and the Map in builds that show
 Summary. Patrol, Assistant and Actions keep their tabs, badges, routes and
 access rules.
+
+### Nothing waiting is not the same as up to date (23 December 2026)
+
+Patrol's rounds answer `unknown`, not `ok`, when nothing waits only because the
+package lists are missing or over a month old, or when a container's Proxmox
+machine could not look inside in time. A Proxmox node without a Pulse agent is
+told which setup it needs. Proofs: `patrol_rounds_test.go`,
+`patrol_updates_test.go`.

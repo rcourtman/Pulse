@@ -16,8 +16,9 @@ import (
 )
 
 // containerInspectionTimeout bounds one container, so that a slow one can't
-// use up the time of the others.
-const containerInspectionTimeout = 20 * time.Second
+// use up the time of the others. Starting a command in a container takes a
+// second, but many times that on a busy node.
+const containerInspectionTimeout = time.Minute
 
 var containerPackageCommands = [][]string{
 	{"apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade"},
@@ -26,6 +27,7 @@ var containerPackageCommands = [][]string{
 		"apt-get", "-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold", "upgrade"},
 	{"dpkg", "--audit"},
 	{"cat", "/etc/os-release"},
+	{"ls", "-lan", "--time-style=+%s", aptListsDir},
 }
 
 // isContainerPackageInvocation accepts `pct exec <vmid> -- ` followed by one of
@@ -111,6 +113,10 @@ func (c *containerPackageUpdates) manager(vmid int) *packageUpdateManager {
 			return "", ""
 		}
 		return parseOSRelease(result.stdout)
+	}
+	manager.staleLists = func(ctx context.Context, now time.Time) bool {
+		result := manager.run(ctx, nil, "ls", "-lan", "--time-style=+%s", aptListsDir)
+		return result.err == nil && result.exitCode == 0 && aptListingStale(result.stdout, now)
 	}
 	c.managers[vmid] = manager
 	return manager

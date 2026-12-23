@@ -12836,3 +12836,14 @@ unchanged. Proof: `patrol_updates_test.go`.
 opened Summary, as a local daily count in its own tally file. It reads
 and changes no agent, enrolment, command, token or install state. The
 security-privacy contract owns the tally and the schema v27 field.
+
+### Nothing waiting is not the same as up to date (23 December 2026)
+
+When an APT simulation finds nothing, the agent also looks at the age of the
+package lists, and sets `staleLists` when they are missing or unchanged for 30
+days. On the machine it reads `/var/lib/apt`. For an LXC container the node's
+agent runs one more allowlisted, read-only command, `ls` of the lists directory.
+One container may take 60 seconds to answer instead of 20, and a timeout is
+reported as `package update inspection timed out`, not as a broken package
+manager. Consent, installing and the inventory hash are unchanged. Proofs:
+`apt_metadata_test.go`, `container_package_updates_test.go`.

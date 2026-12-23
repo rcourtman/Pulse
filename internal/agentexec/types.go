@@ -529,6 +529,9 @@ type HostPackageUpdateSnapshot struct {
 	KernelInventory    *agentshost.KernelInventory   `json:"-"`
 	CheckedAt          time.Time                     `json:"checked_at,omitempty"`
 	RebootRequired     bool                          `json:"reboot_required,omitempty"`
+	// StaleLists is set when nothing is waiting, but only because the package
+	// lists were never fetched or are over a month old.
+	StaleLists bool `json:"stale_lists,omitempty"`
 	// OSName and OSVersion identify the system inside an LXC container, which
 	// Proxmox itself can't tell. A machine reports its own separately.
 	OSName    string `json:"os_name,omitempty"`

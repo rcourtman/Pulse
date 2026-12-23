@@ -579,6 +579,9 @@ type HostPackageUpdateStatus struct {
 	CheckedAt          time.Time                     `json:"checkedAt,omitempty"`
 	ObservedAt         time.Time                     `json:"observedAt,omitempty"`
 	RebootRequired     bool                          `json:"rebootRequired,omitempty"`
+	// StaleLists is set when nothing is waiting, but only because the package
+	// lists were never fetched or are over a month old.
+	StaleLists bool `json:"staleLists,omitempty"`
 	// OSName and OSVersion identify the system inside an LXC container, which
 	// Proxmox itself can't tell. A machine reports its own separately.
 	OSName    string `json:"osName,omitempty"`

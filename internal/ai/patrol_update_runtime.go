@@ -52,6 +52,9 @@ type PatrolUpdateStatus struct {
 	// CanCheck is set when nothing is waiting as far as the machine knows, and
 	// it can be asked to look again. Many never refresh their package lists.
 	CanCheck bool `json:"-"`
+	// StaleLists is set when nothing seems to wait, but only because the
+	// package lists are missing or over a month old.
+	StaleLists bool `json:"stale_lists,omitempty"`
 	// Guest is set when a Proxmox backup could protect the resource.
 	Guest      bool      `json:"guest,omitempty"`
 	LastBackup time.Time `json:"last_backup,omitzero"`

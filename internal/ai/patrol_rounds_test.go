@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
 type roundHarness struct {
@@ -259,6 +260,27 @@ func TestPatrolOSRelease(t *testing.T) {
 		}
 		if got != test.want {
 			t.Errorf("%s %s: got %q, want %q", test.name, test.version, got, test.want)
+		}
+	}
+}
+
+func TestPatrolRoundDoesNotVouchForWhatNobodyChecked(t *testing.T) {
+	container := roundContainer()
+	updates := container.Proxmox.PackageUpdates
+	updates.PendingCount, updates.Packages, updates.StaleLists = 0, nil, true
+	h := newRoundHarness(t, container)
+	h.round(0)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundUnknown || !strings.Contains(check.Summary, "package lists") {
+		t.Fatalf("old lists: %+v", check)
+	}
+	for reported, says := range map[string]string{
+		agentshost.APTInspectionTimedOut: "took too long",
+		agentshost.APTInspectionFailed:   "package manager reports a problem",
+	} {
+		updates.Error = reported
+		h.round(time.Minute)
+		if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundUnknown || !strings.Contains(check.Summary, says) {
+			t.Fatalf("%s: %+v", reported, check)
 		}
 	}
 }

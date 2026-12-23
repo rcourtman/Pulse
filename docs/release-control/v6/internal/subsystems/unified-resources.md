@@ -11715,3 +11715,9 @@ search, filters, inspectors, history and exports are unchanged, as is `/map`. A
 build without Summary draws the Map exactly as before, with its own title and
 wording. Proof:
 `features/infrastructureMap/__tests__/InfrastructureMapSurface.test.tsx`.
+
+### Nothing waiting is not the same as up to date (23 December 2026)
+
+`AgentPackageUpdateMeta` carries `staleLists` from the agent for machines and LXC
+containers. It changes no count, capability or identity. Proof:
+`patrol_updates_test.go`.

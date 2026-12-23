@@ -149,3 +149,32 @@ func TestAPTMetadataRejectsUntrustedPackageIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestAPTListsStale(t *testing.T) {
+	now := time.Now()
+	root := t.TempDir()
+	check := func(want bool, when string) {
+		t.Helper()
+		if got := aptListsStaleAt(root, now); got != want {
+			t.Fatalf("%s: stale = %t", when, got)
+		}
+	}
+	check(true, "never fetched")
+	lists := filepath.Join(root, "lists")
+	if err := os.Mkdir(lists, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	check(true, "empty")
+	if err := os.WriteFile(filepath.Join(lists, "repo_Packages"), []byte("index"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check(false, "just fetched")
+	old := now.Add(-40 * 24 * time.Hour)
+	if err := os.Chtimes(lists, old, old); err != nil {
+		t.Fatal(err)
+	}
+	check(true, "a month ago")
+	if aptListsStaleAt(filepath.Join(root, "missing"), now) {
+		t.Fatal("a system without APT's directory has no lists to judge")
+	}
+}

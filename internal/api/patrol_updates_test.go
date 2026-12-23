@@ -311,6 +311,13 @@ func TestPatrolLooksForUpdatesWithoutInstallingThem(t *testing.T) {
 	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); status.Waiting != 0 || !status.CanCheck || status.Blocked != "" {
 		t.Fatalf("status = %+v", status)
 	}
+	old := newUpdateInstallerFixture(t, func(resource *unified.Resource) {
+		offerPackageCheck(resource)
+		resource.Agent.PackageUpdates.StaleLists = true
+	})
+	if status := old.installer.UpdateStatus(context.Background(), "agent:host-1"); !status.StaleLists || status.Gap != "" {
+		t.Fatalf("status with old package lists = %+v", status)
+	}
 	found := f.agent.result.Before
 	f.agent.result = &agentexec.HostUpdateResultPayload{
 		ExecutionPhase: agentexec.HostUpdatePhaseRefresh, Before: found, After: found, HealthChecked: true, PackageManagerHealthy: true,
@@ -392,5 +399,14 @@ func TestPatrolSaysWhatAContainerNeedsForUpdates(t *testing.T) {
 		if onNode := test.fix == ai.PatrolUpdateFixCommands || test.fix == ai.PatrolUpdateFixChecks; onNode != (target.fixHostID != "") {
 			t.Errorf("%s: fix on %q", name, target.fixHostID)
 		}
+	}
+}
+
+// Proxmox reports a node that has no Pulse agent. One install away from being
+// kept updated is not a kind of machine that Patrol can't update.
+func TestPatrolAsksForAnAgentOnAProxmoxNode(t *testing.T) {
+	node := unified.Resource{Type: unified.ResourceTypeAgent, Sources: []unified.DataSource{unified.SourceProxmox}, Proxmox: &unified.ProxmoxData{NodeName: "node"}}
+	if target, gap := patrolMachineUpdateTarget(node); target.fix != ai.PatrolUpdateFixAgent || !strings.Contains(gap, "Install the Pulse agent") {
+		t.Fatalf("a Proxmox node: %q, fix %q", gap, target.fix)
 	}
 }

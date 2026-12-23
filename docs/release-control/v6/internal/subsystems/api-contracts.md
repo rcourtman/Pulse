@@ -15789,3 +15789,10 @@ and type. The Map's route, values and responses are unchanged. Proofs:
 `internal/api/telemetry_page_activity_test.go`,
 `internal/api/telemetry_infrastructure_map_test.go` and
 `frontend-modern/src/api/__tests__/summaryActivity.test.ts`.
+
+### Nothing waiting is not the same as up to date (23 December 2026)
+
+A package update status in agent reports and resources can carry `staleLists`, and
+`GET /api/ai/patrol/updates` returns it as `stale_lists`. It is omitted when false
+and by older agents. Proofs: `patrol_updates_test.go`,
+`PatrolUpdateSchedule.test.tsx`.

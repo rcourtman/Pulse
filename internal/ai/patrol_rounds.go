@@ -14,6 +14,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/crypto"
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	"github.com/rs/zerolog/log"
 )
 
@@ -462,6 +463,18 @@ func patrolRoundUpdates(resource unifiedresources.Resource, inside *unifiedresou
 	return nil
 }
 
+// PatrolContainerCheckProblem says why the agent on a Proxmox node could not
+// look at a container's packages. It is empty when there was no problem.
+func PatrolContainerCheckProblem(reported string) string {
+	switch strings.TrimSpace(reported) {
+	case "":
+		return ""
+	case agentshost.APTInspectionTimedOut:
+		return "Pulse can't check it for updates. Its Proxmox machine took too long to answer. Pulse tries again within the hour."
+	}
+	return "Pulse can't check it for updates. Its package manager reports a problem."
+}
+
 func (r *patrolRounds) securityUpdates(resource unifiedresources.Resource, updates *unifiedresources.AgentPackageUpdateMeta, now time.Time) (PatrolRoundState, string) {
 	if updates == nil {
 		switch agent := resource.Agent; {
@@ -469,6 +482,8 @@ func (r *patrolRounds) securityUpdates(resource unifiedresources.Resource, updat
 			return PatrolRoundUnknown, "This machine doesn't let Pulse check for updates yet. Settings > Infrastructure > Package update checks (APT) shows how to turn that on."
 		case agent != nil:
 			return PatrolRoundUnknown, "Pulse can check updates on Debian, Ubuntu and other systems that use APT, and has no result here."
+		case resource.Proxmox != nil && resource.Proxmox.PackageUpdates != nil && resource.Proxmox.PackageUpdates.Error != "":
+			return PatrolRoundUnknown, PatrolContainerCheckProblem(resource.Proxmox.PackageUpdates.Error)
 		case resource.Type == unifiedresources.ResourceTypeSystemContainer:
 			return PatrolRoundUnknown, "Pulse can't see its updates. The Pulse agent on its Proxmox machine, with package update checks turned on, adds this."
 		case resource.Type == unifiedresources.ResourceTypeAgent:
@@ -505,6 +520,9 @@ func (r *patrolRounds) securityUpdates(resource unifiedresources.Resource, updat
 	if len(waiting) == 0 {
 		if updates.PendingCount > 0 {
 			return PatrolRoundOK, fmt.Sprintf("No security updates waiting. %s.", patrolCount(updates.PendingCount, "other update", "other updates"))
+		}
+		if updates.StaleLists {
+			return PatrolRoundUnknown, "Pulse can't tell which updates are waiting, because its package lists are missing or over a month old. Patrol fetches new ones when it keeps this updated, or run apt-get update."
 		}
 		return PatrolRoundOK, "No updates waiting."
 	}
