@@ -3,6 +3,8 @@ package alerts
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -226,12 +228,8 @@ func normalizeOverrides(overrides map[string]ThresholdConfig) {
 		priorityByKey[normalizedKey] = priority
 		normalized[normalizedKey] = override
 	}
-	for key := range overrides {
-		delete(overrides, key)
-	}
-	for key, override := range normalized {
-		overrides[key] = override
-	}
+	clear(overrides)
+	maps.Copy(overrides, normalized)
 }
 
 // applyGlobalOfflineSettingsLocked clears tracking and active alerts for globally disabled offline detectors.
@@ -240,6 +238,8 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() []string {
 	var cleared []string
 	_, nodesOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("node")
 	_, pbsOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("pbs")
+	_, pmgOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("pmg")
+	_, agentsOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("agent")
 	_, guestsOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("vm")
 	_, dockerHostsOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("docker-host")
 	containersDisabled, _ := m.alertPolicyTypeSwitchesNoLock("app-container")
@@ -248,35 +248,32 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() []string {
 	truenasDisabled, _ := m.alertPolicyTypeSwitchesNoLock("truenas-system")
 	vmwareDisabled, _ := m.alertPolicyTypeSwitchesNoLock("vmware-host")
 
-	if nodesOfflineDisabled || pbsOfflineDisabled || guestsOfflineDisabled || dockerHostsOfflineDisabled ||
-		containersDisabled || servicesDisabled || kubernetesDisabled || truenasDisabled || vmwareDisabled {
+	if nodesOfflineDisabled || pbsOfflineDisabled || pmgOfflineDisabled || agentsOfflineDisabled ||
+		guestsOfflineDisabled || dockerHostsOfflineDisabled || containersDisabled || servicesDisabled ||
+		kubernetesDisabled || truenasDisabled || vmwareDisabled {
 		var toResolve []string
 		for storageKey, alert := range m.activeAlerts {
 			if alert == nil {
 				continue
 			}
 			id := effectiveAlertID(alert, storageKey)
-			resourceType, _ := alert.Metadata["resourceType"].(string)
+			resourceType := alertMetadataString(alert, "resourceType")
 			isConn := alert.CanonicalKind == string(alertspecs.AlertSpecKindConnectivity)
 			primaryType := alertPrimaryResourceType(alert)
 			switch {
 			case nodesOfflineDisabled && ((isConn && resourceType == "node") ||
-				(alert.Type == "connectivity" && (strings.HasPrefix(alert.ID, "node-offline-") || strings.HasPrefix(storageKey, "node-offline-")))):
+				(alert.Type == "connectivity" && (strings.HasPrefix(alert.ID, "node-offline-") || strings.HasPrefix(storageKey, "node-offline-")))),
+				pbsOfflineDisabled && isConn && resourceType == "pbs",
+				pmgOfflineDisabled && ((isConn && resourceType == "pmg") || strings.HasPrefix(id, "pmg-offline-")),
+				agentsOfflineDisabled && ((isConn && (resourceType == "agent" || alert.Type == HostOfflineAlertType)) || alert.Type == ExternalProbeUnavailableAlertType),
+				guestsOfflineDisabled && alert.CanonicalKind == string(alertspecs.AlertSpecKindPoweredState),
+				dockerHostsOfflineDisabled && ((isConn && resourceType == "docker-host") || alert.Type == "docker-host-offline"),
+				containersDisabled && (strings.HasPrefix(id, "docker-container-") || isDockerContainerAlert(alert)),
+				servicesDisabled && (strings.HasPrefix(id, "docker-service-") || isDockerServiceAlert(alert)),
+				primaryType != "" && ((kubernetesDisabled && isUnifiedKubernetesAlertType(primaryType)) ||
+					(truenasDisabled && isUnifiedTrueNASAlertType(primaryType)) ||
+					(vmwareDisabled && isUnifiedVMwareAlertType(primaryType))):
 				toResolve = append(toResolve, storageKey)
-			case pbsOfflineDisabled && isConn && resourceType == "pbs":
-				toResolve = append(toResolve, storageKey)
-			case guestsOfflineDisabled && alert.CanonicalKind == string(alertspecs.AlertSpecKindPoweredState):
-				toResolve = append(toResolve, storageKey)
-			case dockerHostsOfflineDisabled && isConn && resourceType == "docker-host":
-				toResolve = append(toResolve, storageKey)
-			case containersDisabled && (strings.HasPrefix(id, "docker-container-") || isDockerContainerAlert(alert)):
-				toResolve = append(toResolve, id)
-			case servicesDisabled && (strings.HasPrefix(id, "docker-service-") || isDockerServiceAlert(alert)):
-				toResolve = append(toResolve, id)
-			case primaryType != "" && ((kubernetesDisabled && isUnifiedKubernetesAlertType(primaryType)) ||
-				(truenasDisabled && isUnifiedTrueNASAlertType(primaryType)) ||
-				(vmwareDisabled && isUnifiedVMwareAlertType(primaryType))):
-				toResolve = append(toResolve, id)
 			}
 		}
 		cleared = m.resolveConfigClearsNoLock(cleared, toResolve...)
@@ -413,27 +410,52 @@ func isDockerServiceAlert(alert *Alert) bool {
 }
 
 func alertPrimaryResourceType(alert *Alert) string {
-	if alert == nil || alert.Metadata == nil {
-		return ""
-	}
-	metaType, ok := alert.Metadata["resourceType"].(string)
-	if !ok {
-		return ""
-	}
-	keys := CanonicalResourceTypeKeys(metaType)
+	keys := CanonicalResourceTypeKeys(alertMetadataString(alert, "resourceType"))
 	if len(keys) == 0 {
 		return ""
 	}
 	return keys[0]
 }
 
-func alertResourceTypeKeysContain(keys []string, target string) bool {
-	for _, key := range keys {
-		if key == target {
-			return true
-		}
+func isConnectivityAlert(alert *Alert) bool {
+	if alert == nil {
+		return false
+	}
+	return alert.CanonicalKind == string(alertspecs.AlertSpecKindConnectivity) ||
+		alert.Type == "connectivity" || alert.Type == "offline" ||
+		alert.Type == HostOfflineAlertType || alert.Type == "docker-host-offline"
+}
+
+func isPMGAlert(alert *Alert, alertID, resourceTypeMeta string) bool {
+	if resourceTypeMeta == "pmg" || strings.HasPrefix(alertID, "pmg-offline-") {
+		return true
+	}
+	switch alert.Type {
+	case "queue-depth", "queue-total", "queue-deferred", "queue-hold", "message-age":
+		return true
+	}
+	return strings.HasPrefix(alert.Type, "quarantine-") || strings.HasPrefix(alert.Type, "anomaly-")
+}
+
+func isDockerContainerSpecialAlertType(alertType string) bool {
+	switch alertType {
+	case "docker-container-health", "docker-container-state",
+		"docker-container-restart-loop", "docker-container-oom-kill",
+		"docker-container-memory-limit":
+		return true
 	}
 	return false
+}
+
+func (m *Manager) reevaluateResourcePolicyNoLock(typeKey string, thresholds ThresholdConfig, alert *Alert, metricType string) (*HysteresisThreshold, bool, bool) {
+	allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock(typeKey)
+	if allDisabled || thresholds.Disabled {
+		return nil, true, true
+	}
+	if isConnectivityAlert(alert) {
+		return nil, offlineDisabled || thresholds.DisableConnectivity, true
+	}
+	return getThresholdForMetric(thresholds, metricType), false, false
 }
 
 type alertConfigResolutionReason uint8
@@ -484,10 +506,13 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 
 	var diagnostics []alertConfigResolutionDiagnostic
 	report := logging.IsLevelEnabled(zerolog.InfoLevel)
-	// Track alerts that should be resolved.
 	alertsToResolve := make([]string, 0)
+	resolve := func(storageKey string) { alertsToResolve = append(alertsToResolve, storageKey) }
 
 	for storageKey, alert := range m.activeAlerts {
+		if alert == nil {
+			continue
+		}
 		alertID := effectiveAlertID(alert, storageKey)
 		backfillCanonicalIdentity(alert)
 		if alert.Type == packageUpdateAlert {
@@ -496,12 +521,11 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 		}
 		if alert.Type == "docker-container-update" || strings.HasPrefix(alertID, "docker-container-update-") {
 			if m.shouldResolveDockerContainerUpdateAlertLocked(alert) {
-				alertsToResolve = append(alertsToResolve, alertID)
+				resolve(storageKey)
 			}
 			continue
 		}
-		resourceID := alert.ResourceID
-		metricType := alert.Type
+		resourceID, metricType := alert.ResourceID, alert.Type
 		if resourceID == "" || metricType == "" {
 			parts := strings.Split(alertID, "-")
 			if len(parts) < 2 {
@@ -511,14 +535,7 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 			resourceID = strings.Join(parts[:len(parts)-1], "-")
 		}
 
-		var threshold *HysteresisThreshold
-
-		resourceTypeMeta := ""
-		if alert.Metadata != nil {
-			if metaType, ok := alert.Metadata["resourceType"].(string); ok {
-				resourceTypeMeta = alertconfig.CanonicalAlertResourceType(metaType)
-			}
-		}
+		resourceTypeMeta := alertconfig.CanonicalAlertResourceType(alertMetadataString(alert, "resourceType"))
 		resourceTypeKeys := CanonicalResourceTypeKeys(resourceTypeMeta)
 		primaryResourceType := ""
 		if len(resourceTypeKeys) > 0 {
@@ -526,219 +543,186 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 		}
 
 		if connectionType, ok := connectionTypeFromAlert(alert); ok {
-			policyResourceID := metadataStringValue(alert.Metadata, "policyResourceID")
-			if m.connectionDegradedPolicyDisabledNoLock(resourceID, policyResourceID, connectionType) {
-				alertsToResolve = append(alertsToResolve, alertID)
+			if m.connectionDegradedPolicyDisabledNoLock(resourceID, metadataStringValue(alert.Metadata, "policyResourceID"), connectionType) {
+				resolve(storageKey)
 			}
 			continue
 		}
 
-		if alert.Type == "queue-depth" || alert.Type == "queue-deferred" || alert.Type == "queue-hold" || alert.Type == "message-age" {
-			if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("pmg"); allDisabled {
-				alertsToResolve = append(alertsToResolve, alertID)
-				continue
-			}
-		}
+		var threshold *HysteresisThreshold
+		isNodeResource := primaryResourceType == "node" ||
+			(primaryResourceType == "" && !strings.Contains(resourceID, ":") && (alert.Instance == "Node" || alert.Instance == alert.Node))
+		isStorageResource := slices.Contains(resourceTypeKeys, "storage") ||
+			alert.Instance == "Storage" || strings.Contains(alert.ResourceID, ":storage/")
 
-		handledModernPlatformType := false
-		if isUnifiedModernPlatformAlertType(primaryResourceType) {
-			handledModernPlatformType = true
+		switch {
+		case isPMGAlert(alert, alertID, resourceTypeMeta):
+			allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock("pmg")
+			override, hasOverride := m.config.Overrides[resourceID]
+			if allDisabled || (hasOverride && override.Disabled) ||
+				(isConnectivityAlert(alert) && (offlineDisabled || (hasOverride && override.DisableConnectivity))) {
+				resolve(storageKey)
+			}
+			continue
+
+		case isUnifiedModernPlatformAlertType(primaryResourceType):
 			if m.unifiedPlatformAlertsDisabledNoLock(primaryResourceType) {
-				alertsToResolve = append(alertsToResolve, alertID)
+				resolve(storageKey)
 				continue
 			}
 			query := alertPolicyQuery{TypeKey: primaryResourceType, ResourceID: resourceID}
 			if primaryResourceType == "truenas-disk" {
-				// Judge the alert against its disk type's threshold, as the
-				// next evaluation will. An alert raised before it recorded a
-				// disk type is held to the lowest per-type trigger, so a save
-				// never resolves an alert its type would raise again.
+				// Judge the alert against its disk type's threshold; an alert
+				// without a recorded disk type uses the lowest per-type trigger.
 				diskType, known := alert.Metadata["diskType"].(string)
-				query.DiskType = diskType
-				query.DiskTypeUnknown = !known
+				query.DiskType, query.DiskTypeUnknown = diskType, !known
 			}
 			thresholds := m.effectiveAlertPolicyNoLock(query).Thresholds
 			if thresholds.Disabled {
-				alertsToResolve = append(alertsToResolve, alertID)
+				resolve(storageKey)
 				continue
 			}
 			threshold = getThresholdForMetric(thresholds, metricType)
-		}
 
-		// A Proxmox disk temperature alert is judged by the disk temperature
-		// policy for its disk type, as CheckProxmoxDiskTemperature judges it.
-		// The node and guest policies below have no disk temperature, so a
-		// save would otherwise resolve an alert the next poll raises again.
-		if primaryResourceType == proxmoxDiskResourceType && metricType == proxmoxDiskTemperatureMetric {
+		case primaryResourceType == proxmoxDiskResourceType:
+			// Proxmox disk temperature alerts use the disk temperature policy.
+			if metricType != proxmoxDiskTemperatureMetric {
+				continue
+			}
 			diskType, known := alert.Metadata["diskType"].(string)
 			threshold = m.proxmoxDiskTemperatureThresholdNoLock(diskType, !known)
-			if threshold == nil || threshold.Trigger <= 0 {
-				alertsToResolve = append(alertsToResolve, alertID)
-				continue
-			}
-		}
 
-		isAgentResource := alertResourceTypeKeysContain(resourceTypeKeys, "agent")
-		if !handledModernPlatformType && isAgentResource {
-			if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("agent"); allDisabled {
-				alertsToResolve = append(alertsToResolve, alertID)
+		case slices.Contains(resourceTypeKeys, "agent") ||
+			alert.Type == HostOfflineAlertType || alert.Type == ExternalProbeUnavailableAlertType:
+			allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock("agent")
+			thresholds := m.resolveHostAlertThresholdsNoLock(alert, resourceID)
+			if allDisabled || thresholds.Disabled {
+				resolve(storageKey)
 				continue
 			}
-			thresholds := m.resolveHostAlertThresholdsNoLock(alert, resourceID)
-			if thresholds.Disabled {
-				alertsToResolve = append(alertsToResolve, alertID)
+			if isConnectivityAlert(alert) || alert.Type == ExternalProbeUnavailableAlertType {
+				if offlineDisabled || thresholds.DisableConnectivity {
+					resolve(storageKey)
+				}
 				continue
 			}
 			if isHostSMARTRiskAlertType(metricType) {
 				smartThresholds, crcMinimumDelta := hostSMARTRiskThresholds(thresholds)
 				if hostSMARTRiskRulesOff(alert, smartThresholds, crcMinimumDelta) {
-					alertsToResolve = append(alertsToResolve, alertID)
+					resolve(storageKey)
 				}
 				continue
 			}
 			threshold = getThresholdForMetric(thresholds, metricType)
-			// Agent policy is the only policy for agent alerts. Falling
-			// through would let the storage or guest switches resolve a
-			// SMART, RAID or sensor alert that CheckHost re-raises on the
-			// next report.
-			if threshold == nil {
-				if isMetricThresholdAlertType(metricType) {
-					alertsToResolve = append(alertsToResolve, alertID)
-				}
-				continue
-			}
-		}
 
-		if alert.Type == "docker-host-offline" ||
-			alert.Type == "docker-container-health" ||
-			alert.Type == "docker-container-state" ||
-			alert.Type == "docker-container-restart-loop" ||
-			alert.Type == "docker-container-oom-kill" ||
-			alert.Type == "docker-container-memory-limit" {
-			continue
-		}
-
-		if resourceTypeMeta == "docker-host" {
-			if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("docker-host"); allDisabled {
-				alertsToResolve = append(alertsToResolve, alertID)
-				continue
+		case resourceTypeMeta == "docker-host" || alert.Type == "docker-host-offline":
+			allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock("docker-host")
+			override, hasOverride := m.lookupDockerHostOverrideNoLock(alertMetadataString(alert, "hostId"), resourceID)
+			if allDisabled || (hasOverride && override.Disabled) ||
+				(isConnectivityAlert(alert) && (offlineDisabled || (hasOverride && override.DisableConnectivity))) {
+				resolve(storageKey)
 			}
 			continue
-		}
-		if resourceTypeMeta == "app-container" {
+
+		case resourceTypeMeta == "docker-service" || isDockerServiceAlert(alert) || strings.HasPrefix(alertID, "docker-service-"):
+			allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("docker-service")
+			if override, hasOverride := m.config.Overrides[resourceID]; allDisabled || (hasOverride && override.Disabled) {
+				resolve(storageKey)
+			}
+			continue
+
+		case resourceTypeMeta == "app-container" || isDockerContainerAlert(alert) || isDockerContainerSpecialAlertType(alert.Type):
 			if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("app-container"); allDisabled {
-				alertsToResolve = append(alertsToResolve, alertID)
+				resolve(storageKey)
 				continue
 			}
 			containerName := strings.TrimSpace(alert.ResourceName)
-			containerID := ""
-			hostID := ""
-			if alert.Metadata != nil {
-				if val, ok := alert.Metadata["containerId"].(string); ok {
-					containerID = strings.ToLower(strings.TrimSpace(val))
-				}
-				if val, ok := alert.Metadata["containerName"].(string); ok && containerName == "" {
-					containerName = strings.TrimSpace(val)
-				}
-				if val, ok := alert.Metadata["hostId"].(string); ok {
-					hostID = val
-				}
+			if containerName == "" {
+				containerName = alertMetadataString(alert, "containerName")
 			}
+			containerID := strings.ToLower(alertMetadataString(alert, "containerId"))
+			hostID := alertMetadataString(alert, "hostId")
 			if matchesDockerIgnoredPrefix(strings.ToLower(containerName), containerID, m.config.DockerIgnoredContainerPrefixes) {
-				alertsToResolve = append(alertsToResolve, alertID)
+				resolve(storageKey)
 				continue
 			}
-			thresholds := ThresholdConfig{
-				CPU:    cloneThreshold(&m.config.DockerDefaults.CPU),
-				Memory: cloneThreshold(&m.config.DockerDefaults.Memory),
-				Disk:   cloneThreshold(&m.config.DockerDefaults.Disk),
+			override, hasOverride := m.lookupDockerContainerOverrideNoLock(hostID, containerName, resourceID)
+			if hasOverride && override.Disabled {
+				resolve(storageKey)
+				continue
 			}
-			if override, exists := m.lookupDockerContainerOverrideNoLock(hostID, containerName, resourceID); exists {
-				if override.Disabled {
-					alertsToResolve = append(alertsToResolve, alertID)
-					continue
+			switch alert.Type {
+			case "docker-container-state":
+				if disableState, severity := m.dockerContainerStatePolicyNoLock(override, hasOverride); disableState {
+					resolve(storageKey)
+				} else {
+					alert.Level = severity
 				}
+				continue
+			case "docker-container-restart-loop":
+				if m.config.DockerDefaults.RestartCount <= 0 || m.config.DockerDefaults.RestartWindow <= 0 {
+					resolve(storageKey)
+				}
+				continue
+			case "docker-container-memory-limit":
+				if m.config.DockerDefaults.MemoryWarnPct <= 0 && m.config.DockerDefaults.MemoryCriticalPct <= 0 {
+					resolve(storageKey)
+				}
+				continue
+			case "docker-container-health", "docker-container-oom-kill":
+				continue
+			}
+			thresholds := m.dockerContainerDefaultThresholdsNoLock()
+			if hasOverride {
 				thresholds = m.applyThresholdOverride(thresholds, override)
 			}
 			threshold = getThresholdForMetric(thresholds, metricType)
-		}
 
-		// Node alerts carry resourceType "node" in metadata and keep the PVE
-		// instance name in Instance, so the metadata decides. The Instance
-		// heuristic only classifies legacy alerts without a resource type;
-		// applied to current node alerts it fell through to guest thresholds,
-		// which have no temperature threshold, and a config save resolved
-		// temperature alerts that were still over their trigger.
-		isNodeResource := primaryResourceType == "node" ||
-			(primaryResourceType == "" && !strings.Contains(resourceID, ":") && (alert.Instance == "Node" || alert.Instance == alert.Node))
-		isStorageResource := alertResourceTypeKeysContain(resourceTypeKeys, "storage")
-		if threshold == nil && !handledModernPlatformType && isNodeResource {
-			if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("node"); allDisabled {
-				alertsToResolve = append(alertsToResolve, alertID)
-				continue
+		case isNodeResource, isStorageResource, resourceTypeMeta == "pbs" || alert.Instance == "PBS":
+			typeKey, thresholds := "pbs", ThresholdConfig{}
+			switch {
+			case isNodeResource:
+				typeKey, thresholds = "node", m.resolveResourceThresholds("node", resourceID)
+			case isStorageResource:
+				typeKey = "storage"
+				thresholds = m.effectiveAlertPolicyNoLock(alertPolicyQuery{TypeKey: "storage", ResourceID: resourceID, StorageAliases: storagePolicyAliases(alert)}).Thresholds
+			default:
+				thresholds = m.resolveResourceThresholds("pbs", resourceID)
 			}
-			thresholds := m.resolveResourceThresholds("node", resourceID)
-			if thresholds.Disabled {
-				alertsToResolve = append(alertsToResolve, alertID)
-				continue
-			}
-			threshold = getThresholdForMetric(thresholds, metricType)
-		} else if threshold == nil && !handledModernPlatformType && (isStorageResource || alert.Instance == "Storage" || strings.Contains(alert.ResourceID, ":storage/")) {
-			if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("storage"); allDisabled {
-				alertsToResolve = append(alertsToResolve, alertID)
-				continue
-			}
-			thresholds := m.effectiveAlertPolicyNoLock(alertPolicyQuery{TypeKey: "storage", ResourceID: resourceID, StorageAliases: storagePolicyAliases(alert)}).Thresholds
-			if thresholds.Disabled {
-				alertsToResolve = append(alertsToResolve, alertID)
-				continue
-			}
-			threshold = getThresholdForMetric(thresholds, metricType)
-		} else if threshold == nil && !handledModernPlatformType && (resourceTypeMeta == "pbs" || alert.Instance == "PBS") {
-			if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("pbs"); allDisabled {
-				alertsToResolve = append(alertsToResolve, alertID)
-				continue
-			}
-			thresholds := m.resolveResourceThresholds("pbs", resourceID)
-			if thresholds.Disabled {
-				alertsToResolve = append(alertsToResolve, alertID)
-				continue
-			}
-			threshold = getThresholdForMetric(thresholds, metricType)
-		}
-
-		if threshold == nil && !handledModernPlatformType {
-			if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("vm"); allDisabled {
-				alertsToResolve = append(alertsToResolve, alertID)
+			var resolved, done bool
+			if threshold, resolved, done = m.reevaluateResourcePolicyNoLock(typeKey, thresholds, alert, metricType); done {
+				if resolved {
+					resolve(storageKey)
+				}
 				continue
 			}
 
+		default:
+			allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock("vm")
 			guestThresholds := m.resolveGuestAlertThresholdsNoLock(alert, resourceID)
-			if guestThresholds.Disabled {
-				alertsToResolve = append(alertsToResolve, alertID)
+			if allDisabled || guestThresholds.Disabled {
+				resolve(storageKey)
 				continue
 			}
-
 			switch alert.Type {
 			case "snapshot-age":
 				if !snapshotAlertStillTriggered(alert, m.resolvedSnapshotAlertConfigNoLock(guestThresholds)) {
-					alertsToResolve = append(alertsToResolve, alertID)
+					resolve(storageKey)
 				}
 				continue
 			case "backup-age":
 				if !backupAlertStillTriggered(alert, m.resolvedBackupAlertConfigNoLock(guestThresholds)) {
-					alertsToResolve = append(alertsToResolve, alertID)
+					resolve(storageKey)
 				}
 				continue
 			case "powered-off":
-				if guestThresholds.DisableConnectivity {
-					alertsToResolve = append(alertsToResolve, alertID)
-					continue
+				if offlineDisabled || guestThresholds.DisableConnectivity {
+					resolve(storageKey)
+				} else {
+					alert.Level = NormalizePoweredOffSeverity(guestThresholds.PoweredOffSeverity)
 				}
-				alert.Level = NormalizePoweredOffSeverity(guestThresholds.PoweredOffSeverity)
 				continue
 			}
-
 			threshold = getThresholdForMetric(guestThresholds, metricType)
 		}
 
@@ -751,26 +735,24 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 		}
 
 		if threshold == nil || threshold.Trigger <= 0 {
-			alertsToResolve = append(alertsToResolve, alertID)
+			resolve(storageKey)
 			continue
 		}
 
 		// buildCanonicalMetricSpec keeps a clear level only below the trigger,
 		// and without one the evaluator keeps firing at the trigger itself.
-		// A clear level at or above the trigger must not resolve a reading
-		// the next evaluation raises again.
 		clearThreshold := threshold.Clear
 		hasRecoveryBand := clearThreshold > 0 && clearThreshold < threshold.Trigger
 
 		if hasRecoveryBand && alert.Value <= clearThreshold {
-			alertsToResolve = append(alertsToResolve, alertID)
+			resolve(storageKey)
 			if report {
 				diagnostics = append(diagnostics, alertConfigResolutionDiagnostic{
 					alertID: alertID, reason: configBelowClear, value: alert.Value, threshold: alert.Threshold, clear: clearThreshold,
 				})
 			}
 		} else if alert.Value < threshold.Trigger {
-			alertsToResolve = append(alertsToResolve, alertID)
+			resolve(storageKey)
 			if report {
 				diagnostics = append(diagnostics, alertConfigResolutionDiagnostic{
 					alertID: alertID, reason: configBelowTrigger, value: alert.Value, threshold: threshold.Trigger, clear: clearThreshold,
@@ -779,19 +761,9 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 		}
 	}
 
-	for _, alertID := range alertsToResolve {
-		if alert, exists := m.getActiveAlertNoLock(alertID); exists {
-			resolvedAlert := m.newResolvedAlert(alert, time.Now(), nil)
-
-			m.mirrorForgetAlertNoLock(alert)
-			m.removeActiveAlertNoLock(alertID)
-			m.addRecentlyResolvedWithPrimaryLock(resolvedAlert)
-
-			if report {
-				diagnostics = append(diagnostics, alertConfigResolutionDiagnostic{alertID: alertID, reason: configResolved})
-			}
-
-			m.safeCallResolvedAlertCallback(resolvedAlert, alertID, true)
+	for _, storageKey := range alertsToResolve {
+		if publicID, ok := m.resolveActiveAlertNoLock(storageKey); ok && report {
+			diagnostics = append(diagnostics, alertConfigResolutionDiagnostic{alertID: publicID, reason: configResolved})
 		}
 	}
 

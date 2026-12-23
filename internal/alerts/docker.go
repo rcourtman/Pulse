@@ -370,11 +370,7 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 	// still points into it. applyThresholdOverride clones what it keeps.
 	m.mu.RLock()
 	overrideConfig, hasOverride := m.lookupDockerContainerOverrideNoLock(host.ID, container.Name, resourceID)
-	thresholds := ThresholdConfig{
-		CPU:    cloneThreshold(&m.config.DockerDefaults.CPU),
-		Memory: cloneThreshold(&m.config.DockerDefaults.Memory),
-		Disk:   cloneThreshold(&m.config.DockerDefaults.Disk),
-	}
+	thresholds := m.dockerContainerDefaultThresholdsNoLock()
 	if hasOverride {
 		thresholds = m.applyThresholdOverride(thresholds, overrideConfig)
 	}
@@ -803,9 +799,7 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 
 	var disableConnectivity bool
 	m.mu.RLock()
-	if override, exists := m.config.Overrides[host.ID]; exists {
-		disableConnectivity = override.DisableConnectivity || override.Disabled
-	} else if override, exists := m.config.Overrides[resourceID]; exists {
+	if override, exists := m.lookupDockerHostOverrideNoLock(host.ID, resourceID); exists {
 		disableConnectivity = override.DisableConnectivity || override.Disabled
 	}
 	m.mu.RUnlock()
@@ -874,17 +868,27 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 	m.clearDockerHostContainerAlerts(host)
 }
 
-func (m *Manager) checkDockerContainerState(host models.DockerHost, container models.DockerContainer, resourceID, containerName, instanceName, nodeName string) {
-	alertID := fmt.Sprintf("docker-container-state-%s", resourceID)
+func (m *Manager) lookupDockerHostOverrideNoLock(hostID, resourceID string) (ThresholdConfig, bool) {
+	if hostID != "" {
+		if override, exists := m.config.Overrides[hostID]; exists {
+			return override, true
+		}
+	}
+	override, exists := m.config.Overrides[resourceID]
+	return override, exists
+}
 
-	m.mu.RLock()
-	override, hasOverride := m.lookupDockerContainerOverrideNoLock(host.ID, container.Name, resourceID)
-	defaultDisable := m.config.DockerDefaults.StateDisableConnectivity
-	defaultSeverity := NormalizePoweredOffSeverity(m.config.DockerDefaults.StatePoweredOffSeverity)
-	m.mu.RUnlock()
+func (m *Manager) dockerContainerDefaultThresholdsNoLock() ThresholdConfig {
+	return ThresholdConfig{
+		CPU:    cloneThreshold(&m.config.DockerDefaults.CPU),
+		Memory: cloneThreshold(&m.config.DockerDefaults.Memory),
+		Disk:   cloneThreshold(&m.config.DockerDefaults.Disk),
+	}
+}
 
-	disableConnectivity := defaultDisable
-	severity := defaultSeverity
+func (m *Manager) dockerContainerStatePolicyNoLock(override ThresholdConfig, hasOverride bool) (bool, AlertLevel) {
+	disableConnectivity := m.config.DockerDefaults.StateDisableConnectivity
+	severity := NormalizePoweredOffSeverity(m.config.DockerDefaults.StatePoweredOffSeverity)
 	if hasOverride {
 		// Same rule as applyThresholdOverride: an override turns state
 		// alerts back on over a disabled default only when it carries the
@@ -897,11 +901,20 @@ func (m *Manager) checkDockerContainerState(host models.DockerHost, container mo
 		} else if override.PoweredOffSeverity != "" {
 			disableConnectivity = false
 		}
-
 		if override.PoweredOffSeverity != "" {
 			severity = NormalizePoweredOffSeverity(override.PoweredOffSeverity)
 		}
 	}
+	return disableConnectivity, severity
+}
+
+func (m *Manager) checkDockerContainerState(host models.DockerHost, container models.DockerContainer, resourceID, containerName, instanceName, nodeName string) {
+	alertID := fmt.Sprintf("docker-container-state-%s", resourceID)
+
+	m.mu.RLock()
+	override, hasOverride := m.lookupDockerContainerOverrideNoLock(host.ID, container.Name, resourceID)
+	disableConnectivity, severity := m.dockerContainerStatePolicyNoLock(override, hasOverride)
+	m.mu.RUnlock()
 
 	if disableConnectivity {
 		m.clearDockerContainerStateAlert(resourceID)
