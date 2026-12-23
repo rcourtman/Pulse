@@ -1047,6 +1047,9 @@ func validateHostUpdatePayload(req *HostUpdatePayload) error {
 	if req.RequestDigest != expectedDigest {
 		return fmt.Errorf("host update request digest mismatch")
 	}
+	if req.ContainerVMID != 0 && (req.ContainerVMID < 100 || req.ContainerVMID > 999999999) {
+		return fmt.Errorf("container id is out of range")
+	}
 	if !hostUpdateInventoryHashPattern.MatchString(req.ExpectedInventoryHash) {
 		return fmt.Errorf("expected inventory hash is required and must be sha256")
 	}
@@ -3077,6 +3080,8 @@ func (ac *agentConn) proxmoxGuestStart() proxmoxGuestStartReport {
 // about its host's package updates.
 type HostPackageUpdateSupport struct {
 	Ready bool
+	// Containers says that it can do that for its node's LXC containers too.
+	Containers bool
 	// Unavailable is the agent's closed reason. It is empty for an agent that
 	// predates the protocol, or whose machine does not allow APT checks.
 	Unavailable string
@@ -3087,7 +3092,8 @@ func (ac *agentConn) recordPackageUpdates(version int, unavailable string) {
 		return
 	}
 	ac.packageUpdates.Store(&HostPackageUpdateSupport{
-		Ready:       version == HostPackageUpdateProtocolVersion,
+		Ready:       version == HostPackageUpdateProtocolVersion || version == ContainerPackageUpdateProtocolVersion,
+		Containers:  version == ContainerPackageUpdateProtocolVersion,
 		Unavailable: NormalizeProxmoxGuestStartUnavailable(unavailable),
 	})
 }

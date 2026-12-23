@@ -26,6 +26,8 @@ type agentLXCFilesystemCacheEntry struct {
 	name      string
 	disks     []models.Disk
 	expiresAt time.Time
+	// packageUpdates is what the same report found inside the container.
+	packageUpdates *models.HostPackageUpdateStatus
 }
 
 func agentLXCFilesystemCacheKey(instance, node string, vmid int) string {
@@ -134,6 +136,41 @@ func (m *Monitor) applyAgentLXCFilesystems(
 	}
 }
 
+// applyAgentLXCPackageUpdates adds the package updates of a report to the
+// containers that applyAgentLXCFilesystems just admitted from it.
+func (m *Monitor) applyAgentLXCPackageUpdates(linkedNodeID, agentID string, report *agentshost.Report, receivedAt time.Time) {
+	if m == nil || report == nil || report.ProxmoxLXC == nil {
+		return
+	}
+	m.mu.RLock()
+	state := m.state
+	m.mu.RUnlock()
+	if state == nil {
+		return
+	}
+	node, unique := state.GetUniqueNode(linkedNodeID)
+	if !unique {
+		return
+	}
+	m.proxmoxLXCFilesystemsMu.Lock()
+	defer m.proxmoxLXCFilesystemsMu.Unlock()
+	for _, container := range report.ProxmoxLXC.Containers {
+		key := agentLXCFilesystemCacheKey(node.Instance, node.Name, container.VMID)
+		entry, admitted := m.proxmoxLXCFilesystemsCache[key]
+		if !admitted || entry.agentID != strings.TrimSpace(agentID) || entry.name != strings.TrimSpace(container.Name) {
+			continue
+		}
+		// The same rules as for the node's own updates, consent included.
+		inside := *report
+		inside.Host.PackageUpdates = container.PackageUpdates
+		entry.packageUpdates = convertHostPackageUpdateStatus(&inside, receivedAt)
+		if entry.packageUpdates != nil {
+			entry.packageUpdates.KernelInventory = nil
+		}
+		m.proxmoxLXCFilesystemsCache[key] = entry
+	}
+}
+
 func normalizeAgentLXCFilesystems(disks []agentshost.Disk) []models.Disk {
 	limit := len(disks)
 	if limit > agentLXCFilesystemMaxDisks {
@@ -231,6 +268,7 @@ func (m *Monitor) enrichContainerWithAgentLXCFilesystems(
 		return
 	}
 
+	container.PackageUpdates, container.PackageUpdateAgentID = entry.packageUpdates, entry.agentID
 	container.Disks = append([]models.Disk(nil), entry.disks...)
 	for _, disk := range container.Disks {
 		if disk.Mountpoint == "/" {

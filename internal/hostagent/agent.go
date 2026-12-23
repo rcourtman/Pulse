@@ -142,6 +142,7 @@ type Config struct {
 	packageUpdates       *packageUpdateManager
 	storageCleanup       *storageCleanupManager
 	packageLease         *packageManagerLease
+	containerPackages    *containerPackageUpdates
 
 	// Maintenance is shared with the agent's self-update, so that the agent
 	// does not restart while it installs packages.
@@ -449,6 +450,11 @@ func New(cfg Config) (*Agent, error) {
 	cfg.packageUpdates = nil
 	if cfg.EnableAPTUpdateChecks {
 		cfg.packageLease = storageCleanup.lease
+		stateDir := strings.TrimSpace(cfg.StateDir)
+		if stateDir == "" {
+			stateDir = defaultStateDir
+		}
+		cfg.containerPackages = newContainerPackageUpdates(sharedCollectorTypedActions(stateDir, logger), cfg.packageLease, cfg.Maintenance, logger)
 	}
 	cfg.storageCleanup = storageCleanup
 	privilegeHelperHealth := cfg.PrivilegeHelperStatus
@@ -1341,6 +1347,11 @@ func (a *Agent) loadPersistedReportQueue(queue *utils.Queue[agentshost.Report], 
 		// Neither the primary nor an observer may replay its queued inventory.
 		if !a.cfg.EnableAPTUpdateChecks {
 			item.Host.PackageUpdates = nil
+			if item.ProxmoxLXC != nil {
+				for i := range item.ProxmoxLXC.Containers {
+					item.ProxmoxLXC.Containers[i].PackageUpdates = nil
+				}
+			}
 			// Redact legacy inventory without retroactively attributing a
 			// permission choice to a version that couldn't report one.
 			if item.Host.APTChecksEnabled != nil {
@@ -1417,6 +1428,10 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	// Proxmox VE exposes per-mount LXC usage only through the node-local pct
 	// CLI. Query running containers on an independent bounded deadline.
 	proxmoxLXCData := a.collectProxmoxLXCFilesystemsForReport(ctx)
+	if proxmoxLXCData != nil && runtimeConfig.commandsEnabled {
+		a.cfg.containerPackages.refresh(ctx, proxmoxLXCData.Containers)
+		a.cfg.containerPackages.annotate(proxmoxLXCData)
+	}
 
 	// Collect S.M.A.R.T. disk data after topology owners. Enumeration and each
 	// device probe have their own deadlines; a single shared 10-second budget

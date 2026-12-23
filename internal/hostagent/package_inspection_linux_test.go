@@ -212,7 +212,7 @@ func TestCollectorInstallsPackagesOnlyWhereTheMachineAllowsCommandsAndAPTChecks(
 			return typedActionCommandResult{}
 		}
 		client.prepareGuestStart(context.Background())
-		if version, unavailable := client.packageUpdateRegistration(); version != agentexec.HostPackageUpdateProtocolVersion || unavailable != "" {
+		if version, unavailable := client.packageUpdateRegistration(); version != agentexec.ContainerPackageUpdateProtocolVersion || unavailable != "" {
 			t.Fatalf("ready collector reported %d %q", version, unavailable)
 		}
 		if result := client.packageUpdates.run(context.Background(), nil, "apt-get", "update"); result.err != nil || len(ran) != 1 {

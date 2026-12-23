@@ -420,6 +420,12 @@ type ProxmoxData struct {
 	SensorSetupOutdated *bool `json:"sensorSetupOutdated,omitempty"`
 	// Internal link hint to a host agent resource.
 	LinkedAgentID string `json:"-"`
+
+	// PackageUpdates is what the agent on an LXC container's node found inside
+	// the container. PackageUpdateAgentID is that agent, which also installs
+	// them.
+	PackageUpdates       *AgentPackageUpdateMeta `json:"packageUpdates,omitempty"`
+	PackageUpdateAgentID string                  `json:"-"`
 }
 
 // StorageMeta contains storage-specific metadata for storage resources.

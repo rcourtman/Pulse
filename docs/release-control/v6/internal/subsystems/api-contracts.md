@@ -15704,3 +15704,14 @@ Patrol can't update is `422` with the reason in plain words. Host package update
 also refuse with `package_updates_unavailable` when the connected agent did not
 report that it can install them. An action from a schedule has the origin surface
 `patrol_schedule`. Proofs: `patrol_updates_test.go`, `route_inventory_test.go`.
+
+### Package updates inside LXC containers, and looking for them (23 December 2026)
+
+`hostUpdateActionExecutor` acts on a subject: an agent's own machine, or an LXC
+container through the agent on its node (`container_vmid`, only for a session with
+`HostPackageUpdateSupport.Containers`). `check_os_updates` is offered instead of
+`install_os_updates` when nothing waits. It sends the same agent operation bound to
+the empty inventory, so the agent refreshes its lists and must refuse to install
+what it finds. That refusal is the successful outcome of a check. The `last_run`
+of an update schedule can be `checked`.
+Proof: `patrol_updates_test.go`, `host_update_action_executor_test.go`.

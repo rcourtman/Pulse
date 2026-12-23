@@ -2717,7 +2717,8 @@ Runs a focused investigation for an alert payload (used by the UI).
 - `GET /api/ai/patrol/updates?resource_id={resource_id}` (`ai:execute`)
   - Returns `status` (`waiting`, and when they apply `gap`, `blocked`,
     `needs_pro`, `reboot_required`, `guest`, `last_backup`) and the saved `plan`
-    with its `last_run`.
+    with its `last_run`. The `state` of a run is `installed`, `checked` (looked for
+    new updates), `skipped`, `running` or `failed`.
 - `PUT /api/ai/patrol/updates` (`ai:execute`, and permission to approve and
   execute actions, Pro only)
   - Body: `{"resource_id", "days", "start_minute", "end_minute", "timezone",

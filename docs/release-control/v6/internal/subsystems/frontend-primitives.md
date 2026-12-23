@@ -12237,3 +12237,8 @@ existing primitives. Proof: `infrastructureMapDiagram.test.ts`.
 `PatrolUpdateSchedule.tsx` sits above Watching in the Patrol tab and uses the shared
 form fields, pill buttons and callouts. No primitive changes. The action origin
 label for a schedule is "From Patrol".
+
+### Looking for system updates has a name (23 December 2026)
+
+`formatActionName` shows `check_os_updates` as "Check for operating system updates".
+No primitive changes. Proof: `actionNames.test.ts`.

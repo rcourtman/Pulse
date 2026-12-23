@@ -5200,6 +5200,10 @@ func mergeProxmoxData(existing *ProxmoxData, incoming *ProxmoxData) *ProxmoxData
 	if len(incoming.LoadAverage) > 0 {
 		merged.LoadAverage = append([]float64(nil), incoming.LoadAverage...)
 	}
+	if incoming.PackageUpdates != nil {
+		merged.PackageUpdates = cloneAgentPackageUpdateMeta(incoming.PackageUpdates)
+		merged.PackageUpdateAgentID = incoming.PackageUpdateAgentID
+	}
 	// Update evidence is one authoritative observation. A checked zero must
 	// clear an older positive count, while unavailable/not-checked evidence
 	// must not silently inherit an older "checked" status.

@@ -459,6 +459,11 @@ type Container struct {
 	// Docker detection - automatically detected by checking for Docker socket inside the container
 	HasDocker       bool      `json:"hasDocker,omitempty"`       // True if Docker is installed inside this LXC
 	DockerCheckedAt time.Time `json:"dockerCheckedAt,omitempty"` // When Docker presence was last checked
+
+	// PackageUpdates is what the agent on the container's Proxmox node found
+	// inside it, and PackageUpdateAgentID that agent.
+	PackageUpdates       *HostPackageUpdateStatus `json:"-"`
+	PackageUpdateAgentID string                   `json:"-"`
 }
 
 func (c Container) NormalizeCollections() Container {

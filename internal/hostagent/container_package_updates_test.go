@@ -1,0 +1,161 @@
+package hostagent
+
+import (
+	"context"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
+	"github.com/rs/zerolog"
+)
+
+// fakeContainerNode is a Proxmox node whose containers 105 (Ubuntu) and 106
+// (Alpine) are running. pending is what each package list shows as waiting.
+type fakeContainerNode struct {
+	updates  *containerPackageUpdates
+	pending  string
+	found    string
+	commands []string
+}
+
+func newFakeContainerNode(t *testing.T) *fakeContainerNode {
+	t.Helper()
+	node := &fakeContainerNode{}
+	typed := &collectorTypedActions{ready: true, hasGuests: func() bool { return true }}
+	typed.run = func(_ context.Context, supervisor typedActionSupervisor, _ []string, catalog typedActionCatalog, name string, args ...string) typedActionCommandResult {
+		if err := validateTypedActionInvocation(catalog, name, args); err != nil {
+			t.Errorf("%s %v: %v", name, args, err)
+		}
+		if err := supervisor.allow(catalog, name, args); err != nil {
+			t.Errorf("the collector may not run %s %v: %v", name, args, err)
+		}
+		command := strings.Join(args, " ")
+		node.commands = append(node.commands, command)
+		switch {
+		case strings.Contains(command, " -s "):
+			return typedActionCommandResult{stdout: node.pending}
+		case strings.HasSuffix(command, "apt-get update"):
+			node.pending += node.found
+			node.found = ""
+		case strings.HasSuffix(command, " upgrade"):
+			node.pending = ""
+		}
+		return typedActionCommandResult{}
+	}
+	node.updates = newContainerPackageUpdates(typed, newPackageManagerLease(), &sync.Mutex{}, zerolog.Nop())
+	node.updates.readConfig = func(vmid int) ([]byte, error) {
+		switch vmid {
+		case 105:
+			return []byte("arch: amd64\nostype: ubuntu\n"), nil
+		case 106:
+			return []byte("ostype: alpine\n\n[before-upgrade]\nostype: debian\n"), nil
+		}
+		return nil, os.ErrNotExist
+	}
+	return node
+}
+
+func containerUpdateRequest(vmid int, hash string) agentexec.HostUpdatePayload {
+	request := agentexec.HostUpdatePayload{
+		RequestID: "request-1", ActionID: "action-1", Operation: agentexec.HostUpdateOperationInstall,
+		ExpectedInventoryHash: hash, ContainerVMID: vmid,
+	}
+	_ = agentexec.BindHostUpdatePayload(&request)
+	return request
+}
+
+const containerFixtureUpdate = "Inst openssl [1.0] (1.1 repo [amd64])\n"
+
+func TestContainerPackageUpdatesReportAndInstallInsideOneContainer(t *testing.T) {
+	node := newFakeContainerNode(t)
+	node.pending = containerFixtureUpdate
+	inventory := &agentshost.ProxmoxLXCInventory{Containers: []agentshost.ProxmoxLXCContainer{{VMID: 105}, {VMID: 106}}}
+	node.updates.inspect(context.Background(), 105)
+	node.updates.inspect(context.Background(), 106)
+	node.updates.annotate(inventory)
+	status := inventory.Containers[0].PackageUpdates
+	if status == nil || status.PendingCount != 1 || !status.Supported {
+		t.Fatalf("status = %+v", status)
+	}
+	if inventory.Containers[1].PackageUpdates != nil {
+		t.Fatal("reported on a container without APT")
+	}
+	request := containerUpdateRequest(105, status.InventoryHash)
+	if feasible, reason := node.updates.preflight(context.Background(), request); !feasible {
+		t.Fatalf("refused: %s", reason)
+	}
+	result := node.updates.apply(context.Background(), request)
+	if !result.Success || result.Verification != agentexec.HostUpdateVerificationVerified || result.After.PendingCount != 0 {
+		t.Fatalf("result = %+v", result)
+	}
+	for _, command := range node.commands {
+		if !strings.HasPrefix(command, "exec 105 -- ") {
+			t.Errorf("ran outside the container: %s", command)
+		}
+	}
+	node.updates.annotate(inventory)
+	if inventory.Containers[0].PackageUpdates.PendingCount != 0 {
+		t.Fatal("the next report still shows the installed update")
+	}
+}
+
+func TestContainerPackageUpdatesBelongToOneContainer(t *testing.T) {
+	node := newFakeContainerNode(t)
+	node.pending = containerFixtureUpdate
+	for name, request := range map[string]agentexec.HostUpdatePayload{
+		// The same packages wait on the node itself, or in another container.
+		"approved for the node":      containerUpdateRequest(105, aptUpgradeInventoryHash(node.pending)),
+		"approved for another":       containerUpdateRequest(105, scopedAPTUpgradeInventoryHash("lxc:104", node.pending)),
+		"a container without APT":    containerUpdateRequest(106, scopedAPTUpgradeInventoryHash("lxc:106", node.pending)),
+		"a container somewhere else": containerUpdateRequest(107, scopedAPTUpgradeInventoryHash("lxc:107", node.pending)),
+	} {
+		if feasible, _ := node.updates.preflight(context.Background(), request); feasible {
+			t.Errorf("%s: preflight passed", name)
+		}
+		if result := node.updates.apply(context.Background(), request); result.Success || result.MutationStarted {
+			t.Errorf("%s: result = %+v", name, result)
+		}
+	}
+	for _, command := range node.commands {
+		if strings.Contains(command, "--no-remove") {
+			t.Fatalf("installed: %s", command)
+		}
+	}
+}
+
+// Pulse looks for new updates with a request for an empty inventory. What the
+// refresh then finds has been reviewed by nobody.
+func TestLookingForUpdatesInstallsNothing(t *testing.T) {
+	node := newFakeContainerNode(t)
+	node.found = containerFixtureUpdate
+	result := node.updates.apply(context.Background(), containerUpdateRequest(105, scopedAPTUpgradeInventoryHash("lxc:105", "")))
+	if result.MutationStarted || result.ReasonCode != agentexec.ActionRefusalPackageInventoryChanged || result.After.PendingCount != 1 {
+		t.Fatalf("result = %+v", result)
+	}
+	result = node.updates.apply(context.Background(), containerUpdateRequest(105, result.After.InventoryHash))
+	if !result.Success || !result.MutationStarted {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
+func TestContainerPackageUpdatesNeedAReadyProxmoxNode(t *testing.T) {
+	var none *containerPackageUpdates
+	if none.available() {
+		t.Fatal("available without APT checks")
+	}
+	for name, typed := range map[string]*collectorTypedActions{
+		"not a node": {ready: true, hasGuests: func() bool { return false }},
+		"not ready":  {hasGuests: func() bool { return true }},
+	} {
+		updates := newContainerPackageUpdates(typed, newPackageManagerLease(), nil, zerolog.Nop())
+		if updates.available() {
+			t.Errorf("%s: available", name)
+		}
+		if feasible, _ := updates.preflight(context.Background(), containerUpdateRequest(105, aptUpgradeInventoryHash(""))); feasible {
+			t.Errorf("%s: feasible", name)
+		}
+	}
+}

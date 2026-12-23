@@ -65,9 +65,19 @@ func (i *patrolUpdateInstaller) target(registry *unified.ResourceRegistry, resou
 					continue
 				}
 				if guest, _, ok := registry.GetByReference(linked); ok && guest.ID == resource.ID {
-					return patrolMachineUpdateTarget(agent)
+					target, gap := patrolMachineUpdateTarget(agent)
+					if gap != "" && resource.Type == unified.ResourceTypeSystemContainer {
+						// The agent on the node may do what the one inside may not.
+						if outside, outsideGap := patrolGuestContainerUpdateTarget(registry, *resource); outsideGap == "" {
+							return outside, ""
+						}
+					}
+					return target, gap
 				}
 			}
+		}
+		if resource.Type == unified.ResourceTypeSystemContainer {
+			return patrolGuestContainerUpdateTarget(registry, *resource)
 		}
 		return patrolUpdateTarget{}, "Install the Pulse agent inside it, and Patrol can keep it updated."
 	default:
@@ -92,6 +102,39 @@ func patrolContainerUpdateTarget(resource unified.Resource) (patrolUpdateTarget,
 	return patrolUpdateTarget{resource: resource, capability: dockerUpdateCapability}, ""
 }
 
+// patrolGuestContainerUpdateTarget covers an LXC container without an agent of
+// its own. The agent on its Proxmox node looks inside and installs.
+func patrolGuestContainerUpdateTarget(registry *unified.ResourceRegistry, resource unified.Resource) (patrolUpdateTarget, string) {
+	const installInside = "Install the Pulse agent inside it, and Patrol can keep it updated."
+	if resource.Proxmox == nil {
+		return patrolUpdateTarget{}, installInside
+	}
+	if updates := resource.Proxmox.PackageUpdates; updates != nil && updates.Supported && resource.Proxmox.PackageUpdateAgentID != "" {
+		if strings.TrimSpace(updates.Error) != "" {
+			return patrolUpdateTarget{}, "Pulse can't check it for updates. Its package manager reports a problem."
+		}
+		return packageUpdateTarget(resource, updates), ""
+	}
+	if resource.Proxmox.RuntimeStatus != "running" {
+		return patrolUpdateTarget{}, "Pulse can check it for updates once it is running."
+	}
+	for _, agent := range registry.ListByType(unified.ResourceTypeAgent) {
+		if agent.Agent == nil || agent.Proxmox == nil || agent.Proxmox.Instance != resource.Proxmox.Instance || agent.Proxmox.NodeName != resource.Proxmox.NodeName {
+			continue
+		}
+		switch {
+		case strings.TrimSpace(agent.Agent.AgentID) == "":
+		case !agent.Agent.CommandsEnabled:
+			return patrolUpdateTarget{}, actionlifecycle.HostCommandsDisabledRefusal(agent.Name)
+		case agent.Agent.APTCheckState == "disabled" || agent.Agent.APTCheckState == "disabled-after-upgrade":
+			return patrolUpdateTarget{}, agent.Name + " doesn't let Pulse check for updates yet. Settings > Infrastructure > Package update checks (APT) shows how to turn that on."
+		default:
+			return patrolUpdateTarget{}, "Pulse has no update information for it yet. Patrol can keep Debian and Ubuntu containers updated through the Pulse agent on " + agent.Name + "."
+		}
+	}
+	return patrolUpdateTarget{}, "Install the Pulse agent on its Proxmox machine, or inside it, and Patrol can keep it updated."
+}
+
 func patrolMachineUpdateTarget(resource unified.Resource) (patrolUpdateTarget, string) {
 	switch agent := resource.Agent; {
 	case agent == nil:
@@ -105,13 +148,21 @@ func patrolMachineUpdateTarget(resource unified.Resource) (patrolUpdateTarget, s
 	case !agent.PackageUpdates.Supported || strings.TrimSpace(agent.PackageUpdates.Manager) != "apt":
 		return patrolUpdateTarget{}, "Patrol can install updates on Debian, Ubuntu and other systems that use APT, and this is not one of them."
 	}
-	return patrolUpdateTarget{resource: resource, capability: hostPackageUpdateCapability}, ""
+	return packageUpdateTarget(resource, resource.Agent.PackageUpdates), ""
+}
+
+func packageUpdateTarget(resource unified.Resource, updates *unified.AgentPackageUpdateMeta) patrolUpdateTarget {
+	if updates.PendingCount == 0 {
+		return patrolUpdateTarget{resource: resource, capability: hostPackageCheckCapability}
+	}
+	return patrolUpdateTarget{resource: resource, capability: hostPackageUpdateCapability}
 }
 
 func (t patrolUpdateTarget) waiting() int {
 	switch {
-	case t.capability == hostPackageUpdateCapability:
-		return t.resource.Agent.PackageUpdates.PendingCount
+	case t.capability != dockerUpdateCapability:
+		subject, _ := hostUpdateSubjectOf(t.resource)
+		return subject.updates.PendingCount
 	case t.resource.Docker.UpdateStatus.UpdateAvailable:
 		return 1
 	}
@@ -141,6 +192,7 @@ func (i *patrolUpdateInstaller) UpdateStatus(ctx context.Context, resourceID str
 		return status
 	}
 	status.Waiting = target.waiting()
+	status.CanCheck = target.capability == hostPackageCheckCapability
 	if target.resource.Agent != nil && target.resource.Agent.PackageUpdates != nil {
 		status.RebootRequired = target.resource.Agent.PackageUpdates.RebootRequired
 	}
@@ -163,7 +215,7 @@ func (i *patrolUpdateInstaller) blocked(ctx context.Context, resourceID string, 
 	if _, err := i.permitted(resourceID, target.resource.ID, target.capability, time.Now()); err != nil {
 		return "This is set to never be changed automatically."
 	}
-	if target.waiting() == 0 {
+	if target.waiting() == 0 && target.capability != hostPackageCheckCapability {
 		return ""
 	}
 	catalog, err := i.resources.ActionLifecycle().CapabilityCatalog(ctx, i.orgID, target.resource.ID)
@@ -206,7 +258,7 @@ func (i *patrolUpdateInstaller) InstallUpdates(ctx context.Context, plan ai.Patr
 	ctx = i.context(ctx)
 	actionID := request.ActionID
 	if actionID == "" {
-		planned, err := i.plan(ctx, plan, request.ID)
+		planned, err := i.plan(ctx, plan, request)
 		if err == nil {
 			err = request.Planned(planned)
 		}
@@ -235,7 +287,7 @@ func (i *patrolUpdateInstaller) InstallUpdates(ctx context.Context, plan ai.Patr
 	return patrolUpdateRun(record, err)
 }
 
-func (i *patrolUpdateInstaller) plan(ctx context.Context, plan ai.PatrolUpdatePlan, requestID string) (string, error) {
+func (i *patrolUpdateInstaller) plan(ctx context.Context, plan ai.PatrolUpdatePlan, request ai.PatrolUpdateRequest) (string, error) {
 	registry, err := i.resources.buildRegistry(i.orgID)
 	if err != nil {
 		return "", err
@@ -244,11 +296,14 @@ func (i *patrolUpdateInstaller) plan(ctx context.Context, plan ai.PatrolUpdatePl
 	if gap != "" {
 		return "", &patrolUpdateGapError{gap}
 	}
+	if request.CheckOnly != (target.capability == hostPackageCheckCapability) {
+		return "", &patrolUpdateGapError{"Not installed. The list of updates changed while Patrol was preparing them."}
+	}
 	proposal := aicontracts.ActionProposal{ResourceID: target.resource.ID, CapabilityName: target.capability}
 	broker := &patrolActionBroker{orgID: i.orgID, lifecycle: i.resources.ActionLifecycle, policy: i.policy}
 	factors, _ := broker.planPolicyFactors(ctx, proposal, time.Now().UTC())
 	planned, err := i.resources.ActionLifecycle().PlanWithOptions(ctx, i.orgID, unified.ActionRequest{
-		RequestID:      requestID,
+		RequestID:      request.ID,
 		ResourceID:     target.resource.ID,
 		CapabilityName: target.capability,
 		Reason:         patrolUpdateReason(plan),
@@ -330,6 +385,9 @@ func patrolUpdateRun(record unified.ActionAuditRecord, err error) ai.PatrolUpdat
 	switch record.State {
 	case unified.ActionStateExecuting:
 		run.State, run.Summary = ai.PatrolUpdateRunning, "Installing updates."
+		if record.Request.CapabilityName == hostPackageCheckCapability {
+			run.Summary = "Looking for new updates."
+		}
 		return run
 	case unified.ActionStateCompleted, unified.ActionStateFailed:
 		if err != nil {
@@ -348,6 +406,9 @@ func patrolUpdateRun(record unified.ActionAuditRecord, err error) ai.PatrolUpdat
 			run.State, run.Summary = ai.PatrolUpdateFailed, "The update ran, but the check afterwards failed. "+result.Verification.Summary
 		default:
 			run.State, run.Summary = ai.PatrolUpdateInstalled, "Updates installed."
+			if record.Request.CapabilityName == hostPackageCheckCapability {
+				run.State, run.Summary = ai.PatrolUpdateChecked, "Looked for new updates."
+			}
 			if record.Request.CapabilityName == dockerUpdateCapability {
 				run.Summary = "Updated to the latest image."
 			}

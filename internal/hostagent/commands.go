@@ -121,6 +121,7 @@ type CommandClient struct {
 	guestExecAdmission           *guestExecGuard // nil selects the process-wide local guard
 	commandPolicy                *agentexec.CommandPolicy
 	packageUpdates               *packageUpdateManager
+	containerPackages            *containerPackageUpdates
 	storageCleanup               *storageCleanupManager
 	dockerLifecycle              dockerLifecycleManager
 	dockerUpdater                DockerContainerUpdater
@@ -243,6 +244,7 @@ func NewCommandClient(cfg Config, agentID, hostname, platform, version string) *
 		deploySSHUser:         cfg.DeploySSHUser,
 		commandPolicy:         agentexec.DefaultPolicy(),
 		packageUpdates:        packageUpdates,
+		containerPackages:     cfg.containerPackages,
 		storageCleanup:        cfg.storageCleanup,
 		dockerLifecycle:       newLocalDockerLifecycleManager(cfg.DockerContainerLifecycleOperator),
 		dockerUpdater:         cfg.DockerContainerUpdater,
@@ -678,6 +680,9 @@ func (c *CommandClient) packageUpdateRegistration() (int, string) {
 		return 0, ""
 	}
 	ready, unavailable := c.guestStart.state()
+	if ready && c.containerPackages.available() {
+		return agentexec.ContainerPackageUpdateProtocolVersion, ""
+	}
 	if ready {
 		return agentexec.HostPackageUpdateProtocolVersion, ""
 	}
@@ -1103,6 +1108,8 @@ func (c *CommandClient) handleHostUpdate(ctx context.Context, conn *websocket.Co
 		result.Error = "host update canceled before mutation dispatch"
 	} else if c.packageUpdates == nil {
 		result.Error = "host package update service is unavailable"
+	} else if payload.ContainerVMID != 0 {
+		result = c.containerPackages.apply(updateCtx, payload)
 	} else {
 		result = c.packageUpdates.Apply(updateCtx, payload)
 	}
@@ -1188,6 +1195,9 @@ func (c *CommandClient) handleDockerContainerObservation(ctx context.Context, co
 func (c *CommandClient) preflightHostUpdate(ctx context.Context, payload agentexec.HostUpdatePayload) (bool, string) {
 	if c.packageUpdates == nil {
 		return false, agentexec.ActionRefusalCapabilityUnavailable
+	}
+	if payload.ContainerVMID != 0 {
+		return c.containerPackages.preflight(ctx, payload)
 	}
 	return c.packageUpdates.Preflight(ctx, payload)
 }

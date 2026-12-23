@@ -6073,3 +6073,14 @@ administrator can't point Patrol at loopback, link-local or metadata addresses, 
 at private networks on Pulse Cloud, and later background checks keep that limit. The
 instance's own administrator may use loopback, because the app can run beside Pulse.
 Tenant connections use no proxy. An unknown saved policy gets the narrowest rules.
+
+### Package commands reach into LXC containers (23 December 2026)
+
+With APT checks and commands both allowed on a Proxmox node, its agent runs fixed
+APT commands inside the node's running containers through `pct exec`. This adds no
+authority, since that agent already accepts root commands, but it is a new reach
+for the APT permission, and `docs/AGENT_SECURITY.md` says so. A container is
+checked without refreshing its lists. Refreshing them and installing need an
+approval or a schedule for that container. Package names of containers go where
+the node's own already go. The unit has no sandbox properties, because
+`pct exec` must enter the container's namespaces.

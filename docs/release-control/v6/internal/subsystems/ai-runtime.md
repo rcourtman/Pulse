@@ -9263,3 +9263,12 @@ action lifecycle.
   same host has its name. It never moves a schedule while its update runs.
 
 Proofs: `patrol_updates_test.go` and `patrol_container_follow_test.go`.
+
+### Patrol looks for updates before it says there are none (23 December 2026)
+
+APT checks never refresh package lists, and many systems don't do so themselves.
+When nothing waits, `installUpdates` asks once per window for `CheckOnly`, which
+needs no backup and doesn't count as an attempt once it worked. It then waits for
+the next report and installs under the usual rules. The installer refuses a
+request to look where updates wait and a request to install where none do.
+Proof: `TestPatrolLooksForNewUpdatesOncePerWindow`.

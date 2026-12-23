@@ -146,6 +146,48 @@ func TestPatrolInstallsOncePerWindow(t *testing.T) {
 	}
 }
 
+// Many machines never refresh their package lists, so "nothing is waiting" may
+// be old news.
+func TestPatrolLooksForNewUpdatesOncePerWindow(t *testing.T) {
+	h := newUpdateHarness(t, func(p *PatrolUpdatePlan) { p.BackupDays = 7 })
+	h.installer.status = PatrolUpdateStatus{CanCheck: true, Guest: true}
+	install := h.installer.run
+	h.installer.run = func(request PatrolUpdateRequest) PatrolUpdateRun {
+		if !request.CheckOnly {
+			return install(request)
+		}
+		h.installer.status = PatrolUpdateStatus{Waiting: 2, Guest: true}
+		return PatrolUpdateRun{State: PatrolUpdateChecked, Summary: "Looked for new updates."}
+	}
+	if plan := h.sweep(0); plan.LastRun == nil || plan.LastRun.State != PatrolUpdateChecked || plan.Progress.Done {
+		t.Fatalf("after looking: %+v", plan)
+	}
+	// Looking needs no backup. Installing does.
+	if plan := h.sweep(patrolUpdateRecheck + time.Second); plan.LastRun.State != PatrolUpdateSkipped || len(h.installer.requests) != 1 {
+		t.Fatalf("without a backup: %+v", plan.LastRun)
+	}
+	h.installer.status.LastBackup = h.now
+	if plan := h.sweep(patrolUpdateRetryAfter + time.Second); plan.LastRun.State != PatrolUpdateInstalled || h.installer.requests[1].CheckOnly {
+		t.Fatalf("after a backup: %+v", plan.LastRun)
+	}
+
+	h = newUpdateHarness(t, nil)
+	h.installer.status = PatrolUpdateStatus{CanCheck: true}
+	h.installer.run = func(PatrolUpdateRequest) PatrolUpdateRun {
+		return PatrolUpdateRun{State: PatrolUpdateChecked, Summary: "Looked for new updates."}
+	}
+	for range 5 {
+		h.sweep(patrolUpdateRetryAfter)
+	}
+	if len(h.installer.requests) != 1 {
+		t.Fatalf("looked %d times in one window", len(h.installer.requests))
+	}
+	h.sweep(24 * time.Hour)
+	if len(h.installer.requests) != 2 {
+		t.Fatal("did not look again the next night")
+	}
+}
+
 func TestPatrolDoesNotInstallWhen(t *testing.T) {
 	for name, test := range map[string]struct {
 		status PatrolUpdateStatus
