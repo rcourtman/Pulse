@@ -39,6 +39,10 @@ export const PROBATION_SPECS = [
   // headers that change height under the pointer. It earns stable under the
   // promotion rule once that layout is fixed.
   '**/100-interaction-stability.spec.ts',
+  // New (2026-12-23): Summary, which is not in every build. Like the map's
+  // spec it checks the shipped build hides it and runs its journeys in a
+  // development build it makes for itself. Earns stable under the promotion rule.
+  '**/101-summary.spec.ts',
   '**/11-first-session.spec.ts',
   '**/15-settings-shell-consistency.spec.ts',
   '**/20-local-doc-links.spec.ts',

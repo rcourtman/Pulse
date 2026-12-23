@@ -40,6 +40,7 @@ func (m *Manager) CheckDiskHealth(instance, node string, disk proxmox.Disk) {
 	enabled := m.config.Enabled
 	m.mu.RUnlock()
 	if !enabled {
+		m.interruptAllRunsWhileDisabled()
 		return
 	}
 
@@ -205,6 +206,15 @@ func (m *Manager) CheckDiskHealth(instance, node string, disk proxmox.Disk) {
 					Msg("Disk life remaining still at or below wearout threshold")
 			}
 		}
+	} else {
+		// Missing wearout readings (e.g. standby -1) are an observation gap,
+		// so restart any in-flight recovery confirmation run without clearing
+		// an active worn-disk alert.
+		m.mu.Lock()
+		if m.core != nil {
+			m.core.InterruptDiscreteRun(canonicalResourceID, canonicalResourceID+"-wearout")
+		}
+		m.mu.Unlock()
 	}
 }
 

@@ -1,5 +1,5 @@
 import { MemoryRouter, Route, Router } from '@solidjs/router';
-import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,6 +15,7 @@ import { InfrastructureMap } from '@/pages/InfrastructureMap';
 import { observeServerDateHeader, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import { showError, showSuccess } from '@/utils/toast';
 import { formatBackupAge } from '../InfrastructureMapDrawer';
+import { EstateHeaderEntry, EstateNavEntry } from '../InfrastructureMapEntry';
 import { buildInfrastructureMapModel } from '../infrastructureMapModel';
 import {
   fitServiceDiagram,
@@ -115,6 +116,61 @@ const signedInWith = (granted: Partial<SecurityStatusSettingsCapabilities>) =>
     settingsCapabilities: granted as SecurityStatusSettingsCapabilities,
   });
 const administrator = () => signedInWith({ availabilityRead: true, infrastructureRead: true });
+
+describe('Ways into the pages about the whole estate', () => {
+  afterEach(() => {
+    cleanup();
+    window.history.replaceState(null, '', '/');
+  });
+
+  const enter = (path: string) => {
+    window.history.replaceState(null, '', path);
+    render(() => (
+      <Router>
+        <Route
+          path="*"
+          component={() => (
+            <>
+              <EstateNavEntry />
+              <EstateHeaderEntry />
+            </>
+          )}
+        />
+      </Router>
+    ));
+    // The tab bar's entry and the phone's.
+    return screen
+      .getAllByRole('link')
+      .map((link) => [
+        link.textContent,
+        ...['href', 'aria-current'].map((a) => link.getAttribute(a)),
+      ]);
+  };
+
+  it.each([
+    ['/summary', 'page'],
+    ['/map', 'true'],
+    ['/other', null],
+  ])('has one entry for Summary and the Map, and marks it on %s', (path, current) => {
+    const entry = ['Summary', '/summary', current];
+    expect(enter(path)).toEqual([entry, entry]);
+  });
+
+  it('switches between the two on the map itself', () => {
+    resourcesMock.value = lab();
+    window.history.replaceState(null, '', '/map');
+    render(() => (
+      <Router>
+        <Route path="/map" component={InfrastructureMap} />
+      </Router>
+    ));
+    const views = screen.getByRole('navigation', { name: 'Summary and Map' });
+    const links = within(views).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/summary', '/map']);
+    expect(links.map((link) => link.getAttribute('aria-current'))).toEqual([null, 'page']);
+    expect(screen.getByRole('heading', { level: 1, name: 'Map' })).toBeInTheDocument();
+  });
+});
 
 describe('Map visit history', () => {
   const start = () => {
@@ -3945,7 +4001,7 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     );
 
     // Attention filter keeps collection-error resources visible and hides quiet stale/healthy ones.
-    const attentionToggle = screen.getByRole('button', { name: /2 need attention/i });
+    const attentionToggle = screen.getByRole('button', { name: /2 tiles need attention/i });
     fireEvent.click(attentionToggle);
     const filteredNotice = screen.getByTestId('infrastructure-map-stale-notice');
     expect(filteredNotice).toHaveTextContent('Some map collections failed.');

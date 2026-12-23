@@ -4998,3 +4998,15 @@ minute while agents settle after a start. In the browser `patrolRoundsStore` mak
 one `GET /api/ai/patrol/rounds` a minute for everything on screen, and none while
 the page is hidden. Table rows look their resource up in one shared map. Opening a
 drawer's Patrol tab adds one request for that resource.
+
+### Summary route loading (23 December 2026)
+
+`routePreload.ts` lists Summary as its own lazily loaded route, warmed on hover
+or focus like the Map. Its code is not in the first page's download, and a build
+that does not show the feature never requests it. Resources, alerts and findings
+come from the stores the app already holds, and so does the count of waiting
+actions, which the shell refreshes for sessions allowed to read it. The page adds
+two reads when it opens: protection postures through the cached hook the Backups
+page uses, and alert delivery health for sessions allowed to read it. Once per
+browser session it also tells its own server that it was opened. It draws ten
+list rows and only the guests with a problem until asked for more.

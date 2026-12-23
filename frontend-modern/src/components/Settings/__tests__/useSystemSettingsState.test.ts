@@ -13,7 +13,7 @@ const flushAsync = async () => {
 const buildTelemetryPreviewPayload = (
   overrides: Partial<TelemetryPingPreview> = {},
 ): TelemetryPingPreview => ({
-  schema_version: 26,
+  schema_version: 27,
   pulse_intelligence_patrol_investigation_telemetry_available: false,
   pulse_intelligence_patrol_investigation_observation_days: 0,
   pulse_intelligence_patrol_investigation_runs_30d: 0,
@@ -148,6 +148,7 @@ const buildTelemetryPreviewPayload = (
   infrastructure_map_topology_cli_days_30d: 0,
   infrastructure_map_topology_mcp_days_30d: 0,
   infrastructure_map_topology_anonymized_days_30d: 0,
+  summary_open_sessions_30d: 0,
   update_last_failure_category: undefined,
   update_channel: 'stable',
   update_check_outcome: 'up_to_date',

@@ -1555,6 +1555,10 @@ const collectResourceAttention = (
   };
 };
 
+/** Why a resource is marked, in words, most important first. Empty when it is not. */
+export const describeResourceAttention = (resource: Resource): string[] =>
+  collectResourceAttention(resource, resolveMapHealth(resource)).attentionReasons ?? [];
+
 const anonymizeAttentionSummary = (
   health: MapHealth,
   reasons: readonly string[] | undefined,

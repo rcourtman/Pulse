@@ -830,6 +830,7 @@ var allRouteAllowlist = []string{
 	"POST /api/agent/workflow-prompt-activity",
 	"POST /api/usage/workload-history",
 	"POST /api/usage/infrastructure-map",
+	"POST /api/usage/summary",
 	"/api/agents/agent/enroll",
 	"/api/agents/host/enroll",
 	"/api/clusters/",

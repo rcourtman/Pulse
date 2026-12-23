@@ -23,6 +23,7 @@ func (m *Manager) CheckNode(node models.Node) {
 	m.mu.RLock()
 	if !m.config.Enabled {
 		m.mu.RUnlock()
+		m.interruptAllRunsWhileDisabled()
 		return
 	}
 	if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("node"); allDisabled {

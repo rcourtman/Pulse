@@ -32,8 +32,8 @@ class FAQDeploymentDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
         runtime = (ROOT / "internal/alerts/config_runtime.go").read_text()
-        self.assertIn("if override.Memory != nil", runtime)
-        self.assertIn("result.Memory = ensureHysteresisThreshold(cloneThreshold(override.Memory))", runtime)
+        self.assertIn("copyThreshold(&result.Memory, override.Memory)", runtime)
+        self.assertIn("*dst = ensureHysteresisThreshold(clonePtr(src))", runtime)
 
     def test_alert_off_does_not_promise_patrol_or_queue_suppression(self):
         text = answer("Can I disable alerts for specific metrics?")

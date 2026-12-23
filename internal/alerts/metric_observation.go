@@ -31,6 +31,52 @@ func (m *Manager) interruptMetricRunNoLock(resourceID, specID, trackingKey strin
 	return m.clearIntentPendingNoLock(trackingKey)
 }
 
+// interruptAllRunsNoLock ends every in-flight activation, confirmation, intent
+// grace, and recovery run without resolving already-firing alerts. Callers must
+// hold m.mu.
+func (m *Manager) interruptAllRunsNoLock() bool {
+	if m.core != nil {
+		m.core.InterruptAllRuns()
+	}
+	clear(m.hostDiskTempPendingContexts)
+	clear(m.hostNativeSensorPendingCtx)
+	clear(m.unifiedIncidentConfirmations)
+	clear(m.unifiedIncidentFirstSeen)
+	clear(m.unifiedIncidentRecoveries)
+	if len(m.intentPending) == 0 {
+		return false
+	}
+	clear(m.intentPending)
+	return true
+}
+
+// interruptAllRunsWhileDisabled clears in-flight pending and recovery runs when
+// alerts are globally disabled without going through UpdateConfig. In steady
+// state (nothing pending) it exits under RLock without taking the write lock.
+func (m *Manager) interruptAllRunsWhileDisabled() {
+	m.mu.RLock()
+	needed := !m.config.Enabled && (len(m.intentPending) > 0 ||
+		len(m.hostDiskTempPendingContexts) > 0 ||
+		len(m.hostNativeSensorPendingCtx) > 0 ||
+		len(m.unifiedIncidentConfirmations) > 0 ||
+		len(m.unifiedIncidentFirstSeen) > 0 ||
+		len(m.unifiedIncidentRecoveries) > 0 ||
+		m.core.HasInterruptibleRuns())
+	m.mu.RUnlock()
+	if !needed {
+		return
+	}
+	m.mu.Lock()
+	intentChanged := false
+	if !m.config.Enabled {
+		intentChanged = m.interruptAllRunsNoLock()
+	}
+	m.mu.Unlock()
+	if intentChanged {
+		m.saveActiveAlertsAsync("alerts disabled globally")
+	}
+}
+
 func (m *Manager) forgetSpecNoLock(resourceID, specID, trackingKey string, now time.Time) bool {
 	if m.core != nil {
 		m.core.Forget(resourceID, specID, now)

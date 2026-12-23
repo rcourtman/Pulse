@@ -32,6 +32,7 @@ func (m *Manager) CheckPBS(pbs models.PBSInstance) {
 	m.mu.RLock()
 	if !m.config.Enabled {
 		m.mu.RUnlock()
+		m.interruptAllRunsWhileDisabled()
 		return
 	}
 	if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("pbs"); allDisabled {

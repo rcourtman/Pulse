@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "base_sha": "d12c0cb4878cd11bd655b88e7129c24d698fab95",
+  "verified_at": "2026-12-23T01:42:42Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/components/shared/commandPaletteModel.ts",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapEntry.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupVerdict.ts",
+    "frontend-modern/src/features/summary/SummaryRows.tsx",
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/features/summary/summaryModel.ts",
+    "frontend-modern/src/pages/Summary.tsx",
+    "frontend-modern/src/routing/resourceLinks.ts",
+    "frontend-modern/src/routing/routePreload.ts",
+    "frontend-modern/src/utils/alerts.ts",
+    "frontend-modern/src/utils/featureReleases.json",
+    "frontend-modern/src/utils/startPage.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "21edc5badd4b3d04d07250ef8196684e65cfe4cc44b303b480fbe81e6b8484ea",
+    "frontend-modern/src/AppLayout.tsx": "50ca35c7a6cf668d91efa84ac1c38525c8213b9fd9bc88889e913f6f1b1ad7e8",
+    "frontend-modern/src/components/shared/commandPaletteModel.ts": "a68c47861d67b07cea11d554ef2e18302fd22e1dfbea9ca62c47fbb2631cbb4e",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapEntry.tsx": "91b8b66e821e452cd8e36887e5843370e24e8d9ccc67ca4ff8625e6f7a00eb36",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "becde9a6d785abd9aad6297b363bbebaaef762402eae557628d1ff7a6a929c3d",
+    "frontend-modern/src/features/proxmox/proxmoxBackupVerdict.ts": "ef6837958de373645111379e0e23e576f7047e3c25e71a669eeb1320791f5d9e",
+    "frontend-modern/src/features/summary/SummaryRows.tsx": "2410d99670cbb72531ff67584e404387c614e44588b8d67246e8e9292cd3d41f",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "a6614c61e7eb26bbbc36b2ede473b3ade3df7db259c4107b6df25268ffff7a21",
+    "frontend-modern/src/features/summary/summaryModel.ts": "bd75df311ad95f7ead306c1cb9ecd7e180fd2b8efa8a3811ed30cc2888e8445c",
+    "frontend-modern/src/pages/Summary.tsx": "ed5967dfa9582c5991bc742a81e5e57b9c260a759dc8adce03cf3e0e30045a21",
+    "frontend-modern/src/routing/resourceLinks.ts": "e63dd3a9881fb6fcb1339ea31a1ba973839adbd88f07dc23346271956613e1d1",
+    "frontend-modern/src/routing/routePreload.ts": "8211586817382fc75fb89f8ee1b839fbb22a68eab892eb5242dcbb9a72ad2f82",
+    "frontend-modern/src/utils/alerts.ts": "4159a1312affc92995327f51ff9e15a85413791fbaed79fc40aaa4c027d56ece",
+    "frontend-modern/src/utils/featureReleases.json": "8f3254e5a19ab5914589c813e2a6d31fe2f4dc41f9c10c461170135cadb43d66",
+    "frontend-modern/src/utils/startPage.ts": "a2e8d7713ef8fbbe302a36b3250da39a3a09609323f7a98b2d5be087741c1a7a"
+  },
+  "routes": [
+    "/summary",
+    "/map",
+    "/docker/swarm",
+    "/"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Summary on a mock estate of 4 Proxmox nodes, 7 ESXi hosts, 4 Docker hosts, TrueNAS, backup servers, mail gateways and machines: 36 things listed, worst first, ten shown until Show more is pressed.",
+    "Rows agree with the list: a pool, container or guest that an alert or a Patrol finding names carries that problem's colour and words in its own row.",
+    "All 95 links and buttons on the page are at least 24px high at 1440x900 and at least 28px at 390x844.",
+    "A Swarm service has no load, so its row gives the space to its message. A guest that is not running reads Off, not 0%.",
+    "At 390x844 the header fits one row with phone fonts, the Map button is an icon, and nothing scrolls sideways.",
+    "The Map at 1440x900 still shows its header button with a label and its attention filter."
+  ],
+  "interactions": [
+    "Tabbed from the start page button to the first row, saw the focus ring, pressed Enter to open the Swarm page and used Back to return to Summary.",
+    "Pressed Show more and read every row against the active alerts and Patrol findings.",
+    "Read the console on the final source."
+  ],
+  "browser": "Claude desktop in-app browser, Vite dev server with lockfile dependencies against a private mock Pulse backend"
+}

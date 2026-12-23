@@ -154,6 +154,56 @@ for (const theme of ["light", "dark"] as const) {
       }
     }
   });
+
+  test(`Summary has no automatically detectable WCAG A/AA violations (${theme})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript((preference) => {
+      localStorage.setItem("pulseThemePreference", preference);
+    }, theme);
+    // Not in every build yet, so this page marks its own copy as a
+    // development build. See frontend-modern/src/utils/featureReleases.ts.
+    await page.route("**/api/version", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), featureReleaseTestBuild: true },
+      });
+    });
+    await page.goto("/summary", { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("summary-host").first()).toBeVisible({
+      timeout: 30_000,
+    });
+    expect(await scanForWcagViolations(page)).toEqual([]);
+    expect(await scanForUnexpectedReducedMotion(page)).toEqual([]);
+
+    const more = page.getByRole("button", { name: /^Show \d+ more$/ });
+    if (await more.isVisible()) {
+      await more.click();
+      expect(await scanForWcagViolations(page)).toEqual([]);
+    }
+
+    if ((page.viewportSize()?.width ?? 0) >= 1024) {
+      // The narrowest window with a tab bar, where its tabs sit closest.
+      await page.setViewportSize({ width: 1024, height: 900 });
+      const bar = page.getByRole("navigation", { name: "Primary navigation" });
+      await expect
+        .poll(() => bar.evaluate((nav) => nav.scrollWidth - nav.clientWidth))
+        .toBeLessThanOrEqual(0);
+      expect(await scanForWcagViolations(page)).toEqual([]);
+    }
+
+    // The Map is the other view behind the same tab.
+    await page
+      .getByRole("navigation", { name: "Summary and Map" })
+      .getByRole("link", { name: "Map", exact: true })
+      .click();
+    await expect(
+      page.locator('svg[aria-label="Infrastructure map"]'),
+    ).toBeVisible({ timeout: 30_000 });
+    expect(await scanForWcagViolations(page)).toEqual([]);
+  });
 }
 
 test("the logged-out entry surface has no automatically detectable WCAG A/AA violations", async ({

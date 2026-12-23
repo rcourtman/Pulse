@@ -135,5 +135,3 @@ func normalizeBackupDefaults(config *AlertConfig)   { alertconfig.NormalizeBacku
 func NormalizeRecoveryOverrides(config *AlertConfig) {
 	alertconfig.NormalizeRecoveryOverrides(config)
 }
-
-func validateQuietHoursTimezone(config *AlertConfig) { alertconfig.ValidateQuietHoursTimezone(config) }

@@ -387,6 +387,31 @@
     }
   }
 
+  /* The desktop tab bar when its tabs do not fit at the window's own spacing.
+     `FittedTabBar` picks the first of these at which every tab is on screen. */
+  .tabs[data-fit] .tab {
+    gap: 0.25rem;
+    padding-inline: 0.5rem;
+  }
+
+  .tabs[data-fit]:not([data-fit='snug']) .tab {
+    padding-inline: 0.25rem;
+  }
+
+  .tabs:is([data-fit='small'], [data-fit='bare']) .tab {
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+
+  .tabs[data-fit]:not([data-fit='snug']) :is([role='group'], [role='group'] > div) {
+    gap: 0.125rem;
+    padding-left: 0;
+  }
+
+  .tabs[data-fit='bare'] .tab-icon {
+    display: none;
+  }
+
   .table-scroll-shell {
     container-type: inline-size;
     contain: paint;

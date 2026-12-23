@@ -1242,8 +1242,8 @@ func TestRound36_SettingsPreviewKeepsDormantTenantDormantAndUnchanged(t *testing
 	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
 		t.Fatalf("decode preview payload: %v", err)
 	}
-	if v, ok := envelope.Payload["schema_version"].(float64); !ok || int(v) != 26 {
-		t.Fatalf("unexpected schema_version=%v want %d (body=%s)", envelope.Payload["schema_version"], 26, rec.Body.String())
+	if v, ok := envelope.Payload["schema_version"].(float64); !ok || int(v) != 27 {
+		t.Fatalf("unexpected schema_version=%v want %d (body=%s)", envelope.Payload["schema_version"], 27, rec.Body.String())
 	}
 
 	if mon, running := mtm.PeekMonitor("dormant-preview"); running || mon != nil {

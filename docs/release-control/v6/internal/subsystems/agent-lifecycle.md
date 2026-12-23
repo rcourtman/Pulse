@@ -12829,3 +12829,10 @@ Proofs: `package_updates_test.go`, `container_package_updates_test.go`.
 agent, command access or package update checks, and on which machine. The page opens
 the existing dialogs for them. Enrollment, tokens and the agent's own consent are
 unchanged. Proof: `patrol_updates_test.go`.
+
+### Summary use counting is adjacent metadata (23 December 2026)
+
+`POST /api/usage/summary` in `internal/api/` records that a browser session
+opened Summary, as a local daily count in its own tally file. It reads
+and changes no agent, enrolment, command, token or install state. The
+security-privacy contract owns the tally and the schema v27 field.

@@ -3,7 +3,7 @@ import {
   primaryPlatformNavigationIsVisible,
   type PlatformNavigationVisibility,
 } from '@/features/platformNavigation/platformNavigationModel';
-import { INFRASTRUCTURE_MAP_PATH } from '@/routing/resourceLinks';
+import { INFRASTRUCTURE_MAP_PATH, SUMMARY_PATH } from '@/routing/resourceLinks';
 import { isFeatureAvailable } from '@/utils/featureReleases';
 import {
   applyThemeClass,
@@ -265,6 +265,16 @@ export function buildCommandPaletteCommands(options: {
     keywords: ['actions', 'approvals', 'tasks', 'runs', 'outcomes', '/actions'],
     action: () => options.navigate('/actions'),
   });
+
+  if (isFeatureAvailable('summary')) {
+    commands.push({
+      id: 'nav-summary',
+      label: 'Go to Summary',
+      description: 'Everything Pulse monitors, and what needs you',
+      keywords: ['summary', 'overview', 'home', 'health', SUMMARY_PATH],
+      action: () => options.navigate(SUMMARY_PATH),
+    });
+  }
 
   const mapAvailable = options.mapAvailable ?? isFeatureAvailable('infrastructureMap');
   if (mapAvailable) {
