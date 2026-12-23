@@ -177,9 +177,6 @@ func TestStorageCapacityGapRestartsActivation(t *testing.T) {
 					if len(m.GetActiveAlerts()) != 1 {
 						t.Fatal("full fresh activation did not fire once")
 					}
-					if m.ShadowDivergences() != 0 {
-						t.Fatal("shadow diverged")
-					}
 				})
 			}
 		}

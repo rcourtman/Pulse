@@ -170,6 +170,7 @@ type Router struct {
 	stripeWebhookHandlers          *StripeWebhookHandlers
 	patrolLifecycleMu              sync.Mutex
 	startedPatrolOrgs              map[string]bool
+	startedWatchOrgs               map[string]bool
 	patrolAlertSources             patrolAlertSources // which alert manager each organisation's Patrol listens to
 	actionRecoveryMu               sync.Mutex
 	aiAutoFixEndpoints             extensions.AIAutoFixEndpoints
@@ -794,23 +795,7 @@ func (r *Router) setupRoutes() {
 		r.aiSettingsHandler.SetPolicyMutationCoordinator(r.resourceHandlers.ActionLifecycle().WithPolicyMutation)
 		r.resourceHandlers.SetActionTransitionPublisher(r.aiSettingsHandler.ReconcilePatrolActionTransition)
 		resourceHandlers := r.resourceHandlers
-		patrolPolicyProvider := func(ctx context.Context, scopedOrgID string) (PatrolActionPolicySnapshot, error) {
-			orgCtx := context.WithValue(ctx, OrgIDContextKey, approval.NormalizeOrgID(scopedOrgID))
-			svc := r.aiSettingsHandler.GetAIService(orgCtx)
-			if svc == nil {
-				return PatrolActionPolicySnapshot{}, nil
-			}
-			cfg := svc.GetConfig()
-			if cfg == nil {
-				return PatrolActionPolicySnapshot{}, nil
-			}
-			effectiveAutonomyLevel := svc.GetEffectivePatrolAutonomyLevel()
-			return PatrolActionPolicySnapshot{
-				EffectiveAutonomyLevel: effectiveAutonomyLevel,
-				FullModeUnlocked:       effectiveAutonomyLevel == config.PatrolAutonomyFull,
-				EmergencyStop:          cfg.PatrolActionEmergencyStop,
-			}, nil
-		}
+		patrolPolicyProvider := r.patrolActionPolicy
 		resourceHandlers.SetActionRefreshPlanner(NewActionRefreshPlanner(resourceHandlers, patrolPolicyProvider))
 		// A start proposed for a guest Pulse saw stop says so when Pulse could
 		// not tell whether a person stopped it. Patrol knows that from the

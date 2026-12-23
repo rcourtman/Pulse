@@ -478,15 +478,19 @@ binding checks, only final local role/identity/session effects hold the shared
 configuration read lock. No body read, assertion validation, artifact HTTP or
 response-body write holds it. Superseded callbacks return existing invalid-state
 retry without cookies, role/identity writes or replacing an existing local
-session. Explicit IdP-initiated opt-in keeps its existing behavior; this is not
-a new replay gate for deliberately unsolicited responses. Already-issued
+session. Explicit IdP-initiated opt-in still accepts deliberately unsolicited
+responses without a replay gate. Since the crewjam/saml v0.6.3 migration, a
+Response in that mode that answers a login request must answer an unexpired
+recorded one and spends it, so a solicited Response is no longer replayable as
+an unsolicited one. Already-issued
 sessions are not changed. SAML initialization ownership is maintained separately
 below; the callback fence remains mandatory regardless of cache admission.
 
 `TestSAMLCallbackPolicyWithdrawal` uses signed synthetic SAML and a real body-read
 barrier while management/persistence publish changes; it verifies both denied
 and valid controls, saved-policy reversion, snapshot writes, session preservation
-and the existing opt-in/replay distinction. `TestSAMLCallbackRejectsMismatchedService`
+and that a replayed solicited Response is refused in every mode, IdP-initiated
+opt-in included. `TestSAMLCallbackRejectsMismatchedService`
 covers old verifier/new saved-policy admission. Both SAML and OIDC local-commit
 ordering tests pin publication exclusion and concurrent immutable reads.
 Available native proof does not substitute for comparable consuming Login
@@ -2928,6 +2932,24 @@ result or a proposal reason, because each of those can reach a model
 provider (`TestProxmoxUserNeverReachesModelFacingText`). The read needs no
 new permission: it uses the token Pulse already holds, and without
 `Sys.Audit` on the node Pulse says it cannot tell and does not guess.
+
+### The commands path installs package updates (23 December 2026)
+
+A collector whose machine allows both commands and APT checks may run the action
+runner's fixed package update commands in the runner's containment. It accepts
+arbitrary root commands already, so the closed catalog adds no authority there. A
+monitoring-only collector and an agent without the local APT permission refuse.
+The server reads what the live session reported
+(`HostPackageUpdateSupportForOrganization` in `internal/agentexec/server.go`) and
+the agent checks again. To reverse this, remove the package case from
+`validateCollectorTypedActionInvocation`.
+
+A Patrol update schedule (`internal/api/patrol_updates.go`) is a standing approval
+for one capability on one resource in one window. Writing it needs `ai:execute` and
+the capabilities to approve and execute actions. It issues a one-minute policy lease
+with authority `standing_instruction` at the moment of execution, after checking
+the license, emergency stop, operator lock and window again. It never widens the
+Patrol mode.
 
 ### The commands path carries one typed guest action
 
@@ -6018,3 +6040,51 @@ already-authenticated linked host-agent SMART inventory (`Pulse#4504`). It does
 not alter authentication, authorization, TLS pinning, or outbound SSRF
 boundaries. Verified by `TestPVEInstancePhysicalDiskAgentOnlyCopyMergeAndPersistence`
 and `TestPVEPhysicalDiskAgentOnlyCRUD`.
+
+### Patrol watches and the instruction reader (23 December 2026)
+
+`POST /api/ai/patrol/instructions/read` (`internal/api/router.go`,
+`internal/api/router_routes_ai_relay.go`) has the same gate as an objective
+write: `ai:execute` plus the action-execute capability. It writes nothing and
+sends the text to no model. Watches are read-only, use only data Pulse already
+collects, and run without an AI provider, so they send nothing outside Pulse
+except the operator's own notifications. Proofs: `security_regression_test.go`
+scope and capability tables.
+
+### Patrol reads the apps people run (23 December 2026)
+
+`/api/ai/patrol/app` (`internal/api/router_routes_ai_relay.go`,
+`internal/api/patrol_apps.go`) stores a credential and makes the server send
+requests to an address the caller chose, so writes need `settings:write`, not
+`ai:execute`. Both successful and failed attempts are audited.
+
+- The client follows no redirect, refuses link-local addresses, caps the response
+  size, and never disables certificate checks: an unknown certificate is trusted
+  only by the exact fingerprint the operator confirmed.
+- A stored secret is reused only for the same app, address and user, so changing
+  the address cannot send it elsewhere.
+- Errors are Pulse's own sentences. An app's answer is never returned.
+
+Private addresses are allowed, because that is where these apps run. Proofs:
+`patrol_apps_test.go` in `internal/ai` and `internal/api`, and
+`security_regression_test.go`.
+
+### Patrol app connections keep the saving actor's outbound boundary (23 December 2026)
+
+`PUT /api/ai/patrol/app` carries the tenant outbound policy, and the connection saves
+it as `outbound_policy`, as TrueNAS and VMware connections do. An organization
+administrator can't point Patrol at loopback, link-local or metadata addresses, nor
+at private networks on Pulse Cloud, and later background checks keep that limit. The
+instance's own administrator may use loopback, because the app can run beside Pulse.
+Tenant connections use no proxy. An unknown saved policy gets the narrowest rules.
+
+### Package commands reach into LXC containers (23 December 2026)
+
+With APT checks and commands both allowed on a Proxmox node, its agent runs fixed
+APT commands inside the node's running containers through `pct exec`. This adds no
+authority, since that agent already accepts root commands, but it is a new reach
+for the APT permission, and `docs/AGENT_SECURITY.md` says so. A container is
+checked without refreshing its lists. Refreshing them and installing need an
+approval or a schedule for that container. Package names of containers go where
+the node's own already go. The unit has no sandbox properties, because
+`pct exec` must enter the container's namespaces.

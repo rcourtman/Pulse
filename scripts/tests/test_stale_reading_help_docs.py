@@ -622,10 +622,12 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
 
         security = norm(doc_text("docs/AGENT_SECURITY.md"))
         for phrase in (
-            "Package commands stay with the runner.",
+            "A collector installs package updates only when the machine itself allows both command execution and APT checks.",
+            "A monitoring-only collector still refuses.",
+            "The package cache cleanup stays with the action runner.",
             "The APT check requires a local opt-in on each machine",
             "The server cannot turn it on.",
-            "Read-only Linux APT pending-update inspection (`apt-get -s -o Debug::NoLocking=1 upgrade`) is a local monitoring read that runs in the collector without an action runner or privilege gain. Package installation and upgrade mutations remain runner-only and are refused on the collector command client.",
+            "Read-only Linux APT pending-update inspection (`apt-get -s -o Debug::NoLocking=1 upgrade`) is a local monitoring read that runs in the collector without an action runner or privilege gain.",
         ):
             with self.subTest(doc="AGENT_SECURITY.md", phrase=phrase):
                 self.assertIn(phrase, security)

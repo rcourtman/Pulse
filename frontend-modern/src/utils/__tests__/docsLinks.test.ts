@@ -737,6 +737,19 @@ describe('docsLinks', () => {
     const availability = apiReference.split('`POST /api/availability-history`')[1].split('\n')[0];
     expect(availability).toContain('Ranges are not plan-limited');
     expect(availability).not.toContain('402');
+    // Connecting an app stores its secret, which no answer may return.
+    const app = apiReference.split('`GET /api/ai/patrol/app?resource_id={resource_id}`')[1];
+    expect(app.split('\n- `PUT')[0]).toContain('The secret is never returned');
+    expect(app).toContain('- `PUT /api/ai/patrol/app` (`settings:write`)');
+    expect(app.split('- `DELETE')[0]).toContain(
+      '`destination_not_allowed` when an organization administrator',
+    );
+    // A schedule is a standing approval, so its gate has to be stated.
+    const updates = apiReference.split('- `PUT /api/ai/patrol/updates`')[1].split('\n- `')[0];
+    expect(updates).toContain('permission to approve and');
+    expect(updates).toContain('Returns `402` without Pro');
+    expect(apiReference).toContain('is `installed`, `checked` (looked for');
+    expect(apiReference).toContain('`POST /api/ai/chatgpt/complete`');
     const history = apiReference.split('`GET /api/metrics-store/history`')[1].split('\n---')[0];
     expect(history).toContain('Omitted or blank defaults to `24h`');
     expect(history).toContain('Maximum `365d` (`8760h`) per request');
@@ -1059,6 +1072,7 @@ describe('docsLinks', () => {
     expect(shippedAPIReference).toBe(apiReference);
     expect(apiReference).toContain('`POST /api/ai/patrol/objectives`');
     expect(apiReference).toContain('`PATCH /api/ai/patrol/objectives/{id}`');
+    expect(apiReference).toContain('`POST /api/ai/patrol/instructions/read`');
     expect(apiReference).toContain('Clients cannot submit either');
     expect(apiReference).toContain('validated, installed read-only observer with a live');
     expect(apiReference).toContain('`409 patrol_objective_revision_conflict`');

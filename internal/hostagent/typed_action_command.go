@@ -13,6 +13,9 @@ const (
 	typedActionCatalogProxmox        typedActionCatalog = "proxmox"
 	typedActionCatalogProxmoxHandoff typedActionCatalog = "proxmox-handoff"
 	typedActionCatalogProbe          typedActionCatalog = "probe"
+	// typedActionCatalogContainerPackage runs the package commands inside an
+	// LXC container on this node.
+	typedActionCatalogContainerPackage typedActionCatalog = "container-package"
 )
 
 const (
@@ -67,14 +70,16 @@ func runTypedActionCommand(ctx context.Context, env []string, catalog typedActio
 
 // validateCollectorTypedActionInvocation is the whole of what a collector with
 // commands enabled may run through typed containment: the containment probe,
-// a guest status read, and a guest start. Stop, shutdown, reboot and every
-// package command stay with the action runner.
+// a guest status read, a guest start, and the commands of a package update on
+// this host or in one of its LXC containers.
+// Guest stop, shutdown and reboot, and the package cache cleanup, stay with the
+// action runner.
 func validateCollectorTypedActionInvocation(catalog typedActionCatalog, name string, args []string) error {
 	if err := validateTypedActionInvocation(catalog, name, args); err != nil {
 		return err
 	}
 	switch catalog {
-	case typedActionCatalogProbe:
+	case typedActionCatalogProbe, typedActionCatalogContainerPackage:
 		return nil
 	case typedActionCatalogProxmox:
 		if len(args) == 2 && args[0] == "status" {
@@ -82,6 +87,10 @@ func validateCollectorTypedActionInvocation(catalog typedActionCatalog, name str
 		}
 	case typedActionCatalogProxmoxHandoff:
 		if len(args) == 2 && args[0] == "start" {
+			return nil
+		}
+	case typedActionCatalogPackage:
+		if args[0] != "clean" {
 			return nil
 		}
 	}
@@ -110,6 +119,10 @@ func validateTypedActionInvocation(catalog typedActionCatalog, name string, args
 		}
 	case typedActionCatalogProbe:
 		if name == "true" && len(args) == 0 {
+			return nil
+		}
+	case typedActionCatalogContainerPackage:
+		if isContainerPackageInvocation(name, args) {
 			return nil
 		}
 	}

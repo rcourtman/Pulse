@@ -10591,6 +10591,67 @@ pool or device therefore marks the pool it is about. Verified by
 `TestActiveAlertsReachTheResourceTheyAreAbout` in
 `internal/unifiedresources/health_test.go`.
 
+### Patrol watches use existing storage (23 December 2026)
+
+A watch is an ordinary record in `ai_patrol_objectives.enc` with an observer
+artifact whose runtime is `pulse-watch/v1`; there is no schema migration. A
+Pulse version without this runtime rejects the observer and shows the objective
+as uncovered, and a later version reinstalls it from the saved brief. The health
+lease is 30 minutes, so a healthy watch rewrites the encrypted file at most
+every 15 minutes. Findings now load when watches start, before AI is enabled,
+and load once until Patrol stops.
+
+### Patrol is visible on the pages people already use (23 December 2026)
+
+`ProxmoxPageSurface.tsx` renders the Patrol strip on Overview only. The Storage
+and Backups tabs, and what they read, are unchanged.
+
+### Patrol reads the apps people run (23 December 2026)
+
+`ai_patrol_apps.enc` in the data directory holds app connections, encrypted with
+the installation key like other credentials. Older versions ignore the file.
+Losing it loses only the connections: their watches then say what to connect.
+
+### Patrol app connections record their outbound policy (23 December 2026)
+
+`ai_patrol_apps.enc` gains an optional `outbound_policy` per connection. No released
+version has written this file, so there is no older record to migrate.
+
+### Patrol update schedules are saved encrypted (23 December 2026)
+
+`ai_patrol_updates.enc` holds the schedules with their latest result, and
+`ai_patrol_containers.enc` the host and name of each Docker container an
+instruction, connection or schedule refers to. Both are new files without a
+migration, and an older version ignores them. Before updating a VM or LXC container
+a schedule can require a recent backup; it reads the last backup Pulse already
+knows and starts none itself.
+
+### Container updates keep the backup requirement (23 December 2026)
+
+Updates installed inside an LXC container through its node follow the same
+schedule rules as before: the required recent backup is checked before every
+install. Looking for new updates changes no package and needs no backup. The
+`ProxmoxData` fields added for this don't touch storage or recovery points.
+
+### The ChatGPT sign-in is stored on its own (23 December 2026)
+
+`ai_chatgpt.enc` sits in the data directory beside the other encrypted files, uses
+the same key and is replaced whole through `crypto.SealedFile`. A backup of the data
+directory contains it. After an old backup is restored, OpenAI may refuse the
+replaced token, and Pulse then asks for a new sign-in. A configuration export
+doesn't contain it.
+
+### Patrol reasoning effort persistence compatibility (23 December 2026)
+
+`config.AIConfig.PatrolReasoningEffort` (`internal/config/ai.go`,
+`internal/api/ai_handlers.go`) persists as optional `patrol_reasoning_effort`
+(`omitempty`) inside `ai.enc`, requiring no schema migration and loading legacy
+records without the field as empty (default `"low"` for Patrol Watch, provider
+default for Patrol investigations). Backup archives, recovery restore paths, and
+encrypted config key handling are unchanged. Verified by
+`TestAIConfig_PatrolReasoningEffort` and
+`TestAISettingsHandler_UpdateSettings_PatrolReasoningEffort`.
+
 ### Summary page (23 December 2026)
 
 Summary lists storage pools and the backup verdict but owns neither. Pools link

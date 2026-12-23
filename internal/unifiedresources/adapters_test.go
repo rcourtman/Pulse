@@ -2674,3 +2674,46 @@ func TestHostResourceCarriesDefaultGatewaysAndDNSServers(t *testing.T) {
 		t.Fatalf("unreported routing must be omitted: %s", olderWire)
 	}
 }
+
+func TestContainerOffersTheUpdatesItsNodeFoundInside(t *testing.T) {
+	now := time.Now().UTC()
+	container := func(change func(*models.Container)) models.Container {
+		ct := models.Container{
+			ID: "pve:node:105", VMID: 105, Name: "pihole", Node: "node", Instance: "pve", Status: "running", Type: "lxc", PackageUpdateAgentID: "agent-1",
+			PackageUpdates: &models.HostPackageUpdateStatus{Supported: true, Manager: "apt", InventoryHash: "sha256:" + strings.Repeat("a", 64), PendingCount: 2, CheckedAt: now, ObservedAt: now},
+		}
+		if change != nil {
+			change(&ct)
+		}
+		return ct
+	}
+	for name, test := range map[string]struct {
+		change func(*models.Container)
+		offers string
+	}{
+		"waiting":         {offers: "install_os_updates"},
+		"nothing waiting": {change: func(ct *models.Container) { ct.PackageUpdates.PendingCount = 0 }, offers: "check_os_updates"},
+		"stopped":         {change: func(ct *models.Container) { ct.Status = "stopped" }},
+		"locked":          {change: func(ct *models.Container) { ct.Lock = "backup" }},
+		"template":        {change: func(ct *models.Container) { ct.Template = true }},
+		"no agent":        {change: func(ct *models.Container) { ct.PackageUpdateAgentID = "" }},
+		"old report":      {change: func(ct *models.Container) { ct.PackageUpdates.ObservedAt = now.Add(-24 * time.Hour) }},
+	} {
+		resource, _ := resourceFromContainer(container(test.change))
+		var offered []string
+		for _, capability := range resource.Capabilities {
+			if capability.InternalHandler == "host.package_updates" {
+				if capability.MinimumApprovalLevel != ApprovalAdmin || len(capability.Params) != 0 {
+					t.Errorf("%s: %+v", name, capability)
+				}
+				offered = append(offered, capability.Name)
+			}
+		}
+		if strings.Join(offered, ",") != test.offers {
+			t.Errorf("%s: offers %v", name, offered)
+		}
+		if resource.Proxmox == nil || resource.Proxmox.PackageUpdates == nil {
+			t.Errorf("%s: updates are missing from the resource", name)
+		}
+	}
+}

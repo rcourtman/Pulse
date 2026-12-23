@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "24ab9d05810604fc91c2ec376411debd19e1ab6e",
+  "verified_at": "2026-12-23T08:01:54Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/AIModelSelectionSection.tsx",
+    "frontend-modern/src/components/Settings/AISettings.tsx",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts",
+    "frontend-modern/src/types/ai.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/AIModelSelectionSection.tsx": "8a1744ed9142f479d623959ef74ab805bef3ad99169a3c88db905aaae52280ac",
+    "frontend-modern/src/components/Settings/AISettings.tsx": "0f9cea03fd84b84c585dc5866059f02afdc9b18f92f6f6e434d9b0e429c6de7c",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts": "b1e6b5fbcdab2daa7f5b5abe6e519973dca053be7265aebfca52055b2d59dd51",
+    "frontend-modern/src/types/ai.ts": "5d2b9955e4d76a400d9b2fd7d7c3dc190f75c85266d22da615f976e43acf6eae"
+  },
+  "routes": [
+    "/settings/pulse-intelligence/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 960,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 960,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Verified paired BEFORE (24ab9d0581) vs AFTER production builds on /settings/pulse-intelligence/patrol across desktop light (1280x960), desktop dark (1280x960), and mobile light (390x844) with 0px horizontal overflow: BEFORE went directly from the Patrol model Estimate card to Check Patrol model; AFTER renders the Reasoning effort selector (Default (low for Watch), None (disable thinking), Low, Medium, High) with explanatory copy between the Estimate card and Check Patrol model.",
+    "Verified interactive AFTER editing in Chromium with an OpenAI-compatible gateway fixture (openai:qwen3-8b at http://127.0.0.1:8080/v1): changing Reasoning effort from Default to None displays the amber save-before-check note; clicking Save Patrol settings sends patrol_reasoning_effort=\"none\" to PUT /api/settings/ai/update, clears the unsaved note, clears invalidated readiness state, and displays Patrol settings saved; clearing back to Default sends patrol_reasoning_effort=\"\" to PUT /api/settings/ai/update.",
+    "Directly pixel-reviewed all 3 BEFORE captures and all 6 AFTER captures (including mobile-focused Reasoning effort view, unsaved None state, and saved None state) via read_file."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served matching BEFORE (24ab9d0581) and AFTER Vite production builds in headless Chromium via pulse-worker-browser with deterministic REST fixtures for Settings -> Patrol (/settings/pulse-intelligence/patrol).",
+    "Verified layout, contrast, wrapping, and 0px document overflow at 1280x960 light/dark and 390x844 mobile light.",
+    "Selected None (disable thinking), confirmed unsaved hint before Check Patrol model, saved via Save Patrol settings and asserted PUT /api/settings/ai/update carried patrol_reasoning_effort=\"none\", then reset to Default and asserted PUT carried patrol_reasoning_effort=\"\"."
+  ],
+  "browser": "Playwright Chromium via pulse-worker-browser"
+}

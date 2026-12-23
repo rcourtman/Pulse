@@ -12223,6 +12223,34 @@ the panel first, because that would drop the draft before the operator answers.
 
 `frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx`, `ProxmoxBackupsCoverageStrip.tsx`, and `ProxmoxBackupServersTable.tsx` compose existing `InlineNotice`, `StatusDot`, `DetailSectionTable`, and router `<A>` primitives with `min-h-11 sm:min-h-0` mobile link targets to surface disabled global backup polling and per-connection backup collection toggles without showing green `protected` or `PBS reachable` indicators while collection is off. Shared primitives are unchanged; verified by `proxmoxBackupCollection.test.ts`, `ProxmoxBackupsDisabledCollection.test.tsx`, `ProxmoxBackupsTable.test.tsx`, and comparable before/after desktop/phone Chromium captures on `/proxmox/backups`.
 
+### Patrol is visible on the pages people already use (23 December 2026)
+
+`InfrastructureMapSurface.tsx` passes `patrolFor` to `renderMapSceneBody`, which
+draws Patrol's mark at a watched tile's bottom right corner and adds the state to
+the tile's accessible name. The mark belongs to the page only: exported images
+(`renderMapSceneToSvg`) never carry it. The Map chip links to the Patrol page and
+is hidden in kiosk mode. `ProxmoxPageSurface.tsx` and the Patrol panels compose
+existing primitives. Proof: `infrastructureMapDiagram.test.ts`.
+
+### Patrol's update schedule card (23 December 2026)
+
+`PatrolUpdateSchedule.tsx` sits above Watching in the Patrol tab and uses the shared
+form fields, pill buttons and callouts. No primitive changes. The action origin
+label for a schedule is "From Patrol".
+
+### Looking for system updates has a name (23 December 2026)
+
+`formatActionName` shows `check_os_updates` as "Check for operating system updates".
+No primitive changes. Proof: `actionNames.test.ts`.
+
+### ChatGPT sign-in in provider settings (23 December 2026)
+
+`ChatGPTSignIn.tsx` serves both the setup dialog and the provider list. It uses the
+shared button, callout, link and form styles. The provider list has a `sign-in` input
+type without a form field, because signing in saves on its own. Both places leave
+the option out unless the server's provider registry lists `chatgpt`.
+Proofs: `ChatGPTSignIn.test.tsx`, `settingsArchitecture.test.ts`.
+
 ### Summary entry points (23 December 2026)
 
 The command palette offers "Go to Summary" and "Go to Map" through the same

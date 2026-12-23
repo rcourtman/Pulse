@@ -24,6 +24,10 @@ var (
 		}
 		return false
 	}
+	collectorTypedActionHasAPT = func() bool {
+		_, err := typedActionResolveTarget(typedActionCatalogPackage, "apt-get")
+		return err == nil
+	}
 )
 
 // prepareCollectorTypedActions decides whether this collector can run a typed
@@ -32,7 +36,7 @@ var (
 // that service and dies with it. And the probe must pass, which proves PID 1
 // started, contained and collected a unit built exactly like a real one.
 func prepareCollectorTypedActions(ctx context.Context, supervisor typedActionSupervisor) (string, error) {
-	if !collectorTypedActionHasProxmox() {
+	if !collectorTypedActionHasProxmox() && !collectorTypedActionHasAPT() {
 		return "", errCollectorTypedActionsNotApplicable
 	}
 	if collectorTypedActionEUID() != 0 {

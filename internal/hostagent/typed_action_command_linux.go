@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -194,7 +195,7 @@ func runTypedActionCommandUnder(ctx context.Context, supervisor typedActionSuper
 	// The collector's inventory is compared with this independently contained
 	// simulation before a package mutation. Neither side may hash a truncated
 	// list as a complete inventory, even when the command and unit finished.
-	if catalog == typedActionCatalogPackage && name == "apt-get" && len(args) > 0 && args[0] == "-s" && (stdout.truncated || stderr.truncated) {
+	if (catalog == typedActionCatalogPackage || catalog == typedActionCatalogContainerPackage) && slices.Contains(args, "-s") && (stdout.truncated || stderr.truncated) {
 		result.err = errors.Join(result.err, errors.New("typed package inspection output exceeded its limit"))
 	}
 	return result
@@ -277,12 +278,20 @@ func typedActionSystemdRunArgsFor(serviceUnit, unit, runnerPath, resultPath stri
 	}
 	result := []string{
 		"--no-ask-password", "--quiet", "--wait", "--pipe", "--collect", "--service-type=exec", "--unit=" + unit,
-		"--property=User=root", "--property=Group=root", "--property=UMask=0077", "--property=Restart=no",
+		"--property=UMask=0077", "--property=Restart=no",
 		"--property=KillMode=control-group", "--property=KillSignal=SIGTERM", "--property=SendSIGKILL=yes", "--property=FinalKillSignal=SIGKILL",
 		"--property=TimeoutStopSec=" + typedActionSystemdStopGrace, "--property=RuntimeMaxSec=" + typedActionRuntimeMaximum,
 		"--property=BindsTo=" + serviceUnit, "--property=After=" + serviceUnit, "--property=PartOf=" + serviceUnit,
 	}
-	if catalog != typedActionCatalogProxmoxHandoff {
+	if catalog != typedActionCatalogPackage {
+		// Root is what a system unit runs as anyway. Naming it makes systemd
+		// drop CAP_SETUID when it applies the sandbox below, and APT then can't
+		// switch to its own unprivileged user to download anything.
+		result = append(result, "--property=User=root", "--property=Group=root")
+	}
+	// Entering a container joins its namespaces and cgroup, which this sandbox
+	// exists to forbid. What runs there is confined by the container itself.
+	if catalog != typedActionCatalogProxmoxHandoff && catalog != typedActionCatalogContainerPackage {
 		result = append(result,
 			"--property=NoNewPrivileges=yes", "--property=PrivateTmp=yes", "--property=ProtectHome=yes", "--property=ProtectSystem=no",
 			"--property=ProtectKernelTunables=yes", "--property=ProtectKernelModules="+protectKernelModules, "--property=ProtectControlGroups=yes",
@@ -526,10 +535,11 @@ func parseTypedActionLauncherArgs(args []string) (typedActionCatalog, string, st
 
 func resolveTypedActionTarget(catalog typedActionCatalog, name string) (string, error) {
 	allowed := map[typedActionCatalog]map[string][]string{
-		typedActionCatalogPackage:        {"apt-get": {"/usr/bin/apt-get"}, "dpkg": {"/usr/bin/dpkg"}},
-		typedActionCatalogProxmox:        {"qm": {"/usr/sbin/qm", "/usr/bin/qm"}, "pct": {"/usr/sbin/pct", "/usr/bin/pct"}},
-		typedActionCatalogProxmoxHandoff: {"qm": {"/usr/sbin/qm", "/usr/bin/qm"}, "pct": {"/usr/sbin/pct", "/usr/bin/pct"}},
-		typedActionCatalogProbe:          {"true": {"/usr/bin/true", "/bin/true"}},
+		typedActionCatalogPackage:          {"apt-get": {"/usr/bin/apt-get"}, "dpkg": {"/usr/bin/dpkg"}},
+		typedActionCatalogProxmox:          {"qm": {"/usr/sbin/qm", "/usr/bin/qm"}, "pct": {"/usr/sbin/pct", "/usr/bin/pct"}},
+		typedActionCatalogProxmoxHandoff:   {"qm": {"/usr/sbin/qm", "/usr/bin/qm"}, "pct": {"/usr/sbin/pct", "/usr/bin/pct"}},
+		typedActionCatalogProbe:            {"true": {"/usr/bin/true", "/bin/true"}},
+		typedActionCatalogContainerPackage: {"pct": {"/usr/sbin/pct", "/usr/bin/pct"}},
 	}
 	for _, candidate := range allowed[catalog][name] {
 		resolved, err := filepath.EvalSymlinks(candidate)

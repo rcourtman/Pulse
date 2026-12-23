@@ -14,7 +14,7 @@ const shadowGuestID = "pve:node:101"
 
 func shadowGuestManager(t *testing.T, grace bool) (*Manager, *atomic.Int64) {
 	t.Helper()
-	m := newShadowFeedManager(t)
+	m := newEventLogTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 	epoch := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
 	tick := &atomic.Int64{}
@@ -56,19 +56,15 @@ func assertShadowGuestParity(t *testing.T, m *Manager, wantFiring bool) {
 	if got := len(active) == 1; got != wantFiring {
 		t.Fatalf("live firing = %t, want %t", got, wantFiring)
 	}
-	if got := m.ShadowDivergences(); got != 0 {
-		t.Fatalf("false shadow divergences = %d: %+v", got, shadowDivergenceEvents(t, m))
-	}
-	if events := shadowDivergenceEvents(t, m); len(events) != 0 {
-		t.Fatalf("false shadow events: %+v", events)
-	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	core, coreOK := m.core.Incident(shadowGuestID, canonicalPoweredStateSpecID(shadowGuestID))
-	shadow, shadowOK := m.shadow.state.Incident(shadowGuestID, canonicalPoweredStateSpecID(shadowGuestID))
-	if coreOK != shadowOK || (coreOK && (core.State != shadow.State || core.Confirmations != shadow.Confirmations ||
-		!core.PendingSince.Equal(shadow.PendingSince) || !core.StartedAt.Equal(shadow.StartedAt))) {
-		t.Fatalf("guest reducers differ: core=%+v (exists=%t), shadow=%+v (exists=%t)", core, coreOK, shadow, shadowOK)
+	if wantFiring {
+		if !coreOK || core.State != reducer.StateFiring {
+			t.Fatalf("core incident = %+v (exists=%t), want firing", core, coreOK)
+		}
+	} else if coreOK && core.State == reducer.StateFiring {
+		t.Fatalf("core incident = %+v, want non-firing", core)
 	}
 }
 
@@ -119,16 +115,16 @@ func TestShadowGuestRecoveryRestartsPendingRun(t *testing.T) {
 	}
 }
 
-// Exercise active and restart-seeded shadow state as well as no-active-alert
+// Exercise active and restart-seeded reducer state as well as no-active-alert
 // recovery. Expected-offline continues to hold activation after recovery;
 // unsuppression must still wait the full new grace and fire normally.
 func TestShadowGuestRecoveryAfterFiringAndFeedRestart(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"vm", "container"} {
 		for _, restart := range []bool{false, true} {
-			name := kind + "/continuous-feed"
+			name := kind + "/continuous-core"
 			if restart {
-				name = kind + "/reseeded-feed"
+				name = kind + "/reseeded-core"
 			}
 			t.Run(name, func(t *testing.T) {
 				m, tick := shadowGuestManager(t, true)
@@ -140,7 +136,10 @@ func TestShadowGuestRecoveryAfterFiringAndFeedRestart(t *testing.T) {
 					t.Fatal(err)
 				}
 				if restart {
-					m.EnableShadowFeed()
+					m.mu.Lock()
+					m.core = reducer.NewState()
+					m.seedReducerCoreNoLock()
+					m.mu.Unlock()
 				}
 				tick.Store(int64(11 * time.Minute))
 				observeShadowGuest(m, kind, "running", true)
@@ -164,7 +163,7 @@ func TestShadowGuestRecoveryAfterFiringAndFeedRestart(t *testing.T) {
 				observeShadowGuest(m, kind, "stopped", true)
 				assertShadowGuestParity(t, m, true)
 				m.mu.RLock()
-				incident, ok := m.shadow.state.Incident(shadowGuestID, canonicalPoweredStateSpecID(shadowGuestID))
+				incident, ok := m.core.Incident(shadowGuestID, canonicalPoweredStateSpecID(shadowGuestID))
 				m.mu.RUnlock()
 				if !ok || incident.State != reducer.StateFiring || !incident.Acknowledged {
 					t.Fatalf("re-fire lost existing acknowledgement semantics: %+v", incident)

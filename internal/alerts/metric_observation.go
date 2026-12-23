@@ -25,15 +25,15 @@ func (m *Manager) interruptMetricRunIDs(resourceID, specID, trackingKey string) 
 }
 
 func (m *Manager) interruptMetricRunNoLock(resourceID, specID, trackingKey string) bool {
-	for _, state := range m.mirrorStatesNoLock() {
-		state.InterruptMetricRun(resourceID, specID)
+	if m.core != nil {
+		m.core.InterruptMetricRun(resourceID, specID)
 	}
 	return m.clearIntentPendingNoLock(trackingKey)
 }
 
 func (m *Manager) forgetSpecNoLock(resourceID, specID, trackingKey string, now time.Time) bool {
-	for _, state := range m.mirrorStatesNoLock() {
-		state.Forget(resourceID, specID, now)
+	if m.core != nil {
+		m.core.Forget(resourceID, specID, now)
 	}
 	return m.clearIntentPendingNoLock(trackingKey)
 }
@@ -97,8 +97,8 @@ func (m *Manager) interruptGuestFilesystemMetricRuns(guestID string) {
 	}
 	m.mu.Lock()
 	resources := make(map[string]struct{})
-	for _, state := range m.mirrorStatesNoLock() {
-		for _, resourceID := range state.PendingResourceIDs() {
+	if m.core != nil {
+		for _, resourceID := range m.core.PendingResourceIDs() {
 			resources[resourceID] = struct{}{}
 		}
 	}

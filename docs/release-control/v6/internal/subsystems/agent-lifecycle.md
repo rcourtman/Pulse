@@ -6118,9 +6118,10 @@ prefix, so neither supervisor's start-up reconciliation can stop the other's
 work.
 
 The collector binary serves the hidden launcher for its own catalog only: the
-containment probe, a guest status read and a guest start. Stop, shutdown,
-reboot and every package command are refused by the collector's manager, by
-its command boundary and by its launcher, and stay with the action runner.
+containment probe, a guest status read, a guest start and, since 23 December
+2026, the package update commands described below. Stop, shutdown, reboot and
+the package cache cleanup are refused by the collector's manager, by its command
+boundary and by its launcher, and stay with the action runner.
 The runner's catalog, unit and launcher are unchanged.
 
 The collector reports `proxmox_guest_start_version` at registration only when
@@ -6145,6 +6146,29 @@ collector sends the current answer on every tick for the rest of the session.
 The session is not dropped, so nothing running on it is interrupted, and a
 server that predates the message ignores it. A commands-off collector builds no containment and
 refuses the typed message.
+
+**Package updates.** A collector gets a package manager only when its machine
+allows both commands and APT checks (`internal/hostagent/commands.go`). It runs
+through the same containment, which is now prepared on any APT host with both
+permissions and not only on a Proxmox node. `host_package_update_version` and
+`host_package_update_unavailable` report it beside the guest-start fields, at
+registration and in `agent_capabilities`. The report-only inspector is never
+handed to the command client.
+
+An install that has begun ignores cancellation, a lost connection and the
+request deadline, for the runner too, because stopping dpkg halfway leaves
+packages half installed. The unit's own maximum bounds it. `Config.Maintenance`
+is one lock shared with `internal/agentupdate/update.go`: a self-update that
+finds it held waits for the next check, and an install that finds it held is
+refused before it changes anything. APT's own output is logged on the machine
+and never sent to Pulse. Every attempt also makes the report read APT again, so
+the count it sends is from after the update.
+
+The package unit does not name `User=root`. Beside the sandbox properties that
+makes systemd drop CAP_SETUID, APT cannot switch to its `_apt` user, and every
+`apt-get update` fails with status 100. System units run as root without it. This
+had broken updates on the action runner as well. Proofs: `package_updates_test.go`,
+`package_inspection_linux_test.go` and `internal/agentupdate/update_test.go`.
 
 The earlier note below still holds for stop, shutdown and reboot: a collector
 is not a runner, and no surface offers a step that connects one.
@@ -12739,3 +12763,48 @@ the two are presented as one. Verified by
 `internal/unifiedresources/health_test.go` and
 `TestBroadcastHealthBindsDockerServiceAlertOwner` in
 `internal/monitoring/broadcast_metrics_snapshot_test.go`.
+
+### Patrol watches unchanged for agents (23 December 2026)
+
+`internal/api/patrol_objectives.go`, `internal/api/router.go`,
+`internal/api/router_ai_wiring.go` and `internal/api/router_routes_ai_relay.go`
+start Patrol watches and add `POST /api/ai/patrol/instructions/read`. Watches
+read inventory and history Pulse already holds. They send nothing to an agent
+and change no agent registration, command, report or update behaviour.
+
+### Patrol reads the apps people run (23 December 2026)
+
+`internal/api/router_routes_ai_relay.go` adds `/api/ai/patrol/app`. The Pulse
+server reads the apps itself. No request goes through an agent, and agent
+registration, commands, reports and updates are unchanged.
+
+### Patrol app requests come from Pulse, not from an agent (23 December 2026)
+
+The outbound limit on `PUT /api/ai/patrol/app` applies to the Pulse server alone. No
+agent command, registration or setup contract changes.
+
+### LXC containers are updated from their node (23 December 2026)
+
+`internal/hostagent/container_package_updates.go` checks and installs the APT
+updates of the running Debian, Devuan and Ubuntu containers on a Proxmox node. It
+exists only with both local opt-ins (APT checks and commands), root systemd
+service and ready containment. The `container-package` catalog accepts
+`pct exec <vmid> -- ` followed by one of four fixed commands and nothing else.
+Every container has its own `packageUpdateManager`, and its inventory hash is
+scoped with `lxc:<vmid>`, so a request can't match another container or the
+node, also on an agent that ignores `container_vmid`. Inspections run in the
+background, one container at a time, and never delay a report. Package work on
+one machine shares the host lease. Results travel in the existing LXC inventory,
+and queued reports lose them when APT checks are turned off. The agent registers
+protocol 2 when it can do this.
+Proof: `container_package_updates_test.go`, `typed_action_command_test.go`.
+
+### Sign in with ChatGPT doesn't reach agents (23 December 2026)
+
+The `/api/ai/chatgpt` routes change only which model provider the server uses. No
+agent registers, reports or runs anything differently, and no agent ever receives
+the sign-in.
+
+### Patrol reasoning effort setting unchanged for agents (23 December 2026)
+
+Adding optional `patrol_reasoning_effort` on `/api/settings/ai` (`internal/api/ai_handlers.go`) configures only Patrol AI provider reasoning requests (`Pulse#7280`) and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.

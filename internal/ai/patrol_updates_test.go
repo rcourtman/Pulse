@@ -1,0 +1,410 @@
+package ai
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func dailyUpdatePlan() PatrolUpdatePlan {
+	return PatrolUpdatePlan{ResourceID: "pihole", StartMinute: 3 * 60, EndMinute: 5 * 60, Timezone: "Europe/London"}
+}
+
+func TestPatrolUpdatePlanWindow(t *testing.T) {
+	at := func(value string) time.Time {
+		parsed, err := time.Parse(time.RFC3339, value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return parsed
+	}
+	overnight := PatrolUpdatePlan{Days: []string{"sat"}, StartMinute: 23 * 60, EndMinute: 2 * 60, Timezone: "UTC"}
+	for name, test := range map[string]struct {
+		plan PatrolUpdatePlan
+		now  string
+		open string
+	}{
+		"inside":                      {dailyUpdatePlan(), "2026-12-01T03:00:00Z", "2026-12-01T03:00:00Z"},
+		"before":                      {dailyUpdatePlan(), "2026-12-01T02:59:00Z", ""},
+		"at the end":                  {dailyUpdatePlan(), "2026-12-01T05:00:00Z", ""},
+		"summer time":                 {dailyUpdatePlan(), "2026-07-01T02:30:00Z", "2026-07-01T02:00:00Z"},
+		"saturday night":              {overnight, "2026-12-05T23:30:00Z", "2026-12-05T23:00:00Z"},
+		"its sunday morning":          {overnight, "2026-12-06T01:30:00Z", "2026-12-05T23:00:00Z"},
+		"sunday night":                {overnight, "2026-12-06T23:30:00Z", ""},
+		"saturday morning, too early": {overnight, "2026-12-05T01:30:00Z", ""},
+	} {
+		start, open := test.plan.OpenWindow(at(test.now))
+		if open != (test.open != "") || (open && !start.Equal(at(test.open))) {
+			t.Errorf("%s: OpenWindow = %v, %v", name, start, open)
+		}
+	}
+}
+
+func TestPatrolUpdatePlanRejectsWhatItCannotKeep(t *testing.T) {
+	store := NewInMemoryPatrolUpdatePlanStore()
+	for name, change := range map[string]func(*PatrolUpdatePlan){
+		"no resource":   func(p *PatrolUpdatePlan) { p.ResourceID = " " },
+		"unknown day":   func(p *PatrolUpdatePlan) { p.Days = []string{"someday"} },
+		"same day":      func(p *PatrolUpdatePlan) { p.Days = []string{"mon", "mon"} },
+		"no window":     func(p *PatrolUpdatePlan) { p.EndMinute = p.StartMinute },
+		"short window":  func(p *PatrolUpdatePlan) { p.EndMinute = p.StartMinute + 30 },
+		"past midnight": func(p *PatrolUpdatePlan) { p.EndMinute = 24 * 60 },
+		"no time zone":  func(p *PatrolUpdatePlan) { p.Timezone = "" },
+		"wrong zone":    func(p *PatrolUpdatePlan) { p.Timezone = "Mars/Base" },
+		"old backup":    func(p *PatrolUpdatePlan) { p.BackupDays = 365 },
+	} {
+		plan := dailyUpdatePlan()
+		change(&plan)
+		if _, err := store.Save(plan, time.Now()); !errors.Is(err, ErrPatrolUpdatePlanInvalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	saved, err := store.Save(dailyUpdatePlan(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Save(dailyUpdatePlan(), time.Now()); !errors.Is(err, ErrPatrolUpdatePlanConflict) {
+		t.Fatalf("an outdated page replaced the schedule: %v", err)
+	}
+	saved.Days = slices.Clone(patrolUpdateWeekdays)
+	if saved, err = store.Save(saved, time.Now()); err != nil || len(saved.Days) != 0 {
+		t.Fatalf("all days: %+v, %v", saved, err)
+	}
+}
+
+type fakeUpdateInstaller struct {
+	status   PatrolUpdateStatus
+	requests []PatrolUpdateRequest
+	run      func(PatrolUpdateRequest) PatrolUpdateRun
+}
+
+func (f *fakeUpdateInstaller) UpdateStatus(context.Context, string) PatrolUpdateStatus {
+	return f.status
+}
+
+func (f *fakeUpdateInstaller) InstallUpdates(_ context.Context, _ PatrolUpdatePlan, request PatrolUpdateRequest) PatrolUpdateRun {
+	f.requests = append(f.requests, request)
+	return f.run(request)
+}
+
+type updateHarness struct {
+	*watchHarness
+	plans     *PatrolUpdatePlanStore
+	installer *fakeUpdateInstaller
+}
+
+func newUpdateHarness(t *testing.T, change func(*PatrolUpdatePlan)) *updateHarness {
+	t.Helper()
+	h := &updateHarness{watchHarness: newWatchHarness(t), plans: NewInMemoryPatrolUpdatePlanStore()}
+	h.now = time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)
+	h.installer = &fakeUpdateInstaller{status: PatrolUpdateStatus{Waiting: 3}, run: func(request PatrolUpdateRequest) PatrolUpdateRun {
+		if err := request.Planned("action-1"); err != nil {
+			t.Fatal(err)
+		}
+		return PatrolUpdateRun{State: PatrolUpdateInstalled, Summary: "Updates installed.", ActionID: "action-1"}
+	}}
+	h.patrol.SetUpdatePlanStore(h.plans)
+	plan := dailyUpdatePlan()
+	if change != nil {
+		change(&plan)
+	}
+	if _, err := h.patrol.SaveUpdatePlan(plan, h.now); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func (h *updateHarness) sweep(after time.Duration) PatrolUpdatePlan {
+	h.t.Helper()
+	h.now = h.now.Add(after)
+	h.patrol.installDueUpdates(context.Background(), h.plans, h.installer, h.now)
+	plan, _ := h.plans.Get("pihole")
+	return plan
+}
+
+func TestPatrolInstallsOncePerWindow(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	if plan := h.sweep(-time.Hour); plan.LastRun != nil || len(h.installer.requests) != 0 {
+		t.Fatalf("installed outside the window: %+v", plan)
+	}
+	if plan := h.sweep(time.Hour); plan.LastRun == nil || plan.LastRun.State != PatrolUpdateInstalled {
+		t.Fatalf("in the window: %+v", plan)
+	}
+	h.sweep(time.Hour)
+	if len(h.installer.requests) != 1 {
+		t.Fatalf("installed %d times in one window", len(h.installer.requests))
+	}
+	h.sweep(23 * time.Hour)
+	if len(h.installer.requests) != 2 || h.installer.requests[0].ID == h.installer.requests[1].ID {
+		t.Fatalf("next night: %+v", h.installer.requests)
+	}
+	if open := h.open(); len(open) != 0 {
+		t.Fatalf("a normal update raised %+v", open[0])
+	}
+}
+
+// Many machines never refresh their package lists, so "nothing is waiting" may
+// be old news.
+func TestPatrolLooksForNewUpdatesOncePerWindow(t *testing.T) {
+	h := newUpdateHarness(t, func(p *PatrolUpdatePlan) { p.BackupDays = 7 })
+	h.installer.status = PatrolUpdateStatus{CanCheck: true, Guest: true}
+	install := h.installer.run
+	h.installer.run = func(request PatrolUpdateRequest) PatrolUpdateRun {
+		if !request.CheckOnly {
+			return install(request)
+		}
+		h.installer.status = PatrolUpdateStatus{Waiting: 2, Guest: true}
+		return PatrolUpdateRun{State: PatrolUpdateChecked, Summary: "Looked for new updates."}
+	}
+	if plan := h.sweep(0); plan.LastRun == nil || plan.LastRun.State != PatrolUpdateChecked || plan.Progress.Done {
+		t.Fatalf("after looking: %+v", plan)
+	}
+	// Looking needs no backup. Installing does.
+	if plan := h.sweep(patrolUpdateRecheck + time.Second); plan.LastRun.State != PatrolUpdateSkipped || len(h.installer.requests) != 1 {
+		t.Fatalf("without a backup: %+v", plan.LastRun)
+	}
+	h.installer.status.LastBackup = h.now
+	if plan := h.sweep(patrolUpdateRetryAfter + time.Second); plan.LastRun.State != PatrolUpdateInstalled || h.installer.requests[1].CheckOnly {
+		t.Fatalf("after a backup: %+v", plan.LastRun)
+	}
+
+	h = newUpdateHarness(t, nil)
+	h.installer.status = PatrolUpdateStatus{CanCheck: true}
+	h.installer.run = func(PatrolUpdateRequest) PatrolUpdateRun {
+		return PatrolUpdateRun{State: PatrolUpdateChecked, Summary: "Looked for new updates."}
+	}
+	for range 5 {
+		h.sweep(patrolUpdateRetryAfter)
+	}
+	if len(h.installer.requests) != 1 {
+		t.Fatalf("looked %d times in one window", len(h.installer.requests))
+	}
+	h.sweep(24 * time.Hour)
+	if len(h.installer.requests) != 2 {
+		t.Fatal("did not look again the next night")
+	}
+}
+
+func TestPatrolDoesNotInstallWhen(t *testing.T) {
+	for name, test := range map[string]struct {
+		status PatrolUpdateStatus
+		plan   func(*PatrolUpdatePlan)
+		says   string
+	}{
+		"nothing waits":   {status: PatrolUpdateStatus{}},
+		"it can't":        {status: PatrolUpdateStatus{Waiting: 1, Gap: "No agent."}, says: "No agent."},
+		"it may not":      {status: PatrolUpdateStatus{Waiting: 1, Blocked: "All stopped."}, says: "All stopped."},
+		"license ended":   {status: PatrolUpdateStatus{Waiting: 1, NeedsPro: true}, says: "Pulse Pro"},
+		"no backup":       {status: PatrolUpdateStatus{Waiting: 1, Guest: true}, plan: func(p *PatrolUpdatePlan) { p.BackupDays = 7 }, says: "has not seen a backup"},
+		"backup too old":  {status: PatrolUpdateStatus{Waiting: 1, Guest: true, LastBackup: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)}, plan: func(p *PatrolUpdatePlan) { p.BackupDays = 7 }, says: "last backup is"},
+		"day not allowed": {status: PatrolUpdateStatus{Waiting: 1}, plan: func(p *PatrolUpdatePlan) { p.Days = []string{"wed"} }},
+	} {
+		h := newUpdateHarness(t, test.plan)
+		h.installer.status = test.status
+		plan := h.sweep(0)
+		if len(h.installer.requests) != 0 {
+			t.Errorf("%s: installed", name)
+		}
+		if test.says == "" && plan.LastRun != nil {
+			t.Errorf("%s: wrote %+v", name, plan.LastRun)
+		}
+		if test.says != "" && (plan.LastRun == nil || plan.LastRun.State != PatrolUpdateSkipped || !strings.Contains(plan.LastRun.Summary, test.says)) {
+			t.Errorf("%s: last run %+v", name, plan.LastRun)
+		}
+	}
+}
+
+func TestPatrolStopsAfterAFailedUpdateUntilSavedAgain(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.installer.run = func(PatrolUpdateRequest) PatrolUpdateRun {
+		return PatrolUpdateRun{State: PatrolUpdateFailed, Summary: "The new image did not start."}
+	}
+	plan := h.sweep(0)
+	if !plan.Stopped {
+		t.Fatalf("still going after a failure: %+v", plan)
+	}
+	open := h.open()
+	if len(open) != 1 || !IsPatrolRequestedFinding(open[0]) || !strings.Contains(open[0].Description, "The new image did not start.") {
+		t.Fatalf("findings = %+v", open)
+	}
+	if len(h.notified) != 1 {
+		t.Fatalf("notified %d times", len(h.notified))
+	}
+	h.sweep(24 * time.Hour)
+	if len(h.installer.requests) != 1 {
+		t.Fatal("installed again without a person")
+	}
+	plan, err := h.patrol.SaveUpdatePlan(plan, h.now)
+	if err != nil || plan.Stopped {
+		t.Fatalf("saving again: %+v, %v", plan, err)
+	}
+	if open := h.open(); len(open) != 0 {
+		t.Fatalf("the finding stayed open: %+v", open[0])
+	}
+	h.sweep(0)
+	if len(h.installer.requests) != 2 {
+		t.Fatal("did not carry on")
+	}
+}
+
+func TestPatrolTriesASkippedUpdateAFewTimes(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.installer.run = func(PatrolUpdateRequest) PatrolUpdateRun {
+		return PatrolUpdateRun{State: PatrolUpdateSkipped, Summary: "The package manager is busy."}
+	}
+	for range 10 {
+		h.sweep(patrolUpdateRetryAfter)
+	}
+	if len(h.installer.requests) != patrolUpdateMaxAttempts {
+		t.Fatalf("tried %d times", len(h.installer.requests))
+	}
+	if plan, _ := h.plans.Get("pihole"); plan.Stopped || len(h.open()) != 0 {
+		t.Fatal("an update that changed nothing is not a failure")
+	}
+}
+
+func TestPatrolFollowsAnUpdateThatOutlivesPulse(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.installer.run = func(request PatrolUpdateRequest) PatrolUpdateRun {
+		if request.ActionID == "" {
+			if err := request.Planned("action-1"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return PatrolUpdateRun{State: PatrolUpdateRunning}
+	}
+	h.sweep(0)
+	// Past the end of the window: what started is still followed.
+	h.sweep(2 * time.Hour)
+	if len(h.installer.requests) != 2 || h.installer.requests[1].ActionID != "action-1" {
+		t.Fatalf("requests = %+v", h.installer.requests)
+	}
+	plan, _ := h.plans.Get("pihole")
+	if !plan.Stopped || plan.LastRun.State != PatrolUpdateFailed || !strings.Contains(plan.LastRun.Summary, "lost contact") {
+		t.Fatalf("after losing it: %+v", plan)
+	}
+}
+
+func TestPatrolStartsOverWhenPulseStoppedBeforePlanning(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	if err := h.plans.record("pihole", func(plan *PatrolUpdatePlan) {
+		window, _ := plan.OpenWindow(h.now)
+		plan.Progress = PatrolUpdateProgress{Window: window, Attempt: 1, RequestID: "lost", StartedAt: h.now}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h.sweep(0)
+	if len(h.installer.requests) != 1 || h.installer.requests[0].ID == "lost" || h.installer.requests[0].ActionID != "" {
+		t.Fatalf("requests = %+v", h.installer.requests)
+	}
+}
+
+func TestPatrolWithdrawsPermissionWhenTheScheduleChanges(t *testing.T) {
+	for name, change := range map[string]func(*updateHarness){
+		"removed": func(h *updateHarness) { _ = h.patrol.DeleteUpdatePlan("pihole") },
+		"edited": func(h *updateHarness) {
+			plan, _ := h.plans.Get("pihole")
+			_, _ = h.patrol.SaveUpdatePlan(plan, h.now)
+		},
+	} {
+		h := newUpdateHarness(t, nil)
+		h.installer.run = func(request PatrolUpdateRequest) PatrolUpdateRun {
+			if !request.Allowed(h.now) || request.Allowed(h.now.Add(3*time.Hour)) {
+				t.Errorf("%s: permission does not follow the window", name)
+			}
+			change(h)
+			if request.Allowed(h.now) {
+				t.Errorf("%s: still allowed", name)
+			}
+			return PatrolUpdateRun{State: PatrolUpdateSkipped}
+		}
+		h.sweep(0)
+	}
+}
+
+func TestPatrolUpdatePlansSurviveARestart(t *testing.T) {
+	dir := t.TempDir()
+	store, err := NewPatrolUpdatePlanStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Save(dailyUpdatePlan(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := NewPatrolUpdatePlanStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan, found := reopened.Get("pihole"); !found || plan.Schedule() != "every day between 03:00 and 05:00 (Europe/London)" {
+		t.Fatalf("plan = %+v, %v", plan, found)
+	}
+}
+
+func TestPatrolUpdatePlanMovesOnlyBetweenUpdates(t *testing.T) {
+	store := NewInMemoryPatrolUpdatePlanStore()
+	if _, err := store.Save(dailyUpdatePlan(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	running := func(id string) {
+		if err := store.record("pihole", func(plan *PatrolUpdatePlan) { plan.Progress.RequestID = id }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	running("request")
+	if err := store.move("pihole", "pihole-2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, found := store.Get("pihole"); !found {
+		t.Fatal("moved while an update was under way")
+	}
+	running("")
+	if err := store.move("pihole", "pihole-2"); err != nil {
+		t.Fatal(err)
+	}
+	if plan, found := store.Get("pihole-2"); !found || plan.ResourceID != "pihole-2" {
+		t.Fatalf("plan = %+v, %v", plan, found)
+	}
+}
+
+// The same window can hold an attempt from before the schedule was saved again.
+// Its action is a finished record, so the next one needs an identity of its own.
+func TestPatrolUpdateSavedAgainInItsWindowIsANewUpdate(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.installer.run = func(PatrolUpdateRequest) PatrolUpdateRun { return PatrolUpdateRun{State: PatrolUpdateSkipped} }
+	plan := h.sweep(0)
+	plan.EndMinute += 30
+	if _, err := h.patrol.SaveUpdatePlan(plan, h.now); err != nil {
+		t.Fatal(err)
+	}
+	h.sweep(time.Minute)
+	if got := h.installer.requests; len(got) != 2 || got[0].ID == got[1].ID {
+		t.Fatalf("requests = %+v", got)
+	}
+}
+
+// Right after Pulse starts, no agent has reported what its machine allows.
+func TestPatrolUpdatesWaitForAgentsAfterAStart(t *testing.T) {
+	h := newUpdateHarness(t, func(plan *PatrolUpdatePlan) { plan.StartMinute, plan.EndMinute = 0, 24*60-1 })
+	done := make(chan struct{}, 1)
+	h.installer.run = func(PatrolUpdateRequest) PatrolUpdateRun {
+		done <- struct{}{}
+		return PatrolUpdateRun{State: PatrolUpdateInstalled}
+	}
+	h.patrol.SetUpdateInstaller(h.installer)
+	now := time.Now()
+	day := time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, time.UTC)
+	h.patrol.updatesFrom = day.Add(patrolUpdateSettle)
+	h.patrol.startDueUpdates(context.Background(), day)
+	if h.patrol.updatesRunning.Load() {
+		t.Fatal("updates started before agents could report")
+	}
+	h.patrol.startDueUpdates(context.Background(), day.Add(patrolUpdateSettle))
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("updates did not start afterwards")
+	}
+}

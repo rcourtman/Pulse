@@ -1,0 +1,913 @@
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rs/zerolog/log"
+)
+
+// A Patrol watch is a saved instruction that Patrol checks itself, from data
+// Pulse already collects. It needs no AI model: the instruction is read by
+// ReadPatrolInstruction, and a watch that trips raises a finding directly.
+//
+// It is stored as an ordinary Patrol objective whose observer uses the format
+// below, so it shares the objective store, its limits and its API.
+const patrolObserverWatchFormat = "pulse-watch/v1"
+
+const (
+	// PatrolWatchFindingSource marks a finding raised by a watch somebody asked
+	// for. Its notification is the answer to that request, so it is delivered
+	// whatever the setting for findings Patrol comes up with itself.
+	PatrolWatchFindingSource   = "patrol-watch"
+	patrolWatchFindingIDPrefix = "patrol-watch:"
+	patrolWatchResolveCleared  = "patrol_watch:cleared"
+	patrolWatchResolveRemoved  = "patrol_watch:removed"
+	// patrolWatchResolveSuperseded closes a finding kept quiet by maintenance
+	// when the same problem is reported again afterwards.
+	patrolWatchResolveSuperseded = "patrol_watch:maintenance_ended"
+
+	patrolWatchSampleInterval     = 30 * time.Second
+	patrolWatchDiskSampleInterval = 5 * time.Minute
+	patrolWatchLease              = 30 * time.Minute
+	patrolWatchMaxReadingAge      = 5 * time.Minute
+	// patrolWatchSettleTime is how long after starting Pulse a machine may still
+	// be listed as offline only because it has not reported again yet.
+	patrolWatchSettleTime = 2 * time.Minute
+
+	patrolWatchHistoryWindow = 7 * 24 * time.Hour
+	patrolWatchHistoryMin    = 24 * time.Hour
+	// A straight line through the history predicts at most this many times as
+	// far ahead as the history reaches back.
+	patrolWatchForecastReach = 5
+	patrolWatchForecastFit   = 0.6
+	patrolWatchNearlyFull    = 95.0
+)
+
+// PatrolWatchState is what a watch found at its last check.
+type PatrolWatchState string
+
+const (
+	// PatrolWatchChecking means there is no verdict yet: the first check has not
+	// run, or a check failed and Patrol is confirming it.
+	PatrolWatchChecking PatrolWatchState = "checking"
+	PatrolWatchOK       PatrolWatchState = "ok"
+	PatrolWatchTripped  PatrolWatchState = "tripped"
+	// PatrolWatchUnknown means the check ran but the data it needs is missing.
+	PatrolWatchUnknown PatrolWatchState = "unknown"
+)
+
+// PatrolWatchReading is the latest result of a watch.
+type PatrolWatchReading struct {
+	Kind      PatrolWatchKind  `json:"kind"`
+	State     PatrolWatchState `json:"state"`
+	Summary   string           `json:"summary"`
+	CheckedAt *time.Time       `json:"checked_at,omitempty"`
+	// TrippedAt is when the current problem was reported.
+	TrippedAt *time.Time `json:"tripped_at,omitempty"`
+}
+
+// PatrolWatchHistory returns a resource's disk use, in percent, over the given
+// time. It is how a watch sees history without knowing where it is kept.
+type PatrolWatchHistory func(resourceID string, window time.Duration) []MetricPoint
+
+type patrolWatchProbe struct {
+	Runtime string          `json:"runtime"`
+	Watch   PatrolWatchSpec `json:"watch"`
+}
+
+type patrolWatchRuntime struct {
+	mu        sync.Mutex
+	startedAt time.Time
+	// nextDue and readings are keyed by objective ID, failures by objective ID
+	// and resource.
+	nextDue  map[string]time.Time
+	readings map[string]PatrolWatchReading
+	failures map[string]int
+}
+
+func newPatrolWatchRuntime() *patrolWatchRuntime {
+	return &patrolWatchRuntime{
+		nextDue:  make(map[string]time.Time),
+		readings: make(map[string]PatrolWatchReading),
+		failures: make(map[string]int),
+	}
+}
+
+func (s PatrolWatchSpec) sampleInterval() time.Duration {
+	if s.Kind == PatrolWatchDiskFilling || s.Kind == PatrolWatchDisk {
+		return patrolWatchDiskSampleInterval
+	}
+	if s.readsApp() {
+		return patrolAppSampleInterval
+	}
+	return patrolWatchSampleInterval
+}
+
+// confirmations is how many checks in a row must fail before Patrol says so.
+func (s PatrolWatchSpec) confirmations() int {
+	switch s.Kind {
+	case PatrolWatchCPU, PatrolWatchMemory:
+		return max(1, int(time.Duration(s.Minutes)*time.Minute/s.sampleInterval()))
+	default:
+		return 2
+	}
+}
+
+func (s PatrolWatchSpec) valid() bool {
+	percent := s.Threshold >= 1 && s.Threshold < 100
+	switch s.Kind {
+	case PatrolWatchRunning, PatrolWatchSeeding, PatrolWatchBlocking:
+		return true
+	case PatrolWatchDownloads:
+		return s.Hours >= 1 && s.Hours <= patrolWatchMaxStuckHours
+	case PatrolWatchDiskFilling:
+		return s.Days >= 1 && s.Days <= patrolWatchMaxFillDays
+	case PatrolWatchDisk:
+		return percent
+	case PatrolWatchCPU, PatrolWatchMemory:
+		return percent && s.Minutes >= 1 && s.Minutes <= patrolWatchMaxMinutes
+	case PatrolWatchTemperature:
+		return s.Threshold >= 20 && s.Threshold <= 150
+	default:
+		return false
+	}
+}
+
+// SetWatchHistory supplies the history a disk watch predicts from.
+func (p *PatrolService) SetWatchHistory(history PatrolWatchHistory) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.watchHistory = history
+}
+
+// StartWatches begins checking saved watches. They use no AI model, so they run
+// whether or not Patrol itself has been started. Calling it again does nothing.
+func (p *PatrolService) StartWatches(ctx context.Context) {
+	p.mu.Lock()
+	if p.watchStop != nil {
+		p.mu.Unlock()
+		return
+	}
+	stop := make(chan struct{})
+	p.watchStop = stop
+	p.mu.Unlock()
+	p.watchRuntime.mu.Lock()
+	p.watchRuntime.startedAt = time.Now()
+	p.watchRuntime.mu.Unlock()
+	go p.objectiveObserverLoop(ctx, stop)
+}
+
+// StopWatches stops checking saved watches.
+func (p *PatrolService) StopWatches() {
+	p.mu.Lock()
+	stop := p.watchStop
+	p.watchStop = nil
+	p.mu.Unlock()
+	if stop == nil {
+		return
+	}
+	close(stop)
+	p.appRuntime.closeAll()
+	if p.findings != nil {
+		if err := p.findings.ForceSave(); err != nil {
+			log.Error().Err(err).Msg("Patrol watches: failed to save findings on stop")
+		}
+	}
+}
+
+// PatrolInstructionReading is a part of an instruction together with whether
+// Patrol can act on it for a particular resource.
+type PatrolInstructionReading struct {
+	Kind PatrolInstructionKind `json:"kind"`
+	// Text is the part in the person's own words.
+	Text string `json:"text"`
+	// Brief is what Patrol would save. Empty when it would save nothing.
+	Brief string `json:"brief,omitempty"`
+	// Detail says how a watch works, or why Patrol cannot do this part.
+	Detail string `json:"detail"`
+	Ready  bool   `json:"ready"`
+}
+
+// ReadInstruction explains what Patrol would do with an instruction about one
+// resource. It saves nothing.
+func (p *PatrolService) ReadInstruction(text, resourceID string) ([]PatrolInstructionReading, bool) {
+	resource, found := p.watchResources()[canonicalPatrolScopeToken(resourceID)]
+	if !found {
+		return nil, false
+	}
+	p.mu.RLock()
+	service := p.aiService
+	patrolEnabled := p.config.Enabled && strings.TrimSpace(p.config.RuntimeBlockedReason) == ""
+	p.mu.RUnlock()
+	modelReady := patrolEnabled && service != nil && service.IsEnabled()
+
+	parts := ReadPatrolInstruction(text, resource.Name)
+	readings := make([]PatrolInstructionReading, 0, len(parts))
+	for _, part := range parts {
+		reading := PatrolInstructionReading{Kind: part.Kind, Text: part.Text}
+		switch part.Kind {
+		case PatrolInstructionWatch:
+			reading.Brief = part.Watch.Brief()
+			gap := patrolWatchGap(resource, *part.Watch)
+			if part.Watch.readsApp() {
+				_, gap = p.appConnectionFor(resource.ID, *part.Watch)
+			}
+			if gap != "" {
+				reading.Detail = gap
+				break
+			}
+			reading.Ready = true
+			reading.Detail = part.Watch.describe()
+		case PatrolInstructionDo:
+			reading.Detail = "Patrol won't do this from an instruction. To have it install updates, set a time under Updates."
+		default:
+			if modelReady {
+				reading.Brief = part.Text
+				reading.Ready = true
+				reading.Detail = "Your AI model will work out how to watch this. Patrol shows here whether it could."
+				break
+			}
+			reading.Detail = "Patrol can't watch this by itself. With an AI model connected, it can try to work out how."
+		}
+		readings = append(readings, reading)
+	}
+	return readings, true
+}
+
+func (s PatrolWatchSpec) describe() string {
+	switch s.Kind {
+	case PatrolWatchRunning:
+		return "Checked every 30 seconds. Tells you after 2 checks in a row find it stopped."
+	case PatrolWatchDiskFilling:
+		return "Checked every 5 minutes, using up to 7 days of history. Also tells you at 95% full."
+	case PatrolWatchDisk:
+		return "Checked every 5 minutes. Tells you after 2 checks in a row are over the limit."
+	case PatrolWatchTemperature:
+		return "Checked every 30 seconds. Tells you after 2 checks in a row are over the limit."
+	case PatrolWatchDownloads:
+		return fmt.Sprintf("Checked every minute. Tells you when something is waiting and nothing has moved for %s, or when the download client or indexers fail.", formatPatrolWatchHours(s.Hours))
+	case PatrolWatchSeeding:
+		return "Checked every minute. Tells you when no finished torrent is seeding, one has an error, or qBittorrent is offline."
+	case PatrolWatchBlocking:
+		return "Checked every minute. Tells you when blocking is turned off for good or DNS stops answering. A timed pause is fine."
+	default:
+		return fmt.Sprintf("Checked every 30 seconds. Tells you when every check for %s is over the limit.", formatPatrolWatchMinutes(s.Minutes))
+	}
+}
+
+// patrolWatchGap says what is missing before a watch could work, or nothing.
+func patrolWatchGap(resource unifiedresources.Resource, spec PatrolWatchSpec) string {
+	switch spec.Kind {
+	case PatrolWatchDiskFilling, PatrolWatchDisk:
+		if _, _, ok := patrolWatchDiskUse(resource); !ok {
+			return "Pulse can't see disk use here. " + patrolWatchDataHint(resource)
+		}
+	case PatrolWatchCPU:
+		if _, ok := patrolResourceMetricValue(resource, "cpu_percent"); !ok {
+			return "Pulse can't see CPU use here."
+		}
+	case PatrolWatchMemory:
+		if resource.Metrics == nil || resource.Metrics.Memory == nil {
+			return "Pulse can't see memory use here. " + patrolWatchDataHint(resource)
+		}
+	case PatrolWatchTemperature:
+		if _, ok := patrolResourceMetricValue(resource, "temperature_celsius"); !ok {
+			return "Pulse has no temperature reading here."
+		}
+	}
+	return ""
+}
+
+func patrolWatchDataHint(resource unifiedresources.Resource) string {
+	if resource.Type == unifiedresources.ResourceTypeVM {
+		return "Turn on the QEMU guest agent or install the Pulse agent inside the VM."
+	}
+	if resource.Type == unifiedresources.ResourceTypeAppContainer {
+		return "Ask for this on the machine it runs on instead."
+	}
+	return "Install the Pulse agent to add it."
+}
+
+func (p *PatrolService) watchResources() map[string]unifiedresources.Resource {
+	p.mu.RLock()
+	provider := p.unifiedResourceProvider
+	p.mu.RUnlock()
+	return patrolUnifiedResourcesByID(patrolRuntimeState{unifiedResourceProvider: provider})
+}
+
+// InstallWatch turns a saved instruction into a running watch when Patrol can
+// read all of it without AI. Anything else is returned unchanged.
+func (p *PatrolService) InstallWatch(objective PatrolObjective, now time.Time) PatrolObjective {
+	if p == nil || !patrolWatchInstallable(objective) {
+		return objective
+	}
+	return p.installWatch(objective, p.watchResources(), now)
+}
+
+func patrolWatchInstallable(objective PatrolObjective) bool {
+	rejected := objective.Status == PatrolObjectiveActive && objective.Observer != nil && objective.Observer.State == PatrolObserverRejected
+	return (rejected || patrolObjectiveNeedsPlanning(objective)) && len(objective.Scope.ResourceIDs) > 0
+}
+
+func (p *PatrolService) installWatch(objective PatrolObjective, resources map[string]unifiedresources.Resource, now time.Time) PatrolObjective {
+	store := p.GetObjectiveStore()
+	if store == nil {
+		return objective
+	}
+	name := ""
+	if len(objective.Scope.ResourceIDs) == 1 {
+		name = resources[canonicalPatrolScopeToken(objective.Scope.ResourceIDs[0])].Name
+	}
+	spec, ok := patrolWatchForBrief(objective.Brief, name)
+	// Extra context may change what was meant, so leave that to a model.
+	if !ok || strings.TrimSpace(objective.OptionalContext) != "" {
+		return objective
+	}
+	probe, err := json.Marshal(patrolWatchProbe{Runtime: patrolObserverWatchFormat, Watch: spec})
+	if err != nil {
+		return objective
+	}
+	updated, err := store.ProposeObserver(objective.ID, ProposePatrolObserverInput{
+		ExpectedRevision: objective.Revision,
+		EvidenceFit:      PatrolObserverEvidenceFitDirect,
+		Interpretation:   spec.Brief(),
+		TriggerKinds:     []PatrolObserverTriggerKind{PatrolObserverTriggerInterval},
+		ProbeJSON:        string(probe),
+		WakeEvidence:     spec.describe(),
+		RequirementsJSON: "{}",
+		Actor:            "patrol:watch",
+	}, now)
+	for err == nil && updated.Observer.State != PatrolObserverInstalled {
+		next := *clonePatrolObserver(updated.Observer)
+		if artifact, found := store.GetObserverArtifact(objective.ID); found {
+			next.Artifact = &artifact
+		}
+		if next.State == PatrolObserverProposed {
+			next.State = PatrolObserverValidated
+		} else {
+			next.State = PatrolObserverInstalled
+		}
+		updated, err = store.RecordObserver(objective.ID, updated.Revision, next, "patrol:watch", now)
+	}
+	if err != nil {
+		if !errors.Is(err, ErrPatrolObjectiveConflict) {
+			log.Warn().Err(err).Str("objective_id", objective.ID).Msg("Patrol watch could not be started")
+		}
+		if current, found := store.Get(objective.ID, now); found {
+			return current
+		}
+		return objective
+	}
+	return updated
+}
+
+// patrolWatchSpecFor returns the watch an objective runs, if it is one. Only
+// Pulse installs watches: a model that proposes this format stays at proposed,
+// and the observer runtime then rejects it.
+func patrolWatchSpecFor(store *PatrolObjectiveStore, objective PatrolObjective) (PatrolWatchSpec, bool) {
+	if store == nil || objective.Observer == nil || objective.Observer.State != PatrolObserverInstalled {
+		return PatrolWatchSpec{}, false
+	}
+	artifact, ok := store.GetObserverArtifact(objective.ID)
+	if !ok {
+		return PatrolWatchSpec{}, false
+	}
+	var probe patrolWatchProbe
+	if err := json.Unmarshal(artifact.Probe, &probe); err != nil || probe.Runtime != patrolObserverWatchFormat || !probe.Watch.valid() {
+		return PatrolWatchSpec{}, false
+	}
+	return probe.Watch, true
+}
+
+// WatchReading returns the latest result of an objective that is a watch.
+func (p *PatrolService) WatchReading(objective PatrolObjective) (PatrolWatchReading, bool) {
+	if p == nil || p.watchRuntime == nil || objective.Status != PatrolObjectiveActive {
+		return PatrolWatchReading{}, false
+	}
+	spec, ok := patrolWatchSpecFor(p.GetObjectiveStore(), objective)
+	if !ok {
+		return PatrolWatchReading{}, false
+	}
+	p.watchRuntime.mu.Lock()
+	defer p.watchRuntime.mu.Unlock()
+	if reading, found := p.watchRuntime.readings[objective.ID]; found && reading.Kind == spec.Kind {
+		return reading, true
+	}
+	return PatrolWatchReading{Kind: spec.Kind, State: PatrolWatchChecking, Summary: "First check is about to run."}, true
+}
+
+// processWatches checks every watch that is due and returns the objectives that
+// are not watches, for the model-designed observers to handle.
+func (p *PatrolService) processWatches(store *PatrolObjectiveStore, objectives []PatrolObjective, now time.Time) ([]PatrolObjective, []patrolObserverHealthUpdate) {
+	if p.watchRuntime == nil {
+		return objectives, nil
+	}
+	var resources map[string]unifiedresources.Resource
+	inventory := func() map[string]unifiedresources.Resource {
+		if resources == nil {
+			p.refreshReadStateForRun()
+			resources = p.watchResources()
+		}
+		return resources
+	}
+
+	rest := make([]PatrolObjective, 0, len(objectives))
+	active := make(map[string]bool)
+	var health []patrolObserverHealthUpdate
+	for _, objective := range objectives {
+		// Saved before this build could read it, or while Patrol was not running.
+		if patrolWatchInstallable(objective) {
+			objective = p.installWatch(objective, inventory(), now)
+		}
+		spec, ok := patrolWatchSpecFor(store, objective)
+		if !ok {
+			rest = append(rest, objective)
+			continue
+		}
+		if objective.Status != PatrolObjectiveActive {
+			continue
+		}
+		active[objective.ID] = true
+		if !p.watchRuntime.claim(objective.ID, now, spec.sampleInterval()) {
+			continue
+		}
+		state := p.checkWatch(objective, spec, inventory(), now)
+		if validUntil := objective.Observer.ValidUntil; state != PatrolWatchUnknown && (validUntil == nil || validUntil.Sub(now) <= patrolWatchLease/2) {
+			health = append(health, patrolObserverHealthUpdate{
+				ObjectiveID: objective.ID, ObserverID: objective.Observer.ID, Version: objective.Observer.Version,
+				ValidUntil: now.Add(patrolWatchLease), EvidenceAt: now,
+			})
+		}
+	}
+	p.watchRuntime.retain(active)
+	p.resolveRemovedWatchFindings(active)
+	return rest, health
+}
+
+func (r *patrolWatchRuntime) claim(objectiveID string, now time.Time, interval time.Duration) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if due, found := r.nextDue[objectiveID]; found && now.Before(due) {
+		return false
+	}
+	r.nextDue[objectiveID] = now.Add(interval)
+	return true
+}
+
+func (r *patrolWatchRuntime) retain(active map[string]bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for id := range r.nextDue {
+		if !active[id] {
+			delete(r.nextDue, id)
+			delete(r.readings, id)
+		}
+	}
+	for key := range r.failures {
+		if id, _, _ := strings.Cut(key, "\x00"); !active[id] {
+			delete(r.failures, key)
+		}
+	}
+}
+
+// recordFailure counts checks in a row that failed for one resource.
+func (r *patrolWatchRuntime) recordFailure(objectiveID, resourceID string, failed bool) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := objectiveID + "\x00" + resourceID
+	if !failed {
+		delete(r.failures, key)
+		return 0
+	}
+	r.failures[key]++
+	return r.failures[key]
+}
+
+// patrolWatchSample is one check of one resource.
+type patrolWatchSample struct {
+	state   PatrolWatchState
+	summary string
+	// title and description say what is wrong when state is tripped.
+	title       string
+	description string
+	category    FindingCategory
+}
+
+func (p *PatrolService) checkWatch(objective PatrolObjective, spec PatrolWatchSpec, resources map[string]unifiedresources.Resource, now time.Time) PatrolWatchState {
+	open := p.openWatchFindings(objective.ID)
+	summaries := make(map[PatrolWatchState][]string)
+	several := len(objective.Scope.ResourceIDs) > 1
+	var trippedAt *time.Time
+	for _, resourceID := range objective.Scope.ResourceIDs {
+		resource, found := resources[canonicalPatrolScopeToken(resourceID)]
+		sample := patrolWatchSample{state: PatrolWatchUnknown, summary: "Pulse can't see this right now."}
+		if found {
+			sample = p.sampleWatch(resource, spec, now)
+		}
+		current := open[resourceID]
+		switch sample.state {
+		case PatrolWatchTripped:
+			failures := p.watchRuntime.recordFailure(objective.ID, resourceID, true)
+			if current == nil && failures < spec.confirmations() {
+				// Not reported yet, so neither a problem nor fine.
+				sample.state = PatrolWatchChecking
+				sample.summary += " Checking again before telling you."
+				break
+			}
+			if current != nil && p.findings.operatorSuppressionLifted(current, now) {
+				// It began during maintenance, was kept quiet, and outlasted it.
+				p.resolveWatchFinding(current.ID, patrolWatchResolveSuperseded)
+				current = p.raiseWatchFinding(objective, resource, spec, sample, now)
+			} else if current == nil && failures == spec.confirmations() {
+				// Once per problem: resolving the finding by hand does not bring
+				// it back until the problem has cleared and returned.
+				current = p.raiseWatchFinding(objective, resource, spec, sample, now)
+			}
+			if current != nil && (trippedAt == nil || current.DetectedAt.Before(*trippedAt)) {
+				detected := current.DetectedAt
+				trippedAt = &detected
+			}
+		case PatrolWatchOK:
+			p.watchRuntime.recordFailure(objective.ID, resourceID, false)
+			if current != nil {
+				p.resolveWatchFinding(current.ID, patrolWatchResolveCleared)
+			}
+		}
+		// Missing data neither confirms nor clears a problem.
+		summary := sample.summary
+		if several {
+			name := resource.Name
+			if name == "" {
+				name = resourceID
+			}
+			summary = name + ": " + summary
+		}
+		summaries[sample.state] = append(summaries[sample.state], summary)
+	}
+
+	reading := PatrolWatchReading{Kind: spec.Kind, CheckedAt: &now, TrippedAt: trippedAt}
+	for _, state := range []PatrolWatchState{PatrolWatchTripped, PatrolWatchUnknown, PatrolWatchChecking, PatrolWatchOK} {
+		if len(summaries[state]) == 0 {
+			continue
+		}
+		reading.State = state
+		if state == PatrolWatchOK && several {
+			reading.Summary = fmt.Sprintf("All %d are fine.", len(summaries[state]))
+		} else {
+			reading.Summary = strings.Join(summaries[state], " ")
+		}
+		break
+	}
+	p.watchRuntime.mu.Lock()
+	p.watchRuntime.readings[objective.ID] = reading
+	p.watchRuntime.mu.Unlock()
+	return reading.State
+}
+
+func (p *PatrolService) sampleWatch(resource unifiedresources.Resource, spec PatrolWatchSpec, now time.Time) patrolWatchSample {
+	if spec.readsApp() {
+		// The app answers for itself, however Pulse sees the machine it is on.
+		return p.sampleApp(resource, spec, now)
+	}
+	name := patrolWatchResourceName(resource)
+	unknown := func(summary string) patrolWatchSample {
+		return patrolWatchSample{state: PatrolWatchUnknown, summary: summary}
+	}
+	seen := resource.LastSeen
+	if seen.IsZero() {
+		seen = resource.UpdatedAt
+	}
+	offline := resource.Status == unifiedresources.StatusOffline
+	if spec.Kind == PatrolWatchRunning && offline && p.watchRuntime.settling(now) {
+		return unknown("Pulse has just started and is waiting for fresh data.")
+	}
+	// A machine that reports for itself goes quiet when it stops, so for those
+	// the silence behind an offline status is the evidence, not a gap in it.
+	silenceIsEvidence := spec.Kind == PatrolWatchRunning && offline && patrolWatchReportsItself(resource)
+	if !silenceIsEvidence && !seen.IsZero() && now.Sub(seen) > patrolWatchMaxReadingAge {
+		return unknown("Pulse has had no fresh data for " + formatPatrolWatchAge(now.Sub(seen)) + ".")
+	}
+
+	if spec.Kind == PatrolWatchRunning {
+		switch resource.Status {
+		case unifiedresources.StatusOffline:
+			if patrolWatchReportsItself(resource) {
+				return patrolWatchSample{
+					state: PatrolWatchTripped, summary: "Offline.", category: FindingCategoryReliability,
+					title:       name + " has gone offline",
+					description: "Pulse can no longer reach " + name + ". It may have stopped or lost its connection.",
+				}
+			}
+			return patrolWatchSample{
+				state: PatrolWatchTripped, summary: "Stopped.", category: FindingCategoryReliability,
+				title:       name + " has stopped",
+				description: name + " is no longer running.",
+			}
+		case unifiedresources.StatusOnline, unifiedresources.StatusWarning:
+			return patrolWatchSample{state: PatrolWatchOK, summary: "Running."}
+		default:
+			return unknown("Pulse can't tell whether this is running.")
+		}
+	}
+	// A stopped guest reports zeros, which are not readings.
+	if offline {
+		return unknown("Not running, so there is nothing to measure.")
+	}
+	if gap := patrolWatchGap(resource, spec); gap != "" {
+		return unknown(strings.TrimSpace(gap))
+	}
+
+	switch spec.Kind {
+	case PatrolWatchDiskFilling:
+		return p.sampleDiskFilling(resource, name, spec, now)
+	case PatrolWatchDisk:
+		used, where, _ := patrolWatchDiskUse(resource)
+		sample := patrolWatchSample{state: PatrolWatchOK, summary: fmt.Sprintf("%.0f%% full%s.", used, where)}
+		if used > spec.Threshold {
+			sample.state, sample.category = PatrolWatchTripped, FindingCategoryCapacity
+			sample.title = fmt.Sprintf("%s disk is over %s%%", name, formatPatrolWatchNumber(spec.Threshold))
+			sample.description = fmt.Sprintf("The disk%s is %.0f%% full.", where, used)
+		}
+		return sample
+	case PatrolWatchTemperature:
+		value, _ := patrolResourceMetricValue(resource, "temperature_celsius")
+		sample := patrolWatchSample{state: PatrolWatchOK, summary: fmt.Sprintf("%.0f°C.", value)}
+		if value > spec.Threshold {
+			sample.state, sample.category = PatrolWatchTripped, FindingCategoryPerformance
+			sample.title = fmt.Sprintf("%s is over %s°C", name, formatPatrolWatchNumber(spec.Threshold))
+			sample.description = fmt.Sprintf("The temperature is %.0f°C.", value)
+		}
+		return sample
+	default:
+		label, metric := "CPU", "cpu_percent"
+		if spec.Kind == PatrolWatchMemory {
+			label, metric = "Memory", "memory_percent"
+			if resource.Type == unifiedresources.ResourceTypeVM || resource.Type == unifiedresources.ResourceTypeSystemContainer {
+				if evidence := unifiedresources.GuestMemoryEvidenceForResource(&resource, now); !evidence.PressureKnown {
+					return unknown("Pulse can't tell how much of this memory is really in use. " + patrolWatchDataHint(resource))
+				}
+			}
+		}
+		value, _ := patrolResourceMetricValue(resource, metric)
+		sample := patrolWatchSample{state: PatrolWatchOK, summary: fmt.Sprintf("%s at %.0f%%.", label, value)}
+		if value > spec.Threshold {
+			sample.state, sample.category = PatrolWatchTripped, FindingCategoryPerformance
+			sample.title = fmt.Sprintf("%s %s has stayed over %s%%", name, patrolWatchMetricLabel(label), formatPatrolWatchNumber(spec.Threshold))
+			sample.description = fmt.Sprintf("%s use is %.0f%% and has been over %s%% for at least %s.", label, value, formatPatrolWatchNumber(spec.Threshold), formatPatrolWatchMinutes(spec.Minutes))
+		}
+		return sample
+	}
+}
+
+// patrolWatchReportsItself is true for a machine Pulse hears from directly,
+// rather than through the host it runs on.
+func patrolWatchReportsItself(resource unifiedresources.Resource) bool {
+	switch resource.Type {
+	case unifiedresources.ResourceTypeAgent, unifiedresources.ResourceTypePBS, unifiedresources.ResourceTypePMG:
+		return true
+	default:
+		return false
+	}
+}
+
+func (r *patrolWatchRuntime) settling(now time.Time) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return !r.startedAt.IsZero() && now.Sub(r.startedAt) < patrolWatchSettleTime
+}
+
+func patrolWatchMetricLabel(label string) string {
+	if label == "Memory" {
+		return "memory"
+	}
+	return label
+}
+
+func patrolWatchResourceName(resource unifiedresources.Resource) string {
+	if name := strings.TrimSpace(resource.Name); name != "" {
+		return name
+	}
+	return resource.ID
+}
+
+func (p *PatrolService) sampleDiskFilling(resource unifiedresources.Resource, name string, spec PatrolWatchSpec, now time.Time) patrolWatchSample {
+	used, where, _ := patrolWatchDiskUse(resource)
+	level := fmt.Sprintf("%.0f%% full%s", used, where)
+	if used >= patrolWatchNearlyFull {
+		return patrolWatchSample{
+			state: PatrolWatchTripped, category: FindingCategoryCapacity, summary: level + ".",
+			title:       name + " disk is nearly full",
+			description: fmt.Sprintf("The disk%s is %.0f%% full.", where, used),
+		}
+	}
+	p.mu.RLock()
+	history := p.watchHistory
+	p.mu.RUnlock()
+	overall, _ := patrolResourceMetricValue(resource, "disk_percent")
+	if history == nil {
+		return patrolWatchSample{state: PatrolWatchOK, summary: level + ". Patrol has no history to predict from."}
+	}
+	trend := patrolDiskTrendFrom(history(resource.ID, patrolWatchHistoryWindow), overall)
+	switch {
+	case trend.span < patrolWatchHistoryMin:
+		return patrolWatchSample{state: PatrolWatchOK, summary: level + ". Patrol needs a day of history before it can predict."}
+	case !trend.filling:
+		return patrolWatchSample{state: PatrolWatchOK, summary: level + " and not filling up."}
+	case trend.daysToFull > float64(spec.Days):
+		return patrolWatchSample{state: PatrolWatchOK, summary: fmt.Sprintf("%s. At this rate it fills in about %s.", level, formatPatrolWatchDays(trend.daysToFull))}
+	}
+	days := formatPatrolWatchDays(trend.daysToFull)
+	return patrolWatchSample{
+		state: PatrolWatchTripped, category: FindingCategoryCapacity,
+		summary:     fmt.Sprintf("%s. At this rate it fills in about %s.", level, days),
+		title:       fmt.Sprintf("%s disk will fill up in about %s", name, days),
+		description: fmt.Sprintf("The disk is %.0f%% full and has been growing by about %.1f%% a day.", overall, trend.perDay),
+	}
+}
+
+type patrolDiskTrend struct {
+	span       time.Duration
+	perDay     float64
+	daysToFull float64
+	// filling is true when growth is steady enough to predict from.
+	filling bool
+}
+
+// patrolDiskTrendFrom fits a straight line to disk use against real time, so
+// uneven sampling does not skew it.
+func patrolDiskTrendFrom(points []MetricPoint, current float64) patrolDiskTrend {
+	if len(points) < 2 {
+		return patrolDiskTrend{}
+	}
+	points = append([]MetricPoint(nil), points...)
+	sort.Slice(points, func(i, j int) bool { return points[i].Timestamp.Before(points[j].Timestamp) })
+	start := points[0].Timestamp
+	trend := patrolDiskTrend{span: points[len(points)-1].Timestamp.Sub(start)}
+	if trend.span < patrolWatchHistoryMin || len(points) < 12 {
+		return trend
+	}
+	var sumX, sumY float64
+	for _, point := range points {
+		sumX += point.Timestamp.Sub(start).Hours() / 24
+		sumY += point.Value
+	}
+	count := float64(len(points))
+	meanX, meanY := sumX/count, sumY/count
+	var covariance, varianceX, varianceY float64
+	for _, point := range points {
+		dx, dy := point.Timestamp.Sub(start).Hours()/24-meanX, point.Value-meanY
+		covariance += dx * dy
+		varianceX += dx * dx
+		varianceY += dy * dy
+	}
+	if varianceX == 0 || varianceY == 0 {
+		return trend
+	}
+	trend.perDay = covariance / varianceX
+	fit := covariance * covariance / (varianceX * varianceY)
+	if trend.perDay < 0.1 || fit < patrolWatchForecastFit {
+		return trend
+	}
+	trend.daysToFull = (100 - current) / trend.perDay
+	trend.filling = trend.daysToFull <= trend.span.Hours()/24*patrolWatchForecastReach
+	return trend
+}
+
+// patrolWatchDiskUse returns the fullest filesystem, which is the one that
+// causes trouble first, and where it is when there are several.
+func patrolWatchDiskUse(resource unifiedresources.Resource) (percent float64, where string, ok bool) {
+	var disks []unifiedresources.DiskInfo
+	if resource.Proxmox != nil {
+		disks = resource.Proxmox.Disks
+	}
+	if resource.Agent != nil && len(resource.Agent.Disks) > 0 {
+		disks = resource.Agent.Disks
+	}
+	for _, disk := range disks {
+		if disk.Total <= 0 || disk.Used < 0 || disk.Used > disk.Total {
+			continue
+		}
+		used := float64(disk.Used) / float64(disk.Total) * 100
+		if !ok || used > percent {
+			percent, ok = used, true
+			if len(disks) > 1 && disk.Mountpoint != "" {
+				where = " on " + disk.Mountpoint
+			}
+		}
+	}
+	if ok {
+		return percent, where, true
+	}
+	percent, ok = patrolResourceMetricValue(resource, "disk_percent")
+	// Proxmox reports 0 for a VM whose disks it cannot look inside.
+	return percent, "", ok && percent > 0
+}
+
+func formatPatrolWatchDays(days float64) string {
+	switch {
+	case days < 1:
+		return "a day"
+	case days < 14:
+		if rounded := int(math.Round(days)); rounded > 1 {
+			return fmt.Sprintf("%d days", rounded)
+		}
+		return "a day"
+	case days < 60:
+		return fmt.Sprintf("%d weeks", int(math.Round(days/7)))
+	default:
+		return fmt.Sprintf("%d months", int(math.Round(days/30)))
+	}
+}
+
+func formatPatrolWatchAge(age time.Duration) string {
+	switch {
+	case age < 2*time.Hour:
+		return fmt.Sprintf("%d minutes", int(age.Minutes()))
+	case age < 48*time.Hour:
+		return fmt.Sprintf("%d hours", int(age.Hours()))
+	default:
+		return fmt.Sprintf("%d days", int(age.Hours()/24))
+	}
+}
+
+func patrolWatchFindingPrefix(objectiveID string) string {
+	return patrolWatchFindingIDPrefix + objectiveID + ":"
+}
+
+// IsPatrolWatchFinding reports whether a finding came from a watch that
+// somebody asked for.
+func IsPatrolWatchFinding(f *Finding) bool {
+	return f != nil && strings.HasPrefix(f.ID, patrolWatchFindingIDPrefix)
+}
+
+// openWatchFindings returns the unresolved findings of a watch by resource. One
+// that was dismissed or snoozed still counts: the problem has been reported and
+// has not gone away.
+func (p *PatrolService) openWatchFindings(objectiveID string) map[string]*Finding {
+	open := make(map[string]*Finding)
+	prefix := patrolWatchFindingPrefix(objectiveID)
+	for _, finding := range p.findings.GetAll(nil) {
+		if finding.ResolvedAt == nil && strings.HasPrefix(finding.ID, prefix) {
+			open[finding.ResourceID] = finding
+		}
+	}
+	return open
+}
+
+// raiseWatchFinding reports a problem. Each occurrence is its own finding,
+// because a finding that comes back is not announced again and the person asked
+// to be told.
+func (p *PatrolService) raiseWatchFinding(objective PatrolObjective, resource unifiedresources.Resource, spec PatrolWatchSpec, sample patrolWatchSample, now time.Time) *Finding {
+	finding := &Finding{
+		ID:           fmt.Sprintf("%s%s:%d", patrolWatchFindingPrefix(objective.ID), resource.ID, now.Unix()),
+		Key:          "patrol-watch-" + strings.ReplaceAll(string(spec.Kind), "_", "-"),
+		Severity:     FindingSeverityWarning,
+		Category:     sample.category,
+		ResourceID:   resource.ID,
+		ResourceName: patrolWatchResourceName(resource),
+		ResourceType: string(resource.Type),
+		Title:        sample.title,
+		Description:  fmt.Sprintf("%s You asked Patrol: “%s”.", sample.description, objective.Brief),
+		Source:       PatrolWatchFindingSource,
+		DetectedAt:   now,
+		LastSeenAt:   now,
+	}
+	if resource.Proxmox != nil {
+		finding.Node = resource.Proxmox.NodeName
+	}
+	p.recordFinding(finding)
+	return p.findings.Get(finding.ID)
+}
+
+func (p *PatrolService) resolveWatchFinding(id, reason string) {
+	p.findings.resolveOpen(id, reason)
+	p.mu.RLock()
+	resolveUnified := p.unifiedFindingResolver
+	p.mu.RUnlock()
+	if resolveUnified != nil {
+		resolveUnified(id)
+	}
+}
+
+// resolveRemovedWatchFindings closes what a deleted, paused or edited watch left
+// open. Nothing checks it any more, so it could never clear.
+func (p *PatrolService) resolveRemovedWatchFindings(active map[string]bool) {
+	for _, finding := range p.findings.GetAll(nil) {
+		if finding.ResolvedAt != nil || !IsPatrolWatchFinding(finding) {
+			continue
+		}
+		objectiveID, _, _ := strings.Cut(strings.TrimPrefix(finding.ID, patrolWatchFindingIDPrefix), ":")
+		if !active[objectiveID] {
+			p.resolveWatchFinding(finding.ID, patrolWatchResolveRemoved)
+		}
+	}
+}

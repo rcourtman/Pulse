@@ -1,3 +1,4 @@
+import { sessionCanExecuteAI } from '@/stores/sessionCapabilities';
 import { createMemo, type Accessor } from 'solid-js';
 import type { Resource, ResourceRelationship } from '@/types/resource';
 import type { HostNetworkInterface } from '@/types/api';
@@ -99,7 +100,10 @@ import { getMailGatewayStaleNotice } from '@/features/proxmox/ProxmoxMailGateway
 import { getTrueNASStaleNotice } from '@/utils/truenasDatasetState';
 import { getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 
-type DrawerTab = 'overview' | 'manage' | 'mail' | 'namespaces' | 'debug';
+// What Patrol can watch by itself: things that run, with readings of their own.
+const PATROL_TAB_TYPES: ReadonlySet<string> = new Set(['app-container', 'agent']);
+
+type DrawerTab = 'overview' | 'patrol' | 'manage' | 'mail' | 'namespaces' | 'debug';
 
 interface UseResourceDetailDrawerDerivedStateOptions {
   resource: Resource;
@@ -109,6 +113,14 @@ interface UseResourceDetailDrawerDerivedStateOptions {
   resourceIntelligence: Accessor<ResourceIntelligence | null>;
   resourceRelationships?: Accessor<readonly ResourceRelationship[] | null | undefined>;
 }
+
+const isTrueNASDirectDrawerResource = (resource: Resource): boolean =>
+  resource.platformType === 'truenas' ||
+  resource.platformScopes?.includes('truenas') === true ||
+  resource.sources?.includes('truenas') === true ||
+  resource.storage?.platform === 'truenas' ||
+  Boolean(resource.truenas) ||
+  isTrueNASSystemResource(resource);
 
 export const useResourceDetailDrawerDerivedState = (
   options: UseResourceDetailDrawerDerivedStateOptions,
@@ -126,18 +138,19 @@ export const useResourceDetailDrawerDerivedState = (
   const resolveResourceLabel = (resourceId: string): string =>
     resolveResourceLabelInput?.(resourceId)?.trim() || resourceId;
   const dockerContainerStaleNoticeBase = createMemo(() =>
-    resource().type === 'app-container'
+    resource().type === 'app-container' && !isTrueNASDirectDrawerResource(resource())
       ? getDockerContainerStaleNotice(resource(), parentHost())
       : null,
   );
   // A container's dot reads its run state, health check, and Docker source
   // freshness, the same mapper its table row uses, so a stale or unhealthy
-  // container is not green here while amber/red in the row above. Kubernetes
-  // resources opened directly without a table-supplied indicator likewise avoid
-  // reading green when Kubernetes collection is stale, degraded, or errored.
+  // container is not green here while amber/red in the row above. Kubernetes,
+  // VMware, Proxmox secondary, and TrueNAS resources opened directly without a
+  // table-supplied indicator likewise avoid reading green when collection is
+  // stale, degraded, or errored.
   const statusIndicator = createMemo(() => {
     const current = resource();
-    if (current.type === 'app-container') {
+    if (current.type === 'app-container' && !isTrueNASDirectDrawerResource(current)) {
       return applyDockerSourceFreshness(current, mapDockerContainerStatus(current), () =>
         dockerContainerStaleNoticeBase(),
       );
@@ -145,6 +158,16 @@ export const useResourceDetailDrawerDerivedState = (
     const base =
       getAgentFirstReportStatusIndicator(current) ??
       getAgentStatusIndicator({ status: current.status });
+    if (
+      isTrueNASDirectDrawerResource(current) &&
+      base.variant !== 'danger' &&
+      base.variant !== 'warning'
+    ) {
+      const truenasFreshness = getTrueNASStaleNotice(current);
+      if (truenasFreshness) {
+        return { variant: 'warning' as const, label: truenasFreshness.badge };
+      }
+    }
     const isKubernetesDirectResource =
       current.type.startsWith('k8s-') ||
       current.type === 'pod' ||
@@ -508,6 +531,9 @@ export const useResourceDetailDrawerDerivedState = (
       // A resource with stored history charts it on Overview; there is no
       // separate History tab repeating those charts at another range.
       { id: 'overview' as DrawerTab, label: 'Overview' },
+      ...(PATROL_TAB_TYPES.has(resource().type) && sessionCanExecuteAI()
+        ? [{ id: 'patrol' as DrawerTab, label: 'Patrol' }]
+        : []),
       { id: 'manage' as DrawerTab, label: 'Manage' },
       ...(resource().type === 'pmg' ? [{ id: 'mail' as DrawerTab, label: 'Mail' }] : []),
       // Deployments and Swarm services have their own platform tabs

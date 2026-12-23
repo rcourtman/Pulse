@@ -138,6 +138,26 @@ export interface PatrolObjectiveCoverage {
   last_evidence_at?: string;
 }
 
+export type PatrolWatchState = 'checking' | 'ok' | 'tripped' | 'unknown';
+
+/** The latest result of an objective Patrol checks itself, without AI. */
+export interface PatrolWatchReading {
+  kind: string;
+  state: PatrolWatchState;
+  summary: string;
+  checked_at?: string;
+  tripped_at?: string;
+}
+
+/** One part of an instruction, as Patrol understood it. */
+export interface PatrolInstructionPart {
+  kind: 'watch' | 'do' | 'unclear';
+  text: string;
+  brief?: string;
+  detail: string;
+  ready: boolean;
+}
+
 export interface PatrolObjective {
   id: string;
   brief: string;
@@ -145,6 +165,7 @@ export interface PatrolObjective {
   scope: { resource_ids: string[] };
   status: PatrolObjectiveStatus;
   coverage: PatrolObjectiveCoverage;
+  watch?: PatrolWatchReading;
   revision: number;
   created_by?: string;
   updated_by?: string;
@@ -214,6 +235,140 @@ export async function getPatrolObjectives(): Promise<PatrolObjective[]> {
     '/api/ai/patrol/objectives',
   );
   return arrayOrEmpty(response.objectives);
+}
+
+/** Asks how Patrol reads an instruction about one resource. Saves nothing. */
+export async function readPatrolInstruction(
+  text: string,
+  resourceId: string,
+): Promise<PatrolInstructionPart[]> {
+  const response = await apiFetchJSON<{ parts?: PatrolInstructionPart[] }>(
+    '/api/ai/patrol/instructions/read',
+    {
+      method: 'POST',
+      body: JSON.stringify({ text, resource_id: resourceId }),
+      headers: { 'Content-Type': 'application/json' },
+    },
+  );
+  return arrayOrEmpty(response.parts);
+}
+
+/** An app Patrol can ask how it is doing, and what it needs to do so. */
+export interface PatrolAppKind {
+  app: string;
+  name: string;
+  secret_label: string;
+  secret_hint: string;
+  needs_username?: boolean;
+  /** What Patrol can watch once the app is connected. */
+  instruction: string;
+}
+
+export interface PatrolAppView {
+  apps: PatrolAppKind[];
+  connection?: {
+    app: string;
+    url: string;
+    username?: string;
+    has_secret: boolean;
+    fingerprint?: string;
+  };
+  suggested_app?: string;
+  suggested_url?: string;
+}
+
+interface PatrolAppInput {
+  resource_id: string;
+  app: string;
+  url: string;
+  username?: string;
+  /** Left out to keep the stored one. */
+  secret?: string;
+  fingerprint?: string;
+}
+
+const patrolAppPath = (resourceId: string) =>
+  `/api/ai/patrol/app?resource_id=${encodeURIComponent(resourceId)}`;
+
+export async function getPatrolApp(resourceId: string): Promise<PatrolAppView> {
+  return apiFetchJSON<PatrolAppView>(patrolAppPath(resourceId));
+}
+
+/** Tries the connection and saves it only when the app answered. */
+export async function connectPatrolApp(input: PatrolAppInput): Promise<PatrolAppView> {
+  return apiFetchJSON<PatrolAppView>('/api/ai/patrol/app', {
+    method: 'PUT',
+    body: JSON.stringify(input),
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+export async function disconnectPatrolApp(resourceId: string): Promise<void> {
+  await apiFetchJSON(patrolAppPath(resourceId), { method: 'DELETE' });
+}
+
+/** What Patrol knows, and may do, about the updates of one resource. */
+export interface PatrolUpdateStatus {
+  /** Why Patrol cannot install updates here at all. */
+  gap?: string;
+  /** Why it may not install them right now. */
+  blocked?: string;
+  needs_pro?: boolean;
+  waiting: number;
+  reboot_required?: boolean;
+  /** Set when a Proxmox backup could protect the resource. */
+  guest?: boolean;
+  last_backup?: string;
+}
+
+export interface PatrolUpdateSchedule {
+  /** Weekdays such as "mon". Empty is every day. */
+  days: string[];
+  start_minute: number;
+  end_minute: number;
+  timezone: string;
+  /** Install only with a backup this recent. 0 does not ask for one. */
+  backup_days: number;
+}
+
+export interface PatrolUpdatePlan extends PatrolUpdateSchedule {
+  revision: number;
+  /** Set after an update failed. Saving the schedule again carries on. */
+  stopped?: boolean;
+  last_run?: {
+    at: string;
+    state: 'installed' | 'checked' | 'skipped' | 'running' | 'failed';
+    summary: string;
+    action_id?: string;
+  };
+}
+
+export interface PatrolUpdateView {
+  status: PatrolUpdateStatus;
+  plan?: PatrolUpdatePlan;
+}
+
+const patrolUpdatesPath = (resourceId: string) =>
+  `/api/ai/patrol/updates?resource_id=${encodeURIComponent(resourceId)}`;
+
+export async function getPatrolUpdates(resourceId: string): Promise<PatrolUpdateView> {
+  return apiFetchJSON<PatrolUpdateView>(patrolUpdatesPath(resourceId));
+}
+
+export async function savePatrolUpdates(
+  resourceId: string,
+  schedule: PatrolUpdateSchedule,
+  revision: number,
+): Promise<PatrolUpdateView> {
+  return apiFetchJSON<PatrolUpdateView>('/api/ai/patrol/updates', {
+    method: 'PUT',
+    body: JSON.stringify({ ...schedule, resource_id: resourceId, revision }),
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+export async function stopPatrolUpdates(resourceId: string): Promise<void> {
+  await apiFetchJSON(patrolUpdatesPath(resourceId), { method: 'DELETE' });
 }
 
 export async function createPatrolObjective(

@@ -820,6 +820,21 @@ describe('layoutServiceDiagram', () => {
     }
   });
 
+  it('marks only the tiles Patrol watches, and says so in their labels', () => {
+    const scene = sceneOf(estate(), 1400);
+    const tile = ofKind(scene, 'hit')[0];
+    const markup = renderMapSceneBody(scene, MAP_PAGE_PALETTES.dark, () => null, {
+      patrolFor: (id) =>
+        id === tile.hit.id
+          ? { tone: 'attention', label: 'Patrol: 1 of 1 watch needs attention' }
+          : null,
+    });
+    const drawnTimes = ofKind(scene, 'hit').filter((node) => node.hit.id === tile.hit.id).length;
+    expect(markup.match(/data-map-patrol="attention"/g)).toHaveLength(drawnTimes);
+    expect(markup).toContain('Patrol: 1 of 1 watch needs attention"');
+    expect(renderMapSceneToSvg(scene, MAP_PALETTES.dark)).not.toContain('data-map-patrol');
+  });
+
   it('sets the Internet beside the ways in when there is room and above them when not', () => {
     const dashedTile = (scene: MapScene) =>
       ofKind(scene, 'rect').find((node) => node.dashed && node.fill === 'none');

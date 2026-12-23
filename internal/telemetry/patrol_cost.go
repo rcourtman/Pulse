@@ -131,7 +131,7 @@ func ClassifyAIProviderClass(cfg *config.AIConfig) string {
 	switch strings.ToLower(strings.TrimSpace(provider)) {
 	case config.AIProviderOllama:
 		return AIProviderClassLocal
-	case config.AIProviderCodexSubscription, config.AIProviderClaudeSubscription:
+	case config.AIProviderChatGPT, config.AIProviderCodexSubscription, config.AIProviderClaudeSubscription:
 		return AIProviderClassCloudSubscription
 	case config.AIProviderOpenAI:
 		if config.IsCustomOpenAICompatibleEndpoint(cfg.OpenAIBaseURL) && endpointHostIsLocal(cfg.OpenAIBaseURL) {

@@ -590,11 +590,6 @@ func (m *Manager) resolveGuestPoweredOffAlert(guestID, name string) (time.Durati
 		}
 		migrationLog.emit()
 	}()
-	// Healthy and intentionally stopped observations end the shadow's run as
-	// well, even when the live alert is only pending (and the lookup below
-	// returns early). Otherwise a later stopped run can inherit old grace or
-	// confirmation evidence and falsely disagree with the live manager.
-	defer m.shadowObserveRecoveryNoLock(guestID, canonicalPoweredStateSpecID(guestID), alertID, 1)
 
 	// Reset confirmation count when guest comes back online
 	if decision := m.evaluateIntentNoLock(guestID, "", string(AlertIntentSignalOffline), alertID, m.policyNow().UTC(), false, BackupIntentContext{}); decision.StateChanged {
@@ -777,17 +772,15 @@ func (m *Manager) suppressGuestAlerts(guestID string) bool {
 	}
 
 	pendingDiskResources := make(map[string]struct{})
-	for _, state := range m.mirrorStatesNoLock() {
-		state.DropPendingForResource(guestID)
-		for _, rid := range state.PendingResourceIDs() {
+	if m.core != nil {
+		m.core.DropPendingForResource(guestID)
+		for _, rid := range m.core.PendingResourceIDs() {
 			if strings.HasPrefix(rid, guestID+"-disk-") || guestDiskAlertBelongsToGuest(rid, guestID) {
 				pendingDiskResources[rid] = struct{}{}
 			}
 		}
-	}
-	for rid := range pendingDiskResources {
-		for _, state := range m.mirrorStatesNoLock() {
-			state.DropPendingForResource(rid)
+		for rid := range pendingDiskResources {
+			m.core.DropPendingForResource(rid)
 		}
 	}
 	for key := range m.recentAlerts {

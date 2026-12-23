@@ -24,6 +24,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/approval"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/chat"
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/chatgptaccount"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/circuit"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/cost"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/forecast"
@@ -1696,6 +1697,7 @@ func aiSettingsUpdateTouchesProviderConfig(req AISettingsUpdateRequest) bool {
 		req.Model != nil ||
 		req.ChatModel != nil ||
 		req.PatrolModel != nil ||
+		req.PatrolReasoningEffort != nil ||
 		req.AuthMethod != nil ||
 		req.AnthropicAPIKey != nil ||
 		req.OpenAIAPIKey != nil ||
@@ -1807,9 +1809,15 @@ func aiSettingsUpdateRequiresPatrolPreflight(oldCfg, newCfg *config.AIConfig) bo
 	if oldPatrolModel != newPatrolModel {
 		return true
 	}
+	if oldCfg.GetPatrolReasoningEffort() != newCfg.GetPatrolReasoningEffort() {
+		return true
+	}
 	provider, _ := config.ParseModelString(newPatrolModel)
 	if provider == "" {
 		return false
+	}
+	if provider == config.AIProviderChatGPT {
+		return oldCfg.ChatGPTConnected != newCfg.ChatGPTConnected
 	}
 	if provider == config.AIProviderCodexSubscription {
 		return oldCfg.CodexSubscriptionEnabled != newCfg.CodexSubscriptionEnabled
@@ -2401,13 +2409,14 @@ func (w *findingsStoreWrapper) CompleteInvestigation(id, sessionID string, runSt
 // AISettingsResponse is returned by GET /api/settings/ai
 // API keys are masked for security
 type AISettingsResponse struct {
-	Enabled       bool   `json:"enabled"`
-	Model         string `json:"model"`
-	ChatModel     string `json:"chat_model,omitempty"`     // Model for interactive chat (empty = use default)
-	PatrolModel   string `json:"patrol_model,omitempty"`   // Model for patrol (empty = use default)
-	AutoFixModel  string `json:"auto_fix_model,omitempty"` // Model for auto-fix (empty = use patrol model)
-	Configured    bool   `json:"configured"`               // true if AI is ready to use
-	CustomContext string `json:"custom_context"`           // user-provided infrastructure context
+	Enabled               bool   `json:"enabled"`
+	Model                 string `json:"model"`
+	ChatModel             string `json:"chat_model,omitempty"`              // Model for interactive chat (empty = use default)
+	PatrolModel           string `json:"patrol_model,omitempty"`            // Model for patrol (empty = use default)
+	PatrolReasoningEffort string `json:"patrol_reasoning_effort,omitempty"` // Reasoning effort hint for Patrol ("none"|"low"|"medium"|"high"; empty = default low)
+	AutoFixModel          string `json:"auto_fix_model,omitempty"`          // Model for auto-fix (empty = use patrol model)
+	Configured            bool   `json:"configured"`                        // true if AI is ready to use
+	CustomContext         string `json:"custom_context"`                    // user-provided infrastructure context
 	// Legacy OAuth fields are retained for cleanup/migration only.
 	AuthMethod     string `json:"auth_method"`     // "api_key" or legacy "oauth"
 	OAuthConnected bool   `json:"oauth_connected"` // true if legacy OAuth tokens are stored
@@ -2446,6 +2455,7 @@ type AISettingsResponse struct {
 	OllamaKeepAlive           string                         `json:"ollama_keep_alive"`         // Ollama keep_alive value; empty uses server default
 	OpenAIBaseURL             string                         `json:"openai_base_url,omitempty"` // Custom OpenAI base URL
 	ZaiBaseURL                string                         `json:"zai_base_url,omitempty"`    // Custom Z.ai base URL (e.g. coding endpoint)
+	ChatGPTConnected          bool                           `json:"chatgpt_connected,omitempty"`
 	CodexSubscriptionEnabled  bool                           `json:"codex_subscription_enabled,omitempty"`
 	ClaudeSubscriptionEnabled bool                           `json:"claude_subscription_enabled,omitempty"`
 	ConfiguredProviders       []string                       `json:"configured_providers"` // List of provider names with credentials
@@ -2545,7 +2555,7 @@ func aiProviderDefinitionResponses(settings *config.AIConfig) []AIProviderDefini
 	defs := config.AIProviderDefinitions()
 	responses := make([]AIProviderDefinitionResponse, 0, len(defs))
 	for _, def := range defs {
-		if !def.UserConfigurable {
+		if !def.UserConfigurable || (def.ID == config.AIProviderChatGPT && hostedModeEnabledFromEnv()) {
 			continue
 		}
 		responses = append(responses, AIProviderDefinitionResponse{
@@ -2578,13 +2588,14 @@ func aiProviderDefinitionResponses(settings *config.AIConfig) []AIProviderDefini
 
 // AISettingsUpdateRequest is the request body for PUT /api/settings/ai
 type AISettingsUpdateRequest struct {
-	Enabled       *bool   `json:"enabled,omitempty"`
-	Model         *string `json:"model,omitempty"`
-	ChatModel     *string `json:"chat_model,omitempty"`     // Model for interactive chat
-	PatrolModel   *string `json:"patrol_model,omitempty"`   // Model for background patrol
-	AutoFixModel  *string `json:"auto_fix_model,omitempty"` // Model for auto-fix remediation
-	CustomContext *string `json:"custom_context,omitempty"` // user-provided infrastructure context
-	AuthMethod    *string `json:"auth_method,omitempty"`    // "api_key" or "oauth"
+	Enabled               *bool   `json:"enabled,omitempty"`
+	Model                 *string `json:"model,omitempty"`
+	ChatModel             *string `json:"chat_model,omitempty"`              // Model for interactive chat
+	PatrolModel           *string `json:"patrol_model,omitempty"`            // Model for background patrol
+	PatrolReasoningEffort *string `json:"patrol_reasoning_effort,omitempty"` // Reasoning effort hint for Patrol ("", "none", "low", "medium", "high")
+	AutoFixModel          *string `json:"auto_fix_model,omitempty"`          // Model for auto-fix remediation
+	CustomContext         *string `json:"custom_context,omitempty"`          // user-provided infrastructure context
+	AuthMethod            *string `json:"auth_method,omitempty"`             // "api_key" or "oauth"
 	// Patrol settings for token efficiency
 	PatrolIntervalMinutes        *int  `json:"patrol_interval_minutes,omitempty"`         // Custom interval in minutes (0 = disabled, minimum 10)
 	PatrolEnabled                *bool `json:"patrol_enabled,omitempty"`                  // true if patrol is enabled
@@ -2732,15 +2743,16 @@ func (h *AISettingsHandler) HandleGetAISettings(w http.ResponseWriter, r *http.R
 	hasAlertAnalysisFeature := aiService.HasLicenseFeature(ai.FeatureAIAlerts)
 
 	response := AISettingsResponse{
-		Enabled:        settings.Enabled || isDemo,
-		Model:          settings.GetModel(),
-		ChatModel:      config.NormalizeQuickstartModelString(settings.ChatModel),
-		PatrolModel:    config.NormalizeQuickstartModelString(settings.PatrolModel),
-		AutoFixModel:   config.NormalizeQuickstartModelString(settings.AutoFixModel),
-		Configured:     settings.IsConfigured() || isDemo,
-		CustomContext:  settings.CustomContext,
-		AuthMethod:     authMethod,
-		OAuthConnected: settings.OAuthAccessToken != "",
+		Enabled:               settings.Enabled || isDemo,
+		Model:                 settings.GetModel(),
+		ChatModel:             config.NormalizeQuickstartModelString(settings.ChatModel),
+		PatrolModel:           config.NormalizeQuickstartModelString(settings.PatrolModel),
+		PatrolReasoningEffort: settings.GetPatrolReasoningEffortOverride(),
+		AutoFixModel:          config.NormalizeQuickstartModelString(settings.AutoFixModel),
+		Configured:            settings.IsConfigured() || isDemo,
+		CustomContext:         settings.CustomContext,
+		AuthMethod:            authMethod,
+		OAuthConnected:        settings.OAuthAccessToken != "",
 		// Patrol settings
 		PatrolIntervalMinutes:             settings.PatrolIntervalMinutes,
 		PatrolEnabled:                     settings.PatrolEnabled,
@@ -2774,6 +2786,7 @@ func (h *AISettingsHandler) HandleGetAISettings(w http.ResponseWriter, r *http.R
 		OllamaKeepAlive:           settings.GetOllamaKeepAlive(),
 		OpenAIBaseURL:             settings.OpenAIBaseURL,
 		ZaiBaseURL:                settings.ZaiBaseURL,
+		ChatGPTConnected:          settings.ChatGPTConnected,
 		CodexSubscriptionEnabled:  settings.CodexSubscriptionEnabled,
 		ClaudeSubscriptionEnabled: settings.ClaudeSubscriptionEnabled,
 		ConfiguredProviders:       settings.GetConfiguredProviders(),
@@ -2859,6 +2872,15 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 
 	if req.PatrolModel != nil {
 		settings.PatrolModel = strings.TrimSpace(*req.PatrolModel)
+	}
+
+	if req.PatrolReasoningEffort != nil {
+		effort, ok := config.NormalizePatrolReasoningEffort(*req.PatrolReasoningEffort)
+		if !ok {
+			http.Error(w, "patrol_reasoning_effort must be '', 'none', 'low', 'medium', or 'high'", http.StatusBadRequest)
+			return
+		}
+		settings.PatrolReasoningEffort = effort
 	}
 
 	if req.AutoFixModel != nil {
@@ -3219,6 +3241,15 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 		writeErrorResponse(w, http.StatusInternalServerError, "ai_settings_save_failed", "Failed to save Pulse Intelligence settings", nil)
 		return
 	}
+	if _, removed := removedProviders[config.AIProviderChatGPT]; removed {
+		account, err := chatgptaccount.ForDir(settings.DataDir)
+		if err == nil {
+			_, err = account.SignOut(r.Context())
+		}
+		if err != nil {
+			log.Error().Err(err).Msg("Failed to delete the ChatGPT sign-in")
+		}
+	}
 
 	// Reload the AI service with new settings
 	if err := h.GetAIService(r.Context()).Reload(); err != nil {
@@ -3274,6 +3305,7 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 		Str("model", settings.GetModel()).
 		Str("chatModel", config.NormalizeQuickstartModelString(settings.ChatModel)).
 		Str("patrolModel", config.NormalizeQuickstartModelString(settings.PatrolModel)).
+		Str("patrolReasoningEffort", settings.GetPatrolReasoningEffortOverride()).
 		Bool("alertTriggeredAnalysis", settings.AlertTriggeredAnalysis).
 		Msg("AI settings updated")
 
@@ -3294,6 +3326,7 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 		Model:                             settings.GetModel(),
 		ChatModel:                         config.NormalizeQuickstartModelString(settings.ChatModel),
 		PatrolModel:                       config.NormalizeQuickstartModelString(settings.PatrolModel),
+		PatrolReasoningEffort:             settings.GetPatrolReasoningEffortOverride(),
 		AutoFixModel:                      config.NormalizeQuickstartModelString(settings.AutoFixModel),
 		Configured:                        settings.IsConfigured(),
 		CustomContext:                     settings.CustomContext,
@@ -3331,6 +3364,7 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 		OllamaKeepAlive:           settings.GetOllamaKeepAlive(),
 		OpenAIBaseURL:             settings.OpenAIBaseURL,
 		ZaiBaseURL:                settings.ZaiBaseURL,
+		ChatGPTConnected:          settings.ChatGPTConnected,
 		CodexSubscriptionEnabled:  settings.CodexSubscriptionEnabled,
 		ClaudeSubscriptionEnabled: settings.ClaudeSubscriptionEnabled,
 		ConfiguredProviders:       settings.GetConfiguredProviders(),

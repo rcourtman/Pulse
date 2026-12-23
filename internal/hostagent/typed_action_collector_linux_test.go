@@ -26,8 +26,12 @@ func TestCollectorTypedActionUnitDiffersFromTheRunnersOnlyInItsService(t *testin
 		{typedActionCatalogProxmox, "status"},
 		{typedActionCatalogProxmoxHandoff, "start"},
 		{typedActionCatalogProbe, ""},
+		{typedActionCatalogPackage, "update"},
 	} {
 		name, args := "pct", []string{tc.verb, "112"}
+		if tc.catalog == typedActionCatalogPackage {
+			name, args = "apt-get", []string{tc.verb}
+		}
 		if tc.catalog == typedActionCatalogProbe {
 			name, args = "true", nil
 		}
@@ -58,10 +62,15 @@ func TestCollectorTypedActionUnitDiffersFromTheRunnersOnlyInItsService(t *testin
 			t.Fatalf("%s: %d arguments name the service, want BindsTo, After and PartOf", tc.catalog, bound)
 		}
 		joined := strings.Join(collector, "\n")
-		for _, required := range []string{"--property=BindsTo=pulse-agent.service", "--property=After=pulse-agent.service", "--property=PartOf=pulse-agent.service", "--property=KillMode=control-group", "--property=User=root"} {
+		for _, required := range []string{"--property=BindsTo=pulse-agent.service", "--property=After=pulse-agent.service", "--property=PartOf=pulse-agent.service", "--property=KillMode=control-group"} {
 			if !strings.Contains(joined, required) {
 				t.Fatalf("%s: collector unit is missing %q:\n%s", tc.catalog, required, joined)
 			}
+		}
+		// Named beside the sandbox, the user costs the unit CAP_SETUID, and APT
+		// can no longer switch to its own user to download anything.
+		if named := strings.Contains(joined, "--property=User="); named == (tc.catalog == typedActionCatalogPackage) {
+			t.Fatalf("%s: unit names its user = %v:\n%s", tc.catalog, named, joined)
 		}
 		if strings.Contains(joined, typedActionRunnerServiceUnit) {
 			t.Fatalf("%s: collector unit still names the runner's service:\n%s", tc.catalog, joined)
@@ -106,13 +115,14 @@ func TestSystemServiceFromCgroupAcceptsOnlyTheSystemManagersOwnService(t *testin
 	}
 }
 
-func withCollectorTypedActionHooks(t *testing.T, proxmox bool, euid int, cgroup string, reconcile func(context.Context, typedActionSupervisor) error) {
+func withCollectorTypedActionHooks(t *testing.T, applies bool, euid int, cgroup string, reconcile func(context.Context, typedActionSupervisor) error) {
 	t.Helper()
-	oldProxmox, oldEUID, oldCgroup, oldReconcile := collectorTypedActionHasProxmox, collectorTypedActionEUID, collectorTypedActionSelfCgroup, collectorTypedActionReconcile
+	oldProxmox, oldAPT, oldEUID, oldCgroup, oldReconcile := collectorTypedActionHasProxmox, collectorTypedActionHasAPT, collectorTypedActionEUID, collectorTypedActionSelfCgroup, collectorTypedActionReconcile
 	t.Cleanup(func() {
-		collectorTypedActionHasProxmox, collectorTypedActionEUID, collectorTypedActionSelfCgroup, collectorTypedActionReconcile = oldProxmox, oldEUID, oldCgroup, oldReconcile
+		collectorTypedActionHasProxmox, collectorTypedActionHasAPT, collectorTypedActionEUID, collectorTypedActionSelfCgroup, collectorTypedActionReconcile = oldProxmox, oldAPT, oldEUID, oldCgroup, oldReconcile
 	})
-	collectorTypedActionHasProxmox = func() bool { return proxmox }
+	collectorTypedActionHasProxmox = func() bool { return false }
+	collectorTypedActionHasAPT = func() bool { return applies }
 	collectorTypedActionEUID = func() int { return euid }
 	collectorTypedActionSelfCgroup = func() ([]byte, error) {
 		if cgroup == "" {
@@ -123,10 +133,11 @@ func withCollectorTypedActionHooks(t *testing.T, proxmox bool, euid int, cgroup 
 	collectorTypedActionReconcile = reconcile
 }
 
-// The collector offers guest start only on a Proxmox node, as root, running
+// The collector prepares containment only on a Proxmox node or, as here, an APT
+// host that is not one, as root, running
 // as its own systemd service, with the containment probe passed. Each other
 // case has its own answer, and none of them reaches systemd.
-func TestPrepareCollectorTypedActionsRequiresProxmoxRootOwnServiceAndProbe(t *testing.T) {
+func TestPrepareCollectorTypedActionsRequiresAUseRootOwnServiceAndProbe(t *testing.T) {
 	const ownService = "0::/system.slice/pulse-agent.service\n"
 	probed := 0
 	pass := func(_ context.Context, supervisor typedActionSupervisor) error {
@@ -140,7 +151,7 @@ func TestPrepareCollectorTypedActionsRequiresProxmoxRootOwnServiceAndProbe(t *te
 
 	withCollectorTypedActionHooks(t, false, 0, ownService, pass)
 	if reason, err := prepareCollectorTypedActions(context.Background(), supervisor); !errors.Is(err, errCollectorTypedActionsNotApplicable) || reason != "" || probed != 0 {
-		t.Fatalf("not a Proxmox node: %q %v probed=%d", reason, err, probed)
+		t.Fatalf("nothing to run here: %q %v probed=%d", reason, err, probed)
 	}
 	withCollectorTypedActionHooks(t, true, 1000, ownService, pass)
 	if reason, err := prepareCollectorTypedActions(context.Background(), supervisor); err == nil || reason != agentexec.ProxmoxGuestStartUnavailableContainment || probed != 0 {
@@ -163,10 +174,10 @@ func TestPrepareCollectorTypedActionsRequiresProxmoxRootOwnServiceAndProbe(t *te
 }
 
 // The launcher the collector binary serves refuses a stop, a shutdown, a
-// reboot and a package command before it resolves or starts anything, and it
+// reboot and a cache cleanup before it resolves or starts anything, and it
 // leaves no result behind. The same arguments pass the runner's launcher
 // checks, so this is the collector's own narrowing.
-func TestCollectorTypedActionLauncherRefusesEverythingButProbeStatusAndStart(t *testing.T) {
+func TestCollectorTypedActionLauncherRefusesWhatOnlyTheRunnerMayDo(t *testing.T) {
 	withTypedActionLinuxHooks(t)
 	resolved := 0
 	typedActionResolveTarget = func(typedActionCatalog, string) (string, error) {
@@ -178,8 +189,7 @@ func TestCollectorTypedActionLauncherRefusesEverythingButProbeStatusAndStart(t *
 		{string(typedActionCatalogProxmox), "pct", "shutdown", "112"},
 		{string(typedActionCatalogProxmox), "qm", "reboot", "160"},
 		{string(typedActionCatalogProxmoxHandoff), "pct", "reboot", "112"},
-		{string(typedActionCatalogPackage), "apt-get", "update"},
-		{string(typedActionCatalogPackage), "dpkg", "--audit"},
+		{string(typedActionCatalogPackage), "apt-get", "clean"},
 	} {
 		resultPath := filepath.Join(t.TempDir(), "result.json")
 		args := append([]string{"--catalog", refused[0], "--result-file", resultPath, "--"}, refused[1:]...)

@@ -1,5 +1,5 @@
 import { A } from '@solidjs/router';
-import { Component, For, Show, createMemo } from 'solid-js';
+import { Component, For, Show, createMemo, type JSX } from 'solid-js';
 import { AIProviderConfigurationSection } from '@/components/Settings/AIProviderConfigurationSection';
 import { isModelProviderConfigured } from '@/components/Settings/aiSettingsModel';
 import { settingsTabPath } from '@/components/Settings/settingsNavigationModel';
@@ -413,11 +413,13 @@ const PatrolCostPreview: Component<{ state: AISettingsState }> = (props) => {
           <Show when={view().assumption}>
             <p class="mt-1 text-[11px] opacity-75">{view().assumption}</p>
           </Show>
-          <p
-            class={`mt-1 text-[11px] ${patrolCostLineToneClass(view().budgetTone) || 'opacity-90'}`}
-          >
-            {view().budget}
-          </p>
+          <Show when={view().budget}>
+            <p
+              class={`mt-1 text-[11px] ${patrolCostLineToneClass(view().budgetTone) || 'opacity-90'}`}
+            >
+              {view().budget}
+            </p>
+          </Show>
           <Show when={view().schedule}>
             <p class="mt-1 text-[11px] opacity-90">{view().schedule}</p>
           </Show>
@@ -476,6 +478,7 @@ export const AIModelOverrideField: Component<{
   state: AISettingsState;
   kind: AIModelOverrideKind;
   includePatrolReadiness?: boolean;
+  children?: JSX.Element;
 }> = (props) => {
   const { state } = props;
   const config = () => MODEL_OVERRIDE_CONFIG[props.kind];
@@ -583,6 +586,7 @@ export const AIModelOverrideField: Component<{
       <Show when={guidesPatrol()}>
         <PatrolCostPreview state={state} />
       </Show>
+      {props.children}
       <Show when={props.includePatrolReadiness}>
         <PatrolModelReadinessControl state={state} />
       </Show>
@@ -733,6 +737,7 @@ export const AIModelSelectionSection: Component<AIModelSelectionSectionProps> = 
           saving={state.saving}
           runProviderPreflight={() => state.runProviderPreflight()}
           handleTestProvider={state.handleTestProvider}
+          handleChatGPTSignedIn={state.handleChatGPTSignedIn}
           handleClearProvider={state.handleClearProvider}
         />
       </div>

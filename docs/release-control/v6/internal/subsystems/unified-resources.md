@@ -11628,6 +11628,32 @@ no caller builds its own. Verified by
 `TestActiveAlertsReachTheResourceTheyAreAbout` in
 `internal/unifiedresources/health_test.go`.
 
+### Patrol is visible on the pages people already use (23 December 2026)
+
+The strip, the Map marks and the Patrol list match instructions to resources by
+canonical resource ID. No resource projection or identity rule changes.
+
+### Patrol reads the apps people run (23 December 2026)
+
+The Patrol tab in `ResourceDetailDrawer.tsx` is offered for `app-container` and
+`agent` resources. A connection is keyed by canonical resource ID. Suggested
+addresses use the resource's own IPv4 address, or for a Docker container its
+host's address and published port. No projection or identity rule changes.
+
+### Scheduled updates are labelled as Patrol's (23 December 2026)
+
+An action whose origin surface is `patrol_schedule` reads "From Patrol" and links to
+the Patrol page. No resource projection or identity rule changes. Proof:
+`frontend-modern/src/features/actions/__tests__/actionOrigin.test.ts`.
+
+### Package updates of LXC containers (23 December 2026)
+
+`ProxmoxData.PackageUpdates` holds what the node's agent found inside a container.
+`PackageUpdateAgentID` is that agent and is never serialized. A running, unlocked
+container that isn't a template offers `install_os_updates`, or `check_os_updates`
+when nothing waits, on the terms of a machine. Machines offer `check_os_updates`
+too. Proof: `adapters_test.go`.
+
 ### Summary page (23 December 2026)
 
 `frontend-modern/src/features/summary/` is one read-only page, `/summary`, that

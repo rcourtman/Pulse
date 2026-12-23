@@ -70,6 +70,8 @@ func TestTenantAdministratorCannotPointOutboundConnectionsAtLoopback(t *testing.
 			fmt.Sprintf(`{"name":"loop","host":"127.0.0.1","port":%d,"apiKey":"secret","username":"admin"}`, port)},
 		{"vCenter connection test", http.MethodPost, "/api/vmware/connections/test",
 			fmt.Sprintf(`{"name":"loop","host":"127.0.0.1","port":%d,"username":"u","password":"p"}`, port)},
+		{"app for Patrol to watch", http.MethodPut, "/api/ai/patrol/app",
+			fmt.Sprintf(`{"resource_id":"vm-1","app":"radarr","url":"http://%s","secret":"key"}`, loopback)},
 		{"SMTP server", http.MethodPut, "/api/notifications/email",
 			fmt.Sprintf(`{"enabled":true,"server":"127.0.0.1","port":%d,"from":"a@example.com","to":["b@example.com"]}`, port)},
 		{"SMTP test", http.MethodPost, "/api/notifications/test",

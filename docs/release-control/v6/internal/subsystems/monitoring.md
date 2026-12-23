@@ -11846,3 +11846,10 @@ evaluate, on the projection-cache path and on the full path alike. Owners are no
 part of the projection cache, so a cached projection still follows an alert that
 opens or clears. `TestBroadcastHealthBindsDockerServiceAlertOwner` in
 `internal/monitoring/broadcast_metrics_snapshot_test.go` covers both paths.
+
+### Container package updates follow the filesystem admission (23 December 2026)
+
+`applyAgentLXCPackageUpdates` attaches a report's container updates only to the
+entries that `applyAgentLXCFilesystems` admitted from the same agent. They expire,
+split and clear with those entries, and APT consent applies to them as it does to
+the node's own updates. Proof: `monitor_package_updates_test.go`.

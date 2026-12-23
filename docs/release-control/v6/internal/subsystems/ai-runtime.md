@@ -9181,6 +9181,137 @@ private escape-hatch semantics are otherwise unchanged. Verified by
 `TestFetchURLDialContext_RefusesBeforeConnecting` and the metadata cases in
 `TestParseAndValidateFetchURL` (`internal/ai/service_tools_test.go`).
 
+### Watches: instructions Patrol checks without a model (23 December 2026)
+
+`internal/ai/patrol_instructions.go` reads an operator's instruction without a
+model and claims only parts it can watch exactly: running, disk forecast, disk,
+CPU, memory and temperature limits. Negated, ambiguous or application-specific
+text is `unclear`, never the nearest watch. Requests to change something are
+`do` and are not saved as watches.
+
+`internal/ai/patrol_watches.go` owns the `pulse-watch/v1` observer. Only core
+installs it, when the whole brief of a resource-scoped objective with no extra
+context reads as one watch. A model that proposes this runtime is rejected by
+the observer validator. Watches run from `StartWatches`, which does not depend
+on AI being configured or on the Patrol loop; `StopPatrol` stops them. Observers
+that wake a model still need the loop.
+
+- Missing or stale evidence is `unknown`. It neither raises nor clears.
+- A trip needs consecutive failed checks and raises one finding per occurrence
+  with source `patrol-watch`, so each occurrence notifies. Resolving it by hand
+  does not raise it again until the problem has cleared and returned.
+- Maintenance windows and monitoring policy still silence it. A problem that
+  outlasts the window is raised again.
+- Only the watch clears its finding. Model resolution, stale reconciliation and
+  alert clearing leave it alone, and an incoming watch finding is never merged
+  into an existing one. Pausing, editing or deleting the watch closes it.
+- A watch finding notifies whatever the setting for Patrol's own findings,
+  because the operator asked for it. Demo mode never notifies.
+
+Proofs: `internal/ai/patrol_instructions_test.go`,
+`internal/ai/patrol_watches_test.go`.
+
+### Patrol is visible on the pages people already use (23 December 2026)
+
+The user guide describes where watches are shown. The watch runtime, its
+schedule and its evidence rules are unchanged.
+
+### Patrol reads the apps people run (23 December 2026)
+
+`internal/ai/patrol_apps.go` reads Pi-hole 6, Radarr, Sonarr and qBittorrent, and
+`patrol_app_runtime.go` schedules those reads. Three watch kinds use them:
+`blocking_stopped`, `downloads_stopped` and `seeding_stopped`. They need a
+connection on the watched resource; without one the watch is `unknown` and says
+what to connect.
+
+- Reads run in the background, once a minute per app, so a slow app never delays
+  another watch. A trial read that succeeded becomes the first reading.
+- An app that was connected and stops answering for 5 minutes trips its watch. A
+  refused sign-in is `unknown` and is retried after an hour, because qBittorrent
+  bans an address that keeps trying.
+- "Nothing has moved" compares the same downloads between reads. A new arrival in
+  the queue is not progress.
+- The adapters only read. Signing in and out is the only write they send.
+
+Proof: `internal/ai/patrol_apps_test.go`.
+
+### Where a connected app may live (23 December 2026)
+
+`patrolAppOutbound` in `internal/ai/patrol_apps.go` applies the shared restricted
+outbound policy to every request, each new connection and the Pi-hole DNS question,
+on the address a name resolves to and before connecting. The certificate shown to a
+person comes from the refused handshake, never from a second connection. Proof:
+`TestPatrolAppStaysWhereItsOwnerMayConnect`.
+
+### Patrol installs updates on a schedule (23 December 2026)
+
+`internal/ai/patrol_update_plans.go` stores one schedule per resource in
+`ai_patrol_updates.enc`, and `patrol_update_runtime.go` runs what is due from the
+same ticker as watches. No model takes part, and no model can resolve an update
+finding. The installer in `internal/api/patrol_updates.go` uses the reviewed
+action lifecycle.
+
+- One resource at a time. Nothing starts in the first 2 minutes after Pulse starts,
+  because no agent has reported yet.
+- An attempt is saved before it begins and has an identity of its own, so a restart
+  asks about that update and never starts another beside it.
+- "Skipped" means the record shows nothing was changed. Only that is tried again, up
+  to 3 times in a window. A failure raises one finding and stops the schedule
+  until a person saves it again.
+- `patrol_container_follow.go` moves instructions, app connections and schedules to
+  a Docker container recreated under a new ID, when exactly one container on the
+  same host has its name. It never moves a schedule while its update runs.
+
+Proofs: `patrol_updates_test.go` and `patrol_container_follow_test.go`.
+
+### Patrol looks for updates before it says there are none (23 December 2026)
+
+APT checks never refresh package lists, and many systems don't do so themselves.
+When nothing waits, `installUpdates` asks once per window for `CheckOnly`, which
+needs no backup and doesn't count as an attempt once it worked. It then waits for
+the next report and installs under the usual rules. The installer refuses a
+request to look where updates wait and a request to install where none do.
+Proof: `TestPatrolLooksForNewUpdatesOncePerWindow`.
+
+### ChatGPT plan as a provider (23 December 2026)
+
+`chatgpt` is a provider of its own. `internal/ai/chatgptaccount` owns the sign-in and
+`internal/ai/providers/chatgpt.go` the model turns. It is separate from the local
+`codex-subscription` route and from the `openai` API key.
+
+- One `Account` exists per data directory. Token changes run one at a time, because
+  OpenAI replaces the refresh token on every use. A refresh finishes even when the
+  request that needed it is cancelled.
+- Tokens live in `ai_chatgpt.enc`, outside `ai.enc`, so saving settings can't restore a
+  replaced token. `AIConfig` holds only `chatgpt_connected`. Tokens and OpenAI's error
+  text never reach a log.
+- Only a refusal that OpenAI marks as final ends the sign-in. It surfaces as
+  `ErrChatGPTSignInRequired`, with its own explanation in Patrol and provider checks.
+- Tool calls are handed over only after `response.completed`. A cut-off, failed or
+  incomplete stream is an error and never leads to an action.
+- There is no fallback to a metered route. Qualification reports use
+  `inference_route=chatgpt_plan_allowance` with `budget_applicable=false`.
+- Hosted Pulse doesn't offer it. OpenAI allows this flow for open-source and locally
+  hosted apps.
+
+`crypto.SealedFile` replaces the file helper that Patrol's stores kept in this package.
+Proofs: `account_test.go` and `chatgpt_test.go`.
+
+### OpenAI-compatible `reasoning_effort` forwarding and configurable `patrol_reasoning_effort` (23 December 2026)
+
+`providers.ReasoningEffort` (`internal/ai/providers/provider.go`) now includes `ReasoningEffortNone` (`"none"`) beside `low`, `medium`, and `high`, so thinking models behind custom OpenAI-compatible gateways (such as llama.cpp or Ollama's `/v1/chat/completions` endpoint, `Pulse#7280`) can disable reasoning without widening Patrol's 2,048/turn and 7,000/run output allowances.
+
+- **Provider transport (`internal/ai/providers/openai.go`, `ollama.go`, `subscription_agent.go`):**
+  - OpenRouter keeps its nested `reasoning.effort` payload (now accepting `"none"`).
+  - Non-OpenRouter OpenAI-compatible endpoints (custom base URLs, compatible providers, and official/Azure OpenAI reasoning-family models) forward top-level `reasoning_effort` on both `Chat` and `ChatStream`. Direct DeepSeek and non-reasoning official/Azure models omit it proactively.
+  - When an endpoint rejects `reasoning_effort` with HTTP `400` or `422` mentioning `reasoning_effort`, `OpenAIClient` strips `reasoning_effort`, retries once immediately without backoff, and records `reasoningEffortUnsupported` so later requests on that client omit it proactively (composing cleanly with `completionBudgetLearned`).
+  - Native Ollama maps `ReasoningEffortNone` to `think: false` (and `"low"` for `gpt-oss`, which does not support disabling thinking). Claude subscription CLI maps `ReasoningEffortNone` to `--effort low`, while Codex forwards `model_reasoning_effort="none"`.
+- **Patrol runtime wiring (`internal/config/ai.go`, `internal/ai/chat/`, `internal/ai/patrol_preflight.go`, `internal/ai/patrol_model_readiness.go`):**
+  - `AIConfig.PatrolReasoningEffort` (`patrol_reasoning_effort`, normalized via `NormalizePatrolReasoningEffort`) accepts `""` (default), `"none"`, `"low"`, `"medium"`, or `"high"`.
+  - Patrol Watch turns, Watch summary turns, Patrol preflight, and Patrol model readiness probes use `GetPatrolReasoningEffort()` (defaulting to `"low"` when unset). Patrol investigations preserve provider defaults when unset and apply an explicit override when configured. Output-limit recovery turns keep `"none"` when configured as `"none"` and cap higher efforts back to `"low"`.
+  - `patrolModelReadinessCacheKey` includes `cfg.GetPatrolReasoningEffort()`, and `aiSettingsUpdateRequiresPatrolPreflight` triggers re-verification when the effective Patrol reasoning effort changes.
+- **Proofs:** `internal/ai/providers/openai_test.go`, `issue1624_ollama_probe_options_test.go`, `subscription_agent_test.go`, `internal/config/ai_config_test.go`, `internal/ai/chat/agentic_additional_test.go`, `internal/ai/patrol_preflight_test.go`, `internal/ai/patrol_model_readiness_test.go`, and `internal/api/ai_handlers_test.go`.
+
 ### Summary page (23 December 2026)
 
 The Summary route and its two ways in are registered in `App.tsx` and

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "c13f962b491c2a091a8707762094d881aa1b8357",
+  "verified_at": "2026-12-23T01:50:05Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadPanel.tsx",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts",
+    "frontend-modern/src/features/patrol/PatrolWatchMark.tsx",
+    "frontend-modern/src/features/patrol/ResourcePatrolSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "7ff759156328a555924e673d3e9f36a44bcf20d42cc327e4d76ae290e17e3bdc",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx": "6ab1520fbf9759647f6c489d6469ef247c4e12b17a4c3f1348a0d9eb846e0930",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx": "ecc341600789ad9ca73bd61577f55163cce718076c2ef58a32533f1db17dbc92",
+    "frontend-modern/src/components/Workloads/WorkloadPanel.tsx": "e86b6909de9d0bb9812fdb0fdd4faa05a9ca82eb7fd7e9e9cde321a058fae879",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts": "44de1316dfc12cdae60f0cef653b79d4288b08e0596ab7f139f093ff6c232081",
+    "frontend-modern/src/features/patrol/PatrolWatchMark.tsx": "d49a4116558dfa12d5f02bf375c15f427342b577477e7e4ccc7c16a37220ab25",
+    "frontend-modern/src/features/patrol/ResourcePatrolSection.tsx": "453bc4d2e20f07c652627b6c9fb50c43c2861c362ccf44ab169f3886a05da471"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1280x800 dark and light, and phone 390x844 dark, with no horizontal overflow and no page errors",
+    "Patrol tab with nothing watched, with a four-part instruction read back for confirmation, and with three watches that report OK",
+    "A watch whose first check is pending, and one that is paused",
+    "Text Patrol cannot read itself, shown as work for the AI model",
+    "No Patrol mark on guest rows before a watch exists, and one mark on the watched guest afterwards"
+  ],
+  "interactions": [
+    "Opened a guest, chose the Patrol tab, typed a four-part instruction, chose Continue and Start watching, and saw the three watches appear",
+    "Paused and resumed a watch; chose Remove then Keep, and Remove then Stop watching",
+    "Started a watch again from its suggestion button, and submitted an instruction with the Enter key"
+  ]
+}

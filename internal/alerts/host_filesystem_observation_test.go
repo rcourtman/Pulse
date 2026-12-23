@@ -150,9 +150,6 @@ func TestHostFilesystemGapRestartsTiming(t *testing.T) {
 				if len(m.GetActiveAlerts()) != 1 {
 					t.Fatal("full continuous fresh run did not complete")
 				}
-				if m.ShadowDivergences() != 0 {
-					t.Fatal("interruption diverged from the shadow reducer")
-				}
 			})
 		}
 	}

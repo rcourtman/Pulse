@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/beevik/etree"
 	"github.com/crewjam/saml"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 )
@@ -310,27 +311,55 @@ func newSAMLSLOTestRouter(t *testing.T) (*Router, *samlSLOTestIdP) {
 	}}
 }
 
-// redirectQuery returns the HTTP-Redirect binding query carrying a signed,
-// successful LogoutResponse that answers requestID.
+// redirectQuery returns the HTTP-Redirect binding query carrying a
+// successful LogoutResponse that answers requestID, signed with a query string
+// signature (SigAlg and Signature) as saml-bindings-2.0-os §3.4.4.1 requires
+// and real IdPs send it.
 func (idp *samlSLOTestIdP) redirectQuery(t *testing.T, requestID string) string {
+	t.Helper()
+	signer := &saml.ServiceProvider{
+		EntityID:        idp.signer.EntityID,
+		Key:             idp.signer.Key,
+		Certificate:     idp.signer.Certificate,
+		SignatureMethod: idp.signer.SignatureMethod,
+		IDPMetadata: &saml.EntityDescriptor{IDPSSODescriptors: []saml.IDPSSODescriptor{{
+			SSODescriptor: saml.SSODescriptor{SingleLogoutServices: []saml.Endpoint{{
+				Binding:  saml.HTTPRedirectBinding,
+				Location: samlSLOTestDestination,
+			}}},
+		}}},
+	}
+	u, err := signer.MakeRedirectLogoutResponse(requestID, "")
+	if err != nil {
+		t.Fatalf("sign LogoutResponse: %v", err)
+	}
+	if u.Query().Get("Signature") == "" {
+		t.Fatalf("redirect LogoutResponse carries no query string signature: %s", u.RawQuery)
+	}
+	return u.RawQuery
+}
+
+// signedXML returns a successful LogoutResponse that answers requestID,
+// carrying an enveloped XML signature as the HTTP-POST binding does.
+func (idp *samlSLOTestIdP) signedXML(t *testing.T, requestID string) []byte {
 	t.Helper()
 	resp, err := idp.signer.MakeLogoutResponse(samlSLOTestDestination, requestID)
 	if err != nil {
 		t.Fatalf("sign LogoutResponse: %v", err)
 	}
-	return resp.Redirect("").RawQuery
+	doc := etree.NewDocument()
+	doc.SetRoot(resp.Element())
+	raw, err := doc.WriteToBytes()
+	if err != nil {
+		t.Fatalf("serialize LogoutResponse: %v", err)
+	}
+	return raw
 }
 
-// postForm returns the HTTP-POST binding form body carrying the same signed
-// LogoutResponse as redirectQuery.
+// postForm returns the HTTP-POST binding form body carrying signedXML.
 func (idp *samlSLOTestIdP) postForm(t *testing.T, requestID string) string {
 	t.Helper()
-	query, err := url.ParseQuery(idp.redirectQuery(t, requestID))
-	if err != nil {
-		t.Fatalf("parse redirect query: %v", err)
-	}
-	signedXML := inflateSAMLTestPayload(t, query.Get("SAMLResponse"))
-	return url.Values{"SAMLResponse": {base64.StdEncoding.EncodeToString(signedXML)}}.Encode()
+	return url.Values{"SAMLResponse": {base64.StdEncoding.EncodeToString(idp.signedXML(t, requestID))}}.Encode()
 }
 
 func inflateSAMLTestPayload(t *testing.T, payload string) []byte {
@@ -515,11 +544,7 @@ func TestHandleSAMLSLO_InResponseToIgnoresNamespaceDeclarations(t *testing.T) {
 	ownRequestID := startSAMLTestLogout(t, router, newSAMLTestSession(t, "alice"))
 	otherRequestID := startSAMLTestLogout(t, router, newSAMLTestSession(t, "bob"))
 
-	query, err := url.ParseQuery(idp.redirectQuery(t, ownRequestID))
-	if err != nil {
-		t.Fatalf("parse redirect query: %v", err)
-	}
-	signedXML := string(inflateSAMLTestPayload(t, query.Get("SAMLResponse")))
+	signedXML := string(idp.signedXML(t, ownRequestID))
 	genuine := `InResponseTo="` + ownRequestID + `"`
 	if !strings.Contains(signedXML, genuine) {
 		t.Fatalf("signed response has no %s: %s", genuine, signedXML)
@@ -536,6 +561,158 @@ func TestHandleSAMLSLO_InResponseToIgnoresNamespaceDeclarations(t *testing.T) {
 		t.Fatalf("a namespace declaration spent another LogoutRequest: genuine answer got %d body=%q", rec.Code, rec.Body.String())
 	}
 	assertSAMLSLORefused(t, deliverSAMLTestLogoutResponse(router, idp.redirectQuery(t, ownRequestID), ""), "signed request after spoofed delivery")
+}
+
+// newSAMLSLOForeignSigner returns an IdP signer whose key the SP under test
+// does not trust, as an attacker who knows the entity ID but not the IdP's
+// key would build one.
+func newSAMLSLOForeignSigner(t *testing.T) *samlSLOTestIdP {
+	t.Helper()
+	certPEM, _, key := generateTestCert(t)
+	block, _ := pem.Decode(certPEM)
+	if block == nil {
+		t.Fatal("decode foreign certificate PEM")
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		t.Fatalf("parse foreign certificate: %v", err)
+	}
+	return &samlSLOTestIdP{signer: &saml.ServiceProvider{
+		EntityID:        "idp",
+		Key:             key,
+		Certificate:     cert,
+		SignatureMethod: "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+	}}
+}
+
+// samlTestQueryWithout returns the raw query with the named parameters
+// removed, keeping the remaining parameters in their original order.
+func samlTestQueryWithout(query string, names ...string) string {
+	drop := make(map[string]bool, len(names))
+	for _, name := range names {
+		drop[name] = true
+	}
+	var kept []string
+	for _, part := range strings.Split(query, "&") {
+		name, _, _ := strings.Cut(part, "=")
+		if !drop[name] {
+			kept = append(kept, part)
+		}
+	}
+	return strings.Join(kept, "&")
+}
+
+// samlTestQueryWithAlteredSignature flips one byte of the query string
+// signature, keeping it well-formed base64 of the original length.
+func samlTestQueryWithAlteredSignature(t *testing.T, query string) string {
+	t.Helper()
+	parts := strings.Split(query, "&")
+	for i, part := range parts {
+		name, value, _ := strings.Cut(part, "=")
+		if name != "Signature" {
+			continue
+		}
+		decoded, err := url.QueryUnescape(value)
+		if err != nil {
+			t.Fatalf("unescape Signature: %v", err)
+		}
+		sig, err := base64.StdEncoding.DecodeString(decoded)
+		if err != nil || len(sig) == 0 {
+			t.Fatalf("decode Signature: %v", err)
+		}
+		sig[len(sig)/2] ^= 0x01
+		parts[i] = "Signature=" + url.QueryEscape(base64.StdEncoding.EncodeToString(sig))
+		return strings.Join(parts, "&")
+	}
+	t.Fatalf("query carries no Signature: %s", query)
+	return ""
+}
+
+// samlTestStripEnvelopedSignature removes the enveloped ds:Signature from a
+// signed LogoutResponse, leaving its content, InResponseTo included, intact.
+func samlTestStripEnvelopedSignature(t *testing.T, signed []byte) []byte {
+	t.Helper()
+	doc := etree.NewDocument()
+	if err := doc.ReadFromBytes(signed); err != nil {
+		t.Fatalf("parse signed LogoutResponse: %v", err)
+	}
+	root := doc.Root()
+	removed := false
+	for _, child := range root.ChildElements() {
+		if child.Tag == "Signature" {
+			root.RemoveChild(child)
+			removed = true
+		}
+	}
+	if !removed {
+		t.Fatalf("signed LogoutResponse has no enveloped Signature: %s", signed)
+	}
+	raw, err := doc.WriteToBytes()
+	if err != nil {
+		t.Fatalf("serialize unsigned LogoutResponse: %v", err)
+	}
+	return raw
+}
+
+// A LogoutResponse ends a logout only when the configured IdP signed it.
+// Each forgery below names a real outstanding LogoutRequest and is refused
+// without redirecting, touching cookies or spending that request, so the
+// IdP's genuine answer still completes the logout afterwards.
+func TestHandleSAMLSLO_RefusesForgedLogoutResponses(t *testing.T) {
+	router, idp := newSAMLSLOTestRouter(t)
+	foreign := newSAMLSLOForeignSigner(t)
+
+	requestID := startSAMLTestLogout(t, router, newSAMLTestSession(t, "alice"))
+	genuine := idp.redirectQuery(t, requestID)
+
+	forgedPOST := func(raw []byte, extra url.Values) string {
+		form := url.Values{"SAMLResponse": {base64.StdEncoding.EncodeToString(raw)}}
+		for name, values := range extra {
+			form[name] = values
+		}
+		return form.Encode()
+	}
+	genuineSignature := func() url.Values {
+		parsed, err := url.ParseQuery(genuine)
+		if err != nil {
+			t.Fatalf("parse genuine query: %v", err)
+		}
+		return url.Values{"SigAlg": {parsed.Get("SigAlg")}, "Signature": {parsed.Get("Signature")}}
+	}
+
+	redirectForgeries := []struct {
+		label string
+		query string
+	}{
+		{"redirect without Signature and SigAlg", samlTestQueryWithout(genuine, "Signature", "SigAlg")},
+		{"redirect without Signature", samlTestQueryWithout(genuine, "Signature")},
+		{"redirect with altered Signature", samlTestQueryWithAlteredSignature(t, genuine)},
+		{"redirect signed by an untrusted key", foreign.redirectQuery(t, requestID)},
+	}
+	for _, forgery := range redirectForgeries {
+		assertSAMLSLORefused(t, deliverSAMLTestLogoutResponse(router, forgery.query, ""), forgery.label)
+	}
+
+	unsignedXML := samlTestStripEnvelopedSignature(t, idp.signedXML(t, requestID))
+	postForgeries := []struct {
+		label string
+		form  string
+	}{
+		{"POST without enveloped signature", forgedPOST(unsignedXML, nil)},
+		{"POST signed by an untrusted key", foreign.postForm(t, requestID)},
+		{"POST unsigned with a redirect binding signature attached", forgedPOST(unsignedXML, genuineSignature())},
+	}
+	for _, forgery := range postForgeries {
+		assertSAMLSLORefused(t, postSAMLTestLogoutResponse(router, forgery.form), forgery.label)
+	}
+
+	rec := deliverSAMLTestLogoutResponse(router, genuine, "")
+	if rec.Code != http.StatusFound {
+		t.Fatalf("genuine answer after forgeries: expected status %d, got %d body=%q", http.StatusFound, rec.Code, rec.Body.String())
+	}
+	if loc := rec.Header().Get("Location"); loc != "/?logout=success" {
+		t.Fatalf("genuine answer after forgeries: unexpected redirect %q", loc)
+	}
 }
 
 // A cross-site HTTP-POST delivery withholds the SameSite=Lax session cookie,
@@ -1138,9 +1315,10 @@ func TestHandleSAMLACS_InResponseToIgnoresNamespaceDeclarations(t *testing.T) {
 // names the request, and the login completes. A signed assertion that confirms
 // no request cannot ride along with one that does: an IdP-signed assertion for
 // another user without a SubjectConfirmation, placed ahead of the victim's own
-// in an unsigned Response, must never log in as that other user. crewjam v0.5.2
-// discards it and returns the victim's own assertion, so the login stays the
-// victim's.
+// in an unsigned Response, must never log in as that other user. crewjam/saml
+// v0.6.3 refuses an unsigned Response carrying more than one assertion, so the
+// spliced login fails without spending the victim's request, and the victim's
+// own Response still logs in as the victim.
 func TestHandleSAMLACS_BindsTheAssertionItReturns(t *testing.T) {
 	idp := newSAMLManualCertTestIdP(t)
 	router, service := newSAMLACSTestRouter(t, idp, false)
@@ -1157,13 +1335,10 @@ func TestHandleSAMLACS_BindsTheAssertionItReturns(t *testing.T) {
 		t.Fatalf("could not splice assertions: %s / %s", unconfirmed, victimResponse)
 	}
 	spliced := append(append(append([]byte{}, victimResponse[:at]...), unconfirmedAssertion...), victimResponse[at:]...)
-	splicedLogin := deliverSAMLTestResponse(t, router, url.Values{"SAMLResponse": {base64.StdEncoding.EncodeToString(spliced)}}, victimToken)
-	assertSAMLLoginSucceeded(t, splicedLogin, "/?saml=success", "unconfirmed assertion ahead of the victim's")
+	assertSAMLLoginRefused(t, deliverSAMLTestResponse(t, router, url.Values{"SAMLResponse": {base64.StdEncoding.EncodeToString(spliced)}}, victimToken), "unconfirmed assertion ahead of the victim's")
 
-	nextRequestID, nextToken := startSAMLTestLogin(t, router, "", "/")
-	nextResponse := samlTestUnsignedResponse(t, idp.responseXML(t, service, nextRequestID))
-	victimLogin := deliverSAMLTestResponse(t, router, url.Values{"SAMLResponse": {base64.StdEncoding.EncodeToString(nextResponse)}}, nextToken)
-	assertSAMLLoginSucceeded(t, victimLogin, "/?saml=success", "assertion-only signature")
+	victimLogin := deliverSAMLTestResponse(t, router, url.Values{"SAMLResponse": {base64.StdEncoding.EncodeToString(victimResponse)}}, victimToken)
+	assertSAMLLoginSucceeded(t, victimLogin, "/?saml=success", "the victim's own assertion-only signature after the splice")
 
 	otherRequestID, otherToken := startSAMLTestLogin(t, router, "", "/")
 	otherResponse := samlTestUnsignedResponse(t, idp.signedResponseXML(t, service, otherRequestID, "mallory", nil))
@@ -1183,9 +1358,6 @@ func TestHandleSAMLACS_BindsTheAssertionItReturns(t *testing.T) {
 	victim, other := sessionUser(victimLogin), sessionUser(otherLogin)
 	if victim == "" || victim == other {
 		t.Fatalf("test users must differ: victim %q, other %q", victim, other)
-	}
-	if spliced := sessionUser(splicedLogin); spliced != victim {
-		t.Fatalf("spliced response logged in as %q, want the victim %q", spliced, victim)
 	}
 }
 
@@ -1231,6 +1403,24 @@ func TestHandleSAMLACS_IDPInitiatedResponsesCannotOverrideTheirAge(t *testing.T)
 	spoofed = samlTestXMLAttr(t, spoofed, "SubjectConfirmationData", "xmlns:NotOnOrAfter", future)
 	spoofed = samlTestXMLAttr(t, spoofed, "Conditions", "xmlns:NotOnOrAfter", future)
 	assertSAMLLoginRefused(t, postSAMLTestACS(router, url.Values{"SAMLResponse": {base64.StdEncoding.EncodeToString(spoofed)}}, ""), "stale Response with spoofed age")
+}
+
+// With IdP-initiated logins allowed, an SP-initiated login still completes:
+// crewjam/saml v0.6.3 accepts a Response there only if it is unsolicited or
+// answers an outstanding AuthnRequest. The IdP's cross-site POST carries no
+// login cookie, the login returns to the path recorded with the request, and
+// the request is spent, so the same Response cannot complete a second login.
+func TestHandleSAMLACS_IDPInitiatedProviderSpendsSolicitedResponses(t *testing.T) {
+	idp := newSAMLManualCertTestIdP(t)
+	router, service := newSAMLACSTestRouter(t, idp, true)
+
+	requestID, _ := startSAMLTestLogin(t, router, "", "/alerts")
+	form := url.Values{"SAMLResponse": {base64.StdEncoding.EncodeToString(idp.responseXML(t, service, requestID))}, "RelayState": {"/settings"}}
+	assertSAMLLoginSucceeded(t, postSAMLTestACS(router, form, ""), "/alerts?saml=success", "SP-initiated login on an IdP-initiated provider")
+	assertSAMLLoginRefused(t, postSAMLTestACS(router, form, ""), "replayed solicited Response")
+
+	unknown := url.Values{"SAMLResponse": {base64.StdEncoding.EncodeToString(idp.responseXML(t, service, "id-never-issued-by-this-sp"))}}
+	assertSAMLLoginRefused(t, postSAMLTestACS(router, unknown, ""), "Response answering no outstanding request")
 }
 
 // The repost page is the IdP's form replayed from Pulse's origin: values are

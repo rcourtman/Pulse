@@ -6,6 +6,7 @@ import (
 	"os"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -372,4 +373,99 @@ func containsString(values []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// Breaking off dpkg leaves packages half installed. Once the install has begun
+// a lost connection or a cancellation must not reach it, and the agent must not
+// restart to update itself. Before that, both still stop the update.
+func TestPackageInstallIsNotBrokenOffOnceItHasBegun(t *testing.T) {
+	const pending = "Inst curl [8.0] (8.1 repo [amd64])\n"
+	for _, test := range []struct {
+		name                      string
+		cancelAt                  string
+		updatingItself, installed bool
+	}{
+		{name: "canceled while installing", cancelAt: "-y", installed: true},
+		{name: "canceled before installing", cancelAt: "--audit"},
+		{name: "agent is updating itself", updatingItself: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			m := newPackageUpdateManager("linux", newPackageManagerLease())
+			m.maintenance = &sync.Mutex{}
+			if test.updatingItself {
+				m.maintenance.Lock()
+			}
+			m.lookPath = func(name string) (string, error) { return "/usr/bin/" + name, nil }
+			m.stat = func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
+			installed := false
+			m.run = func(runCtx context.Context, _ []string, name string, args ...string) packageUpdateCommandResult {
+				if args[0] == test.cancelAt {
+					cancel()
+				}
+				switch args[0] {
+				case "-y":
+					if runCtx.Err() != nil {
+						t.Error("the install was canceled")
+					}
+					if m.maintenance.TryLock() {
+						t.Error("the agent could have restarted during the install")
+					}
+					installed = true
+				case "-s":
+					if !installed {
+						return packageUpdateCommandResult{stdout: pending}
+					}
+				}
+				return packageUpdateCommandResult{}
+			}
+			result := m.Apply(ctx, agentexec.HostUpdatePayload{
+				Operation: agentexec.HostUpdateOperationInstall, ExpectedInventoryHash: aptUpgradeInventoryHash(pending),
+			})
+			if installed != test.installed || result.MutationStarted != test.installed || result.Success != test.installed {
+				t.Fatalf("installed = %v, result = %+v", installed, result)
+			}
+			if test.installed && result.Verification != agentexec.HostUpdateVerificationVerified {
+				t.Fatalf("the finished install was not verified: %+v", result)
+			}
+			if !test.updatingItself && !m.maintenance.TryLock() {
+				t.Fatal("the agent can no longer update itself")
+			}
+		})
+	}
+}
+
+// The report shares the lease with what installs. Its next answer has to come
+// from after the update, not from its cache.
+func TestPackageReportIsReadAgainAfterAnUpdate(t *testing.T) {
+	const pending = "Inst curl [8.0] (8.1 repo [amd64])\n"
+	installed := false
+	run := func(_ context.Context, _ []string, _ string, args ...string) packageUpdateCommandResult {
+		if args[0] == "-y" {
+			installed = true
+		}
+		if args[0] == "-s" && !installed {
+			return packageUpdateCommandResult{stdout: pending}
+		}
+		return packageUpdateCommandResult{}
+	}
+	lease := newPackageManagerLease()
+	manager := func() *packageUpdateManager {
+		m := newPackageUpdateManager("linux", lease)
+		m.run = run
+		m.lookPath = func(name string) (string, error) { return "/usr/bin/" + name, nil }
+		m.stat = func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
+		return m
+	}
+	report, installer := manager(), manager()
+	if got := report.Snapshot(context.Background(), false); got.PendingCount != 1 {
+		t.Fatalf("before = %+v", got)
+	}
+	installer.Apply(context.Background(), agentexec.HostUpdatePayload{
+		Operation: agentexec.HostUpdateOperationInstall, ExpectedInventoryHash: aptUpgradeInventoryHash(pending),
+	})
+	if got := report.Snapshot(context.Background(), false); got.PendingCount != 0 {
+		t.Fatalf("the report still says %d updates are waiting", got.PendingCount)
+	}
 }

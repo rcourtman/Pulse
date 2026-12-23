@@ -14,6 +14,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
+	"github.com/rs/zerolog"
 )
 
 const (
@@ -30,7 +31,11 @@ var (
 // catalog allowed to mutate OS packages. Callers select a typed operation;
 // package-manager commands and flags never cross the network boundary.
 type packageUpdateManager struct {
-	platform        string
+	platform string
+	// scope names the container this manager works in. It is part of the
+	// inventory hash, so a request for one system never matches another, not
+	// even on an agent too old to know about containers.
+	scope           string
 	now             func() time.Time
 	cacheTTL        time.Duration
 	run             func(context.Context, []string, string, ...string) packageUpdateCommandResult
@@ -39,9 +44,14 @@ type packageUpdateManager struct {
 	aptMetadata     func(time.Time) (time.Time, string)
 	kernelInventory func(context.Context) *agentshost.KernelInventory
 	lease           *packageManagerLease
+	// maintenance is held while packages are installed, and by the agent's
+	// self-update. Restarting the agent stops the unit the install runs in.
+	maintenance *sync.Mutex
+	logger      zerolog.Logger
 
-	mu     sync.Mutex
-	cached *agentexec.HostPackageUpdateSnapshot
+	mu            sync.Mutex
+	cached        *agentexec.HostPackageUpdateSnapshot
+	cachedChanges uint64
 }
 
 func newPackageUpdateManager(platform string, lease *packageManagerLease) *packageUpdateManager {
@@ -50,6 +60,7 @@ func newPackageUpdateManager(platform string, lease *packageManagerLease) *packa
 		now:      time.Now,
 		cacheTTL: packageUpdateCacheTTL,
 		run:      runPackageUpdateCommand,
+		logger:   zerolog.Nop(),
 		lookPath: packageUpdateLookPath,
 		stat:     packageUpdateStat,
 		lease:    lease,
@@ -100,7 +111,7 @@ func (m *packageUpdateManager) Preflight(ctx context.Context, req agentexec.Host
 
 func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) agentexec.HostPackageUpdateSnapshot {
 	now := m.currentTime()
-	if !force && m.cached != nil && now.Sub(m.cached.CheckedAt) < m.cacheTTL {
+	if !force && m.cached != nil && m.cachedChanges == m.lease.changes.Load() && now.Sub(m.cached.CheckedAt) < m.cacheTTL {
 		return cloneHostPackageUpdateSnapshot(*m.cached)
 	}
 
@@ -130,7 +141,7 @@ func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) a
 
 	snapshot.Packages = parseAPTSimulatedUpgrades(result.stdout)
 	snapshot.PendingCount = countAPTSimulatedUpgrades(result.stdout)
-	snapshot.InventoryHash = aptUpgradeInventoryHash(result.stdout)
+	snapshot.InventoryHash = scopedAPTUpgradeInventoryHash(m.scope, result.stdout)
 	// Bind the evidence to this simulation, never to a later heartbeat.
 	if m.aptMetadata != nil && ctx.Err() == nil {
 		snapshot.APTRefreshMarkerAt, snapshot.APTMetadataIssue = m.aptMetadata(snapshot.CheckedAt)
@@ -182,8 +193,10 @@ func (m *packageUpdateManager) Apply(ctx context.Context, req agentexec.HostUpda
 	}
 
 	result.ExecutionPhase = agentexec.HostUpdatePhaseRefresh
+	defer m.lease.changes.Add(1)
 	refresh := m.run(ctx, nil, "apt-get", "update")
 	if refresh.err != nil || refresh.exitCode != 0 {
+		m.logFailure("The package lists could not be refreshed. No update was installed", refresh)
 		result.Before = probe
 		result.After = probe
 		result.HealthChecked, result.PackageManagerHealthy = m.checkPackageManagerHealth(ctx)
@@ -235,6 +248,29 @@ func (m *packageUpdateManager) Apply(ctx context.Context, req agentexec.HostUpda
 		return result
 	}
 
+	if ctx.Err() != nil {
+		result.After = before
+		result.ExecutionPhase = agentexec.HostUpdatePhasePreflight
+		result.Verification = agentexec.HostUpdateVerificationInconclusive
+		result.Error = "host update canceled before mutation dispatch"
+		return result
+	}
+	if m.maintenance != nil {
+		if !m.maintenance.TryLock() {
+			result.After = before
+			result.ExecutionPhase = agentexec.HostUpdatePhasePreflight
+			result.Verification = agentexec.HostUpdateVerificationInconclusive
+			result.ReasonCode = agentexec.ActionRefusalPackageManagerBusy
+			result.Error = "the Pulse agent is updating itself"
+			return result
+		}
+		defer m.maintenance.Unlock()
+	}
+	// Stopping dpkg halfway leaves packages half installed. From here a lost
+	// connection, a cancellation or the request's deadline no longer stops it.
+	// The receipt keeps the result for Pulse to read afterwards, and the
+	// containment's own maximum still bounds it.
+	ctx = context.WithoutCancel(ctx)
 	env := []string{
 		"DEBIAN_FRONTEND=noninteractive",
 		"APT_LISTCHANGES_FRONTEND=none",
@@ -244,6 +280,7 @@ func (m *packageUpdateManager) Apply(ctx context.Context, req agentexec.HostUpda
 	result.MutationStarted = true
 	install := m.run(ctx, env, "apt-get", "-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold", "upgrade")
 	if install.err != nil || install.exitCode != 0 {
+		m.logFailure("Installing package updates failed", install)
 		after := m.snapshotLocked(ctx, true)
 		result.After = after
 		result.HealthChecked, result.PackageManagerHealthy = m.checkPackageManagerHealth(ctx)
@@ -283,6 +320,20 @@ func (m *packageUpdateManager) Apply(ctx context.Context, req agentexec.HostUpda
 	return result
 }
 
+// logFailure keeps what APT said on the machine itself. Pulse receives only a
+// closed reason, since the output can name private repositories.
+func (m *packageUpdateManager) logFailure(message string, result packageUpdateCommandResult) {
+	output := strings.TrimSpace(result.stderr)
+	if output == "" {
+		output = strings.TrimSpace(result.stdout)
+	}
+	const limit = 2000
+	if len(output) > limit {
+		output = strings.ToValidUTF8(output[len(output)-limit:], "")
+	}
+	m.logger.Warn().Err(result.err).Int("exit_code", result.exitCode).Str("output", output).Msg(message)
+}
+
 func (m *packageUpdateManager) checkPackageManagerHealth(ctx context.Context) (checked, healthy bool) {
 	if _, err := m.lookPath("dpkg"); err != nil {
 		return false, false
@@ -302,7 +353,10 @@ type packageUpdateCommandResult struct {
 }
 
 func runPackageUpdateCommand(ctx context.Context, env []string, name string, args ...string) packageUpdateCommandResult {
-	result := runTypedActionCommand(ctx, env, typedActionCatalogPackage, name, args...)
+	return packageCommandResult(runTypedActionCommand(ctx, env, typedActionCatalogPackage, name, args...))
+}
+
+func packageCommandResult(result typedActionCommandResult) packageUpdateCommandResult {
 	return packageUpdateCommandResult{
 		stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode, err: result.err,
 	}
@@ -346,6 +400,10 @@ func countAPTSimulatedUpgrades(output string) int {
 }
 
 func aptUpgradeInventoryHash(output string) string {
+	return scopedAPTUpgradeInventoryHash("", output)
+}
+
+func scopedAPTUpgradeInventoryHash(scope, output string) string {
 	lines := make([]string, 0)
 	scanner := bufio.NewScanner(strings.NewReader(output))
 	for scanner.Scan() {
@@ -355,6 +413,9 @@ func aptUpgradeInventoryHash(output string) string {
 		}
 	}
 	sort.Strings(lines)
+	if scope != "" {
+		lines = append([]string{scope}, lines...)
+	}
 	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
@@ -400,6 +461,7 @@ func (m *packageUpdateManager) currentTime() time.Time {
 }
 
 func (m *packageUpdateManager) storeSnapshot(snapshot agentexec.HostPackageUpdateSnapshot) {
+	m.cachedChanges = m.lease.changes.Load()
 	copy := cloneHostPackageUpdateSnapshot(snapshot)
 	m.cached = &copy
 }

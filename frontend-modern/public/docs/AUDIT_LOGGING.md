@@ -61,6 +61,10 @@ Pulse automatically captures the following events:
 | `patrol_objective_created` | Patrol objective created | Created Patrol objective |
 | `patrol_objective_updated` | Patrol objective modified | Updated Patrol objective |
 | `patrol_objective_deleted` | Patrol objective removed | Deleted Patrol objective |
+| `patrol_app_connected` | Patrol connected to an app such as Pi-hole or Radarr, or an attempt that failed | Connect Patrol to an app in a resource |
+| `patrol_app_disconnected` | Patrol app connection removed | Disconnect Patrol from the app in a resource |
+| `patrol_updates_scheduled` | Patrol allowed to install updates on a schedule, or an attempt that failed | Schedule updates for a resource |
+| `patrol_updates_unscheduled` | Patrol update schedule removed | Stop scheduled updates for a resource |
 | `agent_profile_assigned` | Agent profile assignments | Profile `production` assigned to agent |
 | `agent_profile_unassigned` | Agent profile removals | Profile removed from agent |
 | `role_created` | Custom RBAC role created | Created role `ops-viewer` |

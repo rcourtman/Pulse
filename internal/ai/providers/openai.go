@@ -50,6 +50,10 @@ type OpenAIClient struct {
 	// and asked for max_completion_tokens, so every later request sends the
 	// budget in that field without paying another round trip (#1837).
 	completionBudgetLearned atomic.Bool
+	// reasoningEffortUnsupported records that this endpoint rejected the
+	// top-level reasoning_effort parameter, so later requests on this client
+	// omit it without paying another round trip (#7280).
+	reasoningEffortUnsupported atomic.Bool
 	// The configured request timeout bounds how long Pulse waits for the
 	// stream to START (response headers and first chunk). Once deltas flow
 	// there is deliberately no overall wall-clock deadline: reasoning models
@@ -282,6 +286,7 @@ type openaiRequest struct {
 	MaxTokens           int              `json:"max_tokens,omitempty"`            // Legacy parameter for older models
 	MaxCompletionTokens int              `json:"max_completion_tokens,omitempty"` // For o1/o3 models
 	Reasoning           *openAIReasoning `json:"reasoning,omitempty"`             // OpenRouter native reasoning control
+	ReasoningEffort     ReasoningEffort  `json:"reasoning_effort,omitempty"`      // OpenAI / OpenAI-compatible reasoning effort control (#7280)
 	Temperature         float64          `json:"temperature,omitempty"`
 	Tools               []openaiTool     `json:"tools,omitempty"`
 	ToolChoice          interface{}      `json:"tool_choice,omitempty"` // "none", "required", or provider-specific choices
@@ -456,6 +461,23 @@ func (c *OpenAIClient) openRouterReasoning(effort ReasoningEffort) *openAIReason
 	return &openAIReasoning{Effort: effort}
 }
 
+// openAICompatibleReasoningEffort returns the top-level reasoning_effort value
+// to send on OpenAI-compatible Chat Completions endpoints (#7280). OpenRouter
+// uses its nested reasoning.effort object instead, direct DeepSeek selects
+// reasoning by model, and official/Azure OpenAI non-reasoning models reject
+// reasoning_effort so it is omitted there proactively. Custom OpenAI-compatible
+// gateways (llama.cpp, Ollama /v1, vLLM, etc.) receive it with learn-and-retry
+// fallback if an endpoint rejects the parameter.
+func (c *OpenAIClient) openAICompatibleReasoningEffort(model string, effort ReasoningEffort) ReasoningEffort {
+	if c.isOpenRouter() || c.isDeepSeek() || effort == "" || !effort.Valid() || c.reasoningEffortUnsupported.Load() {
+		return ""
+	}
+	if (c.usesOfficialOpenAIEndpoint() || c.usesAzureOpenAIEndpoint()) && !isOpenAIReasoningFamily(model) && !c.completionBudgetLearned.Load() {
+		return ""
+	}
+	return effort
+}
+
 func (c *OpenAIClient) usesOfficialOpenAIEndpoint() bool {
 	if c.Name() != "openai" {
 		return false
@@ -555,6 +577,17 @@ func openAIRejectsMaxTokens(status int, errMsg string) bool {
 	}
 	lower := strings.ToLower(errMsg)
 	return strings.Contains(lower, "max_tokens") && strings.Contains(lower, "max_completion_tokens")
+}
+
+// openAIRejectsReasoningEffort reports whether a 400/422 response indicates
+// the endpoint or model rejected the top-level reasoning_effort field (unknown
+// parameter, unsupported for model, or unsupported value). The request is then
+// re-sent once without reasoning_effort and remembered for the client (#7280).
+func openAIRejectsReasoningEffort(status int, errMsg string) bool {
+	if status != http.StatusBadRequest && status != http.StatusUnprocessableEntity {
+		return false
+	}
+	return strings.Contains(strings.ToLower(errMsg), "reasoning_effort")
 }
 
 func (c *OpenAIClient) supportsStreamOptions() bool {
@@ -658,9 +691,10 @@ func (c *OpenAIClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse
 
 	// Build request
 	openaiReq := openaiRequest{
-		Model:     model,
-		Messages:  messages,
-		Reasoning: c.openRouterReasoning(req.ReasoningEffort),
+		Model:           model,
+		Messages:        messages,
+		Reasoning:       c.openRouterReasoning(req.ReasoningEffort),
+		ReasoningEffort: c.openAICompatibleReasoningEffort(model, req.ReasoningEffort),
 	}
 
 	// max_completion_tokens is required by official OpenAI reasoning models.
@@ -718,6 +752,7 @@ func (c *OpenAIClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse
 	var lastErr error
 	maxRetries := openaiMaxRetries
 	budgetSwitched := false
+	reasoningEffortDropped := false
 	skipBackoff := false
 
 	for attempt := 0; attempt <= maxRetries; attempt++ {
@@ -811,6 +846,21 @@ func (c *OpenAIClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse
 				attempt--
 				log.Info().Str("provider", c.Name()).Str("model", openaiReq.Model).
 					Msg("endpoint requires max_completion_tokens; re-sending request in that form")
+				continue
+			}
+			if !reasoningEffortDropped && openaiReq.ReasoningEffort != "" && openAIRejectsReasoningEffort(resp.StatusCode, errMsg) {
+				// The endpoint or model rejected reasoning_effort. Re-send once
+				// without it and remember that for this client (#7280).
+				openaiReq.ReasoningEffort = ""
+				if body, err = json.Marshal(openaiReq); err != nil {
+					return nil, fmt.Errorf("failed to marshal request: %w", err)
+				}
+				c.reasoningEffortUnsupported.Store(true)
+				reasoningEffortDropped = true
+				skipBackoff = true
+				attempt--
+				log.Info().Str("provider", c.Name()).Str("model", openaiReq.Model).
+					Msg("endpoint rejected reasoning_effort; re-sending request without it")
 				continue
 			}
 			return nil, fmt.Errorf("API error (%d): %s", resp.StatusCode, errMsg)
@@ -943,6 +993,7 @@ type openaiStreamRequest struct {
 	MaxTokens           int              `json:"max_tokens,omitempty"`
 	MaxCompletionTokens int              `json:"max_completion_tokens,omitempty"`
 	Reasoning           *openAIReasoning `json:"reasoning,omitempty"`
+	ReasoningEffort     ReasoningEffort  `json:"reasoning_effort,omitempty"`
 	Temperature         float64          `json:"temperature,omitempty"`
 	Tools               []openaiTool     `json:"tools,omitempty"`
 	ToolChoice          interface{}      `json:"tool_choice,omitempty"`
@@ -1067,10 +1118,11 @@ func (c *OpenAIClient) ChatStream(ctx context.Context, req ChatRequest, callback
 	}
 
 	openaiReq := openaiStreamRequest{
-		Model:     model,
-		Messages:  messages,
-		Reasoning: c.openRouterReasoning(req.ReasoningEffort),
-		Stream:    true,
+		Model:           model,
+		Messages:        messages,
+		Reasoning:       c.openRouterReasoning(req.ReasoningEffort),
+		ReasoningEffort: c.openAICompatibleReasoningEffort(model, req.ReasoningEffort),
+		Stream:          true,
 	}
 	if c.supportsStreamOptions() {
 		openaiReq.StreamOptions = &streamOptions{IncludeUsage: true}
@@ -1131,6 +1183,7 @@ func (c *OpenAIClient) ChatStream(ctx context.Context, req ChatRequest, callback
 	}
 	maxRetries := openaiStreamMaxRetries
 	budgetSwitched := false
+	reasoningEffortDropped := false
 	skipBackoff := false
 
 	for attempt := 0; attempt <= maxRetries; attempt++ {
@@ -1211,6 +1264,20 @@ func (c *OpenAIClient) ChatStream(ctx context.Context, req ChatRequest, callback
 			attempt--
 			log.Info().Str("provider", c.Name()).Str("model", openaiReq.Model).
 				Msg("endpoint requires max_completion_tokens; re-sending stream request in that form")
+			continue
+		}
+		if !reasoningEffortDropped && openaiReq.ReasoningEffort != "" && openAIRejectsReasoningEffort(resp.StatusCode, errMsg) {
+			// Same one-shot correction as the buffered path (#7280).
+			openaiReq.ReasoningEffort = ""
+			if body, err = json.Marshal(openaiReq); err != nil {
+				return fmt.Errorf("failed to marshal request: %w", err)
+			}
+			c.reasoningEffortUnsupported.Store(true)
+			reasoningEffortDropped = true
+			skipBackoff = true
+			attempt--
+			log.Info().Str("provider", c.Name()).Str("model", openaiReq.Model).
+				Msg("endpoint rejected reasoning_effort; re-sending stream request without it")
 			continue
 		}
 		if openAIStreamingExplicitlyUnsupported(resp.StatusCode, errMsg) {

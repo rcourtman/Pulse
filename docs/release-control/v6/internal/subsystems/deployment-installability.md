@@ -9509,11 +9509,17 @@ v0.5.2 -> v0.6.3 with 17 unrelated module updates. In its exact-head CI run
 call the artifact-resolution endpoint within the tests' 10-second bound and
 rejected a Response whose unconfirmed assertion precedes the bound one, so all
 four `internal/api` shards failed their SSO contract tests and held every other
-update with them. The cause inside v0.6.3 is not yet diagnosed. The library
-decides which SAML login and logout messages Pulse accepts, so its minor line
-moves only with a reviewed `internal/api` migration and its own proof. This is
-review isolation, not a pin or ignore: v0.5.2 (GO-2026-6909) stays until that
-migration lands, and `go-security` still proposes any advisory fix for it.
+update with them. Each failure is a stricter v0.6.3 check: `LogoutResponse.Redirect`
+no longer carries a signature (the binding takes a query string signature),
+artifact resolution needs a well-formed artifact and an https endpoint, and an
+unsigned Response may carry only one assertion. The library decides which SAML
+login and logout messages Pulse accepts, so its minor line moves only with a
+reviewed `internal/api` migration and its own proof. This is review isolation,
+not a pin or ignore: the `internal/api` migration to v0.6.3 (Dependabot
+PR #7187's module update with `ParseLogoutResponse`, the SSO outbound client
+for SOAP and the stricter IdP-initiated binding described in
+`api-contracts.md`) moves it, and `go-security` still proposes any advisory
+fix.
 
 `k8s.io/*` minor/patch proposals (`k8s.io/api`, `k8s.io/apimachinery`,
 `k8s.io/client-go`) likewise sit together in `go-kubernetes` and are excluded

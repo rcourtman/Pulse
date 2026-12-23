@@ -11,6 +11,7 @@ const (
 	AIProviderProtocolGemini            AIProviderProtocol = "gemini"
 	AIProviderProtocolOllama            AIProviderProtocol = "ollama"
 	AIProviderProtocolRetired           AIProviderProtocol = "retired"
+	AIProviderProtocolChatGPT           AIProviderProtocol = "chatgpt"
 	AIProviderProtocolSubscriptionAgent AIProviderProtocol = "subscription_agent"
 )
 
@@ -281,6 +282,16 @@ func aiProviderDefinitions() []AIProviderDefinition {
 			ModelsDevProviderID: "fireworks-ai",
 			EnvVars:             []string{"FIREWORKS_API_KEY"},
 			DocsURL:             "https://docs.fireworks.ai/tools-sdks/openai-compatibility",
+		},
+		{
+			ID:               AIProviderChatGPT,
+			DisplayName:      "ChatGPT plan",
+			Description:      "OpenAI models on your own ChatGPT plan, without an API key",
+			Protocol:         AIProviderProtocolChatGPT,
+			DefaultModel:     "gpt-6.1-sol",
+			ConfiguredField:  "chatgpt_connected",
+			UserConfigurable: true,
+			DocsURL:          "https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites",
 		},
 		{
 			ID:               AIProviderCodexSubscription,

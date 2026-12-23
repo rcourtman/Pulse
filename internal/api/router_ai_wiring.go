@@ -8,6 +8,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/adapters"
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/approval"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/baseline"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/chat"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/circuit"
@@ -282,13 +283,167 @@ func (r *Router) patrolResourceOperatorStateProvider(orgID string) ai.ResourceOp
 	)
 }
 
+// startPatrolWatches wires what Patrol needs to record a finding and tell people
+// about it, then starts checking saved watches. It runs once per organization
+// until Patrol is stopped, so turning AI on later does not reload findings from
+// disk underneath the ones in memory.
+func (r *Router) startPatrolWatches(ctx context.Context, orgID string, aiService *ai.Service, monitor *monitoring.Monitor, persistence *config.ConfigPersistence) {
+	patrol := aiService.GetPatrolService()
+	if patrol == nil {
+		return
+	}
+	r.patrolLifecycleMu.Lock()
+	started := r.startedWatchOrgs[orgID]
+	if r.startedWatchOrgs == nil {
+		r.startedWatchOrgs = make(map[string]bool)
+	}
+	r.startedWatchOrgs[orgID] = true
+	r.patrolLifecycleMu.Unlock()
+	if started {
+		return
+	}
+
+	// Enable findings persistence (load from disk, auto-save on changes)
+	if persistence != nil {
+		if err := patrol.SetFindingsPersistence(ai.NewFindingsPersistenceAdapter(persistence)); err != nil {
+			log.Error().Err(err).Msg("Failed to initialize AI findings persistence")
+		}
+	}
+	if monitor != nil {
+		patrol.SetWatchHistory(patrolWatchHistory(monitor))
+		if nm := monitor.GetNotificationManager(); nm != nil {
+			var alertLifecycle func(string, time.Time) alerts.NotificationOccurrenceLifecycle
+			if owner := monitor.GetAlertManager(); owner != nil {
+				alertLifecycle = owner.NotificationOccurrenceLifecycle
+			}
+			nm.SetOccurrenceLifecycleProvider(patrolFindingNotificationLifecycle(patrol.GetFindings(), alertLifecycle))
+			// Patrol can discard a loaded resolved finding in its first run.
+			// Persist its positive receipt fact before starting that run.
+			nm.ReconcileOccurrenceReceipts()
+		}
+	}
+
+	// Wire per-resource operator-state into the findings runtime so
+	// new findings raised against a resource the operator has
+	// flagged (maintenance window or intentionally offline) get
+	// auto-acknowledged with reason "expected_behavior". One
+	// adapter call returns the full projection so adding new
+	// signals later does not multiply round-trips per finding.
+	// Keeps `internal/ai` clear of an
+	// `internal/unifiedresources` import.
+	patrol.GetFindings().SetResourceOperatorStateProvider(r.patrolResourceOperatorStateProvider(orgID))
+
+	// Wire push notifications: patrol findings → relay client (best-effort).
+	// Relay pairs mobile devices with the instance and, like alert
+	// pushes, carries only the default organization's events.
+	if orgID == "default" {
+		patrol.SetPushNotifyCallback(func(n relay.PushNotificationPayload) {
+			r.relayMu.RLock()
+			client := r.relayClient
+			r.relayMu.RUnlock()
+			if client != nil {
+				if err := client.SendPushNotification(n); err != nil {
+					log.Debug().Err(err).Str("type", n.Type).Msg("Push notification send failed")
+				}
+			}
+		})
+	}
+
+	// Wire finding notifications: new warning+ patrol findings go to
+	// the operator's alert notification channels (email, webhooks,
+	// Apprise), so Patrol can reach operators who do not use the
+	// mobile push path. Config gating is read live per finding.
+	patrol.SetFindingNotifyCallback(func(f *ai.Finding) {
+		if f == nil || ai.IsDemoMode() {
+			return
+		}
+		if ai.IsPatrolRequestedFinding(f) {
+			// Somebody asked to be told about this, so the settings for
+			// findings Patrol comes up with itself do not apply. One that
+			// maintenance already silenced stays silent.
+			if !f.IsActive() {
+				return
+			}
+		} else if cfg := aiService.GetAIConfig(); cfg == nil || !cfg.PatrolFindingTriggersNotification(string(f.Severity)) {
+			return
+		}
+		if nm := r.patrolFindingNotificationManager(orgID); nm != nil {
+			nm.SendAlert(patrolFindingNotificationAlert(f))
+		}
+	})
+
+	if r.resourceHandlers != nil {
+		patrol.SetUpdateInstaller(&patrolUpdateInstaller{
+			orgID: orgID, resources: r.resourceHandlers, policy: r.patrolActionPolicy,
+			licensed: func() bool { return aiService.HasLicenseFeature(ai.FeatureAIAutoFix) },
+		})
+	}
+
+	patrol.StartWatches(ctx)
+}
+
+// patrolActionPolicy is the organization's posture on actions that Pulse
+// starts by itself.
+func (r *Router) patrolActionPolicy(ctx context.Context, orgID string) (PatrolActionPolicySnapshot, error) {
+	orgCtx := context.WithValue(ctx, OrgIDContextKey, approval.NormalizeOrgID(orgID))
+	svc := r.aiSettingsHandler.GetAIService(orgCtx)
+	if svc == nil {
+		return PatrolActionPolicySnapshot{}, nil
+	}
+	cfg := svc.GetConfig()
+	if cfg == nil {
+		return PatrolActionPolicySnapshot{}, nil
+	}
+	effectiveAutonomyLevel := svc.GetEffectivePatrolAutonomyLevel()
+	return PatrolActionPolicySnapshot{
+		EffectiveAutonomyLevel: effectiveAutonomyLevel,
+		FullModeUnlocked:       effectiveAutonomyLevel == config.PatrolAutonomyFull,
+		EmergencyStop:          cfg.PatrolActionEmergencyStop,
+	}, nil
+}
+
+// patrolWatchHistory reads the disk use history that the charts show.
+func patrolWatchHistory(monitor *monitoring.Monitor) ai.PatrolWatchHistory {
+	return func(resourceID string, window time.Duration) []ai.MetricPoint {
+		target := monitor.MetricsTargetForResource(resourceID)
+		if target == nil {
+			return nil
+		}
+		var points []monitoring.MetricPoint
+		guest := func(key, kind string) {
+			points = monitor.GetGuestMetricsForChart(key, kind, target.ResourceID, window, "disk")["disk"]
+		}
+		switch target.ResourceType {
+		case "vm":
+			guest(target.ResourceID, "vm")
+		case "system-container", "oci-container":
+			guest(target.ResourceID, "container")
+		case "app-container":
+			guest("docker:"+target.ResourceID, "dockerContainer")
+		case "docker-host":
+			guest("dockerHost:"+target.ResourceID, "dockerHost")
+		case "agent":
+			guest("agent:"+target.ResourceID, "agent")
+		case "node":
+			points = monitor.GetNodeMetricsForChart(target.ResourceID, "disk", window)
+		case "storage":
+			points = monitor.GetStorageMetricsForChart(target.ResourceID, window)["usage"]
+		}
+		history := make([]ai.MetricPoint, 0, len(points))
+		for _, point := range points {
+			history = append(history, ai.MetricPoint{Timestamp: point.Timestamp, Value: point.Value})
+		}
+		return history
+	}
+}
+
 func (r *Router) startPatrolForContext(ctx context.Context, orgID string) bool {
 	if r == nil || r.aiSettingsHandler == nil {
 		return false
 	}
 	ctx = r.patrolCtx(ctx, orgID)
 	aiService := r.aiSettingsHandler.GetAIService(ctx)
-	if aiService == nil || !aiService.IsEnabled() {
+	if aiService == nil {
 		return false
 	}
 	if orgID != "default" && aiService.GetOrgID() != orgID {
@@ -307,6 +462,12 @@ func (r *Router) startPatrolForContext(ctx context.Context, orgID string) bool {
 	}
 	persistence := r.persistenceForOrg(ctx)
 
+	// Watches need no AI model, so they run whether or not one is set up.
+	r.startPatrolWatches(ctx, orgID, aiService, monitor, persistence)
+	if !aiService.IsEnabled() {
+		return false
+	}
+
 	// Connect patrol to user-configured alert thresholds so it warns before alerts fire
 	if monitor != nil {
 		if alertManager := monitor.GetAlertManager(); alertManager != nil {
@@ -319,16 +480,10 @@ func (r *Router) startPatrolForContext(ctx context.Context, orgID string) bool {
 		}
 	}
 
-	// Enable findings persistence (load from disk, auto-save on changes)
+	// Enable patrol run history persistence
 	if persistence != nil {
-		findingsPersistence := ai.NewFindingsPersistenceAdapter(persistence)
-		historyPersistence := ai.NewPatrolHistoryPersistenceAdapter(persistence)
 		if patrol := aiService.GetPatrolService(); patrol != nil {
-			if err := patrol.SetFindingsPersistence(findingsPersistence); err != nil {
-				log.Error().Err(err).Msg("Failed to initialize AI findings persistence")
-			}
-			// Enable patrol run history persistence
-			if err := patrol.SetRunHistoryPersistence(historyPersistence); err != nil {
+			if err := patrol.SetRunHistoryPersistence(ai.NewPatrolHistoryPersistenceAdapter(persistence)); err != nil {
 				log.Error().Err(err).Msg("Failed to initialize AI patrol run history persistence")
 			}
 		}
@@ -453,18 +608,6 @@ func (r *Router) startPatrolForContext(ctx context.Context, orgID string) bool {
 	// (unified store is created there) and AFTER findings persistence is loaded
 	patrol := aiService.GetPatrolService()
 	if patrol != nil {
-		if monitor != nil {
-			if nm := monitor.GetNotificationManager(); nm != nil {
-				var alertLifecycle func(string, time.Time) alerts.NotificationOccurrenceLifecycle
-				if owner := monitor.GetAlertManager(); owner != nil {
-					alertLifecycle = owner.NotificationOccurrenceLifecycle
-				}
-				nm.SetOccurrenceLifecycleProvider(patrolFindingNotificationLifecycle(patrol.GetFindings(), alertLifecycle))
-				// Patrol can discard a loaded resolved finding in its first run.
-				// Persist its positive receipt fact before starting that run.
-				nm.ReconcileOccurrenceReceipts()
-			}
-		}
 		if unifiedStore := r.aiSettingsHandler.GetUnifiedStoreForOrg(orgID); unifiedStore != nil {
 			patrol.SetUnifiedFindingCallback(func(f *ai.Finding) bool {
 				uf := unifiedFindingFromAI(f)
@@ -493,49 +636,6 @@ func (r *Router) startPatrolForContext(ctx context.Context, orgID string) bool {
 			patrol.SetUnifiedFindingResolver(func(findingID string) {
 				unifiedStore.Resolve(findingID)
 			})
-			// Wire per-resource operator-state into the findings runtime so
-			// new findings raised against a resource the operator has
-			// flagged (maintenance window or intentionally offline) get
-			// auto-acknowledged with reason "expected_behavior". One
-			// adapter call returns the full projection so adding new
-			// signals later does not multiply round-trips per finding.
-			// Keeps `internal/ai` clear of an
-			// `internal/unifiedresources` import.
-			patrol.GetFindings().SetResourceOperatorStateProvider(r.patrolResourceOperatorStateProvider(orgID))
-
-			// Wire push notifications: patrol findings → relay client (best-effort).
-			// Relay pairs mobile devices with the instance and, like alert
-			// pushes, carries only the default organization's events.
-			if orgID == "default" {
-				patrol.SetPushNotifyCallback(func(n relay.PushNotificationPayload) {
-					r.relayMu.RLock()
-					client := r.relayClient
-					r.relayMu.RUnlock()
-					if client != nil {
-						if err := client.SendPushNotification(n); err != nil {
-							log.Debug().Err(err).Str("type", n.Type).Msg("Push notification send failed")
-						}
-					}
-				})
-			}
-
-			// Wire finding notifications: new warning+ patrol findings go to
-			// the operator's alert notification channels (email, webhooks,
-			// Apprise), so Patrol can reach operators who do not use the
-			// mobile push path. Config gating is read live per finding.
-			patrol.SetFindingNotifyCallback(func(f *ai.Finding) {
-				if f == nil || ai.IsDemoMode() {
-					return
-				}
-				cfg := aiService.GetAIConfig()
-				if cfg == nil || !cfg.PatrolFindingTriggersNotification(string(f.Severity)) {
-					return
-				}
-				if nm := r.patrolFindingNotificationManager(orgID); nm != nil {
-					nm.SendAlert(patrolFindingNotificationAlert(f))
-				}
-			})
-
 			log.Info().Msg("AI Intelligence: Patrol findings wired to unified store")
 
 			// Sync existing findings from persistence to the unified store
@@ -766,6 +866,7 @@ func (r *Router) StopPatrol() {
 	}
 	r.patrolLifecycleMu.Lock()
 	r.startedPatrolOrgs = make(map[string]bool)
+	r.startedWatchOrgs = nil
 	r.patrolLifecycleMu.Unlock()
 }
 
@@ -776,6 +877,9 @@ func (r *Router) StopPatrolForOrg(orgID string) {
 		r.aiSettingsHandler.StopPatrolForOrg(orgID)
 	}
 	r.clearPatrolStarted(orgID)
+	r.patrolLifecycleMu.Lock()
+	delete(r.startedWatchOrgs, orgID)
+	r.patrolLifecycleMu.Unlock()
 }
 
 // ShutdownAIIntelligence gracefully shuts down all AI intelligence services (Phase 6)

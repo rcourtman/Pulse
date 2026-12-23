@@ -252,7 +252,11 @@ const isTrueNASScopedResource = (resource: Resource): boolean =>
 const getRetainedTrueNASReading = (
   resource: Resource,
   nowMs?: number,
-): { kind: 'system' | 'storage' | 'disk'; message: string; hasLiveAge: boolean } | null => {
+): {
+  kind: 'system' | 'storage' | 'disk' | 'app' | 'vm';
+  message: string;
+  hasLiveAge: boolean;
+} | null => {
   if (!isTrueNASScopedResource(resource)) return null;
   const stale = getTrueNASStaleNotice(resource, nowMs);
   if (!stale) return null;
@@ -274,6 +278,12 @@ const getRetainedTrueNASReading = (
   }
   if (resource.type === 'physical_disk') {
     return { kind: 'disk', message, hasLiveAge };
+  }
+  if (Boolean(resource.truenas?.app) || resource.type === 'app-container') {
+    return { kind: 'app', message, hasLiveAge };
+  }
+  if (Boolean(resource.truenas?.vm) || resource.type === 'vm') {
+    return { kind: 'vm', message, hasLiveAge };
   }
   return null;
 };
@@ -388,6 +398,7 @@ const getRetainedStandaloneAgentReading = (
 
 const isDockerContainerResource = (resource: Resource): boolean =>
   resource.type === 'app-container' &&
+  !isTrueNASScopedResource(resource) &&
   (resource.platformType === 'docker' ||
     Boolean(resource.docker) ||
     resource.sources?.includes('docker') === true);
@@ -569,6 +580,19 @@ export const getResourceMetricsHistoryDeferredMetrics = (
       const writeRate = finiteMetric(resource.diskIO?.writeRate);
       if (readRate !== undefined) metrics.diskread = { lastKnownValue: readRate, message };
       if (writeRate !== undefined) metrics.diskwrite = { lastKnownValue: writeRate, message };
+    } else if (kind === 'app' || kind === 'vm') {
+      for (const [metric, lastKnownValue] of Object.entries({
+        cpu: finiteMetric(resource.cpu?.current),
+        memory: resource.memory ? finiteMetric(getMemoryPercent(resource)) : undefined,
+        netin: finiteMetric(resource.network?.rxBytes),
+        netout: finiteMetric(resource.network?.txBytes),
+        diskread: finiteMetric(resource.diskIO?.readRate),
+        diskwrite: finiteMetric(resource.diskIO?.writeRate),
+      })) {
+        if (metric === 'cpu' || metric === 'memory' || lastKnownValue !== undefined) {
+          metrics[metric] = { lastKnownValue, message };
+        }
+      }
     }
   }
   const retainedStandaloneAgent = getRetainedStandaloneAgentReading(resource, nowMs);
@@ -697,6 +721,8 @@ export const getResourceMetricsHistoryCurrentMetrics = (
     retainedVcenter?.kind === 'host' ||
     retainedVcenter?.kind === 'vm' ||
     retainedTrueNAS?.kind === 'system' ||
+    retainedTrueNAS?.kind === 'app' ||
+    retainedTrueNAS?.kind === 'vm' ||
     Boolean(retainedStandaloneAgent) ||
     Boolean(retainedKubernetes) ||
     Boolean(retainedDockerContainer) ||

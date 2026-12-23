@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -585,6 +586,40 @@ func TestUpdater_CheckAndUpdate_VersionComparePaths(t *testing.T) {
 				t.Fatalf("performUpdate called=%v, want %v", called, tc.expectUpdate)
 			}
 		})
+	}
+}
+
+func TestUpdater_CheckAndUpdate_WaitsWhileTheAgentMustNotRestart(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"version":"1.1.0"}`))
+	}))
+	t.Cleanup(server.Close)
+	maintenance := &sync.Mutex{}
+	u := newUpdaterForTest(server.URL)
+	u.client = server.Client()
+	u.cfg.CurrentVersion = "1.0.0"
+	u.cfg.Maintenance = maintenance
+	updates := 0
+	u.performUpdateFn = func(context.Context, string) error {
+		updates++
+		if maintenance.TryLock() {
+			t.Error("packages could have been installed while the agent restarts")
+		}
+		return errors.New("stop here")
+	}
+
+	maintenance.Lock()
+	u.CheckAndUpdate(context.Background())
+	if updates != 0 || u.Snapshot().State != UpdateStateIdle {
+		t.Fatalf("updated %d times during maintenance, status %+v", updates, u.Snapshot())
+	}
+	maintenance.Unlock()
+	u.CheckAndUpdate(context.Background())
+	if updates != 1 {
+		t.Fatalf("updated %d times after maintenance, want 1", updates)
+	}
+	if !maintenance.TryLock() {
+		t.Fatal("a failed update kept the lock")
 	}
 }
 

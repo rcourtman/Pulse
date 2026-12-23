@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "base_sha": "2941835eca8737a1d356a3b31b64bf4d1c489e7c",
+  "verified_at": "2026-12-23T03:57:56Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerApplications.tsx",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx",
+    "frontend-modern/src/features/docker/DockerImagesTable.tsx",
+    "frontend-modern/src/features/docker/DockerNetworksTable.tsx",
+    "frontend-modern/src/features/docker/DockerServicesTable.tsx",
+    "frontend-modern/src/features/docker/DockerStorageUsageTable.tsx",
+    "frontend-modern/src/features/docker/DockerSwarmNodesTable.tsx",
+    "frontend-modern/src/features/docker/DockerTasksTable.tsx",
+    "frontend-modern/src/features/docker/DockerVolumesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerApplications.tsx": "77f195135ede8e7e76dccd2a75165b2ace29d45556798fd1393e0ae9ccc39e59",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx": "2d0ad9b15999681d189e6cd0a1a54dade56a6efdb92373178f7a102fc9c88496",
+    "frontend-modern/src/features/docker/DockerImagesTable.tsx": "e32c640e7b1280e6c6b7e9906beb0014ee079473fc925100b6a5d064a6165363",
+    "frontend-modern/src/features/docker/DockerNetworksTable.tsx": "764c1eceaef161b246bc3243293427f7e3b3603a6722e03ac741458cb62098d7",
+    "frontend-modern/src/features/docker/DockerServicesTable.tsx": "b96d02ed471b32497cc742f665c5b236a3f8b33a455988f4fa328648764a95ff",
+    "frontend-modern/src/features/docker/DockerStorageUsageTable.tsx": "de02882f1f37f3b2640214e6b3cd06de11b39f69a0cc76c1d02a6bcb16016eff",
+    "frontend-modern/src/features/docker/DockerSwarmNodesTable.tsx": "9173649923e10190279b9d50e669d83a2c9619275f56ae033982e06604f3bada",
+    "frontend-modern/src/features/docker/DockerTasksTable.tsx": "4f720a39b5371d26db9a214ae00a9469fe8edfbb8558cb601beb7e43d8ec7caf",
+    "frontend-modern/src/features/docker/DockerVolumesTable.tsx": "b0a2d8efdcf2dce42b213c0578e7e78547bfc2182c552cbc667a8e6c8b450e88"
+  },
+  "routes": [
+    "/docker",
+    "/docker/storage",
+    "/docker/swarm",
+    "/docker/images",
+    "/docker/networks",
+    "/docker/applications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Paired BEFORE (2941835eca) vs AFTER on /docker/storage at desktop light (1280x900): AFTER dims retained storage usage buckets (nas-docker and edge-docker Images/Containers/Volumes/Build Cache) and stale volume Size/Refs (pg_data 8.00 GB, 2) to opacity 0.5 with data-*-reading=last-known and ', last known' screen-reader labels while live prod-docker and redis_data remain crisp at opacity 1.0.",
+    "Paired BEFORE vs AFTER on /docker/swarm at desktop light (1280x900) and mobile light (390x844): AFTER dims stale Swarm service Desired/Running/Update (api 3/3 Stable), stale Swarm task Desired/Current/Started (api.1 Running 1h ago), and collection-errored Swarm node Availability/Reachability/CPUs/Memory (swarm-mgr-1 active leader 8 16.0 GB) to opacity 0.5 while live web/web.1/swarm-wrk-1 and amber staleness cues stay crisp at opacity 1.0 with 0px horizontal overflow.",
+    "Paired BEFORE vs AFTER on /docker/images, /docker/networks, and /docker/applications at desktop dark (1280x900): AFTER dims stale image Used by/Size/passive Update check (nginx:1.27), stale network Containers/State (app_default), and stale Compose Services/Containers counts (media) to opacity 0.5 while keeping the actionable Check failed danger button (postgres:16) and live rows crisp at opacity 1.0.",
+    "Expanded stale nas-docker DockerHostDrawerOverview on /docker at desktop dark (1280x900): BEFORE falsely lifted stale 94C CPU temp into a red WORTH CHECKING card right beneath the Stale data banner; AFTER keeps retained stale temperature inside Details (0 lifted live exceptions) and ticks withheld-readings age live via getDockerStaleNotice(host, now()). All 10 paired PNG captures were pixel-reviewed via read_file with 0 console/page/network errors."
+  ],
+  "interactions": [
+    "Served matching BEFORE (2941835eca) and AFTER Vite production builds in headless Chromium via pulse-worker-browser using deterministic /api/resources, WebSocket, /api/alerts/config, and /api/metrics-store/history fixtures.",
+    "Measured computed opacity and data-*-reading attributes across /docker/storage, /docker/swarm, /docker/images, /docker/networks, and /docker/applications on collection-errored, stale, and live rows.",
+    "Expanded stale nas-docker host drawer via its chevron disclosure on /docker in dark mode and verified removal of the false WORTH CHECKING critical CPU temp exception card.",
+    "Verified 0px horizontal overflow and clean wrapping of Stale and Collection error cues at 390x844 mobile light."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium via pulse-worker-browser"
+}

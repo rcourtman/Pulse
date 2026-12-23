@@ -1761,6 +1761,15 @@ server-derived `coverage` and the internal observer lifecycle for honest status,
 but public request schemas do not accept either field. Unknown fields, trailing
 JSON, over-limit bodies, unsupported statuses, and malformed scope entries fail
 closed. Objective text is never copied into audit messages.
+When core reads the whole brief of a resource-scoped objective without a model,
+it installs a `pulse-watch/v1` observer synchronously on create, update, or
+resume, and does not queue a planning run. Objective responses then add an
+optional server-derived `watch` reading (`kind`, `state` of `checking`, `ok`,
+`tripped` or `unknown`, `summary`, `checked_at`, `tripped_at`). Missing or stale
+evidence is `unknown`, never `ok`. `POST /api/ai/patrol/instructions/read` takes
+`text` and one `resource_id`, returns the parsed `parts`, and writes nothing. It
+has the same `ai:execute` and action-execute gate as an objective write, because
+its answer discloses which data a resource reports.
 Observer responses include the additive closed `evidence_fit` value, `direct`
 or `proxy`. Only a healthy installed direct observer may produce
 `coverage.state=covered`; a healthy proxy remains
@@ -7329,21 +7338,22 @@ runs the configured AI narrator, a paid provider call recorded in the cost
 ledger; that is a known open exception, not part of this contract.
 
 The SAML SLO callback at `/api/saml/{id}/slo` accepts a LogoutResponse only as
-the answer to a logout this SP started. crewjam/saml verifies the response's
-signature, `Destination`, `Issuer` and `Status` and rejects one issued more
-than 90 seconds ago, but never checks its `InResponseTo`, and the IdP signs its
-answer to every user's logout, so a valid signature alone let one user replay
-the answer to their own logout through a cross-site `GET` and clear another
-user's session. `SAMLService.MakeLogoutRequest` in
+the answer to a logout this SP started. The IdP signs its answer to every
+user's logout, so a valid signature alone let one user replay the answer to
+their own logout through a cross-site `GET` and clear another user's session. `SAMLService.MakeLogoutRequest` in
 `internal/api/saml_service.go` therefore records each LogoutRequest ID, on the
 provider's own service, against the session-store hash of the session
 `handleSAMLLogout` is ending. A record is honored for ten minutes unless the
 1,024-record cap evicts it first, oldest first. `SAMLService.ValidateLogoutResponse`
-reads `InResponseTo` from the same payload crewjam verified, taking only the
-root element's attribute written without a prefix, the one the signature
-covers (a namespace declaration such as `xmlns:InResponseTo` is ignored,
-because exclusive canonicalization can leave an unused one out of the signed
-form), and
+has crewjam/saml v0.6.3 `ParseLogoutResponse` verify the response over the
+HTTP-Redirect binding (a `SigAlg`/`Signature` query string signature, as IdPs
+send it, or an enveloped one), HTTP-POST or HTTP-POST-SimpleSign, check its
+`Destination`, `Issuer`, `Status` and age (no more than 90 seconds old), and
+require its `InResponseTo` to name an unexpired recorded request. crewjam reads
+`InResponseTo` from the signed element after dropping namespace declarations
+and prefixed attributes, so an `xmlns:InResponseTo` that exclusive
+canonicalization left out of the signed form is ignored. A response answering
+no recorded request is refused as unbound, and an accepted one
 spends the matching record. The response is accepted only when that record
 exists and is unexpired, and the browser carries either no session cookie (the
 normal case, because `handleSAMLLogout` clears the cookie before redirecting to
@@ -7368,14 +7378,21 @@ in `internal/api/audit_handlers_test.go` replays one user's signed response
 into another user's browser and proves the victim's session survives and the
 refusal is audited.
 
-SAML assertions are read through crewjam/saml v0.5.2, which fixes GO-2026-6909.
+SAML assertions are read through crewjam/saml v0.6.3, which fixes GO-2026-6909.
 It binds assertion fields to the SAML assertion namespace, discards an assertion
 with no bearer `SubjectConfirmation` or no `AudienceRestriction` naming this
-service provider, and no longer decrypts RSA PKCS#1 v1.5 key transport. An IdP
-relying on any of those now gets the existing validation-failed redirect. A
-discarded assertion cannot lend a login its identity:
-`TestHandleSAMLACS_BindsTheAssertionItReturns` places an unconfirmed assertion
-for another user ahead of the victim's and proves the session is the victim's.
+service provider, no longer decrypts RSA PKCS#1 v1.5 key transport, and refuses
+an unsigned Response that carries more than one assertion. An IdP relying on any
+of those now gets the existing validation-failed redirect. An unconfirmed
+assertion cannot lend a login its identity:
+`TestHandleSAMLACS_BindsTheAssertionItReturns` places an unconfirmed signed
+assertion for another user ahead of the victim's in an unsigned Response, proves
+that login is refused without spending the victim's request, and proves the
+victim's own Response then logs in as the victim. SAML artifact resolution sends
+`ArtifactResolve` only to an https `ArtifactResolutionService`, for a
+well-formed type 0x0004 artifact, through the provider's SSO outbound HTTP client
+(the same boundary as the IdP metadata fetch, `PULSE_SSO_TRUSTED_ORIGINS`
+included), following no redirect off https.
 
 The SAML ACS at `/api/saml/{id}/acs` accepts a Response, at default settings,
 only as the IdP's answer to a login the presenting browser started. crewjam/saml
@@ -7414,9 +7431,18 @@ own query string is not cut short at the IdP. A Response answering another brows
 expired or already spent request, or none is refused with the
 `saml_validation_failed` redirect and a failed `saml_login` audit event, and
 refusing another browser's Response leaves that browser's record for it. With
-`allowIdpInitiated` on, crewjam skips `InResponseTo`, so a Response answering
-any request or none is accepted in any browser without the cookie or the
-repost and returns to its posted `RelayState`, as before. In both modes the
+`allowIdpInitiated` on, an unsolicited Response (one whose signed content
+answers no request) is accepted in any browser without the cookie or the
+repost and returns to its posted `RelayState`, as before. A Response in that
+mode that does answer a request must answer an unexpired recorded one
+(crewjam/saml v0.6.3 refuses any other `InResponseTo`); it spends that record,
+whichever browser presents it, because the IdP's cross-site POST carries no
+login cookie and this mode has no repost, and returns to the recorded
+`returnTo`. So a solicited Response completes at most once and cannot be
+replayed as an unsolicited one, and an assertion whose subject confirmation
+names a request no signature settles is refused rather than treated as
+unsolicited. `TestHandleSAMLACS_IDPInitiatedProviderSpendsSolicitedResponses`
+in `internal/api/saml_handlers_more_test.go` proves this. In both modes the
 signature verifier refuses signed content carrying a prefixed attribute or a
 namespace declaration named like an un-namespaced attribute crewjam reads from
 a Response or Assertion, such as `xmlns:IssueInstant`, `xmlns:NotOnOrAfter` or
@@ -15663,3 +15689,67 @@ an `ok` verdict in `health.reasons`, and no longer raises `verdicts.attention` o
 adds a guest to `attention`. No field, parameter or enum value changes.
 `TestDockerServiceAlertReachesEveryHealthReader` in
 `internal/api/router_state_test.go` covers the three readers.
+
+### Patrol is visible on the pages people already use (23 December 2026)
+
+The Patrol page, the Map and the Proxmox overview read the existing
+`GET /api/ai/patrol/objectives` response, including its optional `watch`. No
+route, field or permission changes.
+
+### Patrol reads the apps people run (23 December 2026)
+
+`GET`, `PUT` and `DELETE /api/ai/patrol/app` hold one app connection per resource
+(`internal/api/patrol_apps.go`). `GET` needs `settings:read`, the others
+`settings:write`. Responses carry `has_secret` and never the secret. `PUT` reads
+the app before it saves and answers `422` with a `patrol_app_*` code and a message
+Pulse wrote; nothing the app sent is repeated. `details.fingerprint` is present
+only for a certificate Pulse does not trust. Proof:
+`internal/api/patrol_apps_test.go`.
+
+### Patrol app destinations (23 December 2026)
+
+`PUT /api/ai/patrol/app` answers `403 destination_not_allowed` when an organization
+administrator names an address outside their boundary, as the other connection
+routes do. Proof: `tenant_outbound_policy_test.go`.
+
+### Patrol update schedules (23 December 2026)
+
+`GET`, `PUT` and `DELETE /api/ai/patrol/updates` read and change one resource's
+schedule. Writes need `ai:execute` and the capabilities to approve and execute
+actions, and a write needs Pro (`402`). A stale `revision` is `409`, and a resource
+Patrol can't update is `422` with the reason in plain words. Host package updates
+also refuse with `package_updates_unavailable` when the connected agent did not
+report that it can install them. An action from a schedule has the origin surface
+`patrol_schedule`. Proofs: `patrol_updates_test.go`, `route_inventory_test.go`.
+
+### Package updates inside LXC containers, and looking for them (23 December 2026)
+
+`hostUpdateActionExecutor` acts on a subject: an agent's own machine, or an LXC
+container through the agent on its node (`container_vmid`, only for a session with
+`HostPackageUpdateSupport.Containers`). `check_os_updates` is offered instead of
+`install_os_updates` when nothing waits. It sends the same agent operation bound to
+the empty inventory, so the agent refreshes its lists and must refuse to install
+what it finds. That refusal is the successful outcome of a check. The `last_run`
+of an update schedule can be `checked`.
+Proof: `patrol_updates_test.go`, `host_update_action_executor_test.go`.
+
+### Sign in with ChatGPT (23 December 2026)
+
+`/api/ai/chatgpt`, `/start`, `/complete` and `/sign-out` need an instance admin with
+`settings:read` or `settings:write`. The browser returns to an address on the person's
+own computer, so there is no public callback route. The person pastes that address
+into `/complete`, which accepts it only for the pending sign-in of the same data
+directory. Responses are `no-store` and never hold a token. The provider registry
+leaves `chatgpt` out on hosted Pulse. Removing the provider through the settings
+update also signs out.
+Proofs: `ai_chatgpt_handlers_test.go`, `route_inventory_test.go`, `contract_test.go`.
+
+### Optional `patrol_reasoning_effort` on `/api/settings/ai` (23 December 2026)
+
+`AISettingsResponse` and `AISettingsUpdateRequest` in `internal/api/ai_handlers.go` add optional `patrol_reasoning_effort` (`string`, `omitempty` on response; `*string` on update request, `Pulse#7280`):
+
+- `PUT /api/settings/ai` (and `/api/settings/ai/update`) validates `patrol_reasoning_effort` via `config.NormalizePatrolReasoningEffort`, accepting `""` (clear override back to default `"low"`), `"none"`, `"low"`, `"medium"`, or `"high"` (case-insensitive, trimmed). Invalid values return HTTP `400` without mutating saved settings.
+- `GET /api/settings/ai` and `PUT` responses include `patrol_reasoning_effort` when an explicit override is stored and omit it when unset so existing payload shapes remain unchanged.
+- Updating `patrol_reasoning_effort` counts as a provider-config update (`aiSettingsUpdateTouchesProviderConfig`) and triggers Patrol readiness cache invalidation and async preflight when the effective value changes (`aiSettingsUpdateRequiresPatrolPreflight`).
+
+Verified by `TestAISettingsHandler_UpdateSettings_PatrolReasoningEffort`.

@@ -96,23 +96,30 @@ func newPatrolObserverRuntime() *patrolObserverRuntime {
 	}
 }
 
-func (p *PatrolService) objectiveObserverLoop(ctx context.Context) {
+func (p *PatrolService) objectiveObserverLoop(ctx context.Context, stop <-chan struct{}) {
 	ticker := time.NewTicker(patrolObserverSweepInterval)
 	defer ticker.Stop()
-	p.processObjectiveObservers(time.Now().UTC())
+	p.sweepObjectives(time.Now().UTC(), p.IsStarted())
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-p.stopCh:
+		case <-stop:
 			return
 		case now := <-ticker.C:
-			p.processObjectiveObservers(now.UTC())
+			p.sweepObjectives(now.UTC(), p.IsStarted())
+			p.startDueUpdates(ctx, now.UTC())
 		}
 	}
 }
 
 func (p *PatrolService) processObjectiveObservers(now time.Time) {
+	p.sweepObjectives(now, true)
+}
+
+// sweepObjectives checks every saved watch and, when Patrol itself has been
+// started, the observers that wake a model.
+func (p *PatrolService) sweepObjectives(now time.Time, patrolStarted bool) {
 	if p == nil {
 		return
 	}
@@ -124,8 +131,11 @@ func (p *PatrolService) processObjectiveObservers(now time.Time) {
 		return
 	}
 	activeExecutions := make(map[string]struct{})
-	healthUpdates := make([]patrolObserverHealthUpdate, 0)
-	objectives := store.List(false, now)
+	p.followContainers(now)
+	objectives, healthUpdates := p.processWatches(store, store.List(false, now), now)
+	if !patrolStarted {
+		objectives = nil
+	}
 	p.queueMissingObjectiveCoverage(objectives, now)
 	for _, objective := range objectives {
 		if objective.Status != PatrolObjectiveActive || objective.Observer == nil {

@@ -33,8 +33,31 @@ func applyExecutionRuntimeEnvelope(req *providers.ChatRequest, profile tools.Exe
 	}
 }
 
-func applyExecutionInferenceAllowance(req *providers.ChatRequest, profile tools.ExecutionProfile, summaryOnly bool, outputTokensUsed int) {
-	if req == nil || profile != tools.ProfilePatrolDetection {
+func effectivePatrolDetectionReasoningEffort(configured providers.ReasoningEffort) providers.ReasoningEffort {
+	if configured != "" && configured.Valid() {
+		return configured
+	}
+	return providers.ReasoningEffortLow
+}
+
+func effectivePatrolRecoveryReasoningEffort(configured providers.ReasoningEffort) providers.ReasoningEffort {
+	if configured == providers.ReasoningEffortNone {
+		return providers.ReasoningEffortNone
+	}
+	return providers.ReasoningEffortLow
+}
+
+func applyExecutionInferenceAllowance(req *providers.ChatRequest, profile tools.ExecutionProfile, summaryOnly bool, outputTokensUsed int, configuredEffort providers.ReasoningEffort) {
+	if req == nil {
+		return
+	}
+	if profile == tools.ProfilePatrolInvestigation {
+		if configuredEffort != "" && configuredEffort.Valid() && req.ReasoningEffort == "" {
+			req.ReasoningEffort = configuredEffort
+		}
+		return
+	}
+	if profile != tools.ProfilePatrolDetection {
 		return
 	}
 
@@ -50,10 +73,10 @@ func applyExecutionInferenceAllowance(req *providers.ChatRequest, profile tools.
 	}
 
 	req.MaxTokens = allowance
-	req.ReasoningEffort = providers.ReasoningEffortLow
+	req.ReasoningEffort = effectivePatrolDetectionReasoningEffort(configuredEffort)
 }
 
-func applyPatrolOutputLimitRecoveryAllowance(req *providers.ChatRequest, outputTokensUsed int) {
+func applyPatrolOutputLimitRecoveryAllowance(req *providers.ChatRequest, outputTokensUsed int, configuredEffort providers.ReasoningEffort) {
 	if req == nil {
 		return
 	}
@@ -67,7 +90,7 @@ func applyPatrolOutputLimitRecoveryAllowance(req *providers.ChatRequest, outputT
 	}
 
 	req.MaxTokens = allowance
-	req.ReasoningEffort = providers.ReasoningEffortLow
+	req.ReasoningEffort = effectivePatrolRecoveryReasoningEffort(configuredEffort)
 }
 
 // Abort aborts an ongoing session.
@@ -108,6 +131,24 @@ func (a *AgenticLoop) currentExecutionProfile() tools.ExecutionProfile {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.executionProfile
+}
+
+// SetPatrolReasoningEffort overrides the reasoning-effort hint sent on Patrol
+// turns. Passing empty leaves the profile default ("low" for Patrol detection,
+// provider default for Patrol investigations).
+func (a *AgenticLoop) SetPatrolReasoningEffort(effort providers.ReasoningEffort) {
+	if !effort.Valid() {
+		return
+	}
+	a.mu.Lock()
+	a.patrolReasoningEffort = effort
+	a.mu.Unlock()
+}
+
+func (a *AgenticLoop) currentPatrolReasoningEffort() providers.ReasoningEffort {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.patrolReasoningEffort
 }
 
 // SetKnowledgeAccumulator sets the knowledge accumulator for fact extraction.

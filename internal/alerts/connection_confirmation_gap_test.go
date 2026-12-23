@@ -8,7 +8,86 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
+	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
+
+func newEventLogTestManager(t *testing.T) *Manager {
+	t.Helper()
+	manager := NewManagerWithDataDir(t.TempDir(), WithoutPersistedAlertRestore())
+	t.Cleanup(manager.Stop)
+
+	store, err := eventlog.OpenInMemory()
+	if err != nil {
+		t.Fatalf("open in-memory event log: %v", err)
+	}
+	manager.SetEventLog(store)
+
+	manager.mu.Lock()
+	manager.config.Enabled = true
+	manager.config.FlappingEnabled = false
+	manager.mu.Unlock()
+	return manager
+}
+
+func TestConnectivityFullCycleWithEventLog(t *testing.T) {
+	t.Parallel()
+	manager := newEventLogTestManager(t)
+	epoch := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
+	resourceID := "cycle-pbs-1"
+
+	observe := func(connected bool, at time.Time) {
+		t.Helper()
+		spec, err := buildCanonicalConnectivitySpec(
+			resourceID, resourceID, unifiedresources.ResourceTypePBS,
+			AlertLevelCritical, 3, false,
+		)
+		if err != nil {
+			t.Fatalf("build spec: %v", err)
+		}
+		if _, ok := manager.evaluateCanonicalLifecycleAlert(canonicalLifecycleAlertParams{
+			Spec: spec,
+			Evidence: alertspecs.AlertEvidence{
+				ObservedAt:   at,
+				Connectivity: &alertspecs.ConnectivityEvidence{Signal: "status", Connected: connected},
+			},
+			AlertID:      canonicalConnectivityStateID(resourceID),
+			AlertType:    "offline",
+			ResourceID:   resourceID,
+			ResourceName: resourceID,
+			Message:      "connectivity cycle test offline",
+		}); !ok {
+			t.Fatal("evaluateCanonicalLifecycleAlert rejected the spec")
+		}
+	}
+
+	observe(false, epoch)
+	observe(false, epoch.Add(30*time.Second))
+	observe(false, epoch.Add(time.Minute))
+
+	alertID := canonicalConnectivityStateID(resourceID)
+	testRequireActiveAlert(t, manager, alertID)
+	if err := manager.AcknowledgeAlert(alertID, "richard"); err != nil {
+		t.Fatalf("AcknowledgeAlert: %v", err)
+	}
+	if err := manager.UnacknowledgeAlert(alertID); err != nil {
+		t.Fatalf("UnacknowledgeAlert: %v", err)
+	}
+
+	for i := 0; i < 3; i++ {
+		manager.clearResourceOfflineAlert(resourceID, resourceID, "host", "PBS", offlineRecoveryConfirmationsDefault)
+	}
+	if testHasActiveAlert(t, manager, alertID) {
+		t.Fatal("connectivity alert remained active after three healthy polls")
+	}
+
+	observe(false, epoch.Add(2*time.Minute))
+	observe(false, epoch.Add(150*time.Second))
+	observe(false, epoch.Add(3*time.Minute))
+	testRequireActiveAlert(t, manager, alertID)
+}
 
 func interruptConnectionSnapshot(m *Manager, snap ConnectionSnapshot, gap string) {
 	switch gap {
@@ -40,7 +119,7 @@ func TestConnectionConfirmationInterrupted(t *testing.T) {
 	for _, platform := range []ConnectionType{ConnectionTypePVE, ConnectionTypePBS, ConnectionTypePMG, ConnectionTypeVMware, ConnectionTypeTrueNAS} {
 		for _, gap := range []string{"pending", "unknown", "healthy", "paused", "disabled", "offline-policy"} {
 			t.Run(string(platform)+"/"+gap, func(t *testing.T) {
-				m := newShadowFeedManager(t)
+				m := newEventLogTestManager(t)
 				snap := platformConnectionSnapshot("connection-a", "Test connection", ConnectionStateStale)
 				snap.Type = platform
 				other := snap
@@ -72,9 +151,6 @@ func TestConnectionConfirmationInterrupted(t *testing.T) {
 				testRequireActiveAlert(t, m, alertID)
 				m.CheckConnection(other)
 				testRequireActiveAlert(t, m, canonicalDiscreteStateStateID(other.ID, connectionDegradedStateKey))
-				if n := m.ShadowDivergences(); n != 0 {
-					t.Fatalf("shadow diverged %d times", n)
-				}
 			})
 		}
 	}
@@ -84,7 +160,7 @@ func TestConnectionUnknownInterruptsRecoveryWithoutResolving(t *testing.T) {
 	t.Parallel()
 	for _, gap := range []string{"pending", "unknown"} {
 		t.Run(gap, func(t *testing.T) {
-			m := newShadowFeedManager(t)
+			m := newEventLogTestManager(t)
 			var fires, resolutions atomic.Int32
 			resolved := make(chan struct{}, 2)
 			m.mu.Lock()
@@ -134,9 +210,6 @@ func TestConnectionUnknownInterruptsRecoveryWithoutResolving(t *testing.T) {
 			if fires.Load() != 1 || resolutions.Load() != 1 {
 				t.Fatalf("unexpected final callbacks: fires=%d resolutions=%d", fires.Load(), resolutions.Load())
 			}
-			if n := m.ShadowDivergences(); n != 0 {
-				t.Fatalf("shadow diverged %d times", n)
-			}
 		})
 	}
 }
@@ -145,7 +218,7 @@ func TestConnectionInterruptionRestartsIntentGrace(t *testing.T) {
 	t.Parallel()
 	for _, gap := range []string{"pending", "unknown", "healthy", "paused", "disabled", "offline-policy"} {
 		t.Run(gap, func(t *testing.T) {
-			m := newShadowFeedManager(t)
+			m := newEventLogTestManager(t)
 			var tick time.Duration
 			m.mu.Lock()
 			m.intentClock = func() time.Duration { return tick }
@@ -196,9 +269,6 @@ func TestConnectionInterruptionRestartsIntentGrace(t *testing.T) {
 			tick = 130 * time.Second
 			m.CheckConnection(snap)
 			testRequireActiveAlert(t, m, alertID)
-			if n := m.ShadowDivergences(); n != 0 {
-				t.Fatalf("shadow diverged %d times", n)
-			}
 		})
 	}
 }

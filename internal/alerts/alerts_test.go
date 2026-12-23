@@ -12,6 +12,7 @@ import (
 	"runtime/pprof"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23281,6 +23282,118 @@ func TestProxmoxDiskTemperatureWaitsOutStabilityWindow(t *testing.T) {
 	if _, firing := proxmoxDiskTemperatureAlert(t, m, "/dev/sdb"); firing {
 		t.Fatalf("a 70C SATA critical reading fired before its stability window")
 	}
+}
+
+// A poll with no collected temperature (standby, missing sensor, or normalized
+// last-known reading) or a globally disabled alert manager interrupts any
+// pending activation or recovery run for a Proxmox physical disk without
+// clearing an already-firing alert, so a gap never completes the stability window.
+func TestProxmoxDiskTemperatureObservationGapAndDisablementInterruptRuns(t *testing.T) {
+	t.Parallel()
+	newClockManager := func(t *testing.T) (*Manager, *atomic.Int64) {
+		t.Helper()
+		m := newTestManager(t)
+		cfg := unifiedEvalBaseConfig()
+		m.UpdateConfig(cfg)
+		epoch := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
+		var elapsed atomic.Int64
+		m.mu.Lock()
+		m.now = func() time.Time { return epoch.Add(time.Duration(elapsed.Load())) }
+		m.intentClock = func() time.Duration { return time.Duration(elapsed.Load()) }
+		m.mu.Unlock()
+		return m, &elapsed
+	}
+
+	for _, cause := range []string{"missing-reading", "global-disabled"} {
+		t.Run("activation/"+cause, func(t *testing.T) {
+			t.Parallel()
+			m, elapsed := newClockManager(t)
+			disk := proxmoxTemperatureDisk("/dev/sda", "sata")
+
+			// Start pending 5-minute stability run at T=0.
+			m.CheckProxmoxDiskTemperature("lab", "pve1", ProxmoxDiskTemperatureReading{Disk: disk, Celsius: 60})
+			if _, firing := proxmoxDiskTemperatureAlert(t, m, "/dev/sda"); firing {
+				t.Fatal("SATA at 60C fired before stability window")
+			}
+
+			// Gap occurs at T=2m; interrupts pending run.
+			elapsed.Store(int64(2 * time.Minute))
+			if cause == "missing-reading" {
+				m.CheckProxmoxDiskTemperature("lab", "pve1", ProxmoxDiskTemperatureReading{Disk: disk, Celsius: 0})
+			} else {
+				m.mu.Lock()
+				m.config.Enabled = false
+				m.mu.Unlock()
+				m.CheckProxmoxDiskTemperature("lab", "pve1", ProxmoxDiskTemperatureReading{Disk: disk, Celsius: 60})
+				m.mu.Lock()
+				m.config.Enabled = true
+				m.mu.Unlock()
+			}
+
+			// First hot reading after gap at T=6m (>5m since T=0) must NOT fire across the gap.
+			elapsed.Store(int64(6 * time.Minute))
+			m.CheckProxmoxDiskTemperature("lab", "pve1", ProxmoxDiskTemperatureReading{Disk: disk, Celsius: 60})
+			if _, firing := proxmoxDiskTemperatureAlert(t, m, "/dev/sda"); firing {
+				t.Fatalf("%s failed to interrupt pending Proxmox disk temperature run", cause)
+			}
+
+			// Just shy of fresh 5-minute window must still not fire.
+			elapsed.Store(int64(10*time.Minute + 59*time.Second))
+			m.CheckProxmoxDiskTemperature("lab", "pve1", ProxmoxDiskTemperatureReading{Disk: disk, Celsius: 60})
+			if _, firing := proxmoxDiskTemperatureAlert(t, m, "/dev/sda"); firing {
+				t.Fatal("fresh stability run fired early")
+			}
+
+			// Full fresh 5-minute continuous run fires once.
+			elapsed.Store(int64(11 * time.Minute))
+			m.CheckProxmoxDiskTemperature("lab", "pve1", ProxmoxDiskTemperatureReading{Disk: disk, Celsius: 60})
+			if _, firing := proxmoxDiskTemperatureAlert(t, m, "/dev/sda"); !firing {
+				t.Fatal("fresh 5-minute continuous hot run did not fire")
+			}
+		})
+	}
+
+	t.Run("recovery/missing-reading-preserves-alert-and-restarts-window", func(t *testing.T) {
+		t.Parallel()
+		m, elapsed := newClockManager(t)
+		disk := proxmoxTemperatureDisk("/dev/sda", "sata")
+
+		// Fire alert after full 5-minute window.
+		m.CheckProxmoxDiskTemperature("lab", "pve1", ProxmoxDiskTemperatureReading{Disk: disk, Celsius: 60})
+		elapsed.Store(int64(5 * time.Minute))
+		m.CheckProxmoxDiskTemperature("lab", "pve1", ProxmoxDiskTemperatureReading{Disk: disk, Celsius: 60})
+		if _, firing := proxmoxDiskTemperatureAlert(t, m, "/dev/sda"); !firing {
+			t.Fatal("control alert did not fire after 5-minute window")
+		}
+
+		// Begin 5-minute recovery window with cool reading at T=6m.
+		elapsed.Store(int64(6 * time.Minute))
+		m.CheckProxmoxDiskTemperature("lab", "pve1", ProxmoxDiskTemperatureReading{Disk: disk, Celsius: 40})
+		if _, firing := proxmoxDiskTemperatureAlert(t, m, "/dev/sda"); !firing {
+			t.Fatal("alert cleared before 5-minute recovery window")
+		}
+
+		// Standby/missing reading at T=8m keeps active alert open and interrupts recovery run.
+		elapsed.Store(int64(8 * time.Minute))
+		m.CheckProxmoxDiskTemperature("lab", "pve1", ProxmoxDiskTemperatureReading{Disk: disk, Celsius: 0})
+		if _, firing := proxmoxDiskTemperatureAlert(t, m, "/dev/sda"); !firing {
+			t.Fatal("missing reading cleared active Proxmox disk temperature alert")
+		}
+
+		// First cool reading after gap at T=12m (>5m since T=6m) must NOT clear across gap.
+		elapsed.Store(int64(12 * time.Minute))
+		m.CheckProxmoxDiskTemperature("lab", "pve1", ProxmoxDiskTemperatureReading{Disk: disk, Celsius: 40})
+		if _, firing := proxmoxDiskTemperatureAlert(t, m, "/dev/sda"); !firing {
+			t.Fatal("recovery completed across missing-reading gap")
+		}
+
+		// Full fresh 5-minute continuous cool run resolves the alert.
+		elapsed.Store(int64(17 * time.Minute))
+		m.CheckProxmoxDiskTemperature("lab", "pve1", ProxmoxDiskTemperatureReading{Disk: disk, Celsius: 40})
+		if _, firing := proxmoxDiskTemperatureAlert(t, m, "/dev/sda"); firing {
+			t.Fatal("fresh 5-minute continuous cool run did not resolve alert")
+		}
+	})
 }
 
 // A config save re-judges an open Proxmox disk temperature alert against its

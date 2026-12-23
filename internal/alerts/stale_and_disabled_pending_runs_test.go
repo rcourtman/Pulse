@@ -550,11 +550,9 @@ func TestUnifiedResourceDisabledPoliciesClearActiveAndForgetPending(t *testing.T
 			m.CheckUnifiedResourceMetrics([]unifiedresources.Resource{tc.resource})
 
 			m.mu.RLock()
-			for _, state := range m.mirrorStatesNoLock() {
-				if _, ok := state.Incident(tc.resource.ID, specID); ok {
-					m.mu.RUnlock()
-					t.Fatal("expected pending unified metric run to be forgotten across all mirror states")
-				}
+			if _, ok := m.core.Incident(tc.resource.ID, specID); ok {
+				m.mu.RUnlock()
+				t.Fatal("expected pending unified metric run to be forgotten from core reducer")
 			}
 			m.mu.RUnlock()
 
@@ -629,11 +627,9 @@ func TestCheckStorageDisabledPoliciesForgetPendingUsageAndOfflineRuns(t *testing
 			m.CheckStorage(high)
 
 			m.mu.RLock()
-			for _, state := range m.mirrorStatesNoLock() {
-				if _, ok := state.Incident(storageID, canonicalMetricSpecID(storageID, "usage")); ok {
-					m.mu.RUnlock()
-					t.Fatal("expected pending storage usage run to be forgotten across all mirror states")
-				}
+			if _, ok := m.core.Incident(storageID, canonicalMetricSpecID(storageID, "usage")); ok {
+				m.mu.RUnlock()
+				t.Fatal("expected pending storage usage run to be forgotten from core reducer")
 			}
 			m.mu.RUnlock()
 
@@ -676,11 +672,9 @@ func TestCheckStorageDisabledPoliciesForgetPendingUsageAndOfflineRuns(t *testing
 		m.CheckStorage(offline)
 
 		m.mu.RLock()
-		for _, state := range m.mirrorStatesNoLock() {
-			if _, ok := state.Incident(storageID, connSpecID); ok {
-				m.mu.RUnlock()
-				t.Fatal("expected pending storage connectivity confirmation to be forgotten across all mirror states")
-			}
+		if _, ok := m.core.Incident(storageID, connSpecID); ok {
+			m.mu.RUnlock()
+			t.Fatal("expected pending storage connectivity confirmation to be forgotten from core reducer")
 		}
 		m.mu.RUnlock()
 
@@ -905,15 +899,13 @@ func TestCheckHostDisabledForgetsPendingDiskAndDiskTemperatureRuns(t *testing.T)
 			m.CheckHost(host)
 
 			m.mu.RLock()
-			for _, state := range m.mirrorStatesNoLock() {
-				if _, ok := state.Incident(diskResourceID, canonicalMetricSpecID(diskResourceID, "disk")); ok {
-					m.mu.RUnlock()
-					t.Fatal("expected pending host disk run to be forgotten across all mirror states")
-				}
-				if _, ok := state.Incident(tempResourceID, canonicalMetricSpecID(tempResourceID, "diskTemperature")); ok {
-					m.mu.RUnlock()
-					t.Fatal("expected pending host disk temperature run to be forgotten across all mirror states")
-				}
+			if _, ok := m.core.Incident(diskResourceID, canonicalMetricSpecID(diskResourceID, "disk")); ok {
+				m.mu.RUnlock()
+				t.Fatal("expected pending host disk run to be forgotten from core reducer")
+			}
+			if _, ok := m.core.Incident(tempResourceID, canonicalMetricSpecID(tempResourceID, "diskTemperature")); ok {
+				m.mu.RUnlock()
+				t.Fatal("expected pending host disk temperature run to be forgotten from core reducer")
 			}
 			m.mu.RUnlock()
 

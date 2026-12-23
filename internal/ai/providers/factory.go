@@ -48,6 +48,12 @@ func NewForProvider(cfg *config.AIConfig, provider, model string) (Provider, err
 	}
 
 	switch provider {
+	case config.AIProviderChatGPT:
+		if !cfg.ChatGPTConnected || cfg.DataDir == "" {
+			return nil, ErrChatGPTSignInRequired
+		}
+		return NewChatGPTClient(cfg.DataDir, model, timeout)
+
 	case config.AIProviderCodexSubscription:
 		if !cfg.CodexSubscriptionEnabled {
 			return nil, fmt.Errorf("Codex subscription agent is not enabled")

@@ -15,12 +15,14 @@ import type { UpgradeDestination } from '@/utils/upgradeNavigation';
 export const formatActionName = (value: string): string =>
   value === 'install_os_updates'
     ? 'Install operating system updates'
-    : value === 'clean_package_cache'
-      ? 'Clear downloaded package data'
-      : value
-          .replace(/[._-]+/g, ' ')
-          .trim()
-          .replace(/\b\w/g, (letter) => letter.toUpperCase());
+    : value === 'check_os_updates'
+      ? 'Check for operating system updates'
+      : value === 'clean_package_cache'
+        ? 'Clear downloaded package data'
+        : value
+            .replace(/[._-]+/g, ' ')
+            .trim()
+            .replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 const getActionOriginSurface = (origin?: ActionAuditOrigin): string =>
   origin?.surface.trim().toLowerCase() ?? '';
@@ -28,6 +30,7 @@ const getActionOriginSurface = (origin?: ActionAuditOrigin): string =>
 const isPatrolActionOrigin = (surface: string): boolean =>
   surface === 'operational_trust_attention' ||
   surface === 'patrol_control' ||
+  surface === 'patrol_schedule' ||
   surface === 'pulse_patrol' ||
   surface === 'patrol';
 

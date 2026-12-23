@@ -376,6 +376,10 @@ func subscriptionAgentReasoningEffortArgs(agent SubscriptionAgent, effort Reason
 
 	switch agent {
 	case SubscriptionAgentClaude:
+		// Claude CLI --effort accepts low/medium/high (not none); map none to low.
+		if effort == ReasoningEffortNone {
+			effort = ReasoningEffortLow
+		}
 		return []string{"--effort", string(effort)}, nil
 	case SubscriptionAgentCodex:
 		return []string{"--config", fmt.Sprintf("model_reasoning_effort=%q", effort)}, nil

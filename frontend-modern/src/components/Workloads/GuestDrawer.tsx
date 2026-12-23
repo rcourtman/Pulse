@@ -27,6 +27,8 @@ import {
 } from './GuestDrawerHistoryRangeSelect';
 import { GuestDrawerOverview } from './GuestDrawerOverview';
 import { GuestDrawerManage } from './GuestDrawerManage';
+import { ResourcePatrolSection } from '@/features/patrol/ResourcePatrolSection';
+import { sessionCanExecuteAI } from '@/stores/sessionCapabilities';
 
 const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
   const {
@@ -129,6 +131,7 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
         onChange={(value) => switchTab(value as Parameters<typeof switchTab>[0])}
         tabs={[
           { value: 'overview', label: 'Overview' },
+          ...(sessionCanExecuteAI() ? [{ value: 'patrol', label: 'Patrol' }] : []),
           { value: 'manage', label: 'Manage' },
         ]}
         leading={
@@ -229,6 +232,10 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
           ignoredMetrics={props.ignoredMetrics}
         />
       </div>
+
+      <Show when={activeTab() === 'patrol'}>
+        <ResourcePatrolSection resourceId={guestId()} resourceName={props.guest.name} />
+      </Show>
 
       <div class={`[overflow-anchor:none] ${activeTab() === 'manage' ? '' : 'hidden'}`}>
         <Show when={activeTab() === 'manage'}>

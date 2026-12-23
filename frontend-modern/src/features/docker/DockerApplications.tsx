@@ -710,12 +710,32 @@ export function DockerApplications(props: {
                         <TableCell
                           class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content tabular-nums sm:table-cell`}
                         >
-                          {entry.serviceCount > 0 ? entry.serviceCount : '—'}
+                          <Show when={entry.serviceCount > 0} fallback="—">
+                            <span
+                              class={entry.staleness ? 'opacity-50' : undefined}
+                              title={entry.staleness?.detail}
+                              data-services-reading={entry.staleness ? 'last-known' : 'current'}
+                            >
+                              {entry.serviceCount}
+                              <Show when={entry.staleness}>
+                                <span class="sr-only">, last known</span>
+                              </Show>
+                            </span>
+                          </Show>
                         </TableCell>
                         <TableCell
                           class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content tabular-nums sm:table-cell`}
                         >
-                          {entry.app.containers.length}
+                          <span
+                            class={entry.staleness ? 'opacity-50' : undefined}
+                            title={entry.staleness?.detail}
+                            data-containers-reading={entry.staleness ? 'last-known' : 'current'}
+                          >
+                            {entry.app.containers.length}
+                            <Show when={entry.staleness}>
+                              <span class="sr-only">, last known</span>
+                            </Show>
+                          </span>
                         </TableCell>
                         <TableCell class={getPlatformTableCellClassForKind('text')}>
                           <Show

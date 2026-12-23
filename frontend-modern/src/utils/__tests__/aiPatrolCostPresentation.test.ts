@@ -193,6 +193,19 @@ describe('getPatrolCostPresentation', () => {
   });
 });
 
+describe('getPatrolCostPresentation on a plan', () => {
+  it('talks about plan limits instead of a bill', () => {
+    const presentation = getPatrolCostPresentation({
+      ...flashProjection(),
+      provider: 'chatgpt',
+      model: 'gpt-6.2-sol',
+      pricing_known: false,
+    });
+    expect(presentation?.headline).toBe('Counts towards your plan');
+    expect(presentation?.budget).toBe('');
+  });
+});
+
 describe('getPatrolIntervalAutoAdjust', () => {
   it('slows the default schedule for a per-token model and explains the trade-off', () => {
     const adjust = getPatrolIntervalAutoAdjust(sonnetProjection(), {

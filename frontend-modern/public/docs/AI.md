@@ -90,6 +90,97 @@ model-reported findings ── validated, deduplicated, stored
 MaybeInvestigateFinding() ── model investigation + governed fix planning/execution
 ```
 
+### Tell Patrol what to look after
+
+Open a VM, container or machine and choose the **Patrol** tab. Write what you want in
+your own words, for example “tell me if it stops, or if the disk is about to
+fill up”. Patrol shows how it understood each part before it starts anything.
+
+These work without an AI provider:
+
+| You ask about | Patrol tells you when |
+| --- | --- |
+| Stopping | 2 checks in a row, 30 seconds apart, find it stopped |
+| The disk filling up | up to 7 days of history show it will be full within the days you chose, or it reaches 95% |
+| A disk limit | the fullest filesystem is over your limit on 2 checks, 5 minutes apart |
+| A CPU or memory limit | every check for the time you chose is over it |
+| A temperature limit | 2 checks in a row are over it |
+
+Patrol notifies you through the same destinations as your alerts, once each time
+a problem starts. It closes the finding when the problem clears. If Pulse can't
+get the data, the watch says so and does not count it as healthy. Maintenance
+windows keep watches quiet, and a problem that is still there afterwards is
+reported then.
+
+You can see what Patrol is watching without opening each one. The Proxmox
+overview has a line with how many things are watched there and when Patrol last
+looked, watched guests carry Patrol's mark in the table and on the
+[Map](MAP.md), and **Patrol → Watching** lists every instruction with its latest
+reading. What needs attention comes first.
+
+#### Watch what an app is doing
+
+Connect the app that runs in a container, VM or machine, in the same **Patrol**
+tab, and Patrol can watch these too, also without an AI provider:
+
+| App | What you need | Patrol tells you when |
+| --- | --- | --- |
+| Pi-hole 6 | An app password | Ad blocking is turned off for good, or DNS stops answering. A timed pause is fine |
+| Radarr, Sonarr | The API key | Something is waiting and nothing has moved for the hours you chose (6 unless you say otherwise), or the download client or indexers fail |
+| qBittorrent | The web page's user name and password | No finished torrent is seeding, one has an error, or qBittorrent is offline |
+
+Patrol also tells you when a connected app stops answering for 5 minutes. It
+asks each app once a minute from the Pulse server, so the server must be able to
+reach the address you enter. DNS is tested only if Pi-hole answered the Pulse
+server when you connected it.
+
+Pulse tries a connection before it saves it. The password or key is stored
+encrypted, is never shown again, and is sent only to the address you saved. If
+the app uses a certificate it made itself, Pulse shows the certificate and asks
+before it trusts it. Pi-hole renews its own certificate every few weeks, and
+Pulse then asks again, so on a home network Pi-hole's `http` address is simpler.
+Connecting an app needs permission to change settings.
+
+With an AI model connected, Patrol can also try to work out how to watch things
+it can't read by itself. Watching never changes anything on your machines.
+
+Instructions, app connections and update schedules stay with a Docker container
+when it is recreated, for example by an update, as long as its name and host
+stay the same.
+
+#### Let Patrol install updates
+
+With Pulse Pro, Patrol can install updates by itself on the machines and
+containers you choose. It is off everywhere until you turn it on. In the
+**Patrol** tab, open **Updates**, then choose the days and the hours in which
+Patrol may do it.
+
+| Where | What Patrol installs | What it needs |
+| --- | --- | --- |
+| Debian, Ubuntu and other systems that use APT | The waiting system updates. It never removes a package or restarts the machine, and tells you when a restart is needed | A current Pulse agent that runs as its systemd service, with commands and package update checks turned on. [How to turn them on](UNIFIED_AGENT.md) |
+| A Debian or Ubuntu LXC container | The same, inside it | The Pulse agent on its Proxmox node, set up as above. Nothing has to be installed in the container. A Pulse agent inside it works too |
+| A VM | The same, inside it | The Pulse agent inside it |
+| A Docker container | The latest version of its image | Commands turned on for the agent on its host. Containers from a registered Compose file, and containers that share a network with others, still need your review each time |
+
+- **Patrol looks first.** Many machines and containers never look for new updates
+  by themselves. When nothing seems to be waiting, Patrol refreshes the package
+  lists once in each window, then installs what turned up.
+- **One at a time.** Patrol updates one machine or container at a time, so a bad
+  update can't reach all of them at once.
+- **Backups first.** For a VM or LXC container you can require a recent backup.
+  Without one Patrol installs nothing and says so.
+- **When something goes wrong.** If nothing was changed, Patrol tries up to 3 times
+  in the same window. If an update fails partway, Patrol tells you and stops
+  updating that machine until you save the schedule again.
+- **You can always stop it.** The emergency stop and a **never automatic** setting on
+  a resource win over every schedule. The end of the window stops new updates from
+  starting. An update that has already begun is always finished, because breaking
+  it off could leave the machine half updated.
+
+Every update is on record in **Actions** with who set the schedule. A schedule
+allows only this. It does not change the [Patrol mode](#patrol-modes), and only
+someone who may approve and run actions can set one.
+
 ### Operational objectives and model-authored observers
 
 Patrol objectives retain an operator's desired outcome—for example, “keep
@@ -660,6 +751,8 @@ Configure providers in the UI: **Settings → Pulse Intelligence → Provider & 
 - **Together AI**
 - **Fireworks AI**
 - **Ollama** (self-hosted, with tool/function calling support and optional `ollama_base_url` override)
+- **ChatGPT plan** (preview): sign in with ChatGPT to use your own Plus or Pro
+  plan, without an API key. See [Use your ChatGPT plan](#use-your-chatgpt-plan)
 - **Codex subscription (local)** — uses an installed Codex CLI signed in with
   ChatGPT; no OpenAI API key is required or forwarded
 - **Claude subscription (local)** — uses an installed Claude CLI signed in
@@ -688,6 +781,39 @@ addresses. Cloud metadata and instance-credential endpoints (`169.254.169.0/24`,
 `192.0.0.192`, `168.63.129.16`, and `metadata.google.internal` / `metadata.goog`
 with or without a trailing dot, including IPv4-mapped and IPv6 transition forms)
 are always blocked ahead of every allow flag.
+
+### Use your ChatGPT plan
+
+Patrol and Assistant can run on a ChatGPT Plus or Pro plan you already pay for.
+This is a preview, it works only when you host Pulse yourself, and OpenAI decides
+which accounts can share their plan with other apps.
+
+1. Open **Settings → Pulse Intelligence → Provider & Models**, expand
+   **ChatGPT plan** and select **Continue with ChatGPT**.
+2. Sign in on the OpenAI page and allow Pulse to use your plan.
+3. Your browser then opens an address that starts with `http://127.0.0.1` and says
+   that the page can't be reached. That is expected. Copy the whole address, paste
+   it into Pulse and select **Finish sign-in**.
+
+The address works once and for 15 minutes, and only for the sign-in that Pulse just
+started. Don't share it with anyone.
+
+What Patrol and Assistant do counts towards the limits of your plan. Pulse never
+switches to paid API use when a limit is reached. Patrol reports the limit and tries
+again on its next run. See what is left at
+[chatgpt.com/settings/usage](https://chatgpt.com/settings/usage). Your ChatGPT plan
+and a Pulse license are separate, and you don't need Pulse Pro for this.
+
+As with any cloud provider, the infrastructure details that Patrol and Assistant work
+with are sent to OpenAI. Pulse keeps the sign-in encrypted in `ai_chatgpt.enc` in its
+data directory and sends it only to OpenAI. Its requests go to `auth.openai.com` and
+`api.openai.com`, so allow both if you restrict outbound traffic. To sign out, select
+**Remove**. Pulse deletes the sign-in and asks OpenAI to cancel it.
+
+If Pulse says that your sign-in has ended, sign in again in the same place. This
+happens when you withdraw access in ChatGPT or when Pulse hasn't used the plan for
+about 30 days. If it says that the sign-in could not be verified, check the clock of
+the Pulse server.
 
 ### Local subscription-agent routes
 
@@ -779,6 +905,9 @@ routine structured routing and summary overhead; it does not reduce the tools
 available to Watch or change Pro investigation reasoning, which remains
 model-led and uses its normal reasoning depth.
 
+Runs on a signed-in ChatGPT plan are recorded as
+`inference_route=chatgpt_plan_allowance` and handled the same way.
+
 Z.ai requests sent through a configured `/api/coding/paas/` endpoint are
 recorded as `inference_route=coding_plan_allowance`. Qualification keeps their
 per-run monetary cost unknown and the metered-API dollar budget not applicable,
@@ -859,6 +988,9 @@ AI settings are stored encrypted at rest in `ai.enc` under the Pulse config dire
 | File | Purpose |
 |------|---------|
 | `ai.enc` | Encrypted AI configuration and credentials |
+| `ai_patrol_apps.enc` | Encrypted addresses and credentials of the apps Patrol watches |
+| `ai_patrol_updates.enc` | Encrypted update schedules and their latest results |
+| `ai_patrol_containers.enc` | Encrypted names and hosts of the Docker containers your instructions refer to |
 | `ai_findings.json` | Patrol findings |
 | `ai_patrol_runs.json` | Patrol run history |
 | `ai_patrol_model_readiness.json` | Last versioned Patrol model-readiness result; contains outcomes and timings, not prompts, credentials, or tool transcripts |

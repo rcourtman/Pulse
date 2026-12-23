@@ -31,6 +31,7 @@ import type {
   ModelInfo,
   PatrolCostProjection,
   PatrolModelGuidanceResponse,
+  PatrolReasoningEffort,
 } from '@/types/ai';
 import {
   getPatrolIntervalAutoAdjust,
@@ -77,8 +78,24 @@ const AI_SETTINGS_PROVIDER_PAYLOAD_FIELDS: Record<AIProvider, string[]> = {
     'ollama_password',
     'clear_ollama_password',
   ],
+  chatgpt: [],
   'codex-subscription': ['codex_subscription_enabled'],
   'claude-subscription': ['claude_subscription_enabled'],
+};
+
+export const normalizePatrolReasoningEffort = (value?: string): PatrolReasoningEffort => {
+  switch ((value ?? '').trim().toLowerCase()) {
+    case 'none':
+      return 'none';
+    case 'low':
+      return 'low';
+    case 'medium':
+      return 'medium';
+    case 'high':
+      return 'high';
+    default:
+      return '';
+  }
 };
 
 const compactUnique = (values: Array<string | undefined>): string[] => {
@@ -368,6 +385,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
     enabled: false,
     model: '',
     patrolModel: '',
+    patrolReasoningEffort: '' as PatrolReasoningEffort,
     autoFixModel: '',
     authMethod: 'api_key' as AuthMethod,
     patrolIntervalMinutes: 360,
@@ -445,6 +463,11 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
   });
 
   const effectivePatrolModel = createMemo(() => (form.patrolModel || form.model).trim());
+  const patrolReasoningEffortUnsaved = createMemo(
+    () =>
+      form.patrolReasoningEffort !==
+      normalizePatrolReasoningEffort(settings()?.patrol_reasoning_effort),
+  );
   const upgradeAutofixDestination = () => getUpgradeActionDestination('ai_autofix');
 
   const hasProviderBackedModels = (data: AISettingsType | null | undefined) =>
@@ -467,6 +490,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
         enabled: false,
         model: '',
         patrolModel: '',
+        patrolReasoningEffort: '',
         autoFixModel: '',
         authMethod: 'api_key',
         patrolIntervalMinutes: 360,
@@ -511,6 +535,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       enabled: data.enabled,
       model: data.model || '',
       patrolModel: data.patrol_model || '',
+      patrolReasoningEffort: normalizePatrolReasoningEffort(data.patrol_reasoning_effort),
       autoFixModel: data.auto_fix_model || '',
       authMethod: data.auth_method || 'api_key',
       patrolIntervalMinutes: data.patrol_interval_minutes ?? 360,
@@ -563,6 +588,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
     if (data.cerebras_configured) configured.add('cerebras');
     if (data.together_configured) configured.add('together');
     if (data.fireworks_configured) configured.add('fireworks');
+    if (data.chatgpt_connected) configured.add('chatgpt');
     if (data.codex_subscription_enabled) configured.add('codex-subscription');
     if (data.claude_subscription_enabled) configured.add('claude-subscription');
     if (data.ollama_configured) configured.add('ollama');
@@ -885,6 +911,12 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
           return;
         }
         payload.gemini_api_key = setupApiKey().trim();
+      } else if (setupProvider() === 'chatgpt') {
+        // The sign-in itself has already connected the plan.
+        if (!isAIProviderConfigured('chatgpt', settings())) {
+          notificationStore.error('Please sign in with ChatGPT first');
+          return;
+        }
       } else if (setupProvider() === 'codex-subscription') {
         payload.codex_subscription_enabled = true;
       } else if (setupProvider() === 'claude-subscription') {
@@ -1026,6 +1058,12 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       }
       if (form.patrolModel !== (settings()?.patrol_model || '')) {
         payload.patrol_model = form.patrolModel;
+      }
+      if (
+        form.patrolReasoningEffort !==
+        normalizePatrolReasoningEffort(settings()?.patrol_reasoning_effort)
+      ) {
+        payload.patrol_reasoning_effort = form.patrolReasoningEffort;
       }
       if (form.autoFixModel !== (settings()?.auto_fix_model || '')) {
         payload.auto_fix_model = form.autoFixModel;
@@ -1178,6 +1216,18 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
     }
   };
 
+  const handleChatGPTSignedIn = async () => {
+    try {
+      const updated = await AIAPI.getSettings();
+      setSettings(updated);
+      syncModelCatalogForSettings(updated);
+      void runProviderPreflight(updated);
+    } catch (error) {
+      logger.error('[AISettings] Failed to reload settings after the ChatGPT sign-in:', error);
+      notificationStore.error('Signed in, but the settings could not be reloaded.');
+    }
+  };
+
   const handleClearProvider = async (provider: AIProvider) => {
     const current = settings();
     const configuredCount = [
@@ -1192,6 +1242,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       current?.together_configured,
       current?.fireworks_configured,
       current?.gemini_configured,
+      current?.chatgpt_connected,
       current?.codex_subscription_enabled,
       current?.claude_subscription_enabled,
       current?.ollama_configured,
@@ -1216,7 +1267,14 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
 
     setSaving(true);
     try {
-      const newSettings = await AIAPI.updateSettings({ remove_providers: [provider] });
+      let signOutConfirmed = true;
+      let newSettings: AISettingsType;
+      if (provider === 'chatgpt') {
+        signOutConfirmed = (await AIAPI.signOutChatGPT()).revoked;
+        newSettings = await AIAPI.getSettings();
+      } else {
+        newSettings = await AIAPI.updateSettings({ remove_providers: [provider] });
+      }
       setSettings(newSettings);
       resetForm(newSettings);
       syncModelCatalogForSettings(newSettings);
@@ -1225,7 +1283,13 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       // alert Investigate must drop without a reload.
       void aiAvailabilityStore.refreshEnabledFromServer();
 
-      notificationStore.success(`${getAIProviderDisplayName(provider) || provider} removed`);
+      if (signOutConfirmed) {
+        notificationStore.success(`${getAIProviderDisplayName(provider) || provider} removed`);
+      } else {
+        notificationStore.warning(
+          "Pulse has forgotten your ChatGPT sign-in, but OpenAI didn't confirm the sign-out. Check the connected apps in your ChatGPT settings.",
+        );
+      }
     } catch (error) {
       logger.error(`[AISettings] Remove ${provider} failed:`, error);
       const detail = error instanceof Error ? error.message.trim() : '';
@@ -1315,6 +1379,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
     expandedProviders,
     form,
     handleModelSelection,
+    handleChatGPTSignedIn,
     handleClearProvider,
     handleCloseSetupModal,
     handleEnableRequest,
@@ -1336,6 +1401,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
     patrolModelGuidance,
     patrolModelReadinessResult,
     patrolModelReadinessRunning,
+    patrolReasoningEffortUnsaved,
     preflightLastCheckedAt,
     preflightRunning,
     providerHealth,

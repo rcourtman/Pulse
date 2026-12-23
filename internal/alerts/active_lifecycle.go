@@ -728,7 +728,6 @@ func (m *Manager) clearResourceOfflineAlert(resourceID, resourceName, host, reso
 		m.mu.Unlock()
 		diagnostic.emit(resourceKind, resourceName, host, requiredRecoveryCount)
 	}()
-	defer m.shadowObserveRecoveryNoLock(resourceID, specKey, alertID, requiredRecoveryCount)
 
 	diagnostic = m.resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID, requiredRecoveryCount)
 }
@@ -778,7 +777,7 @@ func (m *Manager) resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID str
 			if adopted.AckTime != nil {
 				ackAt = *adopted.AckTime
 			}
-			m.core.SeedFiringIncident(resourceID, specKey, shadowSeverityForLevel(adopted.Level), adopted.StartTime, adopted.Acknowledged, adopted.AckUser, ackAt)
+			m.core.SeedFiringIncident(resourceID, specKey, reducerSeverityForLevel(adopted.Level), adopted.StartTime, adopted.Acknowledged, adopted.AckUser, ackAt)
 		}
 	}
 

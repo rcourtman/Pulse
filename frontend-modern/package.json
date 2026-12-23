@@ -70,7 +70,8 @@
     "seroval-plugins": "^1.4.1",
     "@babel/core": "^7.29.6",
     "js-yaml": "^4.3.2",
-    "postcss-selector-parser": "^7.1.6",
+    "parse5": "^8.1.1",
+    "postcss-selector-parser": "^7.1.8",
     "source-map-js": "^1.2.2",
     "minimatch@^10.0.0": "11.0.10"
   },

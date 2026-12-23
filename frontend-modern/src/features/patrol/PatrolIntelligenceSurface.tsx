@@ -193,7 +193,7 @@ export function PatrolIntelligenceSurface() {
             onClick={() => activateView(view)}
             onKeyDown={(event) => handleWorkspaceKeyDown(event, view)}
           >
-            {view === 'inbox' ? 'Inbox' : view === 'protection' ? 'Protection' : 'Activity'}
+            {view === 'inbox' ? 'Inbox' : view === 'protection' ? 'Watching' : 'Activity'}
           </button>
         ))}
       </div>

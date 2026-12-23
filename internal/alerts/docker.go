@@ -750,8 +750,8 @@ func (m *Manager) interruptDockerHostContainerUsageMetricRuns(hostID string) {
 	metrics := []string{"cpu", "memory", "disk"}
 	m.mu.Lock()
 	containers := make(map[string]struct{})
-	for _, state := range m.mirrorStatesNoLock() {
-		state.CollectPendingResourceIDs(containers, func(id string) bool { return strings.HasPrefix(id, prefix) })
+	if m.core != nil {
+		m.core.CollectPendingResourceIDs(containers, func(id string) bool { return strings.HasPrefix(id, prefix) })
 	}
 	for _, alert := range m.activeAlerts {
 		if alert != nil && strings.HasPrefix(alert.ResourceID, prefix) {
@@ -1417,8 +1417,8 @@ func (m *Manager) forgetDockerHostContainerMetricRuns(hostID, saveReason string)
 	metrics := []string{"cpu", "memory", "disk"}
 	m.mu.Lock()
 	containers := make(map[string]struct{})
-	for _, state := range m.mirrorStatesNoLock() {
-		state.CollectPendingResourceIDs(containers, func(id string) bool { return strings.HasPrefix(id, prefix) })
+	if m.core != nil {
+		m.core.CollectPendingResourceIDs(containers, func(id string) bool { return strings.HasPrefix(id, prefix) })
 	}
 	for _, alert := range m.activeAlerts {
 		if alert != nil && strings.HasPrefix(alert.ResourceID, prefix) {

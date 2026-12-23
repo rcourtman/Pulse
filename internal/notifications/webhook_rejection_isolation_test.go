@@ -46,7 +46,8 @@ func awaitQueueIdle(t *testing.T, q *NotificationQueue) {
 		stats, err := q.GetQueueStats()
 		return err == nil &&
 			stats[string(QueueStatusPending)] == 0 &&
-			stats[string(QueueStatusSending)] == 0
+			stats[string(QueueStatusSending)] == 0 &&
+			continuityQueueIdle(q)
 	}, 10*time.Second, 5*time.Millisecond, "notification queue did not reach idle state")
 }
 

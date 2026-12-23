@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "24ab9d05810604fc91c2ec376411debd19e1ab6e",
+  "verified_at": "2026-12-23T08:32:22Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/UpdateHistorySection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/UpdateHistorySection.tsx": "e153088f934aa61a90e194ecf402ce772e0c08c4d467f18c8eef9e175df57577"
+  },
+  "routes": [
+    "/settings/system-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 960
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1280x960 light and dark comparing base (24ab9d0581) vs change on /settings/system-updates Update History with succeeded retained-backup update, disk-space extraction failure with long URL and details, interrupted attempt, recorded rollback, and automatic update; 0 visible truncated cells (including v6.10.0 -> v6.11.0-beta.9 and 12/10/2026, 11:30:00 AM), 0px document/shell overflow, and 0 console/page errors",
+    "Mobile 390x844 light and dark comparing base (24ab9d0581) vs change on /settings/system-updates Update History; base clipped Roll back 19px past the right border, truncated all 13 visible cells and RESULT header, and hid Action; change renders stacked responsive rows showing Version, Result, Action, When, inline failure details, and unclipped 44px Roll back button with 0px clipping, 0 visible truncated cells, and 0px document/shell overflow",
+    "Rollback confirmation dialog at 390x844 light and 1280x960 dark comparing base vs change; Read the recovery instructions link changes from inherited body text (dead text-primary) to rgb(37, 99, 235) light and rgb(96, 165, 250) dark"
+  ],
+  "interactions": [
+    "Loaded /settings/system-updates against production dist bundles for base (24ab9d0581) and change in headless Chromium via pulse-worker-browser across light and dark themes with zero console or page errors",
+    "Clicked Roll back on the retained-backup succeeded entry at 390x844 light and 1280x960 dark, inspected the confirmation dialog and computed recovery link color, and dismissed via Cancel"
+  ]
+}

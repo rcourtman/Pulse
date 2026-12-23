@@ -190,6 +190,7 @@ func cloneContainer(src Container) Container {
 	dest.Tags = append([]string(nil), src.Tags...)
 	dest.NetworkInterfaces = cloneGuestNetworkInterfaces(src.NetworkInterfaces)
 	dest.Accelerators = append([]string(nil), src.Accelerators...)
+	dest.PackageUpdates = cloneHostPackageUpdateStatus(src.PackageUpdates)
 	return dest.NormalizeCollections()
 }
 

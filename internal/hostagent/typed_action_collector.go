@@ -13,11 +13,11 @@ import (
 
 // collectorTypedActions is the typed containment a collector with commands
 // enabled owns. It exists so that collector can start a stopped Proxmox guest
-// the same way the action runner does: one fixed command in a transient
-// systemd unit, with a durable receipt. The unit is bound to the collector's
-// own service and reports through the collector's own state directory. The
-// collector's catalog is the containment probe, a guest status read and a
-// guest start.
+// and install this host's package updates the same way the action runner does:
+// fixed commands in a transient systemd unit, with a durable receipt. The unit
+// is bound to the collector's own service and reports through the collector's
+// own state directory. validateCollectorTypedActionInvocation is the
+// collector's catalog.
 //
 // Nothing runs until prepare has passed once in this process. prepare stops
 // this collector's stale units, so it must never run while one of them could
@@ -35,6 +35,9 @@ type collectorTypedActions struct {
 	// waits for systemd without a limit of its own, and the command session
 	// must not wait with it: everything else the session carries still works.
 	wait time.Duration
+	// hasGuests says whether this host is a Proxmox node. Elsewhere the agent
+	// says nothing about starting guests.
+	hasGuests func() bool
 
 	mu          sync.Mutex
 	ready       bool
@@ -68,17 +71,18 @@ func sharedCollectorTypedActions(stateDir string, logger zerolog.Logger) *collec
 }
 
 // errCollectorTypedActionsNotApplicable is the answer on a host that is not a
-// Proxmox node. There is no guest to start there, so the agent reports
-// nothing and logs nothing.
-var errCollectorTypedActionsNotApplicable = errors.New("this host is not a Proxmox node")
+// Proxmox node and has no APT. There is nothing to run there, so the agent
+// reports nothing and logs nothing.
+var errCollectorTypedActionsNotApplicable = errors.New("this host is not a Proxmox node and does not use APT")
 
 func newCollectorTypedActions(stateDir string, logger zerolog.Logger) *collectorTypedActions {
 	return &collectorTypedActions{
-		stateDir: strings.TrimSpace(stateDir),
-		logger:   logger,
-		prepare:  prepareCollectorTypedActions,
-		run:      runTypedActionCommandUnder,
-		wait:     collectorTypedActionPrepareWait,
+		stateDir:  strings.TrimSpace(stateDir),
+		logger:    logger,
+		prepare:   prepareCollectorTypedActions,
+		run:       runTypedActionCommandUnder,
+		wait:      collectorTypedActionPrepareWait,
+		hasGuests: func() bool { return collectorTypedActionHasProxmox() },
 	}
 }
 
@@ -136,7 +140,7 @@ func (c *collectorTypedActions) ensure(ctx context.Context) bool {
 		case <-ctx.Done():
 		case <-timer.C:
 			c.logger.Warn().Dur("waited", wait).
-				Msg("Typed action containment is still being prepared. This session registers without Proxmox guest start")
+				Msg("Typed action containment is still being prepared. This session registers without the actions that need it")
 		}
 	}
 	c.mu.Lock()
@@ -178,10 +182,10 @@ func (c *collectorTypedActions) runPrepare(done chan struct{}) {
 
 	switch {
 	case ready:
-		c.logger.Info().Msg("Typed action containment is ready: this Pulse agent can start a stopped Proxmox guest after an admin approves it")
+		c.logger.Info().Msg("Typed action containment is ready: this Pulse agent can run the reviewed actions that need it")
 	case logCause:
 		c.logger.Warn().Err(err).Str("reason", unavailable).
-			Msg("This Pulse agent cannot start Proxmox guests: typed action containment is not available")
+			Msg("This Pulse agent cannot start Proxmox guests or install package updates: typed action containment is not available")
 	}
 }
 
@@ -197,15 +201,25 @@ func (c *collectorTypedActions) isReady() bool {
 // registration is what the collector tells Pulse when it registers: the
 // protocol version when it can start guests, or the closed reason it cannot.
 func (c *collectorTypedActions) registration() (version int, unavailable string) {
-	if c == nil {
+	if c == nil || !c.hasGuests() {
 		return 0, ""
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.ready {
+	ready, unavailable := c.state()
+	if ready {
 		return agentexec.ProxmoxGuestStartProtocolVersion, ""
 	}
-	return 0, c.unavailable
+	return 0, unavailable
+}
+
+func (c *collectorTypedActions) state() (ready bool, unavailable string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.ready, c.unavailable
+}
+
+// runPackageCommand is the package manager's runner on a collector.
+func (c *collectorTypedActions) runPackageCommand(ctx context.Context, env []string, name string, args ...string) packageUpdateCommandResult {
+	return packageCommandResult(c.runCommand(ctx, env, typedActionCatalogPackage, name, args...))
 }
 
 func (c *collectorTypedActions) runCommand(ctx context.Context, env []string, catalog typedActionCatalog, name string, args ...string) typedActionCommandResult {

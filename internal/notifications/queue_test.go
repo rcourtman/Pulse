@@ -2232,6 +2232,7 @@ func TestNotificationQueueHonorsRetryAfterHintOnRateLimitedFailure(t *testing.T)
 	}
 	defer func() { _ = nq.Stop() }()
 
+	futureRetry := time.Now().Add(time.Hour)
 	notif := &QueuedNotification{
 		ID:          "retry-after-429-1",
 		Type:        "webhook",
@@ -2240,6 +2241,7 @@ func TestNotificationQueueHonorsRetryAfterHintOnRateLimitedFailure(t *testing.T)
 		MaxAttempts: 5,
 		Config:      []byte(`{}`),
 		CreatedAt:   time.Now(),
+		NextRetryAt: &futureRetry,
 	}
 	if err := nq.Enqueue(notif); err != nil {
 		t.Fatalf("Enqueue: %v", err)

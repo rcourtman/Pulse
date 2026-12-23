@@ -9,7 +9,7 @@ import { useResourceDetailDrawerHistoryState } from './useResourceDetailDrawerHi
 import { useResourceDetailDrawerDerivedState } from './useResourceDetailDrawerDerivedState';
 import type { ResourceDetailDrawerPresentation } from './resourceDetailDrawerPresentation';
 
-type DrawerTab = 'overview' | 'manage' | 'mail' | 'namespaces' | 'debug';
+type DrawerTab = 'overview' | 'patrol' | 'manage' | 'mail' | 'namespaces' | 'debug';
 
 interface UseResourceDetailDrawerStateOptions {
   resource: Resource;

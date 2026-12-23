@@ -1,3 +1,4 @@
+import { patrolWatchStore } from '@/stores/patrolWatches';
 import { createMemo, For, Show } from 'solid-js';
 
 import { ComponentErrorBoundary } from '@/components/ErrorBoundary';
@@ -61,6 +62,8 @@ type WorkloadPanelProps = Pick<
 };
 
 export function WorkloadPanel(props: WorkloadPanelProps) {
+  // Every row shows whether Patrol watches it, from one shared request.
+  patrolWatchStore.use();
   return (
     <TableBody ref={props.setTableBodyRef} class="divide-y divide-border">
       <Show when={props.groupedWindowing.isWindowed() && props.topSpacerHeight() > 0}>

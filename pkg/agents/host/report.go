@@ -156,6 +156,9 @@ type ProxmoxLXCContainer struct {
 	VMID  int    `json:"vmid"`
 	Name  string `json:"name"`
 	Disks []Disk `json:"disks"`
+	// PackageUpdates is what the node's agent found inside the container.
+	// Absent where the node doesn't allow that, or the container has no APT.
+	PackageUpdates *PackageUpdateStatus `json:"packageUpdates,omitempty"`
 }
 
 // AvailabilityProbeResult is one completed availability check reported by a

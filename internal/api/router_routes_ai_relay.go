@@ -87,6 +87,10 @@ func (r *Router) registerAIRelayRoutesGroup() {
 	})))
 	r.mux.HandleFunc("/api/ai/cost/reset", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandleResetAICostHistory)))
 	r.mux.HandleFunc("/api/ai/cost/export", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.aiSettingsHandler.HandleExportAICostHistory)))
+	r.mux.HandleFunc("GET /api/ai/chatgpt", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.aiSettingsHandler.HandleChatGPTStatus)))
+	r.mux.HandleFunc("POST /api/ai/chatgpt/start", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandleChatGPTStart)))
+	r.mux.HandleFunc("POST /api/ai/chatgpt/complete", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandleChatGPTComplete)))
+	r.mux.HandleFunc("POST /api/ai/chatgpt/sign-out", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandleChatGPTSignOut)))
 	// Legacy OAuth cleanup endpoints. Setup/exchange fail closed; disconnect
 	// requires settings:write so low-privilege tokens cannot modify credentials.
 	r.mux.HandleFunc("/api/ai/oauth/start", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandleOAuthStart)))
@@ -157,6 +161,30 @@ func (r *Router) registerAIRelayRoutesGroup() {
 	}
 	r.mux.HandleFunc("/api/ai/patrol/objectives", RequireAuth(r.config, RequireScope(config.ScopeAIExecute, patrolObjectiveRoute(r.aiSettingsHandler.HandlePatrolObjectives))))
 	r.mux.HandleFunc("/api/ai/patrol/objectives/", RequireAuth(r.config, RequireScope(config.ScopeAIExecute, patrolObjectiveRoute(r.aiSettingsHandler.HandlePatrolObjective))))
+	r.mux.HandleFunc("/api/ai/patrol/instructions/read", RequireAuth(r.config, RequireScope(config.ScopeAIExecute, patrolObjectiveRoute(r.aiSettingsHandler.HandlePatrolInstruction))))
+	// Connecting an app stores a secret and makes Pulse send requests to an
+	// address the caller chose, so it is a settings change, not a Patrol one.
+	patrolAppRead := RequirePermission(r.config, r.authorizer, auth.ActionRead, auth.ResourceSettings, RequireScope(config.ScopeSettingsRead, r.aiSettingsHandler.HandlePatrolApp))
+	patrolAppWrite := RequirePermission(r.config, r.authorizer, auth.ActionWrite, auth.ResourceSettings, RequireScope(config.ScopeSettingsWrite, withTenantOutboundPolicy(r.config, r.aiSettingsHandler.HandlePatrolApp)))
+	r.mux.HandleFunc("/api/ai/patrol/app", RequireAuth(r.config, func(w http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodGet {
+			patrolAppRead(w, req)
+			return
+		}
+		patrolAppWrite(w, req)
+	}))
+	// SECURITY: A schedule approves and runs every update it installs, so
+	// changing one needs the authority to do both.
+	patrolUpdatesRead := RequireScope(config.ScopeAIExecute, r.aiSettingsHandler.HandlePatrolUpdates)
+	patrolUpdatesWrite := RequireScope(config.ScopeAIExecute, requireActionCapability(r.config, r.authorizer, auth.ActionApprove,
+		requireActionCapability(r.config, r.authorizer, auth.ActionExecute, r.aiSettingsHandler.HandlePatrolUpdates)))
+	r.mux.HandleFunc("/api/ai/patrol/updates", RequireAuth(r.config, func(w http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodGet {
+			patrolUpdatesRead(w, req)
+			return
+		}
+		patrolUpdatesWrite(w, req)
+	}))
 	r.mux.HandleFunc("/api/ai/patrol/attention", RequireAuth(r.config, requireRelayMobileRuntimeRoute(relayMobileRouteAttentionList, r.attentionHandlers.HandleAttention)))
 	// One prefix serves reads, lifecycle mutations and action planning. The
 	// outer gate follows the dispatch in HandleAttention: a lifecycle mutation

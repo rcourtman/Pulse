@@ -6366,6 +6366,12 @@ it says and which moves keep a draft are unchanged.
 - Disabling alerts globally (`Enabled == false`), per platform (`DisableAllKubernetes`, `DisableAllTrueNAS`, `DisableAllVMware`, `DisableAllStorage`, `DisableAllDockerHosts`, `DisableAllDockerContainers`, `DisableAllAgents`), per host mute (`DockerMutedContainerHosts`), or per resource (`Disabled`, `DisableConnectivity`, or nil container metric threshold) forgets pending sustained-for and connectivity runs across all reducer mirror states and `intentPending` (and clears active metric alerts for platform/per-resource disables) across `unified_eval.go`, `storage.go`, `docker.go`, and `host.go` (`clearHostDiskAlerts`).
 - Verified by `internal/alerts/stale_and_disabled_pending_runs_test.go`.
 
+### Interrupt Proxmox disk temperature runs on observation gaps and retire the unused Phase 1 shadow reducer (23 December 2026)
+
+- `CheckProxmoxDiskTemperature` (`internal/alerts/proxmox_disk_temperature.go`) now calls `interruptMetricRunIDs` when `reading.Celsius <= 0` (standby, missing sensor, or stale normalized last-known reading) or when alerts are globally disabled (`!m.config.Enabled`), preserving any already-firing alert while ensuring an observation gap or disabled interval never completes the 5-minute activation or recovery stability window on a single subsequent reading.
+- Retired the unused Phase 1 shadow reducer (`internal/alerts/shadow.go`, `Manager.shadow`, `mirrorStatesNoLock`, `shadowObserveLifecycleNoLock`, `shadowObserveRecoveryNoLock`, and `eventlog.TypeShadowDivergence`), whose `EnableShadowFeed` entry point had zero production callers after Phase 2 cut all per-observation transition families over to `m.core`. Alert lifecycle, cleanup, acknowledgement, and interruption paths now operate directly on `m.core` without per-call slice allocation or deferred shadow hooks.
+- Verified by `TestProxmoxDiskTemperatureObservationGapAndDisablementInterruptRuns`, `TestConnectivityFullCycleWithEventLog`, and the full `internal/alerts/...` test suite.
+
 ### A Swarm service's own alert key (23 December 2026)
 
 `getUnifiedResourceAlertKeys` in `frontend-modern/src/utils/alerts.ts` now also

@@ -4,13 +4,17 @@ import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { SelectionCardGroup } from '@/components/shared/SelectionCardGroup';
 import { getAISettingsSetupDialogPresentation } from '@/utils/aiSettingsPresentation';
-import type { AIProvider } from '@/types/ai';
+import { ChatGPTSignIn } from '@/components/Settings/ChatGPTSignIn';
+import type { AIProvider, AISettings as AISettingsType } from '@/types/ai';
 import {
   AI_SETUP_PROVIDER_OPTIONS,
   getAIProviderConfig,
+  isAIProviderConfigured,
+  isChatGPTSignInOffered,
 } from '@/components/Settings/aiSettingsModel';
 
 interface AISettingsDialogsProps {
+  settings: Accessor<AISettingsType | null>;
   showSetupModal: Accessor<boolean>;
   setupProvider: Accessor<AIProvider>;
   setSetupProvider: Setter<AIProvider>;
@@ -19,6 +23,7 @@ interface AISettingsDialogsProps {
   setupOllamaUrl: Accessor<string>;
   setSetupOllamaUrl: Setter<string>;
   setupSaving: Accessor<boolean>;
+  handleChatGPTSignedIn: () => Promise<void>;
   handleCloseSetupModal: () => void;
   handleSetupSubmit: () => Promise<void>;
 }
@@ -26,6 +31,11 @@ interface AISettingsDialogsProps {
 export const AISettingsDialogs: Component<AISettingsDialogsProps> = (props) => {
   const setupProviderConfig = () => getAIProviderConfig(props.setupProvider());
   const setupPresentation = getAISettingsSetupDialogPresentation;
+  const providerOptions = () =>
+    isChatGPTSignInOffered(props.settings())
+      ? AI_SETUP_PROVIDER_OPTIONS
+      : AI_SETUP_PROVIDER_OPTIONS.filter((option) => option.value !== 'chatgpt');
+  const isChatGPT = () => props.setupProvider() === 'chatgpt';
   const isSubscriptionAgent = () =>
     props.setupProvider() === 'codex-subscription' ||
     props.setupProvider() === 'claude-subscription';
@@ -48,39 +58,49 @@ export const AISettingsDialogs: Component<AISettingsDialogsProps> = (props) => {
 
             <div class="p-6 space-y-4">
               <SelectionCardGroup
-                options={AI_SETUP_PROVIDER_OPTIONS}
+                options={providerOptions()}
                 value={props.setupProvider()}
                 onChange={props.setSetupProvider}
                 variant="compact"
               />
 
+              <Show when={isChatGPT()}>
+                <ChatGPTSignIn
+                  connected={isAIProviderConfigured('chatgpt', props.settings())}
+                  hideDismiss
+                  disabled={props.setupSaving()}
+                  onSignedIn={() => void props.handleChatGPTSignedIn()}
+                />
+              </Show>
               <Show
                 when={isSubscriptionAgent()}
                 fallback={
                   <Show
                     when={props.setupProvider() === 'ollama'}
                     fallback={
-                      <div>
-                        <label
-                          for="ai-setup-api-key"
-                          class="block text-sm font-medium text-base-content mb-1.5"
-                        >
-                          {setupProviderConfig().title} API Key
-                        </label>
-                        <input
-                          id="ai-setup-api-key"
-                          type="password"
-                          value={props.setupApiKey()}
-                          onInput={(event) => props.setSetupApiKey(event.currentTarget.value)}
-                          placeholder={setupProviderConfig().placeholder}
-                          class="w-full px-3 py-2 border border-border rounded-md bg-surface focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        />
-                        <p class="text-xs text-muted mt-1.5">
-                          <ExternalTextLink href={setupProviderConfig().actionLinkHref}>
-                            Get your API key →
-                          </ExternalTextLink>
-                        </p>
-                      </div>
+                      <Show when={!isChatGPT()}>
+                        <div>
+                          <label
+                            for="ai-setup-api-key"
+                            class="block text-sm font-medium text-base-content mb-1.5"
+                          >
+                            {setupProviderConfig().title} API Key
+                          </label>
+                          <input
+                            id="ai-setup-api-key"
+                            type="password"
+                            value={props.setupApiKey()}
+                            onInput={(event) => props.setSetupApiKey(event.currentTarget.value)}
+                            placeholder={setupProviderConfig().placeholder}
+                            class="w-full px-3 py-2 border border-border rounded-md bg-surface focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                          />
+                          <p class="text-xs text-muted mt-1.5">
+                            <ExternalTextLink href={setupProviderConfig().actionLinkHref}>
+                              Get your API key →
+                            </ExternalTextLink>
+                          </p>
+                        </div>
+                      </Show>
                     }
                   >
                     <div>
@@ -133,7 +153,9 @@ export const AISettingsDialogs: Component<AISettingsDialogsProps> = (props) => {
                 class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
                 disabled={
                   props.setupSaving() ||
+                  (isChatGPT() && !isAIProviderConfigured('chatgpt', props.settings())) ||
                   (!isSubscriptionAgent() &&
+                    !isChatGPT() &&
                     props.setupProvider() !== 'ollama' &&
                     !props.setupApiKey().trim()) ||
                   (props.setupProvider() === 'ollama' && !props.setupOllamaUrl().trim())

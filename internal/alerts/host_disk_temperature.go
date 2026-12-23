@@ -12,8 +12,8 @@ type hostDiskTempContext struct {
 }
 
 func (m *Manager) hostDiskTemperaturePendingNoLock(resourceID string) bool {
-	for _, state := range m.mirrorStatesNoLock() {
-		if incident, ok := state.Incident(resourceID, canonicalMetricSpecID(resourceID, "diskTemperature")); ok && incident.State == reducer.StatePending {
+	if m.core != nil {
+		if incident, ok := m.core.Incident(resourceID, canonicalMetricSpecID(resourceID, "diskTemperature")); ok && incident.State == reducer.StatePending {
 			return true
 		}
 	}
@@ -46,8 +46,8 @@ func (m *Manager) hostDiskTemperatureTrackedResourcesNoLock(prefix string) map[s
 	for resourceID := range m.hostDiskTempPendingContexts {
 		add(resourceID)
 	}
-	for _, state := range m.mirrorStatesNoLock() {
-		state.CollectPendingResourceIDs(resources, include)
+	if m.core != nil {
+		m.core.CollectPendingResourceIDs(resources, include)
 	}
 	for _, alert := range m.activeAlerts {
 		if alert != nil {

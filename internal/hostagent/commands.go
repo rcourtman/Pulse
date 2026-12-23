@@ -121,6 +121,7 @@ type CommandClient struct {
 	guestExecAdmission           *guestExecGuard // nil selects the process-wide local guard
 	commandPolicy                *agentexec.CommandPolicy
 	packageUpdates               *packageUpdateManager
+	containerPackages            *containerPackageUpdates
 	storageCleanup               *storageCleanupManager
 	dockerLifecycle              dockerLifecycleManager
 	dockerUpdater                DockerContainerUpdater
@@ -165,8 +166,8 @@ type CommandClient struct {
 	// uses to start a stopped Proxmox guest. Nil on the action runner and on
 	// a collector without commands.
 	guestStart            *collectorTypedActions
-	guestStartRegistered  guestStartReport // what the live session registered with; guarded by connMu
-	guestStartRestating   bool             // the answer has changed since; guarded by connMu
+	guestStartRegistered  agentexec.AgentCapabilitiesPayload // what the live session registered with; guarded by connMu
+	guestStartRestating   bool                               // the answer has changed since; guarded by connMu
 	runtimeRole           string
 	actionCapability      string
 	healthPath            string
@@ -222,6 +223,13 @@ func NewCommandClient(cfg Config, agentID, hostname, platform, version string) *
 	if cfg.EnableCommands {
 		guestStart = sharedCollectorTypedActions(stateDir, logger)
 	}
+	packageUpdates := cfg.packageUpdates
+	if packageUpdates == nil && cfg.packageLease != nil && guestStart != nil {
+		packageUpdates = newPackageUpdateManager(platform, cfg.packageLease)
+		packageUpdates.run = guestStart.runPackageCommand
+		packageUpdates.maintenance = cfg.Maintenance
+		packageUpdates.logger = logger
+	}
 	return &CommandClient{
 		pulseURL:              strings.TrimRight(cfg.PulseURL, "/"),
 		apiToken:              cfg.APIToken,
@@ -235,7 +243,8 @@ func NewCommandClient(cfg Config, agentID, hostname, platform, version string) *
 		serverFingerprint:     cfg.ServerFingerprint,
 		deploySSHUser:         cfg.DeploySSHUser,
 		commandPolicy:         agentexec.DefaultPolicy(),
-		packageUpdates:        cfg.packageUpdates,
+		packageUpdates:        packageUpdates,
+		containerPackages:     cfg.containerPackages,
 		storageCleanup:        cfg.storageCleanup,
 		dockerLifecycle:       newLocalDockerLifecycleManager(cfg.DockerContainerLifecycleOperator),
 		dockerUpdater:         cfg.DockerContainerUpdater,
@@ -350,6 +359,8 @@ type registerPayload struct {
 	// Reported by a collector only. See agentexec.ProxmoxGuestStartProtocolVersion.
 	ProxmoxGuestStartVersion     int    `json:"proxmox_guest_start_version,omitempty"`
 	ProxmoxGuestStartUnavailable string `json:"proxmox_guest_start_unavailable,omitempty"`
+	HostPackageUpdateVersion     int    `json:"host_package_update_version,omitempty"`
+	HostPackageUpdateUnavailable string `json:"host_package_update_unavailable,omitempty"`
 }
 
 type registeredPayload struct {
@@ -644,6 +655,9 @@ func (c *CommandClient) prepareGuestStart(ctx context.Context) {
 	if c == nil || c.actionRunnerOnly || c.guestStart == nil {
 		return
 	}
+	if !c.guestStart.hasGuests() && c.packageUpdates == nil {
+		return
+	}
 	c.guestStart.ensure(ctx)
 }
 
@@ -658,10 +672,28 @@ func (c *CommandClient) guestStartRegistration() (int, string) {
 	return c.guestStart.registration()
 }
 
-// guestStartReport is what one registration said about starting guests.
-type guestStartReport struct {
-	version     int
-	unavailable string
+// packageUpdateRegistration is what a collector tells Pulse about installing
+// this host's package updates, in the same way. It says nothing where the
+// machine does not allow APT checks: Pulse already shows that state.
+func (c *CommandClient) packageUpdateRegistration() (int, string) {
+	if c == nil || c.actionRunnerOnly || c.guestStart == nil || c.packageUpdates == nil || c.operationReceiptVersion() != operationreceipt.ProtocolVersion {
+		return 0, ""
+	}
+	ready, unavailable := c.guestStart.state()
+	if ready && c.containerPackages.available() {
+		return agentexec.ContainerPackageUpdateProtocolVersion, ""
+	}
+	if ready {
+		return agentexec.HostPackageUpdateProtocolVersion, ""
+	}
+	return 0, unavailable
+}
+
+func (c *CommandClient) containedCapabilities() agentexec.AgentCapabilitiesPayload {
+	var report agentexec.AgentCapabilitiesPayload
+	report.ProxmoxGuestStartVersion, report.ProxmoxGuestStartUnavailable = c.guestStartRegistration()
+	report.HostPackageUpdateVersion, report.HostPackageUpdateUnavailable = c.packageUpdateRegistration()
+	return report
 }
 
 // msgTypeAgentCapabilities matches agentexec.MsgTypeAgentCapabilities.
@@ -686,14 +718,11 @@ func (c *CommandClient) restateGuestStartIfChanged(conn *websocket.Conn) (bool, 
 	if c.conn != conn {
 		return false, nil
 	}
-	version, unavailable := c.guestStartRegistration()
-	current := guestStartReport{version: version, unavailable: unavailable}
+	current := c.containedCapabilities()
 	if !c.guestStartRestating && c.guestStartRegistered == current {
 		return false, nil
 	}
-	payload, err := json.Marshal(agentexec.AgentCapabilitiesPayload{
-		ProxmoxGuestStartVersion: current.version, ProxmoxGuestStartUnavailable: current.unavailable,
-	})
+	payload, err := json.Marshal(current)
 	if err != nil {
 		return false, fmt.Errorf("marshal capabilities payload: %w", err)
 	}
@@ -705,9 +734,9 @@ func (c *CommandClient) restateGuestStartIfChanged(conn *websocket.Conn) (bool, 
 }
 
 func (c *CommandClient) sendRegistration(conn *websocket.Conn) error {
-	guestStartVersion, guestStartUnavailable := c.guestStartRegistration()
+	capabilities := c.containedCapabilities()
 	c.connMu.Lock()
-	c.guestStartRegistered = guestStartReport{version: guestStartVersion, unavailable: guestStartUnavailable}
+	c.guestStartRegistered = capabilities
 	c.guestStartRestating = false
 	c.connMu.Unlock()
 	payload, err := json.Marshal(registerPayload{
@@ -723,8 +752,10 @@ func (c *CommandClient) sendRegistration(conn *websocket.Conn) error {
 		DockerObservationVersion: agentexec.DockerContainerObservationProtocolVersion,
 		GuestExecGuardVersion:    c.guestExecGuardVersion(),
 
-		ProxmoxGuestStartVersion:     guestStartVersion,
-		ProxmoxGuestStartUnavailable: guestStartUnavailable,
+		ProxmoxGuestStartVersion:     capabilities.ProxmoxGuestStartVersion,
+		ProxmoxGuestStartUnavailable: capabilities.ProxmoxGuestStartUnavailable,
+		HostPackageUpdateVersion:     capabilities.HostPackageUpdateVersion,
+		HostPackageUpdateUnavailable: capabilities.HostPackageUpdateUnavailable,
 	})
 	if err != nil {
 		return fmt.Errorf("marshal registration payload: %w", err)
@@ -1077,6 +1108,8 @@ func (c *CommandClient) handleHostUpdate(ctx context.Context, conn *websocket.Co
 		result.Error = "host update canceled before mutation dispatch"
 	} else if c.packageUpdates == nil {
 		result.Error = "host package update service is unavailable"
+	} else if payload.ContainerVMID != 0 {
+		result = c.containerPackages.apply(updateCtx, payload)
 	} else {
 		result = c.packageUpdates.Apply(updateCtx, payload)
 	}
@@ -1162,6 +1195,9 @@ func (c *CommandClient) handleDockerContainerObservation(ctx context.Context, co
 func (c *CommandClient) preflightHostUpdate(ctx context.Context, payload agentexec.HostUpdatePayload) (bool, string) {
 	if c.packageUpdates == nil {
 		return false, agentexec.ActionRefusalCapabilityUnavailable
+	}
+	if payload.ContainerVMID != 0 {
+		return c.containerPackages.preflight(ctx, payload)
 	}
 	return c.packageUpdates.Preflight(ctx, payload)
 }
