@@ -99,6 +99,8 @@ type Client struct {
 	rpc       *trueNASRPCClient
 	mode      TransportMode
 	reconnect int
+	// Guarded by rpcMu.
+	diskTemperatureGraphs diskTemperatureGraphs
 
 	rpcLifetimeOnce sync.Once
 	rpcLifetime     context.Context
@@ -1433,7 +1435,7 @@ func (c *Client) GetDiskTemperatureHistory(ctx context.Context, identifiers []st
 	var history map[string][]TimeSeriesPoint
 	err := c.withRPC(ctx, func(ctx context.Context, rpc *trueNASRPCClient) error {
 		var err error
-		history, err = rpc.getDiskTemperatureHistory(ctx, identifiers, duration)
+		history, err = rpc.getDiskTemperatureHistory(ctx, &c.diskTemperatureGraphs, identifiers, duration)
 		return err
 	})
 	return history, err
@@ -1535,7 +1537,7 @@ func (c *Client) getDiskTemperaturesFromReporting(ctx context.Context, identifie
 	var temperatures map[string]int
 	err := c.withRPC(ctx, func(ctx context.Context, rpc *trueNASRPCClient) error {
 		var err error
-		temperatures, err = rpc.getDiskTemperatures(ctx, identifiers)
+		temperatures, err = rpc.getDiskTemperatures(ctx, &c.diskTemperatureGraphs, identifiers)
 		return err
 	})
 	return temperatures, err
@@ -3198,26 +3200,17 @@ func (c *trueNASRPCClient) getSystemTemperatures(ctx context.Context) (map[strin
 	return parseSystemTemperatures(liveReportingResponses(response, end)), nil
 }
 
-func (c *trueNASRPCClient) getDiskTemperatures(ctx context.Context, identifiers []string) (map[string]int, error) {
+func (c *trueNASRPCClient) getDiskTemperatures(ctx context.Context, graphs *diskTemperatureGraphs, identifiers []string) (map[string]int, error) {
 	if c == nil || c.conn == nil {
 		return nil, fmt.Errorf("truenas rpc connection is nil")
 	}
-
-	graphs := make([]map[string]any, 0, len(identifiers))
-	for _, identifier := range dedupeStrings(identifiers) {
-		if identifier == "" {
-			continue
-		}
-		graphs = append(graphs, map[string]any{
-			"name":       "disktemp",
-			"identifier": identifier,
-		})
-	}
-	if len(graphs) == 0 {
+	identifiers = dedupeStrings(identifiers)
+	if len(identifiers) == 0 {
 		return nil, fmt.Errorf("truenas rpc disk temperature query requires at least one identifier")
 	}
 
-	response, err := c.getReportingData(ctx, graphs)
+	end := time.Now().Unix()
+	response, err := c.queryDiskTemperatures(ctx, graphs, identifiers, reportingRangeQuery(end-300, end))
 	if err != nil {
 		return nil, err
 	}
@@ -3243,7 +3236,7 @@ func (c *trueNASRPCClient) getDiskTemperatureAggregates(ctx context.Context, ide
 	return parseDiskTemperatureAggregates(response, windowDays), nil
 }
 
-func (c *trueNASRPCClient) getDiskTemperatureHistory(ctx context.Context, identifiers []string, duration time.Duration) (map[string][]TimeSeriesPoint, error) {
+func (c *trueNASRPCClient) getDiskTemperatureHistory(ctx context.Context, graphs *diskTemperatureGraphs, identifiers []string, duration time.Duration) (map[string][]TimeSeriesPoint, error) {
 	if c == nil || c.conn == nil {
 		return nil, fmt.Errorf("truenas rpc connection is nil")
 	}
@@ -3261,15 +3254,7 @@ func (c *trueNASRPCClient) getDiskTemperatureHistory(ctx context.Context, identi
 		start = end
 	}
 
-	graphs := make([]map[string]any, 0, len(identifiers))
-	for _, identifier := range identifiers {
-		graphs = append(graphs, map[string]any{
-			"name":       "disktemp",
-			"identifier": identifier,
-		})
-	}
-
-	response, err := c.getReportingDataWithQuery(ctx, graphs, reportingRangeQuery(start, end))
+	response, err := c.queryDiskTemperatures(ctx, graphs, identifiers, reportingRangeQuery(start, end))
 	if err != nil {
 		return nil, err
 	}
@@ -3280,18 +3265,16 @@ func (c *trueNASRPCClient) getDiskTemperatureHistory(ctx context.Context, identi
 	// missing series, once, in the same operation budget and time window. An
 	// RPC/permission/transport failure above is not an empty-series result and
 	// must never cause another method or transport to be tried.
-	missingGraphs := make([]map[string]any, 0, len(identifiers))
 	missingIdentifiers := make([]string, 0, len(identifiers))
 	for _, identifier := range identifiers {
 		if len(history[identifier]) == 0 {
-			missingGraphs = append(missingGraphs, map[string]any{"name": "disktemp", "identifier": identifier})
 			missingIdentifiers = append(missingIdentifiers, identifier)
 		}
 	}
-	if len(missingGraphs) == 0 {
+	if len(missingIdentifiers) == 0 {
 		return history, nil
 	}
-	response, err = c.getReportingDataForMethod(ctx, "reporting.netdata_get_data", missingGraphs, reportingRangeQuery(start, end))
+	response, err = c.getDiskTemperatureGraphs(ctx, "reporting.netdata_get_data", graphs, missingIdentifiers, reportingRangeQuery(start, end))
 	if err != nil {
 		// Preserve independently successful series with the failure. Consumers
 		// may show them, but cannot turn an omitted disk into a healthy zero.
@@ -3320,23 +3303,6 @@ func boundedDiskTemperatureHistory(responses []trueNASReportingGetDataResponse, 
 		return nil
 	}
 	return history
-}
-
-func (c *trueNASRPCClient) getReportingData(ctx context.Context, graphs []map[string]any) ([]trueNASReportingGetDataResponse, error) {
-	if c == nil || c.conn == nil {
-		return nil, fmt.Errorf("truenas rpc connection is nil")
-	}
-	if len(graphs) == 0 {
-		return nil, fmt.Errorf("truenas reporting query requires at least one graph")
-	}
-
-	end := time.Now().Unix()
-	start := end - 300
-	if start <= 0 {
-		start = end
-	}
-
-	return c.getReportingDataWithQuery(ctx, graphs, reportingRangeQuery(start, end))
 }
 
 func (c *trueNASRPCClient) getReportingDataWithQuery(ctx context.Context, graphs []map[string]any, query map[string]any) ([]trueNASReportingGetDataResponse, error) {
