@@ -125,6 +125,11 @@
       "incomplete_commit": "6766cc22b26cd014c6e44a40a4c08317f775faf5",
       "completion_commit": "6af45db56c717e65afda6ba7f98ed4a21b8afd92",
       "reason": "Evaluate the compiler run read retry and its regression test together with the follow-up commit that records the retry in the deployment-installability contract. No required contract or proof gate is waived."
+    },
+    {
+      "incomplete_commit": "e5970d2e0b88ea11deb4437caceeb62937f9dcb5",
+      "completion_commit": "48c012f917d47bb3e1b63a76b95251d77204670f",
+      "reason": "Evaluate the header rule change for the Actions section together with the follow-up commit that records its frontend-primitives contract note and the App.architecture.test.ts proof, as one completion unit."
     }
   ]
 }
