@@ -66,6 +66,8 @@ function formatRunsPerDay(runsPerDay: number): string {
   return `${Math.round(runsPerDay)} scheduled runs a day`;
 }
 
+const SUBSCRIPTION_PROVIDERS = new Set(['chatgpt', 'codex-subscription', 'claude-subscription']);
+
 function intervalEstimate(projection: PatrolCostProjection, minutes: number): number | null {
   const match = projection.interval_estimates?.find((entry) => entry.interval_minutes === minutes);
   return match ? match.projected_30d_usd : null;
@@ -116,6 +118,18 @@ export function getPatrolCostPresentation(
     budget = spendKnown
       ? `Spent so far: about ${formatPatrolCostUSD(projection.spend_30d_usd)} in the last 30 days. No 30-day budget is set, so Patrol will not stop for cost. Set one under Provider & Models to cap surprises.`
       : 'No 30-day budget is set, so Patrol will not stop for cost. Set one under Provider & Models to cap surprises.';
+  }
+
+  if (SUBSCRIPTION_PROVIDERS.has(projection.provider)) {
+    return {
+      tone: 'neutral',
+      headline: 'Counts towards your plan',
+      detail: `${modelLabel} runs on the plan you're signed in with, so Patrol adds no per-token bill. Running it more often uses up the plan's limits sooner.`,
+      assumption: '',
+      budget: projection.budget_reached ? budget : '',
+      budgetTone: projection.budget_reached ? budgetTone : 'neutral',
+      schedule: '',
+    };
   }
 
   if (!projection.pricing_known) {

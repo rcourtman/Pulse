@@ -18,6 +18,7 @@ import type {
   AIExecuteResponse,
   AIStreamEvent,
   AICostSummary,
+  ChatGPTSignInStatus,
 } from '@/types/ai';
 import type {
   AnomaliesResponse,
@@ -57,6 +58,30 @@ export class AIAPI {
       method: 'POST',
       ...(body ? { body } : {}),
     }) as Promise<AIProviderTestResult>;
+  }
+
+  // Sign in with ChatGPT, for self-hosted Pulse only
+  static async getChatGPTStatus(): Promise<ChatGPTSignInStatus> {
+    return apiFetchJSON(`${this.baseUrl}/ai/chatgpt`) as Promise<ChatGPTSignInStatus>;
+  }
+
+  static async startChatGPTSignIn(): Promise<{ url: string }> {
+    return apiFetchJSON(`${this.baseUrl}/ai/chatgpt/start`, { method: 'POST' }) as Promise<{
+      url: string;
+    }>;
+  }
+
+  static async completeChatGPTSignIn(address: string): Promise<ChatGPTSignInStatus> {
+    return apiFetchJSON(`${this.baseUrl}/ai/chatgpt/complete`, {
+      method: 'POST',
+      body: JSON.stringify({ address }),
+    }) as Promise<ChatGPTSignInStatus>;
+  }
+
+  static async signOutChatGPT(): Promise<{ revoked: boolean }> {
+    return apiFetchJSON(`${this.baseUrl}/ai/chatgpt/sign-out`, { method: 'POST' }) as Promise<{
+      revoked: boolean;
+    }>;
   }
 
   // Get available models from the AI provider

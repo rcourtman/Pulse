@@ -163,6 +163,15 @@ func ClassifyProviderConnectionFailure(err error) PatrolRuntimeFailureDiagnostic
 			Recommendation: setup.recommendation,
 		}
 	}
+	if errors.Is(err, providers.ErrChatGPTSignInRequired) {
+		return PatrolRuntimeFailureDiagnostic{
+			Title:          "ChatGPT sign-in has ended",
+			Summary:        "ChatGPT sign-in has ended",
+			Cause:          PatrolFailureCauseProviderAuth,
+			Description:    "Pulse cannot use your ChatGPT plan because the sign-in has ended or was withdrawn.",
+			Recommendation: "Sign in with ChatGPT again, then retry.",
+		}
+	}
 	failure := patrolRuntimeFailureFromError(err)
 	diagnostic := PatrolRuntimeFailureDiagnostic{
 		Title:          "Provider connection issue",
@@ -323,6 +332,12 @@ func patrolRuntimeFailureFromErrorCtx(ctx context.Context, err error) patrolRunt
 		failure.Description = "The provider explicitly refused this request under its usage policy. Patrol could not complete the evaluation."
 		failure.Recommendation = "Review the provider's usage policy or contact its support. Use a provider integration that permits this workflow, then verify Patrol again."
 		failure.Detail = failure.Description
+	case errors.Is(err, providers.ErrChatGPTSignInRequired):
+		failure.Title = "Pulse Patrol: ChatGPT sign-in has ended"
+		failure.Summary = "ChatGPT sign-in has ended"
+		failure.Cause = PatrolFailureCauseProviderAuth
+		failure.Description = "Pulse Patrol cannot use your ChatGPT plan because the sign-in has ended or was withdrawn."
+		failure.Recommendation = "Open the Provider & Models settings page, sign in with ChatGPT again, then rerun Patrol."
 	case patrolMalformedToolHistory(lower):
 		failure.Title = "Pulse Patrol: Malformed tool-call conversation history"
 		failure.Summary = "Malformed tool-call conversation history"

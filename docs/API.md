@@ -2553,6 +2553,14 @@ Lists models available to the configured providers (queried live from provider A
 - `POST /api/ai/test` (instance admin, `settings:write`, settings write permission)
 - `POST /api/ai/test/{provider}` (instance admin, `settings:write`, settings write permission)
 
+### Sign in with ChatGPT
+Self-hosted Pulse only. Hosted Pulse answers `404` with `chatgpt_sign_in_unavailable`.
+No response contains a token.
+- `GET /api/ai/chatgpt` (instance admin, `settings:read`): returns `connected`, `needs_sign_in` and the account's `email`
+- `POST /api/ai/chatgpt/start` (instance admin, `settings:write`): returns the OpenAI `url` to open. It is valid for 15 minutes and replaces any earlier one
+- `POST /api/ai/chatgpt/complete` (instance admin, `settings:write`): takes `{"address": "http://127.0.0.1:.../auth/callback?..."}`, the address the browser ended up on. Returns `400` with `chatgpt_sign_in_refused` and a message for the person when the sign-in can't be completed
+- `POST /api/ai/chatgpt/sign-out` (instance admin, `settings:write`): removes the provider and its tokens. `revoked` is `false` when OpenAI didn't confirm
+
 ### Legacy Anthropic OAuth Cleanup
 Anthropic subscription OAuth is unsupported. These routes remain only for
 fail-closed compatibility and token cleanup:

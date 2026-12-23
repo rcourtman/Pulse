@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { sanitizeDiagnosticsData } from '../diagnosticsModel';
 import type { DiagnosticsData } from '../diagnosticsModel';
 import { getBrokerRegistryLoginPrompt } from '../updatesSettingsModel';
+import {
+  AI_PROVIDER_CONFIGS,
+  AI_SETUP_PROVIDER_OPTIONS,
+  isChatGPTSignInOffered,
+} from '@/components/Settings/aiSettingsModel';
+import type { AISettings } from '@/types/ai';
 import { SETTINGS_NAV_GROUPS } from '../settingsNavCatalog';
 import { deriveTabFromPath, settingsTabPath } from '../settingsNavigationModel';
 import { SETTINGS_PANEL_REGISTRY_LOADERS } from '../settingsPanelRegistryLoaders';
@@ -366,8 +372,8 @@ describe('settings architecture guardrails', () => {
   it('keeps provider configuration fields out of login credential autofill', () => {
     expect(aiSettingsSource).toContain('<form class="divide-y divide-border" autocomplete="off"');
     expect(aiModelSelectionSectionSource).toContain('autocomplete="off"');
-    expect(aiProviderConfigurationSectionSource).toContain(
-      "autocomplete={config.inputType === 'password' ? 'new-password' : 'off'}",
+    expect(aiProviderConfigurationSectionSource).toMatch(
+      /autocomplete=\{\s*config\.inputType === 'password' \? 'new-password' : 'off'\s*\}/,
     );
     expect(aiProviderConfigurationSectionSource).toContain(
       'aria-label={`${getAIProviderDisplayName(config.provider)} ${extraField.label}`}',
@@ -588,5 +594,16 @@ describe('User Access reader projection', () => {
     expect(deriveTabFromPath('/settings/system-cloud-companion')).toBe('system-cloud-companion');
     expect(typeof SETTINGS_PANEL_REGISTRY_LOADERS.CloudCompanionPanel).toBe('function');
     expect(settingsPanelRegistryContextSource).toContain('getCloudCompanionPanelProps');
+  });
+
+  it('offers the ChatGPT plan first, and only when the server lists it', () => {
+    expect(AI_PROVIDER_CONFIGS[0]).toMatchObject({ provider: 'chatgpt', inputType: 'sign-in' });
+    expect(AI_PROVIDER_CONFIGS[0].inputField).toBeUndefined();
+    expect(AI_SETUP_PROVIDER_OPTIONS[0].value).toBe('chatgpt');
+    const settings = (ids: string[]) =>
+      ({ providers: ids.map((id) => ({ id })) }) as unknown as AISettings;
+    expect(isChatGPTSignInOffered(settings(['openai', 'chatgpt']))).toBe(true);
+    expect(isChatGPTSignInOffered(settings(['openai']))).toBe(false);
+    expect(isChatGPTSignInOffered(null)).toBe(false);
   });
 });

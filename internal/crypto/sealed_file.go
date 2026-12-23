@@ -1,4 +1,4 @@
-package ai
+package crypto
 
 import (
 	"encoding/json"
@@ -7,20 +7,19 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/rcourtman/pulse-go-rewrite/internal/crypto"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 )
 
-// patrolSealedFile keeps one JSON document encrypted on disk and replaces it
-// whole. A nil file keeps nothing, for stores that live in memory.
-type patrolSealedFile struct {
+// SealedFile keeps one JSON document encrypted on disk and replaces it whole.
+// A nil file keeps nothing, for stores that live in memory.
+type SealedFile struct {
 	path   string
-	crypto *crypto.CryptoManager
+	crypto *CryptoManager
 }
 
-// openPatrolSealedFile opens name in dataDir and reads what it holds into
+// OpenSealedFile opens name in dataDir and reads what it holds into
 // document, which stays as it is when there is no file yet.
-func openPatrolSealedFile(dataDir, name string, document any) (*patrolSealedFile, error) {
+func OpenSealedFile(dataDir, name string, document any) (*SealedFile, error) {
 	dir, err := securityutil.NormalizeStorageDir(dataDir)
 	if err != nil {
 		return nil, fmt.Errorf("resolve storage for %s: %w", name, err)
@@ -32,11 +31,11 @@ func openPatrolSealedFile(dataDir, name string, document any) (*patrolSealedFile
 	if err != nil {
 		return nil, fmt.Errorf("resolve %s: %w", name, err)
 	}
-	manager, err := crypto.NewCryptoManagerAt(dir)
+	manager, err := NewCryptoManagerAt(dir)
 	if err != nil {
 		return nil, fmt.Errorf("initialize encryption for %s: %w", name, err)
 	}
-	file := &patrolSealedFile{path: path, crypto: manager}
+	file := &SealedFile{path: path, crypto: manager}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return file, nil
@@ -53,7 +52,8 @@ func openPatrolSealedFile(dataDir, name string, document any) (*patrolSealedFile
 	return file, nil
 }
 
-func (f *patrolSealedFile) save(document any) error {
+// Save replaces the document on disk.
+func (f *SealedFile) Save(document any) error {
 	if f == nil {
 		return nil
 	}

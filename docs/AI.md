@@ -751,6 +751,8 @@ Configure providers in the UI: **Settings → Pulse Intelligence → Provider & 
 - **Together AI**
 - **Fireworks AI**
 - **Ollama** (self-hosted, with tool/function calling support and optional `ollama_base_url` override)
+- **ChatGPT plan** (preview): sign in with ChatGPT to use your own Plus or Pro
+  plan, without an API key. See [Use your ChatGPT plan](#use-your-chatgpt-plan)
 - **Codex subscription (local)** — uses an installed Codex CLI signed in with
   ChatGPT; no OpenAI API key is required or forwarded
 - **Claude subscription (local)** — uses an installed Claude CLI signed in
@@ -779,6 +781,39 @@ addresses. Cloud metadata and instance-credential endpoints (`169.254.169.0/24`,
 `192.0.0.192`, `168.63.129.16`, and `metadata.google.internal` / `metadata.goog`
 with or without a trailing dot, including IPv4-mapped and IPv6 transition forms)
 are always blocked ahead of every allow flag.
+
+### Use your ChatGPT plan
+
+Patrol and Assistant can run on a ChatGPT Plus or Pro plan you already pay for.
+This is a preview, it works only when you host Pulse yourself, and OpenAI decides
+which accounts can share their plan with other apps.
+
+1. Open **Settings → Pulse Intelligence → Provider & Models**, expand
+   **ChatGPT plan** and select **Continue with ChatGPT**.
+2. Sign in on the OpenAI page and allow Pulse to use your plan.
+3. Your browser then opens an address that starts with `http://127.0.0.1` and says
+   that the page can't be reached. That is expected. Copy the whole address, paste
+   it into Pulse and select **Finish sign-in**.
+
+The address works once and for 15 minutes, and only for the sign-in that Pulse just
+started. Don't share it with anyone.
+
+What Patrol and Assistant do counts towards the limits of your plan. Pulse never
+switches to paid API use when a limit is reached. Patrol reports the limit and tries
+again on its next run. See what is left at
+[chatgpt.com/settings/usage](https://chatgpt.com/settings/usage). Your ChatGPT plan
+and a Pulse license are separate, and you don't need Pulse Pro for this.
+
+As with any cloud provider, the infrastructure details that Patrol and Assistant work
+with are sent to OpenAI. Pulse keeps the sign-in encrypted in `ai_chatgpt.enc` in its
+data directory and sends it only to OpenAI. Its requests go to `auth.openai.com` and
+`api.openai.com`, so allow both if you restrict outbound traffic. To sign out, select
+**Remove**. Pulse deletes the sign-in and asks OpenAI to cancel it.
+
+If Pulse says that your sign-in has ended, sign in again in the same place. This
+happens when you withdraw access in ChatGPT or when Pulse hasn't used the plan for
+about 30 days. If it says that the sign-in could not be verified, check the clock of
+the Pulse server.
 
 ### Local subscription-agent routes
 
@@ -869,6 +904,9 @@ low reasoning-effort hint to the local Codex or Claude transport. This limits
 routine structured routing and summary overhead; it does not reduce the tools
 available to Watch or change Pro investigation reasoning, which remains
 model-led and uses its normal reasoning depth.
+
+Runs on a signed-in ChatGPT plan are recorded as
+`inference_route=chatgpt_plan_allowance` and handled the same way.
 
 Z.ai requests sent through a configured `/api/coding/paas/` endpoint are
 recorded as `inference_route=coding_plan_allowance`. Qualification keeps their

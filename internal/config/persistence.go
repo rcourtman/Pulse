@@ -3110,7 +3110,9 @@ func (c *ConfigPersistence) loadAIConfig(readOnly bool) (*AIConfig, error) {
 	if err != nil {
 		if os.IsNotExist(err) {
 			// Return default config if file doesn't exist
-			return NewDefaultAIConfig(), nil
+			settings := NewDefaultAIConfig()
+			settings.DataDir = c.configDir
+			return settings, nil
 		}
 		return nil, err
 	}
@@ -3133,6 +3135,7 @@ func (c *ConfigPersistence) loadAIConfig(readOnly bool) (*AIConfig, error) {
 	if err := json.Unmarshal(data, settings); err != nil {
 		return nil, err
 	}
+	settings.DataDir = c.configDir
 
 	// Migration: Ensure patrol settings have sensible defaults for existing configs
 	// PatrolIntervalMinutes=0 means it was never set - use default

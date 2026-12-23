@@ -10632,3 +10632,11 @@ Updates installed inside an LXC container through its node follow the same
 schedule rules as before: the required recent backup is checked before every
 install. Looking for new updates changes no package and needs no backup. The
 `ProxmoxData` fields added for this don't touch storage or recovery points.
+
+### The ChatGPT sign-in is stored on its own (23 December 2026)
+
+`ai_chatgpt.enc` sits in the data directory beside the other encrypted files, uses
+the same key and is replaced whole through `crypto.SealedFile`. A backup of the data
+directory contains it. After an old backup is restored, OpenAI may refuse the
+replaced token, and Pulse then asks for a new sign-in. A configuration export
+doesn't contain it.

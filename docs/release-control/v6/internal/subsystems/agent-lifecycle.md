@@ -12798,3 +12798,9 @@ one machine shares the host lease. Results travel in the existing LXC inventory,
 and queued reports lose them when APT checks are turned off. The agent registers
 protocol 2 when it can do this.
 Proof: `container_package_updates_test.go`, `typed_action_command_test.go`.
+
+### Sign in with ChatGPT doesn't reach agents (23 December 2026)
+
+The `/api/ai/chatgpt` routes change only which model provider the server uses. No
+agent registers, reports or runs anything differently, and no agent ever receives
+the sign-in.

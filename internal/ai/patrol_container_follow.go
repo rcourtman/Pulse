@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/crypto"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rs/zerolog/log"
 )
@@ -34,7 +35,7 @@ type patrolContainerFollower struct {
 	mu       sync.Mutex
 	nextLook time.Time
 	known    map[string]patrolContainerIdentity
-	file     *patrolSealedFile
+	file     *crypto.SealedFile
 }
 
 func newPatrolContainerFollower() *patrolContainerFollower {
@@ -43,7 +44,7 @@ func newPatrolContainerFollower() *patrolContainerFollower {
 
 func openPatrolContainerFollower(dataDir string) (*patrolContainerFollower, error) {
 	document := patrolContainerDocument{Version: patrolContainerDocumentV1}
-	file, err := openPatrolSealedFile(dataDir, "ai_patrol_containers.enc", &document)
+	file, err := crypto.OpenSealedFile(dataDir, "ai_patrol_containers.enc", &document)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +105,7 @@ func (f *patrolContainerFollower) moved(references []string, resources map[strin
 			document.Containers = append(document.Containers, container)
 		}
 		slices.SortFunc(document.Containers, func(a, b patrolContainerIdentity) int { return strings.Compare(a.ResourceID, b.ResourceID) })
-		if err := f.file.save(document); err != nil {
+		if err := f.file.Save(document); err != nil {
 			log.Error().Err(err).Msg("Patrol: failed to remember the containers it looks after")
 		}
 		f.known = next

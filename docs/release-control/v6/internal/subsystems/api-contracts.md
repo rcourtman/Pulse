@@ -15715,3 +15715,14 @@ the empty inventory, so the agent refreshes its lists and must refuse to install
 what it finds. That refusal is the successful outcome of a check. The `last_run`
 of an update schedule can be `checked`.
 Proof: `patrol_updates_test.go`, `host_update_action_executor_test.go`.
+
+### Sign in with ChatGPT (23 December 2026)
+
+`/api/ai/chatgpt`, `/start`, `/complete` and `/sign-out` need an instance admin with
+`settings:read` or `settings:write`. The browser returns to an address on the person's
+own computer, so there is no public callback route. The person pastes that address
+into `/complete`, which accepts it only for the pending sign-in of the same data
+directory. Responses are `no-store` and never hold a token. The provider registry
+leaves `chatgpt` out on hosted Pulse. Removing the provider through the settings
+update also signs out.
+Proofs: `ai_chatgpt_handlers_test.go`, `route_inventory_test.go`, `contract_test.go`.
