@@ -12756,6 +12756,8 @@ Adding optional `includeNodes` and `excludeNodes` on PVE connections (`internal/
 
 Adding optional `physicalDiskAgentOnly` on PVE connections (`internal/api/configapi/config_handlers.go`, `internal/api/configapi/config_node_handlers.go`) selects existing linked host-agent SMART inventory (`Host.Sensors.SMART`) as the sole source for Proxmox physical disks (`Pulse#4504`) without altering agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
 
+The node setup and install command path does not carry this choice (23 December 2026). `buildNodeModalMonitoringPayload` (`frontend-modern/src/utils/nodeModalPresentation.ts`) feeds both the saved-connection request and the guided setup-token request, so it never includes `physicalDiskAgentOnly`. Only the saved-connection save in `useNodeModalState.ts` adds it. `NodeModalMonitoringSection.tsx` hides the choice while guided (`auto` or `agent`) setup is active, so a guided setup command never promises a disk source it cannot apply. Proof: `frontend-modern/src/utils/__tests__/nodeModalPresentation.test.ts` and `useNodeModalState.guidedSetup.test.ts` (copied setup command settings keep `monitorPhysicalDisks` and omit `physicalDiskAgentOnly`).
+
 ### Per-guest ignoredMetrics metadata unchanged for agents (22 December 2026)
 
 Adding optional `ignoredMetrics` on `config.GuestMetadata` and `/api/guests/metadata` (`internal/api/guest_metadata.go`, `internal/api/metadata_handlers_shared.go`, `internal/api/docker_metadata.go`) records an opt-in UI display flag for Proxmox/guest workloads (`Pulse#2639`) and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.

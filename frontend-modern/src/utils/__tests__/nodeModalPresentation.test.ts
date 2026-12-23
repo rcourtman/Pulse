@@ -109,6 +109,19 @@ describe('nodeModalPresentation', () => {
     });
   });
 
+  it('keeps the saved-connection-only disk source out of the shared pve payload', () => {
+    // This payload also builds the setup token, whose decoder rejects unknown fields.
+    const form = {
+      ...getNodeModalDefaultFormData('pve'),
+      monitorPhysicalDisks: true,
+      physicalDiskAgentOnly: true,
+    };
+    expect(getNodeModalDefaultFormData('pve').physicalDiskAgentOnly).toBe(false);
+    const payload = buildNodeModalMonitoringPayload('pve', form);
+    expect(payload).toMatchObject({ monitorPhysicalDisks: true });
+    expect(payload).not.toHaveProperty('physicalDiskAgentOnly');
+  });
+
   it('propagates per-surface scope toggles and normalized cluster node filters through the pve payload', () => {
     const form = {
       ...getNodeModalDefaultFormData('pve'),

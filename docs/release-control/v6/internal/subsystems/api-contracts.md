@@ -15662,6 +15662,20 @@ and `internal/api/configapi/config_node_handlers.go` add optional PVE-only
 
 Verified by `TestPVEPhysicalDiskAgentOnlyCRUD`.
 
+The Settings client consumes it on saved PVE connections only (23 December
+2026): `PVENodeConfig.physicalDiskAgentOnly` in `frontend-modern/src/types/nodes.ts`
+loads into `NodeModalFormData` (`frontend-modern/src/components/Settings/useNodeModalState.ts`,
+absent reads as `false`), and saving an existing or manual PVE connection always
+sends an explicit `true` or `false` on `PUT`/`POST /api/config/nodes`, so turning
+the choice off is not lost to the omit-preserves rule. `buildNodeModalMonitoringPayload`
+never carries the field, because it also builds the guided setup-token request,
+whose strict decoder has no such field. The Manage dialog shows the
+"Read disks only from Pulse Agent" choice (`NodeModalMonitoringSection.tsx`) only
+when physical disk monitoring is on and the dialog is not in guided setup.
+Verified by `frontend-modern/src/api/__tests__/nodes.test.ts`,
+`frontend-modern/src/utils/__tests__/nodeModalPresentation.test.ts`,
+`NodeModalMonitoringSection.test.tsx` and `useNodeModalState.guidedSetup.test.ts`.
+
 ### Per-guest display-ignored metrics on `/api/guests/metadata` (22 December 2026)
 
 `config.GuestMetadata` (`internal/config/guest_metadata.go`) and
