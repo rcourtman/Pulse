@@ -130,7 +130,7 @@ class NavigationHelpDocsTest(unittest.TestCase):
                 self.assertIn(f"| `{source_name}` |", guide)
 
         self.assertIn("label: 'Availability'", layout)
-        self.assertIn("| **Availability** | Website, service, device, and TLS certificate checks (`/availability`) |", guide)
+        self.assertIn("| **Availability** | Website, service, device, and TLS certificate checks (`/availability`), shown once you have a check |", guide)
 
         for param in (
             "type",

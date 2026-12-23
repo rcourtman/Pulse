@@ -1056,6 +1056,13 @@ descriptive, not admission for a role update.
    capability.
 5. Keep RBAC role, assignment, and admin recovery transport aligned through `internal/api/access_control_handlers.go` and `internal/api/enterprise_extension_rbac_admin.go`
 
+### Actions sits in Alerts (23 December 2026)
+
+`docs/RBAC.md` and its shipped copy name the page **Alerts → Actions**
+(`/actions`), because Actions no longer has a main tab. Who may open it is
+unchanged: the section is listed only for sessions with action-approval access,
+and other sessions that open the address still get the access-restricted notice.
+
 ## Forbidden Paths
 
 1. Duplicating organization role normalization or badge styling outside the canonical organization presentation helpers and shared organization badge wrappers

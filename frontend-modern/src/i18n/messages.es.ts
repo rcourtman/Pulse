@@ -125,6 +125,9 @@ export const ES_MESSAGE_OVERRIDES = {
   'alerts.overview.stats.acknowledged': 'Reconocidas',
   'alerts.overview.stats.triggered24h': 'Activadas (24h)',
   'alerts.overview.stats.workloadOverrides': 'Excepciones de cargas',
+  'alerts.page.actions.description':
+    'Revisa aprobaciones, ejecuta acciones listas y consulta lo que ocurrió.',
+  'alerts.page.actions.title': 'Acciones',
   'alerts.page.default.description':
     'Revisa incidentes activos, el historial de alertas, umbrales, notificaciones y programaciones.',
   'alerts.page.default.title': 'Alertas',
@@ -147,6 +150,7 @@ export const ES_MESSAGE_OVERRIDES = {
   'alerts.tabs.group.configuration': 'Configuracion',
   'alerts.tabs.group.status': 'Estado',
   'alerts.tabs.destinations': 'Notificaciones',
+  'alerts.tabs.actions': 'Acciones',
   'alerts.tabs.history': 'Historial',
   'alerts.tabs.overview': 'Resumen',
   'alerts.tabs.schedule': 'Programacion',

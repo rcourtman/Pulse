@@ -112,7 +112,7 @@ still applies to Pulse Mobile until the app retires on 31 March 2027.
 | Mode | Key | Query | Plan infrastructure actions | Availability |
 |------|-----|:-----:|:---------------------------:|--------------|
 | **Read-only** | `read_only` | Yes | No | Community |
-| **Ask first** | `controlled` | Yes | For operator review in **Actions** | Community |
+| **Ask first** | `controlled` | Yes | For operator review in **Alerts → Actions** | Community |
 
 Chat does not execute the plans it saves. A legacy saved `autonomous`
 preference acts as **Ask first** and keeps its stored value and existing
@@ -148,7 +148,7 @@ JSON
 
 1. Chat requests a typed action for an explicitly identified resource with
    the advertised capability.
-2. Pulse saves the canonical plan in **Actions** without requesting execution.
+2. Pulse saves the canonical plan in **Alerts → Actions** without requesting execution.
 3. Review the target, operation, approval policy and expiry in **Actions**.
 4. Use the existing authorised approval and run controls; the chat control
    level grants no additional access or automatic approval.

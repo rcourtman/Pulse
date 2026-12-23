@@ -75,7 +75,7 @@ disables background Docker image update detection only. It does not revoke
 container-update command authority or change the host-local
 `--disable-registry-credentials` boundary. Assigned Availability checks
 (`availabilityTargets`) travel in the same desired-configuration response when
-configured on **Availability**, and are not edited as profile keys here. Do not enable Debug, shorten intervals or change monitoring scope just
+configured under **Settings → Monitoring → Availability checks**, and are not edited as profile keys here. Do not enable Debug, shorten intervals or change monitoring scope just
 to collect a report. Use the [bounded agent log readers](UNIFIED_AGENT.md#collect-agent-logs-safely)
 and evidence already available.
 

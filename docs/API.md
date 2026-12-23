@@ -3085,8 +3085,9 @@ Every profile route requires admin access and the `agent_profiles` licence featu
 
 Agentless availability checks monitor endpoint-only devices and services with
 ICMP ping, TCP port, UDP, DNS, HTTP, or HTTPS probes. They are managed from
-the top-level **Availability** page (`/availability`) and are also exposed
-through the API for automation.
+**Settings → Monitoring → Availability checks** or, once a check exists, the
+**Availability** page (`/availability`), and are also exposed through the API
+for automation.
 
 ### Target Management
 

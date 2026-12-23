@@ -2737,6 +2737,13 @@ and require the encrypted history path instead. Both fields must stay disclosed
 in `docs/PRIVACY.md` and `frontend-modern/public/docs/PRIVACY.md`, which
 `TestAllTelemetryFieldsAreDisclosed` enforces.
 
+### Actions section wording (23 December 2026)
+
+The locale catalogs under `frontend-modern/src/i18n/` gain the name, heading and
+description of the Actions section in Alerts. The strings are fixed interface
+copy. They carry no resource name, command, approver or action output, and no
+new value is stored or sent.
+
 ## Forbidden Paths
 
 Removing the helper's private network globally or for an unproved platform in order to reach pmxcfs is forbidden. Partial telemetry does not justify root/sudo fallback, caller-selected commands or paths, token exposure, wider socket families, or a healthy empty inventory after a failed list.

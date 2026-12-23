@@ -1018,18 +1018,19 @@ memory and unmounts with that shell. It does not persist authority or
 grant access to an action in another workspace.
 
 The authenticated app shell keeps `/actions` as the stable global Actions
-workspace and exposes it as a peer desktop and responsive utility destination.
-`App.tsx` and `AppLayout.tsx` only provide route and navigation ownership:
-Actions owns its selected state and pending-approval badge while Patrol retains
-its independent operational-attention count. Action authority and result truth
+address and opens it as a section of the Alerts page, under the Alerts tab on
+desktop and phone. `App.tsx` and `AppLayout.tsx` only provide route and
+navigation ownership: the Alerts tab carries the pending-approval count beside
+its alert counts while Patrol retains its independent operational-attention
+count. Action authority and result truth
 remain in the unified-resources and api-contracts projections. This
 information-architecture choice is independent of hosted entitlement, billing,
 and acquisition state. Navigation proof is owned by the App/AppLayout, routing,
 mobile navigation, and desktop Actions journey tests. AppLayout's primary and
 utility tab arrays are identity-stabilized through the shared
 `frontend-modern/src/components/shared/stableNavTabs.ts` helper (see
-`frontend-primitives`): navigation destinations, including the Actions utility
-tab and its pending-approval badge, must not have their DOM recreated by a
+`frontend-primitives`): navigation destinations, including the Alerts tab
+and its pending-approval count, must not have their DOM recreated by a
 websocket state frame whose tab content is structurally unchanged.
 Primary and utility navigation must commit the route synchronously with the
 tap. Route-module warming remains best-effort background work and must never be
@@ -1433,8 +1434,8 @@ responsive shell appear to ignore an operator.
     destination remains `Patrol` over the same `/patrol` route; it must not
     alter hosted org bootstrap, entitlement loading, or commercial posture
     loading. Its badge may consume only the existing Patrol attention summary.
-    The peer `/actions` destination owns the durable action-inbox pending
-    approval count and its own selected state. Actions must not read hosted
+    `/actions` opens as a section of Alerts, whose tab shows the durable
+    action-inbox pending approval count. Actions must not read hosted
     billing state, trigger commercial-posture loading, affect organization
     visibility, or become an upgrade/acquisition cue.
     The same primary platform navigation must remember the last in-tab route

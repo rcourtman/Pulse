@@ -69,7 +69,7 @@ describe('MobileNavBar', () => {
     expect(nav).toHaveClass('pb-safe', 'lg:hidden');
   });
 
-  it('renders a dedicated platform switcher and places Settings directly in the 5th slot', async () => {
+  it('renders a dedicated platform switcher and places Settings directly in the 4th slot', async () => {
     const { container } = render(() => (
       <MobileNavBar
         activeTab={() => 'standalone'}
@@ -79,7 +79,6 @@ describe('MobileNavBar', () => {
         ]}
         utilityTabs={() => [
           makeUtility('settings', 'Settings'),
-          makeUtility('actions', 'Actions'),
           makeUtility('ai', 'Patrol'),
           makeUtility('alerts', 'Alerts'),
         ]}
@@ -96,7 +95,7 @@ describe('MobileNavBar', () => {
       Array.from(fixedRail?.querySelectorAll('[data-tab-id]') ?? []).map((item) =>
         item.getAttribute('data-tab-id'),
       ),
-    ).toEqual(['platform-switcher', 'alerts', 'ai', 'actions', 'settings']);
+    ).toEqual(['platform-switcher', 'alerts', 'ai', 'settings']);
     expect(screen.queryByRole('button', { name: 'More navigation' })).toBeNull();
 
     const platformSwitcher = screen.getByRole('button', {
@@ -107,7 +106,6 @@ describe('MobileNavBar', () => {
     expect(platformSwitcher).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Alerts' })).toHaveAttribute('href', '/alerts');
     expect(screen.getByRole('link', { name: 'Patrol' })).toHaveAttribute('href', '/patrol');
-    expect(screen.getByRole('link', { name: 'Actions' })).toHaveAttribute('href', '/actions');
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
     fireEvent.click(platformSwitcher);
 
@@ -140,7 +138,6 @@ describe('MobileNavBar', () => {
         utilityTabs={() => [
           makeUtility('alerts', 'Alerts'),
           makeUtility('ai', 'Patrol'),
-          makeUtility('actions', 'Actions'),
           makeUtility('settings', 'Settings'),
           makeUtility('docs' as unknown as MobileNavBarUtilityTab['id'], 'Docs', {
             route: '/docs',
@@ -327,7 +324,6 @@ describe('MobileNavBar', () => {
     const buildTabs = () => [
       makeUtility('alerts', 'Alerts', { count: 3, breakdown: { warning: 2, critical: 1 } }),
       makeUtility('ai', 'Patrol'),
-      makeUtility('actions', 'Actions'),
     ];
     const [rawTabs, setRawTabs] = createSignal(buildTabs(), { equals: false });
     const utilityTabs = createStableTabList(rawTabs, utilityNavTabEquals);
@@ -422,5 +418,25 @@ describe('MobileNavBar clearance publishing', () => {
     ));
 
     expect(document.documentElement.style.getPropertyValue(NAV_HEIGHT_VARIABLE)).toBe('68px');
+  });
+
+  it('counts waiting approvals on Alerts even when no alert is active', () => {
+    render(() => (
+      <MobileNavBar
+        activeTab={() => null}
+        primaryTabs={() => [makePrimary('proxmox', 'Proxmox')]}
+        utilityTabs={() => [
+          makeUtility('alerts', 'Alerts', {
+            approvals: { count: 1, label: '1 action awaits approval' },
+          }),
+        ]}
+        onPrimaryClick={() => {}}
+        onUtilityClick={() => {}}
+      />
+    ));
+
+    expect(screen.getByRole('link', { name: 'Alerts 1' })).toHaveAccessibleDescription(
+      '1 action awaits approval',
+    );
   });
 });

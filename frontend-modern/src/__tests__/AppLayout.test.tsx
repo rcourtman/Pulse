@@ -231,7 +231,7 @@ describe('AppLayout navigation icons', () => {
     expect(systemGroup).toBeTruthy();
 
     const desktopTabs = within(systemGroup as HTMLElement).getAllByRole('link');
-    expect(desktopTabs).toHaveLength(4);
+    expect(desktopTabs).toHaveLength(3);
     desktopTabs.forEach((tab) => {
       expect(tab.tagName).toBe('A');
       expect(tab.querySelector('svg')).toBeTruthy();
@@ -254,7 +254,7 @@ describe('AppLayout navigation icons', () => {
     expect(within(systemGroup as HTMLElement).queryByRole('link', { name: 'Patrol P' })).toBeNull();
 
     const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
-    ['alerts', 'ai', 'actions', 'settings'].forEach((tabId) => {
+    ['alerts', 'ai', 'settings'].forEach((tabId) => {
       const button = mobileNav.querySelector<HTMLElement>(`[data-tab-id="${tabId}"]`);
       expect(button).toBeTruthy();
       expect(button?.querySelector('svg')).toBeTruthy();
@@ -395,40 +395,32 @@ describe('AppLayout navigation icons', () => {
     const systemGroup = desktopNav.querySelector('[aria-label="System"]');
     expect(systemGroup).toBeTruthy();
     expect(within(systemGroup as HTMLElement).queryByRole('link', { name: 'Patrol' })).toBeNull();
-    expect(within(systemGroup as HTMLElement).getByRole('link', { name: 'Actions' })).toBeTruthy();
+    expect(within(systemGroup as HTMLElement).getByRole('link', { name: 'Alerts 1' })).toBeTruthy();
 
     const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
     expect(mobileNav.querySelector('[data-tab-id="ai"]')).toBeNull();
     expect(mobileNav.querySelector('[data-tab-id="alerts"]')).toBeTruthy();
-    expect(mobileNav.querySelector('[data-tab-id="actions"]')).toBeTruthy();
   });
 
-  it('gives Actions its own navigation state and approval count', () => {
+  it('keeps Actions under the Alerts tab and counts waiting approvals there', () => {
     actionInboxMockState.pendingActionCount = 3;
     renderLayout([], '/actions');
 
     const desktopNav = screen.getByRole('navigation', { name: 'Primary navigation' });
-    const systemGroup = desktopNav.querySelector('[aria-label="System"]');
-    expect(systemGroup).toBeTruthy();
-    const actionsTab = within(systemGroup as HTMLElement).getByRole('link', {
-      name: 'Actions: 3 actions await approval',
-    });
-    expect(actionsTab.className).toContain('text-blue-600');
-    expect(actionsTab).toHaveAttribute('href', '/actions');
-    expect(actionsTab).toHaveAttribute('aria-current', 'page');
-    expect(actionsTab.textContent?.trim()).toBe('Actions 3');
-    expect(within(systemGroup as HTMLElement).getByRole('link', { name: 'Patrol' })).toBeTruthy();
+    const systemGroup = desktopNav.querySelector<HTMLElement>('[aria-label="System"]')!;
+    expect(within(systemGroup).queryByRole('link', { name: /^Actions/ })).toBeNull();
+    // One warning and three decisions stay two numbers, each named for what it counts.
+    const alertsTab = within(systemGroup).getByRole('link', { name: 'Alerts 1 3' });
+    expect(alertsTab).toHaveAccessibleDescription('1 warning, 3 actions await approval');
+    expect(alertsTab).toHaveAttribute('href', '/alerts');
+    expect(alertsTab).toHaveAttribute('aria-current', 'page');
+    expect(alertsTab.textContent?.trim()).toBe('Alerts 1 3');
 
     const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
-    const mobileActionsTab = within(mobileNav).getByRole('link', {
-      name: 'Actions: 3 actions await approval',
-    });
-    expect(mobileActionsTab).toHaveAttribute('aria-current', 'page');
-    expect(mobileActionsTab.firstElementChild?.textContent).toBe('Actions ');
-    expect(mobileActionsTab.querySelector('[data-mobile-nav-badge="count"]')).toHaveTextContent(
-      /^3$/,
-    );
-    expect(document.title).toContain('Actions');
+    expect(mobileNav.querySelector('[data-tab-id="actions"]')).toBeNull();
+    const mobileAlertsTab = within(mobileNav).getByRole('link', { name: 'Alerts 1 3' });
+    expect(mobileAlertsTab).toHaveAttribute('aria-current', 'page');
+    expect(mobileAlertsTab).toHaveAccessibleDescription('1 warning, 3 actions await approval');
   });
 
   it('commits utility navigation without waiting for a cold route preload', async () => {
@@ -437,9 +429,9 @@ describe('AppLayout navigation icons', () => {
     renderLayout([], '/alerts');
 
     const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
-    fireEvent.click(within(mobileNav).getByRole('link', { name: 'Actions' }));
+    fireEvent.click(within(mobileNav).getByRole('link', { name: 'Patrol' }));
 
-    await waitFor(() => expect(window.location.pathname).toBe('/actions'));
+    await waitFor(() => expect(window.location.pathname).toBe('/patrol'));
   });
 
   it('shows platform and runtime lens tabs with supported infrastructure evidence', () => {
@@ -458,7 +450,7 @@ describe('AppLayout navigation icons', () => {
       within(infrastructureGroup as HTMLElement)
         .getAllByRole('link')
         .map((tab) => tab.getAttribute('aria-label')),
-    ).toEqual(['Proxmox', 'Docker', 'vSphere', 'Machines', 'Availability']);
+    ).toEqual(['Proxmox', 'Docker', 'vSphere', 'Machines']);
     expect(
       within(infrastructureGroup as HTMLElement).getByRole('link', { name: 'Machines' }),
     ).toBeTruthy();
@@ -487,7 +479,29 @@ describe('AppLayout navigation icons', () => {
       within(platformMenu)
         .getAllByRole('menuitem')
         .map((item) => item.getAttribute('data-tab-id')),
-    ).toEqual(['proxmox', 'docker', 'vmware', 'standalone', 'availability']);
+    ).toEqual(['proxmox', 'docker', 'vmware', 'standalone']);
+  });
+
+  it('shows Availability only once an availability check exists', () => {
+    const machine = makeResource({ id: 'agent-1', type: 'agent', platformType: 'agent' });
+    const infrastructureTabs = () =>
+      within(
+        screen
+          .getByRole('navigation', { name: 'Primary navigation' })
+          .querySelector<HTMLElement>('[aria-label="Infrastructure"]')!,
+      )
+        .getAllByRole('link')
+        .map((tab) => tab.getAttribute('aria-label'));
+
+    const first = renderLayout([machine]);
+    expect(infrastructureTabs()).toEqual(['Machines']);
+    first.unmount();
+
+    renderLayout([
+      machine,
+      makeResource({ id: 'check-1', type: 'network-endpoint', platformType: 'availability' }),
+    ]);
+    expect(infrastructureTabs()).toEqual(['Machines', 'Availability']);
   });
 
   it('does not expose cached platform evidence before navigation admission resolves', () => {

@@ -68,6 +68,10 @@ export function getAlertsPageHeaderMeta() {
       title: t('alerts.page.history.title'),
       description: t('alerts.page.history.description'),
     },
+    actions: {
+      title: t('alerts.page.actions.title'),
+      description: t('alerts.page.actions.description'),
+    },
     default: {
       title: t('alerts.page.default.title'),
       description: t('alerts.page.default.description'),

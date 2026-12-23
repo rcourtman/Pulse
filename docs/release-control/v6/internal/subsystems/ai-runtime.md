@@ -3304,14 +3304,15 @@ thought-signature, and provider-result normalization as Assistant and MCP —
    release notes through the update surface and must not read, reset, or
    otherwise couple itself to AI availability, Patrol state, model routing, or
    AI-provider readiness.
-   The same app-shell boundary keeps Patrol and Actions utility navigation
+   The same app-shell boundary keeps Patrol and Alerts utility navigation
    accessible-name safe: labelled icon SVGs may remain meaningful when rendered
    standalone, but `frontend-modern/src/AppLayout.tsx` must treat them as
    decorative inside tabs so the announced tab name comes from product chrome
    and meaningful badge text rather than icon title duplication. Global
-   governed operations use the peer `/actions` utility destination. Actions
-   owns its selected state and pending-approval badge while Patrol owns only
-   its operational-attention count.
+   governed operations keep the `/actions` address and open as the Actions
+   section of the Alerts page. The Alerts tab carries the pending-approval count
+   beside its alert counts, while Patrol owns only its operational-attention
+   count.
    Platform tabs in that same `frontend-modern/src/App.tsx` shell may remain
    admitted after a current authenticated REST bootstrap or from retained
    server-owned WebSocket state during stream recovery. That navigation

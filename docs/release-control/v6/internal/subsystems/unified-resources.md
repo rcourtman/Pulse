@@ -3117,8 +3117,8 @@ the expansion's Network details.
 The global Product Trust projection is owned at
 `frontend-modern/src/features/actions/` with the stable `/actions` route shell
 in `frontend-modern/src/pages/Actions.tsx`, presented to users as `Actions`.
-The ledger is a peer top-level utility destination with its own selected state
-and durable pending-approval count. Patrol remains the primary detection and
+The ledger opens as a section of the Alerts page, whose tab carries the durable
+pending-approval count. Patrol remains the primary detection and
 investigation home and may expose a compact handoff into this route, but it must
 not duplicate ledger rows, action controls, or the Actions approval badge. The
 route must consume durable
@@ -11715,6 +11715,13 @@ search, filters, inspectors, history and exports are unchanged, as is `/map`. A
 build without Summary draws the Map exactly as before, with its own title and
 wording. Proof:
 `features/infrastructureMap/__tests__/InfrastructureMapSurface.test.tsx`.
+
+### The Availability tab follows the checks (23 December 2026)
+
+`AppLayout.tsx` shows Availability only when the platform admission reports an
+availability check, paused ones included. It no longer shows for every session
+with settings access. What counts as a check is unchanged. Proof:
+`AppLayout.test.tsx`.
 
 ### Nothing waiting is not the same as up to date (23 December 2026)
 

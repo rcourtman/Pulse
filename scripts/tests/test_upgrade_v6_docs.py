@@ -151,7 +151,12 @@ class UpgradeV6DocsTest(unittest.TestCase):
         self.assertIn("INFRASTRUCTURE_AGENT_DOCTOR_PATH = `${INFRASTRUCTURE_BASE_PATH}/agent-doctor`", model)
         layout = (ROOT / "frontend-modern/src/AppLayout.tsx").read_text(encoding="utf-8")
         self.assertIn("label: 'Availability'", layout)
-        self.assertIn("label: 'Actions'", layout)
+        self.assertNotIn("label: 'Actions'", layout)
+        self.assertIn("**Actions** is a section of **Alerts**", text)
+        alert_tabs = (
+            ROOT / "frontend-modern/src/features/alerts/types.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("if (tab === 'actions') return ACTIONS_PATH;", alert_tabs)
 
     def test_shipped_guide_is_byte_identical(self):
         self.assertEqual(GUIDE.read_bytes(), (ROOT / 'frontend-modern/public/docs/UPGRADE_v6.md').read_bytes())

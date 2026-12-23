@@ -332,7 +332,7 @@ test.describe("Mobile viewport flows", () => {
       .toBe(true);
 
     const viewportWidth = await getViewportWidth(page);
-    for (const tabId of ["platform-switcher", "alerts", "ai", "actions", "settings"]) {
+    for (const tabId of ["platform-switcher", "alerts", "ai", "settings"]) {
       const destination = rail.locator(`[data-tab-id="${tabId}"]`);
       await expect(destination).toBeVisible();
       let box = await destination.boundingBox();

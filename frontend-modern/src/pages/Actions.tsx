@@ -10,6 +10,7 @@ import { Card } from '@/components/shared/Card';
 import { UpgradeButtonLink } from '@/components/shared/UpgradeLink';
 import { PATROL_AUTONOMY_FEATURE_KEY } from '@/features/patrol/patrolAutonomyAvailability';
 import { PATROL_PATH } from '@/routing/resourceLinks';
+import { actionInboxStore } from '@/stores/actionInbox';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { hasFeature } from '@/stores/license';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
@@ -19,7 +20,6 @@ import {
   sessionCanDiscoverNodes,
 } from '@/stores/sessionSettingsCapabilities';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
-import { PageHeader } from '@/components/shared/PageHeader';
 import { Subtabs } from '@/components/shared/Subtabs';
 import { ActionReviewDialog } from '@/features/actions/ActionReviewDialog';
 import { PlatformWindowedList } from '@/features/platformPage/PlatformWindowedList';
@@ -56,6 +56,8 @@ const getInboxViewForState = (state: ActionAuditState): ActionInboxView =>
     ? 'settled'
     : 'pending';
 
+// The Actions section of the Alerts page, which draws the heading and the
+// sections beside it. `/actions` stays the address for every link to an action.
 export function Actions() {
   const location = useLocation();
   const [, setSearchParams] = useSearchParams();
@@ -209,28 +211,6 @@ export function Actions() {
 
   return (
     <div class="space-y-6">
-      <PageHeader
-        title="Actions"
-        description="Review approvals, run ready work, and see what happened."
-        actions={
-          <Show when={canReviewActions()}>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label="Refresh actions"
-              onClick={() => void loadActions()}
-              disabled={loading()}
-              aria-busy={loading()}
-            >
-              <RefreshCwIcon
-                class={`mr-2 h-4 w-4 ${loading() ? 'motion-safe:animate-spin' : ''}`}
-                aria-hidden="true"
-              />
-              Refresh
-            </Button>
-          </Show>
-        }
-      />
       <Show when={canReviewActions()}>
         <Subtabs
           value={view()}
@@ -241,9 +221,27 @@ export function Actions() {
           ]}
           ariaLabel="Action views"
           trailing={
-            <Show when={!loading() && actions().length > 0}>
-              <span class="pb-2 text-xs text-muted">{queueSummary()}</span>
-            </Show>
+            <div class="flex items-center gap-2">
+              {/* On a phone this line would push History out of view, and the
+                  sections above already show how many await approval. */}
+              <Show when={!loading() && actions().length > 0}>
+                <span class="hidden text-xs text-muted sm:inline">{queueSummary()}</span>
+              </Show>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="Refresh actions"
+                onClick={() => void loadActions()}
+                disabled={loading()}
+                aria-busy={loading()}
+              >
+                <RefreshCwIcon
+                  class={`h-4 w-4 sm:mr-2 ${loading() ? 'motion-safe:animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span class="hidden sm:inline">Refresh</span>
+              </Button>
+            </div>
           }
         />
       </Show>
@@ -461,6 +459,8 @@ export function Actions() {
           )
             return;
           setSelected(detail);
+          // The waiting count sits beside this section, so a decision updates it now.
+          void actionInboxStore.loadPendingActionCount();
           const nextView = getInboxViewForState(detail.audit.state);
           if (view() === nextView) await loadActions();
           else setView(nextView, { replace: true }); // the view effect loads the new list once

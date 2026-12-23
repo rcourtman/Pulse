@@ -9558,14 +9558,14 @@ or History list response must not overwrite the newer tab's results or error.
 `Actions.requestOwnership.test.tsx` covers both response orders and close while
 a receipt re-read is pending; the browser navigation proof checks the rendered
 dialog and URL at desktop and phone widths without sending an action mutation.
-The Actions ledger is a peer top-level navigation destination. Patrol remains
-the primary detection and investigation home and may expose a route-backed
-Actions handoff, but Actions owns its pending-approval count and selected state.
+The Actions ledger is a section of the Alerts page. Patrol remains the primary
+detection and investigation home and may expose a route-backed Actions handoff.
+The pending-approval count shows on the Alerts tab and on the Actions section.
 The canonical `/actions` route remains stable for exact action deep links and
 universal audit records originating from Patrol, Assistant, MCP, or manual
 controls. While that route is open, desktop and mobile navigation select
-Actions and the browser title identifies `Actions`. The first-class navigation
-entry composes the existing shared review dialog, route, API client, and durable
+Alerts, its sections list selects Actions and the browser title identifies
+`Actions`. The section composes the existing shared review dialog, route, API client, and durable
 action identity rather than creating another action client. When the trusted
 audit origin is present, both the queue row and decision packet show bounded
 product attribution such as `From Patrol`; unknown first-party surfaces fall
@@ -12294,6 +12294,31 @@ mark, and a paused watch fades it. The Map draws the same badge from
 `MAP_PALETTES`. Proofs: `PulsePatrolLogo.test.tsx`, `PatrolWatchMark.test.tsx`,
 `patrolColour.test.ts`, `infrastructureMapDiagram.test.ts` and
 `AppLayout.test.tsx`.
+
+### Fewer tabs: Actions sits in Alerts, and Availability waits for a check (23 December 2026)
+
+Actions is a section of the Alerts page beside Overview and History, not a tab
+of its own. `App.tsx` gives `/alerts/*` and `/actions/*` one route, so the page
+stays mounted between them, and `/actions`, `/actions/history` and `?action=`
+links open what they always did. `AppLayout.tsx` puts the pending-approval count
+on the Alerts tab as its own blue number (`approvals` in `mobileNavBarModel.ts`).
+It is never added to the amber or red alert counts, and it shows with no alert
+active. The phone bar loses the same destination. A session that cannot approve
+actions does not see the section, and a direct link still explains why.
+
+`pages/Actions.tsx` draws no page header, because Alerts draws it from the active
+section. `scripts/header-audit.mjs` lists it with the other page files that have
+no header of their own, and still checks Alerts.
+
+The Availability tab appears once the install has an availability check, like
+every other platform tab. Until then the first check is added in Settings or
+from the Docker page, and `/availability` still opens.
+
+Proofs:
+`AppLayout.test.tsx`, `MobileNavBar.test.tsx`, `stableNavTabs.test.ts`,
+`Alerts.readOnly.test.tsx`, `App.architecture.test.ts`, and in a browser
+`81-actions-inbox.spec.ts`, `83-product-trust-layout-scroll.spec.ts` and
+`04-mobile.spec.ts`.
 
 ### Patrol's rounds in shared surfaces (23 December 2026)
 

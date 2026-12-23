@@ -4,7 +4,6 @@ import { A, useLocation, useNavigate } from '@solidjs/router';
 import ArrowLeftIcon from 'lucide-solid/icons/arrow-left';
 import BellIcon from 'lucide-solid/icons/bell';
 import LoaderCircleIcon from 'lucide-solid/icons/loader-circle';
-import ListChecksIcon from 'lucide-solid/icons/list-checks';
 import SettingsIcon from 'lucide-solid/icons/settings';
 import Maximize2Icon from 'lucide-solid/icons/maximize-2';
 import Minimize2Icon from 'lucide-solid/icons/minimize-2';
@@ -25,7 +24,6 @@ import {
   utilityNavTabEquals,
 } from '@/components/shared/stableNavTabs';
 import {
-  PRIMARY_PLATFORM_NAV_IDS,
   buildPrimaryPlatformNavigationVisibility,
   primaryPlatformNavigationIsVisible,
   selectFirstVisiblePrimaryPlatformNavigationId,
@@ -368,7 +366,6 @@ export function AppLayout(props: AppLayoutProps) {
     standalone: 'Machines',
     availability: 'Availability',
     alerts: 'Alerts',
-    actions: 'Actions',
     ai: 'Patrol',
     settings: 'Settings',
   };
@@ -619,9 +616,7 @@ export function AppLayout(props: AppLayoutProps) {
         route: ROOT_AVAILABILITY_PATH,
         settingsRoute: ROOT_INFRASTRUCTURE_SETTINGS_PATH,
         tooltip: 'Website, service, device, and TLS certificate checks',
-        enabled:
-          isVisible('availability') ||
-          (hasSettingsAccess() && PRIMARY_PLATFORM_NAV_IDS.some((id) => isVisible(id))),
+        enabled: isVisible('availability'),
         live: isVisible('availability'),
         icon: PRIMARY_TAB_ICONS.availability,
         alwaysShow: false,
@@ -659,10 +654,11 @@ export function AppLayout(props: AppLayoutProps) {
         id: 'alerts',
         label: 'Alerts',
         route: '/alerts',
-        tooltip: 'Review active alerts and automation rules',
+        tooltip: 'Review active alerts, actions and alert rules',
         badge: null,
         count: activeAlertCount,
         breakdown,
+        approvals: actionApprovalBadge() ?? undefined,
         icon: BellIcon,
       },
       // Patrol makes its rounds without AI, so its tab needs either those or an
@@ -683,17 +679,6 @@ export function AppLayout(props: AppLayoutProps) {
             },
           ]
         : []),
-      {
-        id: 'actions',
-        label: 'Actions',
-        route: '/actions',
-        tooltip: 'Review approvals, run ready work, and see recorded outcomes',
-        badge: null,
-        count: actionApprovalBadge()?.count,
-        countLabel: actionApprovalBadge()?.label,
-        breakdown: undefined,
-        icon: ListChecksIcon,
-      },
     ];
 
     if (hasSettingsAccess()) {
@@ -1075,7 +1060,7 @@ export function AppLayout(props: AppLayoutProps) {
                         <span>{tab.label}</span>{' '}
                         {(() => {
                           const total = tab.count ?? 0;
-                          if (total <= 0) {
+                          if (total <= 0 && !tab.approvals) {
                             return null;
                           }
                           if (tab.id === 'alerts') {
@@ -1088,7 +1073,12 @@ export function AppLayout(props: AppLayoutProps) {
                                 )}
                                 {tab.breakdown && tab.breakdown.warning > 0 && (
                                   <span class="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-semibold text-amber-800 dark:text-slate-900 bg-amber-200 dark:bg-amber-400 rounded-full">
-                                    {tab.breakdown.warning}
+                                    {tab.breakdown.warning}{' '}
+                                  </span>
+                                )}
+                                {tab.approvals && (
+                                  <span class="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-semibold text-white bg-blue-600 rounded-full">
+                                    {tab.approvals.count}
                                   </span>
                                 )}
                               </span>

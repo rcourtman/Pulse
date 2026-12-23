@@ -19,7 +19,6 @@ type AppTabId =
   | 'truenas'
   | 'vmware'
   | 'alerts'
-  | 'actions'
   | 'ai'
   | 'settings';
 
@@ -34,7 +33,8 @@ export function getActiveTabForPath(path: string): ActiveAppTabId {
   if (path.startsWith(STANDALONE_PATH)) return 'standalone';
   if (path.startsWith(AVAILABILITY_PATH)) return 'availability';
   if (path.startsWith('/alerts')) return 'alerts';
-  if (path.startsWith(ACTIONS_PATH)) return 'actions';
+  // Actions is a section of Alerts with its own address.
+  if (path.startsWith(ACTIONS_PATH)) return 'alerts';
   if (path.startsWith(PATROL_PATH)) return 'ai';
   if (path.startsWith('/settings')) return 'settings';
   return null;

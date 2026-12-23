@@ -846,7 +846,7 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             "non-admin RBAC alert operators edit thresholds and schedules through `PUT /api/alerts/config` without reading `/api/notifications/*` while existing escalation targets remain preserved",
             "**Alerts → Overview** skips `GET /api/notifications/health` probes for sessions without notification-health access",
             "queue-level **Retry retained deliveries** and **Dismiss retained failures** controls require an instance administrator (or an API token with `settings:write` or `*`) rather than an organization-scoped manager",
-            "In the **Actions** (`/actions`) UI, browser sessions without action approval access",
+            "In **Alerts → Actions** (`/actions`), browser sessions without action approval access",
             "**Action review requires approval access**",
             "Patrol watch-only autonomy checks (`/api/ai/patrol/autonomy`) additionally require administrator `settings:write` authority",
         ):

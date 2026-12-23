@@ -6400,6 +6400,16 @@ Proof: `useNotificationDeliveryHealth.test.tsx`.
 - Removed duplicate `ThresholdConfig`/pointer-cloning helpers in `internal/alerts/config_runtime.go` in favor of `alertconfig.ThresholdConfig.Clone()`, `BackupAlertConfig.Clone()`, and generic `clonePtr`/`copyPtr`, and consolidated `applyGlobalOfflineSettingsLocked` into a single pass over `m.activeAlerts` (net `-25` production Go lines).
 - Verified by `TestInterruptAllRuns`, `TestGlobalDisableBetweenPollsInterruptsPendingActivationAndRecoveryRuns`, `TestDiskHealthWearoutGapInterruptsRecoveryConfirmations`, `TestUnifiedProviderIncidentMissingResourceRestartsRecoveryRun`, `TestDockerMuteAndRemovalClearIntentPending`, and the full `internal/alerts/...` `-race` suite.
 
+### The Alerts page holds Actions (23 December 2026)
+
+`pages/Alerts.tsx` lists Actions beside Overview and History and draws its
+heading. The section keeps the `/actions` address (`pathForTab` and `tabFromPath`
+in `features/alerts/types.ts`), its own access rule and its own data. It reads no
+alert state, and alert detection, history, thresholds, delivery and schedules are
+unchanged. Leaving unsaved alert settings for Actions asks first, as leaving for
+Overview or History does. Proofs: `Alerts.readOnly.test.tsx`,
+`Alerts.helpers.test.ts` and `alertTabsPresentation.test.ts`.
+
 ### Isolate config-save alert re-evaluation per resource family and honor all disable/offline switches (23 December 2026)
 
 - Refactored `reevaluateActiveAlertsLocked` (`internal/alerts/config_runtime.go`) into an explicit per-family dispatch (`pmg`, unified modern platforms, `proxmox-disk`, `agent`, `docker-host`, `docker-service`, `app-container`, `node`, `storage`, `pbs`, and `vm` guests) so non-metric or nil-threshold alerts for PMG (`offline`, `queue-*`, `quarantine-*`, `anomaly-*`), nodes (`connectivity`), storage (`offline`, `zfs-*`), PBS (`offline`), Docker Swarm services (`docker-service-health`), and Docker containers no longer fall through into the guest (`vm`) branch and get falsely resolved (then re-fired on the next poll) when `DisableAllGuests` is enabled.

@@ -130,6 +130,11 @@
       "incomplete_commit": "a46d0f1687c84fbcb86cfdf98ab562c0c9015d04",
       "completion_commit": "ef2f045305d7aec2a52529bab1dabfdc36536c39",
       "reason": "Evaluate the refusal to update Proxmox machines together with the follow-up commit that adds the ai-runtime contract its docs/AI.md change requires, as one completion unit."
+    },
+    {
+      "incomplete_commit": "e5970d2e0b88ea11deb4437caceeb62937f9dcb5",
+      "completion_commit": "48c012f917d47bb3e1b63a76b95251d77204670f",
+      "reason": "Evaluate the header rule change for the Actions section together with the follow-up commit that records its frontend-primitives contract note and the App.architecture.test.ts proof, as one completion unit."
     }
   ]
 }

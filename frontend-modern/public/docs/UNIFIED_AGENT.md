@@ -507,9 +507,8 @@ storage nodes to avoid duplicate or ambiguously correlated readings.
 ## External Probes (Pro)
 
 With the Pro `external_probe` entitlement, availability checks configured in
-Pulse can run from one or more connected agents. Open **Availability**
-(`/availability`, or **Settings → Monitoring → Availability checks** on earlier
-releases) and select the agents under **Observation locations** in the check
+Pulse can run from one or more connected agents. Open **Settings → Monitoring →
+Availability checks**, or **Availability** once you have a check, and select the agents under **Observation locations** in the check
 editor. Keep **This Pulse server** selected for a local observation too,
 or deselect it for agent-only checks. Each location keeps its own evidence; a
 failure on one path is not a universal outage.

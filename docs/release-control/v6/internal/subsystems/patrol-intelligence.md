@@ -837,8 +837,8 @@ attention`, `approval needed`, `outcome verified`, `no active work`) instead
    Actions handoff opens the canonical action ledger without copying ledger rows
    or action controls into Patrol. The ledger is also an auditable first-class
    workspace for operations originating in Patrol, Assistant, MCP, or manual
-   controls. `/actions` deep links stay stable and select Actions in shared
-   navigation.
+   controls. `/actions` deep links stay stable and open the Actions section of
+   the Alerts page.
    Patrol approval and remediation actions own approval, denial, reapproval,
    review, and Assistant handoff semantics, but their visible action chrome must
    compose the shared `Button` primitive for success, warning-solid, primary,

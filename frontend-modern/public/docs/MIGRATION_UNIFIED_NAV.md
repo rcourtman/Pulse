@@ -8,6 +8,9 @@
 > briefly shipped across `rc.1` through `rc.5` is retired. The unified
 > resource model and `/api/resources` contract remain on the backend.
 >
+> In newer releases, **Actions** is a section of **Alerts**, and **Availability**
+> appears once you have a check.
+>
 > If you have automation, bookmarks, or runbooks targeting the unified
 > routes, point them at the platform-shaped equivalents instead:
 >
