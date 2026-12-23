@@ -21,6 +21,18 @@ const manifest = JSON.parse(
 const lock = JSON.parse(
   readFileSync(new URL('../../../package-lock.json', import.meta.url), 'utf8'),
 ) as PackageLock;
+const portalManifest = JSON.parse(
+  readFileSync(
+    new URL('../../../../internal/cloudcp/portal/frontend/package.json', import.meta.url),
+    'utf8',
+  ),
+) as PackageManifest;
+const portalLock = JSON.parse(
+  readFileSync(
+    new URL('../../../../internal/cloudcp/portal/frontend/package-lock.json', import.meta.url),
+    'utf8',
+  ),
+) as PackageLock;
 
 const tsconfig = readFileSync(new URL('../../../tsconfig.json', import.meta.url), 'utf8');
 const libMatch = /"lib"\s*:\s*\[([^\]]*)\]/.exec(tsconfig);
@@ -45,14 +57,16 @@ const atLeast = (version: string, floor: [number, number, number]): boolean => {
   return true;
 };
 
-const lockedVersions = (packageName: string): string[] =>
-  Object.entries(lock.packages)
+const lockedVersionsIn = (packageLock: PackageLock, packageName: string): string[] =>
+  Object.entries(packageLock.packages)
     .filter(
       ([path]) =>
         path === `node_modules/${packageName}` || path.endsWith(`/node_modules/${packageName}`),
     )
     .map(([, entry]) => entry.version)
     .filter((version): version is string => Boolean(version));
+
+const lockedVersions = (packageName: string): string[] => lockedVersionsIn(lock, packageName);
 
 const braceExpansionIsPatched = (version: string): boolean => {
   const [major] = parseVersion(version);
@@ -109,8 +123,11 @@ describe('frontend dependency security floors', () => {
     // GHSA-p6vx-979v-rg4c and GHSA-jp82-f5mq-hwhp: both Seroval fixes
     // are required, including the TypedArray fix after the first 1.6.x patch.
     ['seroval', [1, 6, 3]],
-    // GHSA-rj75-hqrm-r3gf: typography's exact 6.0.10 needs a 7.x override.
-    ['postcss-selector-parser', [7, 1, 6]],
+    // GHSA-rj75-hqrm-r3gf and GHSA-67xj-gfww-g738 (Dependabot #186):
+    // typography's exact 6.0.10 needs a 7.1.8+ override.
+    ['postcss-selector-parser', [7, 1, 8]],
+    // GHSA-wp8c-jm64-5g84: all parse5 copies must be 8.1.1+ across consumers.
+    ['parse5', [8, 1, 1]],
     // GHSA-68fv-2mgg-jv7q: all PostCSS/source-map consumers need the fix.
     ['source-map-js', [1, 2, 2]],
   ])('keeps every %s copy above the October deserialization and parsing floors', (name, floor) => {
@@ -123,6 +140,17 @@ describe('frontend dependency security floors', () => {
       expect(version).not.toContain('-');
       expect(parseVersion(version)[0], `${name} must stay on the reviewed major`).toBe(floor[0]);
       expect(atLeast(version, floor), `${name} ${version} is vulnerable`).toBe(true);
+    }
+  });
+
+  it('keeps every portal frontend parse5 copy above the GHSA-wp8c-jm64-5g84 floor', () => {
+    expect(portalManifest.overrides.parse5).toBe('^8.1.1');
+    const versions = lockedVersionsIn(portalLock, 'parse5');
+    expect(versions, 'portal parse5 must be locked').not.toHaveLength(0);
+    for (const version of versions) {
+      expect(version).not.toContain('-');
+      expect(parseVersion(version)[0], 'portal parse5 must stay on the reviewed major').toBe(8);
+      expect(atLeast(version, [8, 1, 1]), `portal parse5 ${version} is vulnerable`).toBe(true);
     }
   });
 
