@@ -27,10 +27,9 @@ import {
 } from './GuestDrawerHistoryRangeSelect';
 import { GuestDrawerOverview } from './GuestDrawerOverview';
 import { GuestDrawerManage } from './GuestDrawerManage';
+import { showsPatrolFor } from '@/features/patrol/patrolPresence';
 import { PatrolTabLabel } from '@/features/patrol/PatrolTabLabel';
 import { ResourcePatrolSection } from '@/features/patrol/ResourcePatrolSection';
-import { patrolRoundsStore } from '@/stores/patrolRounds';
-import { sessionCanExecuteAI } from '@/stores/sessionCapabilities';
 
 const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
   const {
@@ -121,8 +120,7 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
     return getGuestHealthIndicator(props.guest, props.parentNodeOnline !== false, poweredOff);
   });
 
-  const showsPatrol = () =>
-    sessionCanExecuteAI() || patrolRoundsStore.forResource(guestId()) !== undefined;
+  const showsPatrol = () => showsPatrolFor(guestId());
 
   return (
     <section class="space-y-2.5" aria-labelledby={headingId()}>

@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { PatrolAutonomyLevel } from '@/api/patrol';
+const offered = vi.hoisted(() => ({ value: true }));
+vi.mock('@/stores/patrolAvailability', () => ({ patrolIsOffered: () => offered.value }));
+
 import {
   getPatrolProInvestigationHandoff,
   getPatrolQueueWorkspaceDescription,
@@ -20,6 +23,7 @@ import {
   PATROL_WORKSPACE_BUDGET_PAUSED_DESCRIPTION,
   PATROL_WORKSPACE_QUEUE_TITLE,
   PATROL_WORKSPACE_CONNECT_DESCRIPTION,
+  PATROL_WORKSPACE_NEEDS_MODEL_DESCRIPTION,
   PATROL_WORKSPACE_RECONNECT_DESCRIPTION,
   PATROL_WORKSPACE_UNREACHABLE_DESCRIPTION,
   PATROL_WORKSPACE_SETUP_DESCRIPTION,
@@ -33,6 +37,20 @@ describe('patrolControlPresentation', () => {
     expect(PATROL_WORKSPACE_BUDGET_PAUSED_DESCRIPTION).not.toMatch(/tool check/);
     for (const cause of ['model_unsupported_tools', 'none', undefined, null]) {
       expect(getPatrolWorkspaceSetupDescription(cause)).toBe(PATROL_WORKSPACE_SETUP_DESCRIPTION);
+    }
+  });
+
+  it('says nothing of checks without AI in a build that does not show them', () => {
+    offered.value = false;
+    try {
+      expect(getPatrolWorkspaceSetupDescription('assistant_disabled')).toBe(
+        PATROL_WORKSPACE_NEEDS_MODEL_DESCRIPTION,
+      );
+      for (const cause of ['assistant_disabled', 'model_unsupported_tools', undefined]) {
+        expect(getPatrolWorkspaceSetupDescription(cause)).not.toMatch(/everyday checks|optional/i);
+      }
+    } finally {
+      offered.value = true;
     }
   });
 

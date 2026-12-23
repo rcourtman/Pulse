@@ -115,7 +115,8 @@ vi.mock('@/utils/logger', () => ({
   },
 }));
 
-vi.mock('@/utils/url', () => ({
+vi.mock('@/utils/url', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/url')>()),
   isKioskMode: () => false,
   subscribeToKioskMode: () => () => undefined,
 }));
