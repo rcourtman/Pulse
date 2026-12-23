@@ -728,13 +728,13 @@ describe('AIIntelligence entitlement gating', () => {
   it('keeps active decisions ahead of objective configuration and historical review', async () => {
     render(() => <AIIntelligence />);
     const inboxTab = await screen.findByRole('tab', { name: 'Inbox' });
-    const protectionTab = screen.getByRole('tab', { name: 'Protection' });
+    const watchingTab = screen.getByRole('tab', { name: 'Watching' });
     const activityTab = screen.getByRole('tab', { name: 'Activity' });
     expect(
-      inboxTab.compareDocumentPosition(protectionTab) & Node.DOCUMENT_POSITION_FOLLOWING,
+      inboxTab.compareDocumentPosition(watchingTab) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      protectionTab.compareDocumentPosition(activityTab) & Node.DOCUMENT_POSITION_FOLLOWING,
+      watchingTab.compareDocumentPosition(activityTab) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
     await openPatrolActivityMode();
