@@ -130,6 +130,18 @@ vi.mock('@/features/patrol/ResourcePatrolSection', () => ({
   ),
 }));
 
+const build = vi.hoisted(() => ({ showsPatrolWithoutAI: true }));
+vi.mock('@/utils/featureReleases', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/featureReleases')>();
+  return {
+    ...actual,
+    isFeatureAvailable: (feature: Parameters<typeof actual.isFeatureAvailable>[0]) =>
+      feature === 'patrolWithoutAI'
+        ? build.showsPatrolWithoutAI
+        : actual.isFeatureAvailable(feature),
+  };
+});
+
 class ResizeObserverMock {
   constructor(_callback: ResizeObserverCallback) {}
   observe() {}
@@ -156,6 +168,17 @@ const baseResource = (overrides: Partial<Resource>): Resource => ({
 });
 
 describe('ResourceDetailDrawer Patrol tab', () => {
+  afterEach(() => {
+    build.showsPatrolWithoutAI = true;
+  });
+
+  it('is left out without AI in a build that does not show Patrol yet', () => {
+    build.showsPatrolWithoutAI = false;
+    render(() => <ResourceDetailDrawer resource={baseResource({ type: 'agent' })} />);
+    expect(screen.getByRole('tab', { name: 'Overview' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Patrol' })).not.toBeInTheDocument();
+  });
+
   it.each([
     { type: 'app-container' as const, section: 'resource-1 disk:false' },
     { type: 'agent' as const, section: 'resource-1 disk:true' },

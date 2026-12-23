@@ -91,6 +91,13 @@ jobs:
           fi
           echo "range=${range}" >> "$GITHUB_OUTPUT"
 
+      # Check only the commits this pull request adds: main's older history
+      # stays as it is. The checkout is the merge of the pull request into its
+      # base, so its parents are exactly that base and the pull request head.
+      - name: Reject commits that credit a coding tool
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/check_commit_credit.py --range 'HEAD^1..HEAD^2'
+
       - name: Run canonical completion guard against changed commits
         shell: bash
         env:

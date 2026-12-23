@@ -5011,6 +5011,12 @@ page uses, and alert delivery health for sessions allowed to read it. Once per
 browser session it also tells its own server that it was opened. It draws ten
 list rows and only the guests with a problem until asked for more.
 
+### Drawers ask one helper about their Patrol tab (23 December 2026)
+
+`GuestDrawer` and `NodeDrawer` call `showsPatrolFor`, which reads the shared rounds
+and instruction stores that the rows already read. It adds no request.
+Proofs: `NodeDrawer.test.tsx` and `stores/__tests__/patrolRounds.test.ts`.
+
 ### Benchmarks compare functions at the same alignment (23 December 2026)
 
 `scripts/run-ci-benchmarks.sh` links the baseline and the candidate with every

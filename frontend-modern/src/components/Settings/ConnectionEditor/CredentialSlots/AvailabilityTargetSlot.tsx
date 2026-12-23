@@ -866,7 +866,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                           }
                         />
                         <span class="min-w-0">
-                          <span class="block font-medium text-foreground">{option.label}</span>
+                          <span class="block font-medium text-base-content">{option.label}</span>
                           <span class="block text-xs text-muted">
                             {option.kind === 'pulse'
                               ? 'Local Pulse path'
@@ -879,23 +879,27 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                 </For>
                 <For each={missingObservationLocations()}>
                   {(locationId) => (
-                    <label class="flex items-start gap-3 rounded-md border border-warning/40 bg-warning/5 px-3 py-3 text-sm">
-                      <input
-                        class={formCheckbox}
-                        type="checkbox"
-                        checked
-                        disabled={form().observationLocationIds.length === 1}
-                        onChange={(event) =>
-                          toggleObservationLocation(locationId, event.currentTarget.checked)
-                        }
-                      />
-                      <span class="min-w-0">
-                        <span class="block font-medium text-foreground">
-                          {agentIdFromObservationLocation(locationId) || locationId}
+                    <CalloutCard tone="warning" scale="compact" padding="sm">
+                      <label class="flex items-start gap-3 text-sm">
+                        <input
+                          class={formCheckbox}
+                          type="checkbox"
+                          checked
+                          disabled={form().observationLocationIds.length === 1}
+                          onChange={(event) =>
+                            toggleObservationLocation(locationId, event.currentTarget.checked)
+                          }
+                        />
+                        <span class="min-w-0">
+                          <span class="block font-medium text-base-content">
+                            {agentIdFromObservationLocation(locationId) || locationId}
+                          </span>
+                          <span class="block text-xs text-amber-700 dark:text-amber-300">
+                            Not currently connected
+                          </span>
                         </span>
-                        <span class="block text-xs text-warning">Not currently connected</span>
-                      </span>
-                    </label>
+                      </label>
+                    </CalloutCard>
                   )}
                 </For>
               </div>
@@ -1018,7 +1022,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                     <div>
                       <button
                         type="button"
-                        class="text-xs font-medium text-error hover:underline"
+                        class="text-xs font-medium text-red-600 hover:underline dark:text-red-400"
                         onClick={() =>
                           updateForm({
                             httpBody: '',

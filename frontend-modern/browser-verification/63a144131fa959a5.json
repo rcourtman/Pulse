@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "base_sha": "9f5dba380a8444cee1d8afef5d8457e026d52ca0",
+  "verified_at": "2026-12-23T20:22:26Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/components/Settings/AISettings.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx",
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx",
+    "frontend-modern/src/features/patrol/PatrolRoundsSetting.tsx",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts",
+    "frontend-modern/src/features/patrol/patrolPresence.ts",
+    "frontend-modern/src/stores/patrolAvailability.ts",
+    "frontend-modern/src/stores/patrolRounds.ts",
+    "frontend-modern/src/utils/featureReleases.json"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "32031dad5968132269dff682be07d1e63a39297a6938c80eff55589cc52b4b34",
+    "frontend-modern/src/components/Settings/AISettings.tsx": "f9059fc84403b19b46f239355a7d0659960b2191648b20cc2513233590c3885a",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx": "f75d300853d42cb22315a1accce9791878e91260cf295dc6b565e1e8265bd095",
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx": "3dd3ff839109abe587b33a2a1cd7d7b786909219ff2173d17480828ec55e53a4",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx": "8f0ba7320fbcb989396cccaaaa43e0a3614408fdaa5ffa5fcb16711031dac80c",
+    "frontend-modern/src/features/patrol/PatrolRoundsSetting.tsx": "bd116c86eb8b719dc9a0ee36b87fc7bfe4cfdd534e3f6d7ec6c4a749189c38b1",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts": "5652015bd7594587c4d538779463d5aa1c1e4b7a7559569852e2db5fb6a7e998",
+    "frontend-modern/src/features/patrol/patrolPresence.ts": "80b5d75c2945b966091b86896a03764c1eda8230c6c2fe54e4b2a7de2d2acd71",
+    "frontend-modern/src/stores/patrolAvailability.ts": "1f908f1ad0c0e1e0fbb0eb92caf8e2900f8129b609cb6da5ec6463f4f005a06c",
+    "frontend-modern/src/stores/patrolRounds.ts": "1e01887834f368d979cdec68c15953b053a32c9f366c81392f751e19f0d2c322",
+    "frontend-modern/src/utils/featureReleases.json": "7193a9da03ed0ead64c11931e9409eea27053d457121cb878c06eaac06c689ff"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker/overview",
+    "/map",
+    "/patrol",
+    "/settings/pulse-intelligence/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "AI off in the build as shipped, at 1440 and 390: no Patrol tab, strip or round marks, and a guest's drawer has Overview and Manage only. A mark from an AI finding still shows.",
+    "AI off in the build as shipped, on Patrol's own page: the AI setup shows under what Patrol's AI found. Patrol settings start at AI checks, with no stray divider above it.",
+    "AI on at 1440 dark: the Patrol tab with its count, the strip, the marks, the drawer's Patrol tab and the Everyday checks setting all show.",
+    "AI off with the release switch on, and AI off with an update schedule: both show the same as with AI on.",
+    "Nothing scrolls sideways on any of these pages."
+  ],
+  "interactions": [
+    "Opened a guest's drawer in every state and read its tabs.",
+    "Read the console: a 401 from before sign-in, and requests cut off by leaving the page."
+  ],
+  "browser": "Headless Chromium against a production build and a private mock Pulse server. AI off, the release switch and the update schedule were set in the replies the browser received."
+}

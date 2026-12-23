@@ -12348,3 +12348,11 @@ for gaps already did. No shared control changed. Proof:
 `index.css` holds the delays of `data-map-patrol-look` in 20 steps, because the
 content security policy blocks `style` attributes. No shared control changed.
 Proof: `App.architecture.test.ts`.
+
+### Patrol without AI waits for its release (23 December 2026)
+
+No primitive changes. `PatrolIntelligenceSurface.tsx` opens on connecting AI where
+Patrol is not offered yet, with the setup panel it already had. In the Patrol
+settings page the divider belongs to **Everyday checks**, so it goes when that
+setting is not shown. Proof:
+`frontend-modern/src/features/patrol/__tests__/PatrolIntelligenceSurface.test.tsx`.

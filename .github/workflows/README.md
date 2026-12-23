@@ -456,6 +456,15 @@ verify downloaded files offline against the candidate-builder identity.
 - Community owns public follow-up and closure after whole-thread review, relevant-fix verification and confirmed released-source inclusion. The synchronizer neither adds nor removes the community-owned `needs-retest-on-latest` label. Classification uses individual label additions/removals rather than replacing the event snapshot, preserving concurrent Community label decisions. Existing labels and comments are context, not proof that a reporter has or has not replied.
 - `needs-decomposition` is driven only by the structured **Additional actionable topics** form field. The [triage contract](../../docs/ISSUE_TRIAGE.md) requires human or agent judgment to create linked dispositions; the workflow does not infer or auto-create issues from free text.
 
+## Tool credit
+
+**Files**: `strip-tool-credit.yml`, `canonical-governance.yml`
+
+- `strip-tool-credit.yml` removes coding-tool signatures, such as generated-by footers and private session links, from pull requests, issues, reviews and comments when they are opened or edited. It changes only text written by the maintainer or the maintainer's bot. The helper always comes from the default branch, the job reads no repository secret, and fork pull requests are skipped.
+- The required `governance` job runs `scripts/check_commit_credit.py` over the commits a pull request adds and fails with the command that fixes them. The `commit-msg` hook runs the same check locally.
+- Merge commits on `main` carry the pull request title only. Keep the repository's default merge commit message set to blank, so a description cannot reach the history.
+- [Development and Automation Transparency](../../docs/AI_TRANSPARENCY.md) remains the disclosure of how Pulse is developed.
+
 ## Update Demo Server
 
 **File**: `update-demo-server.yml`

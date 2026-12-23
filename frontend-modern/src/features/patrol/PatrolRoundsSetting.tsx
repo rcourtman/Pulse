@@ -22,7 +22,10 @@ export const PatrolRoundsSetting: Component = () => {
   return (
     <Show when={patrolRoundsStore.rounds()}>
       {(rounds) => (
-        <div class="flex items-center justify-between gap-3" data-testid="patrol-rounds-setting">
+        <div
+          class="flex items-center justify-between gap-3 border-b border-border pb-6"
+          data-testid="patrol-rounds-setting"
+        >
           <div>
             <h3 class="text-sm font-semibold text-base-content">Everyday checks</h3>
             <p class="mt-1 text-xs text-muted">

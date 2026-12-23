@@ -56,7 +56,15 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 	disableAllKubernetes, _ := m.alertPolicyTypeSwitchesNoLock("k8s-node")
 	disableAllTrueNAS, _ := m.alertPolicyTypeSwitchesNoLock("truenas-system")
 	disableAllVMware, _ := m.alertPolicyTypeSwitchesNoLock("vmware-host")
-	overrides := m.config.Overrides
+	var disabledOverrides map[string]struct{}
+	for id, override := range m.config.Overrides {
+		if override.Disabled {
+			if disabledOverrides == nil {
+				disabledOverrides = make(map[string]struct{})
+			}
+			disabledOverrides[id] = struct{}{}
+		}
+	}
 	m.mu.RUnlock()
 
 	if enabled {
@@ -121,7 +129,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 			if disableAllStorage && (resource.Type == unifiedresources.ResourceTypeStorage || resource.Type == unifiedresources.ResourceTypePhysicalDisk) {
 				continue
 			}
-			if override, exists := overrides[spec.ResourceID]; exists && override.Disabled {
+			if _, disabled := disabledOverrides[spec.ResourceID]; disabled {
 				continue
 			}
 			if shouldSuppressCanonicalUnifiedIncidentSpec(spec, providerSpecsByResource) {

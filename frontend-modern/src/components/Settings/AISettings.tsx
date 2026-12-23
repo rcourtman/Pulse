@@ -135,7 +135,7 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
   return (
     <div class="space-y-6 p-4 sm:p-6">
       <PatrolRoundsSetting />
-      <h3 class="border-t border-border pt-6 text-sm font-semibold text-base-content">AI checks</h3>
+      <h3 class="text-sm font-semibold text-base-content">AI checks</h3>
       <div class="rounded-md border border-border bg-surface-alt p-4">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>

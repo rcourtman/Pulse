@@ -14,6 +14,7 @@ const patrolState = vi.hoisted(() => ({
   approvalCount: (): number => 0,
   activeAlerts: 1,
   aiOn: true as boolean | null,
+  offeredWithoutAI: true,
   canManage: true,
   deferInitialLoads: false,
   finishDigest: undefined as (() => void) | undefined,
@@ -47,6 +48,10 @@ vi.mock('@/stores/aiAvailability', () => ({
       return patrolState.aiOn;
     },
   },
+}));
+
+vi.mock('@/stores/patrolAvailability', () => ({
+  patrolIsOffered: () => patrolState.aiOn || patrolState.offeredWithoutAI,
 }));
 
 vi.mock('../patrolSessionAccess', async (importOriginal) => ({
@@ -196,6 +201,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     patrolState.approvalCount = () => 0;
     patrolState.activeAlerts = 1;
     patrolState.aiOn = true;
+    patrolState.offeredWithoutAI = true;
     patrolState.canManage = true;
     patrolState.deferInitialLoads = false;
     patrolState.finishDigest = undefined;
@@ -452,6 +458,14 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     // Straight to choosing a model, whatever Patrol has found by then.
     expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
     expect(screen.queryByText('Patrol header')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('patrol-ai-offer')).not.toBeInTheDocument();
+  });
+
+  it('opens on connecting AI in a build that shows Patrol only with AI on', () => {
+    patrolState.aiOn = false;
+    patrolState.offeredWithoutAI = false;
+    renderSurface();
+    expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
     expect(screen.queryByTestId('patrol-ai-offer')).not.toBeInTheDocument();
   });
 

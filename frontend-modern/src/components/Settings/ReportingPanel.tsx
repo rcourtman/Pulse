@@ -213,7 +213,7 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
           description="Reporting surfaces are currently unavailable."
         >
           <div class="space-y-4 p-4 sm:p-6">
-            <p class="text-sm text-warning">{reportingCatalogError()}</p>
+            <p class="text-sm text-amber-700 dark:text-amber-300">{reportingCatalogError()}</p>
             <div class="flex justify-end">
               <Button variant="secondary" size="md" onClick={reloadReportingCatalog}>
                 Retry
@@ -254,7 +254,7 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
             </Show>
 
             <Show when={reportingCatalogError()}>
-              <p class="text-sm text-warning">{reportingCatalogError()}</p>
+              <p class="text-sm text-amber-700 dark:text-amber-300">{reportingCatalogError()}</p>
             </Show>
 
             <Show when={performanceReport()}>
@@ -356,7 +356,7 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
               </section>
             </Show>
 
-            <section class="space-y-4 border-t border-base-300/80 pt-6">
+            <section class="space-y-4 border-t border-border pt-6">
               <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div class="space-y-1">
                   <h4 class="text-base font-semibold text-base-content">Scheduled reports</h4>
@@ -402,14 +402,14 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
                 <p class="text-sm text-muted">Loading report schedules...</p>
               </Show>
               <Show when={reportSchedulesError()}>
-                <p class="text-sm text-warning">{reportSchedulesError()}</p>
+                <p class="text-sm text-amber-700 dark:text-amber-300">{reportSchedulesError()}</p>
               </Show>
 
               <Show
                 when={reportSchedules().length > 0}
                 fallback={
                   <Show when={!reportSchedulesLoading() && !reportSchedulesError()}>
-                    <div class="flex flex-col gap-3 border border-dashed border-base-300 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="flex flex-col gap-3 border border-dashed border-border p-4 sm:flex-row sm:items-center sm:justify-between">
                       <p class="text-sm text-muted">No scheduled reports are configured yet.</p>
                       <Button
                         variant="secondary"
@@ -426,7 +426,7 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
                 }
               >
                 <ul
-                  class="divide-y divide-base-300 rounded-md border border-base-300 text-sm"
+                  class="divide-y divide-border rounded-md border border-border text-sm"
                   aria-label="Scheduled reports"
                 >
                   <For each={reportSchedules()}>
@@ -488,7 +488,7 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
                               class={
                                 visibleOutcome(schedule).last_run_status === 'failed' ||
                                 visibleOutcome(schedule).last_run_status === 'unconfirmed'
-                                  ? 'text-warning'
+                                  ? 'text-amber-700 dark:text-amber-300'
                                   : ''
                               }
                             >
@@ -496,7 +496,7 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
                             </p>
                           </Show>
                           <Show when={schedule.delivery_check && !schedule.delivery_check.ready}>
-                            <p class="text-warning">
+                            <p class="text-amber-700 dark:text-amber-300">
                               {schedule.delivery_check?.message}{' '}
                               <a href="/alerts/notifications" class="underline">
                                 Email settings
@@ -595,7 +595,7 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
             </section>
 
             <Show when={inventoryDefinition()}>
-              <section class="space-y-4 rounded-xl border border-base-300/80 bg-base-200/30 p-4 sm:p-5">
+              <section class="space-y-4 rounded-xl border border-border bg-surface-alt p-4 sm:p-5">
                 <div class="space-y-2">
                   <h4 class="text-base font-semibold text-base-content">
                     {inventoryDefinition()?.title}
@@ -607,7 +607,7 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
                   <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                     <For each={inventoryDefinition()?.columns ?? []}>
                       {(column) => (
-                        <div class="space-y-1 rounded-lg border border-base-300/70 bg-base-100/70 p-3">
+                        <div class="space-y-1 rounded-lg border border-border bg-surface p-3">
                           <div class="text-xs font-semibold uppercase tracking-wide">
                             {column.label}
                           </div>

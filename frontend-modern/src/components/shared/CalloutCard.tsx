@@ -1,4 +1,4 @@
-import { mergeProps, splitProps, type JSX } from 'solid-js';
+import { Show, mergeProps, splitProps, type JSX } from 'solid-js';
 import { Card } from '@/components/shared/Card';
 
 type CalloutTone = 'danger' | 'info' | 'success' | 'warning';
@@ -14,13 +14,11 @@ interface CalloutCardProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'tit
 }
 
 const toneClassByTone: Record<CalloutTone, string> = {
-  danger:
-    'border border-red-200 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-900/25 dark:text-red-100',
-  info: 'border border-blue-200 bg-blue-50 text-blue-900 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-100',
+  danger: 'border border-red-200 text-red-900 dark:border-red-800 dark:text-red-100',
+  info: 'border border-blue-200 text-blue-900 dark:border-blue-800 dark:text-blue-100',
   success:
-    'border border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-900/25 dark:text-emerald-100',
-  warning:
-    'border border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-900/25 dark:text-amber-100',
+    'border border-emerald-200 text-emerald-900 dark:border-emerald-800 dark:text-emerald-100',
+  warning: 'border border-amber-200 text-amber-900 dark:border-amber-800 dark:text-amber-100',
 };
 
 const iconClassByTone: Record<CalloutTone, string> = {
@@ -97,31 +95,29 @@ export function CalloutCard(props: CalloutCardProps) {
 
   return (
     <Card
+      tone={local.tone}
       padding={local.padding}
       border={false}
       class={`${toneClassByTone[local.tone]} ${local.class ?? ''}`.trim()}
       {...rest}
     >
       <div class={layoutClassByScale[local.scale]}>
-        <div
-          classList={{ hidden: !local.icon }}
-          class={`h-fit shrink-0 ${iconSizeClassByScale[local.scale]} ${iconClassByTone[local.tone]}`}
-        >
-          {local.icon}
-        </div>
+        <Show when={local.icon}>
+          <div
+            class={`h-fit shrink-0 ${iconSizeClassByScale[local.scale]} ${iconClassByTone[local.tone]}`}
+          >
+            {local.icon}
+          </div>
+        </Show>
         <div class={contentClassByScale[local.scale]}>
-          <div
-            classList={{ hidden: !local.title }}
-            class={titleClassByScaleAndTone[local.scale][local.tone]}
-          >
-            {local.title}
-          </div>
-          <div
-            classList={{ hidden: !local.description }}
-            class={descriptionClassByScaleAndTone[local.scale][local.tone]}
-          >
-            {local.description}
-          </div>
+          <Show when={local.title}>
+            <div class={titleClassByScaleAndTone[local.scale][local.tone]}>{local.title}</div>
+          </Show>
+          <Show when={local.description}>
+            <div class={descriptionClassByScaleAndTone[local.scale][local.tone]}>
+              {local.description}
+            </div>
+          </Show>
           {local.children}
         </div>
       </div>

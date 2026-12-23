@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "base_sha": "d348d4cbd8dde7877f4e6e5a9fe61c1107567e09",
+  "verified_at": "2026-12-23T17:56:13Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/AppLayout.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "9d24ea854ad33ec29c2dddcdb19bc951918d674aedbdea609d34a1939becb87f",
+    "frontend-modern/src/AppLayout.tsx": "98094f9a57af8ba6b1af0a1a0d68d572b29ae8dd76c0689f8cbf9456e290c50a"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/actions",
+    "/actions/history",
+    "/availability",
+    "/settings/monitoring/availability",
+    "/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "A small mock estate after merging main: no Actions tab, Alerts counts critical and warning alerts and one waiting approval separately, and Patrol keeps its own tab and count.",
+    "Actions selected in the Alerts side list, with its own page title, heading, and Open and History views.",
+    "At 390x844 both Open and History show beside the refresh button, and nothing scrolls sideways.",
+    "A server with no availability check: no Availability tab, and /availability still opens with a way to add the first check.",
+    "The same server after its first check, and again with that check paused: the Availability tab is there."
+  ],
+  "interactions": [
+    "Opened Actions from the Alerts list, then History, then used Back twice to return to the Alerts overview.",
+    "Opened a recorded action, copied its address and loaded it again: the same review opened.",
+    "Saved a first availability check and saw the Availability tab appear without reloading.",
+    "Read the console: only a 401 from before sign-in.",
+    "Opened Patrol from its tab beside Alerts: its list shows and nothing scrolls sideways."
+  ],
+  "browser": "Headless Chromium against a production build, with private mock and empty Pulse backends"
+}
