@@ -9325,3 +9325,9 @@ them. It starts no run, asks no model and decides no action.
 `AppLayout.tsx` draws its desktop tabs in `FittedTabBar`. Patrol, Assistant and
 Actions keep their tabs, badges, routes and access rules. Only the spacing
 between tabs can change, so that all of them stay on screen.
+
+### Summary and the Map share one tab (23 December 2026)
+
+`AppLayout.tsx` draws one entry for Summary and the Map in builds that show
+Summary. Patrol, Assistant and Actions keep their tabs, badges, routes and
+access rules.

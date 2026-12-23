@@ -12,13 +12,14 @@ import {
 import { createStore, reconcile } from 'solid-js/store';
 import LayoutListIcon from 'lucide-solid/icons/layout-list';
 import { recordSummaryOpen } from '@/api/summaryActivity';
+import { FeaturePreviewTag } from '@/components/FeatureRelease';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { PageHeader } from '@/components/shared/PageHeader';
 import { ProgressBar } from '@/components/shared/ProgressBar';
 import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { useWebSocket } from '@/contexts/appRuntime';
 import { useNotificationDeliveryHealth } from '@/features/alerts/useNotificationDeliveryHealth';
+import { EstateViewTabs } from '@/features/infrastructureMap/EstateViewTabs';
 import { buildInfrastructureMapModel } from '@/features/infrastructureMap/infrastructureMapModel';
 import { summarizeProtection } from '@/features/proxmox/proxmoxBackupVerdict';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
@@ -158,13 +159,15 @@ export function SummarySurface() {
 
   return (
     <div class="space-y-2" data-testid="summary-page">
-      <PageHeader
-        title="Summary"
-        description="Everything Pulse monitors, and what needs you."
+      <EstateViewTabs
+        active="summary"
         actions={
-          <Button variant="secondary" size="sm" onClick={() => chooseStart(!startsHere())}>
-            {startsHere() ? 'Stop starting here' : 'Make this my start page'}
-          </Button>
+          <>
+            <FeaturePreviewTag feature="summary" />
+            <Button variant="secondary" size="sm" onClick={() => chooseStart(!startsHere())}>
+              {startsHere() ? 'Stop starting here' : 'Make this my start page'}
+            </Button>
+          </>
         }
       />
       <Show

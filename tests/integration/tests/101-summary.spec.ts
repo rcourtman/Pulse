@@ -154,6 +154,34 @@ test.describe("Summary", () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
+  test("shares one way in with the Map, and each opens the other", async ({
+    page,
+  }) => {
+    await asDevelopmentBuild(page);
+    await openSummary(page);
+    await expect(page.getByTestId("infrastructure-map-nav-tab")).toHaveCount(0);
+    await expect(
+      page.getByTestId("infrastructure-map-header-button"),
+    ).toHaveCount(0);
+
+    const views = page.getByRole("navigation", { name: "Summary and Map" });
+    await views.getByRole("link", { name: "Map", exact: true }).click();
+    await expect(page).toHaveURL(/\/map$/);
+    await expect(page.locator('svg[aria-label="Infrastructure map"]')).toBeVisible(
+      { timeout: 60_000 },
+    );
+    await expect(entry(page)).toHaveAttribute("aria-current", "true");
+    await expect(
+      views.getByRole("link", { name: "Map", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+
+    await entry(page).click();
+    await expect(page).toHaveURL(/\/summary$/);
+    await expect(page.getByTestId("summary-host").first()).toBeVisible({
+      timeout: 60_000,
+    });
+  });
+
   test("its tab leaves every other tab on screen at common window widths", async ({
     page,
   }) => {

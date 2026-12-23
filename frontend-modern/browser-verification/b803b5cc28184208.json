@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "base_sha": "13977bab796e23dd7053a8f8d7189c32fc9eb434",
+  "verified_at": "2026-12-23T11:26:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/features/infrastructureMap/EstateViewTabs.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapEntry.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/pages/InfrastructureMap.tsx",
+    "frontend-modern/src/pages/Summary.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/AppLayout.tsx": "db9793f185b7162c8c304ec09370abbca58cc3b199f0af778c791e570f8ae8d3",
+    "frontend-modern/src/features/infrastructureMap/EstateViewTabs.tsx": "0c3a1de6795aa932ebc3f80c721d9565778c5be1d41321fbcd9d5c022eec6189",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapEntry.tsx": "a1d652eb4d4945e8efde2a50706ef237a1258fc343a79573985e4ff6502c8885",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "7b62b3bf0e13d7426f945d4c26ec77638e4142e740a63a70b7e2810cf61786d0",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "a2dca8140008d2e68acc352693090fe28071edd44163d55ef02eba042b9ad211",
+    "frontend-modern/src/pages/InfrastructureMap.tsx": "805d546e5667e9307837ea8dd3bc9198c63cc3e5833674fb91ddebeddb7f3460",
+    "frontend-modern/src/pages/Summary.tsx": "61619ddfe281d1fa50ceeaa51676b37264d74447b07b8500bd45640691a257ba"
+  },
+  "routes": [
+    "/summary",
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "One Summary entry in the desktop tab bar and in the phone header. No separate Map tab or button.",
+    "The Summary and Map tabs sit at the same height on both pages, so they do not move when switching.",
+    "On the Map the entry stays highlighted with aria-current true, and the Map tab is the current page.",
+    "The full mock estate's 12 tabs, including Settings and its badge, fit at 1440x900 and at 1024x768.",
+    "Nothing scrolls sideways at 390x844, and the start page button fits beside the two tabs.",
+    "Beside Summary the Map's filter button names what it counts, as in 55 tiles need attention, at 1440x900 and 390x844."
+  ],
+  "interactions": [
+    "Signed in, opened Summary, pressed Map, saw the drawing load and the browser tab title change to Map.",
+    "Used Back to return to Summary.",
+    "Opened both pages at 1440, 1024 and 390 pixels wide.",
+    "Read the console: a 401 from before sign-in, and at times an update plan request cut off by leaving the page."
+  ],
+  "browser": "Headless Chromium against a production build marked as a development build, with a private mock Pulse backend"
+}
