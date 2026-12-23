@@ -713,15 +713,44 @@ export const TrueNASProtectionTable: Component<{
                         <TableCell
                           class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
                         >
-                          <PlatformTableDateTimeValue
-                            value={parseBackupTimestampMs(completionTimestamp(point))}
-                            emptyText={completionTimestamp(point) ? 'Unknown' : '—'}
-                          />
+                          <Show
+                            when={Boolean(staleNotice()) && Boolean(completionTimestamp(point))}
+                            fallback={
+                              <PlatformTableDateTimeValue
+                                value={parseBackupTimestampMs(completionTimestamp(point))}
+                                emptyText={completionTimestamp(point) ? 'Unknown' : '—'}
+                              />
+                            }
+                          >
+                            <span
+                              class="opacity-50"
+                              title={staleNotice()!.detail}
+                              data-completed-reading="last-known"
+                            >
+                              <PlatformTableDateTimeValue
+                                value={parseBackupTimestampMs(completionTimestamp(point))}
+                                emptyText="Unknown"
+                              />
+                              <span class="sr-only">, last known</span>
+                            </span>
+                          </Show>
                         </TableCell>
                         <TableCell
                           class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content lg:table-cell`}
                         >
-                          {sizeLabel(point)}
+                          <Show
+                            when={Boolean(staleNotice()) && sizeLabel(point) !== '—'}
+                            fallback={sizeLabel(point)}
+                          >
+                            <span
+                              class="opacity-50"
+                              title={staleNotice()!.detail}
+                              data-size-reading="last-known"
+                            >
+                              {sizeLabel(point)}
+                              <span class="sr-only">, last known</span>
+                            </span>
+                          </Show>
                         </TableCell>
                         <TableCell class={getPlatformTableCellClassForKind('badge')}>
                           <span

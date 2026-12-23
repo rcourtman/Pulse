@@ -110,6 +110,14 @@ interface UseResourceDetailDrawerDerivedStateOptions {
   resourceRelationships?: Accessor<readonly ResourceRelationship[] | null | undefined>;
 }
 
+const isTrueNASDirectDrawerResource = (resource: Resource): boolean =>
+  resource.platformType === 'truenas' ||
+  resource.platformScopes?.includes('truenas') === true ||
+  resource.sources?.includes('truenas') === true ||
+  resource.storage?.platform === 'truenas' ||
+  Boolean(resource.truenas) ||
+  isTrueNASSystemResource(resource);
+
 export const useResourceDetailDrawerDerivedState = (
   options: UseResourceDetailDrawerDerivedStateOptions,
 ) => {
@@ -126,18 +134,19 @@ export const useResourceDetailDrawerDerivedState = (
   const resolveResourceLabel = (resourceId: string): string =>
     resolveResourceLabelInput?.(resourceId)?.trim() || resourceId;
   const dockerContainerStaleNoticeBase = createMemo(() =>
-    resource().type === 'app-container'
+    resource().type === 'app-container' && !isTrueNASDirectDrawerResource(resource())
       ? getDockerContainerStaleNotice(resource(), parentHost())
       : null,
   );
   // A container's dot reads its run state, health check, and Docker source
   // freshness, the same mapper its table row uses, so a stale or unhealthy
-  // container is not green here while amber/red in the row above. Kubernetes
-  // resources opened directly without a table-supplied indicator likewise avoid
-  // reading green when Kubernetes collection is stale, degraded, or errored.
+  // container is not green here while amber/red in the row above. Kubernetes,
+  // VMware, Proxmox secondary, and TrueNAS resources opened directly without a
+  // table-supplied indicator likewise avoid reading green when collection is
+  // stale, degraded, or errored.
   const statusIndicator = createMemo(() => {
     const current = resource();
-    if (current.type === 'app-container') {
+    if (current.type === 'app-container' && !isTrueNASDirectDrawerResource(current)) {
       return applyDockerSourceFreshness(current, mapDockerContainerStatus(current), () =>
         dockerContainerStaleNoticeBase(),
       );
@@ -145,6 +154,16 @@ export const useResourceDetailDrawerDerivedState = (
     const base =
       getAgentFirstReportStatusIndicator(current) ??
       getAgentStatusIndicator({ status: current.status });
+    if (
+      isTrueNASDirectDrawerResource(current) &&
+      base.variant !== 'danger' &&
+      base.variant !== 'warning'
+    ) {
+      const truenasFreshness = getTrueNASStaleNotice(current);
+      if (truenasFreshness) {
+        return { variant: 'warning' as const, label: truenasFreshness.badge };
+      }
+    }
     const isKubernetesDirectResource =
       current.type.startsWith('k8s-') ||
       current.type === 'pod' ||

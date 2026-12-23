@@ -43,10 +43,12 @@ import {
 import type { Resource, ResourceTrueNASAppMeta, ResourceTrueNASAppPort } from '@/types/resource';
 import {
   filterTrueNASApps,
+  formatTrueNASStaleBadge,
   getTrueNASResourceDisplayStatus,
   getTrueNASStaleNotice,
   partitionTrueNASResourceWarningSystems,
   type TrueNASAppStatusFilter,
+  type TrueNASStaleNotice,
 } from './truenasPageModel';
 
 const TRUENAS_APP_STATUS_OPTIONS: PlatformTableFilterOption<TrueNASAppStatusFilter>[] = [
@@ -142,11 +144,10 @@ const APP_ATTENTION_STATES = new Set(['crashed', 'deploying', 'stopping', 'error
 const APP_DANGER_STATES = new Set(['crashed', 'error', 'failed']);
 
 const appStatePresentation = (
-  resource: Resource,
   app: ResourceTrueNASAppMeta | undefined,
   fallbackVariant: ReturnType<typeof getSimpleStatusIndicator>['variant'],
   fallbackLabel: string,
-  nowMs?: number,
+  stale: TrueNASStaleNotice | null,
 ): {
   label: string;
   title?: string;
@@ -154,17 +155,17 @@ const appStatePresentation = (
 } => {
   const rawState = formatPlatformTableTitleCaseValue(app?.state, '');
   const normalized = (asTrimmedString(app?.state) ?? '').toLowerCase();
-  const stale = getTrueNASStaleNotice(resource, nowMs);
   if (stale) {
+    const staleBadge = formatTrueNASStaleBadge(stale);
     if (APP_ATTENTION_STATES.has(normalized)) {
       return {
-        label: `${rawState} · ${stale.badge}`,
+        label: `${rawState} · ${staleBadge}`,
         title: `Last reported ${rawState} · ${stale.detail}`,
         variant: APP_DANGER_STATES.has(normalized) ? 'danger' : 'warning',
       };
     }
     return {
-      label: stale.badge,
+      label: staleBadge,
       title: rawState ? `Last reported ${rawState} · ${stale.detail}` : stale.detail,
       variant: fallbackVariant === 'danger' ? 'danger' : 'warning',
     };
@@ -337,14 +338,9 @@ export const TrueNASAppsTable: Component<{
                 resource.id;
               const displayStatus = () => getTrueNASResourceDisplayStatus(resource);
               const indicator = () => getSimpleStatusIndicator(displayStatus());
+              const staleNotice = () => getTrueNASStaleNotice(resource, readStaleNow()());
               const appState = () =>
-                appStatePresentation(
-                  resource,
-                  app(),
-                  indicator().variant,
-                  indicator().label,
-                  readStaleNow()(),
-                );
+                appStatePresentation(app(), indicator().variant, indicator().label, staleNotice());
               const showAppState = () => isPlatformAttentionVariant(appState().variant);
               const metricsKey = () => buildMetricKeyForUnifiedResource(resource);
               const alertResourceIds = () => unifiedPlatformOverrideIdCandidates(resource);
@@ -358,11 +354,13 @@ export const TrueNASAppsTable: Component<{
               const ports = createMemo(() => formatPorts(app()));
               const images = createMemo(() => formatImages(app()));
               const isExpanded = () => drawer.isExpanded(resource);
+              const containerCount = () => appContainerCount(app());
               return (
                 <>
                   <TableRow
                     class={`${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs`}
                     data-truenas-app-row={resource.id}
+                    data-truenas-app-metrics-stale={staleNotice() ? 'true' : undefined}
                     onClick={() => drawer.toggle(resource)}
                   >
                     <TableCell class={getPlatformTableCellClassForKind('name')}>
@@ -419,30 +417,60 @@ export const TrueNASAppsTable: Component<{
                         when={cpuPercent() !== undefined}
                         fallback={<PlatformTableMetricFallback />}
                       >
-                        <ResponsiveMetricCell
-                          value={cpuPercent()!}
-                          type="cpu"
-                          resourceId={metricsKey()}
-                          isRunning={canRenderMetrics()}
-                          fallback={<PlatformTableMetricFallback />}
-                          thresholds={cpuThresholds()}
-                        />
+                        <div
+                          class={staleNotice() ? 'opacity-50' : undefined}
+                          title={staleNotice()?.detail}
+                          data-cpu-reading={staleNotice() ? 'last-known' : undefined}
+                        >
+                          <ResponsiveMetricCell
+                            value={cpuPercent()!}
+                            type="cpu"
+                            resourceId={metricsKey()}
+                            isRunning={canRenderMetrics()}
+                            fallback={<PlatformTableMetricFallback />}
+                            thresholds={cpuThresholds()}
+                          />
+                          <Show when={staleNotice()}>
+                            <span class="sr-only">, last known</span>
+                          </Show>
+                        </div>
                       </Show>
                     </TableCell>
                     <TableCell class={getPlatformTableCellClassForKind('metric-bar')}>
                       <Show when={memory().hasMetric} fallback={<PlatformTableMetricFallback />}>
-                        <StackedMemoryBar
-                          used={memory().used}
-                          total={memory().total}
-                          percentOnly={memory().percentOnly}
-                          thresholds={memoryThresholds()}
-                        />
+                        <div
+                          class={staleNotice() ? 'opacity-50' : undefined}
+                          title={staleNotice()?.detail}
+                          data-memory-reading={staleNotice() ? 'last-known' : undefined}
+                        >
+                          <StackedMemoryBar
+                            used={memory().used}
+                            total={memory().total}
+                            percentOnly={memory().percentOnly}
+                            thresholds={memoryThresholds()}
+                          />
+                          <Show when={staleNotice()}>
+                            <span class="sr-only">, last known</span>
+                          </Show>
+                        </div>
                       </Show>
                     </TableCell>
                     <TableCell
                       class={`${getPlatformTableCellClassForKind('numeric-value')} tabular-nums`}
                     >
-                      {appContainerCount(app()) || '-'}
+                      <Show
+                        when={Boolean(staleNotice()) && containerCount() > 0}
+                        fallback={containerCount() || '-'}
+                      >
+                        <span
+                          class="opacity-50"
+                          title={staleNotice()!.detail}
+                          data-containers-reading="last-known"
+                        >
+                          {containerCount()}
+                          <span class="sr-only">, last known</span>
+                        </span>
+                      </Show>
                     </TableCell>
                     <TableCell
                       class={`${getPlatformTableCellClassForKind('text')} hidden md:table-cell`}
@@ -459,12 +487,25 @@ export const TrueNASAppsTable: Component<{
                       </span>
                     </TableCell>
                     <TableCell class={getPlatformTableCellClassForKind('badge')}>
-                      <UpdatePills app={app()} />
+                      <div
+                        class={staleNotice() ? 'opacity-50' : undefined}
+                        title={staleNotice()?.detail}
+                        data-updates-reading={staleNotice() ? 'last-known' : undefined}
+                      >
+                        <UpdatePills app={app()} />
+                        <Show when={staleNotice()}>
+                          <span class="sr-only">, last known</span>
+                        </Show>
+                      </div>
                     </TableCell>
                   </TableRow>
                   <TrueNASResourceDetailRow
                     resource={resource}
-                    indicator={indicator()}
+                    indicator={
+                      showAppState()
+                        ? { variant: appState().variant, label: appState().label }
+                        : indicator()
+                    }
                     drawer={drawer}
                     colSpan={8}
                     resolveResourceLabel={resolveResourceLabel}
