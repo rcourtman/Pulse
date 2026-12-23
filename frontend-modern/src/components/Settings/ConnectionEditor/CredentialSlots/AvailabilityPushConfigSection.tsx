@@ -237,7 +237,7 @@ const AvailabilityPushConfigSection: Component<AvailabilityPushConfigSectionProp
               onFocus={(event) => event.currentTarget.select()}
             />
             <Show when={confirmRotatePushToken()}>
-              <p class="text-xs text-warning">
+              <p class="text-xs text-amber-700 dark:text-amber-300">
                 Rotating replaces the token immediately. Any job still calling the old URL will
                 receive 404.
               </p>
