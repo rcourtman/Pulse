@@ -349,7 +349,12 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 	default:
 		progress.RequestID, progress.ActionID, progress.NextTry, progress.Done = "", "", time.Time{}, true
 	}
-	save(&run, run.State == PatrolUpdateFailed)
+	if last := plan.LastRun; run.State == PatrolUpdateChecked && last != nil && last.State == PatrolUpdateInstalled {
+		// What was installed says more than that Patrol looked again since.
+		save(nil, false)
+	} else {
+		save(&run, run.State == PatrolUpdateFailed)
+	}
 	if run.State == PatrolUpdateSkipped {
 		p.logSkippedUpdate(plan, run, progress.Window)
 	} else {
@@ -430,7 +435,7 @@ func (p PatrolUpdatePlan) keptUp(status PatrolUpdateStatus, now time.Time) (Patr
 	if last := p.LastRun; !open && pending && last != nil && last.State == PatrolUpdateSkipped && !last.At.Before(p.UpdatedAt) {
 		return PatrolRoundAttention, last.Summary
 	}
-	return PatrolRoundOK, "Patrol keeps it updated " + p.Schedule() + "."
+	return PatrolRoundOK, "Patrol keeps it updated."
 }
 
 // backupGap says which backup is missing before Patrol may change a guest.
@@ -483,6 +488,7 @@ func (p *PatrolService) SaveUpdatePlan(plan PatrolUpdatePlan, now time.Time) (Pa
 	saved, err := p.GetUpdatePlanStore().Save(plan, now)
 	if err == nil {
 		p.resolveSettledUpdateFindings()
+		p.lookAgainSoon()
 	}
 	return saved, err
 }
@@ -491,8 +497,20 @@ func (p *PatrolService) DeleteUpdatePlan(resourceID string) error {
 	err := p.GetUpdatePlanStore().Delete(resourceID)
 	if err == nil {
 		p.resolveSettledUpdateFindings()
+		p.lookAgainSoon()
 	}
 	return err
+}
+
+// lookAgainSoon makes the next round due, so that what it says about a schedule
+// doesn't stay behind for minutes after someone changed it.
+func (p *PatrolService) lookAgainSoon() {
+	if p.rounds == nil {
+		return
+	}
+	p.rounds.mu.Lock()
+	defer p.rounds.mu.Unlock()
+	p.rounds.nextAt = time.Time{}
 }
 
 // resolveSettledUpdateFindings closes the findings of failed updates that no

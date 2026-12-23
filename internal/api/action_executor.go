@@ -412,10 +412,13 @@ func (e routedActionExecutor) CheckActionFeasible(ctx context.Context, actionID 
 	return checker.CheckActionFeasible(ctx, actionID, req, resource)
 }
 
+// actionPreflightUnavailable is the reason when no answer came back at all.
+const actionPreflightUnavailable = "agent_preflight_unavailable"
+
 func actionPreflightReadiness(capability string, result *agentexec.ActionPreflightResultPayload, err error) unified.ResourceActionReadiness {
 	readiness := unified.ResourceActionReadiness{Name: strings.TrimSpace(capability), Available: false}
 	if err != nil || result == nil {
-		readiness.ReasonCode = "agent_preflight_unavailable"
+		readiness.ReasonCode = actionPreflightUnavailable
 		readiness.Reason = "Pulse could not confirm that the exact operation is currently feasible on the target agent."
 		return readiness
 	}

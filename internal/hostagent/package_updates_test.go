@@ -1,6 +1,7 @@
 package hostagent
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
+	"github.com/rs/zerolog"
 )
 
 func TestParseAPTSimulatedUpgrades(t *testing.T) {
@@ -467,5 +469,23 @@ func TestPackageReportIsReadAgainAfterAnUpdate(t *testing.T) {
 	})
 	if got := report.Snapshot(context.Background(), false); got.PendingCount != 0 {
 		t.Fatalf("the report still says %d updates are waiting", got.PendingCount)
+	}
+}
+
+func TestPackageUpdateLookKeepsWhatAPTSaidOnTheMachine(t *testing.T) {
+	var log bytes.Buffer
+	m := newPackageUpdateManager("linux", newPackageManagerLease())
+	m.logger = zerolog.New(&log)
+	m.lookPath = func(string) (string, error) { return "/usr/bin/apt-get", nil }
+	m.run = func(context.Context, []string, string, ...string) packageUpdateCommandResult {
+		return packageUpdateCommandResult{exitCode: 100, err: errors.New("exit status 100"), stderr: "E: Malformed entry 1 in list file"}
+	}
+	for range 2 {
+		if snapshot := m.Snapshot(context.Background(), false); snapshot.Error == "" || strings.Contains(snapshot.Error, "Malformed") {
+			t.Fatalf("reported error = %q, want a closed reason", snapshot.Error)
+		}
+	}
+	if said := strings.Count(log.String(), "Malformed entry 1"); said != 1 {
+		t.Fatalf("logged %d times, want once: %s", said, log.String())
 	}
 }

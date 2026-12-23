@@ -5019,3 +5019,10 @@ move an unchanged function by half a line, and the gate reported it as a
 regression. Samples, thresholds and the choice of packages are unchanged.
 `scripts/BENCHMARK_EVIDENCE.md` describes what this does and doesn't control.
 Proof: `scripts/tests/test-ci-benchmarks.sh`.
+
+### A Proxmox node's Patrol tab loads when opened (23 December 2026)
+
+`NodeDrawer` reads whether Patrol looks at the node from the shared rounds store,
+which every row already reads. The Patrol section and its requests start only when
+the tab is opened, so opening a node costs no extra request.
+Proof: `NodeDrawer.test.tsx`.

@@ -510,7 +510,7 @@ func TestPatrolRoundSaysWhenAScheduleCannotRun(t *testing.T) {
 		rounds.round(time.Minute)
 		return rounds.check("pihole", PatrolRoundUpdates)
 	}
-	if check := look(PatrolUpdateStatus{Waiting: 2}); check.State != PatrolRoundOK || !strings.Contains(check.Summary, "every day") {
+	if check := look(PatrolUpdateStatus{Waiting: 2}); check.State != PatrolRoundOK || check.Summary != "Patrol keeps it updated." {
 		t.Fatalf("a schedule that works: %+v", check)
 	}
 	if check := rounds.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundOK {
@@ -530,5 +530,46 @@ func TestPatrolRoundSaysWhenAScheduleCannotRun(t *testing.T) {
 	// Somebody else installed them.
 	if check := look(PatrolUpdateStatus{}); check.State != PatrolRoundOK {
 		t.Fatalf("nothing left to install: %+v", check)
+	}
+}
+
+func TestPatrolKeepsWhatItInstalledWhenItOnlyLooksAgain(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.installer.status.Packages = []string{"a", "b", "c"}
+	h.sweep(0)
+	h.installer.status = PatrolUpdateStatus{CanCheck: true}
+	h.installer.run = func(PatrolUpdateRequest) PatrolUpdateRun {
+		return PatrolUpdateRun{State: PatrolUpdateChecked, Summary: "Looked for new updates."}
+	}
+	if plan := h.sweep(24 * time.Hour); len(h.installer.requests) != 2 || plan.LastRun.Summary != "Installed 3 updates: a, b and c." || !plan.Progress.Checked {
+		t.Fatalf("after looking again: %+v, %+v", plan.LastRun, plan.Progress)
+	}
+}
+
+func TestPatrolLogSaysASkippedUpdateOnce(t *testing.T) {
+	rounds := newPatrolRounds()
+	now := time.Now()
+	look := func(summary string) int {
+		looked := &PatrolRoundResource{ResourceID: "pihole", Checks: []PatrolRoundCheck{{ID: PatrolRoundUpdates, State: PatrolRoundAttention, Summary: summary}}}
+		rounds.follow(looked, nil, false, now)
+		return len(rounds.log)
+	}
+	rounds.write(PatrolLogEntry{At: now, Kind: PatrolLogSkipped, ResourceID: "pihole", Summary: "No recent backup."})
+	if entries := look("No recent backup."); entries != 1 {
+		t.Fatalf("%d entries for one skipped update", entries)
+	}
+	if entries := look("Commands are off."); entries != 2 {
+		t.Fatalf("%d entries, and the new problem is missing", entries)
+	}
+}
+
+func TestPatrolLooksAgainSoonAfterAScheduleChanged(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.patrol.rounds.nextAt = h.now.Add(time.Hour)
+	if err := h.patrol.DeleteUpdatePlan("pihole"); err != nil {
+		t.Fatal(err)
+	}
+	if !h.patrol.rounds.nextAt.IsZero() {
+		t.Fatal("the last round still speaks of the schedule")
 	}
 }

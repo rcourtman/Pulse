@@ -213,7 +213,8 @@ export const PatrolUpdatesPanel: Component = () => {
   const Planned: Component<{ subject: PatrolUpdateSubject }> = (props) => {
     const plan = () => props.subject.plan!;
     const status = () => props.subject.status;
-    const trouble = () => Boolean(plan().stopped || status().gap);
+    const trouble = () =>
+      Boolean(plan().stopped || status().gap || plan().last_run?.state === 'skipped');
     return (
       <li class="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
         <div class="flex min-w-0 items-start gap-2 text-sm">

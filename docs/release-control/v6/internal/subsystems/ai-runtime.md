@@ -9399,3 +9399,10 @@ a machine made before Patrol's last update there is never acted on. Right after 
 start, a missing command connection is waited for and not reported as turned off.
 A failed check on a machine is `unknown`, never nothing waiting. Proofs:
 `patrol_updates_test.go`, `patrol_rounds_test.go`.
+
+### One skipped update is said once (23 December 2026)
+
+A round does not log an `automatic_updates` problem that the log already carries
+as a skipped update. Looking again without anything to install keeps the last
+install as the last run. A changed schedule makes the next round due at once.
+Proofs: `patrol_updates_test.go`.

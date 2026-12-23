@@ -15822,3 +15822,9 @@ resource with an update schedule. Log entries gain the kind `skipped`.
 `GET /api/ai/patrol/updates` returns a `gap` instead of `waiting: 0` when the last
 check on the machine itself failed. Proofs: `patrol_updates_test.go`,
 `patrol_rounds_test.go`.
+
+### No answer from the agent is said plainly (23 December 2026)
+
+An update that Patrol did not start because of `agent_preflight_unavailable` says
+in `last_run` that the Pulse agent did not answer in time. The reason code and the
+reason on the action record are unchanged. Proof: `patrol_updates_test.go`.

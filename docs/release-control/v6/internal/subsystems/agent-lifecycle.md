@@ -12862,3 +12862,9 @@ accept the new code by its shape. Proofs: `container_package_updates_test.go`.
 `internal/api/patrol_updates.go` reads the inspection error that a report already
 carries for the machine itself, and shows why instead of nothing waiting. What
 agents report and how they install are unchanged. Proof: `patrol_updates_test.go`.
+
+### The agent logs why a look at its packages failed (23 December 2026)
+
+When APT can't work out which updates are waiting, the agent writes APT's own
+words to its local log. The report still carries only the closed reason.
+Proof: `package_updates_test.go`.

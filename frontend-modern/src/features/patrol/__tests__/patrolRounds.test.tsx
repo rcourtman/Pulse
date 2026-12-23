@@ -211,6 +211,34 @@ describe('what needs you', () => {
     expect(screen.getByText(/can't see security updates on 1 of 3 systems\./)).toBeInTheDocument();
   });
 
+  it('does not offer to install what a stuck schedule already covers', async () => {
+    await show(
+      PatrolRoundsPanel,
+      round({
+        checks: [
+          {
+            id: 'security_updates',
+            ok: 0,
+            notes: 1,
+            attention: 0,
+            unknown: 0,
+            noted: [{ summary: '1 security update waiting.', resource_ids: ['pve'] }],
+          },
+        ],
+        resources: [
+          {
+            resource_id: 'pve',
+            name: 'pve',
+            type: 'agent',
+            state: 'attention',
+            issues: [issue('automatic_updates', 'Commands are off.')],
+          },
+        ],
+      }),
+    );
+    expect(screen.queryByText(/Security updates are waiting/)).toBeNull();
+  });
+
   it('leads to the schedules that cannot run', async () => {
     const stuck = "Patrol can't keep it updated. Commands are off.";
     await show(

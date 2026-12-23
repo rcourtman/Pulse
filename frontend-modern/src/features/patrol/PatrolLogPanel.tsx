@@ -91,7 +91,7 @@ export const PatrolHandledPanel: Component = () => {
   const handled = createMemo(() =>
     entries().filter(
       (entry) =>
-        (entry.kind === 'updated' || entry.kind === 'failed' || entry.kind === 'skipped') &&
+        (entry.kind === 'updated' || entry.kind === 'failed') &&
         now() - Date.parse(entry.at) < RECENT_MS,
     ),
   );

@@ -9,7 +9,11 @@ import { ObjectDrawerCollapseButton } from '@/components/shared/ObjectDrawerHead
 import { Subtabs } from '@/components/shared/Subtabs';
 import { WebInterfaceLink } from '@/components/shared/WebInterfaceLink';
 import { nodeOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
+import { PatrolTabLabel } from '@/features/patrol/PatrolTabLabel';
+import { ResourcePatrolSection } from '@/features/patrol/ResourcePatrolSection';
 import { useAlertsActivation } from '@/stores/alertsActivation';
+import { patrolRoundsStore } from '@/stores/patrolRounds';
+import { sessionCanExecuteAI } from '@/stores/sessionCapabilities';
 import type { Alert, Disk, Node } from '@/types/api';
 import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
 import { getNodeDisplayName } from '@/utils/nodes';
@@ -42,7 +46,7 @@ interface NodeDrawerProps {
   onClose?: () => void;
 }
 
-type NodeDrawerTab = 'overview' | 'manage';
+type NodeDrawerTab = 'overview' | 'patrol' | 'manage';
 
 export const NodeDrawer: Component<NodeDrawerProps> = (props) => {
   const [activeTab, setActiveTab] = createSignal<NodeDrawerTab>('overview');
@@ -75,6 +79,8 @@ export const NodeDrawer: Component<NodeDrawerProps> = (props) => {
   );
 
   const historyWindow = createHistoryWindowControl();
+  const showsPatrol = () =>
+    sessionCanExecuteAI() || patrolRoundsStore.forResource(props.node.id) !== undefined;
 
   return (
     <section class="space-y-2.5" aria-labelledby={headingId()} data-testid="node-drawer">
@@ -86,6 +92,7 @@ export const NodeDrawer: Component<NodeDrawerProps> = (props) => {
         onChange={(value) => setActiveTab(value as NodeDrawerTab)}
         tabs={[
           { value: 'overview', label: 'Overview' },
+          ...(showsPatrol() ? [{ value: 'patrol', label: <PatrolTabLabel /> }] : []),
           { value: 'manage', label: 'Manage' },
         ]}
         leading={
@@ -148,6 +155,10 @@ export const NodeDrawer: Component<NodeDrawerProps> = (props) => {
           metricAlerts={ownAlerts()}
         />
       </div>
+
+      <Show when={activeTab() === 'patrol'}>
+        <ResourcePatrolSection resourceId={props.node.id} resourceName={displayName()} />
+      </Show>
 
       <div class={`[overflow-anchor:none] ${activeTab() === 'manage' ? '' : 'hidden'}`}>
         <Show when={activeTab() === 'manage'}>
