@@ -2703,6 +2703,17 @@ Runs a focused investigation for an alert payload (used by the UI).
     notifies you when it trips. Responses then carry `watch`: `kind`, `state`
     (`checking`, `ok`, `tripped`, or `unknown` when the data is missing),
     `summary`, `checked_at`, and `tripped_at` while a reported problem is open.
+- `GET /api/ai/patrol/rounds` (`monitoring:read`)
+  - Returns what Patrol found when it last looked at everything, without AI:
+    `enabled`, `completed_at`, `next_at`, `interval_seconds`, `total`,
+    `attention`, totals per check in `checks`, and `resources` with their
+    `state` (`ok`, `note`, `attention` or `unknown`) and `issues`.
+  - `?resource_id={resource_id}` returns every check of one resource instead, in
+    `checks`. `?log` returns `log`, what Patrol noticed and did, newest first.
+- `POST /api/ai/patrol/rounds` (`ai:execute`, and permission to execute actions)
+  - Body: one of `{"now": true}` to look again now, `{"enabled": false}` to turn
+    these checks off or on, or `{"resource_id": "...", "check": "...",
+    "accepted": true}` to say a problem is fine. Returns the same as `GET`.
 - `POST /api/ai/patrol/instructions/read` (`ai:execute`, and permission to
   execute actions)
   - Body: `{"text": "...", "resource_id": "..."}`. Explains how Patrol reads an

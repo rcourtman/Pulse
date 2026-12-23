@@ -579,13 +579,18 @@ type HostPackageUpdateStatus struct {
 	CheckedAt          time.Time                     `json:"checkedAt,omitempty"`
 	ObservedAt         time.Time                     `json:"observedAt,omitempty"`
 	RebootRequired     bool                          `json:"rebootRequired,omitempty"`
-	Error              string                        `json:"error,omitempty"`
+	// OSName and OSVersion identify the system inside an LXC container, which
+	// Proxmox itself can't tell. A machine reports its own separately.
+	OSName    string `json:"osName,omitempty"`
+	OSVersion string `json:"osVersion,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 
 type HostPackageUpdate struct {
 	Name             string `json:"name"`
 	InstalledVersion string `json:"installedVersion,omitempty"`
 	AvailableVersion string `json:"availableVersion,omitempty"`
+	Security         bool   `json:"security,omitempty"`
 }
 
 type HostStorageCleanupStatus struct {

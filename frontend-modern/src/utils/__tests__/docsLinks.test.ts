@@ -1080,6 +1080,8 @@ describe('docsLinks', () => {
     expect(apiReference).toContain('`POST /api/ai/patrol/objectives`');
     expect(apiReference).toContain('`PATCH /api/ai/patrol/objectives/{id}`');
     expect(apiReference).toContain('`POST /api/ai/patrol/instructions/read`');
+    expect(apiReference).toContain('`GET /api/ai/patrol/rounds`');
+    expect(apiReference).toContain('`POST /api/ai/patrol/rounds`');
     expect(apiReference).toContain('Clients cannot submit either');
     expect(apiReference).toContain('validated, installed read-only observer with a live');
     expect(apiReference).toContain('`409 patrol_objective_revision_conflict`');

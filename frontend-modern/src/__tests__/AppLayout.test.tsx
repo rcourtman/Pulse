@@ -34,13 +34,25 @@ const patrolFindingMockState = vi.hoisted(() => ({
 const actionInboxMockState = vi.hoisted(() => ({
   pendingActionCount: 0,
 }));
+const patrolRoundsMockState = vi.hoisted(() => ({
+  on: false,
+  resources: [] as { resource_id: string; state: string }[],
+}));
 const preloadRouteModuleMock = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 
 vi.mock('@/stores/aiIntelligence', () => ({
   aiIntelligenceStore: {
-    get patrolOpenWorkCount() {
-      return patrolFindingMockState.openCount;
+    get patrolOpenWorkSubjects() {
+      return Array.from({ length: patrolFindingMockState.openCount }, (_, i) => `finding-${i}`);
     },
+  },
+}));
+
+vi.mock('@/stores/patrolRounds', () => ({
+  patrolRoundsStore: {
+    use: () => {},
+    on: () => patrolRoundsMockState.on,
+    rounds: () => (patrolRoundsMockState.on ? patrolRoundsMockState : null),
   },
 }));
 
@@ -155,6 +167,8 @@ describe('AppLayout navigation icons', () => {
     window.history.replaceState({}, '', '/settings/infrastructure');
     resetPrimaryNavigationRouteMemory();
     patrolFindingMockState.openCount = 0;
+    patrolRoundsMockState.on = false;
+    patrolRoundsMockState.resources = [];
     actionInboxMockState.pendingActionCount = 0;
     preloadRouteModuleMock.mockReset();
     preloadRouteModuleMock.mockResolvedValue(undefined);
@@ -336,14 +350,14 @@ describe('AppLayout navigation icons', () => {
     expect(systemGroup).toBeTruthy();
 
     const desktopPatrolTab = within(systemGroup as HTMLElement).getByRole('link', {
-      name: 'Patrol: 2 open Patrol findings',
+      name: 'Patrol: 2 things need you in Patrol',
     });
     expect(desktopPatrolTab.textContent?.trim()).toBe('Patrol 2');
     expect(within(systemGroup as HTMLElement).queryByText('Needs Attention')).toBeNull();
 
     const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
     const mobilePatrolTab = within(mobileNav).getByRole('link', {
-      name: 'Patrol: 2 open Patrol findings',
+      name: 'Patrol: 2 things need you in Patrol',
     });
     expect(mobilePatrolTab).toHaveTextContent('Patrol');
     expect(mobilePatrolTab).toHaveTextContent('2');
@@ -356,7 +370,24 @@ describe('AppLayout navigation icons', () => {
     expect(within(mobileNav).queryByText('Needs Attention')).toBeNull();
   });
 
-  it('hides the Patrol tab on desktop and mobile while AI is off (#905)', () => {
+  it('keeps the Patrol tab while AI is off when Patrol makes its rounds', () => {
+    aiAvailabilityStore.setEnabled(false);
+    patrolRoundsMockState.on = true;
+    patrolRoundsMockState.resources = [
+      { resource_id: 'finding-0', state: 'attention' },
+      { resource_id: 'vm-1', state: 'ok' },
+    ];
+    // The same thing in both counts once.
+    patrolFindingMockState.openCount = 1;
+    renderLayout();
+
+    const desktopNav = screen.getByRole('navigation', { name: 'Primary navigation' });
+    expect(
+      within(desktopNav).getByRole('link', { name: 'Patrol: 1 thing needs you in Patrol' }),
+    ).toHaveAttribute('href', '/patrol');
+  });
+
+  it("hides the Patrol tab on desktop and mobile while AI and Patrol's rounds are off (#905)", () => {
     aiAvailabilityStore.setEnabled(false);
     renderLayout();
 

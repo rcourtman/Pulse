@@ -230,6 +230,88 @@ export interface PatrolAutopilotStatus {
   acceptedLimits: PatrolAutopilotAcceptedLimits;
 }
 
+/** What one check of Patrol's rounds found. */
+export interface PatrolRoundCheck {
+  id: string;
+  state: 'ok' | 'note' | 'attention' | 'unknown';
+  summary: string;
+  /** Someone said this is fine. */
+  accepted?: boolean;
+}
+
+export interface PatrolRoundResource {
+  resource_id: string;
+  name: string;
+  type: string;
+  state: PatrolRoundCheck['state'];
+  issues?: PatrolRoundCheck[];
+}
+
+export interface PatrolRoundCheckTotals {
+  id: string;
+  ok: number;
+  notes: number;
+  attention: number;
+  unknown: number;
+  /** Why Patrol couldn't check, most common reason first. */
+  gaps?: { summary: string; resource_ids: string[] }[];
+}
+
+/** Patrol's last look at everything. It uses no AI. */
+export interface PatrolRounds {
+  enabled: boolean;
+  completed_at?: string;
+  next_at?: string;
+  interval_seconds?: number;
+  total: number;
+  attention: number;
+  checks: PatrolRoundCheckTotals[];
+  resources: PatrolRoundResource[];
+}
+
+const PATROL_ROUNDS_PATH = '/api/ai/patrol/rounds';
+
+export async function getPatrolRounds(): Promise<PatrolRounds> {
+  return apiFetchJSON<PatrolRounds>(PATROL_ROUNDS_PATH);
+}
+
+/** Everything the last round found for one resource. */
+export async function getPatrolRoundChecks(resourceId: string): Promise<PatrolRoundCheck[]> {
+  const response = await apiFetchJSON<{ checks?: PatrolRoundCheck[] }>(
+    `${PATROL_ROUNDS_PATH}?resource_id=${encodeURIComponent(resourceId)}`,
+  );
+  return arrayOrEmpty(response.checks);
+}
+
+/** Something Patrol noticed or did. */
+export interface PatrolLogEntry {
+  at: string;
+  kind: 'started' | 'problem' | 'cleared' | 'updated' | 'failed';
+  resource_id?: string;
+  name?: string;
+  check?: string;
+  summary?: string;
+}
+
+export async function getPatrolLog(): Promise<PatrolLogEntry[]> {
+  const response = await apiFetchJSON<{ log?: PatrolLogEntry[] }>(`${PATROL_ROUNDS_PATH}?log`);
+  return arrayOrEmpty(response.log);
+}
+
+/** Makes a round now, turns rounds on or off, or accepts a problem as it is. */
+export async function changePatrolRounds(
+  change:
+    | { now: true }
+    | { enabled: boolean }
+    | { resource_id: string; check: string; accepted: boolean },
+): Promise<PatrolRounds> {
+  return apiFetchJSON<PatrolRounds>(PATROL_ROUNDS_PATH, {
+    method: 'POST',
+    body: JSON.stringify(change),
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
 export async function getPatrolObjectives(): Promise<PatrolObjective[]> {
   const response = await apiFetchJSON<{ objectives?: PatrolObjective[] }>(
     '/api/ai/patrol/objectives',

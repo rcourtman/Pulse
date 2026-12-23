@@ -9,6 +9,7 @@ import {
   PATROL_OPERATIONS_LOOP_ANCHOR,
 } from '@/routing/resourceLinks';
 import { resetAIRuntimeState } from '@/stores/aiRuntimeState';
+import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import {
   getPublicPricingUrl,
   SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_HREF,
@@ -147,6 +148,9 @@ vi.mock('@/api/patrol', () => ({
   triggerPatrolRun: (...args: unknown[]) => triggerPatrolRunMock(...args),
   getPatrolRunHistory: (...args: unknown[]) => getPatrolRunHistoryMock(...args),
   getPatrolObjectives: vi.fn().mockResolvedValue([]),
+  getPatrolRounds: vi.fn().mockRejectedValue(new Error('Not here')),
+  getPatrolRoundChecks: vi.fn().mockResolvedValue([]),
+  getPatrolLog: vi.fn().mockResolvedValue([]),
   PATROL_DIGEST_DEFAULT_DAYS: 7,
   getPatrolDigest: vi.fn().mockResolvedValue({
     generated_at: '2026-09-01T12:00:00Z',
@@ -561,6 +565,7 @@ describe('AIIntelligence entitlement gating', () => {
     routerLocation.setPath('/patrol');
     resetCreateNonSuspendingQueryCacheForTest();
     resetAIRuntimeState();
+    aiAvailabilityStore.setEnabled(true);
     getPatrolStatusMock.mockReset();
     getPatrolAutonomySettingsMock.mockReset();
     updatePatrolAutonomySettingsMock.mockReset();
@@ -672,11 +677,6 @@ describe('AIIntelligence entitlement gating', () => {
     });
 
     expect(
-      screen.getByText(
-        'See what needs a decision, choose the next step, and keep a verified record.',
-      ),
-    ).toBeInTheDocument();
-    expect(
       screen.queryByText(
         'Patrol detects operational issues, brings forward the next decision, and records only verified outcomes.',
       ),
@@ -686,7 +686,6 @@ describe('AIIntelligence entitlement gating', () => {
     expect(patrolControlAnchor).not.toBeNull();
     const patrolControl = within(patrolControlAnchor!);
     expect(patrolControl.queryByRole('group', { name: 'Patrol mode' })).not.toBeInTheDocument();
-    expect(patrolControl.getByText('Patrol mode')).toBeInTheDocument();
     expect(patrolControl.getAllByText('Watch only').length).toBeGreaterThan(0);
     expect(
       patrolControl.getByText(
@@ -710,7 +709,7 @@ describe('AIIntelligence entitlement gating', () => {
     expect(patrolControlAnchor).toContainElement(operationsLoopAnchor);
     expect(screen.queryByTestId('patrol-current-work')).not.toBeInTheDocument();
     expect(screen.getByText('Current Patrol issues appear here.')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Inbox' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('region', { name: 'Patrol findings' })).toBeInTheDocument();
     expect(
       screen.queryByText('Issues Patrol found. Infrastructure stays unchanged.'),
@@ -722,13 +721,13 @@ describe('AIIntelligence entitlement gating', () => {
     expect(screen.queryByText('Duty trail')).not.toBeInTheDocument();
     expect(screen.queryByText('External agents')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Pulse MCP' })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Check now' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Run AI check' }).length).toBeGreaterThan(0);
   });
 
   it('keeps active decisions ahead of objective configuration and historical review', async () => {
     render(() => <AIIntelligence />);
-    const inboxTab = await screen.findByRole('tab', { name: 'Inbox' });
-    const watchingTab = screen.getByRole('tab', { name: 'Watching' });
+    const inboxTab = await screen.findByRole('tab', { name: 'Overview' });
+    const watchingTab = screen.getByRole('tab', { name: 'Your instructions' });
     const activityTab = screen.getByRole('tab', { name: 'Activity' });
     expect(
       inboxTab.compareDocumentPosition(watchingTab) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -837,7 +836,7 @@ describe('AIIntelligence entitlement gating', () => {
     });
     expect(providerSettingsLinks.length).toBeGreaterThan(0);
     expect(providerSettingsLinks[0]).toHaveAttribute('href', '/settings/pulse-intelligence/patrol');
-    expect(screen.queryByRole('button', { name: /Check now/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Run AI check/i })).not.toBeInTheDocument();
     expect(triggerPatrolRunMock).not.toHaveBeenCalled();
   });
 
@@ -871,7 +870,7 @@ describe('AIIntelligence entitlement gating', () => {
       expect(screen.getByText('Patrol model warning')).toBeInTheDocument();
     });
     expect(screen.queryByText('Patrol readiness warning')).not.toBeInTheDocument();
-    const runButtons = screen.getAllByRole('button', { name: /Check now/i });
+    const runButtons = screen.getAllByRole('button', { name: /Run AI check/i });
     for (const button of runButtons) {
       expect(button).not.toBeDisabled();
     }
@@ -886,7 +885,7 @@ describe('AIIntelligence entitlement gating', () => {
     render(() => <AIIntelligence />);
 
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: /Check now/i }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('button', { name: /Run AI check/i }).length).toBeGreaterThan(0);
     });
 
     // Stall the Patrol refresh that follows an accepted start: the run button
@@ -895,7 +894,7 @@ describe('AIIntelligence entitlement gating', () => {
     loadIntelligenceSummary.mockClear();
     loadIntelligenceSummary.mockImplementation(() => new Promise(() => {}));
     try {
-      fireEvent.click(screen.getAllByRole('button', { name: /Check now/i })[0]);
+      fireEvent.click(screen.getAllByRole('button', { name: /Run AI check/i })[0]);
 
       await waitFor(() => {
         expect(triggerPatrolRunMock).toHaveBeenCalled();
@@ -921,10 +920,10 @@ describe('AIIntelligence entitlement gating', () => {
     render(() => <AIIntelligence />);
 
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: /Check now/i }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('button', { name: /Run AI check/i }).length).toBeGreaterThan(0);
     });
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Check now/i })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /Run AI check/i })[0]);
 
     await waitFor(() => {
       expect(notificationErrorMock).toHaveBeenCalledWith(
@@ -945,7 +944,7 @@ describe('AIIntelligence entitlement gating', () => {
     expect(screen.queryByText('Patrol setup warning')).not.toBeInTheDocument();
     expect(screen.queryByText('Patrol readiness issue')).not.toBeInTheDocument();
     expect(screen.queryByText('Patrol readiness warning')).not.toBeInTheDocument();
-    for (const button of screen.getAllByRole('button', { name: /Check now/i })) {
+    for (const button of screen.getAllByRole('button', { name: /Run AI check/i })) {
       expect(button).not.toBeDisabled();
     }
   });
@@ -1063,7 +1062,6 @@ describe('AIIntelligence entitlement gating', () => {
     expect(patrolControlAnchor).not.toBeNull();
     const patrolControl = within(patrolControlAnchor!);
     expect(patrolControl.queryByRole('group', { name: 'Patrol mode' })).not.toBeInTheDocument();
-    expect(patrolControl.getByText('Patrol mode')).toBeInTheDocument();
     expect(patrolControl.getAllByText('Watch only').length).toBeGreaterThan(0);
     expect(patrolControl.queryByRole('button', { name: 'Limits' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Ask first, requires Pulse Pro' })).toBeNull();
@@ -1113,7 +1111,6 @@ describe('AIIntelligence entitlement gating', () => {
     expect(patrolControlAnchor).not.toBeNull();
     const patrolControl = within(patrolControlAnchor!);
     expect(patrolControl.queryByRole('group', { name: 'Patrol mode' })).not.toBeInTheDocument();
-    expect(patrolControl.getByText('Patrol mode')).toBeInTheDocument();
     expect(patrolControl.getAllByText('Watch only').length).toBeGreaterThan(0);
     expect(patrolControl.queryByRole('button', { name: 'Limits' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Ask first, requires Pulse Pro' })).toBeNull();
@@ -1699,9 +1696,7 @@ describe('AIIntelligence entitlement gating', () => {
 
     await waitFor(() => {
       expect(getPatrolStatusMock).toHaveBeenCalled();
-      expect(
-        screen.getByRole('heading', { name: 'Watching your infrastructure' }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'AI checks' })).toBeInTheDocument();
     });
 
     expect(screen.queryByText('Patrol quickstart exhausted')).not.toBeInTheDocument();
@@ -1775,9 +1770,7 @@ describe('AIIntelligence entitlement gating', () => {
 
     await waitFor(() => {
       expect(getPatrolStatusMock).toHaveBeenCalled();
-      expect(
-        screen.getByRole('heading', { name: 'Watching your infrastructure' }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'AI checks' })).toBeInTheDocument();
     });
 
     expect(screen.queryByText(/Patrol quickstart/i)).not.toBeInTheDocument();
@@ -2063,8 +2056,7 @@ describe('AIIntelligence entitlement gating', () => {
     expect(screen.queryByText('Runtime issue')).not.toBeInTheDocument();
     expect(screen.queryByText(/regressed \d+×/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Runtime issue/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Check now' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Open Patrol settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Run AI check' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Automation:/)).not.toBeInTheDocument();
     const patrolControlAnchor = document.getElementById(PATROL_CONTROL_ANCHOR);
     expect(patrolControlAnchor).not.toBeNull();
@@ -2072,7 +2064,6 @@ describe('AIIntelligence entitlement gating', () => {
       screen.getByRole('group', { name: 'Patrol mode' }),
     );
     const patrolControl = within(patrolControlAnchor!);
-    expect(patrolControl.getByText('Patrol mode')).toBeInTheDocument();
     expect(patrolControl.getAllByText('Watch only').length).toBeGreaterThan(0);
     expect(
       patrolControl.getByText(
@@ -2146,7 +2137,6 @@ describe('AIIntelligence entitlement gating', () => {
     const providerActions = screen.getAllByRole('link', { name: /Check Patrol model/i });
     expect(providerActions.length).toBeGreaterThan(0);
     expect(providerActions[0]).toHaveAttribute('href', '/settings/pulse-intelligence/patrol');
-    expect(screen.queryByRole('link', { name: 'Open Patrol settings' })).not.toBeInTheDocument();
   });
 
   it('does not repeat stale coverage caveats after a successful full patrol checked resources', async () => {

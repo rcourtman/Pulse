@@ -159,3 +159,13 @@ func TestContainerPackageUpdatesNeedAReadyProxmoxNode(t *testing.T) {
 		}
 	}
 }
+
+func TestParseOSRelease(t *testing.T) {
+	id, version := parseOSRelease("PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nID=debian\nVERSION_ID=\"12\"\n")
+	if id != "debian" || version != "12" {
+		t.Fatalf("got %q, %q", id, version)
+	}
+	if id, version = parseOSRelease("ID=$(reboot)\nVERSION_ID=<b>12</b>\n"); id != "" || version != "" {
+		t.Fatalf("kept %q, %q", id, version)
+	}
+}

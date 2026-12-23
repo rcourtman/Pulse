@@ -12813,3 +12813,12 @@ the sign-in.
 ### Patrol reasoning effort setting unchanged for agents (23 December 2026)
 
 Adding optional `patrol_reasoning_effort` on `/api/settings/ai` (`internal/api/ai_handlers.go`) configures only Patrol AI provider reasoning requests (`Pulse#7280`) and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
+
+### Security updates and the system inside a container (23 December 2026)
+
+An APT inventory marks each waiting package that comes from a security archive
+(`security`), read from the origin that `apt-get` prints. For an LXC container the
+node's agent also reads `/etc/os-release` through the same allowlisted `pct exec`
+path and reports `osName` and `osVersion`. Both are read-only, follow the
+package-check consent, and are optional, so older agents and servers keep working.
+Proofs: `package_updates_test.go`, `container_package_updates_test.go`.

@@ -25,6 +25,7 @@ var containerPackageCommands = [][]string{
 	{"env", "DEBIAN_FRONTEND=noninteractive", "APT_LISTCHANGES_FRONTEND=none", "NEEDRESTART_MODE=a",
 		"apt-get", "-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold", "upgrade"},
 	{"dpkg", "--audit"},
+	{"cat", "/etc/os-release"},
 }
 
 // isContainerPackageInvocation accepts `pct exec <vmid> -- ` followed by one of
@@ -103,6 +104,14 @@ func (c *containerPackageUpdates) manager(vmid int) *packageUpdateManager {
 		command = append(append(command, name), args...)
 		return packageCommandResult(c.typed.runCommand(ctx, nil, typedActionCatalogContainerPackage, "pct", command...))
 	}
+	// Proxmox knows only which family the system belongs to, not its version.
+	manager.osRelease = func(ctx context.Context) (string, string) {
+		result := manager.run(ctx, nil, "cat", "/etc/os-release")
+		if result.err != nil || result.exitCode != 0 {
+			return "", ""
+		}
+		return parseOSRelease(result.stdout)
+	}
 	c.managers[vmid] = manager
 	return manager
 }
@@ -130,6 +139,28 @@ func proxmoxLXCUsesAPT(config string) bool {
 		}
 	}
 	return false
+}
+
+// parseOSRelease reads the ID and version of a system. The file is data from
+// inside a container, so anything but a plain word is left out.
+func parseOSRelease(content string) (id, version string) {
+	value := func(raw string) string {
+		raw = strings.Trim(strings.TrimSpace(raw), `"'`)
+		if len(raw) > 32 || strings.ContainsFunc(raw, func(r rune) bool {
+			return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '.' && r != '-' && r != '_'
+		}) {
+			return ""
+		}
+		return raw
+	}
+	for line := range strings.Lines(content) {
+		if raw, found := strings.CutPrefix(line, "ID="); found {
+			id = value(raw)
+		} else if raw, found := strings.CutPrefix(line, "VERSION_ID="); found {
+			version = value(raw)
+		}
+	}
+	return id, version
 }
 
 // refresh inspects the running containers in the background, one at a time.

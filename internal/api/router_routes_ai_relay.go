@@ -161,6 +161,17 @@ func (r *Router) registerAIRelayRoutesGroup() {
 	}
 	r.mux.HandleFunc("/api/ai/patrol/objectives", RequireAuth(r.config, RequireScope(config.ScopeAIExecute, patrolObjectiveRoute(r.aiSettingsHandler.HandlePatrolObjectives))))
 	r.mux.HandleFunc("/api/ai/patrol/objectives/", RequireAuth(r.config, RequireScope(config.ScopeAIExecute, patrolObjectiveRoute(r.aiSettingsHandler.HandlePatrolObjective))))
+	// What a round found is monitoring data, so everyone who may see the
+	// resources may see it. Accepting a problem is an instruction to Patrol.
+	patrolRoundsRead := RequireScope(config.ScopeMonitoringRead, r.aiSettingsHandler.HandlePatrolRounds)
+	patrolRoundsWrite := RequireScope(config.ScopeAIExecute, patrolObjectiveRoute(r.aiSettingsHandler.HandlePatrolRounds))
+	r.mux.HandleFunc("/api/ai/patrol/rounds", RequireAuth(r.config, func(w http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodGet {
+			patrolRoundsRead(w, req)
+			return
+		}
+		patrolRoundsWrite(w, req)
+	}))
 	r.mux.HandleFunc("/api/ai/patrol/instructions/read", RequireAuth(r.config, RequireScope(config.ScopeAIExecute, patrolObjectiveRoute(r.aiSettingsHandler.HandlePatrolInstruction))))
 	// Connecting an app stores a secret and makes Pulse send requests to an
 	// address the caller chose, so it is a settings change, not a Patrol one.

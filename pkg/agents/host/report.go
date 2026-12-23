@@ -357,7 +357,11 @@ type PackageUpdateStatus struct {
 	KernelInventory    *KernelInventory   `json:"kernelInventory,omitzero"`
 	CheckedAt          time.Time          `json:"checkedAt,omitempty"`
 	RebootRequired     bool               `json:"rebootRequired,omitempty"`
-	Error              string             `json:"error,omitempty"`
+	// OSName and OSVersion identify the system inside an LXC container, which
+	// Proxmox itself can't tell. A machine reports its own separately.
+	OSName    string `json:"osName,omitempty"`
+	OSVersion string `json:"osVersion,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 
 // PackageUpdate identifies one package visible in the package manager's
@@ -366,6 +370,8 @@ type PackageUpdate struct {
 	Name             string `json:"name"`
 	InstalledVersion string `json:"installedVersion,omitempty"`
 	AvailableVersion string `json:"availableVersion,omitempty"`
+	// Security is set when the update comes from a security archive.
+	Security bool `json:"security,omitempty"`
 }
 
 // StorageCleanupStatus is the agent-authored read-only posture for the

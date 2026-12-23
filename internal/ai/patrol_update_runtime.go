@@ -228,6 +228,7 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		progress.RequestID, progress.ActionID, progress.NextTry, progress.Done = "", "", time.Time{}, true
 	}
 	save(&run, run.State == PatrolUpdateFailed)
+	p.logUpdate(plan.ResourceID, run)
 	if run.State == PatrolUpdateFailed {
 		p.raiseUpdateFinding(plan, run)
 	}

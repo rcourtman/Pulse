@@ -44,12 +44,13 @@ import { useKioskMode } from '@/hooks/useKioskMode';
 import {
   countPatrolWatches,
   describePatrolWatchCount,
-  summarizePatrolWatches,
 } from '@/features/patrol/patrolWatchPresentation';
+import { patrolPresenceFor, usePatrolPresence } from '@/features/patrol/patrolPresence';
 import { buildPatrolWorkspacePath } from '@/features/patrol/patrolWorkspaceRouting';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
 import { useResources } from '@/hooks/useResources';
+import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { patrolWatchStore } from '@/stores/patrolWatches';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import {
@@ -700,7 +701,7 @@ const formatSampleAge = (sampleAtMs: number, nowMs: number): string => {
 const fitChoices: FitMemory['choices'] = new Map();
 
 export function InfrastructureMapSurface(props: { navigation?: MapNavigation } = {}) {
-  patrolWatchStore.use();
+  usePatrolPresence();
   const navigation = props.navigation;
   const visit = navigation?.visit();
   const saved = visit?.filters;
@@ -1273,9 +1274,29 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
     }
     return hit ? hrefForResourceId(hit.id) : null;
   };
-  const patrolFor = (resourceId: string) =>
-    summarizePatrolWatches(patrolWatchStore.forResource(resourceId));
+  const patrolFor = patrolPresenceFor;
   const patrolCount = createMemo(() => countPatrolWatches(patrolWatchStore.all()));
+  const patrolStatus = createMemo(() => {
+    const rounds = patrolRoundsStore.rounds();
+    if (rounds?.completed_at && rounds.total > 0) {
+      // The map counts what needs attention itself, by its own rules.
+      return `Patrol is looking after ${rounds.total.toLocaleString()} ${rounds.total === 1 ? 'thing' : 'things'}`;
+    }
+    return patrolCount().active > 0 ? describePatrolWatchCount(patrolCount()) : '';
+  });
+  // A finished round runs across the map once, so Patrol is seen at work.
+  const [patrolSweep, setPatrolSweep] = createSignal(false);
+  createEffect(
+    on(
+      patrolRoundsStore.finished,
+      () => {
+        setPatrolSweep(true);
+        const timer = window.setTimeout(() => setPatrolSweep(false), 4000);
+        onCleanup(() => window.clearTimeout(timer));
+      },
+      { defer: true },
+    ),
+  );
   const body = createMemo(() => {
     const current = scene();
     return current
@@ -2165,14 +2186,14 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
           titleMeta={<FeaturePreviewTag feature="infrastructureMap" />}
           updateDocumentTitle={false}
         />
-        <Show when={patrolCount().active > 0 && !kioskMode()}>
+        <Show when={patrolStatus() && !kioskMode()}>
           <A
-            href={buildPatrolWorkspacePath('protection')}
+            href={buildPatrolWorkspacePath('inbox')}
             data-testid="infrastructure-map-patrol"
             class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-patrol-edge bg-patrol-tint px-3 py-1.5 text-xs font-medium whitespace-nowrap text-patrol-content transition-colors hover:border-patrol focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2.5 sm:py-0.5"
           >
             <PulsePatrolLogo class="h-3.5 w-3.5 shrink-0" decorative />
-            <span>{describePatrolWatchCount(patrolCount())}</span>
+            <span>{patrolStatus()}</span>
           </A>
         </Show>
         <Show when={liveModel().attentionCount > 0}>
@@ -2655,6 +2676,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
                         height={Math.floor(current().scene.height * current().scale)}
                         viewBox={`0 0 ${current().scene.width} ${current().scene.height}`}
                         role="group"
+                        data-patrol-sweep={patrolSweep() ? '' : undefined}
                         aria-label="Infrastructure map"
                         aria-describedby="infrastructure-map-keys"
                         onPointerOver={(event) => {

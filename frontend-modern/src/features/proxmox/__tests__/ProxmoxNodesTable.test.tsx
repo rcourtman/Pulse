@@ -16,6 +16,22 @@ const nodeMetricSeriesMock = vi.hoisted(() =>
   vi.fn((_node: unknown, _metric: string): unknown[] => []),
 );
 
+const patrolRoundsMock = vi.hoisted(() => ({ issues: [] as unknown[] }));
+
+vi.mock('@/stores/patrolRounds', () => ({
+  patrolRoundsStore: {
+    use: () => {},
+    rounds: () => null,
+    forResource: (id: string) =>
+      id === 'agent:pve-node-1'
+        ? {
+            state: patrolRoundsMock.issues.length > 0 ? 'attention' : 'ok',
+            issues: patrolRoundsMock.issues,
+          }
+        : undefined,
+  },
+}));
+
 vi.mock('@/hooks/useBreakpoint', () => ({
   useBreakpoint: () => ({
     width: () => 1280,
@@ -168,6 +184,25 @@ afterEach(() => {
 });
 
 describe('ProxmoxNodesTable', () => {
+  it('marks the nodes Patrol looks after, and says what is wrong', () => {
+    patrolRoundsMock.issues = [
+      { id: 'os_support', state: 'attention', summary: 'Proxmox VE 8 is no longer supported.' },
+    ];
+    render(() => (
+      <ProxmoxNodesTable
+        nodes={makeNodeResources(2)}
+        guests={[]}
+        emptyIcon={<span />}
+        emptyTitle="No Proxmox VE nodes"
+        emptyDescription="No nodes"
+      />
+    ));
+    const mark = screen.getByTestId('patrol-watch-mark');
+    expect(mark.closest('tr')).toHaveTextContent('pve-node-1');
+    expect(mark).toHaveAttribute('title', 'Patrol: Proxmox VE 8 is no longer supported.');
+    patrolRoundsMock.issues = [];
+  });
+
   it.each([
     {
       name: 'prefers the published node history target over the native fallback',

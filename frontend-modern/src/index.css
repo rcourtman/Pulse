@@ -1672,6 +1672,32 @@
     }
   }
 
+  /* A finished Patrol round, seen on the map. */
+  @keyframes patrol-look {
+    from {
+      opacity: 0.55;
+      transform: scale(1);
+    }
+
+    to {
+      opacity: 0;
+      transform: scale(4);
+    }
+  }
+
+  [data-map-patrol-look] {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    [data-patrol-sweep] [data-map-patrol-look] {
+      animation-duration: 1.2s;
+      animation-name: patrol-look;
+      animation-timing-function: ease-out;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .animate-fade-in,
     .animate-slide-up {

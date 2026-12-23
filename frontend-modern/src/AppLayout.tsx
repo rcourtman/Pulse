@@ -69,10 +69,11 @@ import {
 } from '@/routing/resourceLinks';
 import { getKioskModePreference, setKioskMode } from '@/utils/url';
 import { updateStore } from '@/stores/updates';
+import { countPatrolNeedsYou } from '@/features/patrol/patrolPresence';
+import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { getActionApprovalBadgePresentation } from '@/features/actions/actionPresentation';
 import { actionInboxStore } from '@/stores/actionInbox';
-import { aiIntelligenceStore } from '@/stores/aiIntelligence';
 import { isPro } from '@/stores/licenseCommercial';
 import { runtimeBranding } from '@/stores/systemSettings';
 import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
@@ -522,12 +523,13 @@ export function AppLayout(props: AppLayoutProps) {
   const actionApprovalBadge = createMemo(() =>
     getActionApprovalBadgePresentation(actionInboxStore.pendingActionCount),
   );
-  // Patrol's own findings. Alerts are counted on the Alerts tab.
-  const patrolFindingCount = createMemo(() => aiIntelligenceStore.patrolOpenWorkCount);
+  // What needs somebody in Patrol. Alerts are counted on the Alerts tab.
+  patrolRoundsStore.use();
+  const patrolFindingCount = createMemo(countPatrolNeedsYou);
   const patrolFindingCountLabel = createMemo(() => {
     const count = patrolFindingCount();
     if (count <= 0) return undefined;
-    return `${count} open Patrol ${count === 1 ? 'finding' : 'findings'}`;
+    return `${count} ${count === 1 ? 'thing needs' : 'things need'} you in Patrol`;
   });
 
   // Platform/runtime nav is resource-admitted. A platform or runtime lens only
@@ -656,17 +658,16 @@ export function AppLayout(props: AppLayoutProps) {
         breakdown,
         icon: BellIcon,
       },
-      // Patrol cannot run without an enabled, configured AI provider, so its
-      // tab follows that session capability. Turning AI off in Settings hides
-      // every AI entry point (#905); the route itself stays reachable for
-      // links and the settings handoff.
-      ...(aiAvailabilityStore.enabled === true
+      // Patrol makes its rounds without AI, so its tab needs either those or an
+      // AI provider. Turning both off hides it (#905); the route itself stays
+      // reachable for links and the settings handoff.
+      ...(aiAvailabilityStore.enabled === true || patrolRoundsStore.on()
         ? [
             {
               id: 'ai' as const,
               label: 'Patrol',
               route: '/patrol',
-              tooltip: 'Review what Patrol found and its recent checks',
+              tooltip: 'See what Patrol looks after and what needs you',
               badge: null,
               count: patrolFindingCount() || undefined,
               countLabel: patrolFindingCountLabel(),

@@ -69,9 +69,11 @@ releases through `v6.10.0` do not yet include this server-clock anchoring and
 still compare timestamps against the browser clock. When there is more than one
 network, a coloured mark beside a tile matches the dot on its network's pill.
 
-Patrol's mark at the bottom right of a tile means you asked Patrol to look after
-it. It turns amber when something you asked about needs attention. Saved images
-leave the mark out.
+Patrol's mark at the bottom right of a tile means [Patrol](AI.md) looks after it.
+The mark is fainter where Patrol only makes its regular checks and stronger where
+you gave it an instruction. An amber dot means something needs you. When Patrol
+finishes looking at everything, the marks light up one after the other, unless
+your device asks for less motion. Saved images leave the mark out.
 
 - **Hover or focus** a tile to spotlight it and its connected peers (softly
   dimming unrelated tiles) and show its details in the **bottom inspector bar**.

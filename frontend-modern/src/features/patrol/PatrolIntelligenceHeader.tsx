@@ -3,15 +3,12 @@ import { A, useLocation } from '@solidjs/router';
 import PlayIcon from 'lucide-solid/icons/play';
 import SettingsIcon from 'lucide-solid/icons/settings';
 import ArrowRightIcon from 'lucide-solid/icons/arrow-right';
-import { PulsePatrolLogo } from '@/components/Brand/PulsePatrolLogo';
-import { PageHeader } from '@/components/shared/PageHeader';
 import { TogglePrimitive } from '@/components/shared/Toggle';
 import { CountdownTimer } from '@/components/patrol';
 import { FilterButtonGroup, type FilterOption } from '@/components/shared/FilterButtonGroup';
 import { Button } from '@/components/shared/Button';
 import { UpgradeButtonLink } from '@/components/shared/UpgradeLink';
 import type { PatrolAutonomyLevel } from '@/api/patrol';
-import { settingsTabPath } from '@/components/Settings/settingsNavigationModel';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
 import {
   presentationPolicyHidesCommercialSurfaces,
@@ -26,8 +23,6 @@ import {
 } from './patrolSessionAccess';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
-import { getPatrolPageHeaderMeta } from '@/utils/patrolPagePresentation';
-import { getPatrolTriggerStatusSummary } from '@/utils/patrolRunPresentation';
 import { getPatrolSetupAction } from '@/utils/patrolRuntimeActions';
 import { getPatrolRecencyPresentation } from '@/utils/patrolSummaryPresentation';
 import { PATROL_CONTROL_ANCHOR, PATROL_OPERATIONS_LOOP_ANCHOR } from '@/routing/resourceLinks';
@@ -61,23 +56,11 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
   const autopilotExpiry = createMemo(() =>
     getPatrolAutopilotExpiry(state.autopilotStatus()?.expiresAt),
   );
-  const headerMeta = createMemo(() =>
-    getPatrolPageHeaderMeta({
-      autonomyLevel: state.autonomyLevel(),
-      autonomyLocked: state.autoFixLocked(),
-    }),
-  );
   const recency = createMemo(() =>
     getPatrolRecencyPresentation({
       runs: state.patrolRunHistory.value() ?? [],
       lastPatrolAt: state.patrolStatus()?.last_patrol_at,
       lastActivityAt: state.patrolStatus()?.last_activity_at,
-    }),
-  );
-  const triggerStatusSummary = createMemo(() =>
-    getPatrolTriggerStatusSummary(state.patrolStatus()?.trigger_status, {
-      manualRunAvailable: state.canTriggerPatrol(),
-      manualRunBlockedReason: state.triggerPatrolDisabledReason(),
     }),
   );
   const providerSetupAction = () =>
@@ -103,11 +86,8 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
   const showRunControl = createMemo(() =>
     runBlockedByProviderSetup() ? canOpenPatrolSettings() : canTriggerRun(),
   );
-  const showSettingsLink = createMemo(
-    () => !runBlockedByProviderSetup() && canOpenPatrolSettings(),
-  );
   const showHeaderActions = createMemo(
-    () => !state.shouldShowPatrolSetupOnly() && (showRunControl() || showSettingsLink()),
+    () => !state.shouldShowPatrolSetupOnly() && showRunControl(),
   );
   const runButtonDisabled = createMemo(() => runControlBusy() || !state.canTriggerPatrol());
   const runButtonLabel = createMemo(() =>
@@ -115,7 +95,7 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
       ? 'Starting…'
       : state.manualRunRequested() || state.patrolStream.isStreaming()
         ? 'Running…'
-        : 'Check now',
+        : 'Run AI check',
   );
   const renderRunControl = (className: string) => (
     <Show when={showRunControl()}>
@@ -304,22 +284,6 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
   return (
     <div class="space-y-2.5">
       <PatrolAutopilotAcknowledgementDialog state={state} />
-      <PageHeader
-        id="patrol-title"
-        description={
-          canReadAutonomy()
-            ? headerMeta().description
-            : 'Patrol monitors your infrastructure and brings current issues to you.'
-        }
-        title={
-          <span class="inline-flex items-center gap-2.5" title={headerMeta().titleTooltip}>
-            <PulsePatrolLogo class="w-5 h-5" decorative />
-            <span>{headerMeta().title}</span>
-          </span>
-        }
-        class="relative z-200 mb-1"
-      />
-
       <section id={PATROL_CONTROL_ANCHOR} class="border-y border-border">
         <div class="flex flex-col gap-2 px-1 py-1.5 sm:px-2 lg:flex-row lg:items-center lg:justify-between">
           <div class="flex min-w-0 items-start gap-2.5">
@@ -330,7 +294,7 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
                   disabled={state.isTogglingPatrol()}
                   onToggle={state.handleTogglePatrol}
                   size="sm"
-                  ariaLabel="Toggle Patrol"
+                  ariaLabel="Toggle AI checks"
                 />
               </div>
             </Show>
@@ -339,9 +303,9 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
                 <h2 class="text-[13px] font-semibold text-base-content">
                   {state.patrolEnabledLocal()
                     ? state.shouldShowPatrolSetupOnly()
-                      ? 'Patrol is not running yet'
-                      : 'Watching your infrastructure'
-                    : 'Patrol is off'}
+                      ? 'AI checks are not running yet'
+                      : 'AI checks'
+                    : 'AI checks are off'}
                 </h2>
                 <Show when={canReadAutonomy()}>
                   <span class="rounded-sm border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-200">
@@ -351,15 +315,11 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
               </div>
               <Show when={!state.patrolEnabledLocal()}>
                 <p class="mt-0.5 max-w-3xl text-xs leading-snug text-muted">
-                  Turn Patrol on when you want it to watch your estate in the background.
+                  With these on, your AI model also looks for problems and works out their cause.
                 </p>
-              </Show>
-              <Show when={!state.shouldShowPatrolSetupOnly() && triggerStatusSummary()}>
-                <p class="mt-0.5 text-xs leading-snug text-muted">{triggerStatusSummary()}</p>
               </Show>
               <Show when={canReadAutonomy() && !shouldShowAutonomyActionColumn()}>
                 <div class="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs leading-snug text-muted">
-                  <span class="font-semibold text-base-content">Patrol mode</span>
                   <span>{selectedAutonomyPolicy().detail}</span>
                 </div>
               </Show>
@@ -391,21 +351,10 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
           </div>
 
           <Show when={showHeaderActions()}>
-            <div class="grid w-full shrink-0 grid-cols-2 gap-2 lg:flex lg:w-auto lg:flex-wrap lg:items-center">
+            <div class="grid w-full shrink-0 gap-2 lg:flex lg:w-auto lg:flex-wrap lg:items-center">
               {renderRunControl(
                 'flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5 text-sm font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:bg-surface-alt disabled:text-muted sm:min-h-0',
               )}
-              <Show when={showSettingsLink()}>
-                <A
-                  href={settingsTabPath('system-ai-patrol')}
-                  aria-label="Open Patrol settings"
-                  title="Open Patrol settings"
-                  class="flex min-h-11 items-center justify-center gap-2 rounded-md border border-transparent px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
-                >
-                  <SettingsIcon class="h-4 w-4" aria-hidden="true" />
-                  Settings
-                </A>
-              </Show>
             </div>
           </Show>
         </div>

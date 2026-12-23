@@ -43,7 +43,9 @@ type packageUpdateManager struct {
 	stat            func(string) (os.FileInfo, error)
 	aptMetadata     func(time.Time) (time.Time, string)
 	kernelInventory func(context.Context) *agentshost.KernelInventory
-	lease           *packageManagerLease
+	// osRelease identifies the system. Only containers need it.
+	osRelease func(context.Context) (id, version string)
+	lease     *packageManagerLease
 	// maintenance is held while packages are installed, and by the agent's
 	// self-update. Restarting the agent stops the unit the install runs in.
 	maintenance *sync.Mutex
@@ -152,6 +154,9 @@ func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) a
 		snapshot.KernelInventory = m.kernelInventory(ctx)
 	}
 	snapshot.RebootRequired = m.hostRebootRequired()
+	if m.osRelease != nil && ctx.Err() == nil {
+		snapshot.OSName, snapshot.OSVersion = m.osRelease(ctx)
+	}
 	m.storeSnapshot(snapshot)
 	return cloneHostPackageUpdateSnapshot(snapshot)
 }
@@ -382,9 +387,17 @@ func parseAPTSimulatedUpgrades(output string) []agentexec.HostPackageUpdate {
 			Name:             name,
 			InstalledVersion: delimitedValue(line, "[", "]"),
 			AvailableVersion: firstParenthesizedField(line),
+			Security:         fromSecurityArchive(line),
 		})
 	}
 	return updates
+}
+
+// fromSecurityArchive reads where APT gets an update from, for example
+// "(3.0.17 Debian-Security:12/stable-security [amd64])".
+func fromSecurityArchive(line string) bool {
+	_, origin, _ := strings.Cut(line, "(")
+	return strings.Contains(strings.ToLower(origin), "security")
 }
 
 func countAPTSimulatedUpgrades(output string) int {

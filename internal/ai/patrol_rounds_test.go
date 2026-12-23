@@ -1,0 +1,264 @@
+package ai
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+)
+
+type roundHarness struct {
+	t         *testing.T
+	patrol    *PatrolService
+	resources []unifiedresources.Resource
+	now       time.Time
+}
+
+func newRoundHarness(t *testing.T, resources ...unifiedresources.Resource) *roundHarness {
+	t.Helper()
+	h := &roundHarness{t: t, resources: resources, now: time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)}
+	h.patrol = NewPatrolService(nil, nil)
+	h.patrol.SetUnifiedResourceProvider(&mockUnifiedResourceProvider{getAllFunc: func() []unifiedresources.Resource { return h.resources }})
+	return h
+}
+
+func (h *roundHarness) round(after time.Duration) *PatrolRound {
+	h.now = h.now.Add(after)
+	h.patrol.makeRound(h.now)
+	return h.patrol.LatestRound()
+}
+
+func (h *roundHarness) check(resourceID string, id PatrolRoundCheckID) PatrolRoundCheck {
+	h.t.Helper()
+	for _, looked := range h.patrol.LatestRound().Resources {
+		for _, check := range looked.Checks {
+			if looked.ResourceID == resourceID && check.ID == id {
+				return check
+			}
+		}
+	}
+	h.t.Fatalf("%s was not checked for %s", resourceID, id)
+	return PatrolRoundCheck{}
+}
+
+func roundContainer() unifiedresources.Resource {
+	return unifiedresources.Resource{
+		ID: "pihole", Name: "pihole", Type: unifiedresources.ResourceTypeSystemContainer, Status: unifiedresources.StatusOnline,
+		Proxmox: &unifiedresources.ProxmoxData{
+			SourceID:   "pve:104",
+			LastBackup: time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC),
+			PackageUpdates: &unifiedresources.AgentPackageUpdateMeta{
+				Supported: true, PendingCount: 2, OSName: "debian", OSVersion: "12",
+				Packages: []unifiedresources.AgentPackageUpdate{{Name: "openssl", Security: true}, {Name: "curl"}},
+			},
+		},
+	}
+}
+
+func TestPatrolRoundGivesSecurityUpdatesAWeek(t *testing.T) {
+	h := newRoundHarness(t, roundContainer())
+	h.round(0)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundNote || check.Summary != "1 security update waiting." {
+		t.Fatalf("first seen: %+v", check)
+	}
+	// A newer update does not restart the clock of one that keeps waiting.
+	updates := h.resources[0].Proxmox.PackageUpdates
+	updates.Packages = append(updates.Packages, unifiedresources.AgentPackageUpdate{Name: "sudo", Security: true})
+	round := h.round(8 * 24 * time.Hour)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundAttention || check.Summary != "2 security updates waiting, for 8 days now." {
+		t.Fatalf("after a week: %+v", check)
+	}
+	if round.Total != 1 || round.Attention != 1 {
+		t.Fatalf("round counts %d, %d", round.Total, round.Attention)
+	}
+
+	updates.Packages = updates.Packages[1:2]
+	h.round(time.Hour)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundOK {
+		t.Fatalf("installed: %+v", check)
+	}
+	updates.Packages = append(updates.Packages, unifiedresources.AgentPackageUpdate{Name: "openssl", Security: true})
+	h.round(time.Hour)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundNote {
+		t.Fatalf("a new update starts at once as overdue: %+v", check)
+	}
+}
+
+func TestPatrolRoundsRememberAcrossARestart(t *testing.T) {
+	dir := t.TempDir()
+	open := func(h *roundHarness) {
+		t.Helper()
+		rounds, err := openPatrolRounds(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.patrol.rounds = rounds
+	}
+	container := roundContainer()
+	container.Proxmox.PackageUpdates.OSVersion = "10"
+	h := newRoundHarness(t, container)
+	open(h)
+	h.round(0)
+	if err := h.patrol.AcceptRoundCheck("pihole", PatrolRoundSupport, true); err != nil {
+		t.Fatal(err)
+	}
+	if round := h.patrol.LatestRound(); round.Attention != 0 {
+		t.Fatalf("still asks after it was accepted: %+v", round)
+	}
+
+	later := newRoundHarness(t, container)
+	open(later)
+	round := later.round(8 * 24 * time.Hour)
+	if check := later.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundAttention {
+		t.Fatalf("forgot when the update was first seen: %+v", check)
+	}
+	if check := later.check("pihole", PatrolRoundSupport); !check.Accepted || check.State != PatrolRoundAttention {
+		t.Fatalf("forgot what was accepted: %+v", check)
+	}
+	if len(round.Resources[0].Attention()) != 1 {
+		t.Fatalf("attention = %+v", round.Resources[0].Attention())
+	}
+	if err := later.patrol.AcceptRoundCheck("pihole", PatrolRoundSupport, false); err != nil || len(later.patrol.LatestRound().Resources[0].Attention()) != 2 {
+		t.Fatalf("taking it back: %v", err)
+	}
+	if err := later.patrol.AcceptRoundCheck("pihole", PatrolRoundRunning, true); err != ErrPatrolRoundNotFound {
+		t.Fatalf("accepted a check that is fine: %v", err)
+	}
+}
+
+func TestPatrolRoundAcceptedProblemSpeaksUpWhenItReturns(t *testing.T) {
+	app := unifiedresources.Resource{
+		ID: "app", Name: "app", Type: unifiedresources.ResourceTypeAppContainer, Status: unifiedresources.StatusOnline,
+		Docker: &unifiedresources.DockerData{ContainerState: "running", Health: "unhealthy"},
+	}
+	h := newRoundHarness(t, app)
+	h.round(0)
+	if err := h.patrol.AcceptRoundCheck("app", PatrolRoundRunning, true); err != nil {
+		t.Fatal(err)
+	}
+	if round := h.round(time.Hour); round.Attention != 0 {
+		t.Fatal("asked again while nothing changed")
+	}
+	h.resources[0].Docker.Health = "healthy"
+	h.round(time.Hour)
+	h.resources[0].Docker.Health = "unhealthy"
+	if round := h.round(time.Hour); round.Attention != 1 {
+		t.Fatal("stayed quiet about a problem that came back")
+	}
+}
+
+func TestPatrolLogFollowsProblems(t *testing.T) {
+	app := roundDocker("running", 0)
+	app.ID, app.Name, app.Status = "app", "app", unifiedresources.StatusOnline
+	broken := app
+	broken.ID, broken.Name = "old", "old"
+	broken.Docker = &unifiedresources.DockerData{ContainerState: "restarting"}
+	h := newRoundHarness(t, app, broken)
+	h.round(0)
+	h.resources[0].Docker.Health = "unhealthy"
+	h.round(time.Hour)
+	h.round(time.Hour)
+	h.resources[0].Status = unifiedresources.StatusUnknown
+	h.resources[0].Docker.Health = ""
+	h.round(time.Hour)
+	h.resources[0].Status = unifiedresources.StatusOnline
+	h.round(time.Hour)
+	h.patrol.logUpdate("app", PatrolUpdateRun{At: h.now, State: PatrolUpdateInstalled, Summary: "Installed 3 updates."})
+	h.patrol.logUpdate("app", PatrolUpdateRun{At: h.now, State: PatrolUpdateSkipped})
+
+	var got []string
+	for _, entry := range h.patrol.Log() {
+		got = append(got, string(entry.Kind)+" "+entry.Name)
+	}
+	if want := "updated app, cleared app, problem app, started "; strings.Join(got, ", ") != want {
+		t.Fatalf("log = %q, want %q", strings.Join(got, ", "), want)
+	}
+}
+
+func TestPatrolRoundCountsAGuestAndItsAgentOnce(t *testing.T) {
+	vm := unifiedresources.Resource{
+		ID: "vm", Name: "web", Type: unifiedresources.ResourceTypeVM, Status: unifiedresources.StatusOnline,
+		Proxmox: &unifiedresources.ProxmoxData{SourceID: "pve:200"},
+	}
+	agent := unifiedresources.Resource{
+		ID: "agent", Name: "web", Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusOnline,
+		Agent: &unifiedresources.AgentData{
+			LinkedVMID: "pve:200", OSName: "Ubuntu", OSVersion: "20.04",
+			Disks:          []unifiedresources.DiskInfo{{Mountpoint: "/", Total: 100, Used: 95}},
+			PackageUpdates: &unifiedresources.AgentPackageUpdateMeta{Supported: true},
+		},
+	}
+	h := newRoundHarness(t, vm, agent)
+	if round := h.round(0); round.Total != 1 || round.Attention != 1 {
+		t.Fatalf("round counts %d, %d", round.Total, round.Attention)
+	}
+	// What the agent inside sees is true of the VM.
+	if check := h.check("vm", PatrolRoundDisk); check.State != PatrolRoundAttention {
+		t.Fatalf("disk: %+v", check)
+	}
+	if check := h.check("vm", PatrolRoundSupport); check.State != PatrolRoundAttention || !strings.Contains(check.Summary, "Ubuntu 20.04") {
+		t.Fatalf("support: %+v", check)
+	}
+	if check := h.check("vm", PatrolRoundSecurity); check.State != PatrolRoundOK {
+		t.Fatalf("security: %+v", check)
+	}
+}
+
+func TestPatrolRoundRunning(t *testing.T) {
+	offline := unifiedresources.StatusOffline
+	tests := []struct {
+		name     string
+		resource unifiedresources.Resource
+		settling bool
+		want     PatrolRoundState
+	}{
+		{"machine gone quiet", unifiedresources.Resource{Type: unifiedresources.ResourceTypeAgent, Status: offline}, false, PatrolRoundAttention},
+		{"just started", unifiedresources.Resource{Type: unifiedresources.ResourceTypeAgent, Status: offline}, true, PatrolRoundUnknown},
+		{"guest stopped", unifiedresources.Resource{Type: unifiedresources.ResourceTypeVM, Status: offline}, false, PatrolRoundNote},
+		{"container stopped by hand", roundDocker("exited", 137), false, PatrolRoundNote},
+		{"container finished", roundDocker("exited", 0), false, PatrolRoundNote},
+		{"container failed", roundDocker("exited", 1), false, PatrolRoundAttention},
+		{"container restarting", roundDocker("restarting", 0), false, PatrolRoundAttention},
+	}
+	for _, test := range tests {
+		if state, summary := patrolRoundRunning(test.resource, test.settling); state != test.want {
+			t.Errorf("%s: %s, %s", test.name, state, summary)
+		}
+	}
+}
+
+func roundDocker(state string, exit int) unifiedresources.Resource {
+	return unifiedresources.Resource{
+		Type: unifiedresources.ResourceTypeAppContainer, Status: unifiedresources.StatusOffline,
+		Docker: &unifiedresources.DockerData{ContainerState: state, ExitCode: exit},
+	}
+}
+
+func TestPatrolOSRelease(t *testing.T) {
+	tests := []struct{ name, version, want string }{
+		{"debian", "11", "Debian 11 2026-08-31"},
+		{"Debian GNU/Linux", "12 (bookworm)", "Debian 12 2028-06-30"},
+		{"Debian GNU/Linux 12 (bookworm)", "", "Debian 12 2028-06-30"},
+		{"Ubuntu", "22.04.5 LTS (Jammy Jellyfish)", "Ubuntu 22.04 2027-06-01"},
+		{"Alpine Linux", "3.20.3", "Alpine 3.20 2026-04-01"},
+		{"CentOS Stream", "9", "CentOS Stream 9 2027-05-31"},
+		{"Proxmox VE", patrolPVEVersion("pve-manager/8.4.1/2a5fa54a8503f96d"), "Proxmox VE 8 2026-08-31"},
+		// Not known for certain, so nothing is said.
+		{"Proxmox VE", "9.2.21", ""},
+		{"Proxmox Backup Server", "3.4", ""},
+		{"Microsoft Windows 10 Pro", "10", ""},
+		{"debian", "", ""},
+		{"Raspbian GNU/Linux", "10", ""},
+	}
+	for _, test := range tests {
+		label, end, known := patrolOSRelease(test.name, test.version)
+		got := ""
+		if known {
+			got = label + " " + end.Format(time.DateOnly)
+		}
+		if got != test.want {
+			t.Errorf("%s %s: got %q, want %q", test.name, test.version, got, test.want)
+		}
+	}
+}

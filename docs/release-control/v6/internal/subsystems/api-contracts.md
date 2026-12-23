@@ -5908,14 +5908,9 @@ the authoritative analysis outcome.
    The canonical Patrol page header copy is owned by the
    patrol-intelligence subsystem and must consume from
    `frontend-modern/src/utils/patrolPagePresentation.ts`. The
-   `PatrolIntelligenceHeader` shell on the Patrol API surface reads
-   the title, description, and title tooltip from
-   `getPatrolPageHeaderMeta()` rather than carrying inline copy, so the
-   operator-facing framing of what Patrol owns (watching infrastructure,
-   detecting issues, recording findings, and escalating into governed
-   investigation/action only when the selected Patrol mode
-   allows it) stays tied to the contract instead of drifting between
-   hover and inline.
+   `PatrolPageHeader` reads the title and the one-sentence status from it
+   (`describePatrolRound`), which never calls anything fine before Patrol has
+   looked.
    The Patrol page must not introduce header or workspace trust strips over
    this payload. High-signal trust facts from
    `state.patrolStatus()?.trust` (the `FindingsTrustSummary` block already
@@ -15760,3 +15755,16 @@ Proofs: `ai_chatgpt_handlers_test.go`, `route_inventory_test.go`, `contract_test
 - Updating `patrol_reasoning_effort` counts as a provider-config update (`aiSettingsUpdateTouchesProviderConfig`) and triggers Patrol readiness cache invalidation and async preflight when the effective value changes (`aiSettingsUpdateRequiresPatrolPreflight`).
 
 Verified by `TestAISettingsHandler_UpdateSettings_PatrolReasoningEffort`.
+
+### Patrol's rounds (23 December 2026)
+
+`GET /api/ai/patrol/rounds` needs `monitoring:read` and returns the last round:
+`enabled`, `completed_at`, `next_at`, `interval_seconds`, `total`, `attention`,
+`checks` (totals and why some can't be checked) and `resources` (`state`,
+`issues`). `?resource_id=` returns every check of one resource, and `?log` what
+Patrol noticed and did. `POST` needs `ai:execute` and the capability to execute
+actions, and takes exactly one of `now`, `enabled`, or `resource_id` with `check`
+and `accepted`. Rounds work with AI turned off. Agent reports carry `security` on
+a waiting package update, and `osName` and `osVersion` for an LXC container.
+Proofs: `patrol_rounds_test.go`, `route_inventory_test.go`,
+`security_regression_test.go`.

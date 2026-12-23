@@ -1584,6 +1584,7 @@ func packageUpdateStatusFromSnapshot(snapshot agentexec.HostPackageUpdateSnapsho
 			Name:             pkg.Name,
 			InstalledVersion: pkg.InstalledVersion,
 			AvailableVersion: pkg.AvailableVersion,
+			Security:         pkg.Security,
 		}
 	}
 	return &agentshost.PackageUpdateStatus{
@@ -1598,6 +1599,8 @@ func packageUpdateStatusFromSnapshot(snapshot agentexec.HostPackageUpdateSnapsho
 		KernelInventory:    snapshot.KernelInventory.Clone(),
 		CheckedAt:          snapshot.CheckedAt,
 		RebootRequired:     snapshot.RebootRequired,
+		OSName:             snapshot.OSName,
+		OSVersion:          snapshot.OSVersion,
 		Error:              snapshot.Error,
 	}
 }

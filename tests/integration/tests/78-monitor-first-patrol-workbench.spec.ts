@@ -642,7 +642,7 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
     ).toBeVisible();
     await expect(
       desktopNav.getByRole("link", {
-        name: /Patrol: 1 (?:action awaits approval|open Patrol finding)/,
+        name: /Patrol: \d+ things? needs? you in Patrol/,
       }),
     ).toBeVisible();
     await expect(

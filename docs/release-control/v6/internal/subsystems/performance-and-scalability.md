@@ -4990,3 +4990,11 @@ minutes per disk watch.
 Each connected app adds one short background read a minute, only while an active
 watch uses it. Opening a Patrol tab adds one `GET /api/ai/patrol/app`. Nothing is
 added to the guest table or to resource polling.
+
+### Patrol's rounds (23 December 2026)
+
+A round reads the resource registry once every 5 minutes, on the server, and every
+minute while agents settle after a start. In the browser `patrolRoundsStore` makes
+one `GET /api/ai/patrol/rounds` a minute for everything on screen, and none while
+the page is hidden. Table rows look their resource up in one shared map. Opening a
+drawer's Patrol tab adds one request for that resource.

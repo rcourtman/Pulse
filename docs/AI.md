@@ -1,6 +1,6 @@
 # Pulse Intelligence
 
-Pulse Patrol is available to everyone on the Community plan with BYOK (your own AI provider). Pro and Business add hands-on Patrol modes, issue investigation, governed fixes, and verified outcomes, while hosted Cloud, MSP, and Enterprise plans carry those capabilities for hosted and multi-client environments. Learn more at <https://pulserelay.pro> or see [PULSE_PRO.md](PULSE_PRO.md).
+Pulse Patrol is available to everyone on the Community plan. Its [regular checks](#what-patrol-checks-by-itself) need no setup and no AI, and it can do more with BYOK (your own AI provider). Pro and Business add hands-on Patrol modes, issue investigation, governed fixes, and verified outcomes, while hosted Cloud, MSP, and Enterprise plans carry those capabilities for hosted and multi-client environments. Learn more at <https://pulserelay.pro> or see [PULSE_PRO.md](PULSE_PRO.md).
 
 ---
 
@@ -90,6 +90,38 @@ model-reported findings ── validated, deduplicated, stored
 MaybeInvestigateFinding() ── model investigation + governed fix planning/execution
 ```
 
+### What Patrol checks by itself
+
+Patrol looks at everything Pulse monitors every 5 minutes. It needs no AI
+provider and no setup, uses only what Pulse already collects, and changes
+nothing.
+
+| Check | It needs you when |
+| --- | --- |
+| Running | A machine, container or app is not running properly |
+| Disk and storage health | A disk, pool or array reports trouble |
+| Disk space | A disk is nearly full, or filling up fast |
+| Security updates | Security updates have waited for a week |
+| System still supported | The system no longer gets free security fixes |
+| Restart after updates | A restart to finish updating has been due for a week |
+| Backups | The last Proxmox backup is more than a month old |
+| Container images | An image has trouble |
+
+The **Patrol** page starts with **Needs you**, one list with the same problem on
+several machines grouped together. **What Patrol checks** shows how many things
+passed each check, and why some can't be checked. Something Patrol can't check
+never counts as fine. To check security updates, a machine needs the Pulse agent
+with package update checks turned on. [How to turn them on](UNIFIED_AGENT.md).
+
+- **This is fine** stops Patrol asking about one problem until it has cleared up
+  and come back.
+- **Look now** checks again straight away.
+- **Turn off these checks** stops them all. Your own instructions keep working.
+
+These checks don't send notifications. [Alerts](ALERTING.md) and your own
+instructions do. What Patrol noticed, what cleared up and which updates it
+installed are listed under **Patrol → Activity**.
+
 ### Tell Patrol what to look after
 
 Open a VM, container or machine and choose the **Patrol** tab. Write what you want in
@@ -112,11 +144,12 @@ get the data, the watch says so and does not count it as healthy. Maintenance
 windows keep watches quiet, and a problem that is still there afterwards is
 reported then.
 
-You can see what Patrol is watching without opening each one. The Proxmox
-overview has a line with how many things are watched there and when Patrol last
-looked, watched guests carry Patrol's mark in the table and on the
-[Map](MAP.md), and **Patrol → Watching** lists every instruction with its latest
-reading. What needs attention comes first.
+You can see what Patrol looks after without opening each one. The Proxmox,
+Docker and Machines pages have a line with how many things it looks after there
+and when it last looked. What it looks after carries Patrol's mark in the tables
+and on the [Map](MAP.md), and its **Patrol** tab lists every check.
+**Patrol → Your instructions** lists what you asked for with the latest reading.
+What needs attention comes first.
 
 #### Watch what an app is doing
 
@@ -205,7 +238,7 @@ rather than a browser dialog.
 
 ### The Patrol attention queue
 
-The first thing Patrol shows is the **Inbox** tab, a decision inbox headed "N decisions need you" (or "No decisions are waiting"), a single operator queue
+With AI turned on, choose **Review alerts with Patrol** on the **Overview** tab to go through your active alerts. It opens a decision inbox headed "N decisions need you" (or "No decisions are waiting"), a single operator queue
 projected from Pulse's canonical alert lifecycle. It combines current
 operational state with evidence quality and protection context; it does not
 create a second finding lifecycle.
@@ -605,8 +638,8 @@ approved ones.
 
 ## Weekly summary and email
 
-Pulse's **This week** summary adds up retained Patrol activity over the last
-seven days. Open **Patrol → Activity** to read it. Use **Settings → Support → Data & Reports** (`/settings/support/reporting`)
+Pulse's weekly summary adds up Patrol's AI activity over the last seven days.
+Open **Patrol → Activity** and look for **AI checks this week**. Use **Settings → Support → Data & Reports** (`/settings/support/reporting`)
 to schedule the same summary by email. The card, weekly email and **Report type**
 selector are included in **v6.5.0**. An older build can lack these controls.
 
@@ -990,6 +1023,7 @@ AI settings are stored encrypted at rest in `ai.enc` under the Pulse config dire
 | `ai.enc` | Encrypted AI configuration and credentials |
 | `ai_patrol_apps.enc` | Encrypted addresses and credentials of the apps Patrol watches |
 | `ai_patrol_updates.enc` | Encrypted update schedules and their latest results |
+| `ai_patrol_rounds.enc` | Encrypted results of Patrol's own checks, what you said is fine, and its log |
 | `ai_patrol_containers.enc` | Encrypted names and hosts of the Docker containers your instructions refer to |
 | `ai_findings.json` | Patrol findings |
 | `ai_patrol_runs.json` | Patrol run history |
@@ -1020,7 +1054,7 @@ Patrol runs on a configurable schedule:
 | 10 min – 7 days | Configurable interval (default: 6 hours) |
 
 Patrol can also be triggered by:
-- **Manual run**: Click "Check now" in the Patrol header (the button shows "Starting…" or "Running…" while a run is starting or in progress)
+- **Manual run**: Click "Run AI check" on the Patrol page (the button shows "Starting…" or "Running…" while a run is starting or in progress)
 - **Alert-triggered analysis (Pro and above)**: Runs when an alert fires
 - **API call**: `POST /api/ai/patrol/run`
 

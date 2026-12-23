@@ -10654,3 +10654,11 @@ default for Patrol investigations). Backup archives, recovery restore paths, and
 encrypted config key handling are unchanged. Verified by
 `TestAIConfig_PatrolReasoningEffort` and
 `TestAISettingsHandler_UpdateSettings_PatrolReasoningEffort`.
+
+### Patrol's rounds read backups and storage only (23 December 2026)
+
+`internal/ai/patrol_rounds.go` reads last-backup times, pool states and disk health
+that Pulse already holds, and `internal/api/patrol_rounds.go` returns what it made
+of them. Nothing about collecting, restoring or keeping backups changes. A guest
+without a backup is a note, and one older than 30 days needs attention. The new
+`ai_patrol_rounds.enc` can be lost without harm: the next round makes it again.

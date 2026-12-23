@@ -275,11 +275,9 @@ export function PatrolWeeklyDigestCard(
       <div class="flex items-start justify-between gap-3 border-b border-border px-4 py-4 sm:px-5">
         <div>
           <h2 id="patrol-weekly-digest-title" class="text-base font-semibold text-base-content">
-            This week
+            AI checks this week
           </h2>
-          <p class="mt-1 max-w-3xl text-sm leading-5 text-muted">
-            What Patrol did for you. {windowLabel()}.
-          </p>
+          <p class="mt-1 max-w-3xl text-sm leading-5 text-muted">{windowLabel()}.</p>
         </div>
         <Button
           variant="secondary"
