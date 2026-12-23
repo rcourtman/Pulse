@@ -825,10 +825,18 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
                             class={`${getPlatformTableCellClassForKind('text')} text-base-content`}
                           >
                             <span
-                              class="block max-w-full truncate"
-                              title={attachmentSummary(attachments())}
+                              class={`block max-w-full truncate${staleNotice() ? ' opacity-50' : ''}`}
+                              title={
+                                staleNotice()
+                                  ? `${attachmentSummary(attachments())} — ${staleNotice()?.detail}`
+                                  : attachmentSummary(attachments())
+                              }
+                              data-attachments-reading={staleNotice() ? 'last-known' : 'current'}
                             >
                               {attachmentSummary(attachments())}
+                              <Show when={staleNotice()}>
+                                <span class="sr-only">, last known</span>
+                              </Show>
                             </span>
                           </TableCell>
                           <TableCell
@@ -837,11 +845,15 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
                             <span
                               class={`block max-w-full truncate ${dockerStateTextToneClass(
                                 stateDisplay().variant,
-                              )}`}
+                              )}${staleNotice() ? ' opacity-50' : ''}`}
                               title={stateDisplay().title}
                               data-docker-network-state={stateDisplay().variant}
+                              data-network-state-reading={staleNotice() ? 'last-known' : 'current'}
                             >
                               {stateDisplay().label}
+                              <Show when={staleNotice()}>
+                                <span class="sr-only">, last known</span>
+                              </Show>
                             </span>
                           </TableCell>
                           <Show when={showSubnet()}>
