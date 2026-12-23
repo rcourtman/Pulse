@@ -404,17 +404,40 @@ func TestPatrolSaysWhatAContainerNeedsForUpdates(t *testing.T) {
 	}
 }
 
-// Proxmox reports a node that has no Pulse agent. One install away from being
-// kept updated is not a kind of machine that Patrol can't update.
-func TestPatrolAsksForAnAgentOnAProxmoxNode(t *testing.T) {
-	node := unified.Resource{Type: unified.ResourceTypeAgent, Sources: []unified.DataSource{unified.SourceProxmox}, Proxmox: &unified.ProxmoxData{NodeName: "node"}}
-	if target, gap := patrolMachineUpdateTarget(node); target.fix != ai.PatrolUpdateFixAgent || !strings.Contains(gap, "Install the Pulse agent") {
-		t.Fatalf("a Proxmox node: %q, fix %q", gap, target.fix)
+// Proxmox warns against "apt-get upgrade" on its own machines, and that is what
+// the agent runs.
+func TestPatrolLeavesProxmoxMachinesAlone(t *testing.T) {
+	for name, change := range map[string]func(*unified.Resource){
+		"node with an agent": func(r *unified.Resource) { r.Proxmox = &unified.ProxmoxData{NodeName: "pve"} },
+		"node without an agent": func(r *unified.Resource) {
+			r.Sources, r.Agent, r.Proxmox = []unified.DataSource{unified.SourceProxmox}, nil, &unified.ProxmoxData{NodeName: "pve"}
+		},
+		"agent on an unconnected node": func(r *unified.Resource) { r.Agent.OSName = "Proxmox VE" },
+		"backup server":                func(r *unified.Resource) { r.PBS = &unified.PBSData{} },
+		"mail gateway":                 func(r *unified.Resource) { r.PMG = &unified.PMGData{} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newUpdateInstallerFixture(t, change)
+			status := f.installer.UpdateStatus(context.Background(), "agent:host-1")
+			if !strings.Contains(status.Gap, "Proxmox needs a full upgrade") || status.Fix != "" {
+				t.Fatalf("status = %+v", status)
+			}
+			if run, _ := f.install(true); run.State != ai.PatrolUpdateSkipped || !strings.Contains(run.Summary, "Proxmox needs a full upgrade") {
+				t.Fatalf("a schedule from before: %+v", run)
+			}
+		})
 	}
 }
 
-// Pulse can hold a node and the agent on it as two resources. Patrol must give
-// the one machine the pages show, under each of its IDs, the agent's answer.
+func TestPatrolUpdatesTheMachineInsideAProxmoxGuest(t *testing.T) {
+	f := newUpdateInstallerFixture(t, func(r *unified.Resource) { r.Agent.LinkedVMID = "pve:100" })
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); status.Gap != "" {
+		t.Fatalf("status = %+v", status)
+	}
+}
+
+// Pulse can hold a node and the agent on it as two resources. Patrol must see
+// a Proxmox node under each of its IDs, and ask the agent for its containers.
 func TestPatrolSeesANodeAndItsAgentAsOneMachine(t *testing.T) {
 	registry := unified.NewRegistry(nil)
 	now := time.Now()
@@ -440,8 +463,8 @@ func TestPatrolSeesANodeAndItsAgentAsOneMachine(t *testing.T) {
 	installer := &patrolUpdateInstaller{}
 	for _, id := range []string{"agent-node", "agent-inside"} {
 		target, gap := installer.target(view, id)
-		if target.fix != ai.PatrolUpdateFixCommands || target.fixHostID != id {
-			t.Errorf("%s: %q, fix %q on %q", id, gap, target.fix, target.fixHostID)
+		if gap != patrolProxmoxMachineGap || target.fix != "" {
+			t.Errorf("%s: %q, fix %q", id, gap, target.fix)
 		}
 	}
 	container := unified.Resource{Type: unified.ResourceTypeSystemContainer, Proxmox: &unified.ProxmoxData{VMID: 111, NodeName: "pvelab", Instance: "lab", RuntimeStatus: "running"}}

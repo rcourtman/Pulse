@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "d3541b3e0764408778c0945dc400587baeaa8736",
+  "verified_at": "2026-12-23T18:09:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx",
+    "frontend-modern/src/features/patrol/usePatrolResourceName.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx": "efa3fb9d41f91ad9ee96bf9d12f567e673d4991b3fd6ec0ea1bd231e3f217d49",
+    "frontend-modern/src/features/patrol/usePatrolResourceName.tsx": "be44c18d5dd3550be3d8efb18debe30e4e14d0b479879bfaf92302b1aa050b4d"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "Proxmox nodes listed under what Patrol can't update, with the reason",
+    "No horizontal overflow and no page errors"
+  ],
+  "interactions": [
+    "Opened the reasons on the updates page",
+    "Opened a Proxmox node's Patrol tab"
+  ]
+}

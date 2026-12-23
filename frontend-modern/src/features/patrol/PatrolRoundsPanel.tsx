@@ -40,7 +40,7 @@ import {
   sessionCanActOnPatrolActions,
   sessionCanManagePatrolObjectives,
 } from './patrolSessionAccess';
-import { usePatrolResourceName } from './usePatrolResourceName';
+import { usePatrolResources } from './usePatrolResourceName';
 import {
   buildPatrolWorkspacePath,
   KEEP_UPDATED_QUERY,
@@ -62,7 +62,7 @@ export const PatrolRoundsPanel: Component<{
   showsSetup?: boolean;
 }> = (props) => {
   const location = useLocation();
-  const Name = usePatrolResourceName();
+  const { Name, runsProxmox } = usePatrolResources();
   const [busy, setBusy] = createSignal('');
   const [error, setError] = createSignal('');
   const rounds = patrolRoundsStore.rounds;
@@ -205,7 +205,13 @@ export const PatrolRoundsPanel: Component<{
         <Show when={props.group.advice}>
           <p class="mt-0.5 text-xs text-muted">{props.group.advice}</p>
         </Show>
-        <Show when={props.group.id === KEEP_UPDATED_SECURITY && sessionCanActOnPatrolActions()}>
+        <Show
+          when={
+            props.group.id === KEEP_UPDATED_SECURITY &&
+            sessionCanActOnPatrolActions() &&
+            props.group.issues.some((issue) => !runsProxmox(issue.resourceId))
+          }
+        >
           <ButtonLink
             href={`${buildPatrolWorkspacePath('protection')}?${KEEP_UPDATED_QUERY}=${KEEP_UPDATED_SECURITY}`}
             variant="secondary"
@@ -354,7 +360,7 @@ export const PatrolRoundsPanel: Component<{
             Security updates are waiting on{' '}
             {namePatrolThings(behind().map((id) => patrolRoundName(rounds(), id)))}. Many systems
             install these by themselves, so Patrol asks you after a week.{' '}
-            <Show when={sessionCanActOnPatrolActions()}>
+            <Show when={sessionCanActOnPatrolActions() && behind().some((id) => !runsProxmox(id))}>
               <A
                 href={`${buildPatrolWorkspacePath('protection')}?${KEEP_UPDATED_QUERY}=${KEEP_UPDATED_SECURITY}`}
                 class={`flex w-fit items-center sm:inline-flex ${LINK_CLASS} ${TOUCH}`}

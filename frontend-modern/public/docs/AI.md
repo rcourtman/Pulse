@@ -199,6 +199,7 @@ containers you choose. It is off everywhere until you turn it on.
 | --- | --- | --- |
 | Debian, Ubuntu and other systems that use APT | The waiting system updates. It never removes a package or restarts the machine, and tells you when a restart is needed | A current Pulse agent that runs as its systemd service, with commands and package update checks turned on. [How to turn them on](UNIFIED_AGENT.md) |
 | A Debian or Ubuntu LXC container | The same, inside it | The Pulse agent on its Proxmox node, set up as above. Nothing has to be installed in the container. A Pulse agent inside it works too |
+| A Proxmox machine itself | Nothing. Proxmox needs a full upgrade, which can also remove packages. Update it in Proxmox, under **Updates** | Patrol still says when updates are waiting |
 | A VM | The same, inside it | The Pulse agent inside it |
 | A Docker container | The latest version of its image | Commands turned on for the agent on its host. Containers from a registered Compose file, and containers that share a network with others, still need your review each time |
 

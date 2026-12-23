@@ -12868,3 +12868,9 @@ agents report and how they install are unchanged. Proof: `patrol_updates_test.go
 When APT can't work out which updates are waiting, the agent writes APT's own
 words to its local log. The report still carries only the closed reason.
 Proof: `package_updates_test.go`.
+
+### Patrol does not update Proxmox machines (23 December 2026)
+
+The agent's package actions are unchanged. Patrol no longer asks the agent on a
+Proxmox machine to install updates on that machine. It still asks it for the LXC
+containers there. Proof: `patrol_updates_test.go`.

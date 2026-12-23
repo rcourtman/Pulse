@@ -4,13 +4,24 @@ import { buildResourcePagePath } from '@/features/platformNavigation/resourcePag
 import { useResources } from '@/hooks/useResources';
 
 /**
- * Draws the name of something Patrol looks after, leading to it while it exists.
- * Call it once per panel: `useResources` is too heavy to run for every name.
+ * What a panel shows about the things Patrol looks after: their name, leading to
+ * them while they exist, and whether they run Proxmox itself, which Patrol
+ * doesn't update. Call it once per panel: `useResources` is too heavy to run for
+ * every name.
  */
-export function usePatrolResourceName(): Component<{ id?: string; name: string }> {
+export function usePatrolResources(): {
+  Name: Component<{ id?: string; name: string }>;
+  runsProxmox: (id: string) => boolean;
+} {
   const { resources } = useResources();
   const byId = createMemo(() => new Map(resources().map((item) => [item.id, item] as const)));
-  return (props) => {
+  const runsProxmox = (id: string) => {
+    const resource = byId().get(id);
+    return Boolean(
+      resource?.type === 'agent' && (resource.proxmox || resource.pbs || resource.pmg),
+    );
+  };
+  const Name: Component<{ id?: string; name: string }> = (props) => {
     const href = () => {
       const resource = byId().get(props.id ?? '');
       return resource ? buildResourcePagePath({ id: resource.id, resource }) : null;
@@ -28,4 +39,7 @@ export function usePatrolResourceName(): Component<{ id?: string; name: string }
       </Show>
     );
   };
+  return { Name, runsProxmox };
 }
+
+export const usePatrolResourceName = () => usePatrolResources().Name;
