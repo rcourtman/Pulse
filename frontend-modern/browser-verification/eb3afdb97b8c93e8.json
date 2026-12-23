@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "base_sha": "03e1ef612e7b3d4e83a0d8718e5eaedd4ac67eed",
+  "verified_at": "2026-12-23T21:40:17Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/components/shared/useCommandPaletteState.ts",
+    "frontend-modern/src/features/patrol/PatrolPageHeader.tsx",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx",
+    "frontend-modern/src/features/patrol/patrolNeeds.ts",
+    "frontend-modern/src/features/patrol/patrolPresence.ts",
+    "frontend-modern/src/features/patrol/patrolRoundsPresentation.ts",
+    "frontend-modern/src/features/summary/SummaryRows.tsx",
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/features/summary/summaryModel.ts",
+    "frontend-modern/src/stores/patrolAvailability.ts",
+    "frontend-modern/src/stores/patrolRounds.ts",
+    "frontend-modern/src/utils/patrolPagePresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "4c2bf66e270682c7c0bb1556282d06e3da1e3d50c45f4d93ebe6b003fff37e2b",
+    "frontend-modern/src/AppLayout.tsx": "2ba62b84152e009329a1f4c0ef71192615acb411f980a75a94c2462d52d7022b",
+    "frontend-modern/src/api/patrol.ts": "e5c97e439784199ff55c0b80679ff0c54da0bb01f33c98ed688dfd5313b93a43",
+    "frontend-modern/src/components/shared/useCommandPaletteState.ts": "b4c4578d7e8af768cd14fb22ea9b5a1856aa7526b99cb403640f1ed134d2d053",
+    "frontend-modern/src/features/patrol/PatrolPageHeader.tsx": "f73979ba44e42b261916b4541ee32d38ffb6294af14b1875a4bd5e41a4ae5cf3",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx": "efcce6c1dd3f5d194e5b0b982ed09faf51c891a96f6b9e01109a563501a8956d",
+    "frontend-modern/src/features/patrol/patrolNeeds.ts": "0bad94fa93a28fb3f0b42f902aaa60c45549dfcd8fb4aa755385c5097d39bbb5",
+    "frontend-modern/src/features/patrol/patrolPresence.ts": "182c8db0edb6681b486d3f855b6e9fd4577a15d1b6b5bb1952ccced4072ce281",
+    "frontend-modern/src/features/patrol/patrolRoundsPresentation.ts": "5d14d5c891033213a0db6216b93134e3a77ff1a36d3b83eec670f901352676e5",
+    "frontend-modern/src/features/summary/SummaryRows.tsx": "19d9c3b692923071d4e031820f2330a8ab517b213ca17036a9fbaf28a1794076",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "74d5320419f231f0cb53513533838534638bf8831f39fa8777690530dc5c569c",
+    "frontend-modern/src/features/summary/summaryModel.ts": "b36af93a6b55584a6bc3869cc31d99cc8fb05db9acfd514e2074dd40fd7902ce",
+    "frontend-modern/src/stores/patrolAvailability.ts": "ad136d6119977af7f9485046187872d320ebf5c852548a9a26781b4caaddddde",
+    "frontend-modern/src/stores/patrolRounds.ts": "514c34966e708cb38fe1b9aa9ac48b563c3a8349dee61b133780b3762dfe6750",
+    "frontend-modern/src/utils/patrolPagePresentation.ts": "7ebcd4c2ad7155ba985ee9c1d2097017fdb5fe6440b6af8594e73c65d102bef8"
+  },
+  "routes": [
+    "/summary",
+    "/patrol",
+    "/proxmox/overview",
+    "/docker/overview",
+    "/settings/pulse-intelligence/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Build as shipped, AI off: no Summary and no Patrol tab, as before.",
+    "Both release switches on, AI off: Summary lists 33 things and, below them, one line for 8 systems without security fixes. No Patrol tab. Patrol's page points to Summary and lists only what the AI model found.",
+    "Both release switches on, AI on: the Patrol tab shows without a count.",
+    "Build as shipped with the checks turned off and one update schedule: the Patrol tab shows, and the page says the checks are off.",
+    "A read-only copy of a real estate of 142 resources: 12 things need you, and one line for 6 backups more than a month old.",
+    "Nothing scrolls sideways on any of these pages."
+  ],
+  "interactions": [
+    "Opened the upkeep line and followed a link to the guest, then its Patrol tab with This is fine.",
+    "Followed the link from Summary to Patrol's page and back.",
+    "Read the console: a 401 from before sign-in, and requests cut off by leaving the page."
+  ],
+  "browser": "Headless Chromium against a production build and a private mock Pulse server, and a browser pane against a read-only copy of a real estate. AI off, the release switches and the update schedule were set in the replies the browser received."
+}

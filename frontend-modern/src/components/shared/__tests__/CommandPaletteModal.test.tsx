@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
 import type { Resource } from '@/types/resource';
 import { buildPrimaryPlatformNavigationVisibility } from '@/features/platformNavigation/platformNavigationModel';
 import { buildDockerPath } from '@/routing/resourceLinks';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
+import { patrolRoundsStore } from '@/stores/patrolRounds';
 
 const navigateMock = vi.fn();
 
@@ -338,6 +339,23 @@ describe('CommandPaletteModal', () => {
     expect(screen.getByText('Go to Alerts')).toBeInTheDocument();
     expect(screen.getByText('Go to Settings')).toBeInTheDocument();
     expect(screen.queryByText('Go to Patrol')).not.toBeInTheDocument();
+  });
+
+  it('offers Patrol without AI where Patrol makes its rounds', () => {
+    aiAvailabilityStore.setEnabled(false);
+    const rounds = vi
+      .spyOn(patrolRoundsStore, 'rounds')
+      .mockReturnValue({ enabled: true, total: 3, attention: 0, checks: [], resources: [] });
+    onTestFinished(() => rounds.mockRestore());
+    render(() => (
+      <CommandPaletteModal
+        isOpen={true}
+        onClose={vi.fn()}
+        platformVisibility={platformVisibility}
+      />
+    ));
+
+    expect(screen.getByText('Go to Patrol')).toBeInTheDocument();
   });
 
   it('hides platform commands without supported infrastructure evidence', () => {

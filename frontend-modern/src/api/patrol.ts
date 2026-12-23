@@ -245,6 +245,8 @@ export interface PatrolRoundResource {
   type: string;
   state: PatrolRoundCheck['state'];
   issues?: PatrolRoundCheck[];
+  /** The agent inside a guest that is listed itself: the same machine again. */
+  repeats?: boolean;
 }
 
 export interface PatrolRoundReason {
@@ -274,6 +276,10 @@ export interface PatrolRounds {
   attention: number;
   checks: PatrolRoundCheckTotals[];
   resources: PatrolRoundResource[];
+  /** How many instructions people gave Patrol, whether or not it makes rounds. */
+  instructions?: number;
+  /** The same for update schedules, which keep running without rounds. */
+  update_schedules?: number;
 }
 
 const PATROL_ROUNDS_PATH = '/api/ai/patrol/rounds';

@@ -276,14 +276,12 @@ describe('Global update progress authorization', () => {
 });
 
 describe('App architecture', () => {
-  it('shows Patrol navigation only while Patrol has AI or makes rounds (#905)', () => {
-    // The tab itself is rendered in AppLayout.test.tsx; these are the App-level
-    // and bootstrap wiring that no render test reaches.
-    expect(appSource).toContain(
-      'const patrolIsVisible = () => aiAvailabilityStore.enabled === true || patrolRoundsStore.on();',
-    );
-    expect(appSource).toContain('patrolVisible: patrolIsVisible');
-    expect(appSource).toContain('patrolVisible={patrolIsVisible}');
+  it('offers the shortcut to Patrol exactly where Patrol has a tab (#905)', () => {
+    // The rule is tested in patrolRounds.test.ts and the tab in
+    // AppLayout.test.tsx; these are the App-level and bootstrap wiring that no
+    // render test reaches.
+    expect(appSource).toContain('patrolVisible: showsPatrolTab');
+    expect(appSource).toContain('patrolVisible={showsPatrolTab}');
     expect(appRuntimeStateSource).toContain(
       'aiAvailabilityStore.setEnabled(securityData?.sessionCapabilities?.assistantEnabled === true)',
     );

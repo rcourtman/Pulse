@@ -4697,3 +4697,10 @@ authenticated shell with the bar at its tightest.
 `AppLayout.tsx` draws one entry for Summary and the Map in builds that show
 Summary. Other tabs, access rules, organization bootstrap and hosted sign-in are
 unchanged. Proof: `AppLayout.test.tsx`.
+
+### Patrol's tab where Summary lists what needs you (23 December 2026)
+
+In builds that show Summary, `AppLayout.tsx` shows Patrol's tab where AI is on or
+Patrol has an instruction or an update schedule, and draws no count on it. Plans,
+access rules, organization bootstrap and hosted sign-in are unchanged.
+Proof: `AppLayout.test.tsx`.

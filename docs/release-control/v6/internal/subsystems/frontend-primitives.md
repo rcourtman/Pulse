@@ -12356,3 +12356,10 @@ Patrol is not offered yet, with the setup panel it already had. In the Patrol
 settings page the divider belongs to **Everyday checks**, so it goes when that
 setting is not shown. Proof:
 `frontend-modern/src/features/patrol/__tests__/PatrolIntelligenceSurface.test.tsx`.
+
+### Patrol's tab where Summary lists what needs you (23 December 2026)
+
+`App.tsx`, `AppLayout.tsx` and the shortcuts ask one function, `showsPatrolTab`,
+whether Patrol has a tab. The command palette offers Patrol wherever its rounds are
+shown. No primitive changes. Upkeep on Summary is a native `details` element.
+Proof: `AppLayout.test.tsx`, `App.architecture.test.ts`, `SummarySurface.test.tsx`.

@@ -1,6 +1,10 @@
 import type { PatrolRounds } from '@/api/patrol';
 import type { UnifiedFinding } from '@/stores/aiIntelligence';
-import { groupPatrolRoundIssues, type PatrolRoundIssueGroup } from './patrolRoundsPresentation';
+import {
+  groupPatrolRoundIssues,
+  isPressingPatrolCheck,
+  type PatrolRoundIssueGroup,
+} from './patrolRoundsPresentation';
 
 type Finding = Pick<UnifiedFinding, 'id' | 'resourceId' | 'category' | 'severity'>;
 
@@ -18,14 +22,16 @@ const CHECKS_OF: Record<string, readonly string[]> = {
   backup: ['backup'],
 };
 
+/** The everyday checks that a finding of this category already speaks for. */
+export const patrolChecksOfFinding = (category: string): readonly string[] =>
+  CHECKS_OF[category] ?? [];
+
 const covers = (finding: Finding, resourceId: string, checkId: string) =>
-  finding.resourceId === resourceId && Boolean(CHECKS_OF[finding.category]?.includes(checkId));
+  finding.resourceId === resourceId && patrolChecksOfFinding(finding.category).includes(checkId);
 
 // Broken things first, then what can wait for a quiet evening.
-const PRESSING = new Set(['running', 'health', 'disk']);
-
 function order(need: PatrolNeed<Finding>): number {
-  if (need.kind === 'group') return PRESSING.has(need.group.id) ? 1 : 3;
+  if (need.kind === 'group') return isPressingPatrolCheck(need.group.id) ? 1 : 3;
   switch (need.finding.severity) {
     case 'critical':
       return 0;

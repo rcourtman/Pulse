@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { Route, Router, useNavigate } from '@solidjs/router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { State } from '@/types/api';
 import { createSignal, type Accessor } from 'solid-js';
 import type { AppConnectionStatus } from '@/useAppRuntimeState';
@@ -36,6 +36,7 @@ const actionInboxMockState = vi.hoisted(() => ({
 }));
 const patrolRoundsMockState = vi.hoisted(() => ({
   on: false,
+  asked: false,
   resources: [] as { resource_id: string; state: string }[],
 }));
 const preloadRouteModuleMock = vi.hoisted(() => vi.fn(() => Promise.resolve()));
@@ -52,6 +53,7 @@ vi.mock('@/stores/patrolRounds', () => ({
   patrolRoundsStore: {
     use: () => {},
     on: () => patrolRoundsMockState.on,
+    asked: () => patrolRoundsMockState.asked,
     rounds: () => (patrolRoundsMockState.on ? patrolRoundsMockState : null),
   },
 }));
@@ -168,6 +170,7 @@ describe('AppLayout navigation icons', () => {
     resetPrimaryNavigationRouteMemory();
     patrolFindingMockState.openCount = 0;
     patrolRoundsMockState.on = false;
+    patrolRoundsMockState.asked = false;
     patrolRoundsMockState.resources = [];
     actionInboxMockState.pendingActionCount = 0;
     preloadRouteModuleMock.mockReset();
@@ -341,7 +344,41 @@ describe('AppLayout navigation icons', () => {
     after.forEach((link, index) => expect(link).toBe(links[index]));
   });
 
+  // Until Summary is released, Patrol counts what needs somebody itself.
+  const withoutSummary = () => {
+    const isAvailable = featureReleases.isFeatureAvailable;
+    const spy = vi
+      .spyOn(featureReleases, 'isFeatureAvailable')
+      .mockImplementation((id) => id !== 'summary' && isAvailable(id));
+    onTestFinished(() => spy.mockRestore());
+  };
+
+  it('gives Patrol no count where Summary lists what needs you', () => {
+    patrolFindingMockState.openCount = 2;
+    renderLayout();
+    const desktopNav = screen.getByRole('navigation', { name: 'Primary navigation' });
+    expect(within(desktopNav).getByRole('link', { name: 'Patrol' }).textContent?.trim()).toBe(
+      'Patrol',
+    );
+  });
+
+  it('gives Patrol a tab without AI only once it has something to do', () => {
+    aiAvailabilityStore.setEnabled(false);
+    patrolRoundsMockState.on = true;
+    renderLayout();
+    const tab = () =>
+      within(screen.getByRole('navigation', { name: 'Primary navigation' })).queryByRole('link', {
+        name: 'Patrol',
+      });
+    expect(tab()).toBeNull();
+    cleanup();
+    patrolRoundsMockState.asked = true;
+    renderLayout();
+    expect(tab()).toHaveAttribute('href', '/patrol');
+  });
+
   it('counts open Patrol findings without renaming Patrol', () => {
+    withoutSummary();
     patrolFindingMockState.openCount = 2;
     renderLayout();
 
@@ -371,6 +408,7 @@ describe('AppLayout navigation icons', () => {
   });
 
   it('keeps the Patrol tab while AI is off when Patrol makes its rounds', () => {
+    withoutSummary();
     aiAvailabilityStore.setEnabled(false);
     patrolRoundsMockState.on = true;
     patrolRoundsMockState.resources = [

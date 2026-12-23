@@ -14,19 +14,18 @@ const [state, setState] = createStore<{ rounds: PatrolRounds | null }>({ rounds:
 /** Rises when a round finishes while someone is looking. */
 const [finished, setFinished] = createSignal(0);
 
-/** The check that exists only where a person set an update schedule. */
-const SCHEDULED_UPDATES = 'automatic_updates';
-
 /**
  * The last round, where Patrol may be shown. It also shows where somebody has an
- * update schedule: Patrol never changes a system with nowhere to see it or stop it.
+ * update schedule, which runs with the rounds off too: Patrol never changes a
+ * system with nowhere to see it or stop it.
  */
 const shownRounds = (): PatrolRounds | null => {
   const rounds = state.rounds;
   if (!rounds) return null;
-  const scheduled = rounds.checks?.some((check) => check.id === SCHEDULED_UPDATES) === true;
-  return scheduled || patrolIsOffered() ? rounds : null;
+  return hasSchedules(rounds) || patrolIsOffered() ? rounds : null;
 };
+
+const hasSchedules = (rounds: PatrolRounds | null) => (rounds?.update_schedules ?? 0) > 0;
 
 const byResource = createRoot(() =>
   createMemo(
@@ -65,6 +64,8 @@ export const patrolRoundsStore = {
   rounds: shownRounds,
   /** True once Patrol is known to make rounds here, and may be shown. */
   on: (): boolean => shownRounds()?.enabled === true,
+  /** True where somebody gave Patrol an instruction or an update schedule. */
+  asked: (): boolean => hasSchedules(shownRounds()) || (shownRounds()?.instructions ?? 0) > 0,
   finished,
   forResource: (resourceId: string): PatrolRoundResource | undefined =>
     byResource().get(resourceId),
