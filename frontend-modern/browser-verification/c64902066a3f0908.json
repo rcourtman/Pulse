@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "8247dc29f92ee7c5d3488e61b54f13e30336e739",
+  "verified_at": "2026-12-23T12:40:01Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/AvailabilityProbeStatusCard.tsx",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx",
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/AvailabilityProbeStatusCard.tsx": "3c68156e48b46623e09463d690a7a631b16bdeaadab1289175744113b4d6908a",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx": "b83d46e1d3fb5849967f43908ab6f401af3a38c5bdb3bf90ab2079a782aa4bee",
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts": "60af06d4b30f97ce574ca4d7ca111d02177d60fa3d08145b1f96df77d0ed46b6",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "cc8833f8f8235df4b464b82084c1851b87767cf71d2a7d53ba24073ecd34ac22",
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx": "b96a3efcb25ddd21dd0c921b2b8c3b2b327567a0c499e454875dab5f913f9f17"
+  },
+  "routes": [
+    "/standalone/vms",
+    "/availability?view=table"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 960
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1280x960 light and dark and mobile 390x844 light comparing base (8247dc29f9) vs change on /standalone/vms with healthy pulse-dev on Tower and stale-host kvm-stale on silent StaleBox (15m ago): base rendered kvm-stale CPU (42%), Memory (64%), Disk I/O, and Net I/O at full opacity 1.0 and displayed LATEST READINGS as current inside its expanded ResourceDetailDrawer; change dims all 4 stale VM metric cells to opacity 0.5 with data-standalone-vm-reading=last-known and screen-reader last-known labels while keeping name, host, status dot, stale cue, and live pulse-dev crisp at opacity 1.0, and switches expanded drawer LATEST READINGS to last known with live-ticking Host agent has not reported recently (15m ago) detail",
+    "Desktop 1280x960 light and dark and mobile 390x844 dark comparing base (8247dc29f9) vs change on /availability?view=table with unobserved Billing Webhook expanded in ResourceDetailDrawer: base rendered the Not checked pill with transparent rgba(0, 0, 0, 0) background (undefined DaisyUI bg-base-200) and alarm-red missing latency dash; change renders bg-surface-alt / dark:bg-surface-hover (rgb(241, 245, 249) light / rgb(51, 65, 85) dark) and neutral muted dash",
+    "Desktop 1280x960 light and dark and mobile 390x844 dark comparing base (8247dc29f9) vs change on /availability?view=table with multi-location Customer API expanded: base rendered all 3 Observation paths rows (This Pulse server, Frankfurt Probe, US-East Probe) with transparent rgba(0, 0, 0, 0) background (undefined DaisyUI bg-base-200/60) and alarm-red latency dash; change renders bg-surface-alt / dark:bg-surface-hover row cards (rgb(241, 245, 249) light / rgb(51, 65, 85) dark) and muted latency dash with 0px overflow and 0 console/page errors"
+  ],
+  "interactions": [
+    "Loaded /standalone/vms against production dist bundles for base (8247dc29f9) and change in headless Chromium via pulse-worker-browser across desktop 1280x960 light/dark and mobile 390x844 light, clicked kvm-stale to expand its inline ResourceDetailDrawer, verified dimmed metric cells and deferred last-known LATEST READINGS, and visually reviewed all 6 paired captures with 0 console/page errors and 0px overflow",
+    "Loaded /availability?view=table against base (8247dc29f9) and change bundles across desktop 1280x960 light/dark and mobile 390x844 dark, clicked Billing Webhook and Customer API rows to expand AvailabilityProbeStatusCard in ResourceDetailDrawer, scrolled the card into view, verified computed pill/path backgrounds and latency dash tone, and visually reviewed all 12 paired captures with 0 console/page errors and 0px overflow"
+  ]
+}
