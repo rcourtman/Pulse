@@ -70,11 +70,32 @@ const normalizeNodeFilterList = (raw: unknown): string[] | undefined => {
 };
 
 const normalizeNodeConfig = (node: NodeConfig): NodeConfig => {
-  if (!nodeHasClusterEndpoints(node)) return node;
+  const hasProxyAgentField = (node.type === 'pve' || node.type === 'pbs') && 'proxyAgentId' in node;
+  const normalizedProxyAgentId = hasProxyAgentField
+    ? optionalTrimmedString((node as { proxyAgentId?: unknown }).proxyAgentId)
+    : undefined;
+  const proxyAgentChanged =
+    hasProxyAgentField &&
+    normalizedProxyAgentId !== (node as { proxyAgentId?: unknown }).proxyAgentId;
+
+  if (!nodeHasClusterEndpoints(node)) {
+    if (!proxyAgentChanged) return node;
+    return {
+      ...node,
+      proxyAgentId: normalizedProxyAgentId,
+    };
+  }
   const clusterEndpoints = arrayOrUndefined<RawClusterEndpoint>(node.clusterEndpoints);
   const includeNodes = normalizeNodeFilterList(node.includeNodes);
   const excludeNodes = normalizeNodeFilterList(node.excludeNodes);
-  if (!clusterEndpoints && includeNodes === undefined && excludeNodes === undefined) return node;
+  if (
+    !clusterEndpoints &&
+    includeNodes === undefined &&
+    excludeNodes === undefined &&
+    !proxyAgentChanged
+  ) {
+    return node;
+  }
   return {
     ...node,
     ...(clusterEndpoints
@@ -86,6 +107,7 @@ const normalizeNodeConfig = (node: NodeConfig): NodeConfig => {
       : {}),
     ...(includeNodes !== undefined ? { includeNodes } : {}),
     ...(excludeNodes !== undefined ? { excludeNodes } : {}),
+    ...(proxyAgentChanged ? { proxyAgentId: normalizedProxyAgentId } : {}),
   };
 };
 
@@ -270,6 +292,7 @@ export class NodesAPI {
     nodeCount?: number;
     clusterNodeCount?: number;
     datastoreCount?: number;
+    proxyAgentId?: string;
     warnings?: string[];
   }> {
     return apiFetchJSON(`${this.baseUrl}/test-connection`, {

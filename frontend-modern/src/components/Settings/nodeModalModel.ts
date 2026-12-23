@@ -5,8 +5,16 @@ import type {
   ClusterNodeDisplayNameOverridePayload,
   NodeConfig,
 } from '@/types/nodes';
+import type { ConnectionState } from '@/api/connections';
 import type { SecurityStatus } from '@/types/config';
 import type { NodeModalNodeType } from '@/utils/nodeModalPresentation';
+
+export interface NodeProxyAgentOption {
+  id: string;
+  label: string;
+  state?: ConnectionState;
+  paired?: boolean;
+}
 
 export interface NodeModalProps {
   isOpen: boolean;
@@ -15,6 +23,7 @@ export interface NodeModalProps {
   nodeType: NodeModalNodeType;
   editingNode?: NodeConfig;
   prefillNode?: Partial<NodeConfig>;
+  proxyAgentOptions?: readonly NodeProxyAgentOption[];
   onSave: (nodeData: Partial<NodeConfig>) => void;
   showBackToDiscovery?: boolean;
   onBackToDiscovery?: () => void;

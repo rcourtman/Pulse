@@ -92,6 +92,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
       node?.hasToken,
       node?.verifySSL,
       node && 'fingerprint' in node ? node.fingerprint : undefined,
+      node && 'proxyAgentId' in node ? node.proxyAgentId : undefined,
       peers
         ?.map((peer) =>
           JSON.stringify([
@@ -477,6 +478,12 @@ export const useNodeModalState = (props: NodeModalProps) => {
       name: node.name || '',
       host: node.host || '',
       guestURL: ('guestURL' in node ? node.guestURL : '') || '',
+      proxyAgentId:
+        (node.type === 'pve' || node.type === 'pbs') &&
+        'proxyAgentId' in node &&
+        typeof node.proxyAgentId === 'string'
+          ? node.proxyAgentId.trim()
+          : '',
       ...savedEditorAuthentication(node),
       setupMode: node.source === 'agent' ? 'agent' : 'auto',
       password: '',
@@ -592,6 +599,17 @@ export const useNodeModalState = (props: NodeModalProps) => {
     }
 
     Object.assign(nodeData, buildNodeModalMonitoringPayload(props.nodeType, data));
+
+    if ((props.nodeType === 'pve' || props.nodeType === 'pbs') && isEditingExistingNode()) {
+      const nextProxyAgentId = data.proxyAgentId.trim();
+      const savedProxyAgentId =
+        props.editingNode && 'proxyAgentId' in props.editingNode
+          ? (props.editingNode.proxyAgentId?.trim() ?? '')
+          : '';
+      if (nextProxyAgentId !== savedProxyAgentId) {
+        Object.assign(nodeData, { proxyAgentId: nextProxyAgentId });
+      }
+    }
 
     if (props.nodeType === 'pve' && isEditingExistingNode()) {
       const editingNode = props.editingNode;
@@ -773,7 +791,10 @@ export const useNodeModalState = (props: NodeModalProps) => {
       setFormData((prev) => ({ ...prev, name: normalizedName }));
     }
 
-    if (isEditingExistingNode()) {
+    const proxyAgentId =
+      props.nodeType === 'pve' || props.nodeType === 'pbs' ? data.proxyAgentId.trim() : '';
+
+    if (isEditingExistingNode() && !proxyAgentId) {
       const hasNewPassword = data.authType === 'password' && data.password;
       const hasNewToken = data.authType === 'token' && data.tokenValue;
 
@@ -788,30 +809,37 @@ export const useNodeModalState = (props: NodeModalProps) => {
       return;
     }
 
-    if (data.authType === 'password' && (!data.user || !data.password)) {
-      setTestResult({ status: 'error', message: 'Username and password are required' });
-      return;
-    }
-
-    if (data.authType === 'token' && (!data.tokenName || !data.tokenValue)) {
-      setTestResult({ status: 'error', message: 'Token ID and token value are required' });
-      return;
-    }
-
     const testData: Partial<NodeConfig> = {
       type: props.nodeType,
       name: normalizedName || '',
       host: data.host,
-      fingerprint: data.fingerprint,
-      verifySSL: data.verifySSL,
     };
 
-    if (data.authType === 'password') {
-      testData.user = data.user;
-      testData.password = data.password;
+    if (proxyAgentId) {
+      Object.assign(testData, { proxyAgentId });
     } else {
-      testData.tokenName = data.tokenName;
-      testData.tokenValue = data.tokenValue;
+      if (data.authType === 'password' && (!data.user || !data.password)) {
+        setTestResult({ status: 'error', message: 'Username and password are required' });
+        return;
+      }
+
+      if (data.authType === 'token' && (!data.tokenName || !data.tokenValue)) {
+        setTestResult({ status: 'error', message: 'Token ID and token value are required' });
+        return;
+      }
+
+      Object.assign(testData, {
+        fingerprint: data.fingerprint,
+        verifySSL: data.verifySSL,
+      });
+
+      if (data.authType === 'password') {
+        testData.user = data.user;
+        testData.password = data.password;
+      } else {
+        testData.tokenName = data.tokenName;
+        testData.tokenValue = data.tokenValue;
+      }
     }
 
     const generation = beginConnectionTest();

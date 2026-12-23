@@ -1,6 +1,8 @@
-import { Component, Show } from 'solid-js';
-import type { NodeModalProps } from '@/components/Settings/nodeModalModel';
+import { Component, For, Show, createMemo } from 'solid-js';
+import type { NodeModalProps, NodeProxyAgentOption } from '@/components/Settings/nodeModalModel';
 import type { NodeModalState } from '@/components/Settings/useNodeModalState';
+import { FormSelect } from '@/components/shared/FormSelect';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { SectionHeader } from '@/components/shared/SectionHeader';
 import { controlClass, formField, formHelpText, labelClass } from '@/components/shared/Form';
 import {
@@ -14,6 +16,18 @@ interface NodeModalBasicInfoSectionProps {
   state: NodeModalState;
 }
 
+type ProxySelectOption = NodeProxyAgentOption & { missing?: boolean };
+
+const formatProxyOptionLabel = (option: ProxySelectOption): string => {
+  if (option.missing) {
+    return `Via agent: ${option.label} (not currently reporting)`;
+  }
+  const details = [option.paired ? 'paired' : undefined, option.state].filter(Boolean);
+  return details.length > 0
+    ? `Via agent: ${option.label} (${details.join(' · ')})`
+    : `Via agent: ${option.label}`;
+};
+
 export const NodeModalBasicInfoSection: Component<NodeModalBasicInfoSectionProps> = (props) => {
   const { modalProps, state } = props;
   const isClusterEdit = () =>
@@ -23,6 +37,43 @@ export const NodeModalBasicInfoSection: Component<NodeModalBasicInfoSectionProps
       'isCluster' in modalProps.editingNode &&
       modalProps.editingNode.isCluster,
     );
+  const supportsAgentProxy = () =>
+    state.isEditingExistingNode() &&
+    (modalProps.nodeType === 'pve' || modalProps.nodeType === 'pbs');
+  const selectedProxyAgentId = () => state.formData().proxyAgentId.trim();
+  const savedProxyAgentId = () => {
+    const node = modalProps.editingNode;
+    return node &&
+      (node.type === 'pve' || node.type === 'pbs') &&
+      'proxyAgentId' in node &&
+      typeof node.proxyAgentId === 'string'
+      ? node.proxyAgentId.trim()
+      : '';
+  };
+  const proxyOptions = createMemo<ProxySelectOption[]>(() => {
+    const options: ProxySelectOption[] = [...(modalProps.proxyAgentOptions ?? [])];
+    const savedId = savedProxyAgentId();
+    if (savedId && !options.some((option) => option.id === savedId)) {
+      options.push({ id: savedId, label: savedId, missing: true });
+    }
+    return options;
+  });
+  const selectedProxyOption = createMemo<ProxySelectOption | undefined>(() => {
+    const currentId = selectedProxyAgentId();
+    if (!currentId) return undefined;
+    return proxyOptions().find((option) => option.id === currentId);
+  });
+  const proxyTokenFilename = () =>
+    modalProps.nodeType === 'pbs' ? 'proxmox-pbs-proxy.json' : 'proxmox-pve-proxy.json';
+  const proxyRouteHelp = () => {
+    if (selectedProxyAgentId()) {
+      return 'Read-only API polling routes outbound through the selected Pulse Agent using its local Proxmox proxy token. Use Test connection to verify the proxy channel.';
+    }
+    if ((modalProps.proxyAgentOptions?.length ?? 0) > 0) {
+      return 'Pulse polls the Endpoint URL directly from this server. Choose a Pulse Agent to route read-only Proxmox API polling outbound through that agent instead.';
+    }
+    return 'Pulse polls the Endpoint URL directly from this server. Install a Pulse Agent with --enable-proxmox to enable outbound agent proxy polling.';
+  };
 
   return (
     <div>
@@ -98,7 +149,49 @@ export const NodeModalBasicInfoSection: Component<NodeModalBasicInfoSectionProps
               opening the web UI instead of the Endpoint URL.
             </p>
           </div>
+
+          <Show when={supportsAgentProxy()}>
+            <FormSelect
+              id="node-proxy-agent"
+              label="API polling route"
+              value={state.formData().proxyAgentId}
+              onChange={(event) => state.updateField('proxyAgentId', event.currentTarget.value)}
+              help={proxyRouteHelp()}
+            >
+              <option value="">Direct polling (from Pulse server)</option>
+              <For each={proxyOptions()}>
+                {(option) => <option value={option.id}>{formatProxyOptionLabel(option)}</option>}
+              </For>
+            </FormSelect>
+          </Show>
         </div>
+
+        <Show when={supportsAgentProxy() && selectedProxyOption()}>
+          {(option) => {
+            const reporting = () => !option().missing && option().state === 'active';
+            return (
+              <InlineNotice
+                tone={reporting() ? 'info' : 'warning'}
+                role="status"
+                aria-label="Agent proxy polling route"
+                aria-live="polite"
+                aria-atomic="true"
+                class="mt-4"
+              >
+                <p class="font-medium">
+                  {reporting()
+                    ? `Polling via Pulse Agent proxy (${option().label})`
+                    : `Polling via Pulse Agent proxy (${option().label}) — agent ${option().missing ? 'not currently reporting' : (option().state ?? 'not active')}`}
+                </p>
+                <p>
+                  Direct TLS and API credentials below are not used while polling through an agent
+                  proxy. The selected agent reads its local read-only token from{' '}
+                  <code>/var/lib/pulse-agent/{proxyTokenFilename()}</code>.
+                </p>
+              </InlineNotice>
+            );
+          }}
+        </Show>
       </Show>
     </div>
   );

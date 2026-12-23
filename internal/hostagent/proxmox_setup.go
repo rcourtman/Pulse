@@ -33,6 +33,7 @@ type ProxmoxSetup struct {
 	insecureSkipVerify bool
 	collector          SystemCollector
 	stateDir           string          // directory for registration state files
+	fallbackStateDir   string          // optional primary state dir fallback for pre-placed proxy credentials
 	retryBackoffs      []time.Duration // overridable for testing; nil uses defaults
 	monitorToken       string          // optional destination-scoped token name
 	agentID            string          // optional connected agent ID for outbound PVE/PBS API proxying
@@ -456,6 +457,43 @@ func (p *ProxmoxSetup) WithAgentID(agentID string) *ProxmoxSetup {
 	return p
 }
 
+// WithFallbackStateDir allows an observer setup to detect pre-placed local
+// Proxmox proxy credential files in the primary agent state directory when no
+// observer-specific credential file exists.
+func (p *ProxmoxSetup) WithFallbackStateDir(dir string) *ProxmoxSetup {
+	p.fallbackStateDir = strings.TrimSpace(dir)
+	return p
+}
+
+type effectiveUIDCollector interface {
+	EffectiveUID() int
+}
+
+func collectorIsUnprivileged(collector SystemCollector) bool {
+	if collector == nil {
+		return false
+	}
+	if u, ok := collector.(effectiveUIDCollector); ok {
+		return u.EffectiveUID() > 0
+	}
+	if _, ok := collector.(*defaultCollector); ok {
+		return os.Geteuid() > 0
+	}
+	return false
+}
+
+func (p *ProxmoxSetup) isUnprivileged() bool {
+	return collectorIsUnprivileged(p.collector)
+}
+
+func (p *ProxmoxSetup) preprovisionedProxyCredential(ptype proxmoxProductType) (string, string, bool) {
+	tokenID, _, credPath, err := LoadLocalProxmoxProxyCredentialFromDirs(string(ptype), p.stateDir, p.fallbackStateDir)
+	if err != nil {
+		return "", "", false
+	}
+	return tokenID, credPath, true
+}
+
 // Run executes the Proxmox setup process:
 // 1. Detects Proxmox type (if not specified)
 // 2. Creates the monitoring user and API token
@@ -598,6 +636,15 @@ func (p *ProxmoxSetup) RunHealthCheck(ctx context.Context) ([]*ProxmoxSetupResul
 
 	var results []*ProxmoxSetupResult
 	for _, ptype := range typesToCheck {
+		// Unprivileged hosts running with pre-placed local proxy credentials
+		// manage PVE/PBS tokens externally and must not invoke pveum or
+		// proxmox-backup-manager during periodic health checks.
+		if p.isUnprivileged() {
+			if _, _, ok := p.preprovisionedProxyCredential(ptype); ok {
+				continue
+			}
+		}
+
 		// Skip types with no local marker — they need a full startup setup
 		// cycle, not a periodic health-check rotation.
 		if !p.isTypeRegistered(ptype) {
@@ -645,6 +692,17 @@ func (p *ProxmoxSetup) runForType(ctx context.Context, ptype proxmoxProductType)
 		return nil, fmt.Errorf("invalid proxmox type %q: must be pve or pbs", ptype)
 	}
 	ptype = proxmoxProductType(normalizedTypeStr)
+	if p.isUnprivileged() {
+		if tokenID, credPath, ok := p.preprovisionedProxyCredential(ptype); ok {
+			p.clearRegistrationBlockedMarker(ptype)
+			p.logger.Info().
+				Str("type", string(ptype)).
+				Str("token_id", tokenID).
+				Str("credential_path", credPath).
+				Msg("Using pre-provisioned local Proxmox proxy credentials; skipping local token provisioning")
+			return nil, nil
+		}
+	}
 	hostURL := p.getHostURL(ctx, ptype)
 
 	// Always establish destination reachability and registration state before
@@ -694,6 +752,11 @@ func (p *ProxmoxSetup) runForType(ctx context.Context, ptype proxmoxProductType)
 	// Pulse update (rotation succeeds but registration fails) leaves the system
 	// retriable on the next startup rather than stuck on a stale state file.
 	p.clearTypeRegisteredMarker(ptype)
+
+	if p.isUnprivileged() {
+		credPath, _ := localProxmoxProxyCredentialPath(p.stateDir, string(ptype))
+		return nil, fmt.Errorf("local %s token provisioning requires root privileges; run as root or pre-place read-only credentials in %s for unprivileged outbound proxying", ptype, credPath)
+	}
 
 	// Create monitoring user and token
 	tokenID, tokenValue, err := p.setupToken(ctx, ptype)
@@ -845,13 +908,17 @@ func (p *ProxmoxSetup) detectProxmoxType() proxmoxProductType {
 func (p *ProxmoxSetup) detectProxmoxTypes() []proxmoxProductType {
 	var types []proxmoxProductType
 
-	// Check for PVE
+	// Check for PVE (CLI or pre-placed local read-only proxy credentials)
 	if _, err := p.collector.LookPath("pvesh"); err == nil {
+		types = append(types, proxmoxProductPVE)
+	} else if _, _, ok := p.preprovisionedProxyCredential(proxmoxProductPVE); ok {
 		types = append(types, proxmoxProductPVE)
 	}
 
-	// Check for PBS
+	// Check for PBS (CLI or pre-placed local read-only proxy credentials)
 	if _, err := p.collector.LookPath("proxmox-backup-manager"); err == nil {
+		types = append(types, proxmoxProductPBS)
+	} else if _, _, ok := p.preprovisionedProxyCredential(proxmoxProductPBS); ok {
 		types = append(types, proxmoxProductPBS)
 	}
 

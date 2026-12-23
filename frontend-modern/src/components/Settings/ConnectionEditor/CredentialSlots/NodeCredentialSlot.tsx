@@ -18,7 +18,7 @@ import { NodeModalClusterMembersSection } from '@/components/Settings/NodeModalC
 import { NodeModalMonitoringSection } from '@/components/Settings/NodeModalMonitoringSection';
 import { NodeModalStatusFooter } from '@/components/Settings/NodeModalStatusFooter';
 import { useNodeModalState } from '@/components/Settings/useNodeModalState';
-import type { NodeModalProps } from '@/components/Settings/nodeModalModel';
+import type { NodeModalProps, NodeProxyAgentOption } from '@/components/Settings/nodeModalModel';
 import type { InfrastructurePlatformSettingsProps } from '@/components/Settings/proxmoxSettingsModel';
 import { notificationStore } from '@/stores/notifications';
 import { logger } from '@/utils/logger';
@@ -35,6 +35,7 @@ interface NodeCredentialSlotProps {
   settings: InfrastructurePlatformSettingsProps;
   editingNode?: NodeConfigWithStatus | null;
   prefillNode?: Partial<NodeConfig>;
+  proxyAgentOptions?: readonly NodeProxyAgentOption[];
   importCandidate?: NodeImportPlanCandidate | null;
   initialAddress?: string;
   onCancel: () => void;
@@ -81,6 +82,9 @@ export const NodeCredentialSlot: Component<NodeCredentialSlotProps> = (props) =>
       return props.editingNode ?? undefined;
     },
     prefillNode: prefill,
+    get proxyAgentOptions() {
+      return props.proxyAgentOptions;
+    },
     onClose: props.onCancel,
     onSave: handleSave,
     get securityStatus() {

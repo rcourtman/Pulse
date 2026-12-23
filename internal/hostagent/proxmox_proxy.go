@@ -90,6 +90,49 @@ func SaveLocalProxmoxProxyCredential(stateDir, target, tokenID, tokenValue strin
 	return nil
 }
 
+// LoadLocalProxmoxProxyCredentialFromDirs loads the local read-only PVE or PBS
+// API token from the first directory in dirs that contains a credential file.
+// Missing files fall through to later directories (so observer proxy clients can
+// fall back to a pre-placed credential in the primary state directory), while
+// unreadable or malformed files fail immediately rather than being silently masked.
+func LoadLocalProxmoxProxyCredentialFromDirs(target string, dirs ...string) (string, string, string, error) {
+	candidates := make([]string, 0, len(dirs)+1)
+	seen := make(map[string]struct{}, len(dirs)+1)
+	for _, rawDir := range dirs {
+		dir := strings.TrimSpace(rawDir)
+		if dir == "" {
+			continue
+		}
+		cleaned := filepath.Clean(dir)
+		if _, dup := seen[cleaned]; dup {
+			continue
+		}
+		seen[cleaned] = struct{}{}
+		candidates = append(candidates, cleaned)
+	}
+	if len(candidates) == 0 {
+		candidates = []string{defaultStateDir}
+	}
+
+	var lastErr error
+	for _, dir := range candidates {
+		path, err := localProxmoxProxyCredentialPath(dir, target)
+		if err != nil {
+			return "", "", "", err
+		}
+		tokenID, tokenValue, err := LoadLocalProxmoxProxyCredential(dir, target)
+		if err == nil {
+			return tokenID, tokenValue, path, nil
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			lastErr = err
+			continue
+		}
+		return "", "", path, err
+	}
+	return "", "", "", lastErr
+}
+
 // LoadLocalProxmoxProxyCredential loads the local read-only PVE or PBS API
 // token saved for loopback proxying.
 func LoadLocalProxmoxProxyCredential(stateDir, target string) (string, string, error) {
@@ -138,7 +181,7 @@ func (c *CommandClient) executeLocalProxmoxProxy(ctx context.Context, payload ag
 		return result
 	}
 
-	tokenID, tokenValue, err := LoadLocalProxmoxProxyCredential(c.stateDir, payload.Target)
+	tokenID, tokenValue, _, err := LoadLocalProxmoxProxyCredentialFromDirs(payload.Target, c.stateDir, c.proxmoxProxyFallbackStateDir)
 	if err != nil {
 		result.Error = fmt.Sprintf("local %s proxy credential unavailable: %v", payload.Target, err)
 		return result
@@ -231,8 +274,43 @@ func (c *CommandClient) executeLocalProxmoxProxy(ctx context.Context, payload ag
 	return result
 }
 
+const proxmoxProxyFailureLogInterval = time.Minute
+
+func (c *CommandClient) logProxmoxProxyOutcome(payload agentexec.ProxmoxAPIProxyPayload, result agentexec.ProxmoxAPIProxyResultPayload) {
+	target := strings.ToLower(strings.TrimSpace(payload.Target))
+	if result.Error == "" {
+		c.proxmoxProxyErrLogMu.Lock()
+		delete(c.proxmoxProxyLastErrLog, target)
+		c.proxmoxProxyErrLogMu.Unlock()
+		return
+	}
+
+	now := time.Now()
+	c.proxmoxProxyErrLogMu.Lock()
+	if c.proxmoxProxyLastErrLog == nil {
+		c.proxmoxProxyLastErrLog = make(map[string]time.Time)
+	}
+	shouldWarn := now.Sub(c.proxmoxProxyLastErrLog[target]) >= proxmoxProxyFailureLogInterval
+	if shouldWarn {
+		c.proxmoxProxyLastErrLog[target] = now
+	}
+	c.proxmoxProxyErrLogMu.Unlock()
+
+	event := c.logger.Debug()
+	if shouldWarn {
+		event = c.logger.Warn()
+	}
+	event.
+		Str("request_id", payload.RequestID).
+		Str("target", target).
+		Str("path", payload.Path).
+		Str("error", result.Error).
+		Msg("Proxmox API proxy request failed")
+}
+
 func (c *CommandClient) handleProxmoxAPIProxy(ctx context.Context, conn *websocket.Conn, payload agentexec.ProxmoxAPIProxyPayload) {
 	result := c.executeLocalProxmoxProxy(ctx, payload)
+	c.logProxmoxProxyOutcome(payload, result)
 	encoded, err := json.Marshal(result)
 	if err != nil {
 		c.logger.Error().Err(err).Str("request_id", payload.RequestID).Msg("Failed to marshal proxmox API proxy result")

@@ -12885,3 +12885,25 @@ containers there. Proof: `patrol_updates_test.go`.
 the package manager, instead of calling the system unsupported. Before a first
 inventory there is still none to give. A node reached through a loopback address
 keeps its agent. Proof: `package_updates_test.go`, `state_host_test.go`.
+
+### Observer Proxmox proxy channels, unprivileged pre-provisioned tokens, and channel logs (23 December 2026)
+
+When `--enable-proxmox` is active, `Agent.Run` opens a strictly read-only
+`/api/agent/proxmox-proxy/ws` client for the primary Pulse server and for every
+observer destination with `provisionProxmox: true`, using each observer's URL,
+token, TLS settings, and observer plaintext-HTTP policy without inheriting
+primary plaintext consent or opening command execution (`internal/hostagent/agent.go`,
+`internal/hostagent/commands.go`). Observer `ProxmoxSetup` propagates the agent's
+canonical ID (`WithAgentID`) for NAT auto-registration, and observer proxy
+lookups check `<stateDir>/observers/<id>/proxmox-<type>-proxy.json` before
+falling back to a pre-placed primary `<stateDir>/proxmox-<type>-proxy.json` when
+the observer file is absent (`internal/hostagent/proxmox_proxy.go`). On
+unprivileged hosts (`EffectiveUID() > 0`) with valid pre-placed local proxy
+credentials, `ProxmoxSetup.RunAll` and `RunHealthCheck` skip `pveum` and
+`proxmox-backup-manager` provisioning without transmitting local proxy secrets
+or logging setup errors; privileged hosts keep normal token creation and
+rotation (`internal/hostagent/proxmox_setup.go`). `proxmox-proxy-client` logs
+read-only channel connect, disconnect, connection failure, and throttled local
+proxy failures at Info/Warn with destination context. Proofs:
+`internal/hostagent/proxmox_proxy_test.go`,
+`internal/hostagent/proxmox_setup_test.go`.
