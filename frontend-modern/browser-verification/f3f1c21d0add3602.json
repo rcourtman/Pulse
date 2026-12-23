@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "d9889e17bd32c351dd5c2e44701e3344470042d8",
+  "verified_at": "2026-12-23T13:35:42Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "5356ec0c8f686028ededb706a47c060e00483d1f9c1a1241fa49eaa1d8688b84"
+  },
+  "routes": [
+    "/map",
+    "/patrol",
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Map with Patrol's chip after merging main",
+    "Patrol overview with grouped problems, closed and open"
+  ],
+  "interactions": [
+    "Opened Patrol from the Map's chip",
+    "Opened a group of problems",
+    "Ran the Map and Summary browser journeys, which switch between the two"
+  ]
+}
