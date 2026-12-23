@@ -561,6 +561,14 @@ func TestGroupedNonWebhookRejectionDoesNotSplit(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = q.Stop() })
 
+	// Install before enqueueing: Enqueue wakes the worker, which delivers the
+	// row itself. Processing it here as well would race the worker's claim.
+	var calls atomic.Int32
+	q.installProcessor(func(n *QueuedNotification) error {
+		calls.Add(1)
+		return FailfWithClassAndHTTPStatus(NotificationFailureRejected, http.StatusBadRequest, 0, "rejected")
+	})
+
 	start := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
 	row := &QueuedNotification{
 		ID:          "email-grouped-400",
@@ -575,19 +583,12 @@ func TestGroupedNonWebhookRejectionDoesNotSplit(t *testing.T) {
 	}
 	require.NoError(t, q.Enqueue(row))
 
-	var calls atomic.Int32
-	q.installProcessor(func(n *QueuedNotification) error {
-		calls.Add(1)
-		return FailfWithClassAndHTTPStatus(NotificationFailureRejected, http.StatusBadRequest, 0, "rejected")
-	})
-
-	pending, err := q.GetPending(10)
-	require.NoError(t, err)
-	require.Len(t, pending, 1)
-	q.processNotification(pending[0])
+	deadline := time.Now().Add(10 * time.Second)
+	for loadQuietReplay(t, q, row.ID).Status != QueueStatusDLQ && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	require.Equal(t, QueueStatusDLQ, loadQuietReplay(t, q, row.ID).Status)
 
 	require.Equal(t, int32(1), calls.Load())
-	loaded := loadQuietReplay(t, q, row.ID)
-	require.Equal(t, QueueStatusDLQ, loaded.Status)
 	require.Len(t, quietReplayRows(t, q), 1)
 }
