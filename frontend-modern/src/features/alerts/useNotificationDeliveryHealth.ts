@@ -1,9 +1,30 @@
 import { batch, createMemo, createSignal, onCleanup } from 'solid-js';
 
 import { NotificationsAPI, type NotificationHealth } from '@/api/notifications';
+import { RelayAPI } from '@/api/relay';
+import { hasFeature, loadRuntimeCapabilities } from '@/stores/license';
 import { notificationStore } from '@/stores/notifications';
+import { sessionCanReadRelaySettings } from '@/stores/sessionSettingsCapabilities';
 import { logger } from '@/utils/logger';
 import type { APIContextOptions } from '@/utils/apiClient';
+
+/** Whether alerts are pushed to Pulse Mobile, or `unknown` when Pulse cannot say. */
+export type PhonePushes = 'on' | 'off' | 'unknown';
+
+const hasNoCountedDestination = (health: NotificationHealth | null) =>
+  health?.destinations?.available === true && health.destinations.enabledCount === 0;
+
+const readPhonePushes = async (requestOptions?: APIContextOptions): Promise<PhonePushes> => {
+  await loadRuntimeCapabilities();
+  if (!hasFeature('relay')) return 'off';
+  if (!sessionCanReadRelaySettings()) return 'unknown';
+  try {
+    return (await RelayAPI.getConfig(requestOptions)).enabled ? 'on' : 'off';
+  } catch (error) {
+    logger.debug('Could not read whether alerts are pushed to Pulse Mobile', error);
+    return 'unknown';
+  }
+};
 
 // Delivery health is the only evidence a user has that configured destinations
 // are actually reaching them. It is shared rather than owned by the
@@ -20,6 +41,9 @@ export function useNotificationDeliveryHealth(options?: {
   const [deliveryHealthUnavailable, setDeliveryHealthUnavailable] = createSignal(false);
   const [refreshingDeliveryHealth, setRefreshingDeliveryHealth] = createSignal(false);
   const [loadedOnce, setLoadedOnce] = createSignal(false);
+  // Pulse Mobile is set up apart from the destinations the server counts, so it
+  // is asked about only when nothing else would carry an alert.
+  const [phonePushes, setPhonePushes] = createSignal<PhonePushes>('unknown');
   // A request already sent is not cancelled on navigation. Its retired view
   // must not publish a toast or start follow-up reads in the replacement view.
   let disposed = false;
@@ -60,6 +84,9 @@ export function useNotificationDeliveryHealth(options?: {
         setRefreshingDeliveryHealth(false);
       }
     }
+    if (!ownsHealthRequest(request) || !hasNoCountedDestination(deliveryHealth())) return;
+    const pushes = await readPhonePushes(options?.requestOptions);
+    if (ownsHealthRequest(request)) setPhonePushes(pushes);
   };
 
   // Only a queue the server itself calls degraded, or one it cannot report on,
@@ -72,13 +99,12 @@ export function useNotificationDeliveryHealth(options?: {
   );
 
   // Only true when the server explicitly returned a readable destination
-  // inventory with zero enabled channels. Unloaded or unavailable inventory
-  // stays false so storage errors never masquerade as an empty setup.
-  const hasNoEnabledDestinations = createMemo(() => {
-    if (!loadedOnce()) return false;
-    const destinations = deliveryHealth()?.destinations;
-    return destinations?.available === true && destinations.enabledCount === 0;
-  });
+  // inventory with zero enabled channels, and alerts are not pushed to Pulse
+  // Mobile either. Unloaded or unavailable inventory stays false so storage
+  // errors never masquerade as an empty setup.
+  const hasNoEnabledDestinations = createMemo(
+    () => loadedOnce() && hasNoCountedDestination(deliveryHealth()) && phonePushes() === 'off',
+  );
 
   // Action failure is independent of current queue health. A healthy read is
   // not evidence that a previously rejected action succeeded.
@@ -177,6 +203,7 @@ export function useNotificationDeliveryHealth(options?: {
     refreshingDeliveryHealth,
     deliveryNeedsAttention,
     hasNoEnabledDestinations,
+    phonePushes,
     loadDeliveryHealth,
     retryTerminalFailures,
     retryingTerminalFailures,

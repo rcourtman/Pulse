@@ -1,4 +1,4 @@
-import type { ProtectionPosturePolicy } from '@/types/recovery';
+import type { ProtectionPosture, ProtectionPosturePolicy } from '@/types/recovery';
 import type { WorkloadCoverageRow } from './proxmoxBackupRecoveryModel';
 import { formatPostureWindow } from './proxmoxBackupsTablePresentation';
 
@@ -200,5 +200,39 @@ export function buildBackupVerdict(
     checking,
     notEvaluated,
     exceptions,
+  };
+}
+
+export interface ProtectionSummary {
+  headline: string;
+  tone: BackupVerdictTone;
+  exceptions: Array<{ id: string; label: string; tone: BackupExceptionTone; count: number }>;
+}
+
+/** The Backups page's sentence from the server's assessments alone, for a page with no inventory. */
+export function summarizeProtection(
+  postures: readonly ProtectionPosture[],
+  policy: ProtectionPosturePolicy | null,
+): ProtectionSummary {
+  // The verdict reads only these fields of a row.
+  const rows = postures.map(
+    (posture) =>
+      ({
+        posture: posture.state,
+        protectionPosture: posture,
+        isOrphaned: false,
+        workload: { label: posture.subjectResourceId },
+      }) as WorkloadCoverageRow,
+  );
+  const verdict = buildBackupVerdict(rows, policy);
+  return {
+    headline: verdict.headline,
+    tone: verdict.tone,
+    exceptions: verdict.exceptions.map(({ key, label, tone, rows: affected }) => ({
+      id: key,
+      label,
+      tone,
+      count: affected.length,
+    })),
   };
 }

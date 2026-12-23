@@ -10,7 +10,7 @@ import {
 import { createAuthenticatedStorageState } from "./helpers";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const EXPECTED_TELEMETRY_SCHEMA_VERSION = 26;
+const EXPECTED_TELEMETRY_SCHEMA_VERSION = 27;
 
 type WorkerFixtures = {
   authStorageStatePath: string;
@@ -60,6 +60,7 @@ async function expectPopupDoc(
   await expect(popup.locator("body")).toContainText("pulse_intelligence_patrol_investigation_handoff_missing_evidence_30d");
   await expect(popup.locator("body")).toContainText("Schema v24 adds three infrastructure map counts");
   await expect(popup.locator("body")).toContainText("Schema v26 adds an availability flag and four bounded distinct-day counts");
+  await expect(popup.locator("body")).toContainText("Schema v27 adds one count in the same way as the map's");
   await popup.getByText("Schema v23 starts", { exact: false }).scrollIntoViewIfNeeded();
   await popup.screenshot({ path: test.info().outputPath("privacy-history-counter.png") });
   await popup.setViewportSize({ width: 390, height: 844 });

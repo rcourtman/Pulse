@@ -250,7 +250,9 @@ const (
 	// pulse_cli days, caller-tagged pulse_mcp days, and anonymized read days.
 	// No topology nodes, edges, addresses, filters, or tokens enter the tally or
 	// ping.
-	TelemetrySchemaVersion = 26
+	// Schema v27 adds one content-free count: browser sessions that opened the
+	// Summary page. Nothing the page lists enters the tally or the payload.
+	TelemetrySchemaVersion = 27
 )
 
 type installIDRecord struct {
@@ -462,6 +464,10 @@ type Ping struct {
 	InfrastructureMapTopologyCLIDays30d           int  `json:"infrastructure_map_topology_cli_days_30d"`
 	InfrastructureMapTopologyMCPDays30d           int  `json:"infrastructure_map_topology_mcp_days_30d"`
 	InfrastructureMapTopologyAnonymizedDays30d    int  `json:"infrastructure_map_topology_anonymized_days_30d"`
+
+	// Summary use over the same window: browser sessions that opened the page,
+	// at most once each. Nothing the page lists enters the tally or payload.
+	SummaryOpenSessions30d int `json:"summary_open_sessions_30d"`
 
 	// Core product outcomes. Alert history is retained locally for 30 days;
 	// notification delivery rows are locally retention-bounded to seven days.
@@ -754,6 +760,7 @@ type Snapshot struct {
 	InfrastructureMapTopologyCLIDays30d                                  int
 	InfrastructureMapTopologyMCPDays30d                                  int
 	InfrastructureMapTopologyAnonymizedDays30d                           int
+	SummaryOpenSessions30d                                               int
 	AuthConfigured                                                       bool
 	ConfiguredConnections                                                int
 	AlertsFired30d                                                       int
@@ -1717,6 +1724,7 @@ func applySnapshotValue(base Ping, s Snapshot) Ping {
 	ping.WorkloadHistoryScrubSessions30d = s.WorkloadHistoryScrubSessions30d
 	ping.WorkloadHistoryRangeChangeSessions30d = s.WorkloadHistoryRangeChangeSessions30d
 	ping.WorkloadHistoryDetailsSelectionSessions30d = s.WorkloadHistoryDetailsSelectionSessions30d
+	ping.SummaryOpenSessions30d = s.SummaryOpenSessions30d
 	ping.InfrastructureMapOpenSessions30d = s.InfrastructureMapOpenSessions30d
 	ping.InfrastructureMapExportSessions30d = s.InfrastructureMapExportSessions30d
 	ping.InfrastructureMapExportNamesHiddenSessions30d = s.InfrastructureMapExportNamesHiddenSessions30d

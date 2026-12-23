@@ -3,6 +3,7 @@ import {
   AVAILABILITY_PATH,
   DOCKER_PATH,
   INFRASTRUCTURE_MAP_PATH,
+  SUMMARY_PATH,
   KUBERNETES_PATH,
   PATROL_PATH,
   PROXMOX_PATH,
@@ -82,6 +83,11 @@ const ROUTE_PRELOADERS: readonly RoutePreloader[] = [
     id: 'patrol',
     matches: (route) => route === PATROL_PATH || route.startsWith(`${PATROL_PATH}/`),
     preload: () => import('@/pages/AIIntelligence').then(() => undefined),
+  },
+  {
+    id: 'summary',
+    matches: (route) => route === SUMMARY_PATH,
+    preload: () => import('@/pages/Summary').then(() => undefined),
   },
   {
     id: 'map',

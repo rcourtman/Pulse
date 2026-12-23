@@ -1,0 +1,410 @@
+import { describe, expect, it } from 'vitest';
+import { buildInfrastructureMapModel } from '@/features/infrastructureMap/infrastructureMapModel';
+import type { UnifiedFinding } from '@/stores/aiIntelligence';
+import type { Alert } from '@/types/api';
+import type { Resource } from '@/types/resource';
+import {
+  buildSummaryModel,
+  describeAlertDelivery,
+  summaryHeadline,
+  withoutSubject,
+} from '../summaryModel';
+
+const NOW = Date.parse('2026-12-23T00:00:00Z');
+
+const resource = (partial: Partial<Resource> & Pick<Resource, 'id' | 'type' | 'name'>): Resource =>
+  ({
+    displayName: partial.name,
+    platformId: partial.id,
+    platformType: 'proxmox-pve',
+    sourceType: 'api',
+    status: 'online',
+    lastSeen: NOW - 5_000,
+    health: { verdict: 'ok', reasons: [] },
+    ...partial,
+  }) as Resource;
+
+const alert = (partial: Partial<Alert> & Pick<Alert, 'id' | 'resourceId'>): Alert =>
+  ({
+    type: 'cpu',
+    level: 'warning',
+    resourceName: partial.resourceId,
+    node: '',
+    instance: '',
+    message: `${partial.resourceId} is busy`,
+    value: 0,
+    threshold: 0,
+    startTime: '2026-12-22T23:00:00Z',
+    acknowledged: false,
+    ...partial,
+  }) as Alert;
+
+const finding = (partial: Partial<UnifiedFinding> & Pick<UnifiedFinding, 'id'>): UnifiedFinding =>
+  ({
+    source: 'ai-patrol',
+    resourceId: 'vm-1',
+    resourceName: 'mail',
+    resourceType: 'vm',
+    category: 'backup',
+    severity: 'warning',
+    title: 'Backups have stopped',
+    description: '',
+    detectedAt: '2026-12-22T20:00:00Z',
+    status: 'active',
+    ...partial,
+  }) as UnifiedFinding;
+
+const estate = (): Resource[] => [
+  resource({
+    id: 'node-1',
+    type: 'agent',
+    name: 'pve-1',
+    cpu: { current: 12 },
+    memory: { current: 50 },
+    disk: { current: 40 },
+  }),
+  resource({
+    id: 'vm-1',
+    type: 'vm',
+    name: 'mail',
+    parentId: 'node-1',
+    cpu: { current: 3 },
+    memory: { current: 60 },
+    disk: { current: 20 },
+  }),
+  resource({
+    id: 'vm-2',
+    type: 'vm',
+    name: 'spare',
+    parentId: 'node-1',
+    status: 'offline',
+    health: { verdict: 'off', reasons: [] },
+  }),
+];
+
+const build = (
+  resources: Resource[],
+  extra: { alerts?: Alert[]; findings?: UnifiedFinding[]; pendingActions?: number } = {},
+) => {
+  const alerts = extra.alerts ?? [];
+  return buildSummaryModel({
+    resources,
+    map: buildInfrastructureMapModel(resources, {
+      nowMs: NOW,
+      activeAlerts: Object.fromEntries(alerts.map((item) => [item.id, item])),
+    }),
+    alerts,
+    findings: extra.findings ?? [],
+    pendingActions: extra.pendingActions ?? 0,
+    nowMs: NOW,
+  });
+};
+
+describe('buildSummaryModel', () => {
+  it('says nothing needs you, and still lists every host with what runs on it', () => {
+    const model = build(estate());
+    expect(summaryHeadline(model)).toBe('Nothing needs you');
+    expect(model.groups.map((group) => group.label)).toEqual(['Proxmox']);
+    const [host] = model.groups[0].hosts;
+    expect(host).toMatchObject({ name: 'pve-1', tone: 'ok', cpu: 12, memory: 50, disk: 40 });
+    expect(host.contents).toBe('2 guests, 1 off');
+    expect(host.guests.map((guest) => [guest.name, guest.tone])).toEqual([
+      ['mail', 'ok'],
+      ['spare', 'off'],
+    ]);
+    // A stopped guest has no readings to show.
+    expect(host.guests[1].cpu).toBeUndefined();
+  });
+
+  it('puts alerts, Patrol findings and waiting actions in one list, worst and newest first', () => {
+    const model = build(estate(), {
+      alerts: [
+        alert({ id: 'a-old', resourceId: 'node-1', startTime: '2026-12-20T00:00:00Z' }),
+        alert({ id: 'a-crit', resourceId: 'vm-1', level: 'critical' }),
+      ],
+      findings: [finding({ id: 'f-1', resourceId: 'node-1' })],
+      pendingActions: 1,
+    });
+    expect(model.needs.map((need) => need.id)).toEqual(['vm-1', 'node-1', 'actions']);
+    expect(summaryHeadline(model)).toBe('3 things need you');
+    // Two problems on one host are one thing, led by the newer.
+    expect(model.needs[1]).toMatchObject({
+      text: 'Backups have stopped',
+      others: ['Busy'],
+    });
+    expect(model.needs[2].text).toBe('1 action is waiting for your decision');
+  });
+
+  it('never shows a thing as healthier in its own row than in the list', () => {
+    // Patrol found it. The server's own verdict on both is still "ok".
+    const model = build(estate(), {
+      findings: [
+        finding({ id: 'f-1', resourceId: 'vm-1', severity: 'critical', title: 'Disk is failing' }),
+        finding({ id: 'f-2', resourceId: 'node-1' }),
+      ],
+    });
+    expect(model.needs.map((need) => [need.id, need.tone])).toEqual([
+      ['vm-1', 'critical'],
+      ['node-1', 'warning'],
+    ]);
+    const [host] = model.groups[0].hosts;
+    expect(host).toMatchObject({ tone: 'warning', note: 'Backups have stopped' });
+    expect(host.guests[0]).toMatchObject({ id: 'vm-1', tone: 'critical', note: 'Disk is failing' });
+  });
+
+  it('counts acknowledged alerts and minor findings instead of listing them', () => {
+    const model = build(estate(), {
+      alerts: [alert({ id: 'a-1', resourceId: 'vm-1', acknowledged: true })],
+      findings: [
+        finding({ id: 'f-1', severity: 'info' }),
+        finding({ id: 'f-2', status: 'resolved' }),
+      ],
+    });
+    expect(model.needs).toEqual([]);
+    expect(model.acknowledgedAlerts).toBe(1);
+    expect(model.minorFindings).toBe(1);
+  });
+
+  it('does not list a finding that only restates an alert', () => {
+    const model = build(estate(), {
+      alerts: [alert({ id: 'a-1', resourceId: 'vm-1' })],
+      findings: [finding({ id: 'f-1', mirrorsAlertId: 'a-1' })],
+    });
+    expect(model.needs).toMatchObject([{ id: 'vm-1', others: [] }]);
+  });
+
+  it('lists a marked resource that nothing else explains, so the headline cannot contradict it', () => {
+    const rows = estate();
+    rows[1] = resource({
+      ...rows[1],
+      health: { verdict: 'critical', reasons: [{ code: 'offline' }] },
+    });
+    const model = build(rows);
+    expect(model.needs).toHaveLength(1);
+    expect(model.needs[0]).toMatchObject({
+      id: 'vm-1',
+      tone: 'critical',
+      subject: 'mail',
+      where: 'pve-1',
+      text: 'Offline',
+    });
+  });
+
+  it("does not let one guest's alert hide another marked guest on the same host", () => {
+    const marked = (code: string) => ({ verdict: 'attention' as const, reasons: [{ code }] });
+    const rows = estate();
+    rows[0] = resource({ ...rows[0], health: marked('degraded') });
+    rows[1] = resource({ ...rows[1], health: marked('warning_alert') });
+    rows[2] = resource({ ...rows[2], status: 'online', health: marked('degraded') });
+    const model = build(rows, {
+      alerts: [alert({ id: 'a', resourceId: 'vm-1', resourceName: 'mail', level: 'critical' })],
+    });
+    // The host is only marked because of what is on it, so it gets no line.
+    expect(model.needs.map((need) => need.id)).toEqual(['vm-1', 'vm-2']);
+  });
+
+  it('says where a thing is only when its name does not already say it', () => {
+    const at = (resourceName: string, node: string) =>
+      build(estate(), {
+        alerts: [alert({ id: 'a', resourceId: 'elsewhere', resourceName, node })],
+      }).needs[0].where;
+    expect(at('Tower (sdf)', 'Tower')).toBeUndefined();
+    expect(at('Tower - Unraid Array', 'Tower')).toBeUndefined();
+    expect(at('Tower', 'Tower')).toBeUndefined();
+    expect(at('pve10', 'pve1')).toBe('pve1');
+    expect(at('tower-backups', 'tower')).toBe('tower');
+    expect(at('mail', 'pve-1')).toBe('pve-1');
+  });
+
+  it('does not repeat a resource whose mark comes from an alert already listed', () => {
+    const rows = estate();
+    rows[1] = resource({
+      ...rows[1],
+      health: { verdict: 'critical', reasons: [{ code: 'critical_alert', detail: 'service' }] },
+    });
+    // The alert names the service its own way, so only the server's reason ties the two together.
+    const model = build(rows, {
+      alerts: [alert({ id: 'a-1', resourceId: 'docker:h/service/x', level: 'critical' })],
+    });
+    expect(model.needs.map((need) => need.id)).toEqual(['docker:h/service/x']);
+  });
+
+  it('gives one fault one line, however many of its parts are marked', () => {
+    const attention = {
+      verdict: 'attention',
+      reasons: [{ code: 'degraded' }],
+    } as Resource['health'];
+    const rows = [
+      ...estate(),
+      resource({
+        id: 'pool-1',
+        type: 'storage',
+        name: 'tank',
+        parentId: 'node-1',
+        health: attention,
+      }),
+      resource({
+        id: 'disk-1',
+        type: 'physical_disk',
+        name: 'sdc',
+        parentId: 'pool-1',
+        health: attention,
+      }),
+      resource({ id: 'task-1', type: 'docker-task', name: 'web.1', health: attention }),
+    ];
+    rows[0] = resource({ ...rows[0], health: attention });
+    const listed = (extra: Parameters<typeof build>[1]) =>
+      build(rows, extra).needs.map((need) => need.id);
+    // The pool's alert explains its disk and the host it is in.
+    expect(listed({ alerts: [alert({ id: 'a-1', resourceId: 'pool-1' })] })).toEqual(['pool-1']);
+    // A host in a worse state than its part is its own problem.
+    rows[0] = resource({
+      ...rows[0],
+      health: { verdict: 'critical', reasons: [{ code: 'offline' }] },
+    });
+    expect(listed({ alerts: [alert({ id: 'a-1', resourceId: 'pool-1' })] })).toEqual([
+      'node-1',
+      'pool-1',
+    ]);
+  });
+
+  it('keeps an old backup out of the list', () => {
+    const rows = estate();
+    rows[1] = resource({
+      ...rows[1],
+      health: { verdict: 'ok', reasons: [{ code: 'backup_stale' }] },
+    });
+    expect(build(rows).needs).toEqual([]);
+  });
+
+  const backupServer = (partial: Partial<Resource>): Resource =>
+    resource({
+      id: 'pbs-1',
+      type: 'pbs',
+      name: 'backup',
+      platformType: 'proxmox-pbs',
+      ...partial,
+    });
+
+  it('treats a system Pulse cannot read as something that needs you', () => {
+    const model = build([
+      ...estate(),
+      backupServer({
+        sourceStatus: { pbs: { status: 'error', error: 'connection refused' } },
+      } as Partial<Resource>),
+    ]);
+    const text = "Pulse can't read it: connection refused";
+    expect(model.needs).toMatchObject([{ subject: 'backup', text }]);
+    expect(model.unread).toMatchObject([{ name: 'backup', text }]);
+  });
+
+  it('does not claim all is well about a system that has gone quiet', () => {
+    const model = build([
+      ...estate(),
+      backupServer({ health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale' }] } }),
+    ]);
+    expect(model.unread).toMatchObject([{ name: 'backup', text: 'No recent reading' }]);
+    expect(summaryHeadline(model)).toBe('Nothing needs you in what Pulse can read');
+  });
+
+  it('puts failing checks first and names the healthy ones by how fast they answer', () => {
+    const check = (id: string, name: string, up: boolean): Resource =>
+      resource({
+        id,
+        type: 'network-endpoint',
+        name,
+        platformType: 'availability',
+        health: up
+          ? { verdict: 'ok', reasons: [] }
+          : { verdict: 'critical', reasons: [{ code: 'availability_failed' }] },
+        availability: { available: up, latencyMillis: up ? 41 : undefined },
+      } as unknown as Partial<Resource> & Pick<Resource, 'id' | 'type' | 'name'>);
+    const rows = estate();
+    rows[1] = resource({
+      ...rows[1],
+      health: { verdict: 'critical', reasons: [{ code: 'availability_failed' }] },
+    });
+    const model = build([...rows, check('c-1', 'alpha', true), check('c-2', 'beta', false)]);
+    // The guest the check is on is marked for the same failure.
+    expect(model.needs.map((need) => need.subject)).toEqual(['beta']);
+    expect(model.groups[0].hosts[0].guests.find((guest) => guest.id === 'vm-1')?.note).toBe(
+      'Its check is failing',
+    );
+    expect(model.checks.map((item) => item.name)).toEqual(['beta', 'alpha']);
+    expect(model.checksDown).toBe(1);
+  });
+
+  it('lists the fullest storage first and says when it fills if the trend is known', () => {
+    const pool = (id: string, used: number): Resource =>
+      resource({
+        id,
+        type: 'storage',
+        name: id,
+        parentId: 'node-1',
+        disk: { current: used, total: 100, used },
+      });
+    const model = build([...estate(), pool('local', 30), pool('tank', 70), pool('fast', 60)], {
+      alerts: [
+        alert({
+          id: 'a-1',
+          type: 'usage',
+          resourceId: 'fast',
+          metadata: { forecastDaysToFull: 6 },
+        }),
+      ],
+    });
+    expect(model.pools.map((item) => [item.name, item.note])).toEqual([
+      ['fast', 'Full in ~6 days'],
+      ['tank', undefined],
+      ['local', undefined],
+    ]);
+  });
+});
+
+describe('describeAlertDelivery', () => {
+  const health = (status: string, destinations?: { available: boolean; enabledCount: number }) =>
+    ({ overallHealthy: true, queue: { status }, destinations }) as Parameters<
+      typeof describeAlertDelivery
+    >[0];
+
+  it('says where alerts go, and stays silent when the server has not said', () => {
+    const none = health('healthy', { available: true, enabledCount: 0 });
+    const two = health('healthy', { available: true, enabledCount: 2 });
+    expect(describeAlertDelivery(null, 'off')).toBeNull();
+    expect(describeAlertDelivery(health('healthy'), 'off')).toBeNull();
+    expect(describeAlertDelivery(two, 'unknown')).toEqual({
+      text: 'Alerts are sent to 2 destinations',
+      tone: 'ok',
+    });
+    expect(describeAlertDelivery(none, 'off')).toEqual({
+      text: 'Alerts are not sent anywhere',
+      tone: 'warning',
+    });
+    // Pulse Mobile is a destination too, and not knowing is not the same as none.
+    expect(describeAlertDelivery(none, 'on')).toEqual({
+      text: 'Alerts are sent to Pulse Mobile only',
+      tone: 'ok',
+    });
+    expect(describeAlertDelivery(none, 'unknown')).toBeNull();
+    expect(describeAlertDelivery(health('degraded'), 'on')?.tone).toBe('warning');
+  });
+});
+
+describe('withoutSubject', () => {
+  it('drops the name a row already starts with, and only then', () => {
+    expect(withoutSubject('Container "edge" is restarting repeatedly', 'edge')).toBe(
+      'Restarting repeatedly',
+    );
+    expect(withoutSubject('Backup server "vault" connection is degraded', 'vault')).toBe(
+      'Connection is degraded',
+    );
+    expect(withoutSubject('Door is unreachable by ICMP probe', 'Door')).toBe(
+      'Unreachable by ICMP probe',
+    );
+    expect(withoutSubject('Memory 91%, above the 85% alert level', 'db')).toBe(
+      'Memory 91%, above the 85% alert level',
+    );
+    expect(withoutSubject('Webhook failed', 'web')).toBe('Webhook failed');
+    expect(withoutSubject('a.b is down', 'a+b')).toBe('a.b is down');
+  });
+});

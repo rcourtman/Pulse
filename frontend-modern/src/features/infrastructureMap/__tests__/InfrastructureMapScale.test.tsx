@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Resource } from '@/types/resource';
+import * as featureReleases from '@/utils/featureReleases';
 import {
   fitServiceDiagram,
   flowServiceDiagram,
@@ -244,7 +245,7 @@ describe('InfrastructureMapSurface scale interactions', () => {
     const { container } = render(() => <InfrastructureMapSurface />);
     const attentionBtn = screen.getByTestId('infrastructure-map-attention-filter');
     expect(attentionBtn).toHaveAttribute('aria-pressed', 'false');
-    expect(attentionBtn.textContent).toContain('2 need attention');
+    expect(attentionBtn.textContent).toContain('2 tiles need attention');
 
     fireEvent.click(attentionBtn);
 
@@ -257,6 +258,16 @@ describe('InfrastructureMapSurface scale interactions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(attentionBtn).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByTestId('infrastructure-map-filter-bar')).not.toBeInTheDocument();
+  });
+
+  it('keeps the count as it was in a build without Summary', () => {
+    vi.spyOn(featureReleases, 'isFeatureAvailable').mockImplementation(
+      (feature) => feature !== 'summary',
+    );
+    render(() => <InfrastructureMapSurface />);
+    expect(screen.getByTestId('infrastructure-map-attention-filter')).toHaveTextContent(
+      /^2 need attention$/,
+    );
   });
 
   it('searches across all resources including items hidden inside +N overflow', () => {

@@ -41,7 +41,7 @@ Every field is listed below with the reason it exists. Nothing else is included 
 
 | Field | Example | Purpose |
 |-------|---------|---------|
-| Schema version | `26` | Identify the exact payload contract so old and new signals are not mixed silently |
+| Schema version | `27` | Identify the exact payload contract so old and new signals are not mixed silently |
 | Sent at | `2026-07-23T08:30:00Z` | Date the individual heartbeat without sending a history of client activity |
 | Install ID | `a1b2c3d4-...` | Distinguish active installations within one rotation window without tying telemetry to an account or person |
 | Version | `6.0.0-rc.1` | Track the canonical release identity currently deployed |
@@ -326,6 +326,7 @@ Every field is listed below with the reason it exists. Nothing else is included 
 | Infrastructure map topology cli days 30d | `2` | Subset of topology read days (0 to 30) for server reads tagged by the caller with `X-Pulse-Agent-Surface: pulse_cli`, without sending flags or output |
 | Infrastructure map topology mcp days 30d | `2` | Subset of topology read days (0 to 30) for server reads tagged by the caller with `X-Pulse-Agent-Surface: pulse_mcp`, without sending arguments or output |
 | Infrastructure map topology anonymized days 30d | `3` | Subset of topology read days (0 to 30) on which a completed topology read requested `anonymize=true` (or `--anonymize`) |
+| Summary open sessions 30d | `6` | Count browser sessions that opened the Summary page, deduplicated locally once per session without sending anything the page lists. Stays `0` in versions that don't have the page yet |
 
 Telemetry schema v3 corrects the meaning of `notification_failures_7d`: v2
 counted every unsuccessful queue attempt, including attempts that later
@@ -374,7 +375,7 @@ occurrence exists, leaving no trustworthy fired-alert denominator. Detected
 flapping episodes are not reported because their diagnostic event path may be
 dropped under pressure. Configuration adoption is reported instead.
 
-The current telemetry contract is schema version 26. Schema v16 adds four
+The current telemetry contract is schema version 27. Schema v16 adds four
 workload-history adoption counts. The browser
 sends only one closed milestone name to the local Pulse server and deduplicates
 each milestone once per browser session. Pulse stores bounded UTC-day counts
@@ -453,6 +454,11 @@ and if storage rejects every write (including the sibling failure marker) before
 a restart, in-memory failure state does not survive that restart. Measurement begins on
 upgrade to a schema v26 build, so an initial zero does not establish 30 days of
 non-use.
+
+Schema v27 adds one count in the same way as the map's: browser sessions that
+opened the Summary page. The browser sends the word `open` to the local Pulse
+server, once per session. Nothing the page lists leaves the browser for this
+count.
 
 Schema v20 adds the reporting fields listed above. Counters cover the current
 UTC day and previous 29 UTC days and travel only in the existing outbound
@@ -566,6 +572,7 @@ Every change to the payload bumps the schema version, is listed here with its da
 
 | Schema | Date | Change |
 |--------|------|--------|
+| 27 | 2026-12-23 | One content-free count: browser sessions that opened the Summary page |
 | 26 | 2026-11-30 | Availability flag and four content-free 30-day distinct UTC day counters (0 to 30) for external live `GET /api/agent/topology` reads: total, caller-tagged CLI, caller-tagged MCP, and anonymized (schema 25 skipped to avoid colliding with unmerged feature branches) |
 | 24 | 2026-11-18 | Three content-free infrastructure map counters: sessions that opened the map, sessions that saved an image, and sessions that saved one with names hidden |
 | 23 | 2026-11-17 | Independent closed-investigation-run outcomes, fixed handoff reasons and explicit observation coverage. No customer content or new outbound identifiers |

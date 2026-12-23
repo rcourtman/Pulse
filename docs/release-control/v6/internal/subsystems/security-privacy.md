@@ -2120,6 +2120,8 @@ retain null counts for unmeasured/older installs and reject extra content.
 60. `internal/config/infrastructure_map_activity_tally.go`
 61. `internal/config/infrastructure_map_topology_tally.go`
 62. `pkg/securityutil/local_address_origins.go`
+63. `internal/config/activity_tally.go`
+64. `internal/config/summary_activity_tally.go`
 
 
 ## Shared Boundaries
@@ -6093,3 +6095,22 @@ checked without refreshing its lists. Refreshing them and installing need an
 approval or a schedule for that container. Package names of containers go where
 the node's own already go. The unit has no sandbox properties, because
 `pct exec` must enter the container's namespaces.
+
+### Summary use counting (23 December 2026)
+
+Schema v27 adds one count, `summary_open_sessions_30d`: browser sessions that
+opened Summary, as a rolling 30-day total. The browser sends one closed value
+per session to `POST /api/usage/summary`, and
+`internal/config/summary_activity_tally.go` keeps bounded UTC-day counts. The
+page lists host, guest and storage names, so the contract forbids any of them,
+and what the page said, from the request, the tally and the payload.
+
+`internal/config/activity_tally.go` is the one implementation of these daily
+tallies. The Map's and Summary's files wrap it, each with its own closed set, so
+the size limit, the 31-day retention and the refusal of unknown keys on read and
+on write cannot differ between them. The Map's file name, format and fields are
+unchanged. Nothing is recorded in mock mode or while telemetry is off. Proofs:
+`internal/config/summary_activity_tally_test.go`,
+`internal/config/infrastructure_map_activity_tally_test.go`,
+`internal/api/telemetry_page_activity_test.go` and
+`internal/telemetry/summary_test.go`.

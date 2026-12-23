@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "base_sha": "c98c80af9052b6ac6dc2825e4b268a9e4d2b7494",
+  "verified_at": "2026-12-23T10:29:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/api/settings.ts",
+    "frontend-modern/src/api/summaryActivity.ts",
+    "frontend-modern/src/components/shared/FittedTabBar.tsx",
+    "frontend-modern/src/features/alerts/useNotificationDeliveryHealth.ts",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapEntry.tsx",
+    "frontend-modern/src/features/summary/SummaryRows.tsx",
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/features/summary/summaryModel.ts",
+    "frontend-modern/src/index.css"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/AppLayout.tsx": "f3c26a1e76f57f3248d3431e086639a84bd48aed26edf1137adcd2c40b68344d",
+    "frontend-modern/src/api/settings.ts": "a7d3e2159d9a3c9dfb4bd742bf248df1b2d57aea143aea11cfbafecbc4bb5038",
+    "frontend-modern/src/api/summaryActivity.ts": "dd9db206ad0d033bbb9b10ca34b3c81c1495959f2008bfe979373ac38e2f2459",
+    "frontend-modern/src/components/shared/FittedTabBar.tsx": "0876365a14ded1229f838d6d78d99c416a7b56e27a00da74656733231768657a",
+    "frontend-modern/src/features/alerts/useNotificationDeliveryHealth.ts": "d6d1b87c33d8833f595b824364ca80fc0c8e3c39c3ad488aec2c2d39238272ab",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapEntry.tsx": "282bf4f01ae4d80f37a815fb6b0e568a8c8ee6c932636c6255f3ea0ed9b2e575",
+    "frontend-modern/src/features/summary/SummaryRows.tsx": "e03d7fa5552a4e57fb051ef3033aac4cddea8c4dba0b3b6c9280fbd6851e9faf",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "85c1eff8c82ac7cd132e67f523f2e20ea60fe3197414807bc58bb240e1542f8b",
+    "frontend-modern/src/features/summary/summaryModel.ts": "ad3a8f2d924fe5034eb0652f00043fd90c332340d28c5963b10aab3cc8959955",
+    "frontend-modern/src/index.css": "d1e2d6ea0537974ccec6e1e46deb5d352a5583df224244b134538bcf5009405d"
+  },
+  "routes": [
+    "/summary",
+    "/",
+    "/map",
+    "/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000,
+      "theme": "dark"
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "theme": "dark"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Summary on a real installation read through a read-only gate: 17 things listed, worst first. A critical guest alert arriving mid-check no longer removes other marked guests on the same host.",
+    "A name that already says its machine is not followed by it again, and long names have room beside their reason at 1440 pixels.",
+    "With no email, webhook or Apprise and Pulse Mobile pushes on, the page says alerts are sent to Pulse Mobile only.",
+    "All 13 desktop tabs, including Settings and its badge, are on screen on the full mock estate at 1440x900 and, without icons, at 1024x768.",
+    "Signed in as a viewer: the whole page, no Settings links, no delivery line, no waiting action badge.",
+    "All 105 links and buttons on the page have a name and are at least 24px high. Nothing scrolls sideways at 390x844."
+  ],
+  "interactions": [
+    "Tabbed from the start page button into the list and saw the focus ring on each row.",
+    "Opened every kind of link on the page as an administrator and as a viewer, in Chromium and Firefox.",
+    "Resized the window between 1440, 1024 and 390 pixels and saw the tab bar refit each time.",
+    "Read the console and the refused requests on each visit."
+  ],
+  "browser": "Claude desktop in-app browser on the Vite dev page, and Chromium and Firefox against private mock backends"
+}

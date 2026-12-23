@@ -9,6 +9,11 @@
     "stage": "build",
     "guides": []
   },
+  "summary": {
+    "name": "Summary",
+    "stage": "build",
+    "guides": []
+  },
   "backupAvailability": {
     "name": "Backup availability comparison",
     "stage": "build",

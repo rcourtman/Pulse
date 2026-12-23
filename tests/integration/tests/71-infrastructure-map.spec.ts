@@ -92,7 +92,10 @@ const test = base.extend<{}, WorkerFixtures>({
 // utils/featureReleases.ts.
 const TEST_BUILD_FIELD = "featureReleaseTestBuild";
 
+// Once the map is released, the build under test already shows it. Its journeys
+// then run on what ships, without the features only a development build has.
 async function asDevelopmentBuild(page: Page) {
+  if (MAP_STAGE === "released") return;
   await page.route("**/api/version", async (route) => {
     const response = await route.fetch();
     const body = await response.json();

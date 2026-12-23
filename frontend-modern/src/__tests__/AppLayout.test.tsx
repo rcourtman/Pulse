@@ -774,8 +774,19 @@ describe('AppLayout Issue1650 kiosk scope containment', () => {
   });
 });
 
+// What a build without Summary shows. Tests otherwise run as a development build.
+const withoutSummary = () =>
+  vi
+    .spyOn(featureReleases, 'isFeatureAvailable')
+    .mockImplementation((feature) => feature !== 'summary');
+
 describe('AppLayout map entry', () => {
+  let released: ReturnType<typeof withoutSummary>;
+  beforeEach(() => {
+    released = withoutSummary();
+  });
   afterEach(() => {
+    released.mockRestore();
     cleanup();
     setKioskMode(false);
     window.sessionStorage.clear();

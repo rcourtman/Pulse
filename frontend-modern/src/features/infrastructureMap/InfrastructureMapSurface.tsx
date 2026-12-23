@@ -62,6 +62,7 @@ import { formatBytes, formatSpeed } from '@/utils/format';
 import { getServerNow, useServerClockOffsetMs } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { showError, showSuccess } from '@/utils/toast';
+import { hasEstateViews } from './EstateViewTabs';
 import type { MapNavigation } from './useMapNavigation';
 import './infrastructureMap.css';
 import {
@@ -800,6 +801,12 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
   const resourceById = createMemo(
     () => new Map(resources().map((resource) => [resource.id, resource] as const)),
   );
+  // Beside Summary, which counts more than the tiles drawn here, say what this counts.
+  const attentionLabel = () => {
+    const count = liveModel().attentionCount;
+    const tiles = hasEstateViews() ? (count === 1 ? ' tile' : ' tiles') : '';
+    return `${count.toLocaleString()}${tiles} ${count === 1 ? 'needs' : 'need'} attention`;
+  };
   const liveModel = createMemo(() => {
     const alerts = wsContext?.activeAlerts;
     const activeAlerts = alerts ? { ...alerts } : undefined;
@@ -2159,12 +2166,15 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
     // navigation bar by the few pixels the shell leaves every page short.
     <div class="flex flex-col gap-3 pb-2 md:pb-0" data-testid="infrastructure-map">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-        {/* AppLayout already titles the tab for this route with the brand name. */}
-        <PageHeader
-          title="Map"
-          titleMeta={<FeaturePreviewTag feature="infrastructureMap" />}
-          updateDocumentTitle={false}
-        />
+        {/* Beside Summary the page's tabs name it. AppLayout already titles the
+            browser tab for this route with the brand name. */}
+        <Show when={!hasEstateViews()}>
+          <PageHeader
+            title="Map"
+            titleMeta={<FeaturePreviewTag feature="infrastructureMap" />}
+            updateDocumentTitle={false}
+          />
+        </Show>
         <Show when={patrolCount().active > 0 && !kioskMode()}>
           <A
             href={buildPatrolWorkspacePath('protection')}
@@ -2189,10 +2199,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
             onClick={() => setAttentionOnly((active) => !active)}
           >
             <TriangleAlertIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              {liveModel().attentionCount.toLocaleString()}{' '}
-              {liveModel().attentionCount === 1 ? 'needs' : 'need'} attention
-            </span>
+            <span>{attentionLabel()}</span>
             <Show when={attentionOnly()}>
               <XIcon class="h-3 w-3 shrink-0" aria-hidden="true" />
             </Show>

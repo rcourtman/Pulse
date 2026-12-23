@@ -9311,3 +9311,23 @@ Proofs: `account_test.go` and `chatgpt_test.go`.
   - Patrol Watch turns, Watch summary turns, Patrol preflight, and Patrol model readiness probes use `GetPatrolReasoningEffort()` (defaulting to `"low"` when unset). Patrol investigations preserve provider defaults when unset and apply an explicit override when configured. Output-limit recovery turns keep `"none"` when configured as `"none"` and cap higher efforts back to `"low"`.
   - `patrolModelReadinessCacheKey` includes `cfg.GetPatrolReasoningEffort()`, and `aiSettingsUpdateRequiresPatrolPreflight` triggers re-verification when the effective Patrol reasoning effort changes.
 - **Proofs:** `internal/ai/providers/openai_test.go`, `issue1624_ollama_probe_options_test.go`, `subscription_agent_test.go`, `internal/config/ai_config_test.go`, `internal/ai/chat/agentic_additional_test.go`, `internal/ai/patrol_preflight_test.go`, `internal/ai/patrol_model_readiness_test.go`, and `internal/api/ai_handlers_test.go`.
+
+### Summary page (23 December 2026)
+
+The Summary route and its two ways in are registered in `App.tsx` and
+`AppLayout.tsx` beside the Map's. Patrol, Assistant and Actions keep their own
+tabs, routes and access rules. Summary only reads Patrol's active findings and
+the count of actions waiting for a decision, and links to the pages that own
+them. It starts no run, asks no model and decides no action.
+
+### The desktop tab bar fits its tabs (23 December 2026)
+
+`AppLayout.tsx` draws its desktop tabs in `FittedTabBar`. Patrol, Assistant and
+Actions keep their tabs, badges, routes and access rules. Only the spacing
+between tabs can change, so that all of them stay on screen.
+
+### Summary and the Map share one tab (23 December 2026)
+
+`AppLayout.tsx` draws one entry for Summary and the Map in builds that show
+Summary. Patrol, Assistant and Actions keep their tabs, badges, routes and
+access rules.

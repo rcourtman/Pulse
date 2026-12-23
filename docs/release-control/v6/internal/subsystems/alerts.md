@@ -6372,6 +6372,26 @@ it says and which moves keep a draft are unchanged.
 - Retired the unused Phase 1 shadow reducer (`internal/alerts/shadow.go`, `Manager.shadow`, `mirrorStatesNoLock`, `shadowObserveLifecycleNoLock`, `shadowObserveRecoveryNoLock`, and `eventlog.TypeShadowDivergence`), whose `EnableShadowFeed` entry point had zero production callers after Phase 2 cut all per-observation transition families over to `m.core`. Alert lifecycle, cleanup, acknowledgement, and interruption paths now operate directly on `m.core` without per-call slice allocation or deferred shadow hooks.
 - Verified by `TestProxmoxDiskTemperatureObservationGapAndDisablementInterruptRuns`, `TestConnectivityFullCycleWithEventLog`, and the full `internal/alerts/...` test suite.
 
+### A Swarm service's own alert key (23 December 2026)
+
+`getUnifiedResourceAlertKeys` in `frontend-modern/src/utils/alerts.ts` now also
+knows the key the server raises a Swarm service's alerts under,
+`docker:<host source ID>/service/<service ID>`. A page that asks which alerts
+are about a service therefore finds them. Alert evaluation, thresholds,
+identifiers and delivery are unchanged. Verified by
+`frontend-modern/src/utils/__tests__/alerts.test.ts`.
+
+### Pulse Mobile counts as a destination (23 December 2026)
+
+`hasNoEnabledDestinations` is true only when email, webhooks and Apprise are all
+off and alerts are not pushed to Pulse Mobile either. The relay is set up apart
+from the destinations `GET /api/notifications/health` counts, so an install that
+only used Pulse Mobile was told that no destination was enabled. When that count
+is zero, `useNotificationDeliveryHealth` reads the relay setting through
+`GET /api/settings/relay`, on the feature and access terms the destinations tab
+uses, and exposes it as `phonePushes`. A session that may not read it, or a read
+that fails, gives `unknown`, which claims nothing. Delivery itself is unchanged.
+Proof: `useNotificationDeliveryHealth.test.tsx`.
 ### Interrupt all pending and recovery runs on global alert disable and close wearout/provider-incident/Docker gaps (23 December 2026)
 
 - Added `reducer.State.HasInterruptibleRuns` and `reducer.State.InterruptAllRuns` (`internal/alerts/reducer/reducer.go`) plus `Manager.interruptAllRunsNoLock` / `Manager.interruptAllRunsWhileDisabled` (`internal/alerts/metric_observation.go`). Disabling alerts globally (`!m.config.Enabled`, whether via `UpdateConfig`/`ApplyConfigUpdate` between polls or observed during `CheckNode`, `CheckGuest`, `CheckPBS`, `CheckPMG`, `CheckStorageWithCapacityTrend`, `CheckHost`, `HandleHostOfflineWithCorrelation`, `CheckDockerHost`, `HandleDockerHostOffline`, `CheckDiskHealth`, or `CheckUnifiedResourceWithCapacityTrend`) now immediately drops every pending activation, confirmation, and `intentPending` run and restarts firing metric and discrete recovery windows across all alert families while keeping already-firing alerts intact.
