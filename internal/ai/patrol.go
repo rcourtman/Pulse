@@ -502,6 +502,9 @@ type PatrolService struct {
 	findings            *FindingsStore
 	objectiveStore      *PatrolObjectiveStore
 	observerRuntime     *patrolObserverRuntime
+	watchRuntime        *patrolWatchRuntime
+	watchHistory        PatrolWatchHistory
+	watchStop           chan struct{}          // Non-nil while watches are being checked
 	knowledgeStore      *knowledge.Store       // For per-resource notes in patrol context
 	guestProber         GuestProber            // For pre-patrol guest reachability checks
 	metricsHistory      MetricsHistoryProvider // For trend analysis and predictions
@@ -776,5 +779,6 @@ func NewPatrolService(aiService *Service, stateProvider StateProvider) *PatrolSe
 	p.proxmoxGuestLifecycleWatcher = newProxmoxGuestLifecycleWatcher(p.loadProxmoxGuestActionAudits)
 	p.pdmAlertBridge = newPDMAlertBridge(newPDMAlertSourceFromEnv())
 	p.observerRuntime = newPatrolObserverRuntime()
+	p.watchRuntime = newPatrolWatchRuntime()
 	return p
 }

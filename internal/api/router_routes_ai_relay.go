@@ -157,6 +157,7 @@ func (r *Router) registerAIRelayRoutesGroup() {
 	}
 	r.mux.HandleFunc("/api/ai/patrol/objectives", RequireAuth(r.config, RequireScope(config.ScopeAIExecute, patrolObjectiveRoute(r.aiSettingsHandler.HandlePatrolObjectives))))
 	r.mux.HandleFunc("/api/ai/patrol/objectives/", RequireAuth(r.config, RequireScope(config.ScopeAIExecute, patrolObjectiveRoute(r.aiSettingsHandler.HandlePatrolObjective))))
+	r.mux.HandleFunc("/api/ai/patrol/instructions/read", RequireAuth(r.config, RequireScope(config.ScopeAIExecute, patrolObjectiveRoute(r.aiSettingsHandler.HandlePatrolInstruction))))
 	r.mux.HandleFunc("/api/ai/patrol/attention", RequireAuth(r.config, requireRelayMobileRuntimeRoute(relayMobileRouteAttentionList, r.attentionHandlers.HandleAttention)))
 	// One prefix serves reads, lifecycle mutations and action planning. The
 	// outer gate follows the dispatch in HandleAttention: a lifecycle mutation

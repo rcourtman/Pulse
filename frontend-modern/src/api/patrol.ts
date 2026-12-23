@@ -138,6 +138,26 @@ export interface PatrolObjectiveCoverage {
   last_evidence_at?: string;
 }
 
+export type PatrolWatchState = 'checking' | 'ok' | 'tripped' | 'unknown';
+
+/** The latest result of an objective Patrol checks itself, without AI. */
+export interface PatrolWatchReading {
+  kind: string;
+  state: PatrolWatchState;
+  summary: string;
+  checked_at?: string;
+  tripped_at?: string;
+}
+
+/** One part of an instruction, as Patrol understood it. */
+export interface PatrolInstructionPart {
+  kind: 'watch' | 'do' | 'unclear';
+  text: string;
+  brief?: string;
+  detail: string;
+  ready: boolean;
+}
+
 export interface PatrolObjective {
   id: string;
   brief: string;
@@ -145,6 +165,7 @@ export interface PatrolObjective {
   scope: { resource_ids: string[] };
   status: PatrolObjectiveStatus;
   coverage: PatrolObjectiveCoverage;
+  watch?: PatrolWatchReading;
   revision: number;
   created_by?: string;
   updated_by?: string;
@@ -214,6 +235,22 @@ export async function getPatrolObjectives(): Promise<PatrolObjective[]> {
     '/api/ai/patrol/objectives',
   );
   return arrayOrEmpty(response.objectives);
+}
+
+/** Asks how Patrol reads an instruction about one resource. Saves nothing. */
+export async function readPatrolInstruction(
+  text: string,
+  resourceId: string,
+): Promise<PatrolInstructionPart[]> {
+  const response = await apiFetchJSON<{ parts?: PatrolInstructionPart[] }>(
+    '/api/ai/patrol/instructions/read',
+    {
+      method: 'POST',
+      body: JSON.stringify({ text, resource_id: resourceId }),
+      headers: { 'Content-Type': 'application/json' },
+    },
+  );
+  return arrayOrEmpty(response.parts);
 }
 
 export async function createPatrolObjective(

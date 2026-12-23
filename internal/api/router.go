@@ -170,6 +170,7 @@ type Router struct {
 	stripeWebhookHandlers          *StripeWebhookHandlers
 	patrolLifecycleMu              sync.Mutex
 	startedPatrolOrgs              map[string]bool
+	startedWatchOrgs               map[string]bool
 	patrolAlertSources             patrolAlertSources // which alert manager each organisation's Patrol listens to
 	actionRecoveryMu               sync.Mutex
 	aiAutoFixEndpoints             extensions.AIAutoFixEndpoints

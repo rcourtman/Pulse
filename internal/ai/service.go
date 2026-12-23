@@ -1179,6 +1179,7 @@ func (s *Service) StopPatrol() {
 	s.mu.RUnlock()
 
 	if patrol != nil {
+		patrol.StopWatches()
 		patrol.Stop()
 	}
 	if alertAnalyzer != nil {

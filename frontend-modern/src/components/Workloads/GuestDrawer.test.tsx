@@ -486,6 +486,17 @@ describe('GuestDrawer', () => {
     );
   });
 
+  it('offers a place to tell Patrol what to look after, mounted on demand', () => {
+    const guest = makeGuest();
+    solidRender(() => <GuestDrawer guest={guest} onClose={vi.fn()} />);
+
+    expect(screen.queryByTestId('resource-patrol-section')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Patrol' }));
+    expect(screen.getByTestId('resource-patrol-section')).toHaveTextContent(
+      `What should Patrol look after in ${guest.name}?`,
+    );
+  });
+
   it('keeps operator overrides out of Overview and mounts them on demand in Manage', () => {
     solidRender(() => <GuestDrawer guest={makeGuest()} onClose={vi.fn()} />);
 

@@ -12716,3 +12716,11 @@ Adding optional `physicalDiskAgentOnly` on PVE connections (`internal/api/config
 ### Per-guest ignoredMetrics metadata unchanged for agents (22 December 2026)
 
 Adding optional `ignoredMetrics` on `config.GuestMetadata` and `/api/guests/metadata` (`internal/api/guest_metadata.go`, `internal/api/metadata_handlers_shared.go`, `internal/api/docker_metadata.go`) records an opt-in UI display flag for Proxmox/guest workloads (`Pulse#2639`) and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
+
+### Patrol watches unchanged for agents (23 December 2026)
+
+`internal/api/patrol_objectives.go`, `internal/api/router.go`,
+`internal/api/router_ai_wiring.go` and `internal/api/router_routes_ai_relay.go`
+start Patrol watches and add `POST /api/ai/patrol/instructions/read`. Watches
+read inventory and history Pulse already holds. They send nothing to an agent
+and change no agent registration, command, report or update behaviour.

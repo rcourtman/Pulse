@@ -38,7 +38,7 @@ func (p *PatrolService) ResolveFindingsForClearedAlert(alertIdentifier, alertRes
 
 	closed := 0
 	for _, f := range p.findings.GetAll(nil) {
-		if f == nil || f.ResolvedAt != nil || f.Source == stormFindingSource {
+		if f == nil || f.ResolvedAt != nil || f.Source == stormFindingSource || IsPatrolWatchFinding(f) {
 			continue
 		}
 		if strings.TrimSpace(f.MirrorsAlertID) != alertIdentifier && !findingMirrorsAlert(f, candidate) {

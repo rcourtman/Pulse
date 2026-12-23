@@ -52,7 +52,7 @@ export interface GuestDrawerProps {
   alerts?: Alert[];
 }
 
-export type GuestDrawerTab = 'overview' | 'manage';
+export type GuestDrawerTab = 'overview' | 'patrol' | 'manage';
 
 export interface GuestDrawerViewState {
   activeTab: Accessor<GuestDrawerTab>;

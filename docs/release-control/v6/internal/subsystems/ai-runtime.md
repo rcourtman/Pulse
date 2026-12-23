@@ -9180,3 +9180,33 @@ private escape-hatch semantics are otherwise unchanged. Verified by
 `TestIsBlockedFetchHost_CloudMetadataNames`,
 `TestFetchURLDialContext_RefusesBeforeConnecting` and the metadata cases in
 `TestParseAndValidateFetchURL` (`internal/ai/service_tools_test.go`).
+
+### Watches: instructions Patrol checks without a model (23 December 2026)
+
+`internal/ai/patrol_instructions.go` reads an operator's instruction without a
+model and claims only parts it can watch exactly: running, disk forecast, disk,
+CPU, memory and temperature limits. Negated, ambiguous or application-specific
+text is `unclear`, never the nearest watch. Requests to change something are
+`do` and are not saved as watches.
+
+`internal/ai/patrol_watches.go` owns the `pulse-watch/v1` observer. Only core
+installs it, when the whole brief of a resource-scoped objective with no extra
+context reads as one watch. A model that proposes this runtime is rejected by
+the observer validator. Watches run from `StartWatches`, which does not depend
+on AI being configured or on the Patrol loop; `StopPatrol` stops them. Observers
+that wake a model still need the loop.
+
+- Missing or stale evidence is `unknown`. It neither raises nor clears.
+- A trip needs consecutive failed checks and raises one finding per occurrence
+  with source `patrol-watch`, so each occurrence notifies. Resolving it by hand
+  does not raise it again until the problem has cleared and returned.
+- Maintenance windows and monitoring policy still silence it. A problem that
+  outlasts the window is raised again.
+- Only the watch clears its finding. Model resolution, stale reconciliation and
+  alert clearing leave it alone, and an incoming watch finding is never merged
+  into an existing one. Pausing, editing or deleting the watch closes it.
+- A watch finding notifies whatever the setting for Patrol's own findings,
+  because the operator asked for it. Demo mode never notifies.
+
+Proofs: `internal/ai/patrol_instructions_test.go`,
+`internal/ai/patrol_watches_test.go`.

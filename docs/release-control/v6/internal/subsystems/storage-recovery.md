@@ -10574,3 +10574,13 @@ deep-copied through `cloneGuestMetadata`, `Set`, `RememberIdentity`,
 schema migration. Verified by
 `TestGuestMetadataStore_IgnoredMetricsCloneRememberIdentityAndRoundTrip` and
 `TestGuestMetadataHandler_IgnoredMetricsCRUDValidationAndPartialUpdates`.
+
+### Patrol watches use existing storage (23 December 2026)
+
+A watch is an ordinary record in `ai_patrol_objectives.enc` with an observer
+artifact whose runtime is `pulse-watch/v1`; there is no schema migration. A
+Pulse version without this runtime rejects the observer and shows the objective
+as uncovered, and a later version reinstalls it from the saved brief. The health
+lease is 30 minutes, so a healthy watch rewrites the encrypted file at most
+every 15 minutes. Findings now load when watches start, before AI is enabled,
+and load once until Patrol stops.

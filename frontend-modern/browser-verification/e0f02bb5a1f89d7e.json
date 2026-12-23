@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "8ccfffca8089dcd46a54a8a4b286da5766e4aef7",
+  "verified_at": "2026-12-23T01:18:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadPanel.tsx",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts",
+    "frontend-modern/src/features/patrol/PatrolWatchMark.tsx",
+    "frontend-modern/src/features/patrol/ResourcePatrolSection.tsx",
+    "frontend-modern/src/features/patrol/patrolWatchPresentation.ts",
+    "frontend-modern/src/stores/patrolWatches.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "7ff759156328a555924e673d3e9f36a44bcf20d42cc327e4d76ae290e17e3bdc",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx": "6ab1520fbf9759647f6c489d6469ef247c4e12b17a4c3f1348a0d9eb846e0930",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx": "ecc341600789ad9ca73bd61577f55163cce718076c2ef58a32533f1db17dbc92",
+    "frontend-modern/src/components/Workloads/WorkloadPanel.tsx": "e86b6909de9d0bb9812fdb0fdd4faa05a9ca82eb7fd7e9e9cde321a058fae879",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts": "44de1316dfc12cdae60f0cef653b79d4288b08e0596ab7f139f093ff6c232081",
+    "frontend-modern/src/features/patrol/PatrolWatchMark.tsx": "d49a4116558dfa12d5f02bf375c15f427342b577477e7e4ccc7c16a37220ab25",
+    "frontend-modern/src/features/patrol/ResourcePatrolSection.tsx": "453bc4d2e20f07c652627b6c9fb50c43c2861c362ccf44ab169f3886a05da471",
+    "frontend-modern/src/features/patrol/patrolWatchPresentation.ts": "07737fa960261a0871884801ae4922175dad62abfc0f18588963ab5274572814",
+    "frontend-modern/src/stores/patrolWatches.ts": "79cfbd6256f6ff7be5c9ffe7fcdb3980656420552eb0ce8510c7075a1d4e519d"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1280x800 light and dark, and phone 390x844 dark, with no horizontal overflow and no page errors",
+    "Patrol tab with nothing watched, with an instruction read back for confirmation, and with three watches that report OK",
+    "Watch states on screen: first check pending, OK, paused, waiting for fresh data after a restart, checking again, and tripped on a stopped container",
+    "Text Patrol cannot read itself, shown as work for the AI model",
+    "Notifications not activated (config response overridden in the browser), showing the notice and its link",
+    "Patrol mark on watched guest rows and no mark on the others"
+  ],
+  "interactions": [
+    "Opened a guest, chose the Patrol tab, typed a four-part instruction, chose Continue and Start watching, and saw the three watches appear",
+    "Submitted an instruction with the Enter key, and started one from a suggestion button",
+    "Paused and resumed a watch; chose Remove then Keep, and Remove then Stop watching",
+    "Restarted Pulse and confirmed that the saved watches and their readings returned"
+  ]
+}

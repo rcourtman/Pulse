@@ -6018,3 +6018,13 @@ already-authenticated linked host-agent SMART inventory (`Pulse#4504`). It does
 not alter authentication, authorization, TLS pinning, or outbound SSRF
 boundaries. Verified by `TestPVEInstancePhysicalDiskAgentOnlyCopyMergeAndPersistence`
 and `TestPVEPhysicalDiskAgentOnlyCRUD`.
+
+### Patrol watches and the instruction reader (23 December 2026)
+
+`POST /api/ai/patrol/instructions/read` (`internal/api/router.go`,
+`internal/api/router_routes_ai_relay.go`) has the same gate as an objective
+write: `ai:execute` plus the action-execute capability. It writes nothing and
+sends the text to no model. Watches are read-only, use only data Pulse already
+collects, and run without an AI provider, so they send nothing outside Pulse
+except the operator's own notifications. Proofs: `security_regression_test.go`
+scope and capability tables.

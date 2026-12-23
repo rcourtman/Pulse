@@ -3136,3 +3136,18 @@ its thread, but the page does not move. Proofs:
 `frontend-modern/src/hooks/__tests__/createNonSuspendingQuery.test.tsx`, and the
 `InvestigationSection`, `ApprovalSection`, `InvestigationMessages` and
 `RunToolCallTrace` tests under `frontend-modern/src/components/patrol/__tests__/`.
+
+### The Patrol tab on a guest (23 December 2026)
+
+The guest drawer has a Patrol tab (`ResourcePatrolSection.tsx`) between Overview
+and Manage. The operator writes what to look after in their own words, sees how
+Patrol understood each part, and starts it. Nothing is saved before that
+confirmation. The tab lists the resource's objectives with the latest watch
+reading, and needs no AI provider for the parts Patrol reads itself. Sessions
+without `ai:execute` do not get the tab; sessions that cannot write objectives
+see the list without controls.
+
+`PatrolWatchMark.tsx` marks each guest row that has an active objective. Missing
+data is muted and never green. Both read `patrolWatchStore`, which makes one
+shared request while something on screen uses it and updates rows in place.
+Proof: `frontend-modern/src/features/patrol/__tests__/ResourcePatrolSection.test.tsx`.

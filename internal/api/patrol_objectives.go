@@ -23,6 +23,18 @@ type patrolObjectiveCreateRequest struct {
 	ResourceIDs     []string `json:"resource_ids,omitempty"`
 }
 
+type patrolInstructionReadRequest struct {
+	Text       string `json:"text"`
+	ResourceID string `json:"resource_id"`
+}
+
+// patrolObjectiveResponse is an objective with the latest result of its watch,
+// when it is one Pulse checks itself.
+type patrolObjectiveResponse struct {
+	ai.PatrolObjective
+	Watch *ai.PatrolWatchReading `json:"watch,omitempty"`
+}
+
 type patrolObjectiveUpdateRequest struct {
 	Revision        uint64                    `json:"revision"`
 	Brief           *string                   `json:"brief,omitempty"`
@@ -49,9 +61,12 @@ func (h *AISettingsHandler) HandlePatrolObjectives(w http.ResponseWriter, r *htt
 			writeJSONError(w, http.StatusBadRequest, "patrol_objective_invalid_request", err.Error())
 			return
 		}
-		writePatrolObjectiveJSON(w, http.StatusOK, map[string]any{
-			"objectives": store.List(includeArchived, time.Now().UTC()),
-		})
+		objectives := store.List(includeArchived, time.Now().UTC())
+		responses := make([]patrolObjectiveResponse, 0, len(objectives))
+		for _, objective := range objectives {
+			responses = append(responses, h.patrolObjectiveResponse(r, objective))
+		}
+		writePatrolObjectiveJSON(w, http.StatusOK, map[string]any{"objectives": responses})
 	case http.MethodPost:
 		var request patrolObjectiveCreateRequest
 		if err := decodePatrolObjectiveRequest(w, r, &request); err != nil {
@@ -69,8 +84,8 @@ func (h *AISettingsHandler) HandlePatrolObjectives(w http.ResponseWriter, r *htt
 			return
 		}
 		LogAuditEventForTenant(GetOrgID(r.Context()), "patrol_objective_created", auth.GetUser(r.Context()), GetClientIP(r), r.URL.Path, true, "Created Patrol objective "+objective.ID)
-		h.queuePatrolObjectiveCoverage(r, objective)
-		writePatrolObjectiveJSON(w, http.StatusCreated, objective)
+		objective = h.startPatrolObjective(r, objective)
+		writePatrolObjectiveJSON(w, http.StatusCreated, h.patrolObjectiveResponse(r, objective))
 	default:
 		w.Header().Set("Allow", "GET, POST")
 		writeJSONError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed")
@@ -96,7 +111,7 @@ func (h *AISettingsHandler) HandlePatrolObjective(w http.ResponseWriter, r *http
 			writePatrolObjectiveError(w, ai.ErrPatrolObjectiveNotFound)
 			return
 		}
-		writePatrolObjectiveJSON(w, http.StatusOK, objective)
+		writePatrolObjectiveJSON(w, http.StatusOK, h.patrolObjectiveResponse(r, objective))
 	case http.MethodPatch:
 		var request patrolObjectiveUpdateRequest
 		if err := decodePatrolObjectiveRequest(w, r, &request); err != nil {
@@ -116,8 +131,8 @@ func (h *AISettingsHandler) HandlePatrolObjective(w http.ResponseWriter, r *http
 			return
 		}
 		LogAuditEventForTenant(GetOrgID(r.Context()), "patrol_objective_updated", auth.GetUser(r.Context()), GetClientIP(r), r.URL.Path, true, "Updated Patrol objective "+objective.ID)
-		h.queuePatrolObjectiveCoverage(r, objective)
-		writePatrolObjectiveJSON(w, http.StatusOK, objective)
+		objective = h.startPatrolObjective(r, objective)
+		writePatrolObjectiveJSON(w, http.StatusOK, h.patrolObjectiveResponse(r, objective))
 	case http.MethodDelete:
 		revision, err := strconv.ParseUint(strings.TrimSpace(r.URL.Query().Get("revision")), 10, 64)
 		if err != nil || revision == 0 {
@@ -136,17 +151,65 @@ func (h *AISettingsHandler) HandlePatrolObjective(w http.ResponseWriter, r *http
 	}
 }
 
-func (h *AISettingsHandler) queuePatrolObjectiveCoverage(r *http.Request, objective ai.PatrolObjective) {
-	if h == nil || r == nil || objective.Status != ai.PatrolObjectiveActive || objective.Coverage.State == ai.PatrolObjectiveCovered {
+// HandlePatrolInstruction explains what Patrol would do with an instruction. It
+// saves nothing, so people can see how they were understood before they agree.
+func (h *AISettingsHandler) HandlePatrolInstruction(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		writeJSONError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed")
 		return
+	}
+	var request patrolInstructionReadRequest
+	if err := decodePatrolObjectiveRequest(w, r, &request); err != nil || strings.TrimSpace(request.Text) == "" ||
+		len(request.Text) > ai.MaxPatrolObjectiveBriefBytes {
+		writeJSONError(w, http.StatusBadRequest, "patrol_instruction_invalid_request", "Invalid Patrol instruction request")
+		return
+	}
+	patrol := h.patrolServiceForRequest(r)
+	if patrol == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "patrol_objectives_unavailable", "Patrol is unavailable")
+		return
+	}
+	parts, found := patrol.ReadInstruction(request.Text, request.ResourceID)
+	if !found {
+		writeJSONError(w, http.StatusNotFound, "patrol_instruction_resource_not_found", "Resource not found")
+		return
+	}
+	writePatrolObjectiveJSON(w, http.StatusOK, map[string]any{"parts": parts})
+}
+
+func (h *AISettingsHandler) patrolServiceForRequest(r *http.Request) *ai.PatrolService {
+	if h == nil || r == nil {
+		return nil
 	}
 	service := h.GetAIService(r.Context())
 	if service == nil {
-		return
+		return nil
 	}
-	if patrol := service.GetPatrolService(); patrol != nil {
+	return service.GetPatrolService()
+}
+
+func (h *AISettingsHandler) patrolObjectiveResponse(r *http.Request, objective ai.PatrolObjective) patrolObjectiveResponse {
+	response := patrolObjectiveResponse{PatrolObjective: objective}
+	if reading, ok := h.patrolServiceForRequest(r).WatchReading(objective); ok {
+		response.Watch = &reading
+	}
+	return response
+}
+
+// startPatrolObjective puts a saved objective to work: as a watch when Patrol
+// can read it without AI, otherwise by asking a model to plan one.
+func (h *AISettingsHandler) startPatrolObjective(r *http.Request, objective ai.PatrolObjective) ai.PatrolObjective {
+	patrol := h.patrolServiceForRequest(r)
+	if patrol == nil || objective.Status != ai.PatrolObjectiveActive {
+		return objective
+	}
+	objective = patrol.InstallWatch(objective, time.Now().UTC())
+	if _, isWatch := patrol.WatchReading(objective); !isWatch && objective.Coverage.State != ai.PatrolObjectiveCovered {
 		patrol.QueueObjectiveCoverage(objective)
 	}
+	return objective
 }
 
 func (h *AISettingsHandler) patrolObjectiveStore(r *http.Request) *ai.PatrolObjectiveStore {

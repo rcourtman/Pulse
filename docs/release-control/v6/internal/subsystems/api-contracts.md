@@ -1761,6 +1761,15 @@ server-derived `coverage` and the internal observer lifecycle for honest status,
 but public request schemas do not accept either field. Unknown fields, trailing
 JSON, over-limit bodies, unsupported statuses, and malformed scope entries fail
 closed. Objective text is never copied into audit messages.
+When core reads the whole brief of a resource-scoped objective without a model,
+it installs a `pulse-watch/v1` observer synchronously on create, update, or
+resume, and does not queue a planning run. Objective responses then add an
+optional server-derived `watch` reading (`kind`, `state` of `checking`, `ok`,
+`tripped` or `unknown`, `summary`, `checked_at`, `tripped_at`). Missing or stale
+evidence is `unknown`, never `ok`. `POST /api/ai/patrol/instructions/read` takes
+`text` and one `resource_id`, returns the parsed `parts`, and writes nothing. It
+has the same `ai:execute` and action-execute gate as an objective write, because
+its answer discloses which data a resource reports.
 Observer responses include the additive closed `evidence_fit` value, `direct`
 or `proxy`. Only a healthy installed direct observer may produce
 `coverage.state=covered`; a healthy proxy remains

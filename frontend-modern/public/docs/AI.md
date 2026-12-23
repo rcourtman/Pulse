@@ -90,6 +90,31 @@ model-reported findings ── validated, deduplicated, stored
 MaybeInvestigateFinding() ── model investigation + governed fix planning/execution
 ```
 
+### Tell Patrol what to look after
+
+Open a VM or container and choose the **Patrol** tab. Write what you want in
+your own words, for example “tell me if it stops, or if the disk is about to
+fill up”. Patrol shows how it understood each part before it starts anything.
+
+These work without an AI provider:
+
+| You ask about | Patrol tells you when |
+| --- | --- |
+| Stopping | 2 checks in a row, 30 seconds apart, find it stopped |
+| The disk filling up | up to 7 days of history show it will be full within the days you chose, or it reaches 95% |
+| A disk limit | the fullest filesystem is over your limit on 2 checks, 5 minutes apart |
+| A CPU or memory limit | every check for the time you chose is over it |
+| A temperature limit | 2 checks in a row are over it |
+
+Patrol notifies you through the same destinations as your alerts, once each time
+a problem starts. It closes the finding when the problem clears. If Pulse can't
+get the data, the watch says so and does not count it as healthy. Maintenance
+windows keep watches quiet, and a problem that is still there afterwards is
+reported then.
+
+With an AI model connected, Patrol can also try to work out how to watch things
+it can't read by itself. Watching never changes anything on your machines.
+
 ### Operational objectives and model-authored observers
 
 Patrol objectives retain an operator's desired outcome—for example, “keep
