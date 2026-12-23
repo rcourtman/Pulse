@@ -9242,3 +9242,24 @@ outbound policy to every request, each new connection and the Pi-hole DNS questi
 on the address a name resolves to and before connecting. The certificate shown to a
 person comes from the refused handshake, never from a second connection. Proof:
 `TestPatrolAppStaysWhereItsOwnerMayConnect`.
+
+### Patrol installs updates on a schedule (23 December 2026)
+
+`internal/ai/patrol_update_plans.go` stores one schedule per resource in
+`ai_patrol_updates.enc`, and `patrol_update_runtime.go` runs what is due from the
+same ticker as watches. No model takes part, and no model can resolve an update
+finding. The installer in `internal/api/patrol_updates.go` uses the reviewed
+action lifecycle.
+
+- One resource at a time. Nothing starts in the first 2 minutes after Pulse starts,
+  because no agent has reported yet.
+- An attempt is saved before it begins and has an identity of its own, so a restart
+  asks about that update and never starts another beside it.
+- "Skipped" means the record shows nothing was changed. Only that is tried again, up
+  to 3 times in a window. A failure raises one finding and stops the schedule
+  until a person saves it again.
+- `patrol_container_follow.go` moves instructions, app connections and schedules to
+  a Docker container recreated under a new ID, when exactly one container on the
+  same host has its name. It never moves a schedule while its update runs.
+
+Proofs: `patrol_updates_test.go` and `patrol_container_follow_test.go`.

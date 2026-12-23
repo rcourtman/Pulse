@@ -277,6 +277,8 @@ type Service struct {
 	patrolAutonomyRevision   uint64 // Counts ApplyPatrolAutonomyConfig publications; guarded by mu
 	patrolObjectiveStore     *PatrolObjectiveStore
 	patrolAppStore           *PatrolAppStore
+	patrolContainers         *patrolContainerFollower
+	patrolUpdatePlans        *PatrolUpdatePlanStore
 	patrolService            *PatrolService        // Background AI monitoring service
 	thresholdProvider        ThresholdProvider     // User-configured alert thresholds; nil means factory defaults
 	metadataProvider         MetadataProvider      // Enables AI to update resource URLs
@@ -358,6 +360,8 @@ func NewService(persistence *config.ConfigPersistence, agentServer AgentServer) 
 	costStore := cost.NewStore(cost.DefaultMaxDays)
 	objectiveStore := NewInMemoryPatrolObjectiveStore()
 	appStore := NewInMemoryPatrolAppStore()
+	containers := newPatrolContainerFollower()
+	updatePlans := NewInMemoryPatrolUpdatePlanStore()
 	if persistence != nil {
 		var err error
 		knowledgeStore, err = knowledge.NewStore(persistence.DataDir())
@@ -377,6 +381,16 @@ func NewService(persistence *config.ConfigPersistence, agentServer AgentServer) 
 			appStore = nil
 			log.Error().Err(err).Msg("failed to initialize encrypted Patrol app store")
 		}
+		if opened, err := openPatrolContainerFollower(persistence.DataDir()); err == nil {
+			containers = opened
+		} else {
+			log.Error().Err(err).Msg("failed to initialize encrypted Patrol container store")
+		}
+		updatePlans, err = NewPatrolUpdatePlanStore(persistence.DataDir())
+		if err != nil {
+			updatePlans = nil
+			log.Error().Err(err).Msg("failed to initialize encrypted Patrol update store")
+		}
 	}
 
 	svc := &Service{
@@ -388,6 +402,8 @@ func NewService(persistence *config.ConfigPersistence, agentServer AgentServer) 
 		costStore:            costStore,
 		patrolObjectiveStore: objectiveStore,
 		patrolAppStore:       appStore,
+		patrolContainers:     containers,
+		patrolUpdatePlans:    updatePlans,
 		limits: executionLimits{
 			chatSlots:   make(chan struct{}, 4),
 			patrolSlots: make(chan struct{}, 1),
@@ -579,6 +595,8 @@ func (s *Service) initPatrolServiceLocked() {
 	s.patrolService = NewPatrolService(s, s.stateProvider)
 	s.patrolService.SetObjectiveStore(s.patrolObjectiveStore)
 	s.patrolService.SetAppStore(s.patrolAppStore)
+	s.patrolService.containerFollower = s.patrolContainers
+	s.patrolService.SetUpdatePlanStore(s.patrolUpdatePlans)
 	if s.thresholdProvider != nil {
 		s.patrolService.SetThresholdProvider(s.thresholdProvider)
 	}

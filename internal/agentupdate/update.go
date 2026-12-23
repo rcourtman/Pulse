@@ -166,6 +166,10 @@ type Config struct {
 	// When configured, update installation never falls back to local executable
 	// replacement.
 	PrivilegedUpdate PrivilegedUpdate
+
+	// Maintenance is held by the agent while it does something a restart would
+	// break off. An update that finds it held waits for the next check.
+	Maintenance *sync.Mutex
 }
 
 // Updater handles automatic updates for Pulse agents.
@@ -496,6 +500,17 @@ func (u *Updater) CheckAndUpdate(ctx context.Context) {
 			Str("serverVersion", serverNorm).
 			Msg("server has older version, skipping downgrade")
 		return
+	}
+
+	if u.cfg.Maintenance != nil {
+		if !u.cfg.Maintenance.TryLock() {
+			u.updateStatus(func(status *Status) { status.State = UpdateStateIdle })
+			u.logger.Info().
+				Str("availableVersion", serverVersion).
+				Msg("Agent update postponed until the next check: this agent is installing package updates on the host")
+			return
+		}
+		defer u.cfg.Maintenance.Unlock()
 	}
 
 	u.logger.Info().

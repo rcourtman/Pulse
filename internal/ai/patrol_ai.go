@@ -4035,7 +4035,7 @@ func (p *PatrolService) reconcileStaleFindings(reportedIDs, resolvedIDs, seededF
 		// until explicitly resolved — unless a deterministic verifier can
 		// affirmatively confirm the underlying signal is gone.
 		finding := p.findings.Get(id)
-		if finding == nil || IsPatrolWatchFinding(finding) {
+		if finding == nil || IsPatrolRequestedFinding(finding) {
 			continue // A watch clears its own finding from its own checks.
 		}
 		if !CategorySupportsStaleAutoResolve(finding.Category) {

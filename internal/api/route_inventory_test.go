@@ -765,6 +765,7 @@ var allRouteAllowlist = []string{
 	"/api/ai/patrol/objectives/",
 	"/api/ai/patrol/instructions/read",
 	"/api/ai/patrol/app",
+	"/api/ai/patrol/updates",
 	"/api/ai/patrol/attention",
 	"/api/ai/patrol/attention/",
 	"/api/ai/patrol/history",

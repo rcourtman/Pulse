@@ -11637,3 +11637,9 @@ The Patrol tab in `ResourceDetailDrawer.tsx` is offered for `app-container` and
 `agent` resources. A connection is keyed by canonical resource ID. Suggested
 addresses use the resource's own IPv4 address, or for a Docker container its
 host's address and published port. No projection or identity rule changes.
+
+### Scheduled updates are labelled as Patrol's (23 December 2026)
+
+An action whose origin surface is `patrol_schedule` reads "From Patrol" and links to
+the Patrol page. No resource projection or identity rule changes. Proof:
+`frontend-modern/src/features/actions/__tests__/actionOrigin.test.ts`.

@@ -108,6 +108,7 @@ func (p *PatrolService) objectiveObserverLoop(ctx context.Context, stop <-chan s
 			return
 		case now := <-ticker.C:
 			p.sweepObjectives(now.UTC(), p.IsStarted())
+			p.startDueUpdates(ctx, now.UTC())
 		}
 	}
 }
@@ -130,6 +131,7 @@ func (p *PatrolService) sweepObjectives(now time.Time, patrolStarted bool) {
 		return
 	}
 	activeExecutions := make(map[string]struct{})
+	p.followContainers(now)
 	objectives, healthUpdates := p.processWatches(store, store.List(false, now), now)
 	if !patrolStarted {
 		objectives = nil

@@ -2714,6 +2714,19 @@ Runs a focused investigation for an alert payload (used by the UI).
     `destination_not_allowed` when an organization administrator names an
     address on the Pulse server itself.
 - `DELETE /api/ai/patrol/app?resource_id={resource_id}` (`settings:write`)
+- `GET /api/ai/patrol/updates?resource_id={resource_id}` (`ai:execute`)
+  - Returns `status` (`waiting`, and when they apply `gap`, `blocked`,
+    `needs_pro`, `reboot_required`, `guest`, `last_backup`) and the saved `plan`
+    with its `last_run`.
+- `PUT /api/ai/patrol/updates` (`ai:execute`, and permission to approve and
+  execute actions; Pro)
+  - Body: `{"resource_id", "days", "start_minute", "end_minute", "timezone",
+    "backup_days", "revision"}`. `days` holds `mon` to `sun`, empty for every day.
+    The minutes count from midnight in `timezone`. Lets Patrol install updates on
+    this one resource in that window. Returns `402` without Pro, `409` when the
+    schedule changed since `revision`, and `422` when Patrol can't update it.
+- `DELETE /api/ai/patrol/updates?resource_id={resource_id}` (`ai:execute`, and
+  permission to approve and execute actions)
 - `GET /api/ai/patrol/history`
 - `GET /api/ai/patrol/runs`
 - `GET /api/ai/patrol/runs/{id}` (`ai:execute`)

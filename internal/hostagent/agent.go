@@ -141,7 +141,12 @@ type Config struct {
 	updatedFromVersionFn func() string
 	packageUpdates       *packageUpdateManager
 	storageCleanup       *storageCleanupManager
-	customSensorExecute  customSensorExecution
+	packageLease         *packageManagerLease
+
+	// Maintenance is shared with the agent's self-update, so that the agent
+	// does not restart while it installs packages.
+	Maintenance         *sync.Mutex
+	customSensorExecute customSensorExecution
 }
 
 // ObserverTarget is a report-only Pulse destination. It can receive the same
@@ -438,10 +443,13 @@ func New(cfg Config) (*Agent, error) {
 			inspector.manager.kernelInventory = inspectInstalledKernels
 		}
 	}
-	// The collector's command client does not own package remediation. Its
-	// report-only inspector must not make legacy host_update calls feasible.
-	// NewActionRunnerClient supplies its own separately contained manager.
+	// The report-only inspector never installs anything. A command client gets
+	// its own contained manager, and only where this machine allows both APT
+	// checks and commands. It shares the inspector's lease.
 	cfg.packageUpdates = nil
+	if cfg.EnableAPTUpdateChecks {
+		cfg.packageLease = storageCleanup.lease
+	}
 	cfg.storageCleanup = storageCleanup
 	privilegeHelperHealth := cfg.PrivilegeHelperStatus
 	if privilegeHelperHealth == nil && cfg.PrivilegedTelemetry != nil {

@@ -277,10 +277,16 @@ func typedActionSystemdRunArgsFor(serviceUnit, unit, runnerPath, resultPath stri
 	}
 	result := []string{
 		"--no-ask-password", "--quiet", "--wait", "--pipe", "--collect", "--service-type=exec", "--unit=" + unit,
-		"--property=User=root", "--property=Group=root", "--property=UMask=0077", "--property=Restart=no",
+		"--property=UMask=0077", "--property=Restart=no",
 		"--property=KillMode=control-group", "--property=KillSignal=SIGTERM", "--property=SendSIGKILL=yes", "--property=FinalKillSignal=SIGKILL",
 		"--property=TimeoutStopSec=" + typedActionSystemdStopGrace, "--property=RuntimeMaxSec=" + typedActionRuntimeMaximum,
 		"--property=BindsTo=" + serviceUnit, "--property=After=" + serviceUnit, "--property=PartOf=" + serviceUnit,
+	}
+	if catalog != typedActionCatalogPackage {
+		// Root is what a system unit runs as anyway. Naming it makes systemd
+		// drop CAP_SETUID when it applies the sandbox below, and APT then can't
+		// switch to its own unprivileged user to download anything.
+		result = append(result, "--property=User=root", "--property=Group=root")
 	}
 	if catalog != typedActionCatalogProxmoxHandoff {
 		result = append(result,

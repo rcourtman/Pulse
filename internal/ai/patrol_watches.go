@@ -228,7 +228,7 @@ func (p *PatrolService) ReadInstruction(text, resourceID string) ([]PatrolInstru
 			reading.Ready = true
 			reading.Detail = part.Watch.describe()
 		case PatrolInstructionDo:
-			reading.Detail = "Patrol only watches for now. It won't change anything."
+			reading.Detail = "Patrol won't do this from an instruction. To have it install updates, set a time under Updates."
 		default:
 			if modelReady {
 				reading.Brief = part.Text

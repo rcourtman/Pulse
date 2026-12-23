@@ -12231,3 +12231,9 @@ the tile's accessible name. The mark belongs to the page only: exported images
 (`renderMapSceneToSvg`) never carry it. The Map chip links to the Patrol page and
 is hidden in kiosk mode. `ProxmoxPageSurface.tsx` and the Patrol panels compose
 existing primitives. Proof: `infrastructureMapDiagram.test.ts`.
+
+### Patrol's update schedule card (23 December 2026)
+
+`PatrolUpdateSchedule.tsx` sits above Watching in the Patrol tab and uses the shared
+form fields, pill buttons and callouts. No primitive changes. The action origin
+label for a schedule is "From Patrol".

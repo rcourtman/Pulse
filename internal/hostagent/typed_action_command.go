@@ -67,8 +67,9 @@ func runTypedActionCommand(ctx context.Context, env []string, catalog typedActio
 
 // validateCollectorTypedActionInvocation is the whole of what a collector with
 // commands enabled may run through typed containment: the containment probe,
-// a guest status read, and a guest start. Stop, shutdown, reboot and every
-// package command stay with the action runner.
+// a guest status read, a guest start, and the commands of a package update.
+// Guest stop, shutdown and reboot, and the package cache cleanup, stay with the
+// action runner.
 func validateCollectorTypedActionInvocation(catalog typedActionCatalog, name string, args []string) error {
 	if err := validateTypedActionInvocation(catalog, name, args); err != nil {
 		return err
@@ -82,6 +83,10 @@ func validateCollectorTypedActionInvocation(catalog typedActionCatalog, name str
 		}
 	case typedActionCatalogProxmoxHandoff:
 		if len(args) == 2 && args[0] == "start" {
+			return nil
+		}
+	case typedActionCatalogPackage:
+		if args[0] != "clean" {
 			return nil
 		}
 	}

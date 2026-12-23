@@ -578,9 +578,12 @@ helper/runner security claim and will remain until supported command-enabled
 installs have a runner enrollment path and live action-session parity has been
 qualified.
 
-That profile carries one typed action: starting a stopped Proxmox VM or
-container. Nothing is enabled by this. A node opts in the way it always has,
-by installing the collector with command execution.
+That profile carries two typed actions: starting a stopped Proxmox VM or
+container, and installing the machine's own APT package updates. Nothing is
+enabled by this. A machine opts in the way it always has, by installing the
+collector with command execution, and package updates also need its local
+permission for APT checks. The points below are about starting a guest.
+[Package updates](#package-updates-on-a-command-enabled-collector) follow them.
 
 - **Who can.** A collector that has command execution enabled, runs as root as
   the `pulse-agent` systemd service on a Proxmox node, keeps durable receipts
@@ -608,8 +611,7 @@ by installing the collector with command execution.
   own.
 - **What does not.** Stop, shutdown and reboot. The server refuses to send
   them on this path and the collector refuses to run them. They still need the
-  action runner. The collector's typed catalog is the containment probe, a
-  status read and a start. Package commands stay with the runner.
+  action runner.
   The APT check requires a local opt-in on each machine, including after
   upgrading from an agent that checked automatically. The server cannot turn it on.
   Open **Settings > Infrastructure > Package update checks (APT)** for
@@ -617,8 +619,7 @@ by installing the collector with command execution.
   machine can grant or revoke this permission.
   Read-only Linux APT pending-update inspection (`apt-get -s -o Debug::NoLocking=1
   upgrade`) is a local monitoring read that runs in the collector without an
-  action runner or privilege gain. Package installation and upgrade mutations
-  remain runner-only and are refused on the collector command client. See
+  action runner or privilege gain. See
   [local permission for APT checks](UNIFIED_AGENT.md) for the data sent to
   each destination and how to revoke permission.
 - **Who decides.** An admin approves every start. There is no automatic
@@ -626,12 +627,34 @@ by installing the collector with command execution.
   is running afterwards. The collector's word is kept as evidence and does not
   confirm the action.
 
-This adds a capability to the legacy/full-trust profile. It does not bring
+#### Package updates on a command-enabled collector
+
+A collector installs package updates only when the machine itself allows both
+command execution and APT checks. It must also run as root as the `pulse-agent`
+systemd service, keep durable receipts and have passed the containment probe. It
+reports that to Pulse, and Pulse says which part is missing. A monitoring-only
+collector still refuses.
+
+- **What runs.** The runner's fixed commands and nothing else: `apt-get update`, the
+  simulated upgrade, `dpkg --audit`, and `apt-get -y --no-remove -o
+  Dpkg::Options::=--force-confold upgrade`, each in the runner's transient systemd
+  unit. No package name, option or path comes from Pulse. The package cache
+  cleanup stays with the action runner.
+- **Who decides.** An admin approves an update, or set a schedule for this one
+  machine beforehand. The emergency stop and a lock on the resource win over both.
+  The agent refuses if the waiting updates are not the ones that were reviewed.
+- **No half-finished updates.** Once the install has begun, losing the connection,
+  canceling or turning commands off no longer stops it, and the agent does not update itself
+  meanwhile. Stopping the `pulse-agent` service on the machine does stop it.
+- **What Pulse sees.** What APT printed stays in the agent's own log. Pulse gets a
+  fixed reason.
+
+These actions add capabilities to the legacy/full-trust profile. They do not bring
 that profile into the typed helper/runner security claim. The collector still
 runs as root and still accepts shell commands, and when Pulse is reached over
 plain HTTP its command channel is neither encrypted nor signed: the collector
-credential crosses it in clear text. A start request adds no exposure to a
-node that already accepts a root shell over that channel. Use HTTPS, or the
+credential crosses it in clear text. These requests add no exposure to a
+machine that already accepts a root shell over that channel. Use HTTPS, or the
 action runner, where that is not acceptable.
 
 Safe-profile conversion is always deliberate:

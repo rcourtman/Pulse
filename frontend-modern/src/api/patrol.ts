@@ -307,6 +307,70 @@ export async function disconnectPatrolApp(resourceId: string): Promise<void> {
   await apiFetchJSON(patrolAppPath(resourceId), { method: 'DELETE' });
 }
 
+/** What Patrol knows, and may do, about the updates of one resource. */
+export interface PatrolUpdateStatus {
+  /** Why Patrol cannot install updates here at all. */
+  gap?: string;
+  /** Why it may not install them right now. */
+  blocked?: string;
+  needs_pro?: boolean;
+  waiting: number;
+  reboot_required?: boolean;
+  /** Set when a Proxmox backup could protect the resource. */
+  guest?: boolean;
+  last_backup?: string;
+}
+
+export interface PatrolUpdateSchedule {
+  /** Weekdays such as "mon". Empty is every day. */
+  days: string[];
+  start_minute: number;
+  end_minute: number;
+  timezone: string;
+  /** Install only with a backup this recent. 0 does not ask for one. */
+  backup_days: number;
+}
+
+export interface PatrolUpdatePlan extends PatrolUpdateSchedule {
+  revision: number;
+  /** Set after an update failed. Saving the schedule again carries on. */
+  stopped?: boolean;
+  last_run?: {
+    at: string;
+    state: 'installed' | 'skipped' | 'running' | 'failed';
+    summary: string;
+    action_id?: string;
+  };
+}
+
+export interface PatrolUpdateView {
+  status: PatrolUpdateStatus;
+  plan?: PatrolUpdatePlan;
+}
+
+const patrolUpdatesPath = (resourceId: string) =>
+  `/api/ai/patrol/updates?resource_id=${encodeURIComponent(resourceId)}`;
+
+export async function getPatrolUpdates(resourceId: string): Promise<PatrolUpdateView> {
+  return apiFetchJSON<PatrolUpdateView>(patrolUpdatesPath(resourceId));
+}
+
+export async function savePatrolUpdates(
+  resourceId: string,
+  schedule: PatrolUpdateSchedule,
+  revision: number,
+): Promise<PatrolUpdateView> {
+  return apiFetchJSON<PatrolUpdateView>('/api/ai/patrol/updates', {
+    method: 'PUT',
+    body: JSON.stringify({ ...schedule, resource_id: resourceId, revision }),
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+export async function stopPatrolUpdates(resourceId: string): Promise<void> {
+  await apiFetchJSON(patrolUpdatesPath(resourceId), { method: 'DELETE' });
+}
+
 export async function createPatrolObjective(
   input: PatrolObjectiveCreate,
 ): Promise<PatrolObjective> {

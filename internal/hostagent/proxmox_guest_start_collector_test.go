@@ -337,9 +337,12 @@ func TestActionRunnerClientKeepsItsOwnGuestLifecycleManager(t *testing.T) {
 	}
 }
 
-// The collector's catalog is the probe, a status read and a start. Everything
-// else in the closed catalog belongs to the action runner.
-func TestCollectorTypedActionCatalogIsProbeStatusAndStart(t *testing.T) {
+// The collectors under test run on a Proxmox node unless a test says otherwise.
+func init() { collectorTypedActionHasProxmox = func() bool { return true } }
+
+// The collector's catalog is the probe, a guest status read, a guest start and
+// a package update. Everything else belongs to the action runner.
+func TestCollectorTypedActionCatalogIsProbeStatusStartAndPackageUpdate(t *testing.T) {
 	t.Parallel()
 	type invocation struct {
 		catalog typedActionCatalog
@@ -352,6 +355,10 @@ func TestCollectorTypedActionCatalogIsProbeStatusAndStart(t *testing.T) {
 		{typedActionCatalogProxmox, "qm", []string{"status", "160"}},
 		{typedActionCatalogProxmoxHandoff, "pct", []string{"start", "112"}},
 		{typedActionCatalogProxmoxHandoff, "qm", []string{"start", "160"}},
+		{typedActionCatalogPackage, "apt-get", []string{"update"}},
+		{typedActionCatalogPackage, "apt-get", []string{"-s", "-o", "Debug::NoLocking=1", "upgrade"}},
+		{typedActionCatalogPackage, "apt-get", []string{"-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold", "upgrade"}},
+		{typedActionCatalogPackage, "dpkg", []string{"--audit"}},
 	} {
 		if err := validateCollectorTypedActionInvocation(allowed.catalog, allowed.name, allowed.args); err != nil {
 			t.Fatalf("%v refused: %v", allowed, err)
@@ -368,9 +375,9 @@ func TestCollectorTypedActionCatalogIsProbeStatusAndStart(t *testing.T) {
 		{typedActionCatalogProxmoxHandoff, "pct", []string{"status", "112"}},
 		{typedActionCatalogProxmoxHandoff, "pct", []string{"start", "112", "--skiplock"}},
 		{typedActionCatalogProxmoxHandoff, "pct", []string{"start", "0"}},
-		{typedActionCatalogPackage, "apt-get", []string{"update"}},
-		{typedActionCatalogPackage, "apt-get", []string{"-s", "-o", "Debug::NoLocking=1", "upgrade"}},
-		{typedActionCatalogPackage, "dpkg", []string{"--audit"}},
+		{typedActionCatalogPackage, "apt-get", []string{"clean"}},
+		{typedActionCatalogPackage, "apt-get", []string{"install", "curl"}},
+		{typedActionCatalogPackage, "dpkg", []string{"--configure", "-a"}},
 		{typedActionCatalogProbe, "sh", nil},
 	} {
 		if err := validateCollectorTypedActionInvocation(refused.catalog, refused.name, refused.args); err == nil {

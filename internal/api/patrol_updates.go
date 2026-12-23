@@ -1,0 +1,495 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/actionlifecycle"
+	"github.com/rcourtman/pulse-go-rewrite/internal/actionplanner"
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
+	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/aicontracts"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/auth"
+	"github.com/rs/zerolog/log"
+)
+
+const (
+	patrolUpdateActor         = "pulse_patrol_updates"
+	patrolUpdateOriginSurface = "patrol_schedule"
+	// patrolUpdateAuthority names a person's schedule in the authorization
+	// record, next to Patrol's own modes such as "assisted".
+	patrolUpdateAuthority = "standing_instruction"
+
+	dockerUpdateCapability = "update"
+)
+
+// patrolUpdateInstaller installs updates for the schedules people set. It uses
+// the reviewed update actions and their record; a schedule only replaces the
+// click on Approve. A stop for everything, a lock on the resource and the
+// license are checked again right before anything changes.
+type patrolUpdateInstaller struct {
+	orgID     string
+	resources *ResourceHandlers
+	policy    PatrolActionPolicyProvider
+	licensed  func() bool
+}
+
+type patrolUpdateTarget struct {
+	resource   unified.Resource
+	capability string
+}
+
+// target finds what installs updates for a resource, or says why nothing does.
+func (i *patrolUpdateInstaller) target(registry *unified.ResourceRegistry, resourceID string) (patrolUpdateTarget, string) {
+	resource, _, found := registry.GetByReference(resourceID)
+	if !found {
+		return patrolUpdateTarget{}, "Pulse no longer sees this."
+	}
+	switch resource.Type {
+	case unified.ResourceTypeAppContainer:
+		return patrolContainerUpdateTarget(*resource)
+	case unified.ResourceTypeAgent:
+		return patrolMachineUpdateTarget(*resource)
+	case unified.ResourceTypeVM, unified.ResourceTypeSystemContainer:
+		for _, agent := range registry.ListByType(unified.ResourceTypeAgent) {
+			if agent.Agent == nil {
+				continue
+			}
+			for _, linked := range []string{agent.Agent.LinkedVMID, agent.Agent.LinkedContainerID} {
+				if linked == "" {
+					continue
+				}
+				if guest, _, ok := registry.GetByReference(linked); ok && guest.ID == resource.ID {
+					return patrolMachineUpdateTarget(agent)
+				}
+			}
+		}
+		return patrolUpdateTarget{}, "Install the Pulse agent inside it, and Patrol can keep it updated."
+	default:
+		return patrolUpdateTarget{}, "Patrol can't install updates here."
+	}
+}
+
+func patrolContainerUpdateTarget(resource unified.Resource) (patrolUpdateTarget, string) {
+	docker := resource.Docker
+	switch {
+	case docker == nil:
+		return patrolUpdateTarget{}, "Patrol can't install updates here."
+	case docker.ComposeSourceRegistered || docker.ComposeUpdate != nil:
+		return patrolUpdateTarget{}, "Its updates change a Compose file, so each one needs your review."
+	case docker.NetworkUpdate != nil:
+		return patrolUpdateTarget{}, "Other containers use its network and update together with it, so each update needs your review."
+	case docker.UpdateStatus == nil:
+		return patrolUpdateTarget{}, "Pulse has not checked its image for updates yet."
+	case strings.TrimSpace(docker.UpdateStatus.Error) != "":
+		return patrolUpdateTarget{}, "Pulse can't check its image for updates."
+	}
+	return patrolUpdateTarget{resource: resource, capability: dockerUpdateCapability}, ""
+}
+
+func patrolMachineUpdateTarget(resource unified.Resource) (patrolUpdateTarget, string) {
+	switch agent := resource.Agent; {
+	case agent == nil:
+		return patrolUpdateTarget{}, "Patrol can't install updates here."
+	case !agent.CommandsEnabled:
+		return patrolUpdateTarget{}, actionlifecycle.HostCommandsDisabledRefusal(resource.Name)
+	case agent.APTCheckState == "disabled" || agent.APTCheckState == "disabled-after-upgrade":
+		return patrolUpdateTarget{}, "This machine doesn't let Pulse check for updates yet. Settings > Infrastructure > Package update checks (APT) shows how to turn that on."
+	case agent.PackageUpdates == nil:
+		return patrolUpdateTarget{}, "The Pulse agent has not reported its updates yet."
+	case !agent.PackageUpdates.Supported || strings.TrimSpace(agent.PackageUpdates.Manager) != "apt":
+		return patrolUpdateTarget{}, "Patrol can install updates on Debian, Ubuntu and other systems that use APT, and this is not one of them."
+	}
+	return patrolUpdateTarget{resource: resource, capability: hostPackageUpdateCapability}, ""
+}
+
+func (t patrolUpdateTarget) waiting() int {
+	switch {
+	case t.capability == hostPackageUpdateCapability:
+		return t.resource.Agent.PackageUpdates.PendingCount
+	case t.resource.Docker.UpdateStatus.UpdateAvailable:
+		return 1
+	}
+	return 0
+}
+
+func (i *patrolUpdateInstaller) context(ctx context.Context) context.Context {
+	return context.WithValue(ctx, OrgIDContextKey, i.orgID)
+}
+
+func (i *patrolUpdateInstaller) UpdateStatus(ctx context.Context, resourceID string) ai.PatrolUpdateStatus {
+	ctx = i.context(ctx)
+	registry, err := i.resources.buildRegistry(i.orgID)
+	if err != nil {
+		log.Error().Err(err).Msg("Patrol updates: resources unavailable")
+		return ai.PatrolUpdateStatus{Gap: "Pulse can't read its resources right now."}
+	}
+	var status ai.PatrolUpdateStatus
+	if resource, _, found := registry.GetByReference(resourceID); found && resource.Proxmox != nil {
+		if resource.Type == unified.ResourceTypeVM || resource.Type == unified.ResourceTypeSystemContainer {
+			status.Guest, status.LastBackup = true, resource.Proxmox.LastBackup
+		}
+	}
+	target, gap := i.target(registry, resourceID)
+	if gap != "" {
+		status.Gap = gap
+		return status
+	}
+	status.Waiting = target.waiting()
+	if target.resource.Agent != nil && target.resource.Agent.PackageUpdates != nil {
+		status.RebootRequired = target.resource.Agent.PackageUpdates.RebootRequired
+	}
+	if !i.licensed() {
+		status.NeedsPro = true
+	}
+	status.Blocked = i.blocked(ctx, resourceID, target)
+	return status
+}
+
+// blocked says what stops an update that could otherwise be installed now.
+func (i *patrolUpdateInstaller) blocked(ctx context.Context, resourceID string, target patrolUpdateTarget) string {
+	snapshot, err := i.policy(ctx, i.orgID)
+	if err != nil {
+		return "Pulse can't read its action settings right now."
+	}
+	if snapshot.EmergencyStop {
+		return "All actions are stopped in Pulse's settings."
+	}
+	if _, err := i.permitted(resourceID, target.resource.ID, target.capability, time.Now()); err != nil {
+		return "This is set to never be changed automatically."
+	}
+	if target.waiting() == 0 {
+		return ""
+	}
+	catalog, err := i.resources.ActionLifecycle().CapabilityCatalog(ctx, i.orgID, target.resource.ID)
+	if err != nil {
+		return "Pulse can't check whether this can be updated right now."
+	}
+	for _, refused := range catalog.Refused {
+		if refused.Name == target.capability {
+			return refused.Reason
+		}
+	}
+	for _, capability := range catalog.Runnable {
+		if capability.Name == target.capability {
+			return ""
+		}
+	}
+	return "Pulse is waiting for a fresh report from its agent."
+}
+
+// permitted applies what the operator set on the resource, and on the agent
+// that carries out the update when that is another one.
+func (i *patrolUpdateInstaller) permitted(askedID, targetID, capability string, now time.Time) (unified.ResourceOperatorState, error) {
+	lifecycle := i.resources.ActionLifecycle()
+	state, _, err := lifecycle.ResourceOperatorState(i.orgID, targetID)
+	if err != nil {
+		return state, err
+	}
+	state = unified.NormalizeResourceOperatorState(state)
+	asked, _, err := lifecycle.ResourceOperatorState(i.orgID, askedID)
+	if err != nil {
+		return state, err
+	}
+	if !state.AllowsAutoRemediationAt(capability, now) || !asked.AllowsAutoRemediationAt(capability, now) {
+		return state, unified.ErrActionPolicyAuthorizationRevoked
+	}
+	return state, nil
+}
+
+func (i *patrolUpdateInstaller) InstallUpdates(ctx context.Context, plan ai.PatrolUpdatePlan, request ai.PatrolUpdateRequest) ai.PatrolUpdateRun {
+	ctx = i.context(ctx)
+	actionID := request.ActionID
+	if actionID == "" {
+		planned, err := i.plan(ctx, plan, request.ID)
+		if err == nil {
+			err = request.Planned(planned)
+		}
+		if err != nil {
+			return patrolUpdateRun(unified.ActionAuditRecord{ID: planned}, err)
+		}
+		actionID = planned
+	}
+	lifecycle := i.resources.ActionLifecycle()
+	record, err := lifecycle.ExecuteUnderPolicy(ctx, i.orgID, actionID, patrolUpdateActor,
+		func(ctx context.Context, record unified.ActionAuditRecord, now time.Time) (unified.ActionPolicyAuthorizationLease, string, error) {
+			return i.authorize(ctx, plan, record, now, request.Allowed)
+		})
+	if record.ID == "" {
+		// An error can come without the record. What it says decides whether
+		// anything may have been changed, so read it.
+		current, found, readErr := lifecycle.Get(i.orgID, actionID)
+		if readErr != nil {
+			log.Error().Err(readErr).Str("action_id", actionID).Msg("Patrol updates: action record unavailable")
+			return ai.PatrolUpdateRun{At: time.Now().UTC(), ActionID: actionID, State: ai.PatrolUpdateRunning, Summary: "Pulse can't read the record of this update right now."}
+		}
+		if found {
+			record = current
+		}
+	}
+	return patrolUpdateRun(record, err)
+}
+
+func (i *patrolUpdateInstaller) plan(ctx context.Context, plan ai.PatrolUpdatePlan, requestID string) (string, error) {
+	registry, err := i.resources.buildRegistry(i.orgID)
+	if err != nil {
+		return "", err
+	}
+	target, gap := i.target(registry, plan.ResourceID)
+	if gap != "" {
+		return "", &patrolUpdateGapError{gap}
+	}
+	proposal := aicontracts.ActionProposal{ResourceID: target.resource.ID, CapabilityName: target.capability}
+	broker := &patrolActionBroker{orgID: i.orgID, lifecycle: i.resources.ActionLifecycle, policy: i.policy}
+	factors, _ := broker.planPolicyFactors(ctx, proposal, time.Now().UTC())
+	planned, err := i.resources.ActionLifecycle().PlanWithOptions(ctx, i.orgID, unified.ActionRequest{
+		RequestID:      requestID,
+		ResourceID:     target.resource.ID,
+		CapabilityName: target.capability,
+		Reason:         patrolUpdateReason(plan),
+		RequestedBy:    patrolUpdateActor,
+	}, actionlifecycle.PlanOptions{
+		RequireOperatorSensitiveParams: true,
+		Actor: unified.ActionActor{
+			SubjectID: patrolUpdateActor, Kind: unified.ActionActorService,
+			CredentialID: "service:patrol-update-schedule", OrgID: i.orgID,
+		},
+		Origin:        &unified.ActionOrigin{Surface: patrolUpdateOriginSurface},
+		PolicyFactors: factors,
+		TTL:           actionplanner.DefaultPatrolPlanTTL,
+	})
+	return planned.ActionID, err
+}
+
+// authorize is asked while the action service holds its admission lock, so
+// nothing it checks can change before the update starts.
+func (i *patrolUpdateInstaller) authorize(ctx context.Context, plan ai.PatrolUpdatePlan, record unified.ActionAuditRecord, now time.Time, allowed func(time.Time) bool) (unified.ActionPolicyAuthorizationLease, string, error) {
+	var none unified.ActionPolicyAuthorizationLease
+	revoked := unified.ErrActionPolicyAuthorizationRevoked
+	if !i.licensed() || allowed == nil || !allowed(now) {
+		return none, "", revoked
+	}
+	snapshot, err := i.policy(ctx, i.orgID)
+	if err != nil {
+		return none, "", err
+	}
+	if snapshot.EmergencyStop {
+		return none, "", revoked
+	}
+	resourceID, name := record.Request.ResourceID, record.Request.CapabilityName
+	state, err := i.permitted(plan.ResourceID, resourceID, name, now)
+	if err != nil {
+		return none, "", err
+	}
+	capabilities, err := i.resources.ActionLifecycle().DeclaredCapabilities(ctx, i.orgID, resourceID)
+	if err != nil {
+		return none, "", err
+	}
+	capability, found := resourceCapabilityByName(capabilities, name)
+	if !found || unified.NormalizeActionAutoAuthorizationClass(capability.AutoAuthorization) == unified.AutoAuthorizeNever {
+		return none, "", revoked
+	}
+	expiresAt := now.Add(time.Minute)
+	if planned := record.Plan.ExpiresAt; !planned.IsZero() && planned.Before(expiresAt) {
+		expiresAt = planned
+	}
+	lease := unified.ActionPolicyAuthorizationLease{
+		Version: 1, OrgID: i.orgID, ActionID: record.ID, ResourceID: resourceID, CapabilityName: name,
+		PlanHash: record.Plan.PlanHash, CapabilityPolicyVersion: record.Plan.PolicyVersion,
+		AutoAuthorization: unified.NormalizeActionAutoAuthorizationClass(capability.AutoAuthorization), ApprovalPolicy: capability.MinimumApprovalLevel,
+		TenantPolicyVersion: policySnapshotVersion(snapshot), EffectiveAutonomyLevel: patrolUpdateAuthority, LicenseAllowsAutoFix: true,
+		FullModeUnlocked: snapshot.FullModeUnlocked, ResourcePolicyVersion: resourcePolicyVersion(state),
+		CapabilityNames: append([]string(nil), state.AutoRemediationPolicy.CapabilityNames...), Window: state.AutoRemediationPolicy.Window,
+		IssuedAt: now.UTC(), ExpiresAt: expiresAt.UTC(),
+	}
+	lease.Digest = unified.ActionPolicyAuthorizationDigest(lease)
+	return lease, patrolUpdateReason(plan), nil
+}
+
+func patrolUpdateReason(plan ai.PatrolUpdatePlan) string {
+	who := strings.TrimSpace(plan.CreatedBy)
+	if who == "" {
+		who = "An administrator"
+	}
+	return fmt.Sprintf("%s asked Patrol to keep this updated %s.", who, plan.Schedule())
+}
+
+type patrolUpdateGapError struct{ gap string }
+
+func (e *patrolUpdateGapError) Error() string { return e.gap }
+
+// patrolUpdateRun says what happened. Only a record that shows nothing was
+// changed may be tried again without a person.
+func patrolUpdateRun(record unified.ActionAuditRecord, err error) ai.PatrolUpdateRun {
+	run := ai.PatrolUpdateRun{At: time.Now().UTC(), ActionID: record.ID}
+	switch record.State {
+	case unified.ActionStateExecuting:
+		run.State, run.Summary = ai.PatrolUpdateRunning, "Installing updates."
+		return run
+	case unified.ActionStateCompleted, unified.ActionStateFailed:
+		if err != nil {
+			break
+		}
+		result := unified.CanonicalActionResultV2(record)
+		switch {
+		case result.Execution.Status == unified.ActionExecutionNotRun:
+			run.State, run.Summary = ai.PatrolUpdateSkipped, "Not installed. "+patrolUpdateRefusal(result.Execution)
+		case result.Execution.Status != unified.ActionExecutionSucceeded:
+			run.State, run.Summary = ai.PatrolUpdateFailed, result.Execution.Summary
+			if record.Request.CapabilityName == hostPackageUpdateCapability {
+				run.Summary = "Installing the updates failed partway. Check the machine: the Pulse agent's log there has the details."
+			}
+		case result.Verification.Status == unified.ActionVerificationContradicted:
+			run.State, run.Summary = ai.PatrolUpdateFailed, "The update ran, but the check afterwards failed. "+result.Verification.Summary
+		default:
+			run.State, run.Summary = ai.PatrolUpdateInstalled, "Updates installed."
+			if record.Request.CapabilityName == dockerUpdateCapability {
+				run.Summary = "Updated to the latest image."
+			}
+		}
+		return run
+	}
+	run.State = ai.PatrolUpdateSkipped
+	var gap *patrolUpdateGapError
+	var refused *actionlifecycle.AvailabilityRefusedError
+	switch {
+	case errors.As(err, &gap):
+		run.Summary = gap.gap
+	case errors.As(err, &refused) && refused.Readiness.Reason != "":
+		run.Summary = "Not installed. " + refused.Readiness.Reason
+	case errors.Is(err, unified.ErrActionPolicyAuthorizationRevoked), errors.Is(err, unified.ErrActionEmergencyStop):
+		run.Summary = "Not installed, because it was no longer allowed when it was about to start."
+	default:
+		log.Warn().Err(err).Str("action_id", record.ID).Msg("Patrol updates: not installed")
+		run.Summary = "Not installed. Something changed while Patrol was preparing the update."
+	}
+	return run
+}
+
+// patrolUpdateRefusal says in plain words why a machine changed nothing.
+func patrolUpdateRefusal(execution unified.ActionExecutionTruth) string {
+	switch execution.ReasonCode {
+	case agentexec.ActionRefusalPackageIndexRefreshFailed:
+		return "The machine couldn't refresh its package lists. The Pulse agent's log there has the details."
+	case agentexec.ActionRefusalPackageInventoryChanged:
+		return "The list of updates changed while Patrol was preparing them."
+	case agentexec.ActionRefusalPackageManagerBusy:
+		return "The Pulse agent was busy with other package work."
+	case agentexec.ActionRefusalPackageManagerUnhealthy:
+		return "Its package manager reports a problem, such as a half-installed package, that needs fixing first."
+	case agentexec.ActionRefusalPackagePreflightFailed:
+		return "Its package manager couldn't work out what to install."
+	}
+	return execution.Summary
+}
+
+type patrolUpdateView struct {
+	Status ai.PatrolUpdateStatus `json:"status"`
+	Plan   *ai.PatrolUpdatePlan  `json:"plan,omitempty"`
+}
+
+type patrolUpdateRequest struct {
+	ResourceID  string   `json:"resource_id"`
+	Days        []string `json:"days"`
+	StartMinute int      `json:"start_minute"`
+	EndMinute   int      `json:"end_minute"`
+	Timezone    string   `json:"timezone"`
+	BackupDays  int      `json:"backup_days"`
+	Revision    uint64   `json:"revision"`
+}
+
+// HandlePatrolUpdates reads and changes the schedule on which Patrol keeps one
+// resource updated.
+func (h *AISettingsHandler) HandlePatrolUpdates(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	patrol := h.patrolServiceForRequest(r)
+	if patrol == nil || patrol.GetUpdatePlanStore() == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "patrol_updates_unavailable", "Patrol is unavailable")
+		return
+	}
+	audit := func(event string, err error, detail string) {
+		LogAuditEventForTenant(GetOrgID(r.Context()), event, auth.GetUser(r.Context()), GetClientIP(r), r.URL.Path, err == nil, detail)
+	}
+	resourceID := strings.TrimSpace(r.URL.Query().Get("resource_id"))
+	switch r.Method {
+	case http.MethodGet:
+	case http.MethodPut:
+		var request patrolUpdateRequest
+		if err := decodePatrolObjectiveRequest(w, r, &request); err != nil {
+			writeJSONError(w, http.StatusBadRequest, "patrol_updates_invalid", "Invalid request")
+			return
+		}
+		resourceID = strings.TrimSpace(request.ResourceID)
+		status, available := patrol.UpdateStatus(r.Context(), resourceID)
+		switch {
+		case !available:
+			writeJSONError(w, http.StatusServiceUnavailable, "patrol_updates_unavailable", "Patrol is unavailable")
+			return
+		case status.Gap != "":
+			writeJSONError(w, http.StatusUnprocessableEntity, "patrol_updates_not_possible", status.Gap)
+			return
+		case status.NeedsPro:
+			WriteLicenseRequired(w, ai.FeatureAIAutoFix, "Installing updates on a schedule is part of Pulse Pro.")
+			return
+		}
+		plan := ai.PatrolUpdatePlan{
+			ResourceID: resourceID, Days: request.Days, StartMinute: request.StartMinute, EndMinute: request.EndMinute,
+			Timezone: request.Timezone, BackupDays: request.BackupDays, Revision: request.Revision,
+			CreatedBy: auth.GetUser(r.Context()),
+		}
+		saved, err := patrol.SaveUpdatePlan(plan, time.Now())
+		detail := "Keep " + resourceID + " updated"
+		if err == nil {
+			detail += " " + saved.Schedule()
+		}
+		audit("patrol_updates_scheduled", err, detail)
+		if err != nil {
+			writePatrolUpdateError(w, err)
+			return
+		}
+	case http.MethodDelete:
+		if resourceID == "" {
+			writeJSONError(w, http.StatusBadRequest, "patrol_updates_invalid", "A resource is required")
+			return
+		}
+		err := patrol.DeleteUpdatePlan(resourceID)
+		audit("patrol_updates_unscheduled", err, "Stop keeping "+resourceID+" updated")
+		if err != nil {
+			writePatrolUpdateError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	default:
+		w.Header().Set("Allow", "GET, PUT, DELETE")
+		writeJSONError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed")
+		return
+	}
+	status, available := patrol.UpdateStatus(r.Context(), resourceID)
+	if !available {
+		writeJSONError(w, http.StatusServiceUnavailable, "patrol_updates_unavailable", "Patrol is unavailable")
+		return
+	}
+	view := patrolUpdateView{Status: status}
+	if plan, found := patrol.GetUpdatePlanStore().Get(resourceID); found {
+		view.Plan = &plan
+	}
+	writePatrolObjectiveJSON(w, http.StatusOK, view)
+}
+
+func writePatrolUpdateError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ai.ErrPatrolUpdatePlanInvalid):
+		writeJSONError(w, http.StatusUnprocessableEntity, "patrol_updates_invalid", strings.TrimPrefix(err.Error(), ai.ErrPatrolUpdatePlanInvalid.Error()+": "))
+	case errors.Is(err, ai.ErrPatrolUpdatePlanConflict):
+		writeJSONError(w, http.StatusConflict, "patrol_updates_conflict", err.Error())
+	default:
+		log.Error().Err(err).Msg("Patrol update schedule could not be saved")
+		writeJSONError(w, http.StatusInternalServerError, "patrol_updates_not_saved", "Pulse could not save that. Try again.")
+	}
+}

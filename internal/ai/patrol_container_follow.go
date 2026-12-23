@@ -1,0 +1,200 @@
+package ai
+
+import (
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rs/zerolog/log"
+)
+
+const (
+	patrolContainerFollowInterval = time.Minute
+	patrolContainerDocumentV1     = 1
+)
+
+// A Docker container that is recreated, as every image update does, comes back
+// as a new resource. To the person who gave Patrol an instruction it is still
+// the same container, so Patrol remembers its host and name and moves the
+// instruction over.
+type patrolContainerIdentity struct {
+	ResourceID string `json:"resource_id"`
+	HostID     string `json:"host_id"`
+	Name       string `json:"name"`
+}
+
+type patrolContainerDocument struct {
+	Version    int                       `json:"version"`
+	Containers []patrolContainerIdentity `json:"containers"`
+}
+
+type patrolContainerFollower struct {
+	mu       sync.Mutex
+	nextLook time.Time
+	known    map[string]patrolContainerIdentity
+	file     *patrolSealedFile
+}
+
+func newPatrolContainerFollower() *patrolContainerFollower {
+	return &patrolContainerFollower{known: make(map[string]patrolContainerIdentity)}
+}
+
+func openPatrolContainerFollower(dataDir string) (*patrolContainerFollower, error) {
+	document := patrolContainerDocument{Version: patrolContainerDocumentV1}
+	file, err := openPatrolSealedFile(dataDir, "ai_patrol_containers.enc", &document)
+	if err != nil {
+		return nil, err
+	}
+	follower := newPatrolContainerFollower()
+	follower.file = file
+	for _, container := range document.Containers {
+		follower.known[canonicalPatrolScopeToken(container.ResourceID)] = container
+	}
+	return follower, nil
+}
+
+func patrolContainerIdentityOf(resource unifiedresources.Resource) (patrolContainerIdentity, bool) {
+	if resource.Type != unifiedresources.ResourceTypeAppContainer || resource.Docker == nil {
+		return patrolContainerIdentity{}, false
+	}
+	identity := patrolContainerIdentity{
+		ResourceID: resource.ID,
+		HostID:     strings.TrimSpace(resource.Docker.HostSourceID),
+		Name:       strings.TrimSpace(resource.Name),
+	}
+	return identity, identity.HostID != "" && identity.Name != ""
+}
+
+// moved updates what is known about the referenced containers and returns the
+// ones that came back under a new ID, by their old ID.
+func (f *patrolContainerFollower) moved(references []string, resources map[string]unifiedresources.Resource) map[string]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	next := make(map[string]patrolContainerIdentity, len(references))
+	moved := make(map[string]string)
+	for _, reference := range references {
+		key := canonicalPatrolScopeToken(reference)
+		if resource, present := resources[key]; present {
+			if identity, ok := patrolContainerIdentityOf(resource); ok {
+				next[key] = identity
+			}
+			continue
+		}
+		old, known := f.known[key]
+		if !known {
+			continue
+		}
+		next[key] = old
+		var matches []string
+		for _, resource := range resources {
+			if identity, ok := patrolContainerIdentityOf(resource); ok && identity.HostID == old.HostID && identity.Name == old.Name {
+				matches = append(matches, resource.ID)
+			}
+		}
+		// Two containers with one name leave open which one was meant.
+		if len(matches) == 1 {
+			moved[reference] = matches[0]
+		}
+	}
+	if !patrolContainersEqual(f.known, next) {
+		document := patrolContainerDocument{Version: patrolContainerDocumentV1}
+		for _, container := range next {
+			document.Containers = append(document.Containers, container)
+		}
+		slices.SortFunc(document.Containers, func(a, b patrolContainerIdentity) int { return strings.Compare(a.ResourceID, b.ResourceID) })
+		if err := f.file.save(document); err != nil {
+			log.Error().Err(err).Msg("Patrol: failed to remember the containers it looks after")
+		}
+		f.known = next
+	}
+	return moved
+}
+
+func patrolContainersEqual(a, b map[string]patrolContainerIdentity) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for key, value := range a {
+		if other, found := b[key]; !found || other != value {
+			return false
+		}
+	}
+	return true
+}
+
+// followContainers moves instructions, app connections and update schedules to
+// containers that were recreated.
+func (p *PatrolService) followContainers(now time.Time) {
+	p.mu.RLock()
+	follower, objectives, apps, updates := p.containerFollower, p.objectiveStore, p.appStore, p.updatePlans
+	p.mu.RUnlock()
+	if follower == nil || objectives == nil {
+		return
+	}
+	follower.mu.Lock()
+	due := !now.Before(follower.nextLook)
+	if due {
+		follower.nextLook = now.Add(patrolContainerFollowInterval)
+	}
+	follower.mu.Unlock()
+	if !due {
+		return
+	}
+
+	saved := objectives.List(true, now)
+	var references []string
+	for _, objective := range saved {
+		references = append(references, objective.Scope.ResourceIDs...)
+	}
+	references = append(references, apps.resourceIDs()...)
+	for _, plan := range updates.List() {
+		references = append(references, plan.ResourceID)
+	}
+	if len(references) == 0 {
+		return
+	}
+	slices.Sort(references)
+	references = slices.Compact(references)
+
+	resources := p.watchResources()
+	for from, to := range follower.moved(references, resources) {
+		p.moveInstructions(saved, from, to, now)
+		if err := updates.move(from, to); err != nil {
+			log.Error().Err(err).Msg("Patrol: failed to move an update schedule to a recreated container")
+		}
+		p.resolveSettledUpdateFindings()
+		if err := apps.move(from, to); err != nil {
+			log.Error().Err(err).Msg("Patrol: failed to move an app connection to a recreated container")
+			continue
+		}
+		p.appRuntime.forget(from)
+	}
+}
+
+func (p *PatrolService) moveInstructions(objectives []PatrolObjective, from, to string, now time.Time) {
+	store := p.GetObjectiveStore()
+	for _, objective := range objectives {
+		if !slices.Contains(objective.Scope.ResourceIDs, from) {
+			continue
+		}
+		scope := slices.Clone(objective.Scope.ResourceIDs)
+		scope[slices.Index(scope, from)] = to
+		slices.Sort(scope)
+		scope = slices.Compact(scope)
+		current, found := store.Get(objective.ID, now)
+		if !found || !slices.Equal(current.Scope.ResourceIDs, objective.Scope.ResourceIDs) {
+			continue
+		}
+		updated, err := store.Update(objective.ID, UpdatePatrolObjectiveInput{ExpectedRevision: current.Revision, ResourceIDs: &scope, Actor: "patrol"}, now)
+		if err != nil {
+			log.Error().Err(err).Str("objective_id", objective.ID).Msg("Patrol: failed to move an instruction to a recreated container")
+			continue
+		}
+		if finding := p.openWatchFindings(objective.ID)[from]; finding != nil {
+			p.resolveWatchFinding(finding.ID, patrolWatchResolveSuperseded)
+		}
+		p.InstallWatch(updated, now)
+	}
+}

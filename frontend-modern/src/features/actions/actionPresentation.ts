@@ -28,6 +28,7 @@ const getActionOriginSurface = (origin?: ActionAuditOrigin): string =>
 const isPatrolActionOrigin = (surface: string): boolean =>
   surface === 'operational_trust_attention' ||
   surface === 'patrol_control' ||
+  surface === 'patrol_schedule' ||
   surface === 'pulse_patrol' ||
   surface === 'patrol';
 

@@ -18,6 +18,7 @@ import { patrolWatchStore } from '@/stores/patrolWatches';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { PatrolAppConnection } from './PatrolAppConnection';
+import { PatrolUpdateSchedule } from './PatrolUpdateSchedule';
 import { presentPatrolWatch } from './patrolWatchPresentation';
 import {
   sessionCanManagePatrolObjectives,
@@ -261,6 +262,8 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
           )}
         </Show>
       </Show>
+
+      <PatrolUpdateSchedule resourceId={props.resourceId} />
 
       <section aria-label="What Patrol is watching here">
         <Show

@@ -8,6 +8,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/adapters"
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/approval"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/baseline"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/chat"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/circuit"
@@ -356,7 +357,7 @@ func (r *Router) startPatrolWatches(ctx context.Context, orgID string, aiService
 		if f == nil || ai.IsDemoMode() {
 			return
 		}
-		if ai.IsPatrolWatchFinding(f) {
+		if ai.IsPatrolRequestedFinding(f) {
 			// Somebody asked to be told about this, so the settings for
 			// findings Patrol comes up with itself do not apply. One that
 			// maintenance already silenced stays silent.
@@ -371,7 +372,34 @@ func (r *Router) startPatrolWatches(ctx context.Context, orgID string, aiService
 		}
 	})
 
+	if r.resourceHandlers != nil {
+		patrol.SetUpdateInstaller(&patrolUpdateInstaller{
+			orgID: orgID, resources: r.resourceHandlers, policy: r.patrolActionPolicy,
+			licensed: func() bool { return aiService.HasLicenseFeature(ai.FeatureAIAutoFix) },
+		})
+	}
+
 	patrol.StartWatches(ctx)
+}
+
+// patrolActionPolicy is the organization's posture on actions that Pulse
+// starts by itself.
+func (r *Router) patrolActionPolicy(ctx context.Context, orgID string) (PatrolActionPolicySnapshot, error) {
+	orgCtx := context.WithValue(ctx, OrgIDContextKey, approval.NormalizeOrgID(orgID))
+	svc := r.aiSettingsHandler.GetAIService(orgCtx)
+	if svc == nil {
+		return PatrolActionPolicySnapshot{}, nil
+	}
+	cfg := svc.GetConfig()
+	if cfg == nil {
+		return PatrolActionPolicySnapshot{}, nil
+	}
+	effectiveAutonomyLevel := svc.GetEffectivePatrolAutonomyLevel()
+	return PatrolActionPolicySnapshot{
+		EffectiveAutonomyLevel: effectiveAutonomyLevel,
+		FullModeUnlocked:       effectiveAutonomyLevel == config.PatrolAutonomyFull,
+		EmergencyStop:          cfg.PatrolActionEmergencyStop,
+	}, nil
 }
 
 // patrolWatchHistory reads the disk use history that the charts show.

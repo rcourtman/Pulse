@@ -359,18 +359,22 @@ override. Profile changes require a service without drop-ins. Restore the
 override and restart the agent afterwards if you still want the checks.
 
 Read-only Linux APT pending-update inspection runs directly in the collector
-without requiring an action runner or package-remediation authority.
+without requiring an action runner or permission to run commands.
 Once you opt in, the first host report starts a check. The agent reuses each result for 30
 minutes while running. Reports to Pulse and any configured observers include
 the update count, an inventory fingerprint, names and versions for up to 200
 pending packages, check time, error status and any restart requirement.
-The collector uses existing local package lists. It neither refreshes indexes
+This check uses existing local package lists. It neither refreshes indexes
 nor installs packages. It resolves `apt-get` from its fixed trusted catalog and runs only
 `apt-get -s -o Debug::NoLocking=1 upgrade` in a clean environment (`LC_ALL=C`)
 with a 20-second deadline and process-group cancellation, failing closed on
 truncated or cancelled output rather than reporting zero pending updates.
-Package installation and upgrade mutations remain with the separately enrolled
-action runner and are refused on the collector command client.
+
+On an agent that is also allowed to run commands, this permission lets Pulse
+install the waiting updates after an admin approves them, or on a
+[schedule](AI.md#let-patrol-install-updates) you set for that machine. The agent
+must run as its systemd service. Without permission to run commands it only
+reports. See [what runs and who decides](AGENT_SECURITY.md#package-updates-on-a-command-enabled-collector).
 
 Agent Doctor shows the reported collector service user, command-authority
 ceiling, collector credential scope, and typed-helper configuration separately

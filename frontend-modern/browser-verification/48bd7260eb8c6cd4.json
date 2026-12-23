@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "0058e703c223936925a8a0fac873e9ad24e5e83e",
+  "verified_at": "2026-12-23T03:29:04Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/actions/actionPresentation.ts",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx",
+    "frontend-modern/src/features/patrol/ResourcePatrolSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "d666bf85a02a9356c09f2ef9227d9903bee1572ab161ec5ff9960a916c9f8567",
+    "frontend-modern/src/features/actions/actionPresentation.ts": "b6be69281de83a854af0031cfa2e34ef59eec566b57206a0c0a088e322f3f7f2",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx": "8a998428b20928d237cda937d3a6066a5333045caee5e4ff8bf4d0ed695ca80d",
+    "frontend-modern/src/features/patrol/ResourcePatrolSection.tsx": "02deb00b00ac713f9389cb1c72f43a453debbb6dacf490cd4836f7f10fed475e"
+  },
+  "routes": [
+    "/standalone"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1280x900 dark and phone 390x844 light, with no horizontal overflow and no page errors",
+    "Updates card on a real Ubuntu 24.04 machine: off, on, choosing days and times, asking before turning off, and up to date with a restart needed",
+    "The last run shown after Pulse was stopped during an update and started again",
+    "A saved schedule without Pro, which says that nothing is being installed",
+    "A window shorter than an hour, refused with the reason"
+  ],
+  "interactions": [
+    "Turned the schedule off with the second click, then on again",
+    "Took out Wednesday, saved, and read the saved schedule",
+    "Tried a window that starts and ends at 05:00",
+    "Opened Change on a phone"
+  ]
+}

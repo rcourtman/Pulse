@@ -6118,9 +6118,10 @@ prefix, so neither supervisor's start-up reconciliation can stop the other's
 work.
 
 The collector binary serves the hidden launcher for its own catalog only: the
-containment probe, a guest status read and a guest start. Stop, shutdown,
-reboot and every package command are refused by the collector's manager, by
-its command boundary and by its launcher, and stay with the action runner.
+containment probe, a guest status read, a guest start and, since 23 December
+2026, the package update commands described below. Stop, shutdown, reboot and
+the package cache cleanup are refused by the collector's manager, by its command
+boundary and by its launcher, and stay with the action runner.
 The runner's catalog, unit and launcher are unchanged.
 
 The collector reports `proxmox_guest_start_version` at registration only when
@@ -6145,6 +6146,29 @@ collector sends the current answer on every tick for the rest of the session.
 The session is not dropped, so nothing running on it is interrupted, and a
 server that predates the message ignores it. A commands-off collector builds no containment and
 refuses the typed message.
+
+**Package updates.** A collector gets a package manager only when its machine
+allows both commands and APT checks (`internal/hostagent/commands.go`). It runs
+through the same containment, which is now prepared on any APT host with both
+permissions and not only on a Proxmox node. `host_package_update_version` and
+`host_package_update_unavailable` report it beside the guest-start fields, at
+registration and in `agent_capabilities`. The report-only inspector is never
+handed to the command client.
+
+An install that has begun ignores cancellation, a lost connection and the
+request deadline, for the runner too, because stopping dpkg halfway leaves
+packages half installed. The unit's own maximum bounds it. `Config.Maintenance`
+is one lock shared with `internal/agentupdate/update.go`: a self-update that
+finds it held waits for the next check, and an install that finds it held is
+refused before it changes anything. APT's own output is logged on the machine
+and never sent to Pulse. Every attempt also makes the report read APT again, so
+the count it sends is from after the update.
+
+The package unit does not name `User=root`. Beside the sandbox properties that
+makes systemd drop CAP_SETUID, APT cannot switch to its `_apt` user, and every
+`apt-get update` fails with status 100. System units run as root without it. This
+had broken updates on the action runner as well. Proofs: `package_updates_test.go`,
+`package_inspection_linux_test.go` and `internal/agentupdate/update_test.go`.
 
 The earlier note below still holds for stop, shutdown and reboot: a collector
 is not a runner, and no surface offers a step that connects one.

@@ -1,17 +1,13 @@
 package ai
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/rcourtman/pulse-go-rewrite/internal/crypto"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 )
 
@@ -46,10 +42,9 @@ type patrolAppDocument struct {
 
 // PatrolAppStore keeps app connections, one per resource, encrypted on disk.
 type PatrolAppStore struct {
-	mu       sync.RWMutex
-	apps     map[string]PatrolAppConnection
-	filePath string
-	crypto   *crypto.CryptoManager
+	mu   sync.RWMutex
+	apps map[string]PatrolAppConnection
+	file *patrolSealedFile
 }
 
 func NewInMemoryPatrolAppStore() *PatrolAppStore {
@@ -57,39 +52,15 @@ func NewInMemoryPatrolAppStore() *PatrolAppStore {
 }
 
 func NewPatrolAppStore(dataDir string) (*PatrolAppStore, error) {
-	dir, err := securityutil.NormalizeStorageDir(dataDir)
+	document := patrolAppDocument{Version: patrolAppDocumentVersion}
+	file, err := openPatrolSealedFile(dataDir, "ai_patrol_apps.enc", &document)
 	if err != nil {
-		return nil, fmt.Errorf("resolve patrol app storage: %w", err)
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("prepare patrol app storage: %w", err)
-	}
-	filePath, err := securityutil.JoinStorageLeaf(dir, "ai_patrol_apps.enc")
-	if err != nil {
-		return nil, fmt.Errorf("resolve patrol app file: %w", err)
-	}
-	manager, err := crypto.NewCryptoManagerAt(dir)
-	if err != nil {
-		return nil, fmt.Errorf("initialize patrol app encryption: %w", err)
-	}
-	store := &PatrolAppStore{apps: make(map[string]PatrolAppConnection), filePath: filePath, crypto: manager}
-	data, err := os.ReadFile(filePath)
-	if errors.Is(err, os.ErrNotExist) {
-		return store, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read patrol apps: %w", err)
-	}
-	if data, err = manager.Decrypt(data); err != nil {
-		return nil, fmt.Errorf("decrypt patrol apps: %w", err)
-	}
-	var document patrolAppDocument
-	if err := json.Unmarshal(data, &document); err != nil {
-		return nil, fmt.Errorf("decode patrol apps: %w", err)
+		return nil, err
 	}
 	if document.Version != patrolAppDocumentVersion {
 		return nil, fmt.Errorf("unsupported patrol app document version %d", document.Version)
 	}
+	store := &PatrolAppStore{apps: make(map[string]PatrolAppConnection), file: file}
 	for _, connection := range document.Apps {
 		store.apps[canonicalPatrolScopeToken(connection.ResourceID)] = connection
 	}
@@ -130,6 +101,36 @@ func (s *PatrolAppStore) Delete(resourceID string) error {
 	})
 }
 
+func (s *PatrolAppStore) resourceIDs() []string {
+	if s == nil {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	ids := make([]string, 0, len(s.apps))
+	for _, connection := range s.apps {
+		ids = append(ids, connection.ResourceID)
+	}
+	return ids
+}
+
+// move gives a connection to another resource, unless that has its own.
+func (s *PatrolAppStore) move(from, to string) error {
+	if _, found := s.Get(from); !found {
+		return nil
+	}
+	return s.change(func(apps map[string]PatrolAppConnection) error {
+		oldKey, newKey := canonicalPatrolScopeToken(from), canonicalPatrolScopeToken(to)
+		if _, taken := apps[newKey]; !taken {
+			connection := apps[oldKey]
+			connection.ResourceID = to
+			apps[newKey] = connection
+		}
+		delete(apps, oldKey)
+		return nil
+	})
+}
+
 // change saves first, so memory never holds something the disk does not.
 func (s *PatrolAppStore) change(apply func(map[string]PatrolAppConnection) error) error {
 	s.mu.Lock()
@@ -149,41 +150,10 @@ func (s *PatrolAppStore) change(apply func(map[string]PatrolAppConnection) error
 }
 
 func (s *PatrolAppStore) persist(apps map[string]PatrolAppConnection) error {
-	if s.filePath == "" {
-		return nil
-	}
 	document := patrolAppDocument{Version: patrolAppDocumentVersion, Apps: make([]PatrolAppConnection, 0, len(apps))}
 	for _, connection := range apps {
 		document.Apps = append(document.Apps, connection)
 	}
 	sort.Slice(document.Apps, func(i, j int) bool { return document.Apps[i].ResourceID < document.Apps[j].ResourceID })
-	data, err := json.Marshal(document)
-	if err != nil {
-		return fmt.Errorf("encode patrol apps: %w", err)
-	}
-	if data, err = s.crypto.Encrypt(data); err != nil {
-		return fmt.Errorf("encrypt patrol apps: %w", err)
-	}
-	temp, err := os.CreateTemp(filepath.Dir(s.filePath), ".ai_patrol_apps-*.tmp")
-	if err != nil {
-		return fmt.Errorf("create patrol app transaction: %w", err)
-	}
-	defer os.Remove(temp.Name())
-	defer temp.Close()
-	if err := temp.Chmod(0o600); err != nil {
-		return fmt.Errorf("protect patrol apps: %w", err)
-	}
-	if _, err := temp.Write(data); err != nil {
-		return fmt.Errorf("write patrol apps: %w", err)
-	}
-	if err := temp.Sync(); err != nil {
-		return fmt.Errorf("sync patrol apps: %w", err)
-	}
-	if err := temp.Close(); err != nil {
-		return fmt.Errorf("close patrol apps: %w", err)
-	}
-	if err := os.Rename(temp.Name(), s.filePath); err != nil {
-		return fmt.Errorf("replace patrol apps: %w", err)
-	}
-	return nil
+	return s.file.save(document)
 }
