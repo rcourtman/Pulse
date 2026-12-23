@@ -13,7 +13,10 @@ import type { MapHealth, MapTrafficTier } from './infrastructureMapModel';
  */
 
 type LabelTone = 'accent' | 'attention' | 'critical' | 'ok';
-export type MapPalette = Record<MapTone | MapHealth | 'none' | `${LabelTone}Text`, string>;
+export type MapPalette = Record<
+  MapTone | MapHealth | 'none' | 'patrol' | `${LabelTone}Text`,
+  string
+>;
 
 // A label can sit over a tint of its own colour. Use separate foregrounds
 // so improving contrast never darkens the underlying badge or traffic wash.
@@ -36,8 +39,9 @@ export const MAP_PALETTES: { light: MapPalette; dark: MapPalette } = {
     net2: '#db2777',
     net3: '#0891b2',
     net4: '#4f46e5',
-    net5: '#c026d3',
+    net5: '#0f766e',
     netOther: '#64748b',
+    patrol: '#c026d3',
     ok: '#059669',
     attention: '#b45309',
     critical: '#b91c1c',
@@ -63,8 +67,9 @@ export const MAP_PALETTES: { light: MapPalette; dark: MapPalette } = {
     net2: '#f472b6',
     net3: '#22d3ee',
     net4: '#818cf8',
-    net5: '#e879f9',
+    net5: '#2dd4bf',
     netOther: '#94a3b8',
+    patrol: '#e879f9',
     ok: '#34d399',
     attention: '#fbbf24',
     critical: '#f87171',
@@ -567,19 +572,22 @@ const PATROL_BADGE_RADIUS = 7;
 
 /**
  * Marks a tile Patrol has been asked to look after, at its bottom right corner.
- * The other corners carry the status dot and the traffic mark.
+ * The other corners carry the status dot and the traffic mark. The badge keeps
+ * Patrol's colour. A problem adds a warning dot, and a paused watch fades it.
  */
 const patrolBadgeToSvg = (node: HitSceneNode, tone: MapPatrolTone, palette: MapPalette): string => {
-  const color =
-    tone === 'ok' ? palette.accent : tone === 'attention' ? palette.attention : palette.muted;
   const radius = Math.min(PATROL_BADGE_RADIUS, node.h / 3);
   const cx = node.x + node.w - radius + 1;
   const cy = node.y + node.h - radius + 1;
   // Patrol's own mark is drawn on a 24 unit grid.
   const scale = (radius * 1.7) / 24;
+  const warning =
+    tone === 'attention'
+      ? `<circle cx="${n(cx + radius * 0.7)}" cy="${n(cy - radius * 0.7)}" r="${n(radius * 0.4)}" fill="${palette.attention}" stroke="${palette.surface}"/>`
+      : '';
   return (
-    `<g data-map-patrol="${tone}"><circle cx="${n(cx)}" cy="${n(cy)}" r="${n(radius)}" fill="${palette.surface}" stroke="${color}"/>` +
-    `<path transform="translate(${n(cx - 12 * scale)} ${n(cy - 12 * scale)}) scale(${scale.toFixed(3)})" d="M12 12c-2-2.67-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.33 6-4Zm0 0c2 2.67 4 4 6 4a4 4 0 1 0 0-8c-2 0-4 1.33-6 4Z" fill="none" stroke="${color}" stroke-width="2.6"/></g>`
+    `<g data-map-patrol="${tone}"${tone === 'idle' ? ' opacity="0.5"' : ''}><circle cx="${n(cx)}" cy="${n(cy)}" r="${n(radius)}" fill="${palette.surface}" stroke="${palette.patrol}"/>` +
+    `<path transform="translate(${n(cx - 12 * scale)} ${n(cy - 12 * scale)}) scale(${scale.toFixed(3)})" d="M12 12c-2-2.67-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.33 6-4Zm0 0c2 2.67 4 4 6 4a4 4 0 1 0 0-8c-2 0-4 1.33-6 4Z" fill="none" stroke="${palette.patrol}" stroke-width="2.6"/>${warning}</g>`
   );
 };
 

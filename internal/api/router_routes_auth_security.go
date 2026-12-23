@@ -593,16 +593,16 @@ func (r *Router) registerAuthSecurityInstallRoutes() {
 					duration = recoveryRequest.Duration
 				}
 
-				token, err := GetRecoveryTokenStore().GenerateRecoveryToken(time.Duration(duration)*time.Minute, clientIP)
-				if err != nil {
+				// The token goes to the data directory, never into the response.
+				if err := GetRecoveryTokenStore().IssueRecoveryTokenFile(time.Duration(duration)*time.Minute, clientIP); err != nil {
 					log.Error().Err(err).Msg("Failed to generate recovery token")
 					response["success"] = false
 					response["message"] = "Failed to generate recovery token"
 				} else {
 					response["success"] = true
-					response["token"] = token
+					response["token_file"] = recoveryTokenFileName
 					response["expires_in_minutes"] = duration
-					response["message"] = fmt.Sprintf("Recovery token generated. Valid for %d minutes.", duration)
+					response["message"] = fmt.Sprintf("Recovery token written to %s in the Pulse data directory. Valid for %d minutes.", recoveryTokenFileName, duration)
 					log.Warn().
 						Str("ip", clientIP).
 						Bool("direct_loopback", isLoopback).
@@ -611,6 +611,10 @@ func (r *Router) registerAuthSecurityInstallRoutes() {
 				}
 
 			case "disable_auth":
+				if !hasValidToken {
+					http.Error(w, fmt.Sprintf("A recovery session needs a recovery token. Call generate_token, then send the token from %s in the Pulse data directory as X-Recovery-Token.", recoveryTokenFileName), http.StatusForbidden)
+					return
+				}
 				recoveryUser := strings.TrimSpace(r.config.AuthUser)
 				if recoveryUser == "" {
 					recoveryUser = "recovery"

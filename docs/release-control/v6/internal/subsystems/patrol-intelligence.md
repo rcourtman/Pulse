@@ -3174,3 +3174,9 @@ connection before it is saved, asks before it trusts a certificate, and offers
 the app's own instruction once connected. The resource drawer has the same Patrol
 tab for Docker containers and machines. Proof:
 `frontend-modern/src/features/patrol/__tests__/PatrolAppConnection.test.tsx`.
+
+### Patrol's mark and colour (23 December 2026)
+
+Patrol surfaces take their colour from `PulsePatrolLogo.tsx`. A drawer's Patrol
+tab uses `PatrolTabLabel.tsx`, and an alert's "Have Patrol investigate" button
+uses the same mark. The colour never changes with Patrol's state.

@@ -750,6 +750,13 @@ describe('docsLinks', () => {
     expect(updates).toContain('Returns `402` without Pro');
     expect(apiReference).toContain('is `installed`, `checked` (looked for');
     expect(apiReference).toContain('`POST /api/ai/chatgpt/complete`');
+    // A recovery token is delivered to the data directory, never to the caller.
+    const recovery = apiReference
+      .split('### Recovery sessions (direct loopback)')[1]
+      .split('\n### ')[0];
+    expect(recovery).toContain('`.recovery_token`');
+    expect(recovery).toContain('never returns it in the response');
+    expect(recovery).toContain('including from loopback');
     const history = apiReference.split('`GET /api/metrics-store/history`')[1].split('\n---')[0];
     expect(history).toContain('Omitted or blank defaults to `24h`');
     expect(history).toContain('Maximum `365d` (`8760h`) per request');

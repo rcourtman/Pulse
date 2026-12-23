@@ -258,6 +258,13 @@ later consumption must publish the complete hashed inventory before granting
 anything. Cleanup/migration failures are logged as failures, not saved success.
 Existing IP binding, expiry, loopback-only sessions, authenticated alternatives,
 CSRF, tenant/scope checks and raw-secret exclusions remain unchanged.
+
+`generate_token` never returns the token. It writes it to the owner-readable
+`.recovery_token` file in the data directory and returns `token_file` with the
+lifetime, and `disable_auth` requires that token as `X-Recovery-Token` from
+loopback too. A same-host proxy that adds no forwarding headers passes the
+loopback rule, so the data directory is what separates the operator from its
+clients. A token that cannot be delivered is withdrawn.
 `recovery_token_persistence_test.go` exercises actual filesystem failures,
 rollback, unrelated authority, concurrent use and reload; the registered
 `TestRecoveryTokenPersistenceHTTP` in `contract_test.go` checks existing

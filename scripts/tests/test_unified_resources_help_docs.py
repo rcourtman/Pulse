@@ -42,7 +42,7 @@ class UnifiedResourcesHelpDocsTest(unittest.TestCase):
             "const KIB = 1024;",
             "const MIB = 1024 ** 2;",
             "text-teal-700",
-            "text-fuchsia-700",
+            "text-indigo-700",
             "(Stale reading, not coloured by rate)",
         ):
             with self.subTest(rate_marker=marker):
@@ -55,7 +55,7 @@ class UnifiedResourcesHelpDocsTest(unittest.TestCase):
             "1024-based units",
             "under `1 KB/s`",
             "`1 MB/s` and up use teal semibold",
-            "`10 MB/s` and up use fuchsia bold",
+            "`10 MB/s` and up use indigo bold",
             "throughput activity rather than an alert threshold",
             "(Stale reading, not coloured by rate)",
         ):

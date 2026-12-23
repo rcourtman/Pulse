@@ -27,6 +27,7 @@ import {
 } from './GuestDrawerHistoryRangeSelect';
 import { GuestDrawerOverview } from './GuestDrawerOverview';
 import { GuestDrawerManage } from './GuestDrawerManage';
+import { PatrolTabLabel } from '@/features/patrol/PatrolTabLabel';
 import { ResourcePatrolSection } from '@/features/patrol/ResourcePatrolSection';
 import { sessionCanExecuteAI } from '@/stores/sessionCapabilities';
 
@@ -131,7 +132,7 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
         onChange={(value) => switchTab(value as Parameters<typeof switchTab>[0])}
         tabs={[
           { value: 'overview', label: 'Overview' },
-          ...(sessionCanExecuteAI() ? [{ value: 'patrol', label: 'Patrol' }] : []),
+          ...(sessionCanExecuteAI() ? [{ value: 'patrol', label: <PatrolTabLabel /> }] : []),
           { value: 'manage', label: 'Manage' },
         ]}
         leading={

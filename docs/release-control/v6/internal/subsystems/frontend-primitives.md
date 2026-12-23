@@ -12281,3 +12281,16 @@ when its width or its tabs change. The rules sit in `index.css` under `.tabs[dat
 tightest drops the icons and keeps every name. An install whose tabs already fit
 gets no attribute and looks as before. Verified by `FittedTabBar.test.tsx` and,
 in a browser, by `tests/integration/tests/101-summary.spec.ts`.
+### Patrol has its own colour (23 December 2026)
+
+`frontend-modern/src/index.css` defines Patrol's colour once, as the `patrol`,
+`patrol-content`, `patrol-edge` and `patrol-tint` utilities. It says where Patrol
+is. It never shows state, which stays green, amber and red, and never marks a
+control, which stays blue. Nothing else uses its hue: the busiest workload I/O
+band is indigo and the Map's sixth network is teal. `PulsePatrolLogo.tsx` always
+carries the colour, so callers set only its size, and a surface that names Patrol
+uses this mark rather than a generic icon. A problem is an amber dot beside the
+mark, and a paused watch fades it. The Map draws the same badge from
+`MAP_PALETTES`. Proofs: `PulsePatrolLogo.test.tsx`, `PatrolWatchMark.test.tsx`,
+`patrolColour.test.ts`, `infrastructureMapDiagram.test.ts` and
+`AppLayout.test.tsx`.

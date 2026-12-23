@@ -1810,7 +1810,9 @@ For a forgotten password, use [local administrator recovery](TROUBLESHOOTING.md#
 for a temporary lockout, use the separate reset-lockout operation below.
 
 Direct loopback requests are admitted; forwarded requests do not count as
-direct loopback. The endpoint also accepts a single-use `X-Recovery-Token`
+direct loopback. Being on loopback is not enough to recover access: the token
+is written to the Pulse data directory, so only someone who can read that
+directory can use it. The endpoint also accepts a single-use `X-Recovery-Token`
 bound to the IP that generated it. Token admission does **not** make the
 resulting recovery session usable remotely or through a reverse proxy.
 
@@ -1818,8 +1820,8 @@ For POST, send the chosen `action` in the JSON body:
 
 | Action | Effect |
 |---|---|
-| `generate_token` | Direct loopback only. Returns a token valid for 15 minutes by default; an integer `duration` from 1 to 60 selects its lifetime in minutes. It does not create a browser session. |
-| `disable_auth` | Despite its legacy name, creates a recovery session for the requesting client, using its session cookie. It does not remove configured authentication or unlock other clients. The session is usable only on matching direct loopback requests. |
+| `generate_token` | Direct loopback only. Writes a token to `.recovery_token` in the Pulse data directory, readable by its owner only, and never returns it in the response. The token is valid for 15 minutes by default. An integer `duration` from 1 to 60 selects its lifetime in minutes. It does not create a browser session. |
+| `disable_auth` | Despite its legacy name, creates a recovery session for the requesting client, using its session cookie. Requires the token as `X-Recovery-Token`, including from loopback. It does not remove configured authentication or unlock other clients. The session is usable only on matching direct loopback requests. |
 | `enable_auth` | Clears the requesting client's session. It does not reset a password, revoke other clients' sessions or change IdP access. |
 
 GET returns `recovery_mode` for the requesting client's matching recovery
@@ -2442,7 +2444,7 @@ Deletes the Pulse RBAC identity and all assignments and revokes its active sessi
 
 ### RBAC Integrity and Break-Glass Admin Reset
 - `GET /api/admin/rbac/integrity` (optional `org_id` matching the request organization context, supplied at most once): returns RBAC data integrity status (`400 invalid_query` on malformed or repeated `org_id`, `400 invalid_org_id` on an invalid ID, `403 access_denied` on an organization mismatch, `501 rbac_unavailable` if RBAC management is unavailable).
-- `POST /api/admin/rbac/reset-admin` (JSON body up to 4 KiB with `username`, single-use `recovery_token` from `/api/security/recovery`, and optional `org_id` matching the request organization context): performs break-glass administrator role recovery without reusing a consumed recovery token.
+- `POST /api/admin/rbac/reset-admin` (JSON body up to 4 KiB with `username`, single-use `recovery_token` issued by `/api/security/recovery` and read from `.recovery_token` in the data directory, and optional `org_id` matching the request organization context): performs break-glass administrator role recovery without reusing a consumed recovery token.
 
 > **Note**: OIDC and SAML group-to-role mapping can automatically assign roles on login. See [OIDC.md](OIDC.md) for configuration.
 

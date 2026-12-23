@@ -6,6 +6,7 @@ interface PulsePatrolLogoProps {
   title?: string;
 }
 
+/** Patrol's mark. It always carries Patrol's colour, so callers only size it. */
 export const PulsePatrolLogo: Component<PulsePatrolLogoProps> = (props) => {
   const title = () => props.title ?? 'Pulse Patrol';
   const decorative = () => props.decorative === true;
@@ -16,7 +17,7 @@ export const PulsePatrolLogo: Component<PulsePatrolLogoProps> = (props) => {
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden={decorative() ? 'true' : undefined}
       aria-label={decorative() ? undefined : title()}
-      class={props.class}
+      class={`text-patrol ${props.class ?? ''}`.trim()}
       fill="none"
       stroke="currentColor"
       stroke-width="2"
@@ -31,3 +32,8 @@ export const PulsePatrolLogo: Component<PulsePatrolLogoProps> = (props) => {
     </svg>
   );
 };
+
+/** Patrol's mark for a control or link that already names Patrol. */
+export const DecorativePatrolIcon: Component<{ class?: string }> = (props) => (
+  <PulsePatrolLogo class={props.class} decorative />
+);

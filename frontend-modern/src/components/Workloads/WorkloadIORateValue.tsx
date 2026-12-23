@@ -20,7 +20,7 @@ export function getWorkloadIORateBand(value: number): WorkloadIORateBand | null 
   return 'below-1k';
 }
 
-// High-contrast non-alert hues (teal for >= 1 MB/s, fuchsia for >= 10 MB/s)
+// High-contrast non-alert hues (teal for >= 1 MB/s, indigo for >= 10 MB/s)
 // paired with escalating font weight so the two high bands are unmistakable
 // from each other, from the emerald/orange and blue/amber direction glyphs,
 // and without colour vision.
@@ -28,7 +28,7 @@ export const WORKLOAD_IO_RATE_BAND_CLASS: Record<WorkloadIORateBand, string> = {
   'below-1k': 'text-muted',
   'from-1k': 'text-base-content',
   'from-1m': 'text-teal-700 dark:text-teal-300 font-semibold',
-  'from-10m': 'text-fuchsia-700 dark:text-fuchsia-300 font-bold',
+  'from-10m': 'text-indigo-700 dark:text-indigo-300 font-bold',
 };
 
 export function WorkloadIORateValue(props: {
