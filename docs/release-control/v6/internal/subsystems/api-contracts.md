@@ -15796,3 +15796,12 @@ A package update status in agent reports and resources can carry `staleLists`, a
 `GET /api/ai/patrol/updates` returns it as `stale_lists`. It is omitted when false
 and by older agents. Proofs: `patrol_updates_test.go`,
 `PatrolUpdateSchedule.test.tsx`.
+
+### A record says when it was verified (23 December 2026)
+
+`ranAt` of an action's `verification` is the time of the newest evidence, and is
+left out when there is none, where it used to be `0001-01-01T00:00:00Z`. A refusal
+can carry the reason code `package_preflight_timed_out`. `GET
+/api/ai/patrol/updates` lists a Proxmox node and its agent once, under the ID that
+`GET /api/resources` gives the machine. Proofs: `host_apt_action_result_test.go`,
+`patrol_updates_test.go`.

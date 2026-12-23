@@ -284,3 +284,31 @@ func TestPatrolRoundDoesNotVouchForWhatNobodyChecked(t *testing.T) {
 		}
 	}
 }
+
+// A Proxmox node and the agent on it can be two resources. They are one
+// machine, and what one of them lacks must not be reported as missing.
+func TestPatrolRoundLooksAtANodeAndItsAgentOnce(t *testing.T) {
+	h := newRoundHarness(t,
+		unifiedresources.Resource{
+			ID: "agent-node", Name: "pvelab", Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusOnline,
+			Sources:  []unifiedresources.DataSource{unifiedresources.SourceProxmox},
+			Identity: unifiedresources.ResourceIdentity{Hostnames: []string{"pvelab"}},
+			Proxmox:  &unifiedresources.ProxmoxData{SourceID: "lab-pvelab", NodeName: "pvelab", Instance: "lab"},
+		},
+		unifiedresources.Resource{
+			ID: "agent-inside", Name: "pvelab", Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusOnline,
+			Sources:  []unifiedresources.DataSource{unifiedresources.SourceAgent},
+			Identity: unifiedresources.ResourceIdentity{MachineID: "machine-1", Hostnames: []string{"pvelab"}},
+			Agent: &unifiedresources.AgentData{AgentID: "agent-1", Hostname: "pvelab", PackageUpdates: &unifiedresources.AgentPackageUpdateMeta{
+				Supported: true, OSName: "debian", OSVersion: "13",
+			}},
+		},
+	)
+	round := h.round(0)
+	if len(round.Resources) != 1 {
+		t.Fatalf("looked at %+v", round.Resources)
+	}
+	if check := h.check(round.Resources[0].ResourceID, PatrolRoundSecurity); check.State != PatrolRoundOK {
+		t.Fatalf("updates = %+v", check)
+	}
+}

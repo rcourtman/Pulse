@@ -670,6 +670,7 @@ const (
 	ActionRefusalPackageManagerBusy          = "package_manager_busy"
 	ActionRefusalPackageIndexRefreshFailed   = "package_index_refresh_failed"
 	ActionRefusalPackagePreflightFailed      = "package_preflight_failed"
+	ActionRefusalPackagePreflightTimedOut    = "package_preflight_timed_out"
 	ActionRefusalPackageInventoryChanged     = "package_inventory_changed"
 	ActionRefusalPackageManagerUnhealthy     = "package_manager_unhealthy"
 	ActionRefusalCleanupPreflightFailed      = "cleanup_preflight_failed"

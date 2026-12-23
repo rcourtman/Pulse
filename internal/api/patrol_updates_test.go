@@ -392,7 +392,7 @@ func TestPatrolSaysWhatAContainerNeedsForUpdates(t *testing.T) {
 				Proxmox: &unified.ProxmoxData{NodeName: "node", Instance: "pve"},
 			}})
 		}
-		target, gap := patrolGuestContainerUpdateTarget(registry, container)
+		target, gap := patrolGuestContainerUpdateTarget(newPatrolUpdateRegistry(registry), container)
 		if !strings.Contains(gap, test.says) || target.fix != test.fix {
 			t.Errorf("%s: %q, fix %q", name, gap, target.fix)
 		}
@@ -408,5 +408,43 @@ func TestPatrolAsksForAnAgentOnAProxmoxNode(t *testing.T) {
 	node := unified.Resource{Type: unified.ResourceTypeAgent, Sources: []unified.DataSource{unified.SourceProxmox}, Proxmox: &unified.ProxmoxData{NodeName: "node"}}
 	if target, gap := patrolMachineUpdateTarget(node); target.fix != ai.PatrolUpdateFixAgent || !strings.Contains(gap, "Install the Pulse agent") {
 		t.Fatalf("a Proxmox node: %q, fix %q", gap, target.fix)
+	}
+}
+
+// Pulse can hold a node and the agent on it as two resources. Patrol must give
+// the one machine the pages show, under each of its IDs, the agent's answer.
+func TestPatrolSeesANodeAndItsAgentAsOneMachine(t *testing.T) {
+	registry := unified.NewRegistry(nil)
+	now := time.Now()
+	registry.IngestResources([]unified.Resource{
+		{
+			ID: "agent-node", Type: unified.ResourceTypeAgent, Name: "pvelab", LastSeen: now, Status: unified.StatusOnline,
+			Sources: []unified.DataSource{unified.SourceProxmox}, Identity: unified.ResourceIdentity{Hostnames: []string{"pvelab"}},
+			Proxmox: &unified.ProxmoxData{SourceID: "lab-pvelab", NodeName: "pvelab", Instance: "lab"},
+		},
+		{
+			ID: "agent-inside", Type: unified.ResourceTypeAgent, Name: "pvelab", LastSeen: now, Status: unified.StatusOnline,
+			Sources: []unified.DataSource{unified.SourceAgent}, Identity: unified.ResourceIdentity{MachineID: "machine-1", Hostnames: []string{"pvelab"}},
+			Agent: &unified.AgentData{AgentID: "agent-1", Hostname: "pvelab"},
+		},
+	})
+	if rows := registry.ListByType(unified.ResourceTypeAgent); len(rows) != 2 {
+		t.Fatalf("the registry already joined them: %d", len(rows))
+	}
+	view := newPatrolUpdateRegistry(registry)
+	if len(view.machines()) != 1 {
+		t.Fatalf("machines = %+v", view.machines())
+	}
+	installer := &patrolUpdateInstaller{}
+	for _, id := range []string{"agent-node", "agent-inside"} {
+		target, gap := installer.target(view, id)
+		if target.fix != ai.PatrolUpdateFixCommands || target.fixHostID != id {
+			t.Errorf("%s: %q, fix %q on %q", id, gap, target.fix, target.fixHostID)
+		}
+	}
+	container := unified.Resource{Type: unified.ResourceTypeSystemContainer, Proxmox: &unified.ProxmoxData{VMID: 111, NodeName: "pvelab", Instance: "lab", RuntimeStatus: "running"}}
+	target, gap := patrolGuestContainerUpdateTarget(view, container)
+	if target.fix != ai.PatrolUpdateFixCommands || target.fixHostID != view.machines()[0].ID {
+		t.Fatalf("container: %q, fix %q on %q", gap, target.fix, target.fixHostID)
 	}
 }

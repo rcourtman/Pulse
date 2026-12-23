@@ -91,8 +91,8 @@ const (
 	aptListsMaxAge = 30 * 24 * time.Hour
 )
 
-func localAPTListsStale(_ context.Context, now time.Time) bool {
-	return aptListsStaleAt("/var/lib/apt", now)
+func localAPTListsStale(_ context.Context, now time.Time) (bool, error) {
+	return aptListsStaleAt("/var/lib/apt", now), nil
 }
 
 // aptListsStaleAt answers only when it is sure. A directory's own time can't

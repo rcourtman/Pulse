@@ -12847,3 +12847,12 @@ One container may take 60 seconds to answer instead of 20, and a timeout is
 reported as `package update inspection timed out`, not as a broken package
 manager. Consent, installing and the inventory hash are unchanged. Proofs:
 `apt_metadata_test.go`, `container_package_updates_test.go`.
+
+### A slow node is not a broken container (23 December 2026)
+
+When nothing waits and the look at the package lists fails, a report carries the
+inspection error, so that a container nobody checked is never shown as up to date.
+The check before an install asks only what APT would install and whether `dpkg` is
+healthy. Running out of its unchanged 15 seconds is refused with
+`package_preflight_timed_out`, not with `package_manager_unhealthy`. Older servers
+accept the new code by its shape. Proofs: `container_package_updates_test.go`.

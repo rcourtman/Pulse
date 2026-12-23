@@ -10690,3 +10690,9 @@ security-privacy contract owns the tally and the schema v27 field.
 `internal/api/patrol_updates.go` and `AgentPackageUpdateMeta` now carry whether a
 system's package lists are missing or old. The backup a schedule requires, and how
 its age is read, are unchanged. Proof: `patrol_updates_test.go`.
+
+### A slow node is not a broken container (23 December 2026)
+
+`package_preflight_timed_out` in `internal/api/` is a reason why package updates were
+not installed. Backup and recovery reads, the package cache cleanup and its own
+refusal codes are unchanged.
