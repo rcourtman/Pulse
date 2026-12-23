@@ -4416,6 +4416,9 @@ Agent`), with the plain-language source phrase available through accessible
    backend-authored cluster members, the table primitive must render those
    nodes as child composition beneath the cluster row rather than flattening
    them back into peer top-level systems or hiding them entirely.
+   A row or member status beside a source badge that names only the reporting
+   Pulse Agent must say when it describes the platform API (`API unreachable`)
+   and explain in its tooltip that the agent still reports.
    The governed connection editor may assign an optional display name to each
    PVE cluster member only through its backend-authored immutable
    `nodeIdentity`. It must show the current native Proxmox name alongside an

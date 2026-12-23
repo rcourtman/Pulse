@@ -10038,6 +10038,9 @@ the infrastructure ledger: `useConnectionsLedger.ts` must derive one canonical
 subtitle (`via platform API`, `via Pulse Agent`, or `via platform API and
 Pulse Agent`) from the shared system/component payload instead of letting page-
 local tables invent their own API-versus-agent badge heuristics.
+When the primary API connection is not delivering while its attached agent is,
+the row status must name the API (`API unreachable`), because `Connection.state`
+on that primary describes the API path and never the agent.
 That same `/api/connections` row contract now also owns the fleet-governance
 projection consumed by the infrastructure workspace. `Connection.fleet` is the
 canonical machine-readable source for enrollment state, liveness, version

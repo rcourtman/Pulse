@@ -1053,10 +1053,10 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                 <TableHead class="w-[29%] py-1.5 pl-3 pr-3 text-left text-[11px] font-medium text-muted whitespace-nowrap">
                   System
                 </TableHead>
-                <TableHead class="w-[29%] px-3 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap">
+                <TableHead class="w-[26%] px-3 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap">
                   Coverage
                 </TableHead>
-                <TableHead class="w-[27%] px-3 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap">
+                <TableHead class="w-[30%] px-3 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap">
                   Health
                 </TableHead>
                 <Show when={actionColumnVisible()}>
@@ -1233,6 +1233,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                         <div class="flex items-center gap-1.5 overflow-hidden whitespace-nowrap">
                                           <span
                                             class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${row.statusClassName}`}
+                                            title={row.statusTitle}
                                           >
                                             {row.statusLabel}
                                           </span>
@@ -1434,6 +1435,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                                   <div class="flex items-center gap-1.5 overflow-hidden whitespace-nowrap">
                                                     <span
                                                       class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${member.statusClassName}`}
+                                                      title={member.statusTitle}
                                                     >
                                                       {member.statusLabel}
                                                     </span>
@@ -1758,6 +1760,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                     <div class="flex flex-wrap items-center gap-1.5">
                                       <span
                                         class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${row.statusClassName}`}
+                                        title={row.statusTitle}
                                       >
                                         {row.statusLabel}
                                       </span>
@@ -1921,6 +1924,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                               <div class="mt-2 flex flex-wrap items-center gap-1.5">
                                                 <span
                                                   class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${member.statusClassName}`}
+                                                  title={member.statusTitle}
                                                 >
                                                   {member.statusLabel}
                                                 </span>
