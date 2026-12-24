@@ -72,14 +72,34 @@ func TestVMMemoryAlertsIgnoreReadingsThatCountCache(t *testing.T) {
 		}
 	})
 
-	t.Run("an alert raised from the guest's own figure outlives its agent", func(t *testing.T) {
+	t.Run("an alert raised from the guest's own figure outlives its agent for a day", func(t *testing.T) {
 		m := newManager(t)
+		now := time.Now()
+		m.now = func() time.Time { return now }
 		check(m, "guest-agent-meminfo", "", 96)
+		check(m, "status-mem", "", 99)
+		now = now.Add(23 * time.Hour)
 		check(m, "status-mem", "", 99)
 		if open(m) == nil {
 			t.Fatal("alert closed although nothing showed the memory was freed")
 		}
-		// Usage including cache is an upper limit, so a low one is a recovery.
+		// The guest's own figure starts the day again.
+		check(m, "guest-agent-meminfo", "", 96)
+		now = now.Add(23 * time.Hour)
+		check(m, "status-mem", "", 99)
+		if open(m) == nil {
+			t.Fatal("alert closed soon after the guest confirmed it")
+		}
+		now = now.Add(24 * time.Hour)
+		check(m, "status-mem", "", 99)
+		if open(m) != nil {
+			t.Fatal("alert is stuck after its agent was removed")
+		}
+	})
+
+	t.Run("low usage is a recovery even with cache included", func(t *testing.T) {
+		m := newManager(t)
+		check(m, "guest-agent-meminfo", "", 96)
 		check(m, "status-mem", "", 60)
 		if open(m) != nil {
 			t.Fatal("alert stayed open although even usage with cache is low")
@@ -88,11 +108,18 @@ func TestVMMemoryAlertsIgnoreReadingsThatCountCache(t *testing.T) {
 
 	t.Run("an alert an earlier version raised on cache is closed with its reason", func(t *testing.T) {
 		m := newManager(t)
+		now := time.Now()
+		m.now = func() time.Time { return now }
 		check(m, "guest-agent-meminfo", "", 96)
 		m.mu.Lock()
 		alert, _ := m.getActiveAlertNoLock(stateID)
 		delete(alert.Metadata, guestMemoryReadingKey)
 		m.mu.Unlock()
+		check(m, "status-mem", "", 96)
+		if open(m) == nil {
+			t.Fatal("alert closed before the guest agent had time to answer")
+		}
+		now = now.Add(15 * time.Minute)
 		check(m, "status-mem", "", 96)
 		if open(m) != nil {
 			t.Fatal("false alert from an earlier version is still open")
@@ -100,6 +127,25 @@ func TestVMMemoryAlertsIgnoreReadingsThatCountCache(t *testing.T) {
 		resolved := m.GetRecentlyResolved()
 		if len(resolved) != 1 || resolved[0].Resolution == nil || resolved[0].Resolution.Reason != string(AlertResolutionReadingCountsCache) {
 			t.Fatalf("close does not say why: %+v", resolved)
+		}
+	})
+
+	t.Run("a missed agent read does not restart the wait before an alert", func(t *testing.T) {
+		m := newManager(t)
+		m.mu.Lock()
+		m.config.TimeThresholds = map[string]int{"guest": 1}
+		m.config.MetricTimeThresholds = nil
+		m.mu.Unlock()
+		check(m, "guest-agent-meminfo", "", 90)
+		time.Sleep(600 * time.Millisecond)
+		check(m, "status-mem", "", 93)
+		if open(m) != nil {
+			t.Fatal("a reading that counts cache raised an alert")
+		}
+		time.Sleep(600 * time.Millisecond)
+		check(m, "guest-agent-meminfo", "", 90)
+		if open(m) == nil {
+			t.Fatal("the missed read restarted the wait")
 		}
 	})
 }

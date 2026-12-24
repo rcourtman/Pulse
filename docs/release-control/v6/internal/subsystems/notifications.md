@@ -997,7 +997,8 @@ receipts. Built-in PagerDuty firing alerts are also one job per alert: a
 shared trigger opened one incident under the first alert's key, and that
 alert's recovery closed it while the others were still firing. Their reminders
 refresh a firing that still waits for a send slot (`enqueueHeldFiring`) instead
-of adding a row. Existing rate
+of adding a row. A firing that quiet hours let through never joins a row they
+hold back. Existing rate
 limits, retry budgets, destination security checks and other destinations'
 firing grouping are unchanged.
 

@@ -1065,11 +1065,9 @@ func TestCorrelatedGuestMemoryNextPoll(t *testing.T) {
 				t.Fatalf("diagnostics disagree: %+v", snapshots)
 			}
 			active := manager.GetActiveAlerts()
-			if tc.want == 2800 && len(active) != 0 {
-				t.Fatalf("35 percent generated alerts: %+v", active)
-			}
-			if tc.want == 8000 && (len(active) != 1 || active[0].Value != 100) {
-				t.Fatalf("100 percent did not generate matching alert: %+v", active)
+			// 100 percent is Proxmox's figure, which may count the guest's cache.
+			if len(active) != 0 {
+				t.Fatalf("source %s generated alerts: %+v", source, active)
 			}
 			other := mon.previousGuestContextForInstance("pve-b")
 			if len(other.hostAgentsByVMID) != 0 {

@@ -731,12 +731,15 @@ filesystems.
 
 A current Proxmox VM reading whose source may count the guest's cache
 (`GuestMemoryEvidence.MayIncludeCache`, the rule Patrol uses) is only an upper
-limit. At or above the trigger it cannot open or refresh a memory incident or
-match a metric filter, and below the trigger it is evaluated as usual. Memory
-incidents raised from any other reading carry `memoryReading: excludes-cache`
-and stay open when the source falls back. One without it, raised by an earlier
-version, closes with the `reading_counts_cache` resolution. Windows VMs are
-exempt, because the QEMU guest agent path reads Linux `/proc/meminfo` only.
+limit. No such reading matches a metric filter. Below the trigger it is
+evaluated as usual. At or above it, it cannot open or refresh a memory incident
+and does not restart the sustained-for timer. An open incident records whether
+its readings leave out cache (`memoryReading: excludes-cache`) and since when
+they have been high only with cache included (`memoryCountsCacheSince`). After
+15 minutes of that an unmarked incident, raised by an earlier version, closes
+with the `reading_counts_cache` resolution. A marked one closes after 24 hours.
+Windows VMs are exempt when their guest agent has reported the system, because
+the QEMU guest agent path reads Linux `/proc/meminfo` only.
 `guest_memory_cache_test.go` pins this.
 
 Explicit disablement, suppression and stopped-guest behavior remain

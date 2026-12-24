@@ -57,10 +57,6 @@ type UnifiedResourceInput struct {
 	NetworkOut  *UnifiedResourceMetric
 	Temperature *UnifiedResourceMetric
 
-	// MemoryReadingUsable records on a guest's memory alert that the reading
-	// leaves out reclaimable cache, so a later one that does not cannot close it.
-	MemoryReadingUsable bool
-
 	StorageAliases []string // Durable policy lookup identities for storage alerts.
 	// DiskType is a physical disk's type ("nvme", "sas", "sata"). It picks
 	// the disk temperature threshold of a TrueNAS disk.
@@ -322,31 +318,8 @@ func (m *Manager) evaluateUnifiedMetrics(input *UnifiedResourceInput, thresholds
 	candidates := buildUnifiedMetricCandidates(input, thresholds)
 	m.interruptUnobservedUnifiedMetrics(input, candidates, separatelyEvaluated)
 	for _, candidate := range candidates {
-		candidateOpts := opts
-		if input.MemoryReadingUsable && candidate.Spec.MetricThreshold.Metric == "memory" {
-			candidateOpts = metricOptionsWithMetadata(opts, guestMemoryReadingKey, guestMemoryReadingUsable)
-		}
-		m.checkMetricWithCanonicalSpec(candidate.Spec, input.Name, input.Node, input.Instance, unifiedAlertType(input.Type), candidate.Value, candidate.Threshold, candidateOpts)
+		m.checkMetricWithCanonicalSpec(candidate.Spec, input.Name, input.Node, input.Instance, unifiedAlertType(input.Type), candidate.Value, candidate.Threshold, opts)
 	}
-}
-
-const (
-	guestMemoryReadingKey    = "memoryReading"
-	guestMemoryReadingUsable = "excludes-cache"
-)
-
-func metricOptionsWithMetadata(opts *metricOptions, key, value string) *metricOptions {
-	merged := metricOptions{}
-	if opts != nil {
-		merged = *opts
-	}
-	metadata := make(map[string]interface{}, len(merged.Metadata)+1)
-	for k, v := range merged.Metadata {
-		metadata[k] = v
-	}
-	metadata[key] = value
-	merged.Metadata = metadata
-	return &merged
 }
 
 // An omitted/rejected metric is unknown, not a pause in its sustained-for

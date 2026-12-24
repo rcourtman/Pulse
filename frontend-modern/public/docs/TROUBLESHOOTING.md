@@ -1218,8 +1218,9 @@ workload or genuine allocation failure separate from a misleading percentage.
 
 For this reason Pulse sends no memory alert for a VM while its only reading may
 include cache. To get memory alerts for that VM, set up the QEMU guest agent or
-install a Pulse agent in it. Windows VMs keep their alerts on the Proxmox
-reading, because the QEMU guest agent has no better figure for them.
+install a Pulse agent in it. A Windows VM keeps its alerts on the Proxmox
+reading, because the QEMU guest agent has no better figure for it. Pulse knows
+that a VM runs Windows only when a guest agent or Pulse agent reports it.
 
 Compare **existing observations of the same guest, kernel and time**, with the
 same units and memory allocation. The Proxmox node's available memory is not the

@@ -214,12 +214,16 @@ func (nq *NotificationQueue) enqueueHeldFiring(notif *QueuedNotification) error 
 }
 
 // waitingFiringsLocked reads the alerts of every untried, not yet due row for
-// the same destination as notif, by row ID. Call with nq.mu held.
+// the same destination as notif, by row ID. A firing that may go out now joins
+// only rows that wait for a send slot, never one that quiet hours hold back.
+// Call with nq.mu held.
 func (nq *NotificationQueue) waitingFiringsLocked(notif *QueuedNotification) (map[string][]*alerts.Alert, error) {
 	rows, err := nq.db.Query(`SELECT id, alerts FROM notification_queue
   WHERE type = ? AND config = ? AND receipt_epoch IS ? AND status = 'pending'
-   AND attempts = 0 AND last_attempt IS NULL AND next_retry_at > ?`,
-		notif.Type, string(notif.Config), notif.ReceiptEpoch, time.Now().Unix())
+   AND attempts = 0 AND last_attempt IS NULL AND next_retry_at > ?
+   AND (? OR last_error = ?)`,
+		notif.Type, string(notif.Config), notif.ReceiptEpoch, time.Now().Unix(),
+		notif.NextRetryAt != nil, webhookRateHoldMessage)
 	if err != nil {
 		return nil, fmt.Errorf("read held notifications: %w", err)
 	}

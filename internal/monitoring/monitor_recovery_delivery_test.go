@@ -199,6 +199,33 @@ func TestRecoveryDuringQuietHoursIsNotLost(t *testing.T) {
 		rig.expect("resolved critical backups")
 	})
 
+	t.Run("a held warning that turns critical reaches PagerDuty at once", func(t *testing.T) {
+		t.Parallel()
+		rig := newRecoveryRig(t)
+		severity := make(chan string, 5)
+		pager := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var got struct{ Payload struct{ Severity string } }
+			if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+				t.Error(err)
+			}
+			severity <- got.Payload.Severity
+			w.WriteHeader(http.StatusAccepted)
+		}))
+		t.Cleanup(pager.Close)
+		rig.nm.AddWebhook(notifications.WebhookConfig{ID: "pd", Name: "pd", URL: pager.URL, Enabled: true, Service: "pagerduty",
+			CustomFields: map[string]string{"routing_key": "key"}})
+		rig.startQuietHours()
+		rig.storage("backups", 88)
+		rig.waitPending(2)
+		rig.storage("backups", 97)
+		select {
+		case got := <-severity:
+			require.Equal(t, "critical", got)
+		case <-time.After(10 * time.Second):
+			t.Fatal("the critical alert waited for quiet hours to end")
+		}
+	})
+
 	t.Run("a critical alert that eases off before it clears", func(t *testing.T) {
 		t.Parallel()
 		rig := newRecoveryRig(t)
