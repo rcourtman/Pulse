@@ -4392,16 +4392,24 @@ func parseNetworkShares(entries []map[string]any, protocol string) []NetworkShar
 			MapAllUser:             strings.TrimSpace(readStringAny(item, "mapall_user", "mapallUser")),
 			MapAllGroup:            strings.TrimSpace(readStringAny(item, "mapall_group", "mapallGroup")),
 			ExposeSnapshots:        readBoolAny(item, "expose_snapshots", "exposeSnapshots"),
-			AccessBasedEnumeration: readBoolAny(item, "access_based_share_enumeration", "accessBasedShareEnumeration"),
+			AccessBasedEnumeration: readBoolAny(item, "access_based_share_enumeration", "accessBasedShareEnumeration", "abe"),
 		}
 
 		switch protocol {
 		case "SMB":
-			share.ReadOnly = readBoolAny(item, "readonly", "read_only", "readOnly")
+			// CORE and SCALE before 25.10 call this "ro" (and "abe" above).
+			share.ReadOnly = readBoolAny(item, "ro", "readonly", "read_only", "readOnly")
 			share.Browsable = readBoolAnyDefault(item, true, "browsable")
 			share.AuditEnabled = readBoolAny(readMapAny(item, "audit"), "enable")
 		case "NFS":
 			share.ReadOnly = readBoolAny(item, "ro", "readonly", "read_only", "readOnly")
+			// CORE exports a list of paths, all on one filesystem, and no "path".
+			if paths := dedupeStrings(readStringSliceAny(item, "paths")); share.Path == "" && len(paths) > 0 {
+				share.Path = strings.Join(paths, ", ")
+				if share.Dataset == "" {
+					share.Dataset = datasetFromSharePath(paths[0])
+				}
+			}
 		}
 
 		if share.Dataset == "" {

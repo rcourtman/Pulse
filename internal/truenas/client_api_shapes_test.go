@@ -590,3 +590,38 @@ func TestRESTDiskRotationRatePreservesErrorsAndTopology(t *testing.T) {
 		})
 	}
 }
+
+// CORE and SCALE before 25.10 name these SMB fields "ro" and "abe". 25.10
+// renamed them to "readonly" and "access_based_share_enumeration".
+func TestParseSMBSharesReadsFieldNamesFromBeforeSCALE2510(t *testing.T) {
+	shares := parseNetworkShares([]map[string]any{
+		{"id": float64(1), "name": "Archive", "path": "/mnt/tank/archive", "enabled": true, "ro": true, "abe": true, "browsable": true},
+		{"id": float64(2), "name": "Media", "path": "/mnt/tank/media", "enabled": true, "ro": false, "abe": false, "browsable": true},
+		{"id": float64(3), "name": "Vault", "path": "/mnt/tank/vault", "enabled": true, "readonly": true, "access_based_share_enumeration": true},
+	}, "SMB")
+	if len(shares) != 3 {
+		t.Fatalf("expected three shares, got %+v", shares)
+	}
+	for i, want := range []bool{true, false, true} {
+		if shares[i].ReadOnly != want || shares[i].AccessBasedEnumeration != want {
+			t.Errorf("%s: readOnly=%v abe=%v, want both %v", shares[i].Name, shares[i].ReadOnly, shares[i].AccessBasedEnumeration, want)
+		}
+	}
+}
+
+// CORE's sharing.nfs returns a "paths" list and no "path".
+func TestParseCORENFSSharesReadsPathsList(t *testing.T) {
+	shares := parseNetworkShares([]map[string]any{
+		{"id": float64(4), "paths": []any{"/mnt/tank/projects"}, "enabled": true, "ro": true},
+		{"id": float64(5), "paths": []any{"/mnt/tank/media/tv", "/mnt/tank/media/films"}, "enabled": true},
+	}, "NFS")
+	if len(shares) != 2 {
+		t.Fatalf("expected two shares, got %+v", shares)
+	}
+	if got := shares[0]; got.Path != "/mnt/tank/projects" || got.Dataset != "tank/projects" || got.Name != "tank/projects" || !got.ReadOnly {
+		t.Errorf("single-path share = %+v", got)
+	}
+	if got := shares[1]; got.Path != "/mnt/tank/media/tv, /mnt/tank/media/films" || got.Dataset != "tank/media" {
+		t.Errorf("multi-path share = %+v", got)
+	}
+}
