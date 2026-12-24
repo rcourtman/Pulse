@@ -47,6 +47,17 @@ state = read("state").strip()
 with open(os.path.join(f, "call-observations"), "a") as out:
     out.write(json.dumps(dict(args=args, state=state, after_install=after,
                               after_stop=stopped, monotonic_ns=time.monotonic_ns())) + "\n")
+if args[0] == "show" and mode == "crash-loop" and after and not stopped:
+    # systemd reports the new release active until it exits, then "activating".
+    if "--property=NRestarts" in args:
+        restarts = int(read("restarts")) + 1 if os.path.exists(os.path.join(f, "restarts")) else 1
+        write("restarts", str(restarts))
+        write("state", "activating\n")
+        print("NRestarts=%d\nMainPID=0" % restarts)
+        sys.exit(0)
+    if "--property=SubState" in args:
+        print("auto-restart")
+        sys.exit(0)
 if args[0] == "show":
     if after and mode == "post-install-hang":
         print("LoadState=loaded\nActiveState=active", flush=True)
@@ -94,6 +105,7 @@ sys.exit(97)
 
 HARNESS = r'''
 source "$UPDATER"
+SERVICE_STOP_WAIT_SECONDS=5
 if [[ "$REAL_LOG" != true ]]; then
 log() {
     printf '[%s] %s\n' "$1" "${*:2}"
@@ -1148,6 +1160,18 @@ class UpdateServiceState(UpdaterFixture):
                 expected = ("Installer completed; verifying update (installer exit: 0; log collector exit: 0)"
                             if status == 0 else "Installer pipeline failed (installer exit: 0; log collector exit: 73)")
                 self.assertIn(expected, r["output"], r)
+
+    def test_release_that_keeps_exiting_is_rolled_back(self):
+        # systemd shows it active for a moment and the installer reports success.
+        r = self.run_fixture(mode="crash-loop", success=True, installer_state="active")
+        self.assertEqual(r["exit"], 1, r)
+        self.assertIn("Pulse v6.6.0 keeps stopping right after it starts", r["output"], r)
+        self.assertIn("Previous installation restored", r["output"], r)
+        self.assertEqual(r["binary"], b"#!/bin/sh\necho 'Pulse v6.5.0'\n", r)
+        self.assertEqual(r["version"], "v6.5.0\n", r)
+        self.assertTrue(r["started"], r)
+        self.assertEqual(r["state"], "active", r)
+        self.assertEqual(r["backups"], [], r)
 
     def test_uncertain_rollback_stop_retains_backup_without_replacement_or_start(self):
         for mode in ("stop-noop", "stop-error", "readback-error", "readback-empty", "after-error"):

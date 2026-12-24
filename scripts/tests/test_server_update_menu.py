@@ -40,8 +40,9 @@ check_docker_environment() { :; }
 check_proxmox_host() { return 1; }
 create_lxc_container() { exit 96; }
 systemctl() {
+    if [[ "$*" == 'is-enabled pulse' ]]; then echo "$ENABLED"; [[ "$ENABLED" == enabled ]]; return; fi
     [[ "$*" == 'show pulse --property=ActiveState --value' ]] || return 97
-    printf 'active\n'
+    printf '%s\n' "$ACTIVE_STATE"
 }
 timeout() {
     if [[ "$1" == -k ]]; then
@@ -91,8 +92,12 @@ create_user() { echo USER >> "$FIXTURE/mutations"; }
 install_dependencies() { echo PACKAGES >> "$FIXTURE/mutations"; exit 96; }
 download_pulse() {
     printf 'DOWNLOAD=%s CHANNEL=%s\n' "${LATEST_RELEASE:-unpinned}" "${UPDATE_CHANNEL:-}" >> "$FIXTURE/mutations"
-    exit 0
+    [[ "$AFTER_DOWNLOAD" == true ]] || exit 0
 }
+setup_directories() { :; }
+setup_update_command() { :; }
+current_frontend_port() { echo 8765; }
+install_systemd_service() { printf 'UNIT_PORT=%s\n' "${FRONTEND_PORT:-7655}" >> "$FIXTURE/mutations"; exit 0; }
 quiesce_pulse_for_removal() { echo REMOVE >> "$FIXTURE/mutations"; exit 77; }
 main
 '''
@@ -102,7 +107,9 @@ class ServerUpdateMenuTest(unittest.TestCase):
     def exercise(self, releases, installed="v6.5.0", channel="stable", *,
                  choice="eof", docker=False, configured="stable", api_exit=0,
                  redirect="", no_jq=False, pinned="", compact=False,
-                 version_exit=0, version_delay=0, version_prefix="Pulse "):
+                 version_exit=0, version_delay=0, version_prefix="Pulse ",
+                 active_state="active", recorded=None, after_download=False,
+                 enabled="enabled", source_build=False, port=""):
         payload = (releases if isinstance(releases, str) else
                    json.dumps(releases, indent=None if compact else 2))
         with tempfile.TemporaryDirectory() as temporary:
@@ -122,7 +129,12 @@ class ServerUpdateMenuTest(unittest.TestCase):
                     'exit "$VERSION_EXIT"\n'
                 )
                 binary.chmod(0o755)
-            env = {**os.environ, "INSTALLER": str(INSTALLER), "FIXTURE": str(fixture),
+            if recorded is not None:
+                (install / "VERSION").write_text(recorded + "\n")
+            if source_build:
+                (install / "BUILD_FROM_SOURCE").write_text("main\n")
+            env = {**os.environ, "ENABLED": enabled, "FRONTEND_PORT": port, "INSTALLER": str(INSTALLER), "FIXTURE": str(fixture),
+                   "ACTIVE_STATE": active_state, "AFTER_DOWNLOAD": str(after_download).lower(),
                    "PULSE_CONFIG_DIR": str(config), "PULSE_INSTALL_DIR": str(install),
                    "PULSE_SERVICE_NAME": "pulse", "RELEASES_JSON": payload,
                    "INSTALLED": installed or "", "VERSION_PREFIX": version_prefix,
@@ -165,6 +177,32 @@ class ServerUpdateMenuTest(unittest.TestCase):
             self.assert_unchanged(r, mutations)
         r, mutations, _ = self.exercise([release("v6.5.0")])
         self.assert_unchanged(r, mutations)
+
+    def test_update_cut_short_after_replacement_is_finished_by_the_next_run(self):
+        data = [release("v6.5.0")]
+        for state, recorded in (("inactive", "6.5.0"), ("failed", None), ("active", "6.4.0")):
+            with self.subTest(state=state, recorded=recorded):
+                r, mutations, _ = self.exercise(data, active_state=state, recorded=recorded)
+                self.assert_download(r, mutations, "v6.5.0", "stable")
+        r, mutations, _ = self.exercise(data, recorded="6.5.0")
+        self.assert_unchanged(r, mutations)
+
+    def test_current_pulse_that_was_turned_off_or_built_from_source_is_left_alone(self):
+        data = [release("v6.5.0")]
+        for options in ({"active_state": "inactive", "enabled": "disabled"},
+                        {"active_state": "failed", "enabled": "masked"},
+                        {"recorded": "v6.5.0-abc1234", "source_build": True}):
+            with self.subTest(**options):
+                r, mutations, _ = self.exercise(data, **options)
+                self.assert_unchanged(r, mutations)
+
+    def test_reinstall_uses_an_explicit_port(self):
+        _, mutations, _ = self.exercise([release("v6.5.0")], choice="1", after_download=True, port="9000")
+        self.assertEqual(mutations[-1], "UNIT_PORT=9000")
+
+    def test_reinstall_keeps_the_current_port(self):
+        _, mutations, _ = self.exercise([release("v6.5.0")], choice="1", after_download=True)
+        self.assertEqual(mutations[-1], "UNIT_PORT=8765")
 
     def test_chart_and_draft_metadata_do_not_enter_the_menu(self):
         data = [release("helm-chart-6.7.0-rc.1", prerelease=True),
