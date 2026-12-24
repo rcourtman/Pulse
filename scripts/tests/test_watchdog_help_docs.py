@@ -684,9 +684,9 @@ class WatchdogHelpDocsTest(unittest.TestCase):
 
         alerting_text = plain(alerting_doc.read_text(encoding="utf-8"))
         for phrase in (
-            "Resource maintenance-window defaults under Operator overrides, optimistic acknowledgement timestamps, and External watchdog heartbeat freshness (No recent heartbeat) also use server wall time",
-            "cannot pre-fill an already-expired maintenance window",
-            "External watchdog status-read age (Status read overdue) measures elapsed time on the local clock so a skewed browser clock neither locks a healthy watchdog on Status read overdue nor hides a genuinely stalled status read",
+            "Maintenance-window defaults under Operator overrides, acknowledgement times and External watchdog heartbeat freshness (No recent heartbeat) do too",
+            "cannot submit an already-expired snooze or maintenance window",
+            "Only the External watchdog's Status read overdue uses the local clock, because it measures time since your browser last read the status",
             "Importing a configuration backup (POST /api/config/import) with an excluded External watchdog ping URL is refused the same way with HTTP 403 (Backup not imported.) before anything is staged",
         ):
             with self.subTest(alerting_phrase=phrase):
