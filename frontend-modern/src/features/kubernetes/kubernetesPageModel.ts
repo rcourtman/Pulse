@@ -247,14 +247,16 @@ export function mapKubernetesPodStatus(resource: Resource): StatusIndicator {
 export function mapKubernetesNodeStatus(resource: Resource): StatusIndicator {
   const ready = resource.kubernetes?.ready;
   if (ready === false) return { variant: 'danger', label: 'NotReady' };
+  // The API leaves ready=false out, so a NotReady node usually arrives as
+  // offline with no ready value. Being down outranks a cordon on the same node.
+  const status = normalizeKubernetesToken(resource.status);
+  if (status === 'offline' || status === 'stopped' || status === 'failed') {
+    return { variant: 'danger', label: ready === true ? 'Offline' : 'NotReady' };
+  }
   // A cordoned node still reports ready=true; check unschedulable before
   // declaring the row healthy or the cordon is invisible on the page.
   if (resource.kubernetes?.unschedulable === true) {
     return { variant: 'warning', label: 'Unschedulable' };
-  }
-  const status = normalizeKubernetesToken(resource.status);
-  if (status === 'offline' || status === 'stopped' || status === 'failed') {
-    return { variant: 'danger', label: ready === true ? 'Offline' : 'NotReady' };
   }
   const freshness = getKubernetesSourceFreshnessNotice(resource);
   if (freshness) {

@@ -490,6 +490,20 @@ describe('kubernetesPageModel', () => {
   });
 
   describe('mapKubernetesNodeStatus', () => {
+    it('says a node that is both down and cordoned is NotReady', () => {
+      expect(
+        mapKubernetesNodeStatus(
+          makeResource({
+            id: 'down-and-cordoned',
+            type: 'k8s-node',
+            status: 'offline',
+            // The API leaves ready out when it is false.
+            kubernetes: { unschedulable: true },
+          }),
+        ),
+      ).toEqual({ variant: 'danger', label: 'NotReady' });
+    });
+
     it('returns danger when ready is false even if status reports online', () => {
       expect(
         mapKubernetesNodeStatus(
