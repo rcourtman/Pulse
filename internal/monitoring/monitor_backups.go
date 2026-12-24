@@ -1420,6 +1420,7 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 	var allSnapshots []models.GuestSnapshot
 	deadlineExceeded := false
 	polledGuestKeys := make(map[string]struct{})
+	polledVMIDs := make(map[int]struct{})
 
 	type guestSnapshotPollTarget struct {
 		key       string
@@ -1543,6 +1544,7 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 	for result := range results {
 		if result.polled {
 			polledGuestKeys[result.target.key] = struct{}{}
+			polledVMIDs[result.target.vmid] = struct{}{}
 			allSnapshots = append(allSnapshots, result.snapshots...)
 			continue
 		}
@@ -1589,7 +1591,9 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 	observedSnapshotCount := len(allSnapshots)
 	carriedForward := 0
 	for _, prev := range previousSnapshots {
-		if _, polled := polledGuestKeys[guestKey(instanceName, prev.Node, prev.VMID)]; polled {
+		// A VMID is unique on its connection, so a listing also replaces what
+		// was read on the node the guest has since migrated from.
+		if _, polled := polledVMIDs[prev.VMID]; polled {
 			continue
 		}
 		allSnapshots = append(allSnapshots, prev)
@@ -1650,9 +1654,20 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 		// Success for every loaded guest establishes absence for those guests
 		// only. After monitor replacement even the live carry-forward can be
 		// empty while another guest's durable snapshots still exist.
+		var instanceNodes []string
+		for _, node := range readState.Nodes() {
+			if node.Instance() == instanceName && node.NodeName() != "" {
+				instanceNodes = append(instanceNodes, node.NodeName())
+			}
+		}
 		readGuests := make(map[recoverystore.PVESnapshotGuest]struct{}, len(targets))
 		for _, target := range targets {
 			readGuests[recoverystore.PVESnapshotGuest{Node: target.node, Kind: target.guestType, VMID: target.vmid}] = struct{}{}
+			// The guest is on this node only, so what is stored for it under
+			// the connection's other nodes dates from before it migrated.
+			for _, node := range instanceNodes {
+				readGuests[recoverystore.PVESnapshotGuest{Node: node, Kind: target.guestType, VMID: target.vmid}] = struct{}{}
+			}
 		}
 		m.ingestAndReconcileRecoveryPointsAsync(
 			points,
@@ -3282,6 +3297,9 @@ const (
 	vzdumpLogGuestStartPrefix  = "INFO: Starting Backup of VM "
 	vzdumpLogGuestFinishPrefix = "INFO: Finished Backup of VM "
 	vzdumpLogGuestFailPrefix   = "ERROR: Backup of VM "
+	vzdumpLogWarningPrefix     = "WARN: "
+	vzdumpLogJobFinishPrefix   = "INFO: Backup job finished"
+	vzdumpLogJobFailPrefix     = "ERROR: Backup job failed"
 )
 
 var (
@@ -3301,9 +3319,14 @@ func parseVzdumpGuestSections(jobTask models.BackupTask, upid string, logLines [
 		end                time.Time
 		status             string
 		errMsg             string
+		warnings           int
 	}
 
 	var order []int
+	// The guest whose warnings the log is reporting. Proxmox can still warn
+	// about a guest after its closing line, for example when its log could not
+	// be uploaded, so this holds until the next guest or the end of the job.
+	current := 0
 	sections := make(map[int]*guestSection)
 	cursor := jobTask.StartTime
 
@@ -3329,6 +3352,14 @@ func parseVzdumpGuestSections(jobTask models.BackupTask, upid string, logLines [
 			pattern = vzdumpLogGuestFinishRe
 		case strings.HasPrefix(text, vzdumpLogGuestFailPrefix):
 			pattern = vzdumpLogGuestFailRe
+		case strings.HasPrefix(text, vzdumpLogWarningPrefix):
+			if sec := sections[current]; sec != nil {
+				sec.warnings++
+			}
+			continue
+		case strings.HasPrefix(text, vzdumpLogJobFinishPrefix), strings.HasPrefix(text, vzdumpLogJobFailPrefix):
+			current = 0
+			continue
 		default:
 			continue
 		}
@@ -3356,8 +3387,10 @@ func parseVzdumpGuestSections(jobTask models.BackupTask, upid string, logLines [
 		}
 		switch pattern {
 		case vzdumpLogGuestStartRe:
+			current = vmid
 			sec.start = cursor
 			sec.status = "running"
+			sec.warnings = 0
 		case vzdumpLogGuestFinishRe:
 			if sec.status == "running" {
 				sec.status = "OK"
@@ -3379,6 +3412,12 @@ func parseVzdumpGuestSections(jobTask models.BackupTask, upid string, logLines [
 
 	if len(order) == 0 {
 		return nil, nil
+	}
+	for _, sec := range sections {
+		if sec.status == "OK" && sec.warnings > 0 {
+			// The form Proxmox gives a single-guest job.
+			sec.status = fmt.Sprintf("%s: %d", backupTaskWarningsStatus, sec.warnings)
+		}
 	}
 
 	var clocks map[int]guestClock

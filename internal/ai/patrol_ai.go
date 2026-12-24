@@ -3325,7 +3325,8 @@ func (p *PatrolService) seedBackupAnalysisState(snap patrolRuntimeState, scopedS
 	}
 
 	for _, bt := range snap.PVEBackups.BackupTasks {
-		if bt.Status != "OK" {
+		// A backup that ended with warnings was still written.
+		if bt.Status != "OK" && !strings.HasPrefix(bt.Status, "WARNINGS:") {
 			continue
 		}
 		credit(guestsByKey[patrolGuestBackupKey{instance: strings.TrimSpace(bt.Instance), vmid: bt.VMID}].id, bt.EndTime, "PVE task history")
