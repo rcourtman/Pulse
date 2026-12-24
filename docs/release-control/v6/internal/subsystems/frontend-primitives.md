@@ -3292,7 +3292,9 @@ network, mount, update, governed lifecycle actions, and host/runtime columns
 rather than embedding `WorkloadsSurface`. The lifecycle action column is a
 compact icon-button primitive over unified-resource capabilities and the shared
 resource-action API client; it must not grow Docker/Podman shell, SSH, or
-provider calls inside the table component. The same governed lifecycle controls
+provider calls inside the table component. It offers Stop for a container in a
+restart loop and keeps Start and Restart unavailable there. The same governed
+lifecycle controls
 may appear in the resource detail header, while the platform table and drawer
 shells remain presentation owners only: they may pass a post-success refresh
 callback to their existing resource query, but must not own execution,

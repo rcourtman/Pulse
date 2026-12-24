@@ -893,7 +893,7 @@ multi-file deployments stay with their deployment owner.
 
 ## ▶️ Container Lifecycle Actions
 
-Pulse can start, stop, and restart Docker / Podman containers directly from the UI. Running containers offer **stop** and **restart**; stopped containers offer **start**.
+Pulse can start, stop, and restart Docker / Podman containers directly from the UI. Running containers offer **stop** and **restart**. Stopped containers offer **start**. A container stuck in a restart loop offers **stop**, which ends the loop.
 
 ### Requirements
 

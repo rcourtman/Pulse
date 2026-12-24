@@ -3311,7 +3311,9 @@ Proof is owned by `infrastructureMapModel.test.ts`,
    governed resource contract: `resourceFromDockerContainer` may advertise
    `start`, `stop`, and `restart` only for fresh, supported, agent-backed
    Docker/Podman reports whose daemon posture does not block mutating
-   commands. An `update` capability rides the same gate with two extra
+   commands. A `restarting` container advertises `stop` alone, because
+   stopping ends the loop while a start or update would compete with the
+   runtime's next attempt. An `update` capability rides the same gate with two extra
    preconditions: the report must carry a detected image update
    (`updateStatus.updateAvailable`) and a current image digest, because the
    plan binds the typed update dispatch to that digest and a container whose

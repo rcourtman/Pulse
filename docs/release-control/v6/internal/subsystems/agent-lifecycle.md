@@ -896,6 +896,15 @@ operation. Fixed, non-sensitive timeout/cancellation/unknown messages survive
 receipt sanitization. `docker_lifecycle_test.go` covers lost acknowledgement,
 health recovery, cancellation, exactly-once mutation and receipt redaction.
 
+A container in a restart loop advertises stop only. For a stop, the agent
+accepts the reviewed container ID in either the running or the restarting
+state, whatever its latest start time, because a loop changes both between the
+review and the dispatch. Start and restart still need the exact reviewed state
+and start time. A plan whose reported state changed before approval is still
+refused as drifted and needs a new review.
+`TestDockerLifecycleStopEndsRestartLoop` covers both states, a replaced
+container and the unchanged restart rule.
+
 
 ### Verified agent actions remain attached to their originating occurrence
 
