@@ -4043,6 +4043,8 @@ not a replacement status card, CTA band, or page-local nested card.
    disclosure; a non-expandable identity cell must otherwise expose its
    complete value without requiring hover. Default data rows stay single-line
    so scan density and row rhythm are not traded for automatic text wrapping.
+   Below 640px the name in the first column is the exception: it wraps to two
+   lines, or three for a host, because a phone has no hover to show the rest.
    A summary value that must truncate sits in a `block truncate` span as the
    cell's only child, so it fills the fixed-layout column and ends in an
    ellipsis inside it on the row's text line. A capped `inline-block max-w-*

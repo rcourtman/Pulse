@@ -710,15 +710,24 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
               indicator={indicator()}
               detail={
                 <>
-                  <PatrolWatchMark resourceId={resource.id} />
-                  <Show when={rowAlerts()}>
-                    {(alerts) => <ContainerAlertIndicator alerts={alerts()} />}
-                  </Show>
-                  <Show when={stateUnderName()}>{stateBesideName()}</Show>
+                  {/* On a phone the marks stand one above the other at the cell's end, clear
+                      of its middle, where a tap is meant for the row. */}
+                  <span
+                    class={`inline-flex max-w-full items-center gap-1.5 empty:hidden ${stateUnderName() ? '' : 'max-sm:ml-auto max-sm:flex-col max-sm:gap-0.5'}`}
+                  >
+                    <PatrolWatchMark resourceId={resource.id} />
+                    <Show when={rowAlerts()}>
+                      {(alerts) => <ContainerAlertIndicator alerts={alerts()} />}
+                    </Show>
+                    <Show when={stateUnderName()}>{stateBesideName()}</Show>
+                  </span>
                   <DockerStaleDataCue notice={staleNotice()} scope="container" />
                 </>
               }
-              stackDetail={Boolean(staleNotice())}
+              stackDetail={
+                Boolean(staleNotice()) ||
+                (stateUnderName() && isPlatformAttentionVariant(state().tone))
+              }
               detailToggle={
                 <PlatformResourceDetailToggleButton
                   expanded={isExpanded()}

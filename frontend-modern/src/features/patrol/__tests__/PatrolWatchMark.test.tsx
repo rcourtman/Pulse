@@ -38,4 +38,10 @@ describe('PatrolWatchMark', () => {
     expect(fine.querySelector('svg')).toHaveClass('text-patrol');
     expect(fine.querySelector('.bg-amber-500')).toBeNull();
   });
+
+  it('leaves only the faint mark out on a phone', () => {
+    expect(mark([watch('tripped')])).not.toHaveClass('max-sm:hidden');
+    cleanup();
+    expect(mark([watch('unknown')])).toHaveClass('max-sm:hidden');
+  });
 });

@@ -885,6 +885,28 @@
       gap: 0.25rem;
     }
 
+    /* A name cut to its first letters does not tell two rows apart, and a phone
+       has no hover to show the rest. It wraps instead: two lines still fit the
+       height of a one-line row, and a host, which has few rows, gets a third. */
+    .table-scroll-shell-phone-page
+      tbody
+      > tr:not([data-inline-detail-row], .grouped-table-row)
+      > td:first-child
+      .truncate:is(.font-medium, .font-semibold, button),
+    .workload-row [data-workload-col='name'] .truncate.font-medium {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: var(--name-lines, 2);
+      font-size: 0.6875rem;
+      line-height: 1.15;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .table-scroll-shell-phone-page tbody > tr > td:first-child:has(.truncate > button) {
+      --name-lines: 3;
+    }
+
     .pulse-wide-data-surface .grouped-table-row > td > div {
       column-gap: 0.375rem;
       row-gap: 0.25rem;

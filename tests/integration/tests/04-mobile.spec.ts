@@ -648,6 +648,26 @@ test.describe("Phone reading and typing", () => {
     }
   });
 
+  test("resource names wrap instead of losing their end", async ({ page }) => {
+    await ensureAuthenticated(page);
+    for (const viewport of MOBILE_VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      await gotoMobileRoute(page, "/proxmox/overview");
+      const names = page.locator(
+        ".table-scroll-shell-phone-page tbody > tr > td:first-child .truncate:is(.font-medium, .font-semibold, button)",
+      );
+      await expect(names.first()).toBeVisible();
+      const cut = await names.evaluateAll((elements) =>
+        elements
+          .filter((name) => name.scrollWidth > name.clientWidth + 1)
+          .map((name) => name.textContent),
+      );
+      expect(cut, viewport.label).toEqual([]);
+      await expect(names.first()).toHaveCSS("white-space-collapse", "collapse");
+      await expect(names.first()).toHaveCSS("text-wrap-mode", "wrap");
+    }
+  });
+
   test("sign in fits a small phone without scrolling", async ({ page }) => {
     await page.goto("/");
     const signIn = page.getByRole("button", { name: /^Sign in/ });
