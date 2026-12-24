@@ -1296,22 +1296,10 @@
       border-color 150ms ease-in-out;
   }
 
-  /* Pulse brand motion - visible, calm live-state rhythm. */
-  @keyframes pulse-brand-logo {
-    0%,
-    100% {
-      transform: scale(1);
-    }
-
-    46% {
-      transform: scale(1.035);
-    }
-
-    66% {
-      transform: scale(1.012);
-    }
-  }
-
+  /* Pulse brand motion - visible, calm live-state rhythm. It never stops while
+     the connection is healthy, so it may only move an HTML box with opacity and
+     transform, which the browser animates off the main thread. Animating the
+     logo's SVG shapes made every page re-render on the main thread each frame. */
   @keyframes pulse-brand-wave {
     0% {
       opacity: 0.34;
@@ -1322,66 +1310,6 @@
     100% {
       opacity: 0;
       transform: translateY(-50%) scale(2);
-    }
-  }
-
-  @keyframes pulse-brand-bg {
-    0%,
-    100% {
-      opacity: 1;
-      transform: scale(1);
-    }
-
-    46% {
-      opacity: 0.96;
-      transform: scale(1.025);
-    }
-  }
-
-  @keyframes pulse-brand-ring {
-    0% {
-      opacity: 0.9;
-      transform: scale(0.96);
-      stroke-width: 14;
-    }
-
-    56% {
-      opacity: 0.22;
-      transform: scale(1.32);
-      stroke-width: 5;
-    }
-
-    74% {
-      opacity: 0;
-      transform: scale(1.36);
-      stroke-width: 4;
-    }
-
-    75% {
-      opacity: 0;
-      transform: scale(0.96);
-      stroke-width: 14;
-    }
-
-    100% {
-      opacity: 0.9;
-      transform: scale(0.96);
-      stroke-width: 14;
-    }
-  }
-
-  @keyframes pulse-brand-center {
-    0%,
-    100% {
-      transform: scale(1);
-    }
-
-    46% {
-      transform: scale(0.86);
-    }
-
-    64% {
-      transform: scale(1.05);
     }
   }
 
@@ -1408,14 +1336,6 @@
     transform: translateY(-50%) scale(0.9);
   }
 
-  .pulse-brand-logo,
-  .pulse-brand-logo .pulse-bg,
-  .pulse-brand-logo .pulse-ring,
-  .pulse-brand-logo .pulse-center {
-    transform-origin: center;
-    transform-box: fill-box;
-  }
-
   .animate-pulse-brand {
     --pulse-brand-cycle: 3.4s;
   }
@@ -1424,33 +1344,8 @@
     animation: pulse-brand-wave var(--pulse-brand-cycle) ease-in-out infinite;
   }
 
-  .animate-pulse-brand .pulse-brand-logo {
-    animation: pulse-brand-logo var(--pulse-brand-cycle) ease-in-out infinite;
-    will-change: transform;
-  }
-
-  .animate-pulse-brand .pulse-bg {
-    animation: pulse-brand-bg var(--pulse-brand-cycle) ease-in-out infinite;
-    will-change: opacity, transform;
-  }
-
-  .animate-pulse-brand .pulse-ring {
-    animation: pulse-brand-ring var(--pulse-brand-cycle) ease-in-out infinite;
-    will-change: opacity, stroke-width, transform;
-  }
-
-  .animate-pulse-brand .pulse-center {
-    animation: pulse-brand-center var(--pulse-brand-cycle) ease-in-out infinite;
-    will-change: transform;
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    .animate-pulse-brand,
-    .animate-pulse-brand::before,
-    .animate-pulse-brand .pulse-brand-logo,
-    .animate-pulse-brand .pulse-bg,
-    .animate-pulse-brand .pulse-ring,
-    .animate-pulse-brand .pulse-center {
+    .animate-pulse-brand::before {
       animation: none;
     }
   }

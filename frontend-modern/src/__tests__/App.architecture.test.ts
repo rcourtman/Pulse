@@ -539,15 +539,13 @@ describe('App architecture', () => {
     expect(appStylesSource).toContain(
       'animation: pulse-brand-wave var(--pulse-brand-cycle) ease-in-out infinite;',
     );
-    expect(appStylesSource).toContain(
-      'animation: pulse-brand-bg var(--pulse-brand-cycle) ease-in-out infinite;',
-    );
-    expect(appStylesSource).toContain(
-      'animation: pulse-brand-logo var(--pulse-brand-cycle) ease-in-out infinite;',
-    );
-    expect(appStylesSource).toContain(
-      'animation: pulse-brand-ring var(--pulse-brand-cycle) ease-in-out infinite;',
-    );
+    // The heartbeat runs for as long as the page is open. The wave is an HTML
+    // box moved by opacity and transform, which costs the main thread nothing;
+    // animating the logo's SVG shapes re-rendered every page on every frame.
+    expect(appStylesSource.match(/@keyframes pulse-brand-[\w-]+/g)).toEqual([
+      '@keyframes pulse-brand-wave',
+    ]);
+    expect(appStylesSource.match(/animation: pulse-brand-[^;]+;/g)).toHaveLength(1);
     expect(appStylesSource).toContain('tr.grouped-table-row > td');
     expect(appStylesSource).toContain('--color-grouped-table-row-bg');
     expect(appStylesSource).toContain('--color-grouped-table-row-bg: rgba(226, 232, 240, 0.72);');
