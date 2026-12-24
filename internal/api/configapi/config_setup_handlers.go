@@ -1802,22 +1802,6 @@ func (h *ConfigHandlers) autoRegisterHostConfirmsClusterMembership(ctx context.C
 	return false
 }
 
-// adoptCanonicalAutoRegisterClusterMember handles re-registration of an agent
-// whose node is a non-primary cluster member rather than a top-level instance:
-// the cluster connection already covers it, so instead of creating a
-// standalone duplicate, adopt the Pulse-verified selected host as the member's
-// connection override only when proven by its pinned certificate. A covered
-// member must not replace the cluster's credentials with its own per-node
-// token: the only credential writes are a same-token-identity secret refresh
-// (confirmed by the registering host's own /cluster/status) and a full
-// promotion onto a cluster that has no credentials at all.
-//
-// Because the member keeps the cluster's credentials, Pulse presents them
-// wherever the member's address points. The address therefore moves only to a
-// host that presented the certificate already pinned for the member, and an
-// agent token never replaces a pinned certificate with a different one.
-//
-// i and j are the member findCanonicalAutoRegisterClusterMember matched.
 func clonePVEInstancesForStaging(in []config.PVEInstance) []config.PVEInstance {
 	out := make([]config.PVEInstance, len(in))
 	for i, inst := range in {
@@ -1871,6 +1855,22 @@ func findInstanceNameByHostInSlices(pve []config.PVEInstance, pbs []config.PBSIn
 	return ""
 }
 
+// adoptCanonicalAutoRegisterClusterMemberInSlice handles re-registration of an agent
+// whose node is a non-primary cluster member rather than a top-level instance:
+// the cluster connection already covers it, so instead of creating a
+// standalone duplicate, adopt the Pulse-verified selected host as the member's
+// connection override only when proven by its pinned certificate. A covered
+// member must not replace the cluster's credentials with its own per-node
+// token: the only credential writes are a same-token-identity secret refresh
+// (confirmed by the registering host's own /cluster/status) and a full
+// promotion onto a cluster that has no credentials at all.
+//
+// Because the member keeps the cluster's credentials, Pulse presents them
+// wherever the member's address points. The address therefore moves only to a
+// host that presented the certificate already pinned for the member, and an
+// agent token never replaces a pinned certificate with a different one.
+//
+// i and j are the member findCanonicalAutoRegisterClusterMember matched.
 func (h *ConfigHandlers) adoptCanonicalAutoRegisterClusterMemberInSlice(ctx context.Context, instances []config.PVEInstance, i, j int, serverName, selectedHost, fingerprint, tokenID, tokenValue string, candidateHosts []string, source string, allowAddressChange bool, confirmedSecretRefresh bool) (bool, string) {
 	if i < 0 || i >= len(instances) || j < 0 || j >= len(instances[i].ClusterEndpoints) {
 		return false, ""
