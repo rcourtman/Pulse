@@ -1728,13 +1728,19 @@ closes the alerts of a Docker host that was removed from Pulse, and
 `agent_removed` those of a removed Pulse agent. `agent_silent` closes a storage
 operation alert whose agent stopped reporting. `not_checked` closes an alert
 that nothing has checked for 24 hours, in the hourly `cleanupStaleMaps` sweep.
+An open metric alert is sent again after each cooldown. New installs start at 60
+minutes; a saved config without a cooldown keeps the 5 it ran with
+(`internal/config/alert_cooldown_default_test.go`).
 Every pass over a silent agent or Docker host marks its open alerts with
 `Alert.HeldAt`, unless those alerts are switched off, and so does every
 report that keeps a container's alert open between two restarts. `HeldAt` counts
 as an observation for the sweep and for alert retention, so a held alert stays
 open however long the silence lasts. It is saved, and stripped from every copy
-that leaves the manager. A Docker host still silent after a Pulse restart is not
-known to Pulse until it reports, so its alerts close as `not_checked` a day later. `moved_to_agent` describes a metric
+that leaves the manager. A Docker host still silent after a Pulse restart is known
+only by its open alerts. `HoldSilentDockerHostAlerts` holds those until it reports,
+it or its agent is removed, another host reports its hostname, or 30 days have
+passed since its last report. In the last two cases they close as `not_checked`
+a day later. Hosts Pulse finds inside Proxmox containers are not held. `moved_to_agent` describes a metric
 alert whose resource's linked Pulse agent now owns the metric.
 `releaseCanonicalMetricAlert` is the disabled-threshold release extracted from
 `evaluateCanonicalMetricAlert`: a caller releasing a metric for any other

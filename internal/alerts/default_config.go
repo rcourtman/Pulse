@@ -181,7 +181,7 @@ func DefaultAlertConfig() AlertConfig {
 				},
 				Suppress: QuietHoursSuppression{},
 			},
-			Cooldown:        5,  // ON - 5 minutes prevents spam
+			Cooldown:        60, // ON - hourly reminders while an alert stays open
 			MaxAlertsHour:   10, // ON - 10 alerts/hour prevents flooding
 			InitialNotify:   "all",
 			NotifyOnResolve: true,

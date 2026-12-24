@@ -790,6 +790,30 @@ func (m *Manager) interruptDockerHostContainerUsageMetricRuns(hostID string) {
 	}
 }
 
+// HoldSilentDockerHostAlerts keeps the open alerts of a Docker host that has not
+// reported since Pulse started. Only what HandleDockerHostOffline would hold or
+// keep refreshing is held, so a disabled check still ages out.
+func (m *Manager) HoldSilentDockerHostAlerts(host models.DockerHost) {
+	if host.ID == "" {
+		return
+	}
+	resourceID := DockerHostResourceID(host.ID)
+	m.mu.RLock()
+	enabled := m.config.Enabled
+	disableAll, disableOffline := m.alertPolicyTypeSwitchesNoLock("docker-host")
+	if override, exists := m.lookupDockerHostOverrideNoLock(host.ID, resourceID); exists {
+		disableOffline = disableOffline || override.DisableConnectivity || override.Disabled
+	}
+	m.mu.RUnlock()
+	if !enabled || disableAll {
+		return
+	}
+	m.holdAlerts(func(alert *Alert) bool {
+		return dockerHostOwnsResourceAlert(alert, host, resourceID+"/") ||
+			(!disableOffline && alert.Type == "docker-host-offline" && alert.ResourceID == resourceID)
+	})
+}
+
 // HandleDockerHostOffline raises an alert when a Docker host stops reporting.
 // Every pass is also a gap in container usage evidence: container metric runs
 // restart whatever the connectivity policy, so no sustained-for or recovery
