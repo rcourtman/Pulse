@@ -23,6 +23,7 @@ import type {
   AvailabilityHistoryRange,
   AvailabilityHistoryTarget,
 } from '@/api/availabilityHistory';
+import { getAvailabilityConfigChanges } from '@/api/availabilityHistory';
 import {
   AVAILABILITY_HISTORY_RANGE_OPTIONS,
   AVAILABILITY_STATE_PRESENTATION,
@@ -463,10 +464,10 @@ export const AvailabilityFleetView: Component<{
                     <AvailabilityLatencyLine buckets={buckets()} />
                     <div class="flex items-center justify-between gap-2 text-[10px] text-muted">
                       <span>{availabilityText(history(), range())}</span>
-                      <Show when={history()?.revisionBoundaries?.length}>
+                      <Show when={getAvailabilityConfigChanges(history()).length}>
                         <span title="The check configuration changed during this window">
-                          {history()?.revisionBoundaries?.length} revision
-                          {history()?.revisionBoundaries?.length === 1 ? '' : 's'}
+                          {getAvailabilityConfigChanges(history()).length} revision
+                          {getAvailabilityConfigChanges(history()).length === 1 ? '' : 's'}
                         </span>
                       </Show>
                     </div>
