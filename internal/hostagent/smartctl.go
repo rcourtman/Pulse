@@ -92,6 +92,7 @@ type SMARTAttributes struct {
 type nvmeSmartHealthInformationLogJSON struct {
 	Temperature     int             `json:"temperature"`
 	AvailableSpare  *int            `json:"available_spare"`
+	SpareThreshold  *int            `json:"available_spare_threshold"`
 	PercentageUsed  *int            `json:"percentage_used"`
 	PowerOnHours    json.RawMessage `json:"power_on_hours"`
 	UnsafeShutdowns json.RawMessage `json:"unsafe_shutdowns"`
@@ -2265,7 +2266,10 @@ func parseSMARTAttributes(data *smartctlJSON, diskType string) *SMARTAttributes 
 				value := *nvmeLog.PercentageUsed
 				attrs.PercentageUsed = &value
 			}
-			if nvmeLog.AvailableSpare != nil {
+			// A drive that keeps no spare count reports 0 against a threshold
+			// of 0, which is not a drive that has used up its spare (#7379).
+			spareTracked := nvmeLog.SpareThreshold == nil || *nvmeLog.SpareThreshold != 0
+			if nvmeLog.AvailableSpare != nil && (*nvmeLog.AvailableSpare != 0 || spareTracked) {
 				hasData = true
 				value := *nvmeLog.AvailableSpare
 				attrs.AvailableSpare = &value
