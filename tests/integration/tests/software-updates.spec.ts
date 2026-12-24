@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { expect, test } from "@playwright/test";
+import { buildShowsFeature } from "./feature-release";
 import {
   createAuthenticatedStorageState,
   waitForAuthenticatedAppShell,
@@ -23,6 +24,10 @@ test.use({
 test("non-Preview builds have no software updates entry, page or title", async ({
   page,
 }) => {
+  test.skip(
+    await buildShowsFeature(page, "softwareUpdates"),
+    "The build under test is a Preview build",
+  );
   await page.goto(path);
   await expect(
     page.getByRole("heading", { name: "Page not found" }),
@@ -37,14 +42,19 @@ test("non-Preview builds have no software updates entry, page or title", async (
     0,
   );
   await page.goto("/");
-  // The map's own tab, or Summary's where the build shows that.
-  await expect(page.getByRole("link", { name: /^(Map|Summary)$/ })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Map", exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole("link", { name })).toHaveCount(0);
 });
 
 test("upgrades stay quiet and explain optional checks in Infrastructure settings", async ({
   page,
 }) => {
+  test.skip(
+    await buildShowsFeature(page, "softwareUpdates"),
+    "The build under test is a Preview build",
+  );
   const checkedAt = new Date().toISOString();
   const ok = { supported: true, manager: "apt", checkedAt, pendingCount: 0 };
   const machine = (
