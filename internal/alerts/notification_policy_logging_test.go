@@ -21,10 +21,6 @@ func TestNotificationPolicyDebugDoesNotHoldAlertLock(t *testing.T) {
 			replay: true,
 		},
 		{
-			name: "recovery follows deferred firing", message: "Recovery notification allowed into quiet-hours replay queue",
-			recovery: true, replay: true,
-		},
-		{
 			name: "acknowledged recovery stays suppressed", message: "Recovery notification suppressed for acknowledged alert",
 			recovery: true, acknowledged: true, suppress: true,
 		},
@@ -46,13 +42,6 @@ func TestNotificationPolicyDebugDoesNotHoldAlertLock(t *testing.T) {
 			}
 			const replayAt = "2026-12-02T02:01:00Z"
 			alert := &Alert{ID: "test-alert", Type: "cpu", Level: AlertLevelWarning, Acknowledged: tc.acknowledged}
-			if tc.recovery && tc.replay {
-				at, err := time.Parse(time.RFC3339, replayAt)
-				if err != nil {
-					t.Fatal(err)
-				}
-				markQuietHoursNotificationReplay(alert, "non-critical", at)
-			}
 
 			count := captureTestLogs(t)
 			entered, release := make(chan struct{}, 1), make(chan struct{})

@@ -421,9 +421,9 @@ func formatCapacityETA(eta time.Duration) string {
 		return "about 1 hour"
 	}
 	if eta < 24*time.Hour {
-		return fmt.Sprintf("about %.0f hours", math.Ceil(eta.Hours()))
+		return fmt.Sprintf("about %.0f hours", math.Round(eta.Hours()))
 	}
-	days := int(math.Ceil(eta.Hours() / 24))
+	days := int(math.Round(eta.Hours() / 24))
 	if days == 1 {
 		return "about 1 day"
 	}

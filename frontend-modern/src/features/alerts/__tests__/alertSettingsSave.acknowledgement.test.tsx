@@ -57,8 +57,6 @@ async function editor() {
       setOverviewOverrides: vi.fn(),
       hasUnsavedChanges: dirty,
       setHasUnsavedChanges: setDirty,
-      alertsActivationState: () => 'active',
-      alertsActivationConfig: () => ({ enabled: true }),
     });
     return { ...state, dirty, setActiveTab };
   });

@@ -13,6 +13,7 @@ const getDeliveryDiagnoses = vi.fn<() => Promise<AlertDeliveryDiagnosis[]>>();
 
 vi.mock('@/api/alerts', () => ({
   AlertsAPI: {
+    getHistory: () => Promise.resolve([]),
     get getDeliveryDiagnoses() {
       return getDeliveryDiagnoses;
     },
@@ -108,7 +109,7 @@ describe('OverviewTab Last 24 Hours stat', () => {
     ).toBe('0');
   });
 
-  it('counts only alerts with startTime within the last 24 hours', () => {
+  it('counts only alerts with startTime within the last 24 hours', async () => {
     const now = Date.now();
     const oneHourAgo = new Date(now - 3_600_000).toISOString();
     const twoDaysAgo = new Date(now - 2 * 86_400_000).toISOString();
@@ -119,6 +120,7 @@ describe('OverviewTab Last 24 Hours stat', () => {
     };
 
     render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
+    await vi.advanceTimersByTimeAsync(0);
 
     const label = screen.getByText('Triggered (24h)');
     const statValue = label
@@ -128,7 +130,7 @@ describe('OverviewTab Last 24 Hours stat', () => {
     expect(screen.getAllByRole('button', { name: 'More' })).toHaveLength(2);
   });
 
-  it('shows 0 when all alerts are older than 24 hours', () => {
+  it('shows 0 when all alerts are older than 24 hours', async () => {
     const now = Date.now();
     const threeDaysAgo = new Date(now - 3 * 86_400_000).toISOString();
 
@@ -138,6 +140,7 @@ describe('OverviewTab Last 24 Hours stat', () => {
     };
 
     render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
+    await vi.advanceTimersByTimeAsync(0);
 
     const label = screen.getByText('Triggered (24h)');
     const statValue = label
@@ -146,7 +149,7 @@ describe('OverviewTab Last 24 Hours stat', () => {
     expect(statValue?.textContent).toBe('0');
   });
 
-  it('counts all alerts when all are within 24 hours', () => {
+  it('counts all alerts when all are within 24 hours', async () => {
     const now = Date.now();
     const recentTime = new Date(now - 1_800_000).toISOString();
 
@@ -157,6 +160,7 @@ describe('OverviewTab Last 24 Hours stat', () => {
     };
 
     render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
+    await vi.advanceTimersByTimeAsync(0);
 
     const label = screen.getByText('Triggered (24h)');
     const statValue = label
@@ -165,7 +169,7 @@ describe('OverviewTab Last 24 Hours stat', () => {
     expect(statValue?.textContent).toBe('3');
   });
 
-  it('states open alerts by severity separately from the triggered count', () => {
+  it('states open alerts by severity separately from the triggered count', async () => {
     const recentTime = new Date(Date.now() - 1_800_000).toISOString();
 
     const activeAlerts: Record<string, Alert> = {
@@ -175,6 +179,7 @@ describe('OverviewTab Last 24 Hours stat', () => {
     };
 
     render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
+    await vi.advanceTimersByTimeAsync(0);
 
     // Severity counts cover open alerts only; the triggered count keeps every
     // alert that fired in the window, acknowledged or not.
@@ -192,7 +197,7 @@ describe('OverviewTab Last 24 Hours stat', () => {
     expect(screen.queryByText('Workload Overrides')).toBeNull();
   });
 
-  it('excludes future-dated alerts (clock skew)', () => {
+  it('excludes future-dated alerts (clock skew)', async () => {
     const futureTime = new Date(Date.now() + 3_600_000).toISOString();
 
     const activeAlerts: Record<string, Alert> = {
@@ -200,6 +205,7 @@ describe('OverviewTab Last 24 Hours stat', () => {
     };
 
     render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
+    await vi.advanceTimersByTimeAsync(0);
 
     const label = screen.getByText('Triggered (24h)');
     const statValue = label
@@ -208,7 +214,7 @@ describe('OverviewTab Last 24 Hours stat', () => {
     expect(statValue?.textContent).toBe('0');
   });
 
-  it('ages out alerts as the tick advances past 24h', () => {
+  it('ages out alerts as the tick advances past 24h', async () => {
     // Alert started 23h 59m ago — just inside the window
     const almostExpired = new Date(Date.now() - (86_400_000 - 60_000)).toISOString();
 
@@ -217,6 +223,7 @@ describe('OverviewTab Last 24 Hours stat', () => {
     };
 
     render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
+    await vi.advanceTimersByTimeAsync(0);
 
     const label = screen.getByText('Triggered (24h)');
     const statValue = label

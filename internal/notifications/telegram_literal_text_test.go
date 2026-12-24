@@ -97,8 +97,7 @@ func TestTelegramTemplatesKeepDynamicFieldsLiteral(t *testing.T) {
 				data := base
 				wantLiteral := fixture
 				if field == "Type" {
-					// The existing title helper lowercases types on every service.
-					wantLiteral = "Host" + strings.ToLower(fixture[4:])
+					wantLiteral = alertTypeDisplay(fixture)
 				}
 				if field == "AlertURL" {
 					wantLiteral = `https://pulse.example.test/alerts?alert=a&name="quoted"&tag=<b>&path=one_two`

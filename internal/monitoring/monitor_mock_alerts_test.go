@@ -49,6 +49,8 @@ func TestCheckMockDockerHostAlertsUsesHostLifecycleForOfflineFixtures(t *testing
 	if got := manager.GetActiveAlerts(); len(got) != len(host.Containers) {
 		t.Fatalf("fresh container evaluation created %d alerts, want %d", len(got), len(host.Containers))
 	}
+	// Alerts that were open before the host went quiet would stay open.
+	manager.ClearActiveAlerts()
 
 	monitor := &Monitor{alertManager: manager}
 	monitor.checkMockDockerHostAlerts(host)

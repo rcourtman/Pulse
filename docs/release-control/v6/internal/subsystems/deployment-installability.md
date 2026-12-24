@@ -4995,7 +4995,7 @@ outside the release tag. Verify with `go list -tags release -deps ./cmd/pulse ./
 that neither the matcher nor its version library enters a shipped binary.
 The experiment adds no installer dependency, network access or service.
 
-The next release including local APT consent must include the APT change from RELEASE_NOTES_UNRELEASED.md. Preserve the default-off upgrade warning, the Settings > Infrastructure path and the local restart instructions.
+The next release including local APT consent must include the APT change from RELEASE_NOTES_UNRELEASED.md. Preserve the default-off upgrade warning, the Settings > Infrastructure path and the local restart instructions. The next release including the VM memory alert change must likewise carry its warning that some Proxmox VMs stop sending memory alerts, and the Alerts > Thresholds > Proxmox path to keep them.
 
 The v6.12.0 notes must also carry "What moved in v6.12.0" from the same file: Actions inside Alerts, the Availability tab hidden until a first check, Patrol's everyday checks starting for installs that use AI, and the five-minute wait for CPU and critical temperature alerts. `whatsNewModel.test.ts` keeps these in the upgrade notes the app shows.
 

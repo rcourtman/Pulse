@@ -153,6 +153,10 @@ type Alert struct {
 	LatestTransition  *operationaltrust.LifecycleTransition  `json:"latestTransition,omitempty"`
 	Transitions       []operationaltrust.LifecycleTransition `json:"transitions,omitempty"`
 	Evidence          []operationaltrust.EvidenceEnvelope    `json:"evidence,omitempty"`
+	// Connection is the TrueNAS or vSphere connection ("truenas:<id>") that is
+	// the only source of the alert's resource. It tells which alerts end when
+	// that connection is deleted, also after a restart.
+	Connection string `json:"connection,omitempty"`
 	// MetricStatus is the live evaluation behind an open threshold alert. It
 	// is volatile and stripped from durable snapshots.
 	MetricStatus *models.MetricAlertStatus `json:"metricStatus,omitempty"`
@@ -162,6 +166,20 @@ type Alert struct {
 	// firing are not counted again. A new firing is a new Alert and starts
 	// unset. Not persisted: after a restart a restored alert counts once.
 	flappingCounted bool
+	// NotificationHeld is set while a notification for this firing waits for a
+	// flapping pause, a snooze or the hourly limit to end. sendHeldNotifications
+	// delivers it. It is saved, so a restart does not lose the message, and
+	// stripped from every copy that leaves the manager.
+	NotificationHeld bool `json:"notificationHeld,omitempty"`
+	// HeldAt is when Pulse last chose to keep the alert open without a new
+	// reading: its agent or Docker host is silent, or its container is between
+	// two restarts. It keeps the alert out of the cleanup of alerts nothing
+	// checks. Saved for a restart, and stripped like NotificationHeld.
+	HeldAt time.Time `json:"heldAt,omitzero"`
+	// Reminder marks the snapshot of a dispatch that comes a whole cooldown
+	// after the previous one. Delivery measures its own cooldown from when a
+	// message went out, which is later, and would drop it. Never saved.
+	Reminder bool `json:"-"`
 }
 
 // lastObservedAt is when the alert's condition was last evaluated. A
@@ -174,6 +192,9 @@ func (a *Alert) lastObservedAt() time.Time {
 	observed := a.LastSeen
 	if a.MetricStatus != nil && a.MetricStatus.ObservedAt.After(observed) {
 		observed = a.MetricStatus.ObservedAt
+	}
+	if a.HeldAt.After(observed) {
+		observed = a.HeldAt
 	}
 	return observed
 }
