@@ -613,9 +613,9 @@ data directory), its keys and authentication sources together. Do not remove
 the service account while retained files still need its ownership.
 
 **Complete removal is a separate, destructive choice.** The signed server
-installer's `--uninstall` deletes its configuration/data directory. It asks for
-confirmation on a terminal, runs without asking when there is none, and has no
-option to keep the data. Use it only after
+installer's `--uninstall` deletes its configuration/data directory without a
+keep-data prompt. It asks for confirmation on a terminal and runs without asking
+when there is none. Use it only after
 checking the effective install/config paths and a tested private backup, when
 you intend that erasure. Do not delete `/bin/update` unless you have verified
 it belongs to Pulse; community-scripts containers can use a different helper.
