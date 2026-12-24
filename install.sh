@@ -995,10 +995,15 @@ print_auto_update_status() {
 }
 
 current_frontend_port() {
-    local port="${FRONTEND_PORT:-7655}"
-    if [[ -z "${FRONTEND_PORT:-}" ]] && [[ -f "/etc/systemd/system/$SERVICE_NAME.service" ]]; then
-        port=$(grep -oP 'FRONTEND_PORT=\K\d+' "/etc/systemd/system/$SERVICE_NAME.service" 2>/dev/null || echo "7655")
+    local port=""
+    # Same order as the service: its environment file wins over the unit and its
+    # drop-ins, where "systemctl edit" puts a changed port.
+    port=$(sed -n "s/^FRONTEND_PORT=[\"']\{0,1\}\([0-9][0-9]*\).*/\1/p" "$CONFIG_DIR/.env" 2>/dev/null | tail -n 1) || true
+    if [[ -z "$port" ]] && command -v systemctl >/dev/null 2>&1; then
+        port=$(timeout -k 1 5 systemctl show "$SERVICE_NAME" --property=Environment --value 2>/dev/null |
+            tr ' ' '\n' | sed -n 's/^FRONTEND_PORT=\([0-9][0-9]*\)$/\1/p' | tail -n 1) || true
     fi
+    port="${port:-${FRONTEND_PORT:-}}"
     printf '%s\n' "${port:-7655}"
 }
 
@@ -1244,7 +1249,7 @@ check_docker_environment() {
             return 0
         fi
         print_error "Docker environment detected"
-        echo "Please use the Docker image directly: docker run -d -p 7655:7655 $(repo_docker_image_ref latest)"
+        echo "Please use the Docker image directly: docker run -d -p 7655:7655 -v pulse_data:/data --name pulse --restart unless-stopped $(repo_docker_image_ref latest)"
         echo "See: $(repo_docker_docs_url)"
         exit 1
     fi
@@ -3262,16 +3267,35 @@ installed_edition_requires_pro_archive() {
 }
 
 install_dependencies() {
-    print_info "Installing dependencies..."
-    
-    apt-get update -qq >/dev/null 2>&1
-    # Install essential dependencies plus jq for reliable JSON handling.
     # openssh-client provides ssh-keygen, which signed release verification
-    # requires before installing downloaded or local release archives.
-    apt-get install -y -qq curl wget ca-certificates openssh-client jq >/dev/null 2>&1 || {
-        # If jq fails to install, keep the installer-critical dependencies.
-        apt-get install -y -qq curl wget ca-certificates openssh-client >/dev/null 2>&1
-    }
+    # requires. Leave apt alone when everything is here already: an unrelated
+    # broken package source must not stop the install.
+    if command -v curl >/dev/null 2>&1 && command -v wget >/dev/null 2>&1 &&
+       command -v ssh-keygen >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 &&
+       [[ -s /etc/ssl/certs/ca-certificates.crt ]]; then
+        return 0
+    fi
+
+    print_info "Installing dependencies..."
+
+    # A failed refresh can come from one unrelated source, so let the install
+    # decide. Wait for a package lock: a new machine often updates itself first.
+    local -a apt_install=(env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq -o DPkg::Lock::Timeout=60)
+    local update_output="" install_output=""
+    update_output=$(apt-get update -qq 2>&1) || true
+    if install_output=$("${apt_install[@]}" curl wget ca-certificates openssh-client jq 2>&1); then
+        return 0
+    fi
+    # If jq fails to install, keep the installer-critical dependencies.
+    if install_output=$("${apt_install[@]}" curl wget ca-certificates openssh-client 2>&1); then
+        return 0
+    fi
+
+    print_error "Could not install the packages Pulse needs. Pulse was not installed. apt said:"
+    printf '%s\n%s\n' "$update_output" "$install_output" | sed '/^[[:space:]]*$/d' | tail -n 8 >&2
+    print_info "Fix the apt problem, check that this command works, then run the installer again:"
+    print_info "  apt-get update && apt-get install curl wget ca-certificates openssh-client jq"
+    return 1
 }
 
 create_user() {
@@ -5722,12 +5746,53 @@ start_pulse() {
         print_info "Installed files and configuration have been retained; check the service before retrying:"
         print_info "  systemctl status $SERVICE_NAME"
         print_info "  journalctl -u $SERVICE_NAME -n 50"
-        timeout -k 1 5 journalctl -u "$SERVICE_NAME" -n 20 2>/dev/null || true
+        explain_service_failure
+        return 1
+    fi
+
+    if ! service_stays_up; then
+        print_error "Pulse is installed but stops as soon as it starts"
+        print_info "See why:  journalctl -u $SERVICE_NAME -n 50"
+        explain_service_failure
         return 1
     fi
 
     print_success "Pulse started successfully"
     return 0
+}
+
+# systemd calls a service active the moment its process exists, so a server that
+# exits straight away and is restarted looks started. Watch it across a restart.
+# A systemd that cannot answer is not evidence of a failure.
+service_stays_up() {
+    local before="" after="" attempt
+    local -a show=(timeout -k 1 5 systemctl show "$SERVICE_NAME" --property=NRestarts --property=MainPID)
+    # The counter only moves after the restart delay, so watch the process too.
+    # A second look lets a service that failed once and recovered pass.
+    for attempt in 1 2; do
+        before=$("${show[@]}" 2>/dev/null) || return 0
+        sleep 5
+        after=$("${show[@]}" 2>/dev/null) || return 0
+        [[ "$before" != "$after" || "$after" == *"MainPID=0"* ]] || return 0
+    done
+    return 1
+}
+
+explain_service_failure() {
+    local recent="" port=""
+    recent=$(timeout -k 1 5 journalctl -u "$SERVICE_NAME" -n 40 --no-pager -o cat 2>/dev/null |
+        grep -vE '"level":"(debug|info)"') || true
+    if [[ "$recent" == *"address already in use"* ]]; then
+        port=$(current_frontend_port)
+        print_info "Another program is already using port $port. Stop that program, or give Pulse another port:"
+        print_info "  1. systemctl edit $SERVICE_NAME"
+        print_info "  2. Add these two lines above \"Edits below this comment will be discarded\" and save:"
+        print_info "       [Service]"
+        print_info "       Environment=FRONTEND_PORT=8080"
+        print_info "  3. systemctl restart $SERVICE_NAME"
+        return 0
+    fi
+    [[ -z "$recent" ]] || printf '%s\n' "$recent" | tail -n 8
 }
 
 create_marker_file() {
@@ -5822,9 +5887,10 @@ build_printed_management_command() {
             ;;
     esac
 
-    if [[ -n "${FORCE_VERSION:-}" ]] && [[ "$action" != "uninstall" ]]; then
-        args=(--version "$FORCE_VERSION" "${args[@]}")
-    elif [[ "${FORCE_CHANNEL:-${UPDATE_CHANNEL:-stable}}" == "rc" ]] && [[ "$action" != "uninstall" ]]; then
+    # Never repeat an install-time --version here: an update command pinned to
+    # the version just installed would reinstall it forever.
+    if [[ "$action" != "uninstall" ]] &&
+       [[ "${FORCE_CHANNEL:-${UPDATE_CHANNEL:-stable}}" == "rc" || "${FORCE_VERSION:-}" == *-* ]]; then
         args=(--rc "${args[@]}")
     fi
 
@@ -6625,6 +6691,9 @@ reset_pulse() {
     done
     echo
     echo -e "\033[0;32m✓ Pulse configuration has been reset; prior-active server and timer states are restored\033[0m"
+    if [[ -f "$CONFIG_DIR/.env" ]]; then
+        echo "Your sign-in was kept in $CONFIG_DIR/.env. Sign in with the same username and password."
+    fi
     exit 0
 }
 
@@ -6737,12 +6806,12 @@ while [[ $# -gt 0 ]]; do
             echo "  --archive PATH     Install from a local Pulse release tarball"
             echo "                     Requires PATH.sshsig sidecar from the canonical release pipeline."
             echo "  --source [BRANCH]  Build and install from source (default: main)"
-            echo "  --enable-auto-updates   Enable automatic stable updates (via systemd timer)"
+            echo "  --enable-auto-updates   Install updates automatically (via systemd timer)"
             echo "  --disable-auto-updates  Explicitly keep automatic updates disabled"
             echo "  --skip-upgrade-preflight Skip v5 to v6 compatibility preflight"
             echo ""
             echo "Management options:"
-            echo "  --reset            Reset Pulse to fresh configuration"
+            echo "  --reset            Erase settings and history (keeps your sign-in)"
             echo "  --uninstall        Completely remove Pulse from system"
             echo ""
             echo "  -h, --help         Show this help message"

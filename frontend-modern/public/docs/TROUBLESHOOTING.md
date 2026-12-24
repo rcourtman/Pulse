@@ -259,6 +259,20 @@ matches how this self-hosted instance authenticates:
 
 #### Recover the existing local administrator login
 
+**Usual case: you created the password in Pulse's setup page.**
+
+1. Open the saved sign-in file: `docker exec -it pulse vi /data/.env` for
+   Docker, or `sudo nano /etc/pulse/.env` on Linux or inside the LXC.
+2. Replace only the text between the quotes in `PULSE_AUTH_PASS='...'` with a
+   temporary password that contains no quotes or `$`, and save.
+3. Restart Pulse: `docker restart pulse`, or `sudo systemctl restart pulse`.
+4. Sign in with the same username, then set your real password with
+   **Settings → Security → Change password**. That replaces the temporary one in
+   the file with a hash.
+
+If the old password still applies after step 3, or you set the password in
+Compose, an environment file or a systemd unit, use the full steps below.
+
 Do not delete `.env` or repeat first-time setup to recover a password. The file
 can also hold deployment settings, and setup replaces the primary API token.
 Replace only the password in its active credential source instead, preserving

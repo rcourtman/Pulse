@@ -6,6 +6,7 @@ import (
 
 	bootstrapstore "github.com/rcourtman/pulse-go-rewrite/internal/bootstrap"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rs/zerolog"
 	"github.com/spf13/cobra"
 )
 
@@ -58,6 +59,8 @@ This token is generated on first boot and must be entered in the web UI
 to unlock the initial setup wizard. The token is automatically deleted
 after successful setup completion.`,
 		Run: func(cmd *cobra.Command, args []string) {
+			// Reading the key logs at debug level, which would bury the token.
+			zerolog.SetGlobalLevel(zerolog.WarnLevel)
 			ShowBootstrapToken(bootstrap)
 		},
 	}

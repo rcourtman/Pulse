@@ -481,8 +481,8 @@ func TestRootInstallScriptInstallsSignatureVerificationDependencies(t *testing.T
 
 	script := string(content)
 	required := []string{
-		`apt-get install -y -qq curl wget ca-certificates openssh-client jq`,
-		`apt-get install -y -qq curl wget ca-certificates openssh-client`,
+		`curl wget ca-certificates openssh-client jq 2>&1`,
+		`curl wget ca-certificates openssh-client 2>&1`,
 		`ssh-keygen is required to verify signed Pulse release assets.`,
 	}
 	for _, needle := range required {
@@ -2893,6 +2893,79 @@ ensure_systemd_service_installed
 	}
 }
 
+func TestRootInstallDependenciesExplainsAptFailureAndSkipsAptWhenReady(t *testing.T) {
+	const stubs = `
+set -euo pipefail
+print_info() { echo "INFO: $*"; }
+print_error() { echo "ERROR: $*"; }
+env() { shift; "$@"; }
+`
+	// The installer used to stop here with no message at all.
+	broken := stubs + `
+command() { return 1; }
+apt-get() { echo "E: Unable to locate package"; return 100; }
+` + extractRootInstallShellFunction(t, "install_dependencies") + `
+install_dependencies
+echo CONTINUED
+`
+	out, err := exec.Command("bash", "-c", broken).CombinedOutput()
+	if err == nil || strings.Contains(string(out), "CONTINUED") {
+		t.Fatalf("install continued without its packages:\n%s", out)
+	}
+	for _, want := range []string{"ERROR: Could not install the packages", "E: Unable to locate package", "apt-get update && apt-get install"} {
+		if !strings.Contains(string(out), want) {
+			t.Fatalf("apt failure output is missing %q:\n%s", want, out)
+		}
+	}
+
+	// One broken third-party source fails the refresh, not the install.
+	refresh := stubs + `
+command() { return 1; }
+apt-get() { [[ "$1" == install ]]; }
+` + extractRootInstallShellFunction(t, "install_dependencies") + `
+install_dependencies
+echo CONTINUED
+`
+	if out, err := exec.Command("bash", "-c", refresh).CombinedOutput(); err != nil || !strings.Contains(string(out), "CONTINUED") {
+		t.Fatalf("failed refresh stopped the install: %v\n%s", err, out)
+	}
+}
+
+func TestRootInstallCompletionShowsTheEffectivePort(t *testing.T) {
+	run := func(environment, envFile string) string {
+		t.Helper()
+		configDir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(configDir, ".env"), []byte(envFile), 0600); err != nil {
+			t.Fatal(err)
+		}
+		script := `
+set -euo pipefail
+SERVICE_NAME=pulse
+FRONTEND_PORT=
+timeout() { shift 3; "$@"; }
+systemctl() { printf '%s\n' "$UNIT_ENVIRONMENT"; }
+` + extractRootInstallShellFunction(t, "current_frontend_port") + `
+current_frontend_port
+`
+		cmd := exec.Command("bash", "-c", script)
+		cmd.Env = append(os.Environ(), "CONFIG_DIR="+configDir, "UNIT_ENVIRONMENT="+environment)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("current_frontend_port: %v\n%s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	for _, tc := range []struct{ environment, envFile, want string }{
+		{"HOME=/opt/pulse", "", "7655"},
+		{"HOME=/opt/pulse FRONTEND_PORT=8080", "", "8080"},
+		{"FRONTEND_PORT=8080", "FRONTEND_PORT='8081'\n", "8081"},
+	} {
+		if got := run(tc.environment, tc.envFile); got != tc.want {
+			t.Errorf("port for %+v = %q", tc, got)
+		}
+	}
+}
+
 func TestRootInstallStartPulseFailsWhenUnitMissing(t *testing.T) {
 	stubs := `
 set -euo pipefail
@@ -2907,6 +2980,7 @@ sleep() { :; }
 journalctl() { return 0; }
 ensure_pulse_running_after_update() { return 0; }
 ` + extractRootInstallShellFunction(t, "wait_for_service_active") + "\n" +
+		extractRootInstallShellFunction(t, "service_stays_up") + "\n" +
 		extractRootInstallShellFunction(t, "start_pulse") + "\n"
 
 	// Unit genuinely absent: no unit file and `systemctl cat` cannot find it.
@@ -3371,6 +3445,7 @@ func TestRootInstallDirectorySetupStopsOnFailures(t *testing.T) {
 func TestRootInstallStartupRequiresActiveReadback(t *testing.T) {
 	runPythonFixtureControls(t, repoFile("scripts", "tests", "test_server_start_admission.py"), "ServerStartAdmission", []string{
 		"test_unconfirmed_start_fails_for_fresh_and_prior_active_installations",
+		"test_a_crash_loop_is_not_a_successful_start",
 		"test_confirmed_active_and_delayed_start_consume_liveness_flag",
 		"test_retry_is_bounded_and_only_restores_prior_active_service",
 		"test_modelled_clock_ignores_wall_time_during_manager_read",
