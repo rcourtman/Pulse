@@ -20,6 +20,9 @@ const (
 	// AlertResolutionReadingCountsCache means the alert rested on a Proxmox
 	// reading that counts a VM's reusable cache as used memory.
 	AlertResolutionReadingCountsCache AlertResolutionReason = "reading_counts_cache"
+	// AlertResolutionDockerHostRemoved means the alert's Docker host was
+	// removed from Pulse, so nothing checks the condition any more.
+	AlertResolutionDockerHostRemoved AlertResolutionReason = "docker_host_removed"
 )
 
 // AlertResolution records why an alert closed without its condition being
@@ -58,6 +61,8 @@ func (r *AlertResolution) Outcome() string {
 		return "moved to " + successor
 	case AlertResolutionReadingCountsCache:
 		return "closed because the reading may count cached memory"
+	case AlertResolutionDockerHostRemoved:
+		return "closed because the Docker host was removed from Pulse"
 	default:
 		return ""
 	}
@@ -85,6 +90,8 @@ func (r *AlertResolution) Describe(subject string) string {
 		return fmt.Sprintf("%s %s. This is not a recovery: check the agent for the current reading.", subject, r.Outcome())
 	case AlertResolutionReadingCountsCache:
 		return subject + " closed because Proxmox's reading for this VM may count cached memory as used. Set up the QEMU guest agent in the VM to get memory alerts for it."
+	case AlertResolutionDockerHostRemoved:
+		return subject + " closed because the Docker host was removed from Pulse. This is not a recovery."
 	default:
 		return ""
 	}

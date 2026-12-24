@@ -337,7 +337,7 @@ func (m *Manager) CheckDockerHost(host models.DockerHost) {
 		m.evaluateDockerService(host, service, resourceID)
 	}
 
-	m.cleanupDockerContainerAlertsWithTracking(host, seen, seenUpdateTracking)
+	m.cleanupDockerContainerAlertsWithTracking(host, seen, seenUpdateTracking, nil)
 }
 
 func (m *Manager) evaluateDockerContainer(host models.DockerHost, container models.DockerContainer, resourceID string) {
@@ -731,13 +731,15 @@ func (m *Manager) HandleDockerHostOnline(host models.DockerHost) {
 	}
 }
 
-// HandleDockerHostRemoved clears all alerts and tracking when a Docker host is deleted.
+// HandleDockerHostRemoved clears all alerts and tracking when a Docker host is
+// deleted. Whoever heard about them is told they closed, not that they recovered.
 func (m *Manager) HandleDockerHostRemoved(host models.DockerHost) {
 	if host.ID == "" {
 		return
 	}
 
-	// Reuse the online handler to clear offline alerts and tracking.
+	m.clearAlertWithResolution(canonicalConnectivityStateID(DockerHostResourceID(host.ID)), &AlertResolution{Reason: AlertResolutionDockerHostRemoved})
+	// Reuse the online handler to clear a pending offline confirmation.
 	m.HandleDockerHostOnline(host)
 	// Drop any container alerts and host-scoped tracking entries.
 	m.clearDockerHostContainerAlerts(host)
@@ -874,7 +876,15 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 		}
 	}
 
-	m.clearDockerHostContainerAlerts(host)
+	// A silent host says nothing about its containers, so their alerts stay
+	// open until it reports again or is removed. Only runs that need
+	// back-to-back reports start over.
+	m.mu.Lock()
+	intentChanged := m.dropDockerContainerRunsNoLock(resourceID+"/", nil)
+	m.mu.Unlock()
+	if intentChanged {
+		m.saveActiveAlertsAsync("docker host offline")
+	}
 }
 
 func (m *Manager) lookupDockerHostOverrideNoLock(hostID, resourceID string) (ThresholdConfig, bool) {
@@ -1809,7 +1819,7 @@ func pendingUpdateAge(hours int) string {
 }
 
 func (m *Manager) cleanupDockerContainerAlerts(host models.DockerHost, seen map[string]struct{}) {
-	m.cleanupDockerContainerAlertsWithTracking(host, seen, nil)
+	m.cleanupDockerContainerAlertsWithTracking(host, seen, nil, nil)
 }
 
 // isLegacyDockerHostContainerAlert reports an alert that a container without
@@ -1841,7 +1851,35 @@ func dockerHostOwnsResourceAlert(alert *Alert, host models.DockerHost, prefix st
 	return recordedHostID == "" || recordedHostID == strings.TrimSpace(host.ID)
 }
 
-func (m *Manager) cleanupDockerContainerAlertsWithTracking(host models.DockerHost, seen map[string]struct{}, seenUpdateTracking map[string]struct{}) {
+// dropDockerContainerRunsNoLock forgets the in-flight confirmation runs, intent
+// holds and restart counts of a host's containers and services, except those in
+// seen. Nothing observes them any more, so no closing observation would end
+// them. It leaves open alerts alone and reports whether an intent hold changed.
+func (m *Manager) dropDockerContainerRunsNoLock(prefix string, seen map[string]struct{}) bool {
+	unseen := func(resourceID string) bool {
+		_, exists := seen[resourceID]
+		return !exists && strings.HasPrefix(resourceID, prefix)
+	}
+	for _, resourceID := range m.core.PendingResourceIDs() {
+		if unseen(resourceID) {
+			m.core.DropPendingForResource(resourceID)
+		}
+	}
+	intentChanged := false
+	for key, pending := range m.intentPending {
+		if unseen(pending.ResourceID) {
+			intentChanged = m.clearIntentPendingNoLock(key) || intentChanged
+		}
+	}
+	for resourceID := range m.dockerRestartTracking {
+		if unseen(resourceID) {
+			delete(m.dockerRestartTracking, resourceID)
+		}
+	}
+	return intentChanged
+}
+
+func (m *Manager) cleanupDockerContainerAlertsWithTracking(host models.DockerHost, seen map[string]struct{}, seenUpdateTracking map[string]struct{}, resolution *AlertResolution) {
 	prefix := fmt.Sprintf("docker:%s/", strings.TrimSpace(host.ID))
 	updateTrackingPrefix := dockerUpdateTrackingHostPrefix(host)
 
@@ -1861,31 +1899,8 @@ func (m *Manager) cleanupDockerContainerAlertsWithTracking(host models.DockerHos
 		}
 		toClear = append(toClear, alertID)
 	}
-	// Removed containers stop being observed, so their in-flight
-	// confirmation runs in the core would never see a closing observation.
-	for _, resourceID := range m.core.PendingResourceIDs() {
-		if strings.HasPrefix(resourceID, prefix) {
-			if _, exists := seen[resourceID]; !exists {
-				m.core.DropPendingForResource(resourceID)
-			}
-		}
-	}
-	intentChanged := false
-	for key, pending := range m.intentPending {
-		if strings.HasPrefix(pending.ResourceID, prefix) {
-			if _, exists := seen[pending.ResourceID]; !exists {
-				intentChanged = m.clearIntentPendingNoLock(key) || intentChanged
-			}
-		}
-	}
-	// Cleanup restart and update tracking for removed containers
-	for resourceID := range m.dockerRestartTracking {
-		if strings.HasPrefix(resourceID, prefix) {
-			if _, exists := seen[resourceID]; !exists {
-				delete(m.dockerRestartTracking, resourceID)
-			}
-		}
-	}
+	intentChanged := m.dropDockerContainerRunsNoLock(prefix, seen)
+	// Cleanup update tracking for removed containers
 	for resourceID := range m.dockerUpdateFirstSeen {
 		if strings.HasPrefix(resourceID, prefix) {
 			if _, exists := seen[resourceID]; !exists {
@@ -1910,10 +1925,10 @@ func (m *Manager) cleanupDockerContainerAlertsWithTracking(host models.DockerHos
 	}
 
 	for _, alertID := range toClear {
-		m.clearAlert(alertID)
+		m.clearAlertWithResolution(alertID, resolution)
 	}
 }
 
 func (m *Manager) clearDockerHostContainerAlerts(host models.DockerHost) {
-	m.cleanupDockerContainerAlertsWithTracking(host, nil, map[string]struct{}{})
+	m.cleanupDockerContainerAlertsWithTracking(host, nil, map[string]struct{}{}, &AlertResolution{Reason: AlertResolutionDockerHostRemoved})
 }

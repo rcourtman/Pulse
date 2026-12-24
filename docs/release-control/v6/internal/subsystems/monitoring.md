@@ -5494,8 +5494,8 @@ Mock alert evaluation preserves the live Docker connectivity boundary. An
 explicitly offline Docker fixture routes through `HandleDockerHostOffline`, not
 the fresh-report `CheckDockerHost` path. Its last container states are unknown
 supporting inventory rather than a new batch of independent exits, so the
-confirmed host incident clears child alerts instead of producing one alert per
-container.
+confirmed host incident raises no alert per container. Container alerts that
+were already open stay open until the host reports again.
 
 Mock Docker hosts also keep the live removal boundary. Nested Docker-in-LXC
 hosts are named after their guest's VMID, so a runtime mock config change can

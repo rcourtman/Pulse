@@ -1953,8 +1953,9 @@ restart; an unannounced destination receives no recovery.
 ### A close that was not a recovery says what happened
 
 A resolved alert can carry an `alerts.AlertResolution` when it closed without
-recovering. The one reason so far, `moved_to_agent`, means the metric now
-belongs to the resource's linked Pulse agent. Delivery is unchanged: the close
+recovering. `moved_to_agent` means the metric now belongs to the resource's
+linked Pulse agent, and `docker_host_removed` that the alert's Docker host was
+removed from Pulse. Delivery is unchanged: the close
 is still queued, gated on the firing receipt and sent, and PagerDuty still
 receives `resolve` for the alert's dedup key. Only the wording changes.
 `resolvedAlertMessage` gives the resolution's summary with the alert named
@@ -1963,7 +1964,8 @@ agent for the current reading.") in place of "<resource> on <node> is now
 healthy" for every templated webhook `.Message`. Grouped lists append the
 short outcome ("moved to pve1 (Host Agent)") to the moved entry. ntfy titles a
 single moved alert `MOVED: <resource>`. Email and Apprise title it `Pulse alert
-moved: <resource>` and add the summary after the breach message. Recovery
+moved: <resource>` and add the summary after the breach message. For every
+other reason `resolvedAlertVerb` makes those titles say closed. Recovery
 visuals follow the same rule: when any close in a resolved delivery was not a
 recovery, `WebhookPayloadData.NotRecovered` is set and the built-in templates
 drop them (Discord's green embed becomes the neutral blue, both Teams cards

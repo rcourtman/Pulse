@@ -1003,7 +1003,7 @@ func (m *Monitor) checkMockHostAlerts(host models.Host, nodes []models.Node) {
 // agent monitoring. An explicitly offline fixture is missing fresh container
 // telemetry; its last container states must not be reinterpreted as a fresh
 // batch of independent exits. The host connectivity lifecycle owns that
-// outage and clears child alerts once the offline confirmation floor is met.
+// outage, and container alerts that were already open stay open.
 func (m *Monitor) checkMockDockerHostAlerts(host models.DockerHost) {
 	if strings.EqualFold(strings.TrimSpace(host.Status), "offline") {
 		m.alertManager.HandleDockerHostOffline(host)

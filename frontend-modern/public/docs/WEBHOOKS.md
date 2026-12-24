@@ -337,7 +337,8 @@ Built-in **ntfy** webhooks send a `text/plain` body with automatic `Title`,
   (or `RESOLVED: <N> alerts`). When a resolved delivery includes a non-recovery
   close such as `moved_to_agent`, Pulse sends `Tags: arrow_right,pulse,resolved`
   instead of a green check mark, and titles a single moved alert
-  `MOVED: <resource>`.
+  `MOVED: <resource>`. Any other non-recovery close, such as
+  `docker_host_removed`, is titled `CLOSED: <resource>`.
 - **Signing**: when `signingSecret` is set, Pulse signs the exact plain-text
   wire bytes ntfy receives with `X-Pulse-Timestamp` and `X-Pulse-Signature`.
 

@@ -102,7 +102,9 @@ The same `v6.12.0` rule applies to Docker containers when their Docker agent's
 reporting lease expires. Pulse restarts pending container CPU, memory, and
 writable-layer disk runs and active recovery windows without opening or
 resolving container alerts, even when Docker host offline alerts are disabled
-globally or per host. On Proxmox nodes starting in `v6.12.0` (not in `v6.10.0`
+globally or per host. Container alerts stay open while their Docker host is
+offline, because Pulse cannot see whether the problem has passed. The host's
+next report closes those that have, and removing the host closes them all. On Proxmox nodes starting in `v6.12.0` (not in `v6.10.0`
 or `v6.11.0`), turning off node offline alerts globally or per node suppresses
 only offline tracking and alerts. Pulse still evaluates CPU, memory, disk, and
 CPU temperature alerts while the node is online, and still clears active node

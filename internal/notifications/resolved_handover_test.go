@@ -203,6 +203,22 @@ func TestMovedAlertCloseRendersHonestlyOnEveryChannel(t *testing.T) {
 		}
 	})
 
+	t.Run("a removed Docker host's alerts say closed", func(t *testing.T) {
+		alert := movedNodeMemoryAlert()
+		alert.Resolution = &alerts.AlertResolution{Reason: alerts.AlertResolutionDockerHostRemoved}
+		body, header := captureResolvedWebhook(t, "ntfy", []*alerts.Alert{alert})
+		if header.Get("Title") != "CLOSED: pve1" || strings.Contains(string(body), "healthy") || !strings.Contains(string(body), "removed from Pulse") {
+			t.Fatalf("ntfy title = %q, body = %q", header.Get("Title"), body)
+		}
+		title, _, _ := buildResolvedNotificationContent([]*alerts.Alert{alert}, time.Now(), "")
+		if title != "Pulse alert closed: pve1" {
+			t.Fatalf("title = %q", title)
+		}
+		if got := resolvedEmailSubjectWithBranding([]*alerts.Alert{alert}, EmailBranding{}); !strings.HasPrefix(got, "Pulse alert closed: ") {
+			t.Fatalf("email subject = %q", got)
+		}
+	})
+
 	t.Run("email and apprise say moved", func(t *testing.T) {
 		title, htmlBody, textBody := buildResolvedNotificationContent([]*alerts.Alert{movedNodeMemoryAlert()}, time.Now(), "")
 		if title != "Pulse alert moved: pve1" {

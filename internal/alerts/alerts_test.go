@@ -4571,22 +4571,24 @@ func TestDockerAlertsWithoutIDsUseTheirOwnReferences(t *testing.T) {
 	if refs()["docker:h1"] {
 		t.Fatal("a pre-upgrade container alert on the host's reference survived the host's report")
 	}
-	// Going offline clears it too, and keeps the host's own alert.
+	// A silent host says nothing about its containers, so going offline keeps
+	// it open beside the host's own alert until the host reports again.
 	legacy()
 	for range 3 {
 		m.HandleDockerHostOffline(host)
 	}
-	offline := 0
+	types := make(map[string]int)
 	for _, alert := range m.GetActiveAlerts() {
 		if alert.ResourceID == "docker:h1" {
-			if alert.Type != "docker-host-offline" {
-				t.Fatalf("a pre-upgrade container alert on the host's reference survived going offline: %+v", alert)
-			}
-			offline++
+			types[alert.Type]++
 		}
 	}
-	if offline != 1 {
-		t.Fatalf("host offline alerts = %d, want 1", offline)
+	if want := map[string]int{"docker-host-offline": 1, "docker-container-health": 1}; !reflect.DeepEqual(types, want) {
+		t.Fatalf("alerts on the silent host's reference = %v, want %v", types, want)
+	}
+	m.CheckDockerHost(host)
+	if refs()["docker:h1"] {
+		t.Fatal("the host's next report left an alert on its reference")
 	}
 
 	// The policy switches classify the name references by kind.

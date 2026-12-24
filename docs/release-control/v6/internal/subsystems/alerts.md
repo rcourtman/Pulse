@@ -1696,7 +1696,8 @@ transition references recovery evidence separate from its trigger evidence.
 A resolved alert may carry a typed `AlertResolution`
 (`internal/alerts/resolution.go`) when it closed without its condition being
 observed to clear. `reading_counts_cache` closes a VM memory
-alert that rested on a reading that may count cache. `moved_to_agent` describes a metric
+alert that rested on a reading that may count cache. `docker_host_removed`
+closes the alerts of a Docker host that was removed from Pulse. `moved_to_agent` describes a metric
 alert whose resource's linked Pulse agent now owns the metric.
 `releaseCanonicalMetricAlert` is the disabled-threshold release extracted from
 `evaluateCanonicalMetricAlert`: a caller releasing a metric for any other
@@ -2727,8 +2728,7 @@ the ID position (`docker:<host ID>/name:<name>`,
 `docker:<host ID>/service/name:<normalized name>`). Docker and Swarm IDs never
 contain a colon, so a name reference never takes its host's reference or
 another service's ID reference, and one with neither an ID nor a name raises
-no alert. Report cleanup, host removal and the host's offline alert firing
-clear children by the `docker:<host ID>/` prefix; the container and service
+no alert. Report cleanup and host removal clear children by the `docker:<host ID>/` prefix; the container and service
 policy switches classify by the first path segment after the host
 (`dockerAlertResourcePath`), so a container name containing `/service/` stays
 a container; and Patrol's scope aliases and resource history parse the same
@@ -2742,7 +2742,7 @@ such a host's alerts the reference of the host named `<base>`; an alert saved
 that way recovers its reference on restore because its spec ID is intact.
 Before name references existed, a container without an ID alerted under its
 host's reference. Only the connectivity alert belongs there, so the host's
-next report, or its offline alert firing, clears any such alert
+next report clears any such alert
 left active whose recorded host matches and whose container ID is empty. A
 pending image update recorded there keeps its age under the container's new
 reference when that first report still shows the update pending; a first
@@ -3680,9 +3680,16 @@ container CPU, memory and writable-layer disk runs under the host's
 same reducer-pending, active and intent-pending identities. It neither opens
 nor resolves an alert, and it runs when Docker host offline alerts are
 disabled globally or by the host's `DisableConnectivity` override, which
-otherwise return before the connectivity lifecycle. Open container alerts keep
-their existing lifecycle until the confirmed connectivity transition clears
-them. `TestDockerContainerRecoveryWindowRestartsAfterReportingLeaseExpires` and
+otherwise return before the connectivity lifecycle. Open container and service
+alerts stay open through the confirmed connectivity transition too, because a
+silent host is no evidence about its containers. The transition only drops
+their pending runs, intent holds and restart counts. The host's next report
+continues an alert whose problem is still there without announcing it again and
+sends a recovery for one that has passed. Removing the host closes the host's
+and its children's alerts with the `docker_host_removed` resolution, so an
+incident closes without anyone being told the container is healthy.
+`TestDockerHostOfflineKeepsContainerAlertsOpen` in
+`internal/alerts/docker_unobserved_recovery_test.go` pins all of this. `TestDockerContainerRecoveryWindowRestartsAfterReportingLeaseExpires` and
 `TestDockerContainerSustainedForRunRestartsAfterReportingLeaseExpires` in
 `internal/alerts/docker_telemetry_gap_test.go` pin this.
 Snapshot and backup-age alert evaluation now lives in

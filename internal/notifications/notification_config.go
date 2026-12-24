@@ -186,6 +186,19 @@ func resolvedAlertNotRecoveredSummary(alert *alerts.Alert) string {
 	return alert.Resolution.Describe(label)
 }
 
+// resolvedAlertVerb is what a title says happened to one resolved alert. Only a
+// close that hands the alert to another resource is a move.
+func resolvedAlertVerb(alert *alerts.Alert) string {
+	switch {
+	case alert.Resolution.Outcome() == "":
+		return "resolved"
+	case alert.Resolution.Reason == alerts.AlertResolutionMovedToAgent:
+		return "moved"
+	default:
+		return "closed"
+	}
+}
+
 // resolvedAlertsIncludeNotRecovered reports whether any close in a resolved
 // notification was not a recovery, so recovery visuals must not be used.
 func resolvedAlertsIncludeNotRecovered(alertList []*alerts.Alert) bool {

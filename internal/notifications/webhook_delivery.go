@@ -624,7 +624,7 @@ func (n *NotificationManager) sendResolvedWebhookNtfy(webhook WebhookConfig, ale
 		a := alertList[0]
 		title = fmt.Sprintf("RESOLVED: %s", a.ResourceName)
 		if summary := resolvedAlertNotRecoveredSummary(a); summary != "" {
-			title = fmt.Sprintf("MOVED: %s", a.ResourceName)
+			title = fmt.Sprintf("%s: %s", strings.ToUpper(resolvedAlertVerb(a)), a.ResourceName)
 			body.WriteString(summary)
 		} else {
 			fmt.Fprintf(&body, "Resolved: %s", resolvedAlertMessage(a))

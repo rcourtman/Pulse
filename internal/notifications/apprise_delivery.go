@@ -123,10 +123,7 @@ func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time
 	}
 	resolvedLabel := formatAlertStartTime(resolvedAt)
 
-	title := fmt.Sprintf("Pulse alert resolved: %s", primary.ResourceName)
-	if primary.Resolution.Outcome() != "" {
-		title = fmt.Sprintf("Pulse alert moved: %s", primary.ResourceName)
-	}
+	title := fmt.Sprintf("Pulse alert %s: %s", resolvedAlertVerb(primary), primary.ResourceName)
 	if len(validAlerts) > 1 {
 		title = fmt.Sprintf("Pulse alerts resolved (%d)", len(validAlerts))
 	}
