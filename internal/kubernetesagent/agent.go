@@ -137,6 +137,7 @@ const (
 	maxSummaryMetricNodes              = 200
 	maxInventoryItems                  = 1000
 	maxEventItems                      = 200
+	maxEventPages                      = 20
 	summaryMetricsWorkers              = 8
 	reportUserAgent                    = "pulse-kubernetes-agent/"
 	maxMetricsResponseBodyBytes  int64 = 32 * 1024 * 1024 // 32 MB
@@ -3587,11 +3588,14 @@ func (a *Agent) collectHorizontalPodAutoscalers(ctx context.Context) ([]agentsk8
 	return items, nil
 }
 
+// collectEvents reports the newest events. The API lists events by namespace
+// and name, not by time, so every page has to be read before the limit applies.
+// maxEventPages bounds that work per listing on clusters with an unusual event volume.
 func (a *Agent) collectEvents(ctx context.Context) ([]agentsk8s.Event, error) {
-	items := make([]agentsk8s.Event, 0)
+	newest := make([]corev1.Event, 0, maxEventItems)
 	for _, namespace := range a.inventoryNamespaces() {
 		opts := metav1.ListOptions{Limit: listPageSize}
-		for {
+		for page := 0; page < maxEventPages; page++ {
 			var list *corev1.EventList
 			action := "list events"
 			if namespace != metav1.NamespaceAll {
@@ -3603,37 +3607,81 @@ func (a *Agent) collectEvents(ctx context.Context) ([]agentsk8s.Event, error) {
 				return err
 			})
 			if err != nil {
+				if page > 0 {
+					// The pages already read are worth more than none.
+					a.logger.Debug().Err(err).Str("namespace", namespace).Msg("Stopped reading Kubernetes events early")
+					break
+				}
 				return nil, err
 			}
 			for _, event := range list.Items {
 				if event.Namespace != "" && !a.namespaceAllowed(event.Namespace) {
 					continue
 				}
-				items = append(items, agentsk8s.Event{
-					UID:          string(event.UID),
-					Name:         event.Name,
-					Namespace:    event.Namespace,
-					Type:         event.Type,
-					Reason:       event.Reason,
-					Message:      event.Message,
-					InvolvedKind: event.InvolvedObject.Kind,
-					InvolvedName: event.InvolvedObject.Name,
-					Count:        event.Count,
-					FirstSeen:    timePtrFromMeta(event.FirstTimestamp),
-					LastSeen:     timePtrFromMeta(event.LastTimestamp),
-					EventTime:    timePtrFromMicro(event.EventTime),
-				})
-				if len(items) >= maxEventItems {
-					return items, nil
-				}
+				newest = append(newest, event)
 			}
+			newest = newestEvents(newest, maxEventItems)
 			if list.Continue == "" {
 				break
 			}
 			opts.Continue = list.Continue
 		}
 	}
+
+	items := make([]agentsk8s.Event, 0, len(newest))
+	for _, event := range newest {
+		lastSeen := event.LastTimestamp
+		count := event.Count
+		// Components using the newer events API leave lastTimestamp and count
+		// empty and record repeats in the series instead.
+		if event.Series != nil {
+			if lastSeen.IsZero() {
+				lastSeen = metav1.NewTime(event.Series.LastObservedTime.Time)
+			}
+			if count == 0 {
+				count = event.Series.Count
+			}
+		}
+		items = append(items, agentsk8s.Event{
+			UID:          string(event.UID),
+			Name:         event.Name,
+			Namespace:    event.Namespace,
+			Type:         event.Type,
+			Reason:       event.Reason,
+			Message:      event.Message,
+			InvolvedKind: event.InvolvedObject.Kind,
+			InvolvedName: event.InvolvedObject.Name,
+			Count:        count,
+			FirstSeen:    timePtrFromMeta(event.FirstTimestamp),
+			LastSeen:     timePtrFromMeta(lastSeen),
+			EventTime:    timePtrFromMicro(event.EventTime),
+		})
+	}
 	return items, nil
+}
+
+func newestEvents(events []corev1.Event, limit int) []corev1.Event {
+	sort.SliceStable(events, func(i, j int) bool {
+		return eventLastObserved(events[i]).After(eventLastObserved(events[j]))
+	})
+	if len(events) > limit {
+		events = events[:limit]
+	}
+	return events
+}
+
+func eventLastObserved(event corev1.Event) time.Time {
+	latest := event.CreationTimestamp.Time
+	candidates := []time.Time{event.FirstTimestamp.Time, event.LastTimestamp.Time, event.EventTime.Time}
+	if event.Series != nil {
+		candidates = append(candidates, event.Series.LastObservedTime.Time)
+	}
+	for _, candidate := range candidates {
+		if candidate.After(latest) {
+			latest = candidate
+		}
+	}
+	return latest
 }
 
 func timePtrFromMetaPtr(t *metav1.Time) *time.Time {

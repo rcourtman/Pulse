@@ -6544,6 +6544,9 @@ service-history reads plus denial/recovery without fabricated samples.
     — so Pulse stays a "what permissions exist where" surface, not an RBAC
     enumeration tool. Full PolicyRule contents and individual subject names
     (User / Group / ServiceAccount) remain outside the report contract.
+    Events are bounded to the newest ones by last occurrence, not to the first
+    ones the API lists, because the API lists them by namespace and name. A
+    repeat recorded in an event series supplies the count and last-seen time.
     ConfigMap and Secret payload values must not be collected for inventory.
     Current agents must prefer the Kubernetes metadata-only API path for
     ConfigMap and Secret inventory and mark those rows as metadata-only; older

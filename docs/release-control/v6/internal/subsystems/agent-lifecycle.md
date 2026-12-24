@@ -8364,6 +8364,9 @@ surfaces can show desired-disabled/applied-enabled and
 desired-enabled/applied-disabled as drift or attention, and no-report cases as
 pending or unknown rather than in-sync.
 
+The Kubernetes agent keeps its report bounded. When a kind exceeds its limit it
+sends what an operator most needs to see, not the first items the API lists.
+
 Routine config polling is not a per-poll audit event:
 `/api/agents/agent/{id}/config` audits every failed fetch, and a successful one
 normally on the agent's first delivery after start, a token or desired-config
