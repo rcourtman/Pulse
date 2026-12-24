@@ -1226,7 +1226,6 @@ type ContainerDiskUsage struct {
 type ContainerInterfaceAddress struct {
 	Address string `json:"ip-address"`
 	Type    string `json:"ip-address-type"`
-	Prefix  string `json:"prefix"`
 }
 
 // ContainerInterface describes a container network interface returned by Proxmox.
