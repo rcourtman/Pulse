@@ -193,11 +193,14 @@ func DefaultConfig(dataDir string) StoreConfig {
 		// (34x the row data). Holding raw samples for a minute amortizes those
 		// page rewrites over more samples; on an agent-fed install total writes
 		// fell about 70%. Reads stay as fresh as before (see awaitFreshRead).
-		// The buffer bounds memory (about 1 MB) and forces an early flush on
-		// very large fleets. The flush must stay well inside rawRollupMinAge
-		// so a minute is never rolled up before its samples land; Close still
-		// drains the buffer, so only a crash loses at most one interval.
-		WriteBufferSize: 10000,
+		// The buffer holds a full minute for about 1,000 monitored items and
+		// grows only as far as an install needs (about 2.5 MB when full). At
+		// 10,000 samples a 900-item fleet filled it every 30 seconds, and a
+		// replay of that fleet's samples wrote 70% more. The flush must stay
+		// well inside rawRollupMinAge so a minute is never rolled up before its
+		// samples land; Close still drains the buffer, so only a crash loses at
+		// most one interval.
+		WriteBufferSize: 25000,
 		FlushInterval:   60 * time.Second,
 		RollupInterval:  defaultRollupInterval,
 		RetentionRaw:    2 * time.Hour,
@@ -492,7 +495,6 @@ func NewStore(config StoreConfig) (*Store, error) {
 	store := &Store{
 		db:                     db,
 		config:                 config,
-		buffer:                 make([]bufferedMetric, 0, config.WriteBufferSize),
 		writeCh:                make(chan writeRequest, 100), // Buffer for write batches
 		maintenanceCh:          make(chan maintenanceRequest, 1),
 		stopCh:                 make(chan struct{}),
@@ -1312,10 +1314,10 @@ func (s *Store) flushLocked() {
 }
 
 // maxQueuedSamples bounds the metric samples waiting in writeCh. A minute's
-// buffer makes each queued batch up to 20 times larger than the old 500-row
+// buffer makes each queued batch up to 50 times larger than the old 500-row
 // flush, so a long SQLite stall could otherwise queue about a million samples.
-// The budget matches the old worst case of 100 requests of 500 samples.
-const maxQueuedSamples = 100 * 500
+// Two full buffers can wait with room left for bounded writers' batches.
+const maxQueuedSamples = 75_000
 
 func (s *Store) enqueueWrite(req writeRequest) {
 	if len(req.metrics) == 0 && len(req.availability) == 0 && len(req.availabilityDeletes) == 0 && req.done == nil {
