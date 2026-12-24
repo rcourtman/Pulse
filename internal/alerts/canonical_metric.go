@@ -385,7 +385,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 				return true
 			}
 
-			m.dispatchAlertLocked(alert, true, &dispatchLogs)
+			m.dispatchRateLimitedNoLock(trackingKey, alert, &dispatchLogs)
 			return true
 		}
 
@@ -446,11 +446,11 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 			// keep the alert quiet after the snooze has ended.
 		case m.shouldNotifyAfterCooldown(existingAlert):
 			if m.allowNotificationByRateLimit(trackingKey, existingAlert, "cooldown", &dispatchLogs) {
-				m.dispatchAlertLocked(existingAlert, true, &dispatchLogs)
+				m.dispatchRateLimitedNoLock(trackingKey, existingAlert, &dispatchLogs)
 			}
 		case becameCritical:
 			if m.allowNotificationByRateLimit(trackingKey, existingAlert, "critical-escalation", &dispatchLogs) {
-				m.dispatchAlertLocked(existingAlert, true, &dispatchLogs)
+				m.dispatchRateLimitedNoLock(trackingKey, existingAlert, &dispatchLogs)
 			}
 		}
 	default:
