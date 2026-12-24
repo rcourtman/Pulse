@@ -120,8 +120,9 @@ func (p *PatrolService) recordFindingWithInvestigation(f *Finding, investigate b
 		// remediation reasoning, with Pulse enforcing approval/verification gates
 		// after the model proposes an action.
 
-		// Send push notification for new critical/warning findings
-		if stored.Severity == FindingSeverityCritical || stored.Severity == FindingSeverityWarning {
+		// Send push notification for new critical/warning findings, unless an
+		// alert already told people the same thing.
+		if (stored.Severity == FindingSeverityCritical || stored.Severity == FindingSeverityWarning) && !p.alertAlreadyTold(stored) {
 			p.mu.RLock()
 			pushCb := p.pushNotifyCallback
 			notifyCb := p.findingNotifyCallback

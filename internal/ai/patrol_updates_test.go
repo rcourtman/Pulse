@@ -235,8 +235,8 @@ func TestPatrolStopsAfterAFailedUpdateUntilSavedAgain(t *testing.T) {
 	if len(open) != 1 || !IsPatrolRequestedFinding(open[0]) || !strings.Contains(open[0].Description, "The new image did not start.") {
 		t.Fatalf("findings = %+v", open)
 	}
-	if len(h.notified) != 1 {
-		t.Fatalf("notified %d times", len(h.notified))
+	if len(h.findings) != 1 {
+		t.Fatalf("notified %d times", len(h.findings))
 	}
 	h.sweep(24 * time.Hour)
 	if len(h.installer.requests) != 1 {

@@ -223,7 +223,7 @@ func alertTypeSortRank(alert Alert) int {
 		return 4
 	case "disk-health", "disk-wearout", "zfs-device":
 		return 3
-	case "offline", "connectivity", "powered-off", "docker-host-offline":
+	case "offline", "connectivity", "powered-off", "docker-host-offline", RequestedDownAlertType:
 		return 2
 	default:
 		return 1

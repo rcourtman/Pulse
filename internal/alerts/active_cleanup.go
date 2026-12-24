@@ -272,6 +272,10 @@ func shouldPreserveAlertOutsideNodeCleanup(alertID string, alert *Alert) bool {
 	if alert.Type == packageUpdateAlert || alert.Type == "backup-age" {
 		return true
 	}
+	// Patrol checks what somebody asked for and closes it itself.
+	if IsRequestedAlertType(alert.Type) {
+		return true
+	}
 	// System alerts have no node, so the empty-node removal below would
 	// silently delete them every sweep. The delivery-health alert then
 	// re-raised as new on its next evaluation, notifying again each cycle

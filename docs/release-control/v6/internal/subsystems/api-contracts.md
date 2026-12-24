@@ -15877,3 +15877,11 @@ round already lists, so that a client names one machine once. The browser keeps
 Patrol in sight while `update_schedules` is above zero, instead of looking for an
 `automatic_updates` check, which is missing while the rounds are off.
 Proof: `patrol_rounds_test.go`, `patrolRounds.test.ts`.
+
+### Requested alerts on the wire (24 December 2026)
+
+Alerts may carry the types `requested-down`, `requested-disk`, `requested-disk-forecast`,
+`requested-cpu`, `requested-memory`, `requested-temperature` and `requested-app`, with the
+request in `metadata.request` and `metadata.requestId`. Delivery diagnosis and delivery
+events may carry the reason `already_requested`. The router hands each organization's alert
+manager to its Patrol service before watches start. No endpoint changed shape.

@@ -11,8 +11,10 @@
 package ai
 
 import (
+	"regexp"
 	"strings"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -28,6 +30,10 @@ type alertMirrorCandidate struct {
 	ResourceID          string
 	CanonicalResourceID string
 	Type                string
+	// FilesystemOwner is the machine a filesystem's alert belongs to, and
+	// Mountpoint the filesystem. Folding ignores them.
+	FilesystemOwner string
+	Mountpoint      string
 }
 
 // Condition classes shared by alerts and findings. An empty class never
@@ -48,23 +54,23 @@ const (
 func alertConditionClass(alertType string) string {
 	normalized := strings.NewReplacer("_", "-", " ", "-").Replace(strings.ToLower(strings.TrimSpace(alertType)))
 	switch normalized {
-	case "offline", "connectivity", "powered-off", "docker-container-state", "docker-host-offline", "node-offline":
+	case "offline", "connectivity", "powered-off", "docker-container-state", "docker-host-offline", "node-offline", alerts.HostOfflineAlertType, alerts.RequestedDownAlertType:
 		return mirrorConditionDown
 	case "docker-container-restart-loop":
 		return mirrorConditionRestartLoop
 	case "docker-container-health", "docker-service-health":
 		return mirrorConditionContainerHealth
-	case "disk", "usage", "storage-usage":
+	case "disk", "usage", "storage-usage", alerts.RequestedDiskAlertType, alerts.RequestedDiskForecastAlertType:
 		return mirrorConditionDiskCapacity
-	case "memory", "docker-container-memory-limit", "docker-container-oom-kill":
+	case "memory", "docker-container-memory-limit", "docker-container-oom-kill", alerts.RequestedMemoryAlertType:
 		return mirrorConditionMemory
-	case "cpu":
+	case "cpu", alerts.RequestedCPUAlertType:
 		return mirrorConditionCPU
 	case "backup-age":
 		return mirrorConditionBackupAge
 	case "snapshot-age":
 		return mirrorConditionSnapshotAge
-	case "temperature", "disk-temperature":
+	case "temperature", "disk-temperature", alerts.RequestedTemperatureAlertType:
 		return mirrorConditionTemperature
 	}
 	return ""
@@ -192,6 +198,45 @@ func (p *PatrolService) reconcileAlertMirrors() int {
 	if p == nil || p.findings == nil || p.stateProvider == nil {
 		return 0
 	}
+	findings := p.findings.GetAll(nil)
+	return p.findings.StampAlertMirrors(matchFindingsToAlerts(findings, p.alertMirrorCandidates()))
+}
+
+// alertAlreadyTold reports whether an active alert that already reached
+// somebody says what a new finding says. The finding is kept, without telling
+// them a second time.
+func (p *PatrolService) alertAlreadyTold(f *Finding) bool {
+	watchAlerts := p.patrolAlerts()
+	if watchAlerts == nil || p.stateProvider == nil || IsPatrolRequestedFinding(f) {
+		return false
+	}
+	for _, alert := range p.alertMirrorCandidates() {
+		if (findingMirrorsAlert(f, alert) || findingMirrorsFilesystemAlert(f, alert)) && watchAlerts.ToldAbout(alert.ID) {
+			return true
+		}
+	}
+	return false
+}
+
+var findingPathPattern = regexp.MustCompile(`(?:^|[\s"'(\x60])(/[\w./-]*)`)
+
+// findingMirrorsFilesystemAlert reports whether f is about the filesystem an
+// alert is about: the same machine, and either that path or no path at all.
+func findingMirrorsFilesystemAlert(f *Finding, alert alertMirrorCandidate) bool {
+	if alert.FilesystemOwner == "" || findingConditionClass(f) != mirrorConditionDiskCapacity || alertConditionClass(alert.Type) != mirrorConditionDiskCapacity ||
+		unified.CanonicalResourceID(f.ResourceID) != unified.CanonicalResourceID(alert.FilesystemOwner) {
+		return false
+	}
+	paths := findingPathPattern.FindAllStringSubmatch(f.Title+" "+f.Description, -1)
+	for _, path := range paths {
+		if path[1] == alert.Mountpoint || strings.TrimRight(path[1], "./") == alert.Mountpoint {
+			return true
+		}
+	}
+	return len(paths) == 0
+}
+
+func (p *PatrolService) alertMirrorCandidates() []alertMirrorCandidate {
 	state := p.currentPatrolRuntimeState()
 	var subjects unified.AlertResourceReferenceResolver
 	if len(state.ActiveAlerts) > 0 {
@@ -201,12 +246,14 @@ func (p *PatrolService) reconcileAlertMirrors() int {
 	for _, alert := range state.ActiveAlerts {
 		candidate := alertMirrorCandidate{ID: alert.ID, ResourceID: alert.ResourceID, Type: alert.Type}
 		if subjects != nil {
-			if binding, _ := subjects.ResolveAlertResourceReference(alert.ResourceID); !binding.Component {
+			binding, _ := subjects.ResolveAlertResourceReference(alert.ResourceID)
+			if !binding.Component {
 				candidate.CanonicalResourceID = binding.ResourceID
+			} else if mountpoint, _ := alert.Metadata["mountpoint"].(string); mountpoint != "" {
+				candidate.FilesystemOwner, candidate.Mountpoint = binding.ResourceID, mountpoint
 			}
 		}
 		candidates = append(candidates, candidate)
 	}
-	findings := p.findings.GetAll(nil)
-	return p.findings.StampAlertMirrors(matchFindingsToAlerts(findings, candidates))
+	return candidates
 }

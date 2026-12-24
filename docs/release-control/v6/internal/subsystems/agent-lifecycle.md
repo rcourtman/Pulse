@@ -12944,3 +12944,9 @@ minutes any other result stands. Proof: `package_updates_test.go`,
 `GET /api/ai/patrol/rounds` marks an agent as `repeats` when the guest it runs in is
 listed too. Enrollment, linking, commands and agent reports are unchanged.
 Proof: `internal/api/patrol_rounds_test.go`.
+
+### Patrol gets its organization's alert manager (24 December 2026)
+
+`internal/api/router_ai_wiring.go` hands the monitor's alert manager to Patrol before
+watches start, so a request about a machine can raise an alert for it. Agent
+registration, commands, updates and reporting are unchanged.

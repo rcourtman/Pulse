@@ -11794,3 +11794,10 @@ entry, in `summaryFolds.ts`. A new visit still starts folded. Nothing is stored 
 browser beyond that entry or sent anywhere. On a phone, **Make this my start page** sits
 at the foot of the page, because beside the Preview tag it pushed the Map tab off screen.
 Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.
+
+### A requested alert on Summary (24 December 2026)
+
+`features/summary/summaryModel.ts` finds the resource of a `requested-*` alert the way it
+finds any other alert's, by the resource's own ids. The alert then stands for that
+resource's Patrol check of the same kind, and one about an app stands for none. Proof:
+`features/summary/__tests__/summaryModel.test.ts`.

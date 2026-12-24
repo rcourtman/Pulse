@@ -234,6 +234,48 @@ describe("Patrol's upkeep", () => {
     ]);
   });
 
+  it('takes an alert somebody asked for as word of the same problem', () => {
+    const rounds = round({
+      'node-1': [['running', "Pulse can't reach it."]],
+      'vm-1': [['disk', '96% full.']],
+    });
+    const asked = (disk: string) =>
+      build(estate(), {
+        alerts: [
+          alert({ id: 'a', resourceId: 'node-1', type: 'requested-down', level: 'critical' }),
+          alert({ id: 'b', resourceId: 'vm-1', type: disk }),
+        ],
+        rounds,
+      }).needs.map((need) => [need.id, need.others]);
+    expect(asked('requested-disk')).toEqual([
+      ['node-1', []],
+      ['vm-1', []],
+    ]);
+    expect(asked('requested-disk-forecast')).toEqual(asked('requested-disk'));
+    // Memory, or an app in it, says nothing about the disk.
+    for (const other of ['requested-memory', 'requested-app']) {
+      expect(asked(other)).toEqual([
+        ['node-1', []],
+        ['vm-1', ['96% full']],
+      ]);
+    }
+  });
+
+  it('says when Patrol cannot keep something updated as asked', () => {
+    const model = build(estate(), {
+      rounds: round({
+        'vm-1': [['automatic_updates', "Patrol can't keep it updated. Its agent is off."]],
+      }),
+    });
+    expect(model.needs).toEqual([]);
+    expect(model.upkeep).toEqual([
+      expect.objectContaining({
+        id: 'automatic_updates',
+        things: [expect.objectContaining({ id: 'vm-1', name: 'mail' })],
+      }),
+    ]);
+  });
+
   it('puts a waiting image update there too, though an alert announces it', () => {
     const update = (id: string, resourceId: string, extra: Partial<Alert> = {}) =>
       alert({

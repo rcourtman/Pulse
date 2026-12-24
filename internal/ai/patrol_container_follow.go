@@ -193,9 +193,6 @@ func (p *PatrolService) moveInstructions(objectives []PatrolObjective, from, to 
 			log.Error().Err(err).Str("objective_id", objective.ID).Msg("Patrol: failed to move an instruction to a recreated container")
 			continue
 		}
-		if finding := p.openWatchFindings(objective.ID)[from]; finding != nil {
-			p.resolveWatchFinding(finding.ID, patrolWatchResolveSuperseded)
-		}
 		p.InstallWatch(updated, now)
 	}
 }

@@ -519,6 +519,10 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 			// A policy edit is not a package recovery.
 			continue
 		}
+		if IsRequestedAlertType(alert.Type) {
+			// Its limit is in the request, not in the alert settings.
+			continue
+		}
 		if alert.Type == "docker-container-update" || strings.HasPrefix(alertID, "docker-container-update-") {
 			if m.shouldResolveDockerContainerUpdateAlertLocked(alert) {
 				resolve(storageKey)

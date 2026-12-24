@@ -88,11 +88,11 @@ func TestPatrolWatchesRadarrDownloads(t *testing.T) {
 	if reading.State != PatrolWatchTripped || !strings.Contains(reading.Summary, "2 downloads are waiting and nothing has moved for 6 hours") {
 		t.Fatalf("stuck: %+v", reading)
 	}
-	if len(h.notified) != 1 || h.notified[0].Title != "Radarr downloads have stopped" {
+	if len(h.notified) != 1 || !strings.HasPrefix(h.notified[0].Message, "Radarr downloads have stopped.") {
 		t.Fatalf("notified: %+v", h.notified)
 	}
 	fake.queue = ""
-	if reading := h.check(objective); reading.State != PatrolWatchOK || len(h.open()) != 0 {
+	if reading := h.check(objective); reading.State != PatrolWatchOK || len(h.openAlerts()) != 0 {
 		t.Fatalf("finished: %+v", reading)
 	}
 
@@ -120,7 +120,7 @@ func TestPatrolWatchReportsAnAppThatGoesQuiet(t *testing.T) {
 		t.Fatalf("one miss: %+v", reading)
 	}
 	h.check(objective)
-	if reading := h.check(objective); reading.State != PatrolWatchTripped || len(h.notified) != 1 || h.notified[0].Title != "Radarr is not answering" {
+	if reading := h.check(objective); reading.State != PatrolWatchTripped || len(h.notified) != 1 || !strings.HasPrefix(h.notified[0].Message, "Radarr is not answering.") {
 		t.Fatalf("silent: %+v %+v", reading, h.notified)
 	}
 }
@@ -229,7 +229,7 @@ func TestPatrolWatchesPiholeBlocking(t *testing.T) {
 	}
 	answer = `{"blocking":"disabled","timer":null}`
 	h.check(objective)
-	if reading := h.check(objective); reading.State != PatrolWatchTripped || h.notified[0].Title != "Ad blocking is turned off" {
+	if reading := h.check(objective); reading.State != PatrolWatchTripped || !strings.HasPrefix(h.notified[0].Message, "Ad blocking is turned off.") {
 		t.Fatalf("off: %+v", reading)
 	}
 }

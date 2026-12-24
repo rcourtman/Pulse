@@ -1,10 +1,13 @@
 package ai
 
 import (
+	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -15,7 +18,10 @@ type watchHarness struct {
 	resource unifiedresources.Resource
 	gone     bool
 	now      time.Time
-	notified []*Finding
+	alerts   *alerts.Manager
+	// notified holds each alert as it was sent, findings each finding.
+	notified []*alerts.Alert
+	findings []*Finding
 }
 
 func newWatchHarness(t *testing.T) *watchHarness {
@@ -39,9 +45,18 @@ func newWatchHarness(t *testing.T) *watchHarness {
 		}
 		return []unifiedresources.Resource{resource}
 	}})
-	h.patrol.SetFindingNotifyCallback(func(f *Finding) { h.notified = append(h.notified, f) })
+	h.patrol.SetFindingNotifyCallback(func(f *Finding) { h.findings = append(h.findings, f) })
+	h.alerts = alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(h.alerts.Stop)
+	config := h.alerts.GetConfig()
+	config.Enabled, config.ActivationState = true, alerts.ActivationActive
+	h.alerts.UpdateConfig(config)
+	h.alerts.SetAlertCallback(func(alert *alerts.Alert) { h.notified = append(h.notified, alert) })
+	h.patrol.SetAlerts(h.alerts)
 	return h
 }
+
+func (h *watchHarness) openAlerts() []alerts.Alert { return h.alerts.GetActiveAlerts() }
 
 func (h *watchHarness) watch(brief string) PatrolObjective {
 	h.t.Helper()
@@ -94,14 +109,14 @@ func TestPatrolWatchReportsAStopAndClearsIt(t *testing.T) {
 			t.Fatalf("stopped: %+v", reading)
 		}
 	}
-	if len(h.notified) != 1 || h.notified[0].Title != "pihole has stopped" || !strings.Contains(h.notified[0].Description, objective.Brief) {
+	if len(h.notified) != 1 || h.notified[0].Message != "pihole has stopped. You asked: “Tell me if it stops running”." {
 		t.Fatalf("want one notification quoting the request, got %+v", h.notified)
 	}
 
 	h.resource.Status = unifiedresources.StatusOnline
 	h.check(objective)
-	if open := h.open(); len(open) != 0 {
-		t.Fatalf("recovery left findings open: %+v", open)
+	if open := h.openAlerts(); len(open) != 0 || len(h.findings) != 0 {
+		t.Fatalf("recovery left alerts open: %+v, findings %+v", open, h.findings)
 	}
 
 	// The next stop is news again.
@@ -134,38 +149,36 @@ func TestPatrolWatchMissingDataNeitherReportsNorClears(t *testing.T) {
 	h.check(objective)
 	h.gone = true
 	h.check(objective)
-	if len(h.open()) != 1 {
-		t.Fatalf("losing sight of the resource closed its finding")
+	if len(h.openAlerts()) != 1 {
+		t.Fatalf("losing sight of the resource closed its alert")
 	}
 }
 
-func TestPatrolWatchResolvedByHandStaysQuietUntilItReturns(t *testing.T) {
+func TestPatrolWatchAcknowledgedStaysQuiet(t *testing.T) {
 	h := newWatchHarness(t)
 	objective := h.watch("Tell me if it stops running")
 	h.resource.Status = unifiedresources.StatusOffline
 	h.check(objective)
 	h.check(objective)
-	if !h.patrol.findings.Resolve(h.open()[0].ID, false) {
-		t.Fatal("resolve failed")
+	if err := h.alerts.AcknowledgeAlert(h.openAlerts()[0].ID, "admin"); err != nil {
+		t.Fatal(err)
 	}
 	h.check(objective)
 	h.check(objective)
-	if len(h.notified) != 1 {
-		t.Fatalf("notified %d times for one problem", len(h.notified))
+	if open := h.openAlerts(); len(h.notified) != 1 || len(open) != 1 || !open[0].Acknowledged {
+		t.Fatalf("notified %d times for one problem, open %+v", len(h.notified), open)
 	}
 }
 
-func TestPatrolWatchClosesItsFindingWhenRemoved(t *testing.T) {
+func TestPatrolWatchClosesItsAlertWhenRemoved(t *testing.T) {
 	for _, pause := range []bool{true, false} {
 		h := newWatchHarness(t)
 		objective := h.watch("Tell me if it stops running")
 		h.resource.Status = unifiedresources.StatusOffline
 		h.check(objective)
 		h.check(objective)
-		// Dismissed findings must close too, or they would outlive the watch.
-		if !h.patrol.findings.Snooze(h.open()[0].ID, 24*time.Hour) {
-			t.Fatal("snooze failed")
-		}
+		var recovered atomic.Bool
+		h.alerts.SetResolvedCallback(func(string) { recovered.Store(true) })
 		current, _ := h.store.Get(objective.ID, h.now)
 		if pause {
 			paused := PatrolObjectivePaused
@@ -176,41 +189,61 @@ func TestPatrolWatchClosesItsFindingWhenRemoved(t *testing.T) {
 			t.Fatal(err)
 		}
 		h.patrol.sweepObjectives(h.now.Add(time.Second), false)
-		if open := h.open(); len(open) != 0 {
-			t.Fatalf("pause=%t left %+v open", pause, open)
+		if open := h.openAlerts(); len(open) != 0 || recovered.Load() {
+			t.Fatalf("pause=%t left %+v open, said it recovered: %t", pause, open, recovered.Load())
 		}
 	}
 }
 
-type watchMaintenance struct{ until time.Time }
-
-func (m *watchMaintenance) OperatorStateProjection(_ string, now time.Time) (ResourceOperatorStateProjection, bool) {
-	if m.until.IsZero() {
-		return ResourceOperatorStateProjection{}, false
-	}
-	return ResourceOperatorStateProjection{MaintenanceWindow: &ResourceOperatorStateMaintenanceWindow{EndAt: m.until}}, true
-}
-
 func TestPatrolWatchReportsAProblemThatOutlastsMaintenance(t *testing.T) {
 	h := newWatchHarness(t)
-	maintenance := &watchMaintenance{until: h.now.Add(time.Hour)}
-	h.patrol.findings.SetResourceOperatorStateProvider(maintenance)
+	maintenance := true
+	h.alerts.SetOperatorIntentContextResolver(func(string, time.Time) (alerts.OperatorIntentContext, bool) {
+		if !maintenance {
+			return alerts.OperatorIntentContext{}, false
+		}
+		start, end := time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
+		return alerts.OperatorIntentContext{MaintenanceStartAt: &start, MaintenanceEndAt: &end}, true
+	})
 	objective := h.watch("Tell me if it stops running")
 	h.resource.Status = unifiedresources.StatusOffline
 	for range 4 {
 		h.check(objective)
 	}
-	for _, finding := range h.notified {
-		if finding.IsActive() {
-			t.Fatalf("maintenance should keep this quiet: %+v", finding)
-		}
+	if len(h.notified) != 0 || len(h.openAlerts()) != 0 {
+		t.Fatalf("maintenance should keep this quiet: %+v", h.notified)
 	}
-	h.notified = nil
-	maintenance.until = time.Time{}
+	maintenance = false
 	h.check(objective)
 	h.check(objective)
-	if len(h.notified) != 1 || !h.notified[0].IsActive() {
-		t.Fatalf("after maintenance want one live report, got %+v", h.notified)
+	if len(h.notified) != 1 {
+		t.Fatalf("after maintenance want one report, got %+v", h.notified)
+	}
+}
+
+func TestPatrolWatchSaysWhenAlertsAreOff(t *testing.T) {
+	h := newWatchHarness(t)
+	config := h.alerts.GetConfig()
+	config.ActivationState = alerts.ActivationSnoozed
+	h.alerts.UpdateConfig(config)
+	objective := h.watch("Tell me if it stops running")
+	h.resource.Status = unifiedresources.StatusOffline
+	h.check(objective)
+	reading := h.check(objective)
+	if reading.State != PatrolWatchTripped || reading.Summary != "Stopped. Alert notifications are off, so Pulse won't message you." || len(h.notified) != 0 {
+		t.Fatalf("got %+v, notified %+v", reading, h.notified)
+	}
+}
+
+func TestPatrolWatchesTakeOverFromTheirOldFindings(t *testing.T) {
+	h := newWatchHarness(t)
+	old := &Finding{ID: "patrol-watch:o1:pihole:1", Severity: FindingSeverityWarning, Category: FindingCategoryReliability,
+		ResourceID: "pihole", ResourceName: "pihole", Title: "pihole has stopped", DetectedAt: h.now, LastSeenAt: h.now}
+	h.patrol.findings.Add(old)
+	h.patrol.StartWatches(context.Background())
+	defer h.patrol.StopWatches()
+	if open := h.open(); len(open) != 0 {
+		t.Fatalf("left open: %+v", open)
 	}
 }
 
@@ -331,7 +364,7 @@ func TestPatrolWatchReportsAHostThatGoesQuiet(t *testing.T) {
 		t.Fatalf("while Pulse settles: %+v", reading)
 	}
 	h.check(objective)
-	if reading := h.check(objective); reading.State != PatrolWatchTripped || len(h.notified) != 1 || h.notified[0].Title != "pihole has gone offline" {
+	if reading := h.check(objective); reading.State != PatrolWatchTripped || len(h.notified) != 1 || !strings.HasPrefix(h.notified[0].Message, "pihole has gone offline.") {
 		t.Fatalf("got %+v, notified %+v", reading, h.notified)
 	}
 }

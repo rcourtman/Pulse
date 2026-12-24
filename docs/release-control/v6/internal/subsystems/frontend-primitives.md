@@ -12385,3 +12385,18 @@ labelled with the host's name. Beside a long name the platform wraps out of sigh
 never cut short. Bars are the shared `ProgressBar` with `getMetricColorClass`, and dots
 are the shared `StatusDot`. No shared component changes.
 Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.
+
+### Alerts somebody asked for read like the others (24 December 2026)
+
+`features/alerts/helpers.ts` labels the `requested-*` alert types,
+`deliveryDiagnosisPresentation.ts` explains the reason `already_requested`, and
+`AlertOverviewAlertCard.tsx` shows their limit with its unit. They use the existing alert
+card, badges and actions, with no new primitive. Proof:
+`features/alerts/__tests__/helpers.test.ts` and
+`features/alerts/__tests__/deliveryDiagnosisPresentation.test.ts`.
+
+### A requested alert on Summary (24 December 2026)
+
+`features/summary/summaryModel.ts` takes a `requested-*` alert as word of the same Patrol
+check as Pulse's own alert of that kind, so Summary says the problem once. The row, its
+dot and its link do not change. Proof: `features/summary/__tests__/summaryModel.test.ts`.
