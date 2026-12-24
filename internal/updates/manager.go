@@ -865,14 +865,9 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 
 	var runErr error
 	defer func() {
-		if eventID == "" {
-			return
-		}
-		status := StatusSuccess
 		if runErr != nil {
-			status = StatusFailed
+			m.completeHistoryEntry(ctx, eventID, StatusFailed, start, runErr)
 		}
-		m.completeHistoryEntry(ctx, eventID, status, start, runErr)
 	}()
 
 	cleanupStaleUpdateTempDirs(time.Now())
@@ -1048,29 +1043,13 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 		return runErr
 	}
 
-	m.updateStatus("restarting", 95, "Restarting service...")
-
-	// Schedule a graceful shutdown after a short delay so SSE clients observe
-	// completion and systemd restarts Pulse on the new binary. Keep operation
-	// admission and the install-directory flock closed through shutdown.
-	if !dockerUpdatesAllowed() {
-		keepOperationLocked = true
-		m.lifecycleMu.RLock()
-		restartFn := m.restartHook
-		m.lifecycleMu.RUnlock()
-		go func() {
-			time.Sleep(2 * time.Second)
-			if restartFn != nil {
-				log.Info().Msg("Triggering graceful shutdown for restart after update")
-				restartFn()
-				return
-			}
-			log.Info().Msg("Exiting for restart after update")
-			os.Exit(0)
-		}()
-	} else {
-		log.Info().Msg("Skipping process exit after update (mock/CI mode)")
-	}
+	// Keep operation admission and the install-directory flock closed through
+	// shutdown when a restart is coming.
+	keepOperationLocked = !dockerUpdatesAllowed()
+	m.lifecycleMu.RLock()
+	restartFn := m.restartHook
+	m.lifecycleMu.RUnlock()
+	m.settleAndRestart(ctx, eventID, start, "update", restartFn)
 
 	m.updateStatus("completed", 100, "Update completed, restarting...")
 	return nil
@@ -1500,6 +1479,31 @@ func (m *Manager) completeHistoryEntry(ctx context.Context, eventID string, stat
 	}); err != nil {
 		log.Error().Err(err).Str("event_id", eventID).Msg("Failed to finalize history entry")
 	}
+}
+
+// settleAndRestart records a finished update or rollback as successful and only
+// then schedules the restart. The next process reports any entry still in
+// progress as failed, so the restart must not be able to overtake this write,
+// however slow the disk is. The short delay lets SSE clients observe
+// completion; without a graceful restartFn the process exits for systemd.
+func (m *Manager) settleAndRestart(ctx context.Context, eventID string, start time.Time, operation string, restartFn func()) {
+	m.completeHistoryEntry(ctx, eventID, StatusSuccess, start, nil)
+	m.updateStatus("restarting", 95, "Restarting service...")
+
+	if dockerUpdatesAllowed() {
+		log.Info().Str("operation", operation).Msg("Skipping process exit (mock/CI mode)")
+		return
+	}
+	go func() {
+		time.Sleep(2 * time.Second)
+		if restartFn != nil {
+			log.Info().Str("operation", operation).Msg("Triggering graceful shutdown for restart")
+			restartFn()
+			return
+		}
+		log.Info().Str("operation", operation).Msg("Exiting for restart")
+		os.Exit(0)
+	}()
 }
 
 var versionInURLRegex = regexp.MustCompile(`v\d+\.\d+\.\d+(?:-[A-Za-z0-9\.]*\d[A-Za-z0-9\.]*)?`)
@@ -2246,14 +2250,9 @@ func (m *Manager) RollbackToBackup(ctx context.Context, req RollbackRequest) err
 
 	var runErr error
 	defer func() {
-		if rollbackEventID == "" {
-			return
-		}
-		status := StatusSuccess
 		if runErr != nil {
-			status = StatusFailed
+			m.completeHistoryEntry(ctx, rollbackEventID, StatusFailed, start, runErr)
 		}
-		m.completeHistoryEntry(ctx, rollbackEventID, status, start, runErr)
 	}()
 
 	if err := m.restoreBackup(backupDir); err != nil {
@@ -2268,18 +2267,7 @@ func (m *Manager) RollbackToBackup(ctx context.Context, req RollbackRequest) err
 		entry.Status = StatusRolledBack
 	})
 
-	m.updateStatus("restarting", 95, "Restarting service...")
-
-	// Schedule a clean exit after a short delay - systemd will restart us
-	if !dockerUpdatesAllowed() {
-		go func() {
-			time.Sleep(2 * time.Second)
-			log.Info().Msg("Exiting for restart after rollback")
-			os.Exit(0)
-		}()
-	} else {
-		log.Info().Msg("Skipping process exit after rollback (mock/CI mode)")
-	}
+	m.settleAndRestart(ctx, rollbackEventID, start, "rollback", nil)
 
 	m.updateStatus("completed", 100, "Rollback completed, restarting...")
 	return nil
