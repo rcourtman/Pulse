@@ -563,13 +563,22 @@ describe('the log', () => {
         check: 'disk',
         summary: '60% full.',
       },
+      {
+        at: '2026-12-23T08:00:00Z',
+        kind: 'changed',
+        name: 'nginx',
+        check: 'running',
+        summary: 'Not running.',
+      },
       { at: '2026-12-22T09:00:00Z', kind: 'started' },
     ]);
     await show(PatrolLogPanel);
     const items = within(await screen.findByTestId('patrol-log')).getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Pi-hole: Updated 3 packages.');
     expect(items[1]).toHaveTextContent('Plex: Fine again. 60% full.');
-    expect(items[2]).toHaveTextContent('Patrol made its first round.');
+    expect(items[2]).toHaveTextContent('nginx: Not running.');
+    expect(items[2]).not.toHaveTextContent('Fine again');
+    expect(items[3]).toHaveTextContent('Patrol made its first round.');
   });
 });
 

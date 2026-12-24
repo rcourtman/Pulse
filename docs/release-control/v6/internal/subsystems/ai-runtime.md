@@ -9331,8 +9331,18 @@ turned off separately.
   where AI is on and Patrol is turned off (`patrolWasTurnedOff`), because Patrol is on by
   default and a person chose that. The file keeps the choice, so a later change to the AI
   settings doesn't turn them on. Update schedules and instructions run either way.
+- Disk and storage health reads the incident first, then the risk Pulse worked out
+  (`PhysicalDisk.Risk`, `Storage.Risk`). Proxmox disks and ZFS pools carry only the risk.
+  A rebuild, a running sync and an array without parity are notes, and a full datastore
+  is left to the disk space check.
+- A machine whose agent answers but that Kubernetes calls not ready needs attention.
+- Disk use is the higher of used over total and the usage reported for that filesystem,
+  which leaves out space kept for root, so Patrol agrees with `df` and the alerts.
+- The log says `cleared` only when a check passes. A problem that ends because something
+  stopped or is being rebuilt is `changed`, and Activity doesn't call it fine.
 
-Proof: `internal/ai/patrol_rounds_test.go`.
+Proof: `internal/ai/patrol_rounds_test.go`,
+`frontend-modern/src/features/patrol/__tests__/patrolRounds.test.tsx`.
 
 ### Update schedules for many resources (23 December 2026)
 

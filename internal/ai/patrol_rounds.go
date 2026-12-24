@@ -179,6 +179,9 @@ const (
 	PatrolLogStarted PatrolLogKind = "started"
 	PatrolLogProblem PatrolLogKind = "problem"
 	PatrolLogCleared PatrolLogKind = "cleared"
+	// PatrolLogChanged is a problem that ended without being solved, such as an
+	// unhealthy container that was stopped.
+	PatrolLogChanged PatrolLogKind = "changed"
 	PatrolLogUpdated PatrolLogKind = "updated"
 	PatrolLogFailed  PatrolLogKind = "failed"
 	// PatrolLogSkipped is an update Patrol was asked to install and did not.
@@ -490,6 +493,9 @@ func patrolRoundRunning(resource unifiedresources.Resource, settling bool) (Patr
 			return PatrolRoundAttention, fmt.Sprintf("It stopped with an error (exit code %d).", docker.ExitCode)
 		}
 	}
+	if resource.Status == unifiedresources.StatusWarning && patrolRoundNodeNotReady(resource) {
+		return PatrolRoundAttention, "Kubernetes says this node isn't ready."
+	}
 	switch resource.Status {
 	case unifiedresources.StatusOnline, unifiedresources.StatusWarning:
 		return PatrolRoundOK, "Up and running."
@@ -508,11 +514,21 @@ func patrolRoundRunning(resource unifiedresources.Resource, settling bool) (Patr
 	}
 }
 
+// patrolRoundNodeNotReady finds a node whose own agent still answers. Pulse
+// shows the two as one machine, which is then degraded rather than offline.
+func patrolRoundNodeNotReady(resource unifiedresources.Resource) bool {
+	return resource.Kubernetes != nil && resource.Kubernetes.NodeName != "" && !resource.Kubernetes.Ready &&
+		(resource.Type == unifiedresources.ResourceTypeAgent || resource.Type == unifiedresources.ResourceTypeK8sNode)
+}
+
 func patrolRoundHealth(resource unifiedresources.Resource) (PatrolRoundState, string) {
 	summary := strings.TrimSpace(resource.IncidentSummary)
+	riskState, riskSummary := patrolRoundRisk(resource)
 	switch {
 	case (resource.IncidentSeverity == storagehealth.RiskWarning || resource.IncidentSeverity == storagehealth.RiskCritical) && summary != "":
 		return PatrolRoundAttention, strings.TrimSuffix(summary, ".") + "."
+	case riskState != PatrolRoundOK:
+		return riskState, riskSummary
 	case resource.Status == unifiedresources.StatusOffline:
 		return PatrolRoundNote, "Not available."
 	case resource.Status == unifiedresources.StatusUnknown:
@@ -520,6 +536,43 @@ func patrolRoundHealth(resource unifiedresources.Resource) (PatrolRoundState, st
 	default:
 		return PatrolRoundOK, "No sign of trouble."
 	}
+}
+
+// patrolRoundRisk reads what Pulse concluded from a disk's own health report or
+// a pool's state. Proxmox disks and ZFS pools carry it here, not as an incident.
+func patrolRoundRisk(resource unifiedresources.Resource) (PatrolRoundState, string) {
+	state, found := PatrolRoundOK, ""
+	consider := func(code string, severity storagehealth.RiskLevel, summary string) {
+		summary = strings.TrimSpace(summary)
+		if state == PatrolRoundAttention || summary == "" {
+			return
+		}
+		if severity != storagehealth.RiskWarning && severity != storagehealth.RiskCritical {
+			return
+		}
+		switch code {
+		case "capacity_runway_low":
+			// The disk space check answers for this.
+		case "raid_rebuilding", "zfs_resilver_active", "unraid_sync_active", "unraid_no_parity":
+			// Work in progress, or a layout somebody chose.
+			if state == PatrolRoundOK {
+				state, found = PatrolRoundNote, strings.TrimSuffix(summary, ".")+"."
+			}
+		default:
+			state, found = PatrolRoundAttention, strings.TrimSuffix(summary, ".")+"."
+		}
+	}
+	if resource.PhysicalDisk != nil && resource.PhysicalDisk.Risk != nil {
+		for _, reason := range resource.PhysicalDisk.Risk.Reasons {
+			consider(reason.Code, reason.Severity, reason.Summary)
+		}
+	}
+	if resource.Storage != nil && resource.Storage.Risk != nil {
+		for _, reason := range resource.Storage.Risk.Reasons {
+			consider(reason.Code, reason.Severity, reason.Summary)
+		}
+	}
+	return state, found
 }
 
 func (p *PatrolService) patrolRoundDisk(resource unifiedresources.Resource, inside *unifiedresources.Resource, now time.Time) (PatrolRoundState, string) {
@@ -806,6 +859,9 @@ func (r *patrolRounds) follow(looked *PatrolRoundResource, open []PatrolRoundChe
 		case (check.State == PatrolRoundOK || check.State == PatrolRoundNote) && at >= 0:
 			open = slices.Delete(open, at, at+1)
 			entry.Kind = PatrolLogCleared
+			if check.State == PatrolRoundNote && (check.ID == PatrolRoundRunning || check.ID == PatrolRoundHealth) {
+				entry.Kind = PatrolLogChanged
+			}
 		default:
 			continue
 		}

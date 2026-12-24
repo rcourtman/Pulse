@@ -11952,3 +11952,11 @@ container that somebody linked a check to, as `linkedContainer`. When the contai
 recreated, the link moves to the one container with that name on that host. Two namesakes,
 another host or a link that was changed since leave it alone. Checks made from a published
 port keep following `dockerPort`. Proof: `availability_link_migration_test.go`.
+
+### Folder storage is not on an unrelated ZFS pool (24 December 2026)
+
+`matchZFSPoolForStorage` gives a `dir` storage a node's only pool when the storage path
+runs through the pool's name, or when that pool is `rpool`, which Proxmox creates when its
+own disk is ZFS. `local` on ext4 no longer shows or repeats another pool's faults.
+
+Proof: `TestMatchZFSPoolForStorageKeepsLocalMatches`.
