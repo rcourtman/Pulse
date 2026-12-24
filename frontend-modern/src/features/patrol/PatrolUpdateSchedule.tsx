@@ -1,6 +1,7 @@
 import { Show, createEffect, createSignal, on, onCleanup, type Component } from 'solid-js';
 import {
   getPatrolUpdates,
+  installPatrolUpdatesNow,
   savePatrolUpdates,
   stopPatrolUpdates,
   type PatrolUpdateSchedule as Schedule,
@@ -15,7 +16,9 @@ import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentat
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
+  PATROL_CHECKS_UPDATE,
   PATROL_UPDATES_REFRESH_MS,
+  canUpdateNow,
   describePatrolUpdateSchedule,
   patrolBackupAge,
   PatrolUpdateFields,
@@ -135,11 +138,12 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                 {error()}
               </InlineNotice>
             </Show>
-            <Show when={plan()?.stopped && !draft()}>
+            <Show when={(plan()?.stopped || status().changed) && !draft()}>
               <InlineNotice tone="warning" class="mt-2">
                 <p>
-                  Patrol stopped installing updates here because the last one failed.{' '}
-                  {plan()?.last_run?.summary}
+                  {status().changed
+                    ? `Patrol installs nothing here. ${status().blocked ?? ''}`
+                    : `Patrol stopped installing updates here because the last one failed. ${plan()?.last_run?.summary ?? ''}`}
                 </p>
                 <Show when={sessionCanActOnPatrolActions()}>
                   <Button
@@ -203,7 +207,15 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                             ) : status().gap ? (
                               <PatrolUpdateGap status={status()} />
                             ) : (
-                              status().blocked || waiting(status())
+                              (!status().changed && status().blocked) ||
+                              [
+                                waiting(status()),
+                                status().due && status().waiting > 0
+                                  ? `Patrol installs ${status().waiting === 1 ? 'it' : 'them'} in a few minutes.`
+                                  : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' ')
                             )}
                             <Show
                               when={!saved().stopped && !status().installing && saved().last_run}
@@ -216,6 +228,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                                 </>
                               )}
                             </Show>
+                            <Show when={saved().watch}> {PATROL_CHECKS_UPDATE}</Show>
                           </p>
                         </>
                       )}
@@ -233,6 +246,21 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                         when={stopping()}
                         fallback={
                           <>
+                            <Show when={canUpdateNow(current())}>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                class={BUTTON_CLASS}
+                                isLoading={busy()}
+                                onClick={() =>
+                                  void change(() =>
+                                    installPatrolUpdatesNow(props.resourceId, plan()!.revision),
+                                  )
+                                }
+                              >
+                                Update now
+                              </Button>
+                            </Show>
                             <Show when={!status().gap && !offersPro()}>
                               <Button
                                 variant={plan() ? 'ghost' : 'secondary'}

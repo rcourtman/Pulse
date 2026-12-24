@@ -622,7 +622,7 @@ func TestPatrolKeepsWhatItInstalledWhenItOnlyLooksAgain(t *testing.T) {
 	h.installer.run = func(PatrolUpdateRequest) PatrolUpdateRun {
 		return PatrolUpdateRun{State: PatrolUpdateChecked, Summary: "Looked for new updates."}
 	}
-	if plan := h.sweep(24 * time.Hour); len(h.installer.requests) != 2 || plan.LastRun.Summary != "Installed 3 updates: a, b and c." || !plan.Progress.Checked {
+	if plan := h.sweep(24 * time.Hour); len(h.installer.requests) != 2 || !strings.HasPrefix(plan.LastRun.Summary, "Installed 3 updates: a, b and c.") || !plan.Progress.Checked {
 		t.Fatalf("after looking again: %+v, %+v", plan.LastRun, plan.Progress)
 	}
 }

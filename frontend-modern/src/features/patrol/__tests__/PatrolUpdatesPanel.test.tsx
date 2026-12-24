@@ -5,6 +5,7 @@ import type { PatrolRounds, PatrolUpdatePlan, PatrolUpdateSubject } from '@/api/
 
 const api = vi.hoisted(() => ({
   getPatrolUpdateSubjects: vi.fn(),
+  installPatrolUpdatesNow: vi.fn(),
   savePatrolUpdates: vi.fn(),
   stopPatrolUpdates: vi.fn(),
 }));
@@ -71,6 +72,32 @@ describe('PatrolUpdatesPanel', () => {
     mocks.rounds = null;
   });
   afterEach(cleanup);
+
+  it('updates one of them now', async () => {
+    api.installPatrolUpdatesNow.mockResolvedValue({ status: { waiting: 2, due: true } });
+    await show([
+      subject('pihole', 'system-container', { waiting: 2 }, plan()),
+      subject('nas', 'agent', {}, plan()),
+    ]);
+    expect(screen.getAllByRole('button', { name: /^Update .* now$/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Update pihole now' }));
+    await waitFor(() => expect(api.installPatrolUpdatesNow).toHaveBeenCalledWith('pihole', 2));
+  });
+
+  it('updates many now, after saying how', async () => {
+    api.installPatrolUpdatesNow.mockResolvedValue({ status: { waiting: 1, due: true } });
+    await show([
+      subject('pihole', 'system-container', { waiting: 2 }, plan()),
+      subject('zigbee', 'system-container', { waiting: 1 }, plan({ revision: 5 })),
+      subject('nas', 'agent', {}, plan()),
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Update 2 now' }));
+    expect(api.installPatrolUpdatesNow).not.toHaveBeenCalled();
+    expect(screen.getByText(/one at a time/, { selector: 'p.text-sm.text-muted:not(.max-w-3xl)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Update 2 now' }));
+    await waitFor(() => expect(api.installPatrolUpdatesNow).toHaveBeenCalledTimes(2));
+    expect(api.installPatrolUpdatesNow).toHaveBeenLastCalledWith('zigbee', 5);
+  });
 
   it('offers the fix next to a schedule that cannot run', async () => {
     await show([
@@ -175,6 +202,27 @@ describe('PatrolUpdatesPanel', () => {
       'b',
       expect.objectContaining({ days: ['sat', 'sun'], timezone: 'Europe/London' }),
       5,
+    );
+  });
+
+  it('carries on after a failure, or on another machine, once somebody says so', async () => {
+    api.savePatrolUpdates.mockResolvedValue({ status: {} });
+    await show([
+      subject('a', 'app-container', {}, plan({ stopped: true, revision: 3 })),
+      subject('b', 'vm', { changed: true, blocked: 'This may be another machine.' }, plan()),
+      subject('c', 'vm', {}, plan()),
+    ]);
+    expect(
+      screen.getByText(/Patrol installs nothing here\. This may be another machine\./),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Carry on updating/ })).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Carry on updating a' }));
+    await waitFor(() =>
+      expect(api.savePatrolUpdates).toHaveBeenCalledWith(
+        'a',
+        expect.objectContaining({ days: ['sun'], start_minute: 180 }),
+        3,
+      ),
     );
   });
 

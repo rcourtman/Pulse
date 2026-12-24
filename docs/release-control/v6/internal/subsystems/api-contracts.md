@@ -15922,3 +15922,24 @@ manager to its Patrol service before watches start. No endpoint changed shape.
 When Proxmox reports a container's status as unknown, the update view says that Proxmox
 isn't saying whether it is running. It no longer says to start it. Only the words of `gap`
 change. Proof: `internal/api/patrol_updates_test.go`.
+
+### Update now, and who may set an update schedule (24 December 2026)
+
+`POST /api/ai/patrol/updates` with `resource_id` and `revision` asks Patrol to install what
+waits now. It answers `402` without Pro, `409` for another revision and `422` without a
+schedule. It leaves the audit event `patrol_updates_asked`.
+
+`PUT` and `POST` need a caller whom `actionAuthority` lets approve and execute actions, the
+same as one reviewed update. An API token has to belong to such a person. `DELETE` keeps its
+earlier gate. `PUT` answers `422` for `backup_days` on something that is not a Proxmox guest.
+Each spelling of a resource ID reads and writes the one schedule of that resource.
+
+A plan can carry `watch`, `asked` and `machine`, and a run `packages` and `still_worked`.
+
+A host package result that needs recovery and could not be verified carries the reason
+`package_recovery_required`. Patrol records it as a failed update.
+
+Availability targets carry a read-only `linkedContainer`. `POST` and `PUT` ignore it.
+
+Proofs: `patrol_updates_test.go`, `patrol_updates_safety_test.go`,
+`availability_handlers_test.go`.

@@ -45,6 +45,12 @@ const (
 
 // PatrolUpdateStatus is what is known about the updates of one resource.
 type PatrolUpdateStatus struct {
+	// ResourceID is the one ID of a resource that can be asked for by several.
+	ResourceID string `json:"-"`
+	// Machine is the one that has this ID now.
+	Machine PatrolUpdateMachine `json:"-"`
+	// Changed is set when that is not the one the schedule was made for.
+	Changed bool `json:"changed,omitempty"`
 	// Gap says why Patrol cannot install updates here. Empty means it can.
 	Gap string `json:"gap,omitempty"`
 	// Fix names the setup that closes the gap, when a person can close it.
@@ -69,6 +75,8 @@ type PatrolUpdateStatus struct {
 	RebootRequired bool `json:"reboot_required,omitempty"`
 	// Packages names what is waiting, for the record of what was installed.
 	Packages []string `json:"-"`
+	// Previous is the image a container runs before the update.
+	Previous string `json:"-"`
 	// CheckedAt is when the machine counted what is waiting, where it said so.
 	CheckedAt time.Time `json:"-"`
 	// CanCheck is set when nothing is waiting as far as the machine knows, and
@@ -165,9 +173,47 @@ func (p *PatrolService) settledUpdateStatus(status PatrolUpdateStatus, plan *Pat
 	if plan != nil && plan.countsInstalled(status) {
 		status.Waiting, status.Packages, status.Behind = 0, nil, true
 	}
+	if plan != nil {
+		status = plan.forItsMachine(status)
+	}
 	status.Due = plan != nil && plan.due(now)
 	status.Installing = plan != nil && plan.Progress.ActionID != "" && !plan.Progress.Looking
 	return status
+}
+
+// forItsMachine stops a schedule from passing to another machine.
+func (p PatrolUpdatePlan) forItsMachine(status PatrolUpdateStatus) PatrolUpdateStatus {
+	if !p.Machine.Same(status.Machine) {
+		status.Changed, status.Passing = true, false
+		status.Blocked = "This may be another machine than the one you chose. Let Patrol carry on if it should keep this one updated."
+	}
+	return status
+}
+
+// mergeSchedule moves a schedule that was saved under another ID of the same
+// resource. One machine has one schedule.
+func mergeSchedule(store *PatrolUpdatePlanStore, plan PatrolUpdatePlan, status PatrolUpdateStatus) bool {
+	if status.ResourceID == "" || canonicalPatrolScopeToken(status.ResourceID) == canonicalPatrolScopeToken(plan.ResourceID) {
+		return false
+	}
+	if err := store.move(plan.ResourceID, status.ResourceID); err != nil {
+		log.Error().Err(err).Str("resource_id", plan.ResourceID).Msg("Patrol updates: failed to merge two schedules")
+	}
+	return true
+}
+
+// learnMachine remembers which machine a schedule is for. One saved before
+// Pulse kept that adopts the machine that is there.
+func (p *PatrolService) learnMachine(store *PatrolUpdatePlanStore, plan PatrolUpdatePlan, status PatrolUpdateStatus) {
+	learned := plan.Machine.learned(status.Machine)
+	if learned == plan.Machine {
+		return
+	}
+	if err := store.record(plan.ResourceID, func(current *PatrolUpdatePlan) {
+		current.Machine = current.Machine.learned(status.Machine)
+	}); err != nil {
+		log.Error().Err(err).Str("resource_id", plan.ResourceID).Msg("Patrol updates: failed to remember which machine a schedule is for")
+	}
 }
 
 // due is true while the window is open and Patrol has tries left in it.
@@ -250,6 +296,13 @@ func (p *PatrolService) installDueUpdates(ctx context.Context, store *PatrolUpda
 		// The resources before this one may have taken a while, and this
 		// schedule may have been changed or removed meanwhile.
 		if plan, found := store.Get(plan.ResourceID); found {
+			if plan.Watch != nil {
+				// Nothing new goes in before it is known how the last one went.
+				p.watchUpdate(ctx, store, installer, plan, now.Add(time.Since(began)))
+				if plan, found = store.Get(plan.ResourceID); !found || plan.Watch != nil {
+					continue
+				}
+			}
 			p.installUpdates(ctx, store, installer, plan, now.Add(time.Since(began)))
 		}
 	}
@@ -284,6 +337,9 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 				current.LastRun = run
 			}
 			current.Stopped = current.Stopped || stopped
+			if run != nil && run.State == PatrolUpdateInstalled && len(progress.Worked) > 0 {
+				current.Watch = &PatrolUpdateWatch{From: run.At, Worked: progress.Worked}
+			}
 		}); err != nil {
 			log.Error().Err(err).Str("resource_id", plan.ResourceID).Msg("Patrol updates: failed to save progress")
 		}
@@ -292,6 +348,11 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 	checkOnly := false
 	if !resuming {
 		status := installer.UpdateStatus(ctx, plan.ResourceID)
+		if mergeSchedule(store, plan, status) {
+			return
+		}
+		status = plan.forItsMachine(status)
+		p.learnMachine(store, plan, status)
 		reason := ""
 		checkOnly = status.CanCheck && !progress.Checked
 		if status.Gap == "" && !status.Passing {
@@ -314,15 +375,27 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 			return
 		case status.NeedsPro:
 			reason = "Not installed, because installing updates needs Pulse Pro."
+		case status.Changed:
+			reason = "Not installed. " + status.Blocked
 		case status.Waiting == 0 && !checkOnly:
-			// Nothing to do, and nothing worth writing down.
+			// Nothing to do, and nothing worth writing down. Someone who asked
+			// meant what was waiting then, not what turns up in the next hours.
+			progress.Done = plan.asked(now) && (!progress.Checked || now.Sub(progress.Window) >= patrolUpdateRetryAfter)
 			progress.NextTry = now.Add(patrolUpdateRetryAfter)
 			save(nil, false)
 			return
 		case status.Blocked != "":
 			reason = "Patrol could not update it. " + status.Blocked
 		case !checkOnly:
-			reason = plan.backupGap(status, now)
+			if reason = plan.backupGap(status, now); reason != "" {
+				break
+			}
+			var wait bool
+			if wait, reason = p.sameUpdates(store, plan.ResourceID, status.Packages, now); wait {
+				progress.NextTry = now.Add(patrolUpdateRecheck)
+				save(nil, false)
+				return
+			}
 		}
 		if reason != "" {
 			progress.NextTry = now.Add(patrolUpdateRetryAfter)
@@ -331,10 +404,12 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 			p.logSkippedUpdate(plan, run, progress.Window)
 			return
 		}
-		progress.Updates = ""
+		progress.Updates, progress.Packages, progress.Worked, progress.Previous = "", nil, nil, ""
 		if !checkOnly {
-			progress.Updates = status.installedSentence()
+			progress.Updates, progress.Packages, progress.Previous = status.installedSentence(), status.Packages, status.Previous
+			progress.Worked = p.workingSigns(plan.ResourceID, now)
 		}
+		progress.Name = p.updateSubjectName(plan.ResourceID, "")
 		progress.Attempt++
 		progress.StartedAt = now
 		progress.Looking = checkOnly
@@ -374,6 +449,9 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 	if run.State == PatrolUpdateInstalled && progress.Updates != "" {
 		run.Summary = progress.Updates
 	}
+	if run.State == PatrolUpdateInstalled {
+		run.Packages = progress.Packages
+	}
 	switch run.State {
 	case PatrolUpdateRunning:
 		progress.NextTry = now.Add(patrolUpdateRecheck)
@@ -400,10 +478,15 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 	if run.State == PatrolUpdateSkipped {
 		p.logSkippedUpdate(plan, run, progress.Window)
 	} else {
-		p.logUpdate(plan.ResourceID, run)
+		p.logUpdate(plan.ResourceID, progress.Name, run)
 	}
 	if run.State == PatrolUpdateFailed {
-		p.raiseUpdateFinding(plan, run)
+		name := p.updateSubjectName(plan.ResourceID, progress.Name)
+		title := "Updates did not finish"
+		if name != "" {
+			title += " on " + name
+		}
+		p.raiseUpdateFinding(plan, run, name, title, "")
 	}
 	if run.State == PatrolUpdateInstalled || run.State == PatrolUpdateFailed {
 		// What the last round said about waiting updates is no longer true.
@@ -435,7 +518,15 @@ func (p *PatrolService) logSkippedUpdate(plan PatrolUpdatePlan, run PatrolUpdate
 		return
 	}
 	log.Info().Str("resource_id", plan.ResourceID).Str("reason", run.Summary).Msg("Patrol did not update a resource")
-	p.logUpdate(plan.ResourceID, run)
+	p.logUpdate(plan.ResourceID, "", run)
+}
+
+// updateSubjectName is what a resource is called now, or was before the update.
+func (p *PatrolService) updateSubjectName(resourceID, before string) string {
+	if resource, found := p.watchResources()[canonicalPatrolScopeToken(resourceID)]; found {
+		return patrolWatchResourceName(resource)
+	}
+	return before
 }
 
 // patrolPlannedCheck is what a round says about an update schedule.
@@ -469,6 +560,10 @@ func (p *PatrolService) plannedUpdateChecks(now time.Time) map[string]patrolPlan
 		if now.Before(from) {
 			check.State, check.Summary = PatrolRoundUnknown, "Pulse has just started and is waiting for fresh data."
 		} else {
+			if mergeSchedule(store, *subject.Plan, subject.Status) {
+				continue
+			}
+			p.learnMachine(store, *subject.Plan, subject.Status)
 			check.State, check.Summary = subject.Plan.keptUp(subject.Status, now)
 		}
 		checks[canonicalPatrolScopeToken(subject.ResourceID)] = patrolPlannedCheck{check, subject.Status.Behind}
@@ -482,6 +577,8 @@ func (p PatrolUpdatePlan) keptUp(status PatrolUpdateStatus, now time.Time) (Patr
 		return PatrolRoundAttention, "Patrol no longer keeps it updated, because installing updates needs Pulse Pro."
 	case status.Fix != "":
 		return PatrolRoundAttention, "Patrol can't keep it updated. " + status.Gap
+	case status.Changed:
+		return PatrolRoundAttention, "Patrol no longer keeps it updated. " + status.Blocked
 	}
 	// Anything else may sort itself out while a window is open.
 	_, open := p.OpenWindow(now)
@@ -495,12 +592,19 @@ func (p PatrolUpdatePlan) keptUp(status PatrolUpdateStatus, now time.Time) (Patr
 	return PatrolRoundOK, "Patrol keeps it updated."
 }
 
+// patrolBackupClockSkew is how far a Proxmox clock may run ahead.
+const patrolBackupClockSkew = 5 * time.Minute
+
 // backupGap says which backup is missing before Patrol may change a guest.
 func (p PatrolUpdatePlan) backupGap(status PatrolUpdateStatus, now time.Time) string {
-	if p.BackupDays == 0 || !status.Guest {
+	if p.BackupDays == 0 {
 		return ""
 	}
-	if status.LastBackup.IsZero() {
+	if !status.Guest {
+		return "Not installed, because the schedule asks for a recent backup and Pulse can't see one here."
+	}
+	// A date ahead of the clock says nothing about how old the backup is.
+	if status.LastBackup.IsZero() || status.LastBackup.After(now.Add(patrolBackupClockSkew)) {
 		return "Not installed, because Pulse has not seen a backup of this guest."
 	}
 	if now.Sub(status.LastBackup) > time.Duration(p.BackupDays)*24*time.Hour {
@@ -509,22 +613,22 @@ func (p PatrolUpdatePlan) backupGap(status PatrolUpdateStatus, now time.Time) st
 	return ""
 }
 
-func (p *PatrolService) raiseUpdateFinding(plan PatrolUpdatePlan, run PatrolUpdateRun) {
+func (p *PatrolService) raiseUpdateFinding(plan PatrolUpdatePlan, run PatrolUpdateRun, name, title, help string) {
 	finding := &Finding{
-		ID:         fmt.Sprintf("%s%s:%d", patrolUpdateFindingIDPrefix, plan.ResourceID, run.At.Unix()),
-		Key:        "patrol-update-failed",
-		Severity:   FindingSeverityWarning,
-		Category:   FindingCategoryReliability,
-		ResourceID: plan.ResourceID,
-		Title:      "Updates did not finish",
-		Description: run.Summary + " Patrol will not install more updates here until you save its schedule again." +
+		ID:           fmt.Sprintf("%s%s:%d", patrolUpdateFindingIDPrefix, plan.ResourceID, run.At.Unix()),
+		Key:          "patrol-update-failed",
+		Severity:     FindingSeverityWarning,
+		Category:     FindingCategoryReliability,
+		ResourceID:   plan.ResourceID,
+		ResourceName: name,
+		Title:        title,
+		Description: run.Summary + " " + help + "Patrol will not install more updates here until you let it carry on, on the Patrol page under Your instructions." +
 			" You asked Patrol to keep this updated " + plan.Schedule() + ".",
 		Source:     PatrolUpdateFindingSource,
 		DetectedAt: run.At,
 		LastSeenAt: run.At,
 	}
 	if resource, found := p.watchResources()[canonicalPatrolScopeToken(plan.ResourceID)]; found {
-		finding.ResourceName = patrolWatchResourceName(resource)
 		finding.ResourceType = string(resource.Type)
 		if resource.Proxmox != nil {
 			finding.Node = resource.Proxmox.NodeName
@@ -548,6 +652,12 @@ func (p *PatrolService) SaveUpdatePlan(plan PatrolUpdatePlan, now time.Time) (Pa
 		p.lookAgainSoon()
 	}
 	return saved, err
+}
+
+// UpdateNow installs what is waiting without waiting for the next window. All
+// other conditions of the schedule still hold.
+func (p *PatrolService) UpdateNow(resourceID, by string, revision uint64, now time.Time) error {
+	return p.GetUpdatePlanStore().Ask(resourceID, by, revision, now)
 }
 
 func (p *PatrolService) DeleteUpdatePlan(resourceID string) error {

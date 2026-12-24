@@ -574,6 +574,40 @@ describe('the log', () => {
   });
 });
 
+describe('the updates in the log', () => {
+  const entry = (kind: string, name: string) => ({
+    at: '2026-12-23T10:00:00Z',
+    kind,
+    name,
+    summary: `${kind}.`,
+  });
+
+  it('can be shown alone', async () => {
+    api.getPatrolLog.mockResolvedValue([
+      entry('updated', 'Pi-hole'),
+      entry('problem', 'Plex'),
+      entry('failed', 'Radarr'),
+    ]);
+    await show(PatrolLogPanel);
+    const log = within(await screen.findByTestId('patrol-log'));
+    expect(log.getAllByRole('listitem')).toHaveLength(3);
+    fireEvent.click(log.getByRole('button', { name: 'Updates' }));
+    expect(log.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      expect.stringContaining('Pi-hole'),
+      expect.stringContaining('Radarr'),
+    ]);
+    fireEvent.click(log.getByRole('button', { name: 'Everything' }));
+    expect(log.getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  it('need no filter when there is nothing else', async () => {
+    api.getPatrolLog.mockResolvedValue([entry('updated', 'Pi-hole')]);
+    await show(PatrolLogPanel);
+    await screen.findByTestId('patrol-log');
+    expect(screen.queryByRole('button', { name: 'Updates' })).toBeNull();
+  });
+});
+
 describe('names in the log', () => {
   it('lead to what is still there', async () => {
     found.resources = [{ id: 'plex', type: 'vm', name: 'Plex', platformType: 'proxmox-pve' }];

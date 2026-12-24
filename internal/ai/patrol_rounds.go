@@ -794,16 +794,31 @@ func (r *patrolRounds) saidSkipped(entry PatrolLogEntry) bool {
 	return false
 }
 
+// write adds an entry. What Patrol changed is kept apart from what it noticed,
+// so that a busy week can't push out the record of updates.
 func (r *patrolRounds) write(entry PatrolLogEntry) {
 	r.log = append(r.log, entry)
-	if extra := len(r.log) - patrolLogMaxEntries; extra > 0 {
-		r.log = slices.Clone(r.log[extra:])
+	same := 0
+	for _, other := range r.log {
+		if other.Kind.aboutUpdates() == entry.Kind.aboutUpdates() {
+			same++
+		}
+	}
+	if same > patrolLogMaxEntries {
+		oldest := slices.IndexFunc(r.log, func(other PatrolLogEntry) bool {
+			return other.Kind.aboutUpdates() == entry.Kind.aboutUpdates()
+		})
+		r.log = slices.Concat(r.log[:oldest], r.log[oldest+1:])
 	}
 }
 
+func (k PatrolLogKind) aboutUpdates() bool {
+	return k == PatrolLogUpdated || k == PatrolLogFailed || k == PatrolLogSkipped
+}
+
 // logUpdate writes down how installing updates went.
-func (p *PatrolService) logUpdate(resourceID string, run PatrolUpdateRun) {
-	entry := PatrolLogEntry{At: run.At, ResourceID: resourceID, Summary: run.Summary}
+func (p *PatrolService) logUpdate(resourceID, before string, run PatrolUpdateRun) {
+	entry := PatrolLogEntry{At: run.At, ResourceID: resourceID, Name: p.updateSubjectName(resourceID, before), Summary: run.Summary}
 	switch run.State {
 	case PatrolUpdateInstalled:
 		entry.Kind = PatrolLogUpdated
@@ -817,14 +832,51 @@ func (p *PatrolService) logUpdate(resourceID string, run PatrolUpdateRun) {
 	if p.rounds == nil {
 		return
 	}
-	if resource, found := p.watchResources()[canonicalPatrolScopeToken(resourceID)]; found {
-		entry.Name = patrolWatchResourceName(resource)
-	}
 	p.rounds.mu.Lock()
 	defer p.rounds.mu.Unlock()
 	p.rounds.write(entry)
 	if err := p.rounds.save(); err != nil {
 		log.Warn().Err(err).Msg("Patrol could not save its log")
+	}
+}
+
+// amendUpdate adds how an update turned out to what the log says about it.
+func (p *PatrolService) amendUpdate(run PatrolUpdateRun) {
+	if p.rounds == nil {
+		return
+	}
+	p.rounds.mu.Lock()
+	defer p.rounds.mu.Unlock()
+	for i := range p.rounds.log {
+		// The time finds it: a container that was updated has a new ID.
+		if entry := &p.rounds.log[i]; entry.Kind == PatrolLogUpdated && entry.At.Equal(run.At) {
+			entry.Summary = run.Summary
+			if err := p.rounds.save(); err != nil {
+				log.Warn().Err(err).Msg("Patrol could not save its log")
+			}
+			return
+		}
+	}
+}
+
+// moveLog keeps what the log says about a container with it when it is
+// recreated, so that each entry still leads there.
+func (p *PatrolService) moveLog(from, to string) {
+	if p.rounds == nil {
+		return
+	}
+	p.rounds.mu.Lock()
+	defer p.rounds.mu.Unlock()
+	changed := false
+	for i := range p.rounds.log {
+		if canonicalPatrolScopeToken(p.rounds.log[i].ResourceID) == canonicalPatrolScopeToken(from) {
+			p.rounds.log[i].ResourceID, changed = to, true
+		}
+	}
+	if changed {
+		if err := p.rounds.save(); err != nil {
+			log.Warn().Err(err).Msg("Patrol could not save its log")
+		}
 	}
 }
 

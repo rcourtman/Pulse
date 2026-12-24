@@ -3,6 +3,7 @@
 ## Highlights
 
 - **New in Preview: Software updates.** See pending package updates and container image changes in one place. Package update checks are optional: you turn them on or off for each Linux machine with one command. Checks never install packages.
+- **Patrol can keep machines and containers updated (Pro).** Choose which ones and when. Patrol installs one at a time, checks for 15 minutes that everything still works, and stops and tells you if something broke. **Update now** starts it straight away. It is off until you turn it on. See [the Patrol guide](../AI.md#let-patrol-install-updates).
 
 ## Breaking changes
 
@@ -27,5 +28,5 @@ The agent uses local package lists, sends results to Pulse and any configured ob
 
 - **Actions is now inside Alerts.** Open **Alerts → Actions** to review approvals and past results. The Alerts tab counts waiting approvals in blue. Existing `/actions` links still work.
 - **The Availability tab appears once you have a check.** Without one, the tab is hidden. Add your first check in **Settings → Availability checks**.
-- **Patrol's everyday checks start by themselves if you use AI.** They use no AI, change nothing and send no notifications. They stay off if you had turned Patrol off. Turn them on or off with **Everyday checks** in **Settings → Pulse Intelligence → Patrol**.
+- **Patrol's everyday checks start by themselves.** They use no AI, change nothing and send no notifications. In stable releases you see them once AI is turned on. Beta versions can show them without AI too. They stay off if you had turned Patrol off. Turn them on or off with **Everyday checks** in **Settings → Pulse Intelligence → Patrol**.
 - **CPU and critical temperature alerts wait five minutes.** Short bursts no longer open an alert. A delay you set yourself still applies.

@@ -9488,3 +9488,28 @@ update still stops the schedule, and nothing starts after the window closes.
 
 Proofs: `TestPatrolTriesASkippedUpdateThroughTheWindow` and
 `TestPatrolInstallsOnceABusyMachineIsFree` in `internal/ai/patrol_updates_test.go`.
+
+### Patrol checks that an update broke nothing (24 December 2026)
+
+`internal/ai/patrol_update_watch.go` notes before an update which signs of life are good:
+the resource runs, its availability checks answer, its connected app answers. It reads the
+same signs from 2 to 15 minutes afterwards. A sign that stays bad for 3 minutes turns the
+run into `failed`, stops the schedule and raises one finding, which names the earlier image
+or the last backup. Data that is missing is waited for up to 30 minutes and never counts as
+trouble. While this runs, nothing else is installed there.
+
+Several resources that wait for the same packages take turns: the first gets them alone,
+the others wait until it still works and are refused them for 24 hours if it broke.
+
+`UpdateNow` opens a window of its own for up to 4 hours. It ends once Patrol has done what
+was waiting. Every other rule of the schedule applies.
+
+`PatrolUpdatePlan.Machine` records the guest and the agent a schedule was made for. Patrol
+installs nothing when another one has that ID, until the schedule is saved again. A
+schedule from before adopts the guest that is there. A backup rule is refused where
+Pulse sees no backups, and a backup dated ahead of the clock does not count.
+
+The log keeps up to 300 entries about updates apart from the 300 others.
+
+Proofs: `patrol_update_watch_test.go`, `patrol_update_machine_test.go`,
+`patrol_updates_test.go`.

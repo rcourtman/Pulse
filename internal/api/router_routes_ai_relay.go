@@ -188,7 +188,7 @@ func (r *Router) registerAIRelayRoutesGroup() {
 	// changing one needs the authority to do both.
 	patrolUpdatesRead := RequireScope(config.ScopeAIExecute, r.aiSettingsHandler.HandlePatrolUpdates)
 	patrolUpdatesWrite := RequireScope(config.ScopeAIExecute, requireActionCapability(r.config, r.authorizer, auth.ActionApprove,
-		requireActionCapability(r.config, r.authorizer, auth.ActionExecute, r.aiSettingsHandler.HandlePatrolUpdates)))
+		requireActionCapability(r.config, r.authorizer, auth.ActionExecute, r.requirePatrolUpdateAuthority(r.aiSettingsHandler.HandlePatrolUpdates))))
 	r.mux.HandleFunc("/api/ai/patrol/updates", RequireAuth(r.config, func(w http.ResponseWriter, req *http.Request) {
 		if req.Method == http.MethodGet {
 			patrolUpdatesRead(w, req)

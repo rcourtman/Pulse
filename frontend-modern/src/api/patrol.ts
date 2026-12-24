@@ -411,6 +411,8 @@ export interface PatrolUpdateStatus {
   fix_host_id?: string;
   /** Why it may not install them right now. */
   blocked?: string;
+  /** The ID belongs to another machine than the one the schedule was made for. */
+  changed?: boolean;
   /** The window is open and Patrol still means to install in it. */
   due?: boolean;
   /** Patrol is installing updates here now. */
@@ -445,6 +447,8 @@ export interface PatrolUpdatePlan extends PatrolUpdateSchedule {
     summary: string;
     action_id?: string;
   };
+  /** Set while Patrol looks whether its last update broke something. */
+  watch?: { from: string };
 }
 
 export interface PatrolUpdateView {
@@ -482,6 +486,18 @@ export async function savePatrolUpdates(
   return apiFetchJSON<PatrolUpdateView>('/api/ai/patrol/updates', {
     method: 'PUT',
     body: JSON.stringify({ ...schedule, resource_id: resourceId, revision }),
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+/** Installs what is waiting now, on the conditions of the saved schedule. */
+export async function installPatrolUpdatesNow(
+  resourceId: string,
+  revision: number,
+): Promise<PatrolUpdateView> {
+  return apiFetchJSON<PatrolUpdateView>('/api/ai/patrol/updates', {
+    method: 'POST',
+    body: JSON.stringify({ resource_id: resourceId, revision }),
     headers: { 'Content-Type': 'application/json' },
   });
 }

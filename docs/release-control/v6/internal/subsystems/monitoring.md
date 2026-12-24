@@ -11935,3 +11935,11 @@ inventory. It adds no polling. Proof: `container_package_updates_test.go`.
 reports one. Each poll dropped the link that the agent's next report restored, which
 changed the parent of every guest on the node. Any other address that the agent
 does not report still counts as before. Proof: `state_host_test.go`.
+
+### A linked check follows its container (24 December 2026)
+
+`internal/monitoring/availability_link_migration.go` remembers the host and name of a
+container that somebody linked a check to, as `linkedContainer`. When the container is
+recreated, the link moves to the one container with that name on that host. Two namesakes,
+another host or a link that was changed since leave it alone. Checks made from a published
+port keep following `dockerPort`. Proof: `availability_link_migration_test.go`.

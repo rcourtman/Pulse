@@ -222,8 +222,8 @@ func TestPatrolLogFollowsProblems(t *testing.T) {
 	h.round(time.Hour)
 	h.resources[0].Status = unifiedresources.StatusOnline
 	h.round(time.Hour)
-	h.patrol.logUpdate("app", PatrolUpdateRun{At: h.now, State: PatrolUpdateInstalled, Summary: "Installed 3 updates."})
-	h.patrol.logUpdate("app", PatrolUpdateRun{At: h.now, State: PatrolUpdateChecked})
+	h.patrol.logUpdate("app", "", PatrolUpdateRun{At: h.now, State: PatrolUpdateInstalled, Summary: "Installed 3 updates."})
+	h.patrol.logUpdate("app", "", PatrolUpdateRun{At: h.now, State: PatrolUpdateChecked})
 
 	var got []string
 	for _, entry := range h.patrol.Log() {

@@ -3375,3 +3375,12 @@ While somebody has a resource's Patrol tab open, `PatrolUpdateSchedule.tsx` asks
 its updates every 15 seconds and refreshes `patrolRoundsStore` with them. A finished
 update and the security check above it then change together.
 Proof: `PatrolUpdateSchedule.test.tsx`.
+
+### Update now, and a list of only the updates (24 December 2026)
+
+A schedule offers **Update now**, and a group with one schedule **Update N now** behind a
+confirmation that says what happens. Both show only while something waits and Patrol may
+install it. While Patrol checks an update, the schedule says so. **What Patrol noticed and
+did** can show only the updates once it holds other entries too.
+Proofs: `PatrolUpdateSchedule.test.tsx`, `PatrolUpdatesPanel.test.tsx`,
+`patrolRounds.test.tsx`.

@@ -77,9 +77,13 @@ Patrol is a scheduled model workflow that builds a rich, system-wide snapshot an
 
 ### What Patrol checks by itself
 
-With AI turned on, Patrol also looks at everything Pulse monitors every 5
-minutes. These checks need no setup and send nothing to your AI provider. They
-use only what Pulse already collects, and change nothing.
+Patrol also looks at everything Pulse monitors every 5 minutes. These checks
+need no setup and send nothing to your AI provider. They use only what Pulse
+already collects, and change nothing.
+
+> **Do you need AI for this?** In stable releases Patrol shows once AI is turned
+> on. Beta versions after v6.12.0-beta.1 show it without AI too. The checks here, your
+> instructions, connected apps and scheduled updates never need an AI model.
 
 | Check | It needs you when |
 | --- | --- |
@@ -103,8 +107,9 @@ with package update checks turned on. [How to turn them on](UNIFIED_AGENT.md).
   it or turn it off instead.
 - **Look now** checks again straight away.
 - **Turn off these checks** stops them all. Your own instructions keep working.
-- **Turning AI off** hides these checks. Update schedules and instructions you
-  already gave Patrol keep working, and stay in sight so that you can stop them.
+- **Turning AI off** hides these checks in stable releases. Update schedules and
+  instructions you already gave Patrol keep working in every version, and stay in
+  sight so that you can stop them.
 
 These checks don't send notifications. [Alerts](ALERTING.md) and your own
 instructions do. What Patrol noticed, what cleared up and which updates it
@@ -112,8 +117,8 @@ installed are listed under **Patrol → Activity**.
 
 ### Tell Patrol what to look after
 
-With AI turned on, open a VM, container or machine and choose the **Patrol** tab.
-Write what you want in your own words, for example “tell me if it stops, or if
+Open a VM, container or machine and choose the **Patrol** tab. In stable releases
+it shows once AI is turned on. Write what you want in your own words, for example “tell me if it stops, or if
 the disk is about to fill up”. Patrol shows how it understood each part before it
 starts anything.
 
@@ -178,7 +183,7 @@ it can't read by itself. Watching never changes anything on your machines.
 
 Instructions, app connections and update schedules stay with a Docker container
 when it is recreated, for example by an update, as long as its name and host
-stay the same.
+stay the same. An availability check linked to the container stays with it too.
 
 #### Let Patrol install updates
 
@@ -198,7 +203,7 @@ containers you choose. It is off everywhere until you turn it on.
 | --- | --- | --- |
 | Debian, Ubuntu and other systems that use APT | The waiting system updates. It never removes a package or restarts the machine, and tells you when a restart is needed | A current Pulse agent that runs as its systemd service, with commands and package update checks turned on. [How to turn them on](UNIFIED_AGENT.md) |
 | A Debian or Ubuntu LXC container | The same, inside it | The Pulse agent on its Proxmox node, set up as above. Nothing has to be installed in the container. A Pulse agent inside it works too |
-| A Proxmox machine itself | Nothing. Proxmox needs a full upgrade, which can also remove packages. Update it in Proxmox, under **Updates** | Patrol still says when updates are waiting |
+| A Proxmox machine itself | Nothing. Proxmox needs a full upgrade, which can also remove packages. Update it in Proxmox, under **Updates** | Patrol still says when updates are waiting. The same goes for Proxmox Backup Server and Proxmox Mail Gateway, also inside a VM or container |
 | A VM | The same, inside it | The Pulse agent inside it |
 | A Docker container | The latest version of its image | Commands turned on for the agent on its host. Containers from a registered Compose file, and containers that share a network with others, still need your review each time |
 
@@ -206,20 +211,36 @@ containers you choose. It is off everywhere until you turn it on.
   by themselves. When nothing seems to be waiting, Patrol refreshes the package
   lists once in each window, then installs what turned up. Until then, Patrol
   doesn't call a system up to date when its lists are missing or over a month old.
-- **One at a time.** Patrol updates one machine or container at a time, so a bad
-  update can't reach all of them at once.
+- **Update now.** Select **Update now** on one machine or container, or **Update
+  … now** for everything that shares a schedule. Patrol starts within a minute or
+  two instead of waiting for the window, and the same rules apply.
+- **One at a time.** Patrol updates one machine or container at a time. When
+  several wait for the same APT packages, the first one gets them alone. The
+  others wait until it has worked for 15 minutes, and get none of them if
+  something broke. Containers don't wait for each other.
+- **It checks that everything still works.** Before an update, Patrol notes what
+  works: whether the machine or container is running, its
+  [availability checks](CONFIGURATION.md) and its connected app. It looks at the
+  same things for 15 minutes afterwards. If one of them goes wrong and stays wrong
+  for three minutes, Patrol tells you under **Needs you**, stops updating that
+  machine and says what you can go back to: the earlier image of a container, or
+  the last backup. Patrol doesn't go back by itself. To let it notice more, add an
+  availability check or connect the app.
 - **Backups first.** For a VM or LXC container you can require a recent backup.
   Without one Patrol installs nothing and says so.
+- **The guest you chose.** Proxmox can give the ID of a deleted guest to a new
+  one. If that happens, or another Pulse agent starts to answer for a VM, Patrol
+  installs nothing there until you select **Carry on**.
 - **When something goes wrong.** A machine that is slow gets a minute to answer. If it
   is too busy, or an update can't start for another reason, nothing is changed and Patrol
   tries again every 10 to 15 minutes, up to 8 times in the same window. If something about
   the machine changed since Patrol planned the update, it plans again. If an update fails
-  partway, Patrol tells you and stops updating that machine until you save the schedule
-  again.
+  partway, Patrol tells you and stops updating that machine until you select
+  **Carry on** next to it, under **Your instructions**.
 - **When a schedule can't run.** If Patrol can't do what you asked, for example
   because commands were turned off or there was no recent backup, it is listed
   under **Needs you** with the reason. Each update Patrol installed or skipped is
-  listed by name under **Activity**.
+  listed by name under **Activity**. Select **Updates** there to see only those.
 - **You can always stop it.** The emergency stop and a **never automatic** setting on
   a resource win over every schedule. The end of the window stops new updates from
   starting. An update that has already begun is always finished, because breaking

@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -46,10 +47,56 @@ type PatrolUpdatePlan struct {
 
 	// Stopped is set after an update failed. Patrol leaves the resource alone
 	// until a person saves the schedule again.
-	Stopped bool             `json:"stopped,omitempty"`
-	LastRun *PatrolUpdateRun `json:"last_run,omitempty"`
+	Stopped bool `json:"stopped,omitempty"`
+	// Machine is the one the schedule was made for.
+	Machine PatrolUpdateMachine `json:"machine,omitzero"`
+	LastRun *PatrolUpdateRun    `json:"last_run,omitempty"`
+
+	// Watch is set while Patrol looks whether its last update broke something.
+	Watch *PatrolUpdateWatch `json:"watch,omitempty"`
+	// Asked is set when a person wants the updates now, whatever the schedule.
+	Asked *PatrolUpdateAsk `json:"asked,omitempty"`
 
 	Progress PatrolUpdateProgress `json:"progress"`
+}
+
+// PatrolUpdateMachine tells one guest from another that gets the same ID later.
+// It is empty for anything whose ID already does that.
+type PatrolUpdateMachine struct {
+	GuestUID string `json:"guest_uid,omitempty"`
+	Name     string `json:"name,omitempty"`
+	// AgentID is the agent inside the guest that installs the updates.
+	AgentID string `json:"agent_id,omitempty"`
+}
+
+// Same compares only what is known about both. A name can change, so it counts
+// only where Proxmox gave no lasting ID.
+func (m PatrolUpdateMachine) Same(now PatrolUpdateMachine) bool {
+	if m.AgentID != "" && now.AgentID != "" && m.AgentID != now.AgentID {
+		return false
+	}
+	if m.GuestUID != "" && now.GuestUID != "" {
+		return m.GuestUID == now.GuestUID
+	}
+	return m.Name == "" || now.Name == "" || m.Name == now.Name
+}
+
+// learned adds what has become known about the same machine.
+func (m PatrolUpdateMachine) learned(now PatrolUpdateMachine) PatrolUpdateMachine {
+	if !m.Same(now) {
+		return m
+	}
+	return PatrolUpdateMachine{
+		GuestUID: cmp.Or(now.GuestUID, m.GuestUID),
+		Name:     cmp.Or(now.Name, m.Name),
+		AgentID:  cmp.Or(now.AgentID, m.AgentID),
+	}
+}
+
+// PatrolUpdateAsk is a person who doesn't want to wait for the next window.
+type PatrolUpdateAsk struct {
+	At time.Time `json:"at"`
+	By string    `json:"by,omitempty"`
 }
 
 // PatrolUpdateProgress is where Patrol is within one window.
@@ -69,8 +116,17 @@ type PatrolUpdateProgress struct {
 	Looking bool `json:"looking,omitempty"`
 	// GapSince is when Patrol first could not update it in this window.
 	GapSince time.Time `json:"gap_since,omitzero"`
+	// Name is what the resource was called. A container is gone for a moment
+	// when it has just been updated.
+	Name string `json:"name,omitempty"`
 	// Updates says what is being installed.
 	Updates string `json:"updates,omitempty"`
+	// Packages names all of it.
+	Packages []string `json:"packages,omitempty"`
+	// Worked are the signs of life that were good before the update.
+	Worked []string `json:"worked,omitempty"`
+	// Previous is the image a container ran before the update.
+	Previous string `json:"previous,omitempty"`
 }
 
 type PatrolUpdateState string
@@ -91,6 +147,10 @@ type PatrolUpdateRun struct {
 	State    PatrolUpdateState `json:"state"`
 	Summary  string            `json:"summary"`
 	ActionID string            `json:"action_id,omitempty"`
+	// Packages are the ones that were installed.
+	Packages []string `json:"packages,omitempty"`
+	// StillWorked is set once what worked before still did a while later.
+	StillWorked bool `json:"still_worked,omitempty"`
 }
 
 func (p PatrolUpdatePlan) normalized() (PatrolUpdatePlan, error) {
@@ -134,8 +194,36 @@ func (p PatrolUpdatePlan) windowMinutes() int {
 	return (p.EndMinute - p.StartMinute + 24*60) % (24 * 60)
 }
 
-// OpenWindow returns when the window that contains now started.
+// patrolUpdateAskFor is how long Patrol tries when a person asked for it now.
+// Many machines take turns, so the last of them may have to wait a while.
+const patrolUpdateAskFor = 4 * time.Hour
+
+// OpenWindow returns when the window that contains now started. A person who
+// asks for the updates now opens one of its own.
 func (p PatrolUpdatePlan) OpenWindow(now time.Time) (time.Time, bool) {
+	if p.asked(now) {
+		return p.Asked.At, true
+	}
+	return p.scheduledWindow(now)
+}
+
+func (p PatrolUpdatePlan) asked(now time.Time) bool {
+	if p.Asked == nil || now.Before(p.Asked.At) || !now.Before(p.Asked.At.Add(patrolUpdateAskFor)) {
+		return false
+	}
+	// It is over once Patrol has done it, and does not cover what comes later.
+	return !(p.Progress.Done && p.Progress.Window.Equal(p.Asked.At))
+}
+
+// AskedBy says who asked for the updates now, while Patrol is acting on that.
+func (p PatrolUpdatePlan) AskedBy(now time.Time) (string, bool) {
+	if !p.asked(now) {
+		return "", false
+	}
+	return p.Asked.By, true
+}
+
+func (p PatrolUpdatePlan) scheduledWindow(now time.Time) (time.Time, bool) {
 	location, err := time.LoadLocation(p.Timezone)
 	if err != nil {
 		return time.Time{}, false
@@ -253,7 +341,7 @@ func (s *PatrolUpdatePlanStore) Save(plan PatrolUpdatePlan, now time.Time) (Patr
 			return fmt.Errorf("%w: Patrol can keep at most %d things updated.", ErrPatrolUpdatePlanInvalid, maxPatrolUpdatePlans)
 		}
 		plan.Revision, plan.UpdatedAt = current.Revision+1, now.UTC()
-		plan.Stopped, plan.LastRun, plan.Progress = false, current.LastRun, PatrolUpdateProgress{}
+		plan.Stopped, plan.LastRun, plan.Watch, plan.Progress = false, current.LastRun, current.Watch, PatrolUpdateProgress{}
 		if current.Progress.RequestID != "" {
 			plan.Progress = current.Progress
 		}
@@ -261,6 +349,32 @@ func (s *PatrolUpdatePlanStore) Save(plan PatrolUpdatePlan, now time.Time) (Patr
 		return nil
 	})
 	return plan, err
+}
+
+// Ask opens a window right now, for a person who doesn't want to wait.
+func (s *PatrolUpdatePlanStore) Ask(resourceID, by string, revision uint64, now time.Time) error {
+	if s == nil {
+		return errors.New("patrol update storage is unavailable")
+	}
+	return s.change(func(plans map[string]PatrolUpdatePlan) error {
+		key := canonicalPatrolScopeToken(resourceID)
+		plan, found := plans[key]
+		switch {
+		case !found:
+			return fmt.Errorf("%w: Patrol doesn't keep this updated yet.", ErrPatrolUpdatePlanInvalid)
+		case plan.Revision != revision:
+			return ErrPatrolUpdatePlanConflict
+		case plan.Stopped:
+			return fmt.Errorf("%w: Patrol stopped here after an update went wrong. Let it carry on first.", ErrPatrolUpdatePlanInvalid)
+		case plan.Progress.RequestID != "":
+			return fmt.Errorf("%w: Patrol is already working on it.", ErrPatrolUpdatePlanInvalid)
+		case plan.Watch != nil:
+			return fmt.Errorf("%w: Patrol is still checking the last update here.", ErrPatrolUpdatePlanInvalid)
+		}
+		plan.Asked, plan.Progress = &PatrolUpdateAsk{At: now.UTC(), By: by}, PatrolUpdateProgress{}
+		plans[key] = plan
+		return nil
+	})
 }
 
 func (s *PatrolUpdatePlanStore) Delete(resourceID string) error {

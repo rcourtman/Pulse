@@ -234,6 +234,22 @@ func TestPatrolUpdateScheduleRequests(t *testing.T) {
 	if response := send(http.MethodGet, "", ""); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"resources":[{"resource_id":"agent:host-1"`) || !strings.Contains(response.Body.String(), `"days":["sun"]`) {
 		t.Fatalf("list: %d %s", response.Code, response.Body)
 	}
+	// Asking for the updates now needs the same page, and Pro.
+	const ask = `{"resource_id":"agent:host-1","revision":1}`
+	f.licensed = false
+	if response := send(http.MethodPost, "", ask); response.Code != http.StatusPaymentRequired {
+		t.Fatalf("now, without Pro: %d %s", response.Code, response.Body)
+	}
+	f.licensed = true
+	if response := send(http.MethodPost, "", strings.Replace(ask, "1}", "7}", 1)); response.Code != http.StatusConflict {
+		t.Fatalf("now, from an outdated page: %d %s", response.Code, response.Body)
+	}
+	if response := send(http.MethodPost, "", ask); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"due":true`) {
+		t.Fatalf("now: %d %s", response.Code, response.Body)
+	}
+	if response := send(http.MethodPost, "", strings.Replace(ask, "host-1", "host-2", 1)); response.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("now, without a schedule: %d %s", response.Code, response.Body)
+	}
 	if response := send(http.MethodDelete, "?resource_id=agent:host-1", ""); response.Code != http.StatusNoContent {
 		t.Fatalf("removed: %d", response.Code)
 	}
@@ -569,5 +585,25 @@ func TestPatrolKnowsWhichRefusalsPass(t *testing.T) {
 		if patrolUpdateRefusalPasses(reason) != passes {
 			t.Errorf("%s: want %v", reason, passes)
 		}
+	}
+}
+
+func TestPatrolNamesTheImageToGoBackTo(t *testing.T) {
+	const digest = "sha256:0123"
+	for image, want := range map[string]string{
+		"nginx:latest":              "nginx@" + digest,
+		"nginx":                     "nginx@" + digest,
+		"registry.lan:5000/app":     "registry.lan:5000/app@" + digest,
+		"registry.lan:5000/app:2.1": "registry.lan:5000/app@" + digest,
+		"ghcr.io/a/b:1@sha256:4567": "ghcr.io/a/b@" + digest,
+		"sha256:89ab":               "",
+		"":                          "",
+	} {
+		if got := patrolPreviousImage(image, digest); got != want {
+			t.Errorf("%q: got %q, want %q", image, got, want)
+		}
+	}
+	if got := patrolPreviousImage("nginx", ""); got != "" {
+		t.Errorf("without a digest: %q", got)
 	}
 }

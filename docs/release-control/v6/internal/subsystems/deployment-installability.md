@@ -4952,6 +4952,13 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+### Unreleased notes: Patrol updates and Patrol without AI (24 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` lists scheduled updates by Patrol as a Pro
+highlight that is off until somebody turns it on. It says that the everyday checks start by
+themselves, that stable releases show them once AI is on and that beta versions can show
+them without AI, because `patrolWithoutAI` can be at another stage in each.
+
 ### Browser helpers follow Patrol's page (23 December 2026)
 
 `tests/integration/tests/helpers.ts` opens the alert review from Patrol's Overview.

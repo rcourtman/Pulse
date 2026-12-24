@@ -2112,6 +2112,7 @@ func TestRelayMobileAccessScopeDeniesAdjacentAIRoutes(t *testing.T) {
 		{method: http.MethodPost, path: "/api/ai/patrol/rounds", body: `{}`, want: config.ScopeAIExecute},
 		{method: http.MethodGet, path: "/api/ai/patrol/updates?resource_id=x", body: "", want: config.ScopeAIExecute},
 		{method: http.MethodPut, path: "/api/ai/patrol/updates", body: `{}`, want: config.ScopeAIExecute},
+		{method: http.MethodPost, path: "/api/ai/patrol/updates", body: `{}`, want: config.ScopeAIExecute},
 		{method: http.MethodDelete, path: "/api/ai/patrol/updates?resource_id=x", body: "", want: config.ScopeAIExecute},
 		{method: http.MethodDelete, path: "/api/ai/patrol/findings", body: "", want: config.ScopeAIExecute},
 		{method: http.MethodPost, path: "/api/ai/findings/finding-1/reinvestigate", body: `{}`, want: config.ScopeAIExecute},

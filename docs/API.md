@@ -2774,7 +2774,12 @@ Runs a focused investigation for an alert payload (used by the UI).
     with its `last_run`. `installing` is set while Patrol installs. `due` is set
     while the window is open and Patrol still means to install in it. The `state` of
     a run is `installed`, `checked` (looked for new updates), `skipped`, `running` or
-    `failed`.
+    `failed`. `packages` names the APT packages a run installed.
+  - `plan.watch` is set while Patrol looks whether an update broke something.
+    `worked` lists what worked before it: `running`, `app` and `check:` followed by
+    the ID of an availability check. `still_worked` is then set on the run, or the
+    run becomes `failed` and `plan.stopped` is set. `plan.asked` says who asked for
+    an update outside the schedule, and when.
   - `gap` says why Patrol can't install updates. When setup changes that, `fix` is
     `agent`, `commands` or `update_checks`, and `fix_host_id` is the machine whose
     Pulse agent needs it.
@@ -2786,7 +2791,18 @@ Runs a focused investigation for an alert payload (used by the UI).
     "backup_days", "revision"}`. `days` holds `mon` to `sun`, empty for every day.
     The minutes count from midnight in `timezone`. Lets Patrol install updates on
     this one resource in that window. Returns `402` without Pro, `409` when the
-    schedule changed since `revision`, and `422` when Patrol can't update it.
+    schedule changed since `revision`, and `422` when Patrol can't update it, or
+    when `backup_days` is set for something Proxmox doesn't back up. An API token
+    must belong to a person who may approve and run actions. `plan.machine` records
+    which guest the schedule is for. If another guest gets the same VMID, Patrol
+    sets `changed` in `status` and stops until the schedule is saved again.
+- `POST /api/ai/patrol/updates` (`ai:execute`, and permission to approve and
+  execute actions, Pro only)
+  - Body: `{"resource_id", "revision"}`. Installs what is waiting without waiting
+    for the window, under the rules of the saved schedule. Patrol starts on its next
+    round, so read `plan.last_run` for the result. Returns `402` without Pro, `409`
+    when the schedule changed since `revision`, and `422` when there is no schedule
+    or Patrol can't update it.
 - `DELETE /api/ai/patrol/updates?resource_id={resource_id}` (`ai:execute`, and
   permission to approve and execute actions)
 - `GET /api/ai/patrol/history` (`ai:execute`)
@@ -3161,7 +3177,9 @@ delivery still depend on the Pulse server. Missing reports are not proof of a
 target outage. See [probe coverage and outage limits](CONFIGURATION.md#external-probes-pro).
 
 An explicit `linkedResourceId` is authoritative and fails closed when it
-cannot resolve. Without it, Pulse correlates only on one exact normalized IP
+cannot resolve. A link to a Docker container follows it when it is recreated under
+the same name on the same host. `linkedContainer` holds what Pulse remembers for
+that. It is read-only, and ignored in requests. Without it, Pulse correlates only on one exact normalized IP
 or hostname match. Zero matches remain standalone and multiple matches remain
 ambiguous; Pulse does not guess. Every configured target remains a distinct
 `network-endpoint` in `/api/resources`, including correlated targets. A

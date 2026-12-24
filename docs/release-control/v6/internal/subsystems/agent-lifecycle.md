@@ -13028,3 +13028,11 @@ line until the stuck process exits, so stuck processes do not pile up and the sa
 tool still works with other arguments. A stuck `nvidia-smi` is logged
 once, and GPU readings return by themselves. Proof: `internal/hostagent/sysinfo_test.go`,
 `internal/hostagent/agent_sensors_test.go`.
+
+### Which machines Patrol leaves alone (24 December 2026)
+
+`internal/api/patrol_updates.go` refuses scheduled updates for Proxmox Backup Server, Mail
+Gateway and VE also when the agent runs inside a guest, and when the waiting packages show
+that a machine runs one. When more than one reporting agent is linked to a guest, Patrol
+updates through none of them. What agents report and how they install are unchanged.
+Proof: `patrol_updates_safety_test.go`.

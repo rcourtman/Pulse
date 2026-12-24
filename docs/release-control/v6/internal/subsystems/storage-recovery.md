@@ -10766,3 +10766,10 @@ their alerts and recovery data are unchanged.
 
 `internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
 container's status as unknown. The backup rule for updates and recovery data are unchanged.
+
+### A backup rule Patrol can keep (24 December 2026)
+
+An update schedule may ask for a recent backup only for a Proxmox VM or container, where
+Pulse sees the backups. A backup dated more than 5 minutes ahead counts as missing. After
+an update that broke something, the finding gives the age of the last backup. Patrol never
+restores. Proofs: `patrol_updates_safety_test.go`, `patrol_update_machine_test.go`.
