@@ -1201,6 +1201,13 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 		return
 	}
 
+	// Docker starts the count again at 0 when someone starts or restarts the
+	// container, so a lower count is that many restarts since. A report without
+	// a start time carries no inspected count and says nothing about restarts.
+	if restartCount < record.lastCount && container.StartedAt != nil {
+		record.lastCount = 0
+	}
+
 	// If restart count increased, track it
 	if restartCount > record.lastCount {
 		record.increases = append(record.increases, dockerRestartIncrease{at: now, count: restartCount - record.lastCount})

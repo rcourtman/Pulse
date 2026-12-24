@@ -1040,6 +1040,10 @@ state must be explicitly true. Exit code 137 alone is only SIGKILL evidence;
 explicit false and unavailable/legacy OOM state both fail closed without an OOM
 alert. Recovery clears an existing OOM alert when the authoritative predicate
 is no longer true.
+Restart-loop detection counts restarts inside its window. Docker sets the
+count back to 0 when a person starts or restarts a container, so a lower count
+from an inspected container means that many restarts since, not none until it
+passes the old total.
 Backup-age alert attribution of an unlinked recovery rollup treats the
 subject ref's namespace field as a connection label, not a PBS namespace: it
 may match a candidate guest's instance or node only by exact normalized
