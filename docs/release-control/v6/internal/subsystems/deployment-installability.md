@@ -4977,7 +4977,7 @@ The experiment adds no installer dependency, network access or service.
 
 The next release including local APT consent must include the APT change from RELEASE_NOTES_UNRELEASED.md. Preserve the default-off upgrade warning, the Settings > Infrastructure path and the local restart instructions.
 
-The v6.12.0 notes must also carry "What moved in v6.12.0" from the same file: Actions inside Alerts, the Availability tab hidden until a first check, Patrol's everyday checks starting for installs that use AI, and the five-minute wait for CPU and critical temperature alerts. `whatsNewModel.test.ts` keeps these in the upgrade notes the app shows.
+The v6.12.0 notes must also carry "What moved in v6.12.0" from the same file: Actions inside Alerts, the Availability tab hidden until a first check, Patrol's everyday checks starting for installs that use AI, and the five-minute wait for CPU and critical temperature alerts. "Readings and alerts that may change" stays under "Upgrade notes" too, because What's New shows only the section titles it knows. `whatsNewModel.test.ts` keeps these in the upgrade notes the app shows.
 
 ### Failed imports and updates say why (24 December 2026)
 

@@ -553,6 +553,8 @@ describe('authored release notification packets', () => {
         'The Availability tab appears once you have a check',
         'everyday checks start by themselves if you use AI',
         'CPU and critical temperature alerts wait five minutes',
+        'Docker memory may read higher, and new memory alerts may appear',
+        'Restart loop alerts may appear',
       ],
     },
     {
