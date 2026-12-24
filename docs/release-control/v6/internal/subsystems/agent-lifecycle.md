@@ -496,11 +496,14 @@ PBS and datastore summaries it never serves to an agent.
 ### Uninstall errors report the service stage actually reached
 
 Missing saved-URL admission says that no service stop or disable was attempted.
-The later server-confirmation refusal instead explains that applicable
-stop/disable steps have already run, retained credentials/service files are
-not running monitoring, and no automatic restart was attempted. It requires
-trusted connectivity and same-instance registration/service-state reconciliation
-before retrying; it must not imply that retained files kept monitoring active.
+A saved plain HTTP URL to another machine is refused at the same early point:
+the lifecycle client never sends the token there, so stopping the agent first
+could not lead to a removal.
+The later server-confirmation refusal says that the agent has been stopped and
+was not restarted, and that its files and saved token were kept; it must not
+imply that retained files kept monitoring active. Both refusals print the
+operator-verified local-only cleanup from the credential removal rule: remove the machine in Pulse, move the named token files aside, rerun
+the uninstall. The installer never moves or deletes them itself.
 
 The existing Unix state fixture asserts both stages. The real-CLI/TLS removal
 controls assert the late message with quiescence-only events and unchanged
@@ -535,6 +538,13 @@ retain recovery files. Service/process operations are closed doubles, and their
 quiescence can precede refusal: retained files do not mean the service stayed
 running. This does not execute the root entry, native systemd/appliance removal
 or establish the cause of a reporter's unexplained removal failure.
+
+### Unix installer checks the service manager before replacing an agent
+
+A host with no usable service manager is refused before download, service stop
+or binary replacement, so a plain container is not left with an agent that
+nothing starts. `TestInstallSHChecksServiceManagerBeforeInstalling` covers
+systemd running and not running, OpenRC, SysV and none.
 
 ### Unix agent URL admission precedes replacement
 
@@ -573,6 +583,19 @@ actual built CLI/installer admission, inherited consent, text/JSON advice,
 file/mode preservation and trust-before-validation-before-mutation order.
 These are confined source fixtures, not original-host recovery or native
 service acceptance.
+
+### Install completion can use the agent's own report outcome
+
+The authenticated registration lookup refuses plain HTTP to anything but
+loopback and any certificate it cannot verify. For those servers it can never
+answer, so an ordinary install also reads the running agent's local listener:
+a delivered report to the primary destination counts as registered, and a
+401/403 on a report since the latest agent start counts as a rejected
+credential. The installer sends no token for this. Safe-profile migration does
+not use it and still requires the server's own proof.
+
+`TestInstallSHUsesAgentReportOutcomeWhenServerLookupCannotRun` covers delivered,
+rejected, stale, observer-only and server-proof-required cases.
 
 ### Unix installer startup failure is not successful completion
 
@@ -1182,7 +1205,9 @@ agent, real TLS, native manager, published availability or whole #1099 resolutio
 OpenRC removal must observe a complete, diagnostic-free runlevel inventory and
 a matching bounded service status before remote deregistration or local erasure.
 Started services require a successful stop; every configured runlevel, including
-operator-selected levels other than `default`, must be disabled. Independent
+operator-selected levels other than `default`, must be disabled. They are named
+one by one: `rc-update del --all` exits 1 whenever another runlevel lacks the
+service, even though it removed the links. Independent
 inventory and status readback must confirm no runlevel activation and a stopped
 service. A status exit alone is insufficient: the matching colour-free status
 line is required. Failed, empty, duplicate, malformed, diagnostic-bearing or

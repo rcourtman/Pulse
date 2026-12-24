@@ -125,12 +125,12 @@ performed by these registered installer tests.
 ### Removal refusals distinguish retained files from running services
 
 A missing saved URL with collector credentials refuses before stopping or
-disabling services, and says so. Failure to confirm server removal occurs after
-the applicable service stop/disable steps; its error must retain that ordering,
-state that retained credentials/service files do not establish running
-monitoring, and disclose that no automatic restart was attempted. Recovery
-requires trusted connectivity and reconciliation of the same-instance record
-and stopped/disabled service state before another removal attempt.
+disabling services, and says so. So does a saved plain HTTP URL to another
+machine, because the removal request is never sent there. Failure to confirm
+server removal occurs after the applicable service stop/disable steps; its
+error must say the agent was stopped, was not restarted, and kept its files and
+token. Both print how to finish by hand: remove the machine in Pulse, move the
+named token files aside, run the uninstall again.
 
 The existing Unix state fixture checks both refusal stages without changing
 its synthetic files. `TestAgentInstalledRemovalSavedTransport` exercises the
@@ -155,6 +155,15 @@ download architecture, and retain synthetic installed files unchanged. Separate
 real-CLI removal controls bind saved CA/pin and exact server confirmation to
 confined teardown; service/process doubles are not native acceptance.
 
+### Agent installer refuses hosts that cannot run a service
+
+`scripts/install.sh` checks for a usable service manager before it downloads or
+replaces anything, and exits 14 with "Nothing was changed" when there is none.
+systemd counts only when it is running, not when just its tools are installed.
+Failed preflight checks are named in text output as well as in the JSON events,
+and a failed download separates certificate problems from an unreachable
+address. The monitoring summary is printed only by an install or update.
+
 ### Agent installer completion retains failed startup
 
 The shared Unix agent completion path must return service-start failure exit
@@ -172,6 +181,14 @@ checks the production verification/completion/JSON chain, caller exit, both
 health-check modes, existing authentication refusal and synthetic state
 preservation. Confined observation doubles are not native service acceptance
 or proof of the cause of a reported offline host.
+
+### Agent installer completion works for plain LAN HTTP servers
+
+`scripts/install.sh` cannot use the authenticated registration lookup when the
+Pulse URL is non-loopback HTTP or has an unverified certificate. It then takes
+the result from the installed agent's local listener and log, so a delivered
+report completes the install and a rejected token exits 18 (`auth_rejected`)
+instead of reporting success. No token is sent for this check.
 
 ### Served agent installers publish as a complete script bundle
 

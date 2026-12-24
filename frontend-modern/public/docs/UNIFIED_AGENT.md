@@ -256,13 +256,16 @@ and inspect the script first; do not use `Invoke-Expression` on a web response:
 
 ```powershell
 $installerFile = Join-Path $setupDir 'install.ps1'
-Invoke-WebRequest -Uri 'https://pulse.example.com/install.ps1' -OutFile $installerFile -ErrorAction Stop
+Invoke-WebRequest -UseBasicParsing -Uri 'https://pulse.example.com/install.ps1' -OutFile $installerFile -ErrorAction Stop
 ```
 
-Only after a successful download and inspection, run the saved script. Clear
-an old `PULSE_TOKEN` environment value so it cannot override the file:
+Only after a successful download and inspection, run the saved script. Windows
+blocks script files by default, so the first line allows them in this window
+only. Clear an old `PULSE_TOKEN` environment value so it cannot override the
+file:
 
 ```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 Remove-Item Env:PULSE_TOKEN -ErrorAction SilentlyContinue
 & $installerFile -Url 'https://pulse.example.com' -TokenFile $tokenFile
 ```
@@ -1208,12 +1211,27 @@ installer, without a token on the command line. A different server or a new
 token cannot confirm removal of the original record. Retry only after restoring
 that connection; keep certificate verification enabled.
 
+**If the uninstall stops because Pulse could not confirm it**, for example when
+the machine was already removed in Pulse, the server is gone for good, or the
+agent uses plain HTTP, finish it by hand:
+
+1. In Pulse, open **Settings → Infrastructure** and remove the machine if it is
+   still listed.
+2. On the machine, run the `mv` command the uninstaller printed. It sets the
+   saved token aside, usually
+   `sudo mv /var/lib/pulse-agent/token /var/lib/pulse-agent/token.old`.
+3. Run the uninstall again. It now removes only what is on this machine,
+   including the token you set aside.
+
 Credential-free Unix state can still be removed locally, but local cleanup is
 not proof that Pulse removed a server record or revoked every credential.
 
 For Windows, use the [privately prepared PowerShell installer](#windows-powershell-run-as-administrator)
 in an Administrator session, not the Unix script. Use the same prepared
-session, or set `$installerFile` to the already inspected private script path:
+session, or set `$installerFile` to the already inspected private script path.
+In a new session, first run
+`Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force`, which
+lets that session alone run the script:
 
 ```powershell
 & $installerFile -Uninstall $true
@@ -2060,8 +2078,8 @@ monitoring with commands disabled remains an alternative to host-side discovery.
 # Linux
 systemctl status pulse-agent
 
-# macOS
-launchctl list | grep pulse
+# macOS (without sudo the agent is not listed)
+sudo launchctl list | grep pulse
 ```
 
 ```powershell
