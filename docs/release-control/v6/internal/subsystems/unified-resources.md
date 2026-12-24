@@ -10860,6 +10860,11 @@ The connected stacked-model controls retain explicit aggregate fallback tests;
 the browser fixture checks mixed and all-unknown lists in the actual summaries
 as well as both drawers, including live replacement at narrow widths.
 
+Host details keep each filesystem's reported percentage (`toAgentDisks`), so
+they read as the disk alert does. Docker's Disk sort follows the fullest listed
+filesystem, which is the one its cell shows. `filesystemByteUsage.test.ts` pins
+the shared reading.
+
 Platform drawers repeat their row's status verdict. Every table that opens a
 `ResourceDetailDrawer` through `PlatformResourceDetailTableRow` passes the same
 `StatusIndicator` its row dot renders (`statusIndicator`), so staleness,
