@@ -1621,7 +1621,7 @@ it, use the snooze and unsnooze endpoints below.
   preserves `lastSuccessAt`, and shutdown or configuration changes fence
   superseded cycles from overwriting clean shutdown records or the new
   destination's status.
-- `POST /api/alerts/activate` enables notification delivery and can notify about existing unacknowledged critical alerts. It is not a maintenance toggle, and there is no matching `/api/alerts/deactivate` endpoint.
+- `POST /api/alerts/activate` enables notification delivery and sends the open alerts that were never sent, plus every open critical one. Acknowledged alerts are left out. Turning delivery on through `PUT /api/alerts/config` does the same. It is not a maintenance toggle, and there is no matching `/api/alerts/deactivate` endpoint.
 - `GET /api/alerts/active` (see [Active alerts](#active-alerts) for live `metricStatus` evaluation fields)
 - `GET /api/alerts/delivery-diagnosis?alertIdentifier=<alert-id>` (omit `alertIdentifier` to get the diagnosis array for every active alert)
 - `GET /api/alerts/events?alertIdentifier=<alert-id>&type=<event-type,...>&since=<RFC3339>&limit=<n>` - append-only alert event log covering lifecycle transitions and notification decisions, including suppressions with reasons. All parameters are optional, newest first. Responses include `X-Pulse-History-Complete` and `X-Pulse-History-Gap-Revision` headers alongside the event array.

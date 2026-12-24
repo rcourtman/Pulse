@@ -6465,6 +6465,7 @@ func TestCheckRateLimit(t *testing.T) {
 		// t.Parallel()
 		m := newTestManager(t)
 		m.mu.Lock()
+		m.config.ActivationState = ActivationActive
 		m.config.Schedule.MaxAlertsHour = 0
 		m.mu.Unlock()
 
@@ -6481,6 +6482,7 @@ func TestCheckRateLimit(t *testing.T) {
 		// t.Parallel()
 		m := newTestManager(t)
 		m.mu.Lock()
+		m.config.ActivationState = ActivationActive
 		m.config.Schedule.MaxAlertsHour = -1
 		m.mu.Unlock()
 
@@ -6497,6 +6499,7 @@ func TestCheckRateLimit(t *testing.T) {
 		// t.Parallel()
 		m := newTestManager(t)
 		m.mu.Lock()
+		m.config.ActivationState = ActivationActive
 		m.config.Schedule.MaxAlertsHour = 5
 		m.mu.Unlock()
 
@@ -6516,6 +6519,7 @@ func TestCheckRateLimit(t *testing.T) {
 		// t.Parallel()
 		m := newTestManager(t)
 		m.mu.Lock()
+		m.config.ActivationState = ActivationActive
 		m.config.Schedule.MaxAlertsHour = 3
 		m.mu.Unlock()
 
@@ -6540,6 +6544,7 @@ func TestCheckRateLimit(t *testing.T) {
 		// t.Parallel()
 		m := newTestManager(t)
 		m.mu.Lock()
+		m.config.ActivationState = ActivationActive
 		m.config.Schedule.MaxAlertsHour = 2
 		m.mu.Unlock()
 
@@ -6564,6 +6569,7 @@ func TestCheckRateLimit(t *testing.T) {
 		// t.Parallel()
 		m := newTestManager(t)
 		m.mu.Lock()
+		m.config.ActivationState = ActivationActive
 		m.config.Schedule.MaxAlertsHour = 2
 
 		// Pre-populate with old entries (more than 1 hour ago)
@@ -6585,6 +6591,7 @@ func TestCheckRateLimit(t *testing.T) {
 		// t.Parallel()
 		m := newTestManager(t)
 		m.mu.Lock()
+		m.config.ActivationState = ActivationActive
 		m.config.Schedule.MaxAlertsHour = 2
 
 		// Pre-populate with 1 old and 1 recent entry

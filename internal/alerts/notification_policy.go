@@ -483,6 +483,20 @@ func (m *Manager) sendHeldNotifications() {
 	}
 }
 
+// NotifyOpenAlerts sends what is still wrong when delivery is turned on: every
+// open alert that nobody was told about, and every critical one. Acknowledged
+// alerts and warnings sent before a pause are not repeated.
+func (m *Manager) NotifyOpenAlerts() {
+	m.mu.Lock()
+	for _, alert := range m.activeAlerts {
+		if alert != nil && !alert.Acknowledged && (alert.LastNotified == nil || alert.Level == AlertLevelCritical) {
+			alert.notificationHeld = true
+		}
+	}
+	m.mu.Unlock()
+	m.sendHeldNotifications()
+}
+
 func (m *Manager) recordAlertNotifiedNoLock(alert *Alert, notifiedAt time.Time) {
 	if alert == nil {
 		return
@@ -1191,14 +1205,13 @@ func (m *Manager) allowNotificationByRateLimit(trackingKey string, alert *Alert,
 }
 
 // dispatchRateLimitedNoLock dispatches an alert that just took an hourly slot
-// and gives the slot back when nothing was sent. Metric alerts are retried on
-// every poll, so while notifications are paused they would otherwise use up the
-// hour and stay quiet after delivery is turned back on.
+// and gives the slot back when nothing was sent. While delivery is off no slot
+// was taken, so there is none to give back.
 func (m *Manager) dispatchRateLimitedNoLock(trackingKey string, alert *Alert, diagnostics *notificationPolicyDiagnostics) {
 	if m.dispatchAlertLocked(alert, true, diagnostics) {
 		return
 	}
-	if used := m.alertRateLimit[trackingKey]; len(used) > 0 {
+	if used := m.alertRateLimit[trackingKey]; len(used) > 0 && m.config.ActivationState == ActivationActive {
 		m.alertRateLimit[trackingKey] = used[:len(used)-1]
 	}
 }
@@ -1212,8 +1225,9 @@ func alertIDForLog(alert *Alert) string {
 
 // checkRateLimit checks if an alert has exceeded rate limit
 func (m *Manager) checkRateLimit(alertID string) bool {
-	if m.config.Schedule.MaxAlertsHour <= 0 {
-		return true // No rate limit
+	// Nothing is sent while delivery is off, so nothing counts.
+	if m.config.Schedule.MaxAlertsHour <= 0 || m.config.ActivationState != ActivationActive {
+		return true
 	}
 
 	now := time.Now()

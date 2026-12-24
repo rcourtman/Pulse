@@ -15915,3 +15915,10 @@ manager to its Patrol service before watches start. No endpoint changed shape.
 When Proxmox reports a container's status as unknown, the update view says that Proxmox
 isn't saying whether it is running. It no longer says to start it. Only the words of `gap`
 change. Proof: `internal/api/patrol_updates_test.go`.
+
+### Turning alert delivery on (24 December 2026)
+
+`POST /api/alerts/activate`, and `PUT /api/alerts/config` when it turns delivery on, send the
+open alerts that were never sent and every open critical one, not only the criticals.
+Acknowledged alerts are left out. Neither endpoint changed shape. Proof:
+`internal/api/alerting/alerts_test.go`.

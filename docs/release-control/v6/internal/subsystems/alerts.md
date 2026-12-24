@@ -3258,7 +3258,7 @@ through `checkFlappingForDispatchLocked` only on the first dispatch of a firing
 active, unset on the new `Alert` a re-fire builds, and not persisted). Every
 later dispatch of the same firing obeys a hold that is in force and adds
 nothing to the history: a reminder after the notification cooldown, a critical
-escalation, the re-dispatch when delivery is turned on (`NotifyExistingAlert`),
+escalation, the dispatch when delivery is turned on (`NotifyOpenAlerts`),
 and the retry on every poll while delivery is not turned on. Before, a storage
 or disk alert that crossed its threshold once was counted on each of those. On
 an install with delivery pending it was declared flapping on the fifth poll,
@@ -3315,6 +3315,17 @@ never sent from its saved value, neither here nor by the held-notification worke
 has no `MetricStatus` until a reading arrives, and a reading over the limit sends it
 through the ordinary cooldown. It used to be sent again while it was only waiting out
 its recovery window. Proof: `internal/alerts/restored_critical_alert_test.go`.
+
+### Turning delivery on sends what is still wrong (24 December 2026)
+
+When `POST /api/alerts/activate` or `PUT /api/alerts/config` turns delivery on,
+`NotifyOpenAlerts` dispatches every open alert that has no `LastNotified`, plus every open
+critical one, through the ordinary delivery policy. Acknowledged alerts are left out, a
+snooze, quiet hours and monitor-only still apply, and a warning sent before a pause is not
+repeated. Notification grouping combines them into one message per window. Before, only
+criticals were sent, and a warning that is not a metric is dispatched only when it fires, so
+it was never announced. `checkRateLimit` takes no hourly slot while delivery is off.
+Proof: `internal/alerts/delivery_turned_on_test.go`.
 
 ### A deleted Proxmox guest's alerts resolve (24 December 2026)
 
