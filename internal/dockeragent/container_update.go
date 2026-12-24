@@ -1144,13 +1144,13 @@ func (a *Agent) checkDirectUpdateSafety(ctx context.Context, inspect containerty
 	}
 	if inspect.HostConfig != nil && inspect.HostConfig.AutoRemove {
 		return agentexec.NewActionPreflightError(
-			agentexec.ActionRefusalTargetPreconditionFailed,
+			agentexec.ActionRefusalDockerRemovedOnStop,
 			fmt.Errorf("cannot update %s in place because AutoRemove is enabled. Stopping it would remove the container before backup", name),
 		)
 	}
 	if anonTargets := anonymousVolumeDestinations(inspect); len(anonTargets) > 0 {
 		return agentexec.NewActionPreflightError(
-			agentexec.ActionRefusalTargetPreconditionFailed,
+			agentexec.ActionRefusalDockerUnnamedVolume,
 			fmt.Errorf("cannot update %s in place because it uses anonymous volume data (%s). Recreating it would orphan that data in a new volume", name, strings.Join(anonTargets, ", ")),
 		)
 	}

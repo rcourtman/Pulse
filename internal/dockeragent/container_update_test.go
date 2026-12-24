@@ -1205,7 +1205,7 @@ func TestUpdateContainer_RefusesUnsafeDirectReplacements(t *testing.T) {
 			logger: zerolog.Nop(),
 		}
 		result := agent.updateContainerWithProgress(context.Background(), "container1", nil)
-		if result.Success || result.ReasonCode != agentexec.ActionRefusalTargetPreconditionFailed || !strings.Contains(result.Error, "AutoRemove") || pullCalled {
+		if result.Success || result.ReasonCode != agentexec.ActionRefusalDockerRemovedOnStop || !strings.Contains(result.Error, "AutoRemove") || pullCalled {
 			t.Fatalf("result = %+v pullCalled=%t, want AutoRemove preflight refusal", result, pullCalled)
 		}
 	})
@@ -1230,7 +1230,7 @@ func TestUpdateContainer_RefusesUnsafeDirectReplacements(t *testing.T) {
 			logger: zerolog.Nop(),
 		}
 		result := agent.updateContainerWithProgress(context.Background(), "container1", nil)
-		if result.Success || result.ReasonCode != agentexec.ActionRefusalTargetPreconditionFailed || !strings.Contains(result.Error, "/var/lib/postgresql/data") || pullCalled {
+		if result.Success || result.ReasonCode != agentexec.ActionRefusalDockerUnnamedVolume || !strings.Contains(result.Error, "/var/lib/postgresql/data") || pullCalled {
 			t.Fatalf("result = %+v pullCalled=%t, want anonymous volume refusal", result, pullCalled)
 		}
 	})

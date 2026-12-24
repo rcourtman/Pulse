@@ -3034,7 +3034,7 @@ that leaves the tag on the image the container already runs refuses with
 `image_unchanged` instead of restarting the service for nothing. Each step that
 stops an update before any change names itself with a bounded refusal code
 (`target_inspection_unavailable`, `target_precondition_failed`,
-`docker_network_shared`, `target_state_changed`, `image_pull_failed`,
+`docker_unnamed_volume`, `docker_removed_on_stop`, `docker_network_shared`, `target_state_changed`, `image_pull_failed`,
 `image_unchanged`, `container_stop_failed`,
 `container_rename_failed`). A failed stop or rename call is not proof that
 nothing changed, because the daemon may have acted before the response was
