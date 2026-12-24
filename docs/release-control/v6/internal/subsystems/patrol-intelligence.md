@@ -3387,3 +3387,13 @@ row and counts once. A finding whose fix waits for approval counts as that findi
 on platform pages still count resources, because they describe the resources on that page.
 Where Summary lists what needs somebody, the tab has no number.
 Proof: `stores/__tests__/patrolRounds.test.ts`, `AppLayout.test.tsx`, `patrolRounds.test.tsx`.
+
+### Stop all changes (24 December 2026)
+
+**What Patrol keeps updated** offers **Stop all changes** to those who may change Patrol's
+settings, once something has a schedule, behind a confirmation that says it holds for everyone.
+While it holds, a notice says so with **Allow changes again**, and **Update now** is gone.
+
+A machine that waits because something else gets the same updates first says that
+(`patrolWaitsForAnother`), here and on its own Patrol tab, in place of an older reason for skipping it.
+Proof: `PatrolUpdatesPanel.test.tsx`.

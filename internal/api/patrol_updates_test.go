@@ -187,6 +187,10 @@ func TestPatrolUpdateTargets(t *testing.T) {
 	if _, gap := patrolMachineUpdateTarget(machine); !strings.Contains(gap, "Commands are not enabled") {
 		t.Errorf("commands off: %q", gap)
 	}
+	machine.Status = unified.StatusOffline
+	if target, gap := patrolMachineUpdateTarget(machine); target.fix != "" || !strings.Contains(gap, "isn't reporting") {
+		t.Errorf("a machine that is off: %q, fix %q", gap, target.fix)
+	}
 	machine = hostUpdateActionResource(time.Now())
 	machine.Sources, machine.Agent.CommandsEnabled = []unified.DataSource{unified.SourceVMware}, false
 	if target, gap := patrolMachineUpdateTarget(machine); target.fix != "" || !strings.Contains(gap, "this kind of machine") {
@@ -201,7 +205,13 @@ func TestPatrolUpdateTargets(t *testing.T) {
 
 func TestPatrolUpdateScheduleRequests(t *testing.T) {
 	f := newUpdateInstallerFixture(t, nil)
-	handler, _ := newWatchHandler(t)
+	dir := t.TempDir()
+	persistence := config.NewConfigPersistence(dir)
+	if err := persistence.SaveAIConfig(*config.NewDefaultAIConfig()); err != nil {
+		t.Fatal(err)
+	}
+	handler := newTestAISettingsHandler(&config.Config{DataPath: dir}, persistence, nil)
+	handler.SetUnifiedResourceProvider(watchedContainerProvider{})
 	patrol := handler.GetAIService(t.Context()).GetPatrolService()
 	patrol.SetUpdateInstaller(f.installer)
 	send := func(method, query, body string) *httptest.ResponseRecorder {
@@ -249,6 +259,26 @@ func TestPatrolUpdateScheduleRequests(t *testing.T) {
 	}
 	if response := send(http.MethodPost, "", strings.Replace(ask, "host-1", "host-2", 1)); response.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("now, without a schedule: %d %s", response.Code, response.Body)
+	}
+	// Stopping all changes withdraws what was asked for, and refuses more of it.
+	stop := func(body string) {
+		t.Helper()
+		response := httptest.NewRecorder()
+		handler.HandlePatrolStop(response, httptest.NewRequest(http.MethodPut, "/api/ai/patrol/stop", strings.NewReader(body)))
+		if response.Code != http.StatusOK {
+			t.Fatalf("stop: %d %s", response.Code, response.Body)
+		}
+	}
+	stop(`{"stopped":true}`)
+	if response := send(http.MethodPost, "", ask); response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "stopped all changes") {
+		t.Fatalf("now, while all changes are stopped: %d %s", response.Code, response.Body)
+	}
+	if response := send(http.MethodGet, "", ""); !strings.Contains(response.Body.String(), `"stopped":true`) {
+		t.Fatalf("the list hides the stop: %s", response.Body)
+	}
+	stop(`{"stopped":false}`)
+	if response := send(http.MethodGet, "?resource_id=agent:host-1", ""); strings.Contains(response.Body.String(), `"asked"`) {
+		t.Fatalf("asked for before the stop, and still due after it: %s", response.Body)
 	}
 	if response := send(http.MethodDelete, "?resource_id=agent:host-1", ""); response.Code != http.StatusNoContent {
 		t.Fatalf("removed: %d", response.Code)
@@ -599,11 +629,11 @@ func TestPatrolNamesTheImageToGoBackTo(t *testing.T) {
 		"sha256:89ab":               "",
 		"":                          "",
 	} {
-		if got := patrolPreviousImage(image, digest); got != want {
+		if got := patrolImageByDigest(image, digest); got != want {
 			t.Errorf("%q: got %q, want %q", image, got, want)
 		}
 	}
-	if got := patrolPreviousImage("nginx", ""); got != "" {
+	if got := patrolImageByDigest("nginx", ""); got != "" {
 		t.Errorf("without a digest: %q", got)
 	}
 }

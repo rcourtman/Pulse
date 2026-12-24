@@ -17,6 +17,8 @@ import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   PATROL_CHECKS_UPDATE,
+  PATROL_WAITS_FOR_ANOTHER,
+  patrolWaitsForAnother,
   PATROL_UPDATES_REFRESH_MS,
   canUpdateNow,
   describePatrolUpdateSchedule,
@@ -111,6 +113,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
     );
   };
 
+  const waitsForAnother = () => Boolean(view() && patrolWaitsForAnother(view()!));
   const waiting = (status: PatrolUpdateView['status']) =>
     status.waiting > 1
       ? `${status.waiting} updates are waiting.`
@@ -210,15 +213,22 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                               (!status().changed && status().blocked) ||
                               [
                                 waiting(status()),
-                                status().due && status().waiting > 0
-                                  ? `Patrol installs ${status().waiting === 1 ? 'it' : 'them'} in a few minutes.`
-                                  : '',
+                                waitsForAnother()
+                                  ? PATROL_WAITS_FOR_ANOTHER
+                                  : status().due && status().waiting > 0
+                                    ? `Patrol installs ${status().waiting === 1 ? 'it' : 'them'} in a few minutes.`
+                                    : '',
                               ]
                                 .filter(Boolean)
                                 .join(' ')
                             )}
                             <Show
-                              when={!saved().stopped && !status().installing && saved().last_run}
+                              when={
+                                !saved().stopped &&
+                                !status().installing &&
+                                !(waitsForAnother() && saved().last_run?.state === 'skipped') &&
+                                saved().last_run
+                              }
                             >
                               {(run) => (
                                 <>

@@ -9521,3 +9521,25 @@ the per-run lookups that fed only them are removed.
   models. The answers seldom tied the change to the problem, and one model reported a
   desktop that is switched off at night as unstable. Try it again with a larger model
   before adding such a list.
+
+### A failed install holds the others back (24 December 2026)
+
+A run that failed partway keeps what it was installing, so `sameUpdates` refuses the same
+updates elsewhere as it does after one that broke something later. Packages compare by name
+and version, and containers by the digest of the new image. Tried on three Ubuntu 24.04
+machines with 60 real updates, where the first install failed on a service that would not start.
+
+An install that has an action and no result yet holds the same updates back too. So does a
+machine Patrol stopped at, whatever its age. Every install is watched, and one without a
+sign of life to look at ends as "could not tell", after which one more machine goes ahead.
+
+`PatrolUpdateMachine.Same` refuses an agent that starts to answer for a guest that was updated
+through its node, because Pulse links agents to guests by name. Nothing is learned while there
+is a `gap`. `MachineSince` keeps an earlier guest's backup from counting for its replacement.
+`Delete` removes a schedule under every ID of the resource, and only a request with an action
+keeps one from moving.
+
+`patrolUpdateOrder` takes what was updated longest ago first. `missedWindow` turns the update
+check of a schedule into a note when a window ended before Patrol got to it.
+`ApplyPatrolAutonomyConfig` also publishes the emergency stop, so it holds at once.
+Proofs: `patrol_update_watch_test.go`, `patrol_update_machine_test.go`.

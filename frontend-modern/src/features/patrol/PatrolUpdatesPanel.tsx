@@ -13,6 +13,7 @@ import {
   getPatrolUpdateSubjects,
   installPatrolUpdatesNow,
   savePatrolUpdates,
+  setPatrolStopped,
   stopPatrolUpdates,
   type PatrolUpdateSchedule as Schedule,
   type PatrolUpdateStatus,
@@ -29,6 +30,8 @@ import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   PATROL_CHECKS_UPDATE,
+  PATROL_WAITS_FOR_ANOTHER,
+  patrolWaitsForAnother,
   PATROL_UPDATES_REFRESH_MS,
   canUpdateNow,
   describePatrolUpdateSchedule,
@@ -39,7 +42,10 @@ import {
 import { PatrolUpdateGap } from './PatrolUpdateGap';
 import { usePatrolResourceName } from './usePatrolResourceName';
 import { patrolBehindOnSecurity } from './patrolRoundsPresentation';
-import { sessionCanActOnPatrolActions } from './patrolSessionAccess';
+import {
+  sessionCanActOnPatrolActions,
+  sessionCanManagePatrolSettings,
+} from './patrolSessionAccess';
 import { KEEP_UPDATED_QUERY, KEEP_UPDATED_SECURITY } from './patrolWorkspaceRouting';
 
 const TOUCH = 'min-h-11 sm:min-h-0';
@@ -94,11 +100,15 @@ export const PatrolUpdatesPanel: Component = () => {
   const [progress, setProgress] = createSignal('');
   const [stopping, setStopping] = createSignal('');
   const [errors, setErrors] = createSignal<string[]>([]);
+  const [stopped, setStopped] = createSignal(false);
 
   // Without permission to read it, or on an older server, nothing is shown.
   const load = () =>
     getPatrolUpdateSubjects()
-      .then(setSubjects)
+      .then((view) => {
+        setSubjects(view.subjects);
+        setStopped(view.stopped);
+      })
       .catch(() => undefined);
   onMount(() => void load());
   // An update can start, and end, while someone is looking.
@@ -228,10 +238,14 @@ export const PatrolUpdatesPanel: Component = () => {
   const Planned: Component<{ subject: PatrolUpdateSubject }> = (props) => {
     const plan = () => props.subject.plan!;
     const status = () => props.subject.status;
+    const waits = () => patrolWaitsForAnother(props.subject);
     const trouble = () =>
       !status().installing &&
       Boolean(
-        plan().stopped || status().changed || status().gap || plan().last_run?.state === 'skipped',
+        plan().stopped ||
+        status().changed ||
+        status().gap ||
+        (plan().last_run?.state === 'skipped' && !waits()),
       );
     return (
       <li class="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
@@ -256,13 +270,15 @@ export const PatrolUpdatesPanel: Component = () => {
                         ? 'Patrol is installing updates now.'
                         : [
                             status().waiting > 0
-                              ? status().due
-                                ? `${updates(status().waiting)} waiting. Patrol ${plan().last_run?.state === 'skipped' ? 'tries again' : status().waiting === 1 ? 'installs it' : 'installs them'} in a few minutes.`
-                                : `${updates(status().waiting)} waiting for the next window.`
+                              ? waits()
+                                ? `${updates(status().waiting)} waiting. ${PATROL_WAITS_FOR_ANOTHER}`
+                                : status().due
+                                  ? `${updates(status().waiting)} waiting. Patrol ${plan().last_run?.state === 'skipped' ? 'tries again' : status().waiting === 1 ? 'installs it' : 'installs them'} in a few minutes.`
+                                  : `${updates(status().waiting)} waiting for the next window.`
                               : status().stale_lists
                                 ? 'Its package lists are missing or old. Patrol fetches new ones in the next window.'
                                 : 'No updates waiting.',
-                            plan().last_run
+                            plan().last_run && !(waits() && plan().last_run!.state === 'skipped')
                               ? `Last time, ${formatRelativeTime(plan().last_run!.at, { now: now() })}: ${plan().last_run!.summary}`
                               : '',
                             plan().watch ? PATROL_CHECKS_UPDATE : '',
@@ -307,7 +323,7 @@ export const PatrolUpdatesPanel: Component = () => {
                       Carry on
                     </Button>
                   </Show>
-                  <Show when={canUpdateNow(props.subject)}>
+                  <Show when={!stopped() && canUpdateNow(props.subject)}>
                     <Button
                       variant="ghost"
                       size="sm"
@@ -356,10 +372,88 @@ export const PatrolUpdatesPanel: Component = () => {
     );
   };
 
+  const stopEverything = async (stop: boolean) => {
+    setProgress('Saving');
+    setErrors([]);
+    try {
+      await setPatrolStopped(stop);
+      await load();
+      return true;
+    } catch (cause) {
+      setErrors([errorText(cause)]);
+      return false;
+    } finally {
+      setProgress('');
+    }
+  };
+
+  const EverythingStops: Component = () => {
+    const [asking, setAsking] = createSignal(false);
+    return (
+      <Show
+        when={!stopped()}
+        fallback={
+          <InlineNotice tone="warning" role="status">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p>All changes are stopped. Pulse installs nothing and carries out no action.</p>
+              <Show when={sessionCanManagePatrolSettings()}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  class={TOUCH}
+                  isLoading={Boolean(progress())}
+                  onClick={() => void stopEverything(false)}
+                >
+                  Allow changes again
+                </Button>
+              </Show>
+            </div>
+          </InlineNotice>
+        }
+      >
+        <Show when={schedules().length > 0 && sessionCanManagePatrolSettings()}>
+          <Show
+            when={asking()}
+            fallback={
+              <Button
+                variant="ghost"
+                size="sm"
+                class={TOUCH}
+                disabled={Boolean(progress())}
+                onClick={() => setAsking(true)}
+              >
+                Stop all changes
+              </Button>
+            }
+          >
+            <div class="flex flex-wrap items-center gap-2">
+              <p class="text-sm text-base-content">
+                Pulse then installs nothing and carries out no action, for anyone, until you allow
+                it again. An update that has already begun is finished.
+              </p>
+              <Button
+                variant="danger"
+                size="sm"
+                class={TOUCH}
+                isLoading={Boolean(progress())}
+                onClick={() => void stopEverything(true).then((done) => done && setAsking(false))}
+              >
+                Stop all changes
+              </Button>
+              <Button variant="ghost" size="sm" class={TOUCH} onClick={() => setAsking(false)}>
+                Cancel
+              </Button>
+            </div>
+          </Show>
+        </Show>
+      </Show>
+    );
+  };
+
   // Patrol takes turns by itself: the same updates go to one machine first.
   const UpdateAll: Component<{ subjects: PatrolUpdateSubject[] }> = (props) => {
     const [asking, setAsking] = createSignal(false);
-    const ready = () => props.subjects.filter(canUpdateNow);
+    const ready = () => (stopped() ? [] : props.subjects.filter(canUpdateNow));
     const start = async () => {
       setErrors([]);
       setProgress('Saving');
@@ -393,12 +487,8 @@ export const PatrolUpdatesPanel: Component = () => {
         >
           <div class="flex w-full flex-wrap items-center gap-2 py-1">
             <p class="text-sm text-muted">
-              Patrol updates them one at a time.
-              <Show when={ready().some((subject) => subject.type !== 'app-container')}>
-                {' '}
-                The same updates go to one machine first, and to the others once that one has worked
-                for 15 minutes.
-              </Show>
+              Patrol updates them one at a time. The same updates go to one of them first, and to
+              the others once that one has worked for 15 minutes.
             </p>
             <Button
               variant="primary"
@@ -582,6 +672,7 @@ export const PatrolUpdatesPanel: Component = () => {
                     schedules are kept.
                   </p>
                 </Show>
+                <EverythingStops />
                 <Show when={waiting().length > 0}>
                   <p class="text-sm text-base-content">
                     {updates(waiting().reduce((sum, subject) => sum + subject.status.waiting, 0))}{' '}

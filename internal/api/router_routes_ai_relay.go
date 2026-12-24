@@ -196,6 +196,8 @@ func (r *Router) registerAIRelayRoutesGroup() {
 		}
 		patrolUpdatesWrite(w, req)
 	}))
+	// SECURITY: The emergency stop holds for the whole organization.
+	r.mux.HandleFunc("/api/ai/patrol/stop", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandlePatrolStop)))
 	r.mux.HandleFunc("/api/ai/patrol/attention", RequireAuth(r.config, requireRelayMobileRuntimeRoute(relayMobileRouteAttentionList, r.attentionHandlers.HandleAttention)))
 	// One prefix serves reads, lifecycle mutations and action planning. The
 	// outer gate follows the dispatch in HandleAttention: a lifecycle mutation

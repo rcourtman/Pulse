@@ -28,6 +28,9 @@ const (
 	// the same packages on another.
 	patrolUpdateSameFor = 24 * time.Hour
 
+	// patrolUpdatePreparing is longer than an update takes to become an action.
+	patrolUpdatePreparing = 10 * time.Minute
+
 	patrolUpdateSignRunning = "running"
 	patrolUpdateSignApp     = "app"
 	patrolUpdateSignCheck   = "check:"
@@ -140,7 +143,8 @@ func (p *PatrolService) watchUpdate(ctx context.Context, store *PatrolUpdatePlan
 		return
 	}
 	var trouble []string
-	unknown := false
+	// Without a sign to look at, nothing says that it still works.
+	unknown := len(watch.Worked) == 0
 	resource, found := p.watchResources()[canonicalPatrolScopeToken(plan.ResourceID)]
 	if found {
 		signs := p.updateSigns(resource, watch.From, now)
@@ -224,16 +228,24 @@ func (p PatrolUpdatePlan) wayBack(status PatrolUpdateStatus, now time.Time) stri
 	return "Its last backup is " + formatPatrolWatchAge(now.Sub(status.LastBackup)) + " old. You can restore it in Proxmox. "
 }
 
-// sameUpdates compares what waits here with what Patrol installed elsewhere
-// lately. The first machine to get a package goes ahead alone: the others wait
-// until it is known to still work, and get nothing if it does not.
+// sameUpdates compares what waits here with what Patrol installs elsewhere or
+// did lately. The first machine to get a package goes ahead alone: the others
+// wait until Patrol has looked at it, and get nothing if it broke. When Patrol
+// could not tell, the next machine goes ahead alone too.
 func (p *PatrolService) sameUpdates(store *PatrolUpdatePlanStore, resourceID string, packages []string, now time.Time) (wait bool, reason string) {
 	proven := make(map[string]bool)
+	var running []string
 	var watched, broke []PatrolUpdatePlan
 	for _, other := range store.List() {
+		if canonicalPatrolScopeToken(other.ResourceID) == canonicalPatrolScopeToken(resourceID) {
+			continue
+		}
+		if other.Progress.ActionID != "" && !other.Progress.Looking {
+			running = append(running, other.Progress.Packages...)
+		}
 		run := other.LastRun
-		if run == nil || len(run.Packages) == 0 || now.Sub(run.At) > patrolUpdateSameFor ||
-			canonicalPatrolScopeToken(other.ResourceID) == canonicalPatrolScopeToken(resourceID) {
+		// One that Patrol stopped at still needs somebody, however long ago.
+		if run == nil || len(run.Packages) == 0 || (now.Sub(run.At) > patrolUpdateSameFor && !other.Stopped) {
 			continue
 		}
 		switch {
@@ -242,14 +254,14 @@ func (p *PatrolService) sameUpdates(store *PatrolUpdatePlanStore, resourceID str
 		case other.Stopped:
 			broke = append(broke, other)
 		case run.StillWorked:
-			for _, name := range run.Packages {
-				proven[name] = true
+			for _, pkg := range run.Packages {
+				proven[pkg] = true
 			}
 		}
 	}
 	shares := func(other PatrolUpdatePlan, unproven bool) bool {
-		return slices.ContainsFunc(other.LastRun.Packages, func(name string) bool {
-			return slices.Contains(packages, name) && !(unproven && proven[name])
+		return slices.ContainsFunc(other.LastRun.Packages, func(pkg string) bool {
+			return slices.Contains(packages, pkg) && !(unproven && proven[pkg])
 		})
 	}
 	for _, other := range broke {
@@ -260,6 +272,9 @@ func (p *PatrolService) sameUpdates(store *PatrolUpdatePlanStore, resourceID str
 			}
 			return false, "Not installed, because some of the same updates went wrong on " + name + "."
 		}
+	}
+	if slices.ContainsFunc(running, func(pkg string) bool { return slices.Contains(packages, pkg) && !proven[pkg] }) {
+		return true, ""
 	}
 	return slices.ContainsFunc(watched, func(other PatrolUpdatePlan) bool { return shares(other, true) }), ""
 }

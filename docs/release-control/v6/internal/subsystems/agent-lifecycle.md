@@ -13036,3 +13036,12 @@ Gateway and VE also when the agent runs inside a guest, and when the waiting pac
 that a machine runs one. When more than one reporting agent is linked to a guest, Patrol
 updates through none of them. What agents report and how they install are unchanged.
 Proof: `patrol_updates_safety_test.go`.
+
+### When an agent's machine changes or goes quiet (24 December 2026)
+
+A schedule for a guest that is updated through its node pauses when an agent starts to answer
+for that guest, because agents are linked to guests by name (`internal/api/patrol_updates.go`).
+A machine whose agent stopped reporting gets a reason that says it may be off. The emergency
+stop in `internal/api/patrol_stop.go` sends agents nothing new and leaves a running command
+alone. What agents report and how they install are unchanged.
+Proofs: `patrol_updates_safety_test.go`, `patrol_stop_test.go`.

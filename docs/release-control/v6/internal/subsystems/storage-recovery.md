@@ -10773,3 +10773,10 @@ An update schedule may ask for a recent backup only for a Proxmox VM or containe
 Pulse sees the backups. A backup dated more than 5 minutes ahead counts as missing. After
 an update that broke something, the finding gives the age of the last backup. Patrol never
 restores. Proofs: `patrol_updates_safety_test.go`, `patrol_update_machine_test.go`.
+
+### A replaced guest needs its own backup (24 December 2026)
+
+After somebody selects Carry on for a guest that was replaced, only a backup made since then
+satisfies the backup rule of its update schedule. The emergency stop in
+`internal/api/patrol_stop.go` does not touch backups. Recovery data are unchanged.
+Proof: `patrol_update_machine_test.go`.

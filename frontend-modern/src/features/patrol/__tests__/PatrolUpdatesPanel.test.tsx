@@ -7,6 +7,7 @@ const api = vi.hoisted(() => ({
   getPatrolUpdateSubjects: vi.fn(),
   installPatrolUpdatesNow: vi.fn(),
   savePatrolUpdates: vi.fn(),
+  setPatrolStopped: vi.fn(),
   stopPatrolUpdates: vi.fn(),
 }));
 const access = vi.hoisted(() => ({ canAct: true }));
@@ -16,7 +17,10 @@ vi.mock('@/hooks/useResources', () => ({ useResources: () => ({ resources: () =>
 vi.mock('@/stores/patrolRounds', () => ({
   patrolRoundsStore: { rounds: () => mocks.rounds as PatrolRounds | null },
 }));
-vi.mock('../patrolSessionAccess', () => ({ sessionCanActOnPatrolActions: () => access.canAct }));
+vi.mock('../patrolSessionAccess', () => ({
+  sessionCanActOnPatrolActions: () => access.canAct,
+  sessionCanManagePatrolSettings: () => access.canAct,
+}));
 vi.mock('@/stores/sessionPresentationPolicy', async (original) => ({
   ...(await original<typeof import('@/stores/sessionPresentationPolicy')>()),
   presentationPolicyHidesUpgradePrompts: () => false,
@@ -56,7 +60,7 @@ const plan = (overrides: Partial<PatrolUpdatePlan> = {}): PatrolUpdatePlan => ({
 
 const show = async (subjects: PatrolUpdateSubject[], path = '/patrol/protection') => {
   window.history.replaceState(null, '', path);
-  api.getPatrolUpdateSubjects.mockResolvedValue(subjects);
+  api.getPatrolUpdateSubjects.mockResolvedValue({ subjects, stopped: false });
   render(() => (
     <Router>
       <Route path="*" component={PatrolUpdatesPanel} />
@@ -127,6 +131,27 @@ describe('PatrolUpdatesPanel', () => {
     expect(panel).not.toHaveTextContent('No information.');
   });
 
+  it('says that something waits for another, not why it was skipped before', async () => {
+    const skipped = {
+      at: '2026-12-22T03:10:00Z',
+      state: 'skipped' as const,
+      summary: 'Went wrong.',
+    };
+    const panel = await show([
+      subject(
+        'nas',
+        'agent',
+        { waiting: 3, due: true },
+        plan({ last_run: skipped, progress: { waited: true } }),
+      ),
+    ]);
+    expect(panel).toHaveTextContent(
+      '3 updates waiting. Something else gets the same updates first.',
+    );
+    expect(panel).not.toHaveTextContent('Went wrong.');
+    expect(panel).not.toHaveTextContent('tries again');
+  });
+
   it('does not speak of the next window while this one is open', async () => {
     const skipped = { at: '2026-12-22T03:10:00Z', state: 'skipped' as const, summary: 'Busy.' };
     const panel = await show([
@@ -169,6 +194,25 @@ describe('PatrolUpdatesPanel', () => {
       ['traefik', 0, 0],
     ]);
     await waitFor(() => expect(api.getPatrolUpdateSubjects).toHaveBeenCalledTimes(2));
+  });
+
+  it('stops all changes after saying what that means, and allows them again', async () => {
+    const subjects = [subject('pihole', 'vm', { waiting: 2 }, plan())];
+    await show(subjects);
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop all changes' }));
+    expect(screen.getByText(/carries out no action, for anyone/)).toBeInTheDocument();
+    expect(api.setPatrolStopped).not.toHaveBeenCalled();
+
+    api.getPatrolUpdateSubjects.mockResolvedValue({ subjects, stopped: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Stop all changes' }));
+    const allow = await screen.findByRole('button', { name: 'Allow changes again' });
+    expect(api.setPatrolStopped).toHaveBeenLastCalledWith(true);
+    expect(screen.queryByRole('button', { name: /Update .*now/ })).toBeNull();
+
+    api.getPatrolUpdateSubjects.mockResolvedValue({ subjects, stopped: false });
+    fireEvent.click(allow);
+    expect(await screen.findByRole('button', { name: 'Stop all changes' })).toBeInTheDocument();
+    expect(api.setPatrolStopped).toHaveBeenLastCalledWith(false);
   });
 
   it('saves the rest when one of them fails, and names it', async () => {
@@ -263,7 +307,10 @@ describe('PatrolUpdatesPanel', () => {
       subject('web', 'agent', { gap: 'Checks are off.', fix: 'update_checks' }),
     ];
     await show(subjects);
-    api.getPatrolUpdateSubjects.mockImplementation(async () => structuredClone(subjects));
+    api.getPatrolUpdateSubjects.mockImplementation(async () => ({
+      subjects: structuredClone(subjects),
+      stopped: false,
+    }));
     const buttons = screen.getAllByRole('button', { name: 'Turn on update checks' });
     expect(buttons).toHaveLength(2);
     for (const button of buttons) {
@@ -289,7 +336,10 @@ describe('PatrolUpdatesPanel', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Turn on update checks' }));
       const dialog = await screen.findByRole('dialog', { name: 'Turn on update checks' });
       api.getPatrolUpdateSubjects.mockClear();
-      api.getPatrolUpdateSubjects.mockImplementation(async () => structuredClone(subjects));
+      api.getPatrolUpdateSubjects.mockImplementation(async () => ({
+        subjects: structuredClone(subjects),
+        stopped: false,
+      }));
       vi.advanceTimersByTime(PATROL_UPDATES_REFRESH_MS);
       expect(api.getPatrolUpdateSubjects).toHaveBeenCalledOnce();
       await new Promise((resolve) => setTimeout(resolve, 20));

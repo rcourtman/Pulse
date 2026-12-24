@@ -207,6 +207,8 @@ func patrolGuestContainerUpdateTarget(registry *patrolUpdateRegistry, resource u
 		}
 		switch {
 		case strings.TrimSpace(agent.Agent.AgentID) == "":
+		case !agent.Agent.CommandsEnabled && agent.Status == unified.StatusOffline:
+			return patrolUpdateTarget{}, patrolAgentSilentGap(agent.Name)
 		case !agent.Agent.CommandsEnabled:
 			return patrolUpdateTarget{fix: ai.PatrolUpdateFixCommands, fixHostID: agent.ID}, actionlifecycle.HostCommandsDisabledReason(agent.Name)
 		case agent.Agent.APTCheckState == "disabled" || agent.Agent.APTCheckState == "disabled-after-upgrade":
@@ -240,11 +242,19 @@ func patrolProxmoxMachine(resource unified.Resource) bool {
 		(resource.Agent != nil && strings.Contains(strings.ToLower(resource.Agent.OSName), "proxmox"))
 }
 
+// patrolAgentSilentGap is for a machine that is off. Its last report may be from
+// before a restart of Pulse, and then says nothing about what it allows.
+func patrolAgentSilentGap(name string) string {
+	return "The Pulse agent on " + name + " isn't reporting. Patrol can update it once it is back."
+}
+
 func patrolMachineUpdateTarget(resource unified.Resource) (patrolUpdateTarget, string) {
 	switch agent := resource.Agent; {
 	case agent == nil || !slices.Contains(resource.Sources, unified.SourceAgent):
 		// TrueNAS, VMware and others report a machine without a Pulse agent on it.
 		return patrolUpdateTarget{}, "Patrol can't update this kind of machine."
+	case !agent.CommandsEnabled && resource.Status == unified.StatusOffline:
+		return patrolUpdateTarget{}, patrolAgentSilentGap(resource.Name)
 	case !agent.CommandsEnabled:
 		return patrolUpdateTarget{fix: ai.PatrolUpdateFixCommands, fixHostID: resource.ID}, actionlifecycle.HostCommandsDisabledReason(resource.Name)
 	case agent.APTCheckState == "disabled" || agent.APTCheckState == "disabled-after-upgrade":
@@ -375,12 +385,15 @@ func (i *patrolUpdateInstaller) status(registry *patrolUpdateRegistry, resourceI
 		status.StaleLists = subject.updates.StaleLists
 	}
 	if docker := target.resource.Docker; docker != nil && target.capability == dockerUpdateCapability {
-		status.Previous = patrolPreviousImage(docker.Image, docker.UpdateStatus.CurrentDigest)
+		if docker.UpdateStatus.UpdateAvailable {
+			status.Image = patrolImageByDigest(docker.Image, docker.UpdateStatus.LatestDigest)
+		}
+		status.Previous = patrolImageByDigest(docker.Image, docker.UpdateStatus.CurrentDigest)
 	}
 	if subject, found := hostUpdateSubjectOf(target.resource); found && subject.updates != nil {
 		status.CheckedAt = subject.updates.CheckedAt
 		for _, pkg := range subject.updates.Packages {
-			status.Packages = append(status.Packages, pkg.Name)
+			status.Packages = append(status.Packages, strings.TrimSpace(pkg.Name+" "+pkg.AvailableVersion))
 		}
 	}
 	if target.resource.Agent != nil && target.resource.Agent.PackageUpdates != nil {
@@ -390,9 +403,9 @@ func (i *patrolUpdateInstaller) status(registry *patrolUpdateRegistry, resourceI
 	return status, target
 }
 
-// patrolPreviousImage names the image that a container runs now, in a form that
+// patrolImageByDigest names an image by what is in it, in a form that
 // still means the same image after its tag has moved on.
-func patrolPreviousImage(image, digest string) string {
+func patrolImageByDigest(image, digest string) string {
 	image, digest = strings.TrimSpace(image), strings.TrimSpace(digest)
 	if image == "" || !strings.HasPrefix(digest, "sha256:") || strings.HasPrefix(image, "sha256:") {
 		return ""
@@ -411,7 +424,7 @@ func (i *patrolUpdateInstaller) blocked(ctx context.Context, resourceID string, 
 		return "Pulse can't read its action settings right now.", true
 	}
 	if snapshot.EmergencyStop {
-		return "All actions are stopped in Pulse's settings.", false
+		return "Somebody stopped all changes in Pulse.", false
 	}
 	if _, err := i.permitted(resourceID, target.resource.ID, target.capability, time.Now()); err != nil {
 		return "This is set to never be changed automatically.", false
@@ -751,7 +764,7 @@ func (h *AISettingsHandler) HandlePatrolUpdates(w http.ResponseWriter, r *http.R
 				writeJSONError(w, http.StatusServiceUnavailable, "patrol_updates_unavailable", "Pulse can't read its resources right now.")
 				return
 			}
-			writePatrolObjectiveJSON(w, http.StatusOK, map[string]any{"resources": subjects})
+			writePatrolObjectiveJSON(w, http.StatusOK, map[string]any{"resources": subjects, "stopped": h.patrolChangesStopped(r)})
 			return
 		}
 	case http.MethodPut:
@@ -807,6 +820,10 @@ func (h *AISettingsHandler) HandlePatrolUpdates(w http.ResponseWriter, r *http.R
 			WriteLicenseRequired(w, ai.FeatureAIAutoFix, "Installing updates with Patrol is part of Pulse Pro.")
 			return
 		}
+		if h.patrolChangesStopped(r) {
+			writeJSONError(w, http.StatusConflict, "patrol_changes_stopped", "Somebody stopped all changes in Pulse. Allow them again first.")
+			return
+		}
 		if status.ResourceID != "" {
 			resourceID = status.ResourceID
 		}
@@ -821,12 +838,7 @@ func (h *AISettingsHandler) HandlePatrolUpdates(w http.ResponseWriter, r *http.R
 			writeJSONError(w, http.StatusBadRequest, "patrol_updates_invalid", "A resource is required")
 			return
 		}
-		if _, exact := patrol.GetUpdatePlanStore().Get(resourceID); !exact {
-			if status, _ := patrol.UpdateStatus(r.Context(), resourceID); status.ResourceID != "" {
-				resourceID = status.ResourceID
-			}
-		}
-		err := patrol.DeleteUpdatePlan(resourceID)
+		err := patrol.DeleteUpdatePlan(r.Context(), resourceID)
 		audit("patrol_updates_unscheduled", err, "Stop keeping "+resourceID+" updated")
 		if err != nil {
 			writePatrolUpdateError(w, err)

@@ -60,3 +60,98 @@ func TestPatrolMergesSchedulesOfOneMachine(t *testing.T) {
 		t.Fatalf("plans = %+v, installed %d times", plans, len(h.installer.requests))
 	}
 }
+
+// Pulse links an agent to a container by name. One that shows up later may run
+// on another machine.
+func TestPatrolDoesNotFollowANewAgentToAnotherMachine(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	container := PatrolUpdateMachine{GuestUID: "u1", Name: "pihole"}
+	h.installer.status.Machine = container
+	h.sweep(0)
+	h.installer.status.Machine.AgentID = "elsewhere"
+	plan := h.sweep(24 * time.Hour)
+	if len(h.installer.requests) != 1 || plan.LastRun.State != PatrolUpdateSkipped || plan.Machine != container {
+		t.Fatalf("the schedule moved: %+v", plan)
+	}
+
+	// While nothing can update it, Patrol does not decide which agent would.
+	h = newUpdateHarness(t, nil)
+	h.installer.status = PatrolUpdateStatus{Gap: "Its agent isn't reporting.", Machine: container}
+	if plan := h.sweep(0); plan.Machine != (PatrolUpdateMachine{}) {
+		t.Fatalf("learned %+v without a way to update it", plan.Machine)
+	}
+}
+
+func TestPatrolWantsABackupOfTheNewGuest(t *testing.T) {
+	store := NewInMemoryPatrolUpdatePlanStore()
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	save := func(uid, agent string, at time.Time) PatrolUpdatePlan {
+		t.Helper()
+		plan := dailyUpdatePlan()
+		current, _ := store.Get(plan.ResourceID)
+		plan.BackupDays, plan.Revision = 7, current.Revision
+		plan.Machine = PatrolUpdateMachine{GuestUID: uid, AgentID: agent}
+		saved, err := store.Save(plan, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return saved
+	}
+	allowed := func(plan PatrolUpdatePlan, backup time.Time) bool {
+		return plan.backupGap(PatrolUpdateStatus{Guest: true, LastBackup: backup}, now.Add(3*time.Hour)) == ""
+	}
+	if first := save("u1", "a1", now); !allowed(first, now.Add(-time.Hour)) {
+		t.Fatal("a backup from before the first save counts")
+	}
+	if agent := save("u1", "a2", now.Add(time.Minute)); !allowed(agent, now.Add(-time.Hour)) {
+		t.Fatal("another agent in the same guest changes nothing about its backup")
+	}
+	save("u2", "a2", now.Add(time.Hour))
+	plan := save("u2", "a2", now.Add(2*time.Hour))
+	if allowed(plan, now.Add(-time.Hour)) || !allowed(plan, now.Add(90*time.Minute)) {
+		t.Fatalf("a backup of the earlier guest counts for the new one: %+v", plan)
+	}
+}
+
+func TestPatrolForgetsAnUpdateThatNeverBecameAnAction(t *testing.T) {
+	store := NewInMemoryPatrolUpdatePlanStore()
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	if _, err := store.Save(dailyUpdatePlan(), now); err != nil {
+		t.Fatal(err)
+	}
+	_ = store.record("pihole", func(plan *PatrolUpdatePlan) {
+		plan.Progress = PatrolUpdateProgress{RequestID: "lost", StartedAt: now}
+	})
+	if err := store.Ask("pihole", "sam", 1, now.Add(time.Minute)); err == nil {
+		t.Fatal("asked while the update is being prepared")
+	}
+	if err := store.Ask("pihole", "sam", 1, now.Add(time.Hour)); err != nil {
+		t.Fatalf("a leftover request blocks for good: %v", err)
+	}
+	if err := store.forgetAsked(); err != nil {
+		t.Fatal(err)
+	}
+	if plan, _ := store.Get("pihole"); plan.Asked != nil {
+		t.Fatal("still asked after all changes were stopped")
+	}
+	_ = store.record("pihole", func(plan *PatrolUpdatePlan) { plan.Progress.RequestID = "lost" })
+	if err := store.move("pihole", "vm:101"); err != nil {
+		t.Fatal(err)
+	}
+	if _, moved := store.Get("vm:101"); !moved {
+		t.Fatal("a leftover request keeps the schedule under its old ID")
+	}
+}
+
+func TestPatrolDeletesEverySpellingOfASchedule(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.addMachine("docker:pihole")
+	h.installer.status.ResourceID = "pihole"
+	h.patrol.SetUpdateInstaller(h.installer)
+	if err := h.patrol.DeleteUpdatePlan(t.Context(), "docker:pihole"); err != nil {
+		t.Fatal(err)
+	}
+	if plans := h.plans.List(); len(plans) != 0 {
+		t.Fatalf("still scheduled: %+v", plans)
+	}
+}

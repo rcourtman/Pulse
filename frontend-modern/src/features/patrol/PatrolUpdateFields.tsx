@@ -41,6 +41,12 @@ export const canUpdateNow = ({ status, plan }: PatrolUpdateView) =>
   );
 
 export const PATROL_CHECKS_UPDATE = 'Patrol is checking that everything still works.';
+export const PATROL_WAITS_FOR_ANOTHER =
+  'Something else gets the same updates first. Patrol waits until it knows how that went.';
+
+/** Whether an update is held back only until Patrol has seen it work somewhere else. */
+export const patrolWaitsForAnother = (view: Pick<PatrolUpdateView, 'plan' | 'status'>) =>
+  Boolean(view.status.due && view.status.waiting > 0 && view.plan?.progress?.waited);
 
 /** When Patrol may install, for the end of a sentence. */
 export const describePatrolUpdateSchedule = (schedule: Schedule) => {

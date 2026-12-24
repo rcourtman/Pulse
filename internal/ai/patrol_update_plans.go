@@ -50,7 +50,10 @@ type PatrolUpdatePlan struct {
 	Stopped bool `json:"stopped,omitempty"`
 	// Machine is the one the schedule was made for.
 	Machine PatrolUpdateMachine `json:"machine,omitzero"`
-	LastRun *PatrolUpdateRun    `json:"last_run,omitempty"`
+	// MachineSince is when a person let the schedule carry on for another guest.
+	// A backup from before that is of the earlier one.
+	MachineSince time.Time        `json:"machine_since,omitzero"`
+	LastRun      *PatrolUpdateRun `json:"last_run,omitempty"`
 
 	// Watch is set while Patrol looks whether its last update broke something.
 	Watch *PatrolUpdateWatch `json:"watch,omitempty"`
@@ -65,16 +68,24 @@ type PatrolUpdatePlan struct {
 type PatrolUpdateMachine struct {
 	GuestUID string `json:"guest_uid,omitempty"`
 	Name     string `json:"name,omitempty"`
-	// AgentID is the agent inside the guest that installs the updates.
+	// AgentID is the agent inside the guest that installs the updates. It is
+	// empty when the agent on the guest's Proxmox node does.
 	AgentID string `json:"agent_id,omitempty"`
 }
 
-// Same compares only what is known about both. A name can change, so it counts
-// only where Proxmox gave no lasting ID.
+// Same says whether an update would still reach the machine that was chosen.
+// Pulse links an agent to a guest by name, so an agent that starts to answer for
+// a guest may run on another machine. The way through the node can't.
 func (m PatrolUpdateMachine) Same(now PatrolUpdateMachine) bool {
-	if m.AgentID != "" && now.AgentID != "" && m.AgentID != now.AgentID {
-		return false
+	if m == (PatrolUpdateMachine{}) {
+		return true
 	}
+	return (now.AgentID == "" || m.AgentID == now.AgentID) && m.sameGuest(now)
+}
+
+// sameGuest compares only what is known about both. A name can change, so it
+// counts only where Proxmox gave no lasting ID.
+func (m PatrolUpdateMachine) sameGuest(now PatrolUpdateMachine) bool {
 	if m.GuestUID != "" && now.GuestUID != "" {
 		return m.GuestUID == now.GuestUID
 	}
@@ -112,6 +123,8 @@ type PatrolUpdateProgress struct {
 	// got as far as changing anything.
 	ActionID  string    `json:"action_id,omitempty"`
 	StartedAt time.Time `json:"started_at,omitzero"`
+	// Waited is set while another machine tries the same updates first.
+	Waited bool `json:"waited,omitempty"`
 	// Looking is set while Patrol only looks for new updates.
 	Looking bool `json:"looking,omitempty"`
 	// GapSince is when Patrol first could not update it in this window.
@@ -127,6 +140,12 @@ type PatrolUpdateProgress struct {
 	Worked []string `json:"worked,omitempty"`
 	// Previous is the image a container ran before the update.
 	Previous string `json:"previous,omitempty"`
+}
+
+// underWay is true while an update is being prepared or carried out. A request
+// that never became an action is left over from a stop of Pulse.
+func (p PatrolUpdateProgress) underWay(now time.Time) bool {
+	return p.ActionID != "" || (p.RequestID != "" && now.Sub(p.StartedAt) < patrolUpdatePreparing)
 }
 
 type PatrolUpdateState string
@@ -147,7 +166,8 @@ type PatrolUpdateRun struct {
 	State    PatrolUpdateState `json:"state"`
 	Summary  string            `json:"summary"`
 	ActionID string            `json:"action_id,omitempty"`
-	// Packages are the ones that were installed.
+	// Packages are the ones Patrol installed or tried to, as "name version", or
+	// the image a container got.
 	Packages []string `json:"packages,omitempty"`
 	// StillWorked is set once what worked before still did a while later.
 	StillWorked bool `json:"still_worked,omitempty"`
@@ -238,6 +258,24 @@ func (p PatrolUpdatePlan) scheduledWindow(now time.Time) (time.Time, bool) {
 			continue
 		}
 		if len(p.Days) == 0 || slices.Contains(p.Days, patrolUpdateWeekdays[start.Weekday()]) {
+			return start.UTC(), true
+		}
+	}
+	return time.Time{}, false
+}
+
+// lastWindow is the start of the last scheduled window that is over.
+func (p PatrolUpdatePlan) lastWindow(now time.Time) (time.Time, bool) {
+	location, err := time.LoadLocation(p.Timezone)
+	if err != nil {
+		return time.Time{}, false
+	}
+	local := now.In(location)
+	for back := range 9 {
+		day := local.AddDate(0, 0, -back)
+		start := time.Date(day.Year(), day.Month(), day.Day(), 0, p.StartMinute, 0, 0, location)
+		end := time.Date(day.Year(), day.Month(), day.Day(), 0, p.StartMinute+p.windowMinutes(), 0, 0, location)
+		if !local.Before(end) && (len(p.Days) == 0 || slices.Contains(p.Days, patrolUpdateWeekdays[start.Weekday()])) {
 			return start.UTC(), true
 		}
 	}
@@ -345,6 +383,10 @@ func (s *PatrolUpdatePlanStore) Save(plan PatrolUpdatePlan, now time.Time) (Patr
 		if current.Progress.RequestID != "" {
 			plan.Progress = current.Progress
 		}
+		plan.MachineSince = current.MachineSince
+		if !current.Machine.sameGuest(plan.Machine) {
+			plan.MachineSince = plan.UpdatedAt
+		}
 		plans[key] = plan
 		return nil
 	})
@@ -366,7 +408,7 @@ func (s *PatrolUpdatePlanStore) Ask(resourceID, by string, revision uint64, now 
 			return ErrPatrolUpdatePlanConflict
 		case plan.Stopped:
 			return fmt.Errorf("%w: Patrol stopped here after an update went wrong. Let it carry on first.", ErrPatrolUpdatePlanInvalid)
-		case plan.Progress.RequestID != "":
+		case plan.Progress.underWay(now):
 			return fmt.Errorf("%w: Patrol is already working on it.", ErrPatrolUpdatePlanInvalid)
 		case plan.Watch != nil:
 			return fmt.Errorf("%w: Patrol is still checking the last update here.", ErrPatrolUpdatePlanInvalid)
@@ -377,12 +419,30 @@ func (s *PatrolUpdatePlanStore) Ask(resourceID, by string, revision uint64, now 
 	})
 }
 
-func (s *PatrolUpdatePlanStore) Delete(resourceID string) error {
+// Delete removes the schedules under all these IDs, which mean one resource.
+func (s *PatrolUpdatePlanStore) Delete(resourceIDs ...string) error {
 	if s == nil {
 		return errors.New("patrol update storage is unavailable")
 	}
 	return s.change(func(plans map[string]PatrolUpdatePlan) error {
-		delete(plans, canonicalPatrolScopeToken(resourceID))
+		for _, id := range resourceIDs {
+			delete(plans, canonicalPatrolScopeToken(id))
+		}
+		return nil
+	})
+}
+
+// forgetAsked withdraws every request to update now. What was asked before all
+// changes were stopped is not meant to start when they are allowed again.
+func (s *PatrolUpdatePlanStore) forgetAsked() error {
+	if s == nil {
+		return nil
+	}
+	return s.change(func(plans map[string]PatrolUpdatePlan) error {
+		for key, plan := range plans {
+			plan.Asked = nil
+			plans[key] = plan
+		}
 		return nil
 	})
 }
@@ -405,13 +465,13 @@ func (s *PatrolUpdatePlanStore) record(resourceID string, apply func(*PatrolUpda
 // move gives a schedule to another resource, unless that has its own. One with
 // an update under way stays, because the update is tracked by its old resource.
 func (s *PatrolUpdatePlanStore) move(from, to string) error {
-	if plan, found := s.Get(from); !found || plan.Progress.RequestID != "" {
+	if plan, found := s.Get(from); !found || plan.Progress.ActionID != "" {
 		return nil
 	}
 	return s.change(func(plans map[string]PatrolUpdatePlan) error {
 		oldKey, newKey := canonicalPatrolScopeToken(from), canonicalPatrolScopeToken(to)
 		plan := plans[oldKey]
-		if plan.Progress.RequestID != "" {
+		if plan.Progress.ActionID != "" {
 			return nil
 		}
 		if _, taken := plans[newKey]; !taken {

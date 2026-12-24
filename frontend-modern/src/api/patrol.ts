@@ -449,6 +449,10 @@ export interface PatrolUpdatePlan extends PatrolUpdateSchedule {
   };
   /** Set while Patrol looks whether its last update broke something. */
   watch?: { from: string };
+  progress?: {
+    /** Set while something else gets the same updates first. */
+    waited?: boolean;
+  };
 }
 
 export interface PatrolUpdateView {
@@ -464,11 +468,23 @@ export interface PatrolUpdateSubject extends PatrolUpdateView {
   type: string;
 }
 
-export async function getPatrolUpdateSubjects(): Promise<PatrolUpdateSubject[]> {
-  const response = await apiFetchJSON<{ resources?: PatrolUpdateSubject[] }>(
+export async function getPatrolUpdateSubjects(): Promise<{
+  subjects: PatrolUpdateSubject[];
+  /** Somebody stopped every change Pulse makes. */
+  stopped: boolean;
+}> {
+  const response = await apiFetchJSON<{ resources?: PatrolUpdateSubject[]; stopped?: boolean }>(
     '/api/ai/patrol/updates',
   );
-  return arrayOrEmpty(response.resources);
+  return { subjects: arrayOrEmpty(response.resources), stopped: response.stopped === true };
+}
+
+/** Stops every change Pulse makes, for everyone, until it is allowed again. */
+export async function setPatrolStopped(stopped: boolean): Promise<void> {
+  await apiFetchJSON('/api/ai/patrol/stop', {
+    method: 'PUT',
+    body: JSON.stringify({ stopped }),
+  });
 }
 
 const patrolUpdatesPath = (resourceId: string) =>

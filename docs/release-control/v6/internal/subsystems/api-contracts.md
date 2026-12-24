@@ -15950,3 +15950,15 @@ The browser derives the number on the Patrol tab from the findings and rounds re
 already reads (`patrolNeeds()`). `aiIntelligence.ts` no longer keeps a separate list of open
 work. `attention` in the rounds reply still counts resources, not rows. No payload changes.
 Proof: `stores/__tests__/patrolRounds.test.ts`.
+
+### The emergency stop has a switch (24 December 2026)
+
+`PUT /api/ai/patrol/stop` with `stopped` sets `PatrolActionEmergencyStop` through the policy
+mutation boundary. It needs an administrator and `settings:write`, no licence, and leaves the
+audit event `patrol_changes_stopped` or `patrol_changes_allowed`. `GET /api/ai/patrol/updates`
+answers `stopped` beside `resources`. `packages` in a run holds "name version", or the image a
+container moved to, and is also set on a failed run. Stopping also withdraws every update that
+was asked for and has not started, and `POST /api/ai/patrol/updates` answers `409` meanwhile.
+
+A machine that is off and has not reported since Pulse started has a `gap` without a `fix`.
+Proofs: `patrol_stop_test.go`, `patrol_updates_test.go`.

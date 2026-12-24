@@ -203,7 +203,7 @@ containers you choose. It is off everywhere until you turn it on.
 | --- | --- | --- |
 | Debian, Ubuntu and other systems that use APT | The waiting system updates. It never removes a package or restarts the machine, and tells you when a restart is needed | A current Pulse agent that runs as its systemd service, with commands and package update checks turned on. [How to turn them on](UNIFIED_AGENT.md) |
 | A Debian or Ubuntu LXC container | The same, inside it | The Pulse agent on its Proxmox node, set up as above. Nothing has to be installed in the container. A Pulse agent inside it works too |
-| A Proxmox machine itself | Nothing. Proxmox needs a full upgrade, which can also remove packages. Update it in Proxmox, under **Updates** | Patrol still says when updates are waiting. The same goes for Proxmox Backup Server and Proxmox Mail Gateway, also inside a VM or container |
+| A Proxmox machine itself | Nothing. Proxmox needs a full upgrade, which can also remove packages. Update it in Proxmox, under **Updates** | Patrol still says when updates are waiting. The same goes for Proxmox Backup Server and Proxmox Mail Gateway. Inside a VM or container, Patrol recognizes them when they are connected to Pulse or when an update for them can be installed. Don't add a schedule to one that is not connected |
 | A VM | The same, inside it | The Pulse agent inside it |
 | A Docker container | The latest version of its image | Commands turned on for the agent on its host. Containers from a registered Compose file, and containers that share a network with others, still need your review each time |
 
@@ -215,9 +215,13 @@ containers you choose. It is off everywhere until you turn it on.
   … now** for everything that shares a schedule. Patrol starts within a minute or
   two instead of waiting for the window, and the same rules apply.
 - **One at a time.** Patrol updates one machine or container at a time. When
-  several wait for the same APT packages, the first one gets them alone. The
-  others wait until it has worked for 15 minutes, and get none of them if
-  something broke. Containers don't wait for each other.
+  several wait for the same versions of APT packages, or the same new image, the
+  first one gets them alone. The others wait until it has worked for 15 minutes.
+  If the update failed or broke something, they don't get it until you select
+  **Carry on** for the first one, or turn its schedule off. If Patrol can't tell
+  after 30 minutes, the next one goes ahead, also alone. What was updated longest ago
+  goes first. If a window ends before Patrol gets to something, the update check
+  on that machine says so.
 - **It checks that everything still works.** Before an update, Patrol notes what
   works: whether the machine or container is running, its
   [availability checks](CONFIGURATION.md) and its connected app. It looks at the
@@ -229,8 +233,9 @@ containers you choose. It is off everywhere until you turn it on.
 - **Backups first.** For a VM or LXC container you can require a recent backup.
   Without one Patrol installs nothing and says so.
 - **The guest you chose.** Proxmox can give the ID of a deleted guest to a new
-  one. If that happens, or another Pulse agent starts to answer for a VM, Patrol
-  installs nothing there until you select **Carry on**.
+  one. If that happens, or a new Pulse agent starts to answer for a VM or
+  container, Patrol installs nothing there until you select **Carry on**. After
+  that, only a backup made since then counts for a new guest.
 - **When something goes wrong.** A machine that is slow gets a minute to answer. If it
   is too busy, or an update can't start for another reason, nothing is changed and Patrol
   tries again every 10 to 15 minutes, up to 8 times in the same window. If something about
@@ -241,13 +246,17 @@ containers you choose. It is off everywhere until you turn it on.
   because commands were turned off or there was no recent backup, it is listed
   under **Needs you** with the reason. Each update Patrol installed or skipped is
   listed by name under **Activity**. Select **Updates** there to see only those.
-- **You can always stop it.** The emergency stop and a **never automatic** setting on
-  a resource win over every schedule. The end of the window stops new updates from
+- **You can always stop it.** An administrator can select **Stop all changes** under
+  **Your instructions**. Pulse then installs nothing and carries out no action, for
+  anyone, until somebody selects **Allow changes again**. That, and a **never
+  automatic** setting on a resource, win over every schedule. It also cancels every
+  **Update now** that has not started. The end of the window stops new updates from
   starting. An update that has already begun is always finished, because breaking
   it off could leave the machine half updated.
 
 Every update is on record in **Alerts → Actions** with who set the schedule. A schedule
-allows only this. It does not change the [Patrol mode](#patrol-modes), and only
+belongs to the machine, so it keeps running when the person who set it leaves or loses
+their access. Turn it off if it should end. It allows only updates. It does not change the [Patrol mode](#patrol-modes), and only
 someone who may approve and run actions can set one.
 
 ### Operational objectives and model-authored observers

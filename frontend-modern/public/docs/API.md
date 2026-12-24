@@ -2774,7 +2774,8 @@ Runs a focused investigation for an alert payload (used by the UI).
     with its `last_run`. `installing` is set while Patrol installs. `due` is set
     while the window is open and Patrol still means to install in it. The `state` of
     a run is `installed`, `checked` (looked for new updates), `skipped`, `running` or
-    `failed`. `packages` names the APT packages a run installed.
+    `failed`. `packages` holds the name and version of each APT package a run
+    installed or tried to install, or the image a container moved to.
   - `plan.watch` is set while Patrol looks whether an update broke something.
     `worked` lists what worked before it: `running`, `app` and `check:` followed by
     the ID of an availability check. `still_worked` is then set on the run, or the
@@ -2785,6 +2786,11 @@ Runs a focused investigation for an alert payload (used by the UI).
     Pulse agent needs it.
   - `stale_lists` is set when `waiting` is 0 only because the package lists are
     missing or over a month old.
+- `PUT /api/ai/patrol/stop` (administrator, `settings:write`)
+  - Body: `{"stopped": true}`. While it is set, Pulse starts no action for anyone,
+    whether a person, a schedule or Patrol asks for it. An action that has begun is
+    finished, and every **Update now** that has not started is cancelled. The list
+    from `GET /api/ai/patrol/updates` repeats it as `stopped`.
 - `PUT /api/ai/patrol/updates` (`ai:execute`, and permission to approve and
   execute actions, Pro only)
   - Body: `{"resource_id", "days", "start_minute", "end_minute", "timezone",

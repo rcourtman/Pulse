@@ -147,6 +147,32 @@ func TestPatrolTriesUpdatesOnOneMachineFirst(t *testing.T) {
 	}
 }
 
+// An install that fails partway breaks a machine as surely as an update that
+// goes wrong later.
+func TestPatrolKeepsAFailedInstallFromTheOtherMachines(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.installer.status = PatrolUpdateStatus{Waiting: 2, Packages: []string{"nginx 1.24.0-2ubuntu7.23", "openssl 3.0.13-0ubuntu3.15"}}
+	install := h.installer.run
+	h.installer.run = func(PatrolUpdateRequest) PatrolUpdateRun {
+		return PatrolUpdateRun{State: PatrolUpdateFailed, Summary: "Installing the updates failed partway."}
+	}
+	h.addMachine("zigbee")
+	h.minutes(30, nil)
+	other, _ := h.plans.Get("zigbee")
+	if len(h.installer.requests) != 1 || other.LastRun == nil || other.LastRun.State != PatrolUpdateSkipped ||
+		!strings.Contains(other.LastRun.Summary, "went wrong on pihole") {
+		t.Fatalf("the failed update went on to %d machines: %+v", len(h.installer.requests), other.LastRun)
+	}
+
+	// A later version is another update.
+	h.installer.run = install
+	h.installer.status.Packages = []string{"nginx 1.24.0-2ubuntu7.24"}
+	h.minutes(20, nil)
+	if other, _ = h.plans.Get("zigbee"); other.LastRun.State != PatrolUpdateInstalled {
+		t.Fatalf("the fixed version was held back: %+v", other.LastRun)
+	}
+}
+
 func TestPatrolInstallsDifferentUpdatesWithoutWaiting(t *testing.T) {
 	h := newUpdateHarness(t, nil)
 	h.installer.status = PatrolUpdateStatus{Waiting: 1}
@@ -243,5 +269,93 @@ func TestPatrolKeepsItsRecordOfUpdates(t *testing.T) {
 	}
 	if len(rounds.log) != patrolLogMaxEntries+1 || rounds.log[0].Summary != "first" {
 		t.Fatalf("kept %d, first %+v", len(rounds.log), rounds.log[0])
+	}
+}
+
+func TestPatrolTriesAnImageOnOneContainerFirst(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.installer.status = PatrolUpdateStatus{Waiting: 1, Image: "web@sha256:new"}
+	h.addMachine("zigbee")
+	if h.minutes(10, nil); len(h.installer.requests) != 1 {
+		t.Fatalf("installed on %d containers before the first was known to work", len(h.installer.requests))
+	}
+	if h.minutes(20, nil); len(h.installer.requests) != 2 {
+		t.Fatalf("installed on %d", len(h.installer.requests))
+	}
+}
+
+func TestPatrolSaysThatItMissedAWindow(t *testing.T) {
+	saved := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	last := time.Date(2026, 12, 3, 3, 0, 0, 0, time.UTC)
+	now := last.Add(6 * time.Hour)
+	waiting := PatrolUpdateStatus{Waiting: 2}
+	for name, test := range map[string]struct {
+		change func(*PatrolUpdatePlan)
+		status PatrolUpdateStatus
+		now    time.Time
+		missed bool
+	}{
+		"Pulse was off":                {nil, waiting, now, true},
+		"it was still waiting":         {func(p *PatrolUpdatePlan) { p.Progress = PatrolUpdateProgress{Window: last, Waited: true} }, waiting, now, true},
+		"updates came after it":        {func(p *PatrolUpdatePlan) { p.Progress = PatrolUpdateProgress{Window: last} }, waiting, now, false},
+		"updated by hand since":        {func(p *PatrolUpdatePlan) { p.Progress = PatrolUpdateProgress{Window: last.Add(time.Hour)} }, waiting, now, false},
+		"nothing waits":                {nil, PatrolUpdateStatus{}, now, false},
+		"the window is still open":     {nil, waiting, last.Add(time.Hour), false},
+		"no window since it was saved": {func(p *PatrolUpdatePlan) { p.UpdatedAt = last.Add(time.Hour) }, waiting, now, false},
+	} {
+		plan := dailyUpdatePlan()
+		plan.UpdatedAt = saved
+		if test.change != nil {
+			test.change(&plan)
+		}
+		state, summary := plan.keptUp(test.status, test.now)
+		if missed := state == PatrolRoundNote && strings.Contains(summary, "did not get to"); missed != test.missed {
+			t.Errorf("%s: %s: %s", name, state, summary)
+		}
+	}
+}
+
+func TestPatrolUpdatesWhatWaitedLongestFirst(t *testing.T) {
+	at := time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)
+	ordered := patrolUpdateOrder([]PatrolUpdatePlan{
+		{ResourceID: "yesterday", LastRun: &PatrolUpdateRun{At: at.Add(24 * time.Hour), State: PatrolUpdateInstalled}},
+		{ResourceID: "before", LastRun: &PatrolUpdateRun{At: at, State: PatrolUpdateInstalled}},
+		{ResourceID: "skipped", LastRun: &PatrolUpdateRun{At: at.Add(25 * time.Hour), State: PatrolUpdateSkipped}},
+	})
+	if ordered[0].ResourceID != "skipped" || ordered[1].ResourceID != "before" || ordered[2].ResourceID != "yesterday" {
+		t.Fatalf("%+v", ordered)
+	}
+}
+
+func TestPatrolWaitsWhileTheFirstInstallIsUnresolved(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.installer.status = PatrolUpdateStatus{Waiting: 1, Packages: []string{"openssl 3.0.13"}}
+	h.installer.run = func(request PatrolUpdateRequest) PatrolUpdateRun {
+		if request.ActionID == "" {
+			_ = request.Planned("act")
+		}
+		return PatrolUpdateRun{State: PatrolUpdateRunning, Summary: "Installing updates."}
+	}
+	h.addMachine("zigbee")
+	h.minutes(20, nil)
+	if other, _ := h.plans.Get("zigbee"); other.Progress.Attempt != 0 || other.LastRun != nil {
+		t.Fatalf("the second machine did not wait: %+v", other)
+	}
+}
+
+func TestPatrolGoesOneByOneWhenItCannotTell(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.installer.status = PatrolUpdateStatus{Waiting: 1, Packages: []string{"openssl 3.0.13"}}
+	h.gone = true
+	h.addMachine("zigbee")
+	h.addMachine("zwave")
+	if h.minutes(29, nil); len(h.installer.requests) != 1 {
+		t.Fatalf("%d were updated at once", len(h.installer.requests))
+	}
+	if h.minutes(10, nil); len(h.installer.requests) != 2 {
+		t.Fatalf("then %d were updated, not one more", len(h.installer.requests))
+	}
+	if first, _ := h.plans.Get("pihole"); first.LastRun.StillWorked || !strings.Contains(first.LastRun.Summary, "could not tell") {
+		t.Fatalf("claims to know: %+v", first.LastRun)
 	}
 }
