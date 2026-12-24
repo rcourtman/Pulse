@@ -60,6 +60,12 @@ export interface AvailabilityHistoryTarget {
   error?: AvailabilityHistoryTargetError;
 }
 
+/** Edits made to the check in this window. Revision 1 is the check being created, not a change. */
+export const getAvailabilityConfigChanges = (
+  history: AvailabilityHistoryTarget | null | undefined,
+): AvailabilityRevisionBoundary[] =>
+  (history?.revisionBoundaries ?? []).filter((boundary) => boundary.revision > 1);
+
 export interface AvailabilityHistoryResponse {
   start: string;
   end: string;

@@ -203,6 +203,7 @@ describe('ResourceDetailDrawer snapshot ownership', () => {
         port: 443,
         available: true,
         latencyMillis: 12,
+        lastChecked: new Date().toISOString(),
       },
     });
     const [resource, setResource] = createSignal(initial);

@@ -510,3 +510,72 @@ func TestTCPDialAnswerNamesResetsAndRefusals(t *testing.T) {
 		})
 	}
 }
+
+// The wait that proves a silent port stays open is Pulse's own. Counting it
+// showed every quiet TCP service (an MQTT broker, SMB) as 250 ms away.
+func TestTCPCheckReportsConnectTimeNotItsOwnWait(t *testing.T) {
+	setTCPAcceptGrace(t, 400*time.Millisecond)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	start := time.Now()
+	result, err := DetailedResult(context.Background(), tcpTarget(listener.Addr().(*net.TCPAddr).Port, 2000))
+	elapsed := time.Since(start)
+	if err != nil || result.Outcome != OutcomeReachable {
+		t.Fatalf("result = %+v, %v", result, err)
+	}
+	if elapsed < 400*time.Millisecond {
+		t.Fatalf("check took %v, expected it to wait out the grace", elapsed)
+	}
+	if got := result.ResponseTime(elapsed); got <= 0 || got > 200*time.Millisecond {
+		t.Fatalf("response time = %v for a loopback connect", got)
+	}
+	if got := (ProbeResult{}).ResponseTime(elapsed); got != elapsed {
+		t.Fatalf("response time without a measurement = %v, want the whole check, %v", got, elapsed)
+	}
+}
+
+// Plenty of small web servers only implement GET. An error or a dropped
+// connection on HEAD says nothing about whether the page opens.
+func TestHTTPCheckAsksWithGETBeforeCallingAServerDown(t *testing.T) {
+	hangUp := func(w http.ResponseWriter) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		head func(http.ResponseWriter)
+		get  int
+		want Outcome
+	}{
+		{"HEAD answers 500 and GET works", func(w http.ResponseWriter) { w.WriteHeader(http.StatusInternalServerError) }, http.StatusOK, OutcomeReachable},
+		{"HEAD answers 405 and GET works", func(w http.ResponseWriter) { w.WriteHeader(http.StatusMethodNotAllowed) }, http.StatusOK, OutcomeReachable},
+		{"HEAD hangs up and GET works", hangUp, http.StatusOK, OutcomeReachable},
+		{"both answer 503", func(w http.ResponseWriter) { w.WriteHeader(http.StatusServiceUnavailable) }, http.StatusServiceUnavailable, OutcomeUnreachable},
+		{"HEAD hangs up and GET answers 500", hangUp, http.StatusInternalServerError, OutcomeUnreachable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodHead {
+					tc.head(w)
+					return
+				}
+				w.WriteHeader(tc.get)
+			}))
+			defer server.Close()
+			result, err := DetailedResult(context.Background(), config.AvailabilityTarget{
+				Address: server.URL, Protocol: config.AvailabilityProbeHTTP, Enabled: true, TimeoutMillis: 2000,
+			})
+			if result.Outcome != tc.want {
+				t.Fatalf("outcome = %q (%v), want %q", result.Outcome, err, tc.want)
+			}
+			if (err == nil) != (tc.want == OutcomeReachable) {
+				t.Fatalf("error = %v for outcome %q", err, result.Outcome)
+			}
+		})
+	}
+}

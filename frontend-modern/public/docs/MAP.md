@@ -264,7 +264,8 @@ traffic highlights and hover arcs remain visible.
 Pulse knows more than 150 self-hosted apps, such as Jellyfin, Home Assistant
 and Traefik, from a container's image or a guest's name. A recognised app
 gets its logo and goes in the box for what it does. A number on the end does
-not matter: `pihole2` and `pihole-2` are both Pi-hole.
+not matter: `pihole2` and `pihole-2` are both Pi-hole. A helper such as
+`redis_exporter` or `gitlab-runner` is not taken for the app it works with.
 
 Anything else shows its initials and goes in **Other**. A Proxmox tag such as
 `media`, `monitoring`, `database`, `security` or `dev` puts a guest in that

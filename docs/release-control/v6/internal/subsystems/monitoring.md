@@ -6249,13 +6249,13 @@ service-history reads plus denial/recovery without fabricated samples.
    TCP, and HTTP probes, provider health, scheduler task construction, and
    supplemental unified-resource records for saved availability targets.
    Legacy HTTP and HTTPS targets without an explicit response contract start
-   with `HEAD` and retry once with `GET` only when the endpoint explicitly
-   reports that `HEAD` is unsupported (`405 Method Not Allowed` or `501 Not
-   Implemented`). Explicit application contracts instead execute their bounded
+   with `HEAD` and ask once more with `GET`, inside the same timeout, when
+   `HEAD` gets `405`, any server error, or no usable response, because small
+   servers often implement `GET` only. The `GET` answer is the verdict. Explicit application contracts instead execute their bounded
    `HEAD`, `GET`, or `POST` request exactly once, distinguish a received HTTP
    response from an application assertion failure, and inspect no more than
-   64 KiB of response content. Other server-error responses remain failed
-   probes and must not be converted into healthy application evidence.
+   64 KiB of response content. A server error answered to `GET` remains a failed
+   probe and must not be converted into healthy application evidence.
    Failed endpoint probes are observed runtime state for that target; they
    must publish provider health and incidents without dead-lettering the
    scheduler task itself.
@@ -7798,7 +7798,8 @@ connecting, `internal/availabilityprobe` waits up to 250 ms, never past the
 check's own timeout, for the first read. Data, or silence until the wait ends,
 is reachable. A connection closed or reset with nothing sent is unreachable,
 because a forwarder with nothing behind it completes the handshake and then
-closes: Docker's published-port proxy does this within about 3 ms (measured on
+closes. The reported response time is the time to connect and leaves this wait
+out. Docker's published-port proxy closes within about 3 ms (measured on
 Docker 29.8), which made a dead service on the same Docker host as Pulse or
 its agent read as reachable. A dial that fails with a reset has the same
 verdict, and a refusal is reported as such. Neither may go to the `nc`

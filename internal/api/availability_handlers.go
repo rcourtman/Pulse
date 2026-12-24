@@ -425,7 +425,7 @@ func (h *AvailabilityHandlers) testTarget(w http.ResponseWriter, r *http.Request
 	}
 	start := time.Now()
 	result, err := monitoring.ProbeAvailabilityTargetDetailedResult(r.Context(), target)
-	latencyMs := time.Since(start).Milliseconds()
+	latencyMs := result.ResponseTime(time.Since(start)).Milliseconds()
 	if err == nil && latencyMs == 0 {
 		latencyMs = 1
 	}
