@@ -10275,6 +10275,11 @@ projection may follow stable source identities across reconnect, rename,
 recreation, or canonical alias migration. None of those navigation-metadata
 operations may reverse a removal tombstone, re-enroll an agent, change report
 identity, or authorize commands.
+A Docker host name saved from the Docker page is the same metadata. It survives
+later agent reports, which keep sending the hostname, until a manager clears
+it. Matching a report to a host reads the reported identity and token, never
+the saved name. `TestDockerAgentHandlers_CustomDisplayNameSurvivesReportsAndClears`
+covers saving, reporting again and clearing.
 
 ### Proxmox install bootstrap and runtime-health authority
 

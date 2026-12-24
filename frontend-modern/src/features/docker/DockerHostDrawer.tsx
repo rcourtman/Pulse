@@ -21,6 +21,7 @@ import { asTrimmedString } from '@/utils/stringUtils';
 
 import { DockerHostActionHistory } from './DockerHostActionHistory';
 import { DockerHostDrawerManagement, DockerHostDrawerOverview } from './DockerHostDrawerOverview';
+import { DockerHostNameField } from './DockerHostNameField';
 import {
   DOCKER_HOST_DRAWER_HISTORY_GROUPS,
   getDockerHostDrawerCurrentMetrics,
@@ -129,7 +130,8 @@ export const DockerHostDrawer: Component<DockerHostDrawerProps> = (props) => {
       <div class={`[overflow-anchor:none] ${activeTab() === 'manage' ? '' : 'hidden'}`}>
         <Show when={activeTab() === 'manage'}>
           {/* The guest drawer's Manage order: operator state first, then this
-              platform's own controls, the web interface URL and action history. */}
+              platform's own controls, the host's name and web interface URL, then
+              action history. */}
           <div class="space-y-3" data-testid="docker-host-manage-tab">
             <ResourceOperatorStateSection
               resourceId={props.host.id}
@@ -138,6 +140,7 @@ export const DockerHostDrawer: Component<DockerHostDrawerProps> = (props) => {
               capabilities={props.host.capabilities}
             />
             <DockerHostDrawerManagement host={props.host} />
+            <DockerHostNameField host={props.host} />
             <WebInterfaceUrlField
               metadataKind="docker-host"
               metadataId={metadataId()}

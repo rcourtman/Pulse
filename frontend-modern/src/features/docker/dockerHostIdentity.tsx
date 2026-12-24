@@ -19,9 +19,13 @@ import { asTrimmedString } from '@/utils/stringUtils';
 export interface DockerHostIdentities {
   /** URL scope and group key: the hostname, or the host's ID when others share it. */
   scopeFor: (resource: Resource) => string;
-  /** What tells this resource's host from others with its hostname, if any do. */
+  /** The name saved in Pulse for this resource's host, on pages that show saved names. */
+  savedNameFor: (resource: Resource) => string | null;
+  /** The saved name, or the hostname without one. */
+  nameFor: (resource: Resource) => string;
+  /** What tells this resource's host from others with its name, if any do. */
   qualifierFor: (resource: Resource) => string | null;
-  /** The hostname, qualified when others share it. */
+  /** The name, qualified when others share it. */
   labelFor: (resource: Resource) => string;
 }
 
@@ -33,7 +37,7 @@ export const dockerHostName = (resource: Resource): string =>
 
 // Most recognisable first. A probed row's ID can lag a node move, so the agent
 // ID names its guest; the node is left out for the same reason.
-const qualifierCandidates = (host: Resource, sourceId: string): string[] => {
+const qualifierCandidates = (host: Resource, sourceId: string, savedName?: string): string[] => {
   const name = asTrimmedString(host.name);
   const hostname = asTrimmedString(host.docker?.hostname);
   const probeId = [host.docker?.agentId, sourceId].find((id) =>
@@ -44,6 +48,7 @@ const qualifierCandidates = (host: Resource, sourceId: string): string[] => {
   const vmid = probe.at(-1);
   const machineId = asTrimmedString(host.docker?.machineId);
   return [
+    savedName,
     name !== hostname ? name : undefined,
     connection,
     vmid ? `LXC ${vmid}` : undefined,
@@ -53,12 +58,27 @@ const qualifierCandidates = (host: Resource, sourceId: string): string[] => {
   ].filter((candidate): candidate is string => Boolean(candidate));
 };
 
-export const buildDockerHostIdentities = (hosts: readonly Resource[]): DockerHostIdentities => {
+/**
+ * `showSavedNames` is for the Docker page, where a host is renamed. Other pages
+ * keep the names they already use. A saved name never becomes a key: scopes,
+ * links and container matching stay on the hostname or ID.
+ */
+export const buildDockerHostIdentities = (
+  hosts: readonly Resource[],
+  { showSavedNames = false }: { showSavedNames?: boolean } = {},
+): DockerHostIdentities => {
   const hostsByHostname = new Map<string, Map<string, Resource>>();
+  const savedNames = new Map<string, string>();
+  const hostsByName = new Map<string, Set<string>>();
   for (const host of hosts) {
     const hostname = asTrimmedString(host.docker?.hostname);
     const sourceId = hostSourceId(host);
-    if (!hostname || !sourceId) continue;
+    if (!sourceId) continue;
+    const savedName = showSavedNames ? asTrimmedString(host.docker?.customDisplayName) : undefined;
+    if (savedName) savedNames.set(sourceId, savedName);
+    const name = savedName ?? hostname;
+    if (name) hostsByName.set(name, (hostsByName.get(name) ?? new Set()).add(sourceId));
+    if (!hostname) continue;
     const sharing = hostsByHostname.get(hostname) ?? new Map<string, Resource>();
     sharing.set(sourceId, host);
     hostsByHostname.set(hostname, sharing);
@@ -68,7 +88,8 @@ export const buildDockerHostIdentities = (hosts: readonly Resource[]): DockerHos
   for (const sharing of hostsByHostname.values()) {
     if (sharing.size < 2) continue;
     const candidates = [...sharing].map(
-      ([sourceId, host]) => [sourceId, qualifierCandidates(host, sourceId)] as const,
+      ([sourceId, host]) =>
+        [sourceId, qualifierCandidates(host, sourceId, savedNames.get(sourceId))] as const,
     );
     for (const [sourceId, own] of candidates) {
       const others = candidates.flatMap(([other, values]) => (other === sourceId ? [] : values));
@@ -76,9 +97,24 @@ export const buildDockerHostIdentities = (hosts: readonly Resource[]): DockerHos
     }
   }
 
-  const qualifierFor = (resource: Resource): string | null =>
-    qualifiers.get(hostSourceId(resource) ?? '') ?? null;
+  const savedNameFor = (resource: Resource): string | null =>
+    savedNames.get(hostSourceId(resource) ?? '') ?? null;
+  const nameFor = (resource: Resource): string =>
+    savedNameFor(resource) ?? dockerHostName(resource);
+  const qualifierFor = (resource: Resource): string | null => {
+    const qualifier = qualifiers.get(hostSourceId(resource) ?? '');
+    const savedName = savedNameFor(resource);
+    if (!savedName) return qualifier ?? null;
+    if (qualifier) return qualifier === savedName ? null : qualifier;
+    // Nothing stops two hosts being given one name, or one another's hostname.
+    const hostname = asTrimmedString(resource.docker?.hostname);
+    return hostname && hostname !== savedName && (hostsByName.get(savedName)?.size ?? 0) > 1
+      ? hostname
+      : null;
+  };
   return {
+    savedNameFor,
+    nameFor,
     scopeFor: (resource) => {
       const sourceId = hostSourceId(resource);
       return sourceId && qualifiers.has(sourceId) ? sourceId : dockerHostName(resource);
@@ -86,10 +122,19 @@ export const buildDockerHostIdentities = (hosts: readonly Resource[]): DockerHos
     qualifierFor,
     labelFor: (resource) => {
       const qualifier = qualifierFor(resource);
-      const hostname = dockerHostName(resource);
-      return qualifier ? `${hostname} (${qualifier})` : hostname;
+      const name = nameFor(resource);
+      return qualifier ? `${name} (${qualifier})` : name;
     },
   };
+};
+
+/** What a Host column sorts on: the words it shows, or null without a host. */
+export const dockerHostSortValue = (
+  resource: Resource,
+  identities: DockerHostIdentities,
+): string | null => {
+  const label = identities.labelFor(resource);
+  return label === '—' ? null : label;
 };
 
 /**
@@ -104,7 +149,7 @@ export const getDockerHostRowName = (
   host: Resource,
   identities: DockerHostIdentities,
 ): { name: string; qualifier: string | null; label: string } => {
-  const name = asTrimmedString(host.name) || host.id;
+  const name = identities.savedNameFor(host) ?? (asTrimmedString(host.name) || host.id);
   const qualifier = identities.qualifierFor(host);
   return qualifier && qualifier !== name
     ? { name, qualifier, label: `${name} (${qualifier})` }

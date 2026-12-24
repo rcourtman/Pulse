@@ -15,7 +15,7 @@ import { WORKLOAD_TABLE_WIDE_LAYOUT_WIDTH } from '@/components/Workloads/guestRo
 import type { Resource } from '@/types/resource';
 import { DockerContainersTable } from '../DockerContainersTable';
 import { DockerHostIdentitiesProvider, buildDockerHostIdentities } from '../dockerHostIdentity';
-import { dockerHostName } from '../DockerNativeTableShared';
+import { dockerHostName } from '../dockerHostIdentity';
 import { DockerConfigsTable } from '../DockerConfigsTable';
 import { DockerImagesTable } from '../DockerImagesTable';
 import { DockerNetworksTable } from '../DockerNetworksTable';

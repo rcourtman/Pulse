@@ -37,18 +37,18 @@ import {
   dockerDetailTimestampRow,
   dockerLabelsSection,
   dockerReportedBySection,
-  dockerHostName,
   dockerLabelsSummary,
   dockerResourceName,
   dockerTextValue,
   type DockerNativeTableProps,
+  useDockerResourceFilter,
 } from './DockerNativeTableShared';
-import { useDockerHostIdentities } from './dockerHostIdentity';
 import {
-  filterDockerResources,
-  getDockerStaleNotice,
-  type DockerResourceStatusFilter,
-} from './dockerPageModel';
+  dockerHostSortValue,
+  useDockerHostIdentities,
+  type DockerHostIdentities,
+} from './dockerHostIdentity';
+import { getDockerStaleNotice, type DockerResourceStatusFilter } from './dockerPageModel';
 import type { Resource } from '@/types/resource';
 
 const DOCKER_CONFIG_SORT_KEYS = ['config', 'template', 'created', 'host'] as const;
@@ -58,6 +58,7 @@ type DockerConfigSortKey = (typeof DOCKER_CONFIG_SORT_KEYS)[number];
 const getDockerConfigSortValue = (
   resource: Resource,
   key: DockerConfigSortKey,
+  hosts: DockerHostIdentities,
 ): PlatformTableSortValue => {
   switch (key) {
     case 'config':
@@ -66,10 +67,8 @@ const getDockerConfigSortValue = (
       return asTrimmedString(resource.docker?.templatingDriver) || null;
     case 'created':
       return getPlatformTableDateTimeSortValue(resource.docker?.objectCreatedAt);
-    case 'host': {
-      const host = dockerHostName(resource);
-      return host === '—' ? null : host;
-    }
+    case 'host':
+      return dockerHostSortValue(resource, hosts);
     default:
       key satisfies never;
       return null;
@@ -101,7 +100,7 @@ export const DockerConfigsTable: Component<DockerNativeTableProps> = (props) => 
   const tableState = createPlatformTableFilterState({
     resources: () => props.resources,
     initialStatus: 'all' as DockerResourceStatusFilter,
-    filter: filterDockerResources,
+    filter: useDockerResourceFilter(),
   });
   const sort = createPlatformTableSortState({
     storageKey: 'dockerConfigs',
@@ -109,7 +108,9 @@ export const DockerConfigsTable: Component<DockerNativeTableProps> = (props) => 
     descendingFirst: ['created'],
   });
   const sortedRows = createMemo(() =>
-    sort.sortRows(tableState.filtered(), getDockerConfigSortValue),
+    sort.sortRows(tableState.filtered(), (resource, key) =>
+      getDockerConfigSortValue(resource, key, hostIdentities()),
+    ),
   );
   const drawer = createPlatformResourceDetailState({ idPrefix: 'docker-config-detail' });
 

@@ -43,11 +43,14 @@ import {
   applyDockerSourceFreshness,
   formatDockerStaleCueLabel,
   getDockerStaleNotice,
+  filterDockerResources,
+  filterDockerStorageResources,
   getDockerStorageStaleNotice,
   isDockerCollectionErrorNotice,
   resolveDockerStaleNoticeAt,
   type DockerFreshnessKind,
   type DockerResourceStatusFilter,
+  type DockerStorageFilter,
   type DockerStaleNotice,
 } from './dockerPageModel';
 import { DockerImageReferenceText } from './DockerImageReferenceText';
@@ -98,8 +101,6 @@ export const dockerLabelsSummary = (labels: Record<string, string> | undefined):
     .map(([key, value]) => `${key}=${value}`)
     .join(', ');
 };
-
-export { dockerHostName } from './dockerHostIdentity';
 
 export const dockerResourceName = (resource: Resource): string =>
   asTrimmedString(resource.name) || asTrimmedString(resource.displayName) || resource.id;
@@ -245,6 +246,25 @@ const DockerStaleSourcesDetail: Component<{
       )}
     </Show>
   );
+};
+
+/** The page's row filter, which also finds a host's records by its saved name. */
+export const useDockerResourceFilter = () => {
+  const identities = useDockerHostIdentities();
+  return (
+    resources: Resource[],
+    search: string,
+    status: DockerResourceStatusFilter,
+    getNotice?: (resource: Resource) => DockerStaleNotice | null,
+  ): Resource[] =>
+    filterDockerResources(resources, search, status, getNotice, identities().savedNameFor);
+};
+
+/** The same for the Storage tab's hosts and volumes. */
+export const useDockerStorageFilter = () => {
+  const identities = useDockerHostIdentities();
+  return (resources: Resource[], search: string, filter: DockerStorageFilter): Resource[] =>
+    filterDockerStorageResources(resources, search, filter, identities().savedNameFor);
 };
 
 export const DockerStaleSourcesBanner: Component<{
@@ -571,6 +591,7 @@ export const DockerNativeDetailPanel: Component<{
   children?: JSX.Element;
 }> = (props) => {
   const now = useRelativeTimeNow();
+  const hostIdentities = useDockerHostIdentities();
   const hostname = () => asTrimmedString(props.resource.docker?.hostname);
   const staleNotice = () => getDockerStaleNotice(props.resource);
   const resolvedStatus = () => applyDockerSourceFreshness(props.resource, props.status);
@@ -590,6 +611,7 @@ export const DockerNativeDetailPanel: Component<{
                 name: name(),
                 type: 'docker-host',
               }}
+              name={hostIdentities().labelFor(props.resource)}
             />
           )}
         </Show>

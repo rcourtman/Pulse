@@ -29,16 +29,12 @@ import {
   DockerStaleReadingsNotice,
   DockerStaleSourcesBanner,
   dockerByteValue,
-  dockerHostName,
   dockerResourceName,
   type DockerNativeTableProps,
+  useDockerResourceFilter,
 } from './DockerNativeTableShared';
-import { useDockerHostIdentities } from './dockerHostIdentity';
-import {
-  applyDockerSourceFreshness,
-  filterDockerResources,
-  getDockerStaleNotice,
-} from './dockerPageModel';
+import { dockerHostSortValue, useDockerHostIdentities } from './dockerHostIdentity';
+import { applyDockerSourceFreshness, getDockerStaleNotice } from './dockerPageModel';
 
 type DockerImageFilter = 'all' | 'updates' | 'in-use' | 'unused';
 
@@ -84,12 +80,13 @@ export const DockerImagesTable: Component<
   DockerNativeTableProps & { relatedContainers?: Resource[] }
 > = (props) => {
   const hostIdentities = useDockerHostIdentities();
+  const filterResources = useDockerResourceFilter();
   const filterImages = (
     resources: Resource[],
     search: string,
     filter: DockerImageFilter,
   ): Resource[] => {
-    const matchingSearch = filterDockerResources(resources, search, 'all');
+    const matchingSearch = filterResources(resources, search, 'all');
     if (filter === 'all') return matchingSearch;
     const containers = props.relatedContainers ?? [];
     return matchingSearch.filter((resource) => {
@@ -122,10 +119,8 @@ export const DockerImagesTable: Component<
     switch (key) {
       case 'image':
         return dockerResourceName(resource);
-      case 'host': {
-        const host = dockerHostName(resource);
-        return host === '—' ? null : host;
-      }
+      case 'host':
+        return dockerHostSortValue(resource, hostIdentities());
       case 'usedBy': {
         const summary = getDockerImageOperationalPresentation(
           resource,
