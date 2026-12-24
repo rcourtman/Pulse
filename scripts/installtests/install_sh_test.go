@@ -11300,3 +11300,72 @@ func TestAgentPreflightNamesLowDiskOnce(t *testing.T) {
 		t.Fatalf("low disk space was not named exactly once: %v\n%s", err, out)
 	}
 }
+
+// Only the fixed code from the server counts, and nothing the server sends is
+// printed: this output reaches a root terminal.
+func TestInstallSHExplainsAgentFileTheServerCannotFetch(t *testing.T) {
+	functions := extractInstallShellFunction(t, "final_response_header_value") + "\n" +
+		extractInstallShellFunction(t, "final_response_has_headers") + "\n" +
+		extractInstallShellFunction(t, "release_file_missing") + "\n" +
+		extractInstallShellFunction(t, "release_file_missing_help")
+	for name, tc := range map[string]struct {
+		headers string
+		want    bool
+	}{
+		"server cannot fetch": {"HTTP/1.1 503 Service Unavailable\r\nX-Pulse-Agent-Unavailable: release-fetch-failed\r\n\r\n", true},
+		"after a redirect":    {"HTTP/1.1 301 Moved\r\n\r\nHTTP/2 503\r\nx-pulse-agent-unavailable: release-fetch-failed\r\n\r\n", true},
+		"only on a redirect":  {"HTTP/1.1 301 Moved\r\nX-Pulse-Agent-Unavailable: release-fetch-failed\r\n\r\nHTTP/1.1 503\r\n\r\n", false},
+		"other failure":       {"HTTP/1.1 502 Bad Gateway\r\n\r\n", false},
+		"unexpected text":     {"HTTP/1.1 503\r\nX-Pulse-Agent-Unavailable: run-this-command\r\n\r\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			headers := filepath.Join(t.TempDir(), "headers")
+			if err := os.WriteFile(headers, []byte(tc.headers), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			script := functions + `
+PULSE_URL="https://pulse.example"
+if release_file_missing "$1" "$2"; then release_file_missing_help pulse-agent-linux-arm64; else echo other; fi`
+			out, err := exec.Command("bash", "-c", script, "test", headers, "").CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			explained := strings.Contains(string(out), "no usable copy of pulse-agent-linux-arm64") &&
+				strings.Contains(string(out), "https://pulse.example/docs/UNIFIED_AGENT#agents-on-a-different-platform-from-the-pulse-server")
+			if explained != tc.want || (!tc.want && strings.TrimSpace(string(out)) != "other") {
+				t.Fatalf("explained = %t, want %t: %s", explained, tc.want, out)
+			}
+		})
+	}
+}
+
+// Before 7.75, curl -f saves nothing after the status line of a failed response,
+// so the installer has to ask once more. Debian 11 and many NAS systems have one.
+func TestInstallSHExplainsMissingAgentFileWithOlderCurl(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodHead {
+			t.Errorf("method = %s", r.Method)
+		}
+		if r.URL.Path == "/coded" {
+			w.Header().Set("X-Pulse-Agent-Unavailable", "release-fetch-failed")
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	headers := filepath.Join(t.TempDir(), "headers")
+	if err := os.WriteFile(headers, []byte("HTTP/1.1 503 Service Unavailable\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := extractInstallShellFunction(t, "final_response_header_value") + "\n" +
+		extractInstallShellFunction(t, "final_response_has_headers") + "\n" +
+		extractInstallShellFunction(t, "release_file_missing") + `
+if release_file_missing "$1" "$2"; then echo missing; else echo other; fi`
+	for path, want := range map[string]string{"/coded": "missing", "/plain": "other"} {
+		cmd := exec.Command("bash", "-euo", "pipefail", "-c", script, "test", headers, server.URL+path)
+		cmd.Env = append(os.Environ(), "NO_PROXY=*", "no_proxy=*")
+		out, err := cmd.CombinedOutput()
+		if err != nil || strings.TrimSpace(string(out)) != want {
+			t.Errorf("%s: got %q, %v; want %s", path, out, err, want)
+		}
+	}
+}

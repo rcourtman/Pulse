@@ -351,6 +351,39 @@ final_response_header_value() {
         }
     ' "$headers_path" 2>/dev/null
 }
+
+# Usage: final_response_has_headers <saved response headers>
+final_response_has_headers() {
+    awk '/^HTTP\// { found = 0; next } /^[^:[:space:]]+:/ { found = 1 } END { exit !found }' "$1" 2>/dev/null
+}
+
+# Usage: release_file_missing <saved response headers> <download URL>
+# True when Pulse reported that it has no usable copy of the file and could not get
+# it from GitHub. Only the fixed code is trusted; the wording is this script's own.
+release_file_missing() {
+    local headers_path="$1" url="$2" code="" probe_headers=""
+    local -a probe_args
+    code="$(final_response_header_value "$headers_path" "X-Pulse-Agent-Unavailable" 2>/dev/null || true)"
+    # Before 7.75, curl -f stops at the status line and saves no headers after it.
+    # Ask again only then: a saved answer without the code is already final.
+    if [[ -z "$code" && -n "$url" ]] && ! final_response_has_headers "$headers_path" && probe_headers=$(mktemp); then
+        probe_args=(-sSIL --connect-timeout 5 --max-time 15 -D "$probe_headers" -o /dev/null)
+        if [[ "${INSECURE:-}" == "true" ]]; then probe_args+=(-k); fi
+        if [[ -n "${CURL_PINNED_PUBKEY:-}" ]]; then probe_args+=(--pinnedpubkey "$CURL_PINNED_PUBKEY"); fi
+        if [[ -n "${CURL_CA_BUNDLE:-}" ]]; then probe_args+=(--cacert "$CURL_CA_BUNDLE"); fi
+        if curl -q "${probe_args[@]}" "$url" 2>/dev/null; then
+            code="$(final_response_header_value "$probe_headers" "X-Pulse-Agent-Unavailable" 2>/dev/null || true)"
+        fi
+        rm -f "$probe_headers"
+    fi
+    [[ "$code" == "release-fetch-failed" ]]
+}
+
+# Usage: release_file_missing_help <file name with platform>
+release_file_missing_help() {
+    printf 'The Pulse server has no usable copy of %s and could not get it from GitHub. Let the Pulse server reach github.com and release-assets.githubusercontent.com, or add the agents for every platform to it by hand, then try again. Steps: %s/docs/UNIFIED_AGENT#agents-on-a-different-platform-from-the-pulse-server' \
+        "$1" "$PULSE_URL"
+}
 fail() {
     local code="${2:-1}"
     # Restore a boot definition that would still use the old saved token
@@ -8089,7 +8122,11 @@ if [[ "$PREFLIGHT_ONLY" == "true" ]]; then
                 PREFLIGHT_EXIT="$EXIT_CHECKSUM_FAILED"
             fi
         else
-            preflight_failure "agent_download_unavailable" "Agent binary unavailable for ${PF_ARCH_PARAM}" "$EXIT_DOWNLOAD_FAILED"
+            PREFLIGHT_DOWNLOAD_HELP="Agent binary unavailable for ${PF_ARCH_PARAM}"
+            if release_file_missing "$PREFLIGHT_HEADERS" "$DOWNLOAD_CHECK_URL"; then
+                PREFLIGHT_DOWNLOAD_HELP="$(release_file_missing_help "${BINARY_NAME}-${PF_ARCH_PARAM}")"
+            fi
+            preflight_failure "agent_download_unavailable" "$PREFLIGHT_DOWNLOAD_HELP" "$EXIT_DOWNLOAD_FAILED"
             PREFLIGHT_EXIT="$EXIT_DOWNLOAD_FAILED"
         fi
 
@@ -8105,7 +8142,11 @@ if [[ "$PREFLIGHT_ONLY" == "true" ]]; then
                     PREFLIGHT_EXIT="$EXIT_CHECKSUM_FAILED"
                 fi
             else
-                preflight_failure "helper_download_unavailable" "Typed helper binary unavailable for ${PF_ARCH_PARAM}" "$EXIT_DOWNLOAD_FAILED"
+                PREFLIGHT_DOWNLOAD_HELP="Typed helper binary unavailable for ${PF_ARCH_PARAM}"
+                if release_file_missing "$PREFLIGHT_HEADERS" "$HELPER_DOWNLOAD_CHECK_URL"; then
+                    PREFLIGHT_DOWNLOAD_HELP="$(release_file_missing_help "${PRIVILEGED_HELPER_BINARY_NAME}-${PF_ARCH_PARAM}")"
+                fi
+                preflight_failure "helper_download_unavailable" "$PREFLIGHT_DOWNLOAD_HELP" "$EXIT_DOWNLOAD_FAILED"
                 PREFLIGHT_EXIT="$EXIT_DOWNLOAD_FAILED"
             fi
         fi
@@ -8121,7 +8162,11 @@ if [[ "$PREFLIGHT_ONLY" == "true" ]]; then
                     PREFLIGHT_EXIT="$EXIT_CHECKSUM_FAILED"
                 fi
             else
-                preflight_failure "runner_download_unavailable" "Typed action runner binary unavailable for ${PF_ARCH_PARAM}" "$EXIT_DOWNLOAD_FAILED"
+                PREFLIGHT_DOWNLOAD_HELP="Typed action runner binary unavailable for ${PF_ARCH_PARAM}"
+                if release_file_missing "$PREFLIGHT_HEADERS" "$RUNNER_DOWNLOAD_CHECK_URL"; then
+                    PREFLIGHT_DOWNLOAD_HELP="$(release_file_missing_help "${ACTION_RUNNER_BINARY_NAME}-${PF_ARCH_PARAM}")"
+                fi
+                preflight_failure "runner_download_unavailable" "$PREFLIGHT_DOWNLOAD_HELP" "$EXIT_DOWNLOAD_FAILED"
                 PREFLIGHT_EXIT="$EXIT_DOWNLOAD_FAILED"
             fi
         fi
@@ -8221,6 +8266,9 @@ case "$download_status" in
     35|51|60|77|83|91)
         fail "Could not make a trusted HTTPS connection to ${PULSE_URL}. If Pulse uses its own certificate, copy its CA file here and add --cacert <file>. Otherwise check that this machine has CA certificates installed (package ca-certificates) and that its clock is right." "$EXIT_DOWNLOAD_FAILED" ;;
     22)
+        if release_file_missing "$TMP_HEADERS" "$DOWNLOAD_URL"; then
+            fail "$(release_file_missing_help "${BINARY_NAME}-${ARCH_PARAM}")" "$EXIT_DOWNLOAD_FAILED"
+        fi
         download_http_code="$(sed -n 's/^HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$TMP_HEADERS" | tail -1)"
         case "$download_http_code" in
             503) fail "${PULSE_URL} answered, but could not supply the agent for ${ARCH_PARAM} (HTTP ${download_http_code}). Pulse downloads an agent it does not have from GitHub, so check that the Pulse server can reach github.com. The Pulse log gives the exact reason." "$EXIT_DOWNLOAD_FAILED" ;;
@@ -8267,6 +8315,9 @@ download_verified_privileged_helper() {
     helper_url="${PULSE_URL}/download/${PRIVILEGED_HELPER_BINARY_NAME}?${DOWNLOAD_QUERY}"
     log_info "Downloading typed privileged helper from ${helper_url}..."
     if ! curl -q "${helper_curl_args[@]}" "$helper_url"; then
+        if release_file_missing "$helper_headers" "$helper_url"; then
+            fail "$(release_file_missing_help "${PRIVILEGED_HELPER_BINARY_NAME}-${ARCH_PARAM}") The safe profile was not installed." "$EXIT_DOWNLOAD_FAILED"
+        fi
         fail "Typed privileged helper download failed; the safe profile was not installed." "$EXIT_DOWNLOAD_FAILED"
     fi
     if [[ ! -s "$TMP_HELPER_BIN" ]]; then
@@ -8315,6 +8366,9 @@ download_verified_action_runner() {
     runner_url="${PULSE_URL}/download/${ACTION_RUNNER_BINARY_NAME}?${DOWNLOAD_QUERY}"
     log_info "Downloading typed action runner from ${runner_url}..."
     if ! curl -q "${runner_curl_args[@]}" "$runner_url"; then
+        if release_file_missing "$runner_headers" "$runner_url"; then
+            fail "$(release_file_missing_help "${ACTION_RUNNER_BINARY_NAME}-${ARCH_PARAM}") The existing runner and collector were not changed." "$EXIT_DOWNLOAD_FAILED"
+        fi
         fail "Typed action runner download failed; the existing runner and collector were not changed." "$EXIT_DOWNLOAD_FAILED"
     fi
     if [[ ! -s "$TMP_ACTION_RUNNER_BIN" ]]; then

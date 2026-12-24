@@ -84,11 +84,12 @@ class AgentHelperUpdateDocsTest(unittest.TestCase):
 
     def test_offline_agents_command_adds_every_agent_as_the_service_user(self):
         text = (ROOT / "docs/UNIFIED_AGENT.md").read_text()
-        section = text.split("### Agent Not Updating", 1)[1].split("\n### ", 1)[0]
-        steps, guidance = section.split("**Agents on a different platform from the Pulse server:**")
+        steps = text.split("### Agent Not Updating", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("(#agents-on-a-different-platform-from-the-pulse-server)", steps)
+        guidance = text.split("### Agents on a different platform from the Pulse server\n", 1)[1].split("\n### ", 1)[0]
         # Inside the numbered steps, the text would swallow the step after it.
         self.assertIn("\n3. **Activation", steps)
-        install, command = (part.split("```", 1)[0] for part in guidance.split("```bash\n")[1:3])
+        command, install = (part.split("```", 1)[0] for part in guidance.split("```bash\n")[1:3])
         self.assertEqual(install.split(), ["sudo", "bash", "install.sh", "--archive", "./pulse-vX.Y.Z.tar.gz"])
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
