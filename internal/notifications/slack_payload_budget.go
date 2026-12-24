@@ -33,40 +33,48 @@ const (
 	slackGroupedOmissionBuffer = 40
 )
 
+// slackTextSize is the length of text once the template has escaped it.
+func slackTextSize(text string) int { return utf8.RuneCountInString(slackText(text)) }
+
 // slackGroupedMessage builds the section text of a grouped Slack firing alert
 // within Slack's 3,000-character section.text limit. When every alert line fits
 // it returns the ordinary multi-line format unchanged; otherwise it keeps as
 // many whole alert lines as fit and states how many were left out.
 func slackGroupedMessage(primary string, total int, others []string) string {
-	return fitGroupedAlertLines(primary, total, others, slackSectionTextLimit, slackGroupedOmissionBuffer, slackTruncationMarker)
+	return fitGroupedAlertLines(primary, total, others, slackSectionTextLimit, slackGroupedOmissionBuffer, slackTruncationMarker, slackTextSize)
 }
 
 // fitGroupedAlertLines builds a multi-line grouped firing alert summary within
 // limit Unicode code points, keeping whole alert lines and stating how many
-// were omitted when the full list exceeds limit.
-func fitGroupedAlertLines(primary string, total int, others []string, limit, omissionBuffer int, marker string) string {
+// were omitted when the full list exceeds limit. size measures text as the
+// service will receive it, after the template has escaped it.
+func fitGroupedAlertLines(primary string, total int, others []string, limit, omissionBuffer int, marker string, size func(string) int) string {
 	head := fmt.Sprintf("%s\n\n%s:\n", primary, moreAlerts(total-1))
 	full := head + strings.Join(others, "\n")
-	if utf8.RuneCountInString(full) <= limit {
+	if size(full) <= limit {
 		return full
 	}
 
 	omissionHead := fmt.Sprintf("\n\n%s:\n", moreAlerts(total-1))
-	maxPrimary := limit - utf8.RuneCountInString(omissionHead) - omissionBuffer
+	maxPrimary := limit - size(omissionHead) - omissionBuffer
 	if maxPrimary < 0 {
 		maxPrimary = 0
 	}
-	if utf8.RuneCountInString(primary) > maxPrimary {
-		primary, _ = truncateWebhookText(primary, maxPrimary, marker)
+	if size(primary) > maxPrimary {
+		full := primary
+		for keep := maxPrimary; size(primary) > maxPrimary; {
+			primary, _ = truncateWebhookText(full, keep, marker)
+			keep = keep * maxPrimary / max(size(primary), maxPrimary+1)
+		}
 		head = fmt.Sprintf("%s\n\n%s:\n", primary, moreAlerts(total-1))
 	}
 
-	used := utf8.RuneCountInString(head) + omissionBuffer
+	used := size(head) + omissionBuffer
 	var b strings.Builder
 	b.WriteString(head)
 	shown := 0
 	for _, line := range others {
-		cost := utf8.RuneCountInString(line)
+		cost := size(line)
 		if shown > 0 {
 			cost++ // leading newline
 		}
@@ -92,25 +100,25 @@ func fitGroupedAlertLines(primary string, total int, others []string, limit, omi
 // When every entry fits it returns the ordinary semicolon-separated list
 // unchanged; otherwise it keeps whole entries and states how many were omitted.
 func slackGroupedResolvedMessage(total int, entries []string) string {
-	return fitGroupedResolvedEntries(total, entries, slackSectionTextLimit, slackGroupedOmissionBuffer)
+	return fitGroupedResolvedEntries(total, entries, slackSectionTextLimit, slackGroupedOmissionBuffer, slackTextSize)
 }
 
 // fitGroupedResolvedEntries builds a semicolon-separated grouped recovery
 // summary within limit Unicode code points, keeping whole entries and stating
 // how many were omitted when the full list exceeds limit.
-func fitGroupedResolvedEntries(total int, entries []string, limit, omissionBuffer int) string {
+func fitGroupedResolvedEntries(total int, entries []string, limit, omissionBuffer int, size func(string) int) string {
 	head := fmt.Sprintf("%d alerts resolved: ", total)
 	full := head + strings.Join(entries, "; ")
-	if utf8.RuneCountInString(full) <= limit {
+	if size(full) <= limit {
 		return full
 	}
 
-	used := utf8.RuneCountInString(head) + omissionBuffer
+	used := size(head) + omissionBuffer
 	var b strings.Builder
 	b.WriteString(head)
 	shown := 0
 	for _, entry := range entries {
-		cost := utf8.RuneCountInString(entry)
+		cost := size(entry)
 		if shown > 0 {
 			cost += 2 // "; "
 		}
@@ -402,7 +410,20 @@ func fitSlackTextObject(obj map[string]any, limit int) (valid bool, changed bool
 // truncateSlackText cuts text to at most limit Unicode code points, ending
 // with an ellipsis when anything was removed. It never splits a UTF-8 sequence.
 func truncateSlackText(text string, limit int) (string, bool) {
-	return truncateWebhookText(text, limit, slackTruncationMarker)
+	cut, truncated := truncateWebhookText(text, limit, slackTruncationMarker)
+	if !truncated {
+		return cut, false
+	}
+	// Do not leave half of an escaped character, such as "&am", before the marker.
+	body := strings.TrimSuffix(cut, slackTruncationMarker)
+	if i := strings.LastIndexByte(body, '&'); i >= 0 {
+		for _, entity := range []string{"&amp;", "&lt;", "&gt;"} {
+			if tail := body[i:]; len(tail) < len(entity) && strings.HasPrefix(entity, tail) {
+				return body[:i] + slackTruncationMarker, true
+			}
+		}
+	}
+	return cut, true
 }
 
 // truncateWebhookText cuts text to at most limit Unicode code points, ending

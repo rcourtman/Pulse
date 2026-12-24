@@ -183,7 +183,7 @@ existing sessions and API tokens need separate review if credentials leaked.
      `/data/.env` inside the container. If Compose, `--env-file`, Kubernetes or
      another manager supplies the password, edit that managed source instead.
    - **Systemd**: check the active service's unit, environment files and
-     drop-ins privately. Root-run setup can also save credentials in
+     drop-ins privately. Root-run setup in older versions also saved credentials in
      `/etc/systemd/system/pulse.service.d/override.conf` (or the corresponding
      `pulse-backend.service.d` path on legacy installs). Editing only
      `/etc/pulse/.env` will not override those values. A custom

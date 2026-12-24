@@ -21,6 +21,13 @@ vi.mock('@/stores/sessionPresentationPolicy', async (original) => ({
   presentationPolicyHidesUpgradePrompts: () => false,
 }));
 
+vi.mock('@/stores/sessionSettingsCapabilities', async (original) => ({
+  ...(await original<typeof import('@/stores/sessionSettingsCapabilities')>()),
+  sessionCanReadInfrastructureSettings: () => true,
+  sessionCanWriteOrgSettings: () => true,
+}));
+
+import { PATROL_UPDATES_REFRESH_MS } from '../PatrolUpdateFields';
 import { PatrolUpdatesPanel } from '../PatrolUpdatesPanel';
 
 const subject = (
@@ -200,6 +207,48 @@ describe('PatrolUpdatesPanel', () => {
     await show([subject('a', 'agent', { waiting: 2, needs_pro: true })]);
     expect(screen.getByRole('link', { name: 'Get Pro to turn this on' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Choose what to keep updated' })).toBeNull();
+  });
+
+  it('keeps the setup button, and its focus, when a reload brings nothing new', async () => {
+    const subjects = [
+      subject('nas', 'agent', { gap: 'Checks are off.', fix: 'update_checks' }, plan()),
+      subject('web', 'agent', { gap: 'Checks are off.', fix: 'update_checks' }),
+    ];
+    await show(subjects);
+    api.getPatrolUpdateSubjects.mockImplementation(async () => structuredClone(subjects));
+    const buttons = screen.getAllByRole('button', { name: 'Turn on update checks' });
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) {
+      api.getPatrolUpdateSubjects.mockClear();
+      button.focus();
+      fireEvent.click(button);
+      const dialog = await screen.findByRole('dialog', { name: 'Turn on update checks' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(api.getPatrolUpdateSubjects).toHaveBeenCalledOnce());
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(button).toBeInTheDocument();
+      expect(button).toHaveFocus();
+    }
+  });
+
+  it('leaves an open setup dialog alone when it refreshes', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const subjects = [
+        subject('nas', 'agent', { gap: 'Checks are off.', fix: 'update_checks' }, plan()),
+      ];
+      await show(subjects);
+      fireEvent.click(screen.getByRole('button', { name: 'Turn on update checks' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Turn on update checks' });
+      api.getPatrolUpdateSubjects.mockClear();
+      api.getPatrolUpdateSubjects.mockImplementation(async () => structuredClone(subjects));
+      vi.advanceTimersByTime(PATROL_UPDATES_REFRESH_MS);
+      expect(api.getPatrolUpdateSubjects).toHaveBeenCalledOnce();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(dialog).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('only shows the schedules to someone who cannot change them', async () => {

@@ -1,6 +1,9 @@
 import { For, Show, createSignal, type JSX } from 'solid-js';
 import ChevronRight from 'lucide-solid/icons/chevron-right';
 import type { Resource, ResourceAgentMeta } from '@/types/resource';
+import { CopyCommandBlock } from '@/components/Settings/CopyCommandBlock';
+import { notificationStore } from '@/stores/notifications';
+import { isFeatureAvailable } from '@/utils/featureReleases';
 
 // A linked machine can appear on more than one resource. Count the reporting
 // agent once and don't attribute permission to a conflicting identity.
@@ -110,47 +113,56 @@ export function AptPermission(props: { agents: ResourceAgentMeta[]; individual?:
   );
 }
 
+// Sorts after the override.conf that `systemctl edit` writes, so the latest
+// choice wins on machines set up with the older instructions.
+const APT_CHOICE_FILE = '/etc/systemd/system/pulse-agent.service.d/zz-pulse-apt-checks.conf';
+
+export function aptChecksCommand(enable: boolean): string {
+  return [
+    'mkdir -p /etc/systemd/system/pulse-agent.service.d',
+    `printf '[Service]\\nEnvironment=PULSE_ENABLE_APT_UPDATE_CHECKS=${enable}\\n' > ${APT_CHOICE_FILE}`,
+    'systemctl daemon-reload',
+    'systemctl restart pulse-agent.service',
+  ].join(' && ');
+}
+
 function LocalSteps(props: { enable: boolean; expanded: boolean; onToggle: () => void }) {
-  // Allow narrow dialogs to wrap at a field boundary without changing copied text.
-  const Setting = () => (
-    <>
-      PULSE_ENABLE_APT_
-      <wbr />
-      UPDATE_CHECKS={props.enable ? 'true' : 'false'}
-    </>
-  );
   return (
     <GuideSection
       expanded={props.expanded}
       onToggle={props.onToggle}
       title={props.enable ? 'How to turn checks on' : 'How to turn checks off'}
     >
-      <p>Set this in the agent’s service environment on the machine, then restart the agent.</p>
-      <code class="block rounded bg-surface-alt p-2">
-        <Setting />
-      </code>
       <p>
-        For systemd, run <code>sudo systemctl edit pulse-agent.service</code> and set
+        Run this as root on each machine where you want checks {props.enable ? 'on' : 'off'}. It
+        saves your choice and restarts the agent.
       </p>
-      <pre class="whitespace-pre-wrap rounded bg-surface-alt p-2">
+      <CopyCommandBlock
+        command={aptChecksCommand(props.enable)}
+        codeClass="block whitespace-pre-wrap rounded bg-surface-alt p-2 pr-12 font-mono"
+        onCopy={() => {
+          notificationStore.success('Command copied to clipboard.');
+        }}
+      />
+      <p class="text-muted">
+        Without systemd, set{' '}
         <code>
-          {'[Service]\nEnvironment='}
+          {/* Allow narrow dialogs to wrap at a field boundary without changing copied text. */}
+          PULSE_ENABLE_APT_
           <wbr />
-          <Setting />
-        </code>
-      </pre>
-      <p>
-        Save, then run <code>sudo systemctl restart pulse-agent.service</code>.
+          UPDATE_CHECKS={props.enable ? 'true' : 'false'}
+        </code>{' '}
+        in the agent’s service environment and restart the agent.
       </p>
       <p class="text-muted">
         An explicit denial takes precedence. Remove the systemd override before changing the agent’s
-        service profile.
+        service profile: <code>{APT_CHOICE_FILE}</code>.
       </p>
     </GuideSection>
   );
 }
 
-export function AptCheckInstructions(props: { children?: JSX.Element }) {
+export function AptCheckInstructions() {
   // Keep opposing service overrides out of the same set of instructions.
   const [choice, setChoice] = createSignal<'on' | 'off'>();
   const toggle = (value: 'on' | 'off') =>
@@ -169,7 +181,15 @@ export function AptCheckInstructions(props: { children?: JSX.Element }) {
           200 packages, an inventory fingerprint, check time, error status and whether a restart is
           needed.
         </p>
-        {props.children}
+        <Show when={isFeatureAvailable('softwareUpdates')}>
+          <p>
+            Preview and development agents also read local package list names, sizes and dates. They
+            report when the lists were refreshed or why that time is unknown.
+          </p>
+          <Show when={import.meta.env.DEV}>
+            <p>Kernel inventory requires a separate opt-in on a development agent.</p>
+          </Show>
+        </Show>
       </GuideSection>
       <LocalSteps enable expanded={choice() === 'on'} onToggle={() => toggle('on')} />
       <LocalSteps enable={false} expanded={choice() === 'off'} onToggle={() => toggle('off')} />

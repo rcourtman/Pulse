@@ -1444,6 +1444,12 @@ if ($CommandAuthority -eq 'monitoring-only' -and $EnableCommands) {
     Exit 1
 }
 
+# Opt-outs the owner added to the service by hand. This installer has no
+# parameter for them, so dropping one would turn the behaviour back on.
+$KeptOptOuts = @('disable-auto-update', 'disable-docker-update-checks', 'disable-registry-credentials' |
+    Where-Object { $ExistingServicePath -match ('(?i)(?:^|\s)--?' + $_ + '(?:=true)?(?:\s|$)') } |
+    ForEach-Object { "--$_" })
+
 # --- Prepare Verified Binary ---
 try {
     $PreparedBinaryPath = New-PulsePreparedBinary -SourcePath $TempPath -DestinationDirectory $InstallDir -ExpectedChecksum $localChecksum
@@ -1507,6 +1513,7 @@ if ($EnableProxmox) { $ServiceArgs += "--enable-proxmox" }
 if (-not [string]::IsNullOrWhiteSpace($NormalizedProxmoxType)) { $ServiceArgs += @("--proxmox-type", "`"$NormalizedProxmoxType`"") }
 if ($EnableCommands) { $ServiceArgs += "--enable-commands" }
 if ($EnableFailureLogs) { $ServiceArgs += "--enable-failure-logs" }
+$ServiceArgs += $KeptOptOuts
 $ServiceArgs += @("--command-authority", "`"$CommandAuthority`"")
 if ($Insecure) { $ServiceArgs += "--insecure" }
 if (-not [string]::IsNullOrWhiteSpace($CACertPath)) { $ServiceArgs += @("--cacert", "`"$CACertPath`"") }

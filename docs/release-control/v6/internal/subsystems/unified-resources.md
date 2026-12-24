@@ -11822,3 +11822,19 @@ Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.
 finds any other alert's, by the resource's own ids. The alert then stands for that
 resource's Patrol check of the same kind, and one about an app stands for none. Proof:
 `features/summary/__tests__/summaryModel.test.ts`.
+
+### One name and one entry for each thing on Summary (24 December 2026)
+
+`features/summary/summaryModel.ts` reads two identities it used to miss. Resources, their
+ids and their parents are unchanged.
+
+- Some alerts have no parent to look up and only report a hostname, such as those about a
+  Swarm service. The hostname is now matched to the host's own, so the problem uses the
+  name that host has in the list. Where two hosts share a hostname, the reported one stays.
+- A Ceph pool arrives once from Ceph (`StorageFromCephPool`) and once as the Proxmox
+  storage that mounts it. As in `consolidateCephClusterPoolRecords` on the Storage page,
+  the storage stands for both. The two are matched within one cluster on the Map, because
+  they can carry different connection names. The pool's health and alerts count for the
+  storage.
+
+Proof: `features/summary/__tests__/summaryModel.test.ts`.

@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "5198ca3cee4adef1e5de3f1fc1f02475491073e4",
+  "verified_at": "2026-12-24T09:51:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AptChecks.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetupDialog.tsx",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx",
+    "frontend-modern/src/utils/featureReleases.json"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AptChecks.tsx": "661056bdd7f02852e2985fca40273d309b6f8013fdb6669b211a11e0e80242b3",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetupDialog.tsx": "be76544ee2e05dfff57c4aca75e57b6b4098e76ee2c12f0b82cc1b7c88d40d04",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "dc0c634094f612be1828ae24ec99a080abe304c6d748e6ac9216e75b715e9df4",
+    "frontend-modern/src/utils/featureReleases.json": "758fb3a296a0674a03aeb003a3080a25f73d49c9e1314bfb1e0948bd00b15e8a"
+  },
+  "routes": [
+    "/software-updates",
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production frontend in Chromium with featurePreview on, simulated by overriding the version response, with fixture agents reporting checks off and off after an upgrade",
+    "Software updates heading, Preview tag and introduction, light at 1440 wide and dark at 390 wide, with no page errors and no horizontal overflow",
+    "featurePreview off with no navigation entry, page or tab title, and no global APT warning (software-updates.spec.ts, Chromium and mobile Chrome)"
+  ],
+  "interactions": [
+    "Opened the setup guide, expanded How to turn checks on, copied the command and compared the clipboard text",
+    "Ran software-updates.spec.ts, which opens the page from the header, reloads it, and opens the optional check instructions in Infrastructure settings"
+  ]
+}
