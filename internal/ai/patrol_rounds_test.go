@@ -429,3 +429,61 @@ func TestPatrolRoundNamesFailedDisksAndPools(t *testing.T) {
 		}
 	}
 }
+
+func TestPatrolRoundSeesANodeKubernetesCallsNotReady(t *testing.T) {
+	node := func(id string, ready bool) unifiedresources.Resource {
+		return unifiedresources.Resource{
+			ID: id, Name: id, Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusWarning,
+			Agent:      &unifiedresources.AgentData{},
+			Kubernetes: &unifiedresources.K8sData{NodeName: id, Ready: ready},
+		}
+	}
+	h := newRoundHarness(t, node("down", false), node("cordoned", true))
+	h.round(0)
+	if check := h.check("down", PatrolRoundRunning); check.State != PatrolRoundAttention {
+		t.Errorf("not ready: %+v", check)
+	}
+	if check := h.check("cordoned", PatrolRoundRunning); check.State != PatrolRoundOK {
+		t.Errorf("cordoned: %+v", check)
+	}
+}
+
+func TestPatrolRoundDiskCountsReservedSpaceAsUsed(t *testing.T) {
+	h := newRoundHarness(t, unifiedresources.Resource{
+		ID: "nas", Name: "nas", Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusOnline,
+		// df says 94% here, because ext4 keeps 5% back for root.
+		Agent: &unifiedresources.AgentData{Disks: []unifiedresources.DiskInfo{{Mountpoint: "/", Total: 1000, Used: 893, Free: 57, Usage: 94}}},
+	})
+	h.round(0)
+	if check := h.check("nas", PatrolRoundDisk); check.State != PatrolRoundAttention || !strings.Contains(check.Summary, "94% full") {
+		t.Fatalf("disk: %+v", check)
+	}
+}
+
+func TestPatrolLogDoesNotCallAStoppedContainerFineAgain(t *testing.T) {
+	container := unifiedresources.Resource{
+		ID: "web", Name: "web", Type: unifiedresources.ResourceTypeAppContainer, Status: unifiedresources.StatusOnline,
+		Docker: &unifiedresources.DockerData{ContainerState: "running"},
+	}
+	h := newRoundHarness(t, container)
+	h.round(0)
+	last := func() PatrolLogEntry {
+		t.Helper()
+		if len(h.patrol.rounds.log) == 0 {
+			t.Fatal("nothing was logged")
+		}
+		return h.patrol.rounds.log[len(h.patrol.rounds.log)-1]
+	}
+
+	h.resources[0].Docker.Health = "unhealthy"
+	h.round(5 * time.Minute)
+	if last().Kind != PatrolLogProblem {
+		t.Fatalf("unhealthy: %+v", last())
+	}
+	h.resources[0].Docker.ContainerState, h.resources[0].Docker.Health = "exited", ""
+	h.resources[0].Status = unifiedresources.StatusOffline
+	h.round(5 * time.Minute)
+	if got := last(); got.Kind != PatrolLogChanged || got.Summary != "Not running." {
+		t.Fatalf("stopped: %+v", got)
+	}
+}

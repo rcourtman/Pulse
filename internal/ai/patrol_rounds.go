@@ -152,6 +152,9 @@ const (
 	PatrolLogStarted PatrolLogKind = "started"
 	PatrolLogProblem PatrolLogKind = "problem"
 	PatrolLogCleared PatrolLogKind = "cleared"
+	// PatrolLogChanged is a problem that ended without being solved, such as an
+	// unhealthy container that was stopped.
+	PatrolLogChanged PatrolLogKind = "changed"
 	PatrolLogUpdated PatrolLogKind = "updated"
 	PatrolLogFailed  PatrolLogKind = "failed"
 	// PatrolLogSkipped is an update Patrol was asked to install and did not.
@@ -455,6 +458,9 @@ func patrolRoundRunning(resource unifiedresources.Resource, settling bool) (Patr
 			return PatrolRoundAttention, fmt.Sprintf("It stopped with an error (exit code %d).", docker.ExitCode)
 		}
 	}
+	if resource.Status == unifiedresources.StatusWarning && patrolRoundNodeNotReady(resource) {
+		return PatrolRoundAttention, "Kubernetes says this node isn't ready."
+	}
 	switch resource.Status {
 	case unifiedresources.StatusOnline, unifiedresources.StatusWarning:
 		return PatrolRoundOK, "Up and running."
@@ -471,6 +477,13 @@ func patrolRoundRunning(resource unifiedresources.Resource, settling bool) (Patr
 	default:
 		return PatrolRoundUnknown, "Pulse can't tell whether this is running."
 	}
+}
+
+// patrolRoundNodeNotReady finds a node whose own agent still answers. Pulse
+// shows the two as one machine, which is then degraded rather than offline.
+func patrolRoundNodeNotReady(resource unifiedresources.Resource) bool {
+	return resource.Kubernetes != nil && resource.Kubernetes.NodeName != "" && !resource.Kubernetes.Ready &&
+		(resource.Type == unifiedresources.ResourceTypeAgent || resource.Type == unifiedresources.ResourceTypeK8sNode)
 }
 
 func patrolRoundHealth(resource unifiedresources.Resource) (PatrolRoundState, string) {
@@ -811,6 +824,9 @@ func (r *patrolRounds) follow(looked *PatrolRoundResource, open []PatrolRoundChe
 		case (check.State == PatrolRoundOK || check.State == PatrolRoundNote) && at >= 0:
 			open = slices.Delete(open, at, at+1)
 			entry.Kind = PatrolLogCleared
+			if check.State == PatrolRoundNote && (check.ID == PatrolRoundRunning || check.ID == PatrolRoundHealth) {
+				entry.Kind = PatrolLogChanged
+			}
 		default:
 			continue
 		}
