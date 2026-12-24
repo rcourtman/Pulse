@@ -228,7 +228,8 @@ export const getAvailabilityCheckAttentionCue = (
   nowMs = getServerNow(),
 ): AvailabilityCheckAttentionCue | null => {
   const availability = availabilityFor(resource);
-  if (!availability) return null;
+  // A paused check says so as its result, and a new one has nothing to be stale.
+  if (!availability || availability.enabled === false) return null;
 
   if (
     isProbeAgentStaleStatus({

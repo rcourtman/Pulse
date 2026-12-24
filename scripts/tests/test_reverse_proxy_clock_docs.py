@@ -60,7 +60,7 @@ class ReverseProxyClockDocsTest(unittest.TestCase):
         required_phrases = (
             "Resources look **Stale** or show an offset `...m ago` age on one browser or behind a reverse proxy",
             "Live metrics with an offset age point to browser or proxy clock skew rather than stopped collection.",
-            "same-origin non-cached HTTP `Date` headers and WebSocket `pong` timestamps",
+            "Pulse `v6.11.0` and later use the server's clock for ages",
             "(UNIFIED_RESOURCES.md#stale-workload-telemetry)",
             "(REVERSE_PROXY.md#other-issues)",
         )

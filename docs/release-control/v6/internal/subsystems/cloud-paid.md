@@ -2518,6 +2518,13 @@ available on restricted installs. The anchor shell, rel policy, and compact
 link styling for that legal/docs link belong to frontend-primitives'
 `ExternalTextLink`; cloud-paid owns the commercial recovery copy and
 destination semantics.
+The section itself is titled for the operator's task (`Enter a license key`,
+with the disclosure `Paste or clear a license key`) while keeping the
+`#pulse-pro-recovery` anchor and `?details=recovery` deep-link stable, and
+surfaces a `Lost your key?` `ExternalTextLink` directly to
+`PULSE_PRO_RETRIEVE_LICENSE_URL` (`https://pulserelay.pro/retrieve-license`)
+so operators can request a one-time code to their purchase email without
+hunting through recovery jargon.
 Already-issued legacy hosted trial leases are also part of that same
 compatibility contract. If such a lease is refreshed, it must carry the
 canonical Pro capability set while scrubbing retired monitored-system volume
@@ -4675,6 +4682,15 @@ errors so alert destination test banners read the server's authoritative
 notification failure class. Commercial entitlement checks, upgrade links, and
 billing flows are unchanged. Verified by `apiClient.error.test.ts`.
 
+### Catch-all trusted proxy ranges are ignored (24 December 2026)
+
+The control plane drops a trusted proxy range that covers every address, such as
+`0.0.0.0/0`, and logs an error. With such a range a client could choose the address
+recorded for it, and a tenant runtime that received it would not start. The control
+plane itself still starts. Requests then count against the proxy's own address until
+the ingress proxies are listed. Proof: `internal/cloudcp/config_test.go`,
+`internal/cloudcp/ratelimit_test.go`.
+
 ### Summary page (23 December 2026)
 
 `App.tsx` and `AppLayout.tsx` register the Summary route and its two ways in
@@ -4713,12 +4729,3 @@ own history entry. Moving between the tabs of one section, a query change and a 
 still keep the place. A smooth scroll that the page being left had under way is stopped,
 so it cannot move the next one. Banners, sign-in, plan checks and routes do not change.
 Proof: `useAppShellScrollMemory.test.tsx`, `83-product-trust-layout-scroll.spec.ts`.
-
-### Catch-all trusted proxy ranges are ignored (24 December 2026)
-
-The control plane drops a trusted proxy range that covers every address, such as
-`0.0.0.0/0`, and logs an error. With such a range a client could choose the address
-recorded for it, and a tenant runtime that received it would not start. The control
-plane itself still starts. Requests then count against the proxy's own address until
-the ingress proxies are listed. Proof: `internal/cloudcp/config_test.go`,
-`internal/cloudcp/ratelimit_test.go`.

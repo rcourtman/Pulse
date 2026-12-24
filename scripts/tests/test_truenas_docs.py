@@ -394,17 +394,14 @@ class TrueNASDocsTest(unittest.TestCase):
         )
         for phrase in (
             "**TrueNAS → Protection** (`/truenas/protection`)",
-            "connection ID or provider scope first (keeping appliances that share a hostname isolated)",
-            "excluded from the **Healthy** and **Running** filter counts",
-            "included in **Attention**",
-            "amber **Stale** filter chip",
-            "amber **Stale data** outcome badge (**Stale** on phones)",
-            "muted non-pulsing **Running**, and **Unknown** rows keep their primary outcome badge and add an amber **Stale data** cue beneath the dataset name",
-            "`Readings from <system> may be out of date.`",
-            "`Showing the last reported protection event. Newer snapshots, replication runs, or failures may be missing.`",
-            "**Status** (`Stale data`) and **Last reported**",
-            "those badges and cues and the expanded **Status** row read **Collection error** instead (`Collection error · <age>`)",
-            "Phones keep the whole **Collection error** label rather than abbreviating it",
+            "Pulse matches events to a system by connection first, so two systems with the same name stay separate.",
+            "Affected rows leave **Healthy** and **Running** and appear under **Attention** and the **Stale** filter.",
+            "Affected rows show **Stale data**, or **Stale** on phones.",
+            "A **Failed** or **Warning** row keeps that result.",
+            "the rows are from the last good poll",
+            "Newer runs or failures may be missing",
+            "**Last reported**, the last result TrueNAS gave",
+            "Affected rows show **Collection error**.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
@@ -440,11 +437,11 @@ class TrueNASDocsTest(unittest.TestCase):
             "Bounds the whole refresh rather than individual API requests",
             "Invalid or non-positive values log a warning without printing the value and keep the 45s default",
             "Each whole inventory refresh is bounded by PULSE_TRUENAS_POLL_TIMEOUT (45s default)",
-            "stops further reads instead of publishing a truncated snapshot as healthy",
-            "keeps the last accepted cached records and poll.lastSuccessAt until a full refresh succeeds",
-            "fails client initialization, Pulse closes the previous live connection and clears stale cached records",
-            "valid edit that builds a new client preserves the last accepted cached records",
-            "retires the old poller ownership before closing its transport and cancels in-flight RPC work (including a socket blocked in negotiation) without waiting for an appliance timeout or replaying interrupted operations",
+            "It never publishes a partial inventory as healthy.",
+            "Pulse keeps the last complete inventory and leaves poll.lastSuccessAt unchanged.",
+            "When they are not, Pulse clears the old inventory instead of polling the old address.",
+            "When the new settings are valid, the last inventory stays visible until the first full refresh.",
+            "If you edit a connection, Pulse stops the old one straight away.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, prose)
@@ -634,10 +631,10 @@ class TrueNASDocsTest(unittest.TestCase):
         prose = " ".join(section.split())
 
         for phrase in (
-            "**Table banner:**",
+            "If a warning banner appears above",
             "**Snapshots & Replication**",
             "**Some TrueNAS protection readings are stale.**",
-            "Affected snapshot and replication outcomes reflect the last successful TrueNAS poll. Newer runs or failures may be missing.",
+            "the rows are from the last good poll. Newer runs or failures may be missing",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, prose)
@@ -657,12 +654,11 @@ class TrueNASDocsTest(unittest.TestCase):
     def test_truenas_stale_and_drawer_qualification_docs_match_ui(self):
         prose = " ".join(DOC.read_text(encoding="utf-8").split())
         for phrase in (
-            "**TrueNAS collection failed** instead directs you to check that connection in Settings.",
-            "Initial discovery stays quiet unless backend health explicitly marks the reading stale.",
-            "backend health staleness (`verdict: stale` or `telemetry_stale`) is qualified with report-age detail",
-            "Storage search matches stale labels and collection-error text",
-            "positive green status tones are demoted to neutral while every last-reported value and all warning or danger tones remain visible",
-            "hybrid appliances with a connected Pulse agent keep live agent host metrics flowing when only the TrueNAS API stalled unless backend health itself marked the system stale",
+            "**TrueNAS collection failed** means the TrueNAS source explicitly reported an `error`, `failed`, or `unauthorized` status",
+            "polling went quiet or backend health marked the reading stale",
+            "Elapsed silence alone does not prove an authentication or connection error.",
+            "The figures on the affected rows are then from the last good poll, not current conditions.",
+            "If the appliance also runs a Pulse agent, its host readings can stay current while the TrueNAS ones are stale.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, prose)
@@ -729,12 +725,9 @@ class TrueNASDocsTest(unittest.TestCase):
         self.assertIsNotNone(limit)
         self.assertEqual(limit.group(1), "3")
         for phrase in (
-            "names up to three affected systems, longest silence first",
-            "Last TrueNAS reading: ...",
-            "more system",
-            "more systems",
-            "TrueNAS source's own last reading time rather than a linked agent's refresh time",
-            "Affected: ... alert",
+            "names up to three systems after `Last TrueNAS reading:`: systems Pulse has never read first, then the longest silence",
+            "Each warning lists its own affected systems or alert count",
+            "That time is TrueNAS's own last reading, not a linked agent's.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, prose)
@@ -778,12 +771,11 @@ class TrueNASDocsTest(unittest.TestCase):
 
         for section_name, prose in (("protection", protection_prose), ("storage", storage_prose)):
             for phrase in (
-                "Last TrueNAS reading: ...",
-                "naming up to three affected TrueNAS systems, longest silence first"
+                "from the last good poll",
+                "the rows are from the last good poll"
                 if section_name == "protection"
-                else "names up to three affected TrueNAS systems, longest silence first",
-                "ignoring online linked agent refreshes",
-                "`more system` / `more systems`",
+                else "names up to three systems after `Last TrueNAS reading:`",
+                "clear by themselves when polling recovers",
             ):
                 with self.subTest(section=section_name, phrase=phrase):
                     self.assertIn(phrase, prose)
@@ -832,13 +824,9 @@ class TrueNASDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         for phrase in (
-            "live-ticking detail line (`Last disk reading: ...`) naming up to three affected hosts longest silence first",
-            "each host's own last reading age",
-            "`more host` / `more hosts`",
-            "**Some physical disk collections failed.**",
-            "`SMART health, temperature, and wear for affected disks show the last successful poll because Pulse could not refresh disk data.`",
-            "so a stale source cannot hide a collection failure",
-            "each clears independently when filtered out or when live polling recovers",
+            "marks the disk **Stale data** or **Collection error**",
+            "a retained **last known** temperature is not a current reading",
+            "When TrueNAS stops updating, **TrueNAS → Storage** keeps the old temperature",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, disks_prose)
@@ -868,9 +856,9 @@ class TrueNASDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         for phrase in (
-            "When a disk's TrueNAS source reports an explicit collection failure, clear disks and inline fault cues instead show **Poll failed** (`Poll failed · <age>` when the last reading age is known)",
-            "disk search matches stale labels, `poll failed`, `collection failed`, and source errors",
-            "or **Poll failed.** with `Retained last-known disk readings.` and any reported poll error for a collection failure",
+            "a last known reading is never current heat",
+            "Heat, native SMART faults and stale or missing readings are separate evidence.",
+            "[Stale TrueNAS data](#stale-truenas-data)",
         ):
             with self.subTest(poll_failed_phrase=phrase):
                 self.assertIn(phrase, disks_prose)
@@ -896,9 +884,9 @@ class TrueNASDocsTest(unittest.TestCase):
             ROOT / "frontend-modern/src/features/platformPage/PlatformAlertsTable.tsx"
         ).read_text(encoding="utf-8")
         for phrase in (
-            "appending a live-ticking silence age as `Stale data · <age>` when report age is known",
-            "or **Collection error** (`Collection error · <age>` when report age is known, without borrowing an unrelated impaired source's staleness age) when TrueNAS explicitly reports `error`, `failed`, or `unauthorized`",
-            "whose silence age ticks live and clears automatically when live polling recovers",
+            "Rows keep their **Critical**, **Warning** or **Info** severity when TrueNAS stops reporting, and add **Stale data** or **Collection error**.",
+            "the TrueNAS source itself reported `error`, `failed`, or `unauthorized`",
+            "They clear by themselves when polling recovers.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, prose)
@@ -930,12 +918,11 @@ class TrueNASDocsTest(unittest.TestCase):
         self.assertIn("if published[read.result.InstanceName] == read.provider", poller)
 
         for phrase in (
-            "sourceStatus.truenas.lastSeen",
-            "compact `Stale · <age>` on phones",
-            "`Collection error · <age>` at every width when the source reports a failed collection, with the age wrapping beneath the label rather than being clipped",
-            "ignoring fresh linked-agent `lastSeen` and unset pre-2000 zero timestamps",
-            "drawer **Readings** rows and deferred-metrics **LATEST READINGS** notes advance live in lockstep with the top banners",
-            "publishing metrics only for accepted provider batches while preserving the original read timestamp and duration",
+            "That time is TrueNAS's own last reading, not a linked agent's.",
+            "Affected rows show **Stale data**, or **Stale** on phones.",
+            "Affected rows show **Collection error**.",
+            "The figures on the affected rows are then from the last good poll, not current conditions.",
+            "It never publishes a partial inventory as healthy.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, prose)
@@ -1031,11 +1018,8 @@ class TrueNASDocsTest(unittest.TestCase):
             .split()
         )
         for phrase in (
-            "measure ages against the Pulse server's wall clock rather than raw browser time",
-            "same-origin non-cached HTTP `Date` headers and live WebSocket `pong` timestamps (never snapshot `lastUpdate`)",
-            "2.5 s engage / 1.5 s release deadband",
-            "round-trip time exceeds 10 s",
-            "Published releases through v6.10.0 do not yet include this server-clock anchoring.",
+            "Ages are measured against the Pulse server's clock, so a wrong clock on your computer does not change them.",
+            "Releases up to v6.10.0 used the browser's clock.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
@@ -1087,8 +1071,8 @@ class TrueNASDocsTest(unittest.TestCase):
             "**Some TrueNAS app readings are stale.**",
             "**Some TrueNAS VM readings are stale.**",
             "**Some TrueNAS share readings are stale.**",
-            "live-ticking `Last TrueNAS reading: ...` detail line",
-            "disambiguating identically named appliances across buckets",
+            "Each banner names up to three systems after `Last TrueNAS reading:`",
+            "The banners cover only the rows on screen",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)

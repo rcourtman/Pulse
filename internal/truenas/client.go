@@ -9,11 +9,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"math"
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -1594,7 +1596,7 @@ func (c *Client) getAlertsRPC(ctx context.Context) ([]Alert, error) {
 		alerts = append(alerts, Alert{
 			ID:                          id,
 			Level:                       strings.TrimSpace(readStringAny(item, "level")),
-			Message:                     strings.TrimSpace(readStringAny(item, "formatted", "text", "message", "klass")),
+			Message:                     plainAlertText(readStringAny(item, "formatted", "text", "message", "klass")),
 			Source:                      strings.TrimSpace(readStringAny(item, "source", "node")),
 			Class:                       strings.TrimSpace(readStringAny(item, "klass", "class")),
 			DiskName:                    strings.TrimSpace(readStringAny(args, "name", "disk", "device")),
@@ -1635,7 +1637,7 @@ func (c *Client) getAlertsREST(ctx context.Context) ([]Alert, error) {
 		alerts = append(alerts, Alert{
 			ID:                          id,
 			Level:                       strings.TrimSpace(item.Level),
-			Message:                     strings.TrimSpace(item.Formatted),
+			Message:                     plainAlertText(item.Formatted),
 			Source:                      strings.TrimSpace(item.Source),
 			Class:                       strings.TrimSpace(item.Class),
 			DiskName:                    strings.TrimSpace(readStringAny(args, "name", "disk", "device")),
@@ -1650,6 +1652,26 @@ func (c *Client) getAlertsREST(ctx context.Context) ([]Alert, error) {
 	}
 
 	return alerts, nil
+}
+
+var (
+	alertListItemBreak = regexp.MustCompile(`(?i)</li>\s*<li>`)
+	alertBlockTag      = regexp.MustCompile(`(?i)</?(?:br|p|div|ul|ol|li)\s*/?>`)
+	alertInlineTag     = regexp.MustCompile(`(?i)</?(?:a|b|i|strong|em|code|pre|span)(?:\s[^<>]*)?>`)
+)
+
+// plainAlertText removes the HTML in an alert's formatted text, which TrueNAS
+// writes for its own web UI. Pulse shows and sends alerts as plain text. Only
+// tags TrueNAS uses are removed, so other angle brackets stay as written.
+func plainAlertText(text string) string {
+	text = strings.TrimSpace(text)
+	plain := alertListItemBreak.ReplaceAllString(text, ", ")
+	plain = alertBlockTag.ReplaceAllString(plain, " ")
+	plain = alertInlineTag.ReplaceAllString(plain, "")
+	if plain == text {
+		return text
+	}
+	return strings.Join(strings.Fields(html.UnescapeString(plain)), " ")
 }
 
 // smartAlertEvidenceFromArgs reads only the typed arguments published by the
@@ -3549,6 +3571,11 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 		"netin": {}, "netout": {}, "diskread": {}, "diskwrite": {},
 	}
 	seen := make(map[string]bool)
+	netdataMemory := hasNetdataMemoryGraph(responses)
+	var netdataARC map[int64]float64
+	if netdataMemory {
+		netdataARC = netdataARCBytes(responses)
+	}
 	for _, response := range responses {
 		name := response.graphName()
 		switch name {
@@ -3584,6 +3611,9 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 				if !reportingMemoryRowValid(values, response.Legend) {
 					continue
 				}
+				if netdataMemory {
+					values = netdataMemoryBytes(values, netdataARC[timestamp.Unix()])
+				}
 				if value, ok := parseSystemMemoryPercent(values); ok {
 					history.MemoryPercent = appendTimeSeriesPoint(history.MemoryPercent, timestamp, value)
 				}
@@ -3598,6 +3628,9 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 				}
 			case "arcsize":
 				if value, ok := pickReportingValue(values, "arc_size", "size", "arcsize", "arcsize_value"); ok && value >= 0 {
+					if netdataMemory {
+						value *= bytesPerMebibyte
+					}
 					history.ARCSizeBytes = appendTimeSeriesPoint(history.ARCSizeBytes, timestamp, value)
 				}
 			case "cputemp":
@@ -3610,10 +3643,10 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 					}
 				}
 			case "interface":
-				if value, ok := pickReportingValue(values, "received", "received_bytes", "rx", "rx_bytes", "netin", "in"); ok && value >= 0 {
+				if value, ok := reportingInterfaceRate(values, "received", "rx", "received_bytes", "rx_bytes", "netin", "in"); ok {
 					io["netin"][key] = appendTimeSeriesPoint(io["netin"][key], timestamp, value)
 				}
-				if value, ok := pickReportingValue(values, "sent", "sent_bytes", "tx", "tx_bytes", "netout", "out"); ok && value >= 0 {
+				if value, ok := reportingInterfaceRate(values, "sent", "tx", "sent_bytes", "tx_bytes", "netout", "out"); ok {
 					io["netout"][key] = appendTimeSeriesPoint(io["netout"][key], timestamp, value)
 				}
 			case "disk":
@@ -4393,16 +4426,24 @@ func parseNetworkShares(entries []map[string]any, protocol string) []NetworkShar
 			MapAllUser:             strings.TrimSpace(readStringAny(item, "mapall_user", "mapallUser")),
 			MapAllGroup:            strings.TrimSpace(readStringAny(item, "mapall_group", "mapallGroup")),
 			ExposeSnapshots:        readBoolAny(item, "expose_snapshots", "exposeSnapshots"),
-			AccessBasedEnumeration: readBoolAny(item, "access_based_share_enumeration", "accessBasedShareEnumeration"),
+			AccessBasedEnumeration: readBoolAny(item, "access_based_share_enumeration", "accessBasedShareEnumeration", "abe"),
 		}
 
 		switch protocol {
 		case "SMB":
-			share.ReadOnly = readBoolAny(item, "readonly", "read_only", "readOnly")
+			// CORE and SCALE before 25.10 call this "ro" (and "abe" above).
+			share.ReadOnly = readBoolAny(item, "ro", "readonly", "read_only", "readOnly")
 			share.Browsable = readBoolAnyDefault(item, true, "browsable")
 			share.AuditEnabled = readBoolAny(readMapAny(item, "audit"), "enable")
 		case "NFS":
 			share.ReadOnly = readBoolAny(item, "ro", "readonly", "read_only", "readOnly")
+			// CORE exports a list of paths, all on one filesystem, and no "path".
+			if paths := dedupeStrings(readStringSliceAny(item, "paths")); share.Path == "" && len(paths) > 0 {
+				share.Path = strings.Join(paths, ", ")
+				if share.Dataset == "" {
+					share.Dataset = datasetFromSharePath(paths[0])
+				}
+			}
 		}
 
 		if share.Dataset == "" {

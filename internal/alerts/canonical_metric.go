@@ -444,7 +444,15 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 			return true
 		}
 		shouldRenotify := false
+		_, snoozed := alertSnoozeUntil(existingAlert, m.policyNow())
 		if existingAlert.Acknowledged {
+		} else if snoozed || m.answeredByRequestNoLock(existingAlert) {
+			// Nothing is sent while the alert is snoozed or a request already said
+			// this, so it must not use up the hourly limit that a later critical
+			// alert needs. Once that ends, a critical level is still news.
+			if oldLevel != existingAlert.Level && existingAlert.Level == AlertLevelCritical {
+				existingAlert.LastNotified = nil
+			}
 		} else if m.shouldNotifyAfterCooldown(existingAlert) {
 			shouldRenotify = m.allowNotificationByRateLimit(trackingKey, existingAlert, "cooldown", &dispatchLogs)
 		} else if oldLevel != existingAlert.Level && existingAlert.Level == AlertLevelCritical {

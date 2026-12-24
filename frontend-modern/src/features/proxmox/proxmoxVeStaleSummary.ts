@@ -176,7 +176,14 @@ export const describeStaleProxmoxVeReadings = (
 export const describeOfflineProxmoxVeReadings = (
   summary: ProxmoxVeReadingSummary,
   now: number,
-): string | null => describeProxmoxVeReadingGroup(summary.offlineNodes, 0, now);
+): string | null => {
+  const [node, ...others] = summary.offlineNodes;
+  // The notice already names a lone offline node.
+  if (node && others.length === 0 && node.lastReadingMs !== null) {
+    return `Last Proxmox VE reading: ${formatRelativeTime(node.lastReadingMs, { now })}.`;
+  }
+  return describeProxmoxVeReadingGroup(summary.offlineNodes, 0, now);
+};
 
 export const describeFailedProxmoxVeReadings = (
   summary: ProxmoxVeReadingSummary,

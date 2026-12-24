@@ -25,7 +25,7 @@ function tableRows(section: string) {
 
 describe('shipped API Access guidance', () => {
   it('names the existing token controls rather than the retired navigation', () => {
-    expect(normalized).toContain('Settings → API Access');
+    expect(normalized).toContain('Settings → Security → API Access');
     expect(normalized).not.toContain('Security → API Tokens');
     for (const control of ['New token', 'Create token', 'Quick preset', 'Generate']) {
       expect(normalized).toContain(control);

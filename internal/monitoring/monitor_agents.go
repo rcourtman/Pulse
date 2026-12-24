@@ -2742,7 +2742,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		// A token minted after the host was removed means the user generated a
 		// fresh install command for this machine: that is explicit re-enroll
 		// intent, so clear the block instead of rejecting until the TTL
-		// expires or Allow reconnect is clicked. A still-running old agent
+		// expires or Allow re-enrol is chosen. A still-running old agent
 		// keeps presenting its pre-removal token and stays blocked. This
 		// mirrors the host-agent rule from #1581.
 		if err := m.AllowDockerHostReenroll(blockedID); err != nil {
@@ -2765,7 +2765,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			Str("dockerHostID", identifier).
 			Time("removedAt", removedAt).
 			Msg("Rejecting report from deliberately removed Docker host")
-		return models.DockerHost{}, fmt.Errorf("docker host %q had monitoring stopped at %v and cannot report again. Use Allow reconnect in Settings -> Infrastructure or rerun the installer with a docker:manage token to clear this block", identifier, removedAt.Format(time.RFC3339))
+		return models.DockerHost{}, fmt.Errorf("docker host %q had monitoring stopped at %v and cannot report again. Choose Allow re-enrol in Settings → Infrastructure → Agent Doctor, or rerun the installer with a docker:manage token, to clear this block", identifier, removedAt.Format(time.RFC3339))
 	}
 
 	unlockDockerReport := m.lockDockerReportApplication(identifier)

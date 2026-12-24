@@ -30,10 +30,8 @@ class ZfsStaleClockHelpDocsTest(unittest.TestCase):
     def test_zfs_monitoring_documents_server_anchored_staleness_clocks(self) -> None:
         text = " ".join(DOC_PATH.read_text(encoding="utf-8").split())
         required_phrases = (
-            "Storage pool and member-disk silence ages, refresh notices (`Last successful refresh ...`), and stale-source banner ages anchor to live Pulse server wall time",
-            "same-origin non-cached HTTP `Date` headers and live WebSocket `pong` timestamps, never snapshot `lastUpdate` timestamps",
-            "2.5 s engage / 1.5 s release deadband so synced browsers stay at 0 ms offset",
-            "Published releases through v6.10.0 do not yet include this server-clock anchoring.",
+            "Ages are measured against the Pulse server's clock, so a wrong clock on your computer does not change them.",
+            "Releases up to v6.10.0 used the browser's clock.",
         )
         for phrase in required_phrases:
             with self.subTest(phrase=phrase):

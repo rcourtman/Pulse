@@ -9233,6 +9233,9 @@ what to connect.
 - "Nothing has moved" compares the same downloads between reads. A new arrival in
   the queue is not progress.
 - The adapters only read. Signing in and out is the only write they send.
+- Answers are bounded: at most 8 reads at once, 8 MiB for health and queue answers,
+  1,000 queue items and 100,000 torrents. The torrent list is counted as it streams.
+  Anything over a limit is a failed read, never "nothing is wrong".
 
 Proof: `internal/ai/patrol_apps_test.go`.
 
@@ -9294,6 +9297,14 @@ Proof: `TestPatrolLooksForNewUpdatesOncePerWindow`.
   `inference_route=chatgpt_plan_allowance` with `budget_applicable=false`.
 - Hosted Pulse doesn't offer it. OpenAI allows this flow for open-source and locally
   hosted apps.
+- `Forget` ends the sign-in of a directory that is about to be deleted. It deletes
+  the file, drops the cached `Account` and revokes the tokens in the background. It runs
+  before and after the directory goes, so an organization created later under the same ID
+  starts without it.
+- Tokens from a refused sign-in are revoked. When an earlier sign-in still works they are
+  only dropped, because OpenAI doesn't say whether revoking them would end that one too.
+- The sign-in address carries `id_token_hint` on a later sign-in, as OpenAI's flow
+  describes. Keep that address out of logs.
 
 `crypto.SealedFile` replaces the file helper that Patrol's stores kept in this package.
 Proofs: `account_test.go` and `chatgpt_test.go`.
@@ -9333,6 +9344,10 @@ turned off separately.
 - The last round, what was accepted and a log of at most 300 entries are stored in
   `ai_patrol_rounds.enc`. Update schedules write what they installed to the same
   log.
+- The rounds start on. The first time there is no `ai_patrol_rounds.enc`, they start off
+  where AI is on and Patrol is turned off (`patrolWasTurnedOff`), because Patrol is on by
+  default and a person chose that. The file keeps the choice, so a later change to the AI
+  settings doesn't turn them on. Update schedules and instructions run either way.
 
 Proof: `internal/ai/patrol_rounds_test.go`.
 
@@ -9431,6 +9446,14 @@ says that it can't tell whether something is up to date while there is a gap, an
 new round follows an update once the machine has reported.
 Proof: `patrol_updates_test.go`.
 
+### Patrol settings reads need an administrator (24 December 2026)
+
+The Patrol cost preview and the model guidance apply the settings check of the AI settings
+handlers to signed-in users too. `HandlePatrolApp` applies the organization settings check,
+so an organization's own administrators keep their app connections. Only the Patrol setup panel and
+**Settings** request the first two, and both are shown to administrators only. Proof:
+`TestSignedInViewersAreRefusedPatrolSettings` in `internal/api/token_and_role_checks_test.go`.
+
 ### Refusals that pass (23 December 2026)
 
 A schedule waits five minutes before it records a refusal that can end by itself, as
@@ -9471,6 +9494,9 @@ before this change, and a problem that is still there comes back as an alert.
 - A new finding that restates an active alert is recorded without a push or a
   notification when that alert already reached somebody (`alertAlreadyTold`). A
   filesystem alert covers a finding only when the finding names that path or no path.
+  A forecast never covers one, and a critical finding needs a critical alert.
+- Wording that can't be read as a watch is remembered, so a sweep doesn't parse it again
+  until the instruction or the resource's name changes.
 
 Proofs: `internal/ai/patrol_watches_test.go`, `internal/ai/patrol_apps_test.go`,
 `internal/ai/findings_alert_mirror_test.go`.
@@ -9484,11 +9510,3 @@ update still stops the schedule, and nothing starts after the window closes.
 
 Proofs: `TestPatrolTriesASkippedUpdateThroughTheWindow` and
 `TestPatrolInstallsOnceABusyMachineIsFree` in `internal/ai/patrol_updates_test.go`.
-
-### Patrol settings reads need an administrator (24 December 2026)
-
-The Patrol cost preview and the model guidance apply the settings check of the AI settings
-handlers to signed-in users too. `HandlePatrolApp` applies the organization settings check,
-so an organization's own administrators keep their app connections. Only the Patrol setup panel and
-**Settings** request the first two, and both are shown to administrators only. Proof:
-`TestSignedInViewersAreRefusedPatrolSettings` in `internal/api/token_and_role_checks_test.go`.

@@ -2882,6 +2882,15 @@ must report compensation truth and attempt rollback rather than declaring a
 partially connected replacement successful. The typed host-agent command path
 owns durable terminal receipts for that mutation: reconnect or server recovery
 may replay a persisted result, but may not execute the Docker mutation twice.
+A container's command is dropped as an image default only when its entrypoint
+also came from the image, because Docker fills in the two together. A changed
+entrypoint keeps its command, and on Docker one switched off stays off. Podman
+lists only an entrypoint the container was given, so an empty one there means
+the image's and is left to the new image.
+The stop before a single-container replacement gives the container its own
+stop timeout, never less than 30 seconds and never more than five minutes.
+A replacement that has already restarted is looked at a second time, and one
+that restarted again rolls back even when both looks found it running.
 The agent checks the live daemon for containers that use the target's network
 before a direct update and again after the pull. A new client blocks the
 stop with `docker_network_shared`. Both checks use the reference matching rules in
@@ -3035,7 +3044,7 @@ that leaves the tag on the image the container already runs refuses with
 `image_unchanged` instead of restarting the service for nothing. Each step that
 stops an update before any change names itself with a bounded refusal code
 (`target_inspection_unavailable`, `target_precondition_failed`,
-`docker_network_shared`, `target_state_changed`, `image_pull_failed`,
+`docker_unnamed_volume`, `docker_removed_on_stop`, `docker_network_shared`, `target_state_changed`, `image_pull_failed`,
 `image_unchanged`, `container_stop_failed`,
 `container_rename_failed`). A failed stop or rename call is not proof that
 nothing changed, because the daemon may have acted before the response was
@@ -3179,6 +3188,10 @@ transport that report, but must not reinterpret it as host-capacity utilization;
 monitoring and unified resources own the normalized CPU contract used by
 history, alerts, and canonical app-container metrics.
 The same module authors the container OOM evidence boundary from Docker inspect.
+Container memory in the report is usage minus the inactive file cache, as
+`docker stats` shows it. Shared memory stays in the figure on cgroup v1 too.
+The Docker report names its host after `--hostname` when that is set and after
+the container daemon otherwise, so alerts use the name the pages show.
 Current agents must serialize a non-null `OOMKilled` boolean for inspected
 containers, preserving explicit false; absence is reserved for older or
 reduced-fidelity report producers. Lifecycle transport must not synthesize OOM
@@ -4869,6 +4882,11 @@ those checks without them. Administrator sessions keep the complete read.
    server response turns it on or off. `scripts/install.sh` writes it into the
    service arguments, and an update that does not name it keeps what is
    installed (`PROXMOX_BACKUPS_EXPLICIT`).
+   The Proxmox VE dialog offers the same choice in Connect via API, Host
+   Telemetry Agent and Manual Token Setup, off by default in each. When a
+   connected PBS server supplies backups, the dialog names it beside the choice
+   but must not tick the box. In manual setup, ticking it hides the `/storage`
+   grant command.
    Runtime startup must preserve the token-optional path for already-installed
    non-enrollment agents; only enrollment mode may fail CLI configuration
    loading solely because no API token was supplied.
@@ -6110,6 +6128,15 @@ Agent` secondary handoff against the live setup wizard instead of relying
     `TestScanReportedSCSITypeStillProbesSATADisksAsSAT` in
     `internal/hostagent/issue1595_sas_collection_test.go` and
     `TestParseSmartctlScanTargetsRealScanOutput` in
+    `internal/hostagent/smartctl_discovery_test.go`.
+    The scan also globs `/dev/nvme*`, so it returns the controllers of NVMe
+    volumes attached over a network fabric, which the `/sys/block` listing
+    leaves out as virtual devices. The joined target list drops any NVMe
+    device whose kernel `transport` is `tcp`, `rdma`, `fc` or `loop`. Such a
+    volume is not a disk in this machine, and a target that returns a zeroed
+    health log would read as 0% available spare (#7379). An absent or
+    unfamiliar transport keeps the device. Regression coverage:
+    `TestCollectSMARTLocalSkipsNVMeOverFabrics` in
     `internal/hostagent/smartctl_discovery_test.go`.
 
 ## Current State
@@ -12866,7 +12893,34 @@ Proof: `container_package_updates_test.go`, `typed_action_command_test.go`.
 
 The `/api/ai/chatgpt` routes change only which model provider the server uses. No
 agent registers, reports or runs anything differently, and no agent ever receives
-the sign-in.
+the sign-in. Deleting an organization ends its sign-in after its agents' credentials are
+revoked, and leaves the order of that revocation as it was.
+
+### A changed address needs its secret again (24 December 2026)
+
+The TrueNAS, vCenter and SSO provider handlers in `internal/api/` no longer reuse a saved
+secret for a changed address. Agent registration, commands, updates and reporting are unchanged.
+
+### Agent credentials and token limits (24 December 2026)
+
+A token created by an expiring token now expires with it. This does not apply to install
+commands, deploy enrollment or action runner activation, which still issue a lasting agent
+credential. Docker command acknowledgements must use the token the agent reports with.
+Proof: `TestExpiringTokenStillIssuesLastingAgentInstallToken` and
+`TestDockerCommandAckNeedsTheHostsOwnToken` in `internal/api/token_and_role_checks_test.go`.
+
+### Expansions, container top and guest log reads need approval (24 December 2026)
+
+The default policy in `internal/agentexec/policy.go` no longer approves a command
+whose unquoted or double-quoted text holds a `$`, for every program. A `$` in single
+quotes or after a backslash is literal and stays approved. The words after the
+container name in `docker top` and `podman top` pass the `ps` argument check, so they
+cannot print process environments. `pvesh get` on `scan` and `query-url-metadata`
+needs approval, because the node contacts an address the caller chooses.
+`Server.ExecuteCommand` evaluates a command for its target when it decides whether to
+consume an approval, so a guest log read consumes one and carries a grant. The reads
+Pulse builds itself keep running without approval. Proof: `policy_test.go`,
+`policy_args_test.go`, `server_websocket_test.go`.
 
 ### Patrol reasoning effort setting unchanged for agents (23 December 2026)
 
@@ -12992,28 +13046,12 @@ registration, commands, updates and reporting are unchanged.
 `internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
 container's status as unknown. What the node's agent checks and installs is unchanged.
 
-### A changed address needs its secret again (24 December 2026)
+### A stuck command cannot stop host reports (24 December 2026)
 
-The TrueNAS, vCenter and SSO provider handlers in `internal/api/` no longer reuse a saved
-secret for a changed address. Agent registration, commands, updates and reporting are unchanged.
-
-### Agent credentials and token limits (24 December 2026)
-
-A token created by an expiring token now expires with it. This does not apply to install
-commands, deploy enrollment or action runner activation, which still issue a lasting agent
-credential. Docker command acknowledgements must use the token the agent reports with.
-Proof: `TestExpiringTokenStillIssuesLastingAgentInstallToken` and
-`TestDockerCommandAckNeedsTheHostsOwnToken` in `internal/api/token_and_role_checks_test.go`.
-
-### Expansions, container top and guest log reads need approval (24 December 2026)
-
-The default policy in `internal/agentexec/policy.go` no longer approves a command
-whose unquoted or double-quoted text holds a `$`, for every program. A `$` in single
-quotes or after a backslash is literal and stays approved. The words after the
-container name in `docker top` and `podman top` pass the `ps` argument check, so they
-cannot print process environments. `pvesh get` on `scan` and `query-url-metadata`
-needs approval, because the node contacts an address the caller chooses.
-`Server.ExecuteCommand` evaluates a command for its target when it decides whether to
-consume an approval, so a guest log read consumes one and carries a grant. The reads
-Pulse builds itself keep running without approval. Proof: `policy_test.go`,
-`policy_args_test.go`, `server_websocket_test.go`.
+A process stuck in the kernel can outlive SIGKILL, so waiting for it could block the
+report loop for good. `defaultCollector` in `internal/hostagent/sysinfo.go` stops
+waiting four seconds after a command's context ends. It skips that exact command
+line until the stuck process exits, so stuck processes do not pile up and the same
+tool still works with other arguments. A stuck `nvidia-smi` is logged
+once, and GPU readings return by themselves. Proof: `internal/hostagent/sysinfo_test.go`,
+`internal/hostagent/agent_sensors_test.go`.

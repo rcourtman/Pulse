@@ -3,6 +3,10 @@ import type { State } from '@/types/api';
 import type { Resource, ResourceStatus } from '@/types/resource';
 import { resolveStoragePlatformFamily } from '@/features/storageBackups/storageAdapterCore';
 import { buildStorageRecords } from '@/features/storageBackups/storageAdapters';
+import {
+  getStoragePoolStateIndicator,
+  getStoragePoolStateTextClass,
+} from '@/features/storageBackups/rowPresentation';
 import { getStorageRecordStats } from '@/features/storageBackups/recordPresentation';
 
 const baseState = (overrides: Partial<State> = {}): State => ({
@@ -60,6 +64,51 @@ describe('storageAdapters', () => {
     const state = baseState();
     const records = buildStorageRecords({ state, resources: [] });
     expect(records).toHaveLength(0);
+  });
+
+  it('shows storage switched off in Proxmox as disabled, not offline', () => {
+    const [record] = buildStorageRecords({
+      state: baseState(),
+      resources: [
+        makeResourceStorage({
+          status: 'unknown',
+          disk: undefined,
+          storage: { type: 'nfs', shared: true, enabled: false },
+        }),
+      ],
+    });
+    expect(record.health).toBe('unknown');
+    expect(getStoragePoolStateIndicator(record)).toEqual({ variant: 'muted', label: 'Disabled' });
+    expect(getStoragePoolStateTextClass(record)).toBe('text-base-content');
+  });
+
+  it.each([
+    ['unknown', false, 'Disabled'],
+    ['offline', true, 'Offline'],
+  ] as const)('does not let an ONLINE pool hide %s storage', (status, enabled, label) => {
+    const [record] = buildStorageRecords({
+      state: baseState(),
+      resources: [
+        makeResourceStorage({
+          status,
+          storage: {
+            type: 'zfspool',
+            enabled,
+            zfsPool: {
+              name: 'rpool',
+              state: 'ONLINE',
+              status: '',
+              scan: 'none',
+              readErrors: 0,
+              writeErrors: 0,
+              checksumErrors: 0,
+              devices: [],
+            },
+          },
+        }),
+      ],
+    });
+    expect(getStoragePoolStateIndicator(record).label).toBe(label);
   });
 
   it('carries failed-poll freshness into the storage presentation record', () => {

@@ -672,8 +672,15 @@ func (r *Router) setupRoutes() {
 	orgHandlers.SetHostedMode(r.hostedMode)
 	orgHandlers.SetAccessPolicy(r.orgAccess)
 	orgHandlers.SetCredentialRevoker(r.revokeTenantCredentials)
-	orgHandlers.stopTenantServices = r.stopTenantServices
+	orgHandlers.stopTenantServices = func(ctx context.Context, orgID string) error {
+		if err := r.stopTenantServices(ctx, orgID); err != nil {
+			return err
+		}
+		r.forgetTenantChatGPT(orgID)
+		return nil
+	}
 	orgHandlers.SetOnDelete(func(_ context.Context, orgID string) error {
+		r.forgetTenantChatGPT(orgID)
 		// Catch any credentials issued during shutdown.
 		return r.revokeTenantCredentials(orgID)
 	})

@@ -129,12 +129,20 @@ func metricsFromTrueNASDisk(system SystemInfo, disk Disk) *unifiedresources.Reso
 	return &unifiedresources.ResourceMetrics{DiskRead: read, DiskWrite: write}
 }
 
+// SCALE's Netdata disk graph names its columns reads/writes and reports
+// kibibytes per second. CORE's disk_octets graph is already in bytes.
 func reportingDiskRead(values map[string]float64) (float64, bool) {
+	if kibibytes, ok := pickReportingValue(values, "reads"); ok {
+		return kibibytes * 1024, kibibytes >= 0
+	}
 	value, ok := pickReportingValue(values, "read", "read_bytes", "diskread", "bytes_read", "disk_octets_read")
 	return value, ok && value >= 0
 }
 
 func reportingDiskWrite(values map[string]float64) (float64, bool) {
+	if kibibytes, ok := pickReportingValue(values, "writes"); ok {
+		return kibibytes * 1024, kibibytes >= 0
+	}
 	value, ok := pickReportingValue(values, "write", "write_bytes", "diskwrite", "bytes_written", "disk_octets_write")
 	return value, ok && value >= 0
 }

@@ -110,16 +110,16 @@ func outcomeFromTaskStatus(status string) recovery.Outcome {
 		return recovery.OutcomeWarning
 	case "running", "active":
 		return recovery.OutcomeRunning
-	case "":
+	case "", "unknown":
 		return recovery.OutcomeUnknown
 	default:
 		if strings.HasPrefix(s, "warnings:") || strings.HasPrefix(s, "warning:") {
 			return recovery.OutcomeWarning
 		}
-		if strings.Contains(s, "fail") || strings.Contains(s, "error") {
-			return recovery.OutcomeFailed
-		}
-		return recovery.OutcomeUnknown
+		// A failed task's status is its own error message, such as "can't
+		// lock file ... - got timeout". Like PVE's task list, read anything
+		// that is not a known word as a failure.
+		return recovery.OutcomeFailed
 	}
 }
 

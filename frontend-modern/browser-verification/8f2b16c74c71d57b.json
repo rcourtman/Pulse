@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "dd21768fe0623874b29baeb5688185630863c97d",
+  "verified_at": "2026-12-24T14:42:35Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/SelfHostedCommercialRecoverySection.tsx",
+    "frontend-modern/src/components/Settings/selfHostedBillingPresentation.ts",
+    "frontend-modern/src/utils/licensePresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/SelfHostedCommercialRecoverySection.tsx": "5df38bd65894c40f3bea4fca63a88b679569746da4aedb492c32d38cf39025c0",
+    "frontend-modern/src/components/Settings/selfHostedBillingPresentation.ts": "ae61ea15e2eb4eedc188493e0a24ad5b62216c3efb1d2d33b88a26ea931c1bee",
+    "frontend-modern/src/utils/licensePresentation.ts": "d3254870947d905140ee73b2777e4de1b299504e30a1aee1e0c446a5c0f94757"
+  },
+  "routes": [
+    "/settings/pulse-intelligence/billing/plan"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Self-hosted Plans & Billing collapsed key-entry section at 1440x1000 and 390x844: before showed License recovery / Manual key recovery with no lost-key link; after shows Enter a license key / Paste or clear a license key and Lost your key? linking to https://pulserelay.pro/retrieve-license",
+    "Self-hosted Plans & Billing expanded key-entry section at 1440x1000 and 390x844: shows License key field, Terms of Service link, private runtime notice, Apply key / Clear key buttons, and Lost your key? link with zero horizontal overflow or page errors"
+  ],
+  "interactions": [
+    "Expanded Paste or clear a license key disclosure at 1440x1000 and 390x844 and compared before and after captures",
+    "Verified Lost your key? anchor renders with href=https://pulserelay.pro/retrieve-license and clean mobile wrapping after switching to ExternalTextLink compactAction in a flex row"
+  ]
+}

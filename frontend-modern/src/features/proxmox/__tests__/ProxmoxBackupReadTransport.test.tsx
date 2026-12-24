@@ -154,7 +154,7 @@ function expectReadOnlyTransport() {
     expect(sources.map(pathFor)).toContain(parsed.pathname);
     if (parsed.pathname === pathFor('posture')) {
       expect(parsed.searchParams.getAll('resourceId')).toEqual([guest.id]);
-      expect(parsed.searchParams.get('limit')).toBe('200');
+      expect(parsed.searchParams.get('limit')).toBe('100');
     }
   }
   expect(getApiToken()).toBe(token);

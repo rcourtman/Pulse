@@ -49,8 +49,9 @@ class UnraidTroubleshootingDocsTest(unittest.TestCase):
             "`STARTED` alone does not establish array health",
             "Pulse server and Unraid Unified Agent versions separate",
             "updating the server does not establish that the agent updated",
-            "agent collection, server ingestion and storage-health assessment",
-            "an earlier preview retest failed", "installation has recovered",
+            "in both the server and the Unified Agent",
+            "does not prove that a current alert has the same cause",
+            "installation has recovered",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.guide)

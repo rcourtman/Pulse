@@ -1055,6 +1055,13 @@ configured prune and verify jobs from config-only with no run state to
 `last-run-state` OK matched to their tasks; `TestClient_GetJobHealthEvidence_ReadsRunStatusFromAdminEndpoints`
 fails against the old reads.
 
+The sync list asks for `sync-direction=all`: PBS 3.3 and later can return only
+pull jobs by default, which hid configured push jobs and their failures. An
+older PBS rejects that parameter by name with HTTP 400 and is read again
+without it; any other HTTP 400 stays a failed read. The job's
+`sync-direction`, when PBS reports one, is carried as evidence so a failed push
+is described as copying to its remote, not from it.
+
 ### Docker image replacements invalidate older tag comparisons
 
 Successful tag/platform results are cached for six hours. If an unseen local
@@ -5053,6 +5060,12 @@ models, and unified resources. An absent value means an older or reduced-fidelit
 report did not provide the evidence and must remain distinguishable from both
 confirmed OOM and confirmed non-OOM state. Exit code 137 proves only SIGKILL and
 must not be promoted into OOM truth by monitoring.
+Container memory follows `docker stats`: the agent subtracts only the inactive
+file cache (`total_inactive_file` on cgroup v1, `inactive_file` on v2). The
+cgroup v1 `cache` counter also holds shared memory that counts against the
+limit, so it is a fallback for runtimes that report neither field.
+A Docker host's display name comes from the report's host name, which is the
+agent's `--hostname` when one is set.
 Docker and Podman container restart policy is runtime-authored evidence too.
 Report ingest carries the agent's `restartPolicy` onto
 `models.DockerContainer.RestartPolicy`, trimmed and lower-cased and otherwise
@@ -6243,13 +6256,16 @@ service-history reads plus denial/recovery without fabricated samples.
    TCP, and HTTP probes, provider health, scheduler task construction, and
    supplemental unified-resource records for saved availability targets.
    Legacy HTTP and HTTPS targets without an explicit response contract start
-   with `HEAD` and retry once with `GET` only when the endpoint explicitly
-   reports that `HEAD` is unsupported (`405 Method Not Allowed` or `501 Not
-   Implemented`). Explicit application contracts instead execute their bounded
+   with `HEAD` and ask once more with `GET`, inside the same timeout, when
+   `HEAD` gets `405`, any server error, or a dropped connection, because small
+   servers often implement `GET` only. The `GET` answer is the verdict. When
+   `GET` gets no answer, a server error `HEAD` got is reported, except `501`,
+   which like `405` only means the server has no `HEAD`. The two requests
+   never share a connection. Explicit application contracts instead execute their bounded
    `HEAD`, `GET`, or `POST` request exactly once, distinguish a received HTTP
    response from an application assertion failure, and inspect no more than
-   64 KiB of response content. Other server-error responses remain failed
-   probes and must not be converted into healthy application evidence.
+   64 KiB of response content. A server error answered to `GET` remains a failed
+   probe and must not be converted into healthy application evidence.
    Failed endpoint probes are observed runtime state for that target; they
    must publish provider health and incidents without dead-lettering the
    scheduler task itself.
@@ -7792,7 +7808,8 @@ connecting, `internal/availabilityprobe` waits up to 250 ms, never past the
 check's own timeout, for the first read. Data, or silence until the wait ends,
 is reachable. A connection closed or reset with nothing sent is unreachable,
 because a forwarder with nothing behind it completes the handshake and then
-closes: Docker's published-port proxy does this within about 3 ms (measured on
+closes. The reported response time is the time to connect and leaves this wait
+out. Docker's published-port proxy closes within about 3 ms (measured on
 Docker 29.8), which made a dead service on the same Docker host as Pulse or
 its agent read as reachable. A dial that fails with a reset has the same
 verdict, and a refusal is reported as such. Neither may go to the `nc`
@@ -11883,6 +11900,28 @@ preserve operator-configured display-ignore keys (`cpu`, `memory`, `disk`,
 
 Verified by `TestTrueNASPollerRecordsCarryConnectionPollCadenceAndLiveUpdates` and `TestAvailabilityResourceCadenceMatchesLocalRemoteProbeAndPushWindows` in `internal/monitoring/collector_cadence_test.go`.
 
+### One reading of a TrueNAS address (24 December 2026)
+
+`truenas.EndpointIdentity` returns the scheme, host and port a client dials, using the same
+parsing as `NewClient`. The settings API compares it to see whether an edit moves a saved
+secret to another address. Polling is unchanged.
+Proof: `internal/api/platform_connection_secret_address_test.go`.
+
+### Docker command acknowledgements follow the host's token (24 December 2026)
+
+`acknowledgeDockerCommand` refuses a token other than the one recorded for the command's
+host. Each report records its token before a command is handed out, so an agent whose
+token was replaced still matches. Such an agent has a host record with a new ID, and its
+acknowledgement under its own agent ID is now accepted. Hosts without a recorded token
+accept any caller the route admits. Proof: `docker_command_token_test.go`.
+
+### Temperature reads check the host name first (24 December 2026)
+
+`internal/monitoring/knownhosts.go` uses the host check and output limit of
+`internal/ssh/knownhosts`. A name that starts with `-`, or holds a space or a control
+character, is refused before `ssh-keyscan` runs. No such name could be reached before.
+Failure backoff is unchanged. Proof: `internal/monitoring/knownhosts_test.go`.
+
 ### Broadcast health binds alert owners per registry generation (23 December 2026)
 
 `buildBroadcastFrontendStateFromSnapshotWithClock` converts active alerts once
@@ -11918,25 +11957,3 @@ inventory. It adds no polling. Proof: `container_package_updates_test.go`.
 reports one. Each poll dropped the link that the agent's next report restored, which
 changed the parent of every guest on the node. Any other address that the agent
 does not report still counts as before. Proof: `state_host_test.go`.
-
-### One reading of a TrueNAS address (24 December 2026)
-
-`truenas.EndpointIdentity` returns the scheme, host and port a client dials, using the same
-parsing as `NewClient`. The settings API compares it to see whether an edit moves a saved
-secret to another address. Polling is unchanged.
-Proof: `internal/api/platform_connection_secret_address_test.go`.
-
-### Docker command acknowledgements follow the host's token (24 December 2026)
-
-`acknowledgeDockerCommand` refuses a token other than the one recorded for the command's
-host. Each report records its token before a command is handed out, so an agent whose
-token was replaced still matches. Such an agent has a host record with a new ID, and its
-acknowledgement under its own agent ID is now accepted. Hosts without a recorded token
-accept any caller the route admits. Proof: `docker_command_token_test.go`.
-
-### Temperature reads check the host name first (24 December 2026)
-
-`internal/monitoring/knownhosts.go` uses the host check and output limit of
-`internal/ssh/knownhosts`. A name that starts with `-`, or holds a space or a control
-character, is refused before `ssh-keyscan` runs. No such name could be reached before.
-Failure backoff is unchanged. Proof: `internal/monitoring/knownhosts_test.go`.

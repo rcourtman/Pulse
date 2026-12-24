@@ -2557,6 +2557,18 @@ Those share `metricUnit` with email:
 and the absence of hard-coded units. `scripts/tests/test_webhook_verification_docs.py`
 pins the matching `docs/WEBHOOKS.md` text.
 
+### Custom webhook templates have limits (24 December 2026)
+
+A rendered body or URL is refused past 1 MiB. A template from a user also gets a work budget
+in `internal/notifications/webhook_template_budget.go`: every loop pass, template call and
+text-building function spends it. This stops a template that loops without printing, which an
+output limit cannot see, inside the render itself, so no goroutine is left behind. Loop
+passes have a larger allowance than built text, so grouping alerts with a loop inside a
+loop works for hundreds of alerts. A template that can call itself is refused, because
+nested calls take stack that no budget sees. A new template function needs a shape that
+`limitFuncs` knows. All refusals are configuration failures. Stock templates only have the output limit.
+Proof: `internal/notifications/webhook_template_budget_test.go`.
+
 ### Notification test endpoints expose authoritative `failureClass` (20 December 2026)
 
 `writeTestNotificationError` and `TestWebhook` in
@@ -2641,20 +2653,8 @@ unchanged. Proof: `internal/notifications/email_template_test.go`.
 
 `notification_queue.db` and its `-wal` and `-shm` files are set to mode 0600 before SQLite
 opens them, because rows hold the destination settings used for a send. A volume that cannot
-store modes logs a warning and still delivers. The built-in Slack, Discord, Mattermost and
-Teams templates pass monitored names and messages through `slackText` or `chatText`, so a name
+store modes logs a warning and still delivers. The built-in Slack, Discord, Mattermost,
+Teams and Gotify templates pass monitored names and messages through `slackText` or `chatText`, so a name
 cannot mention a channel or show a disguised link. Mentions the user configured, Pulse's own
 link and custom templates are unchanged. Proof: `queue_files_test.go` and `chat_text_test.go`
 in `internal/notifications/`.
-
-### Custom webhook templates have limits (24 December 2026)
-
-A rendered body or URL is refused past 1 MiB. A template from a user also gets a work budget
-in `internal/notifications/webhook_template_budget.go`: every loop pass, template call and
-text-building function spends it. This stops a template that loops without printing, which an
-output limit cannot see, inside the render itself, so no goroutine is left behind. Loop
-passes have a larger allowance than built text, so grouping alerts with a loop inside a
-loop works for hundreds of alerts. A template that can call itself is refused, because
-nested calls take stack that no budget sees. A new template function needs a shape that
-`limitFuncs` knows. All refusals are configuration failures. Stock templates only have the output limit.
-Proof: `internal/notifications/webhook_template_budget_test.go`.

@@ -73,3 +73,24 @@ func TestClient_GetContainerInterfaces_Success(t *testing.T) {
 		t.Fatalf("unexpected ip addresses: %+v", ifaces[0].IPAddresses)
 	}
 }
+
+// Proxmox reports the prefix length as a number (pve-container
+// PVE::LXC::get_interfaces). The reply must still yield the addresses.
+func TestClient_GetContainerInterfaces_NumericPrefix(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"data":[{"name":"eth0","hwaddr":"bc:24:11:00:00:01","hardware-address":"bc:24:11:00:00:01","inet":"192.0.2.10/24","inet6":"2001:db8::10/64","ip-addresses":[{"ip-address-type":"inet","ip-address":"192.0.2.10","prefix":24},{"ip-address-type":"inet6","ip-address":"2001:db8::10","prefix":64}]}]}`)
+	}))
+	defer server.Close()
+
+	client := &Client{baseURL: server.URL, httpClient: server.Client()}
+	ifaces, err := client.GetContainerInterfaces(context.Background(), "node1", 101)
+	if err != nil {
+		t.Fatalf("GetContainerInterfaces failed: %v", err)
+	}
+	if len(ifaces) != 1 || len(ifaces[0].IPAddresses) != 2 ||
+		ifaces[0].IPAddresses[0].Address != "192.0.2.10" || ifaces[0].IPAddresses[1].Address != "2001:db8::10" {
+		t.Fatalf("unexpected interfaces: %+v", ifaces)
+	}
+}

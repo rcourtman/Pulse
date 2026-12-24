@@ -3871,7 +3871,10 @@ payload shape change when the portal presents compact client rows.
     `backupsFromPBS` boolean for `type:"pve"` only and answers 400 for any other
     type before it mints a token; it appends `--proxmox-backups-from-pbs` to the
     command, and an absent or false value leaves the command unchanged. The
-    Proxmox VE dialog sends that field and `backupPerms` from one choice. PBS
+    Proxmox VE dialog sends that field and `backupPerms` from one choice.
+    Manual Token Setup shows the same choice but sends neither field: it only
+    hides the `/storage` command from the copied steps. The dialog finds
+    connected PBS servers in the node list it already loads, not a new request. PBS
     scripts must grant `Audit` to both `pulse-monitor@pbs` and the
     concrete token id. Browser/runtime setup callers must not fork this into
     token-shared, token-unprivileged, or user-only ACL variants. For PVE,
@@ -13524,6 +13527,10 @@ The Docker update step codes (`image_pull_failed`, `container_stop_failed`,
 `target_changed`. They fill existing counters, so the outbound schema and its
 field set do not change; before them a current agent's failed pull counted as
 `uncoded`, which read as agent rollout lag.
+`docker_unnamed_volume` and `docker_removed_on_stop` refuse an update because
+of how the container was set up. They count as `target_changed`, as they did
+under `target_precondition_failed`, and their reason says what to do instead of
+asking for a new plan.
 
 Schema v10 adds `pulse_intelligence_patrol_blocked_cause`: the fixed machine
 cause code (for example `provider_not_configured`) exported only while an
@@ -15777,7 +15784,8 @@ own computer, so there is no public callback route. The person pastes that addre
 into `/complete`, which accepts it only for the pending sign-in of the same data
 directory. Responses are `no-store` and never hold a token. The provider registry
 leaves `chatgpt` out on hosted Pulse. Removing the provider through the settings
-update also signs out.
+update also signs out. Deleting an organization ends its sign-in, and trouble reaching
+OpenAI doesn't stop the deletion. In demo mode the status leaves out `email`.
 Proofs: `ai_chatgpt_handlers_test.go`, `route_inventory_test.go`, `contract_test.go`.
 
 ### Optional `patrol_reasoning_effort` on `/api/settings/ai` (23 December 2026)
@@ -15875,6 +15883,27 @@ window and every stop as the first one was. `GET /api/ai/patrol/updates` adds
 reads "The Pulse agent on this machine is not connected."
 Proof: `patrol_updates_test.go`, `host_update_action_executor_test.go`.
 
+### A changed address needs its secret again (24 December 2026)
+
+`PUT`, `/test` and `/preview` on a saved TrueNAS or vCenter connection return `400`
+`validation_error` when the host, port or scheme changes and a saved secret would be reused.
+`PUT /api/security/sso/providers/{id}` does the same for a changed OIDC `issuerUrl` with a
+blank `clientSecret`. Every other edit keeps saved secrets as before. The shared update flow
+decodes requests onto a masked record, so an omitted secret counts as a kept one.
+Proof: `internal/api/platform_connection_secret_address_test.go`.
+
+### Refusals from tighter token and role checks (24 December 2026)
+
+No route or field is added. `403` is new in these cases: `/api/ai/patrol/app`
+for anyone who does not manage the organization; `/api/ai/patrol/cost-preview` and `/api/ai/patrol/model-guidance` for anyone who is not
+an instance administrator; a token renaming one with more scopes; an expiring token
+rotating or widening one that outlives it, or calling `regenerate-token` or a forced
+`quick-setup`; and `docker_command_token_mismatch` when a Docker command is acknowledged
+with another agent's token. `POST /api/security/tokens` from an expiring token succeeds
+with `record.expiresAt` no later than the caller's. In `GET /api/security/status`,
+`settingsCapabilities` no longer offers token, SSO, role, user or audit pages to a proxy
+user whom their routes refuse. Proof: `internal/api/token_and_role_checks_test.go`.
+
 ### Which refusals pass, and a schedule that is due (23 December 2026)
 
 A host update preflight may take one minute at the agent, and the server waits up
@@ -15915,24 +15944,3 @@ manager to its Patrol service before watches start. No endpoint changed shape.
 When Proxmox reports a container's status as unknown, the update view says that Proxmox
 isn't saying whether it is running. It no longer says to start it. Only the words of `gap`
 change. Proof: `internal/api/patrol_updates_test.go`.
-
-### A changed address needs its secret again (24 December 2026)
-
-`PUT`, `/test` and `/preview` on a saved TrueNAS or vCenter connection return `400`
-`validation_error` when the host, port or scheme changes and a saved secret would be reused.
-`PUT /api/security/sso/providers/{id}` does the same for a changed OIDC `issuerUrl` with a
-blank `clientSecret`. Every other edit keeps saved secrets as before. The shared update flow
-decodes requests onto a masked record, so an omitted secret counts as a kept one.
-Proof: `internal/api/platform_connection_secret_address_test.go`.
-
-### Refusals from tighter token and role checks (24 December 2026)
-
-No route or field is added. `403` is new in these cases: `/api/ai/patrol/app`
-for anyone who does not manage the organization; `/api/ai/patrol/cost-preview` and `/api/ai/patrol/model-guidance` for anyone who is not
-an instance administrator; a token renaming one with more scopes; an expiring token
-rotating or widening one that outlives it, or calling `regenerate-token` or a forced
-`quick-setup`; and `docker_command_token_mismatch` when a Docker command is acknowledged
-with another agent's token. `POST /api/security/tokens` from an expiring token succeeds
-with `record.expiresAt` no later than the caller's. In `GET /api/security/status`,
-`settingsCapabilities` no longer offers token, SSO, role, user or audit pages to a proxy
-user whom their routes refuse. Proof: `internal/api/token_and_role_checks_test.go`.

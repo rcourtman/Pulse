@@ -97,7 +97,7 @@ describe('SSO sign-in restrictions and role mapping guidance', () => {
     expect(
       dialog.getByRole('textbox', { name: 'Group Role Mappings' }),
     ).toHaveAccessibleDescription(
-      'Roles apply after sign-in checks. Use group=roleId, e.g. "Ops, East"=viewer. Commas or new lines.',
+      'Map a group you trust to admin for administrator access. Roles apply after sign-in checks and replace roles given by hand. Use group=roleId, e.g. "Ops, East"=viewer. Commas or new lines.',
     );
     expect(dialog.queryByText(/Empty allows all/)).toBeNull();
     readOnlyRequests();

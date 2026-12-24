@@ -1,14 +1,17 @@
 # TrueNAS Integration
 
-Pulse v6 includes first-class monitoring for **TrueNAS SCALE** and **TrueNAS CORE** systems. TrueNAS data flows through the unified resource model, appearing alongside Proxmox, Docker, Kubernetes, and host agent data throughout the UI.
+Pulse monitors **TrueNAS SCALE** and **TrueNAS CORE** systems through the TrueNAS
+API. You don't need to install a Pulse agent on them.
 
 ## Quick Start
 
 1. Go to **Settings → Infrastructure**.
 2. Click **Add infrastructure** and choose **TrueNAS**. Existing connections
    are listed under **Connected systems**.
-3. Enter the TrueNAS URL (e.g., `https://truenas.local`), the API key, and the
-   username that owns the key.
+3. [Create an API key](#creating-a-truenas-api-key) in TrueNAS, then enter the
+   **Host** (for example `truenas.local`), the **API key owner username** and the
+   **API key**. Keep **Use HTTPS** ticked. For a self-signed certificate, enter
+   its SHA-256 **TLS fingerprint** after checking it on the TrueNAS system.
 4. Click **Test connection**, then **Add connection**. The test reads system information
    on a separate connection; it does not validate inventory or metric collection.
 5. Leave the saved connection enabled and allow at least one configured polling
@@ -21,46 +24,48 @@ Pulse v6 includes first-class monitoring for **TrueNAS SCALE** and **TrueNAS COR
 
 On your TrueNAS system:
 
-1. Navigate to **Settings → API Keys** (SCALE) or **System → API Keys** (CORE).
-2. Click **Add** and create a new key.
-3. Copy the key value and paste it into Pulse.
+1. Open the API keys screen:
+   - **TrueNAS 25.04 and later:** click the user icon at the top right and choose
+     **My API Keys**. You can also open it from **API Keys** on the **Users** screen.
+   - **TrueNAS CORE 13:** click the settings (gear) icon and choose **API Keys**.
+2. Click **Add**. On TrueNAS 25.04 and later, also choose the user who will own
+   the key.
+3. Save, then copy the key and paste it into Pulse. TrueNAS shows it only once.
 
-> **Tip**: Pulse uses the supported JSON-RPC WebSocket API on TrueNAS 25.04
-> and later. TrueNAS 26 removes the former REST API entirely. API keys inherit
-> the linked user's roles, so enter the key owner's username and ensure that
-> user can read the methods Pulse polls. Native app control actions require the
-> corresponding TrueNAS app permissions. Recognized legacy SCALE and CORE
-> releases continue to use the version-gated REST compatibility path.
+An API key has the same access as the user who owns it. That user must be able to
+read the data Pulse collects. Starting or stopping apps from Pulse also needs
+the matching TrueNAS app permissions.
+
+Pulse uses the JSON-RPC WebSocket API on TrueNAS 25.04 and later. TrueNAS 26
+removes the older REST API. For recognised older SCALE and CORE releases, Pulse
+still uses REST.
 
 ## What Gets Monitored
 
 | Data | Pulse page / tab | Details |
 |---|---|---|
 | System info (hostname, version, uptime) | TrueNAS → Overview | CPU, [memory and ARC cache](#memory-usage-and-arc-cache), health status |
-| ZFS Pools | TrueNAS → Storage | [Total/used/free capacity](#pool-health-without-capacity), pool status (ONLINE/DEGRADED/FAULTED), and stale-source **Stale** / **Stale data** cues when polling is quiet or impaired (**Collection error** when the TrueNAS source reports a failed collection) |
+| ZFS Pools | TrueNAS → Storage | [Total/used/free capacity](#pool-health-without-capacity), and pool status (ONLINE/DEGRADED/FAULTED) |
 | ZFS Datasets | TrueNAS → Storage | Used/available space, mount status, read-only flag |
 | Physical Disks | TrueNAS → Storage | Model, serial, size, transport type, rotational flag, temperature, and native SMART failure/counter evidence when TrueNAS reports it |
-| System services | TrueNAS → Services | Service state (SMB, NFS, SSH, SMART, etc.), boot-start warnings (**should be running**), and stale-source **not updated** notices (**collection error** when the TrueNAS source reports a failed collection) |
+| System services | TrueNAS → Services | Service state (SMB, NFS, SSH, SMART, etc.), and a **should be running** warning for a stopped service that is set to start at boot |
 | Apps | TrueNAS → Apps | Native app state, image/version, ports, volumes, networks, and runtime container details |
 | Virtual machines | TrueNAS → VMs | State, CPU, memory, boot mode, devices, and security flags from the TrueNAS VM API |
 | Network shares | TrueNAS → Shares | Protocol, path, access flags, allowed clients, security mapping, and share status |
 | [ZFS Snapshots](TRUENAS.md#collection-scope-and-snapshot-polling) | TrueNAS → Protection | Dataset, creation time, size, referenced data |
 | Replication Tasks | TrueNAS → Protection | Source/target datasets, direction, last run status |
-| TrueNAS Alerts | TrueNAS → Overview (**Health Alerts**) and **Alerts** | Native TrueNAS alert messages, severity levels, and stale-source cues when TrueNAS polling is quiet or impaired |
+| TrueNAS Alerts | TrueNAS → Overview (**Health Alerts**) and **Alerts** | Native TrueNAS alert messages and severity levels |
 
 ## Unified Resource Mapping
 
-TrueNAS resources are mapped into the unified resource model:
-
-- **TrueNAS host** → appears as a resource with `source: truenas` under **TrueNAS → Overview** (`/truenas/overview`).
-- **ZFS pools, datasets and physical disks** → appear under **TrueNAS → Storage** (`/truenas/storage`).
-- **System services** → appear under **TrueNAS → Services** (`/truenas/services`).
-- **TrueNAS apps** → appear as canonical `app-container` workloads under **TrueNAS → Apps** (`/truenas/apps`).
-- **TrueNAS VMs** → appear as canonical `vm` workloads under **TrueNAS → VMs** (`/truenas/vms`).
-- **Network shares** → appear as canonical `network-share` resources under **TrueNAS → Shares** (`/truenas/shares`).
-- **ZFS snapshots and replication** → appear under **TrueNAS → Protection** (`/truenas/protection`) as recovery points.
 - **Stopped services and failed replication** → named at the top of **TrueNAS → Overview**, with links to **Services** and **Protection**. A service is listed when it is set to start at boot but is not running. A replication task is listed when its latest run failed.
-- **TrueNAS alerts** → surfaced in **Health Alerts** on **TrueNAS → Overview** (`/truenas/overview`) and on the **Alerts** page alongside Proxmox and other platform alerts. On **TrueNAS → Overview**, **Some TrueNAS readings are stale** warns that the visible **Systems** or **Health Alerts** readings are no longer current. If the TrueNAS source explicitly reports an error, failure, or unauthorized status, **TrueNAS collection failed** instead directs you to check that connection in Settings. Both warnings can appear together for different readings. `An online Pulse agent does not confirm that TrueNAS is still updating. Health alerts may be missing or still reflect an earlier poll.` Initial discovery stays quiet unless backend health explicitly marks the reading stale. Use **How to check TrueNAS polling** to [compare the last attempt and successful refresh](#stale-truenas-data) before testing, saving or restarting. Each warning names up to three affected systems, longest silence first (ranking systems that have never delivered a reading since startup first), with the age of each system's last TrueNAS reading (`Last TrueNAS reading: ...`, counting any remaining systems as `more system` / `more systems`), using the TrueNAS source's own last reading time rather than a linked agent's refresh time so operators on desktop and touch screens can see which appliance went quiet without hovering row badges. When only **Health Alerts** rows are affected, the warning counts them instead (`Affected: ... alert` / `alerts`). When TrueNAS reporting goes stale or hits a collection error, **Health Alerts** rows keep their **Critical**, **Warning**, and **Info** severity indicators, show an amber **Stale data** cue beneath the affected resource name when polling is quiet (appending a live-ticking silence age as `Stale data · <age>` when report age is known) or **Collection error** (`Collection error · <age>` when report age is known, without borrowing an unrelated impaired source's staleness age) when TrueNAS explicitly reports `error`, `failed`, or `unauthorized`, match stale labels and collection-error text in search, and display an amber drawer notice (`This alert reflects the last report received and may no longer be current.`) whose silence age ticks live and clears automatically when live polling recovers.
+- **TrueNAS alerts** → shown in **Health Alerts** on **TrueNAS → Overview** (`/truenas/overview`) and on the **Alerts** page. Rows keep their **Critical**, **Warning** or **Info** severity when TrueNAS stops reporting, and add **Stale data** or **Collection error**.
+
+If **TrueNAS → Overview** shows **TrueNAS collection failed** or **Some TrueNAS
+readings are stale**, health alerts may be missing or out of date. An online
+Pulse agent does not confirm that TrueNAS is still updating. Both warnings can
+appear together for different systems. Before testing, saving or restarting,
+[compare the last attempt and successful refresh](#stale-truenas-data).
 
 TrueNAS drive-health alerts that identify a specific disk remain disk-health
 evidence after they are dismissed in TrueNAS. Dismissal acknowledges the
@@ -86,66 +91,21 @@ not a complete backup inventory: collection is bounded to 500 snapshots and 200
 replication tasks per collection, and retained events can outlive their source
 artifact.
 
-When an owning TrueNAS system hits a collection error, stops reporting fresh
-telemetry, or goes offline in Pulse, **TrueNAS → Protection** marks its cached
-snapshots and replication tasks as stale instead of leaving them green
-**Healthy** or pulsing **Running**:
+If a warning banner appears above **Snapshots & Replication**, the rows are from
+the last good poll. Newer runs or failures may be missing:
 
-- **Table banner:** Whenever any displayed row in **Snapshots & Replication**
-  is stale, an amber status banner (**Some TrueNAS protection readings are
-  stale.** `Affected snapshot and replication outcomes reflect the last
-  successful TrueNAS poll. Newer runs or failures may be missing.`) appears
-  above the table (alongside the refresh-error notice if a protection refresh
-  also failed). When an owning TrueNAS system reports an explicit collection
-  failure (`error`, `failed`, or `unauthorized`), **TrueNAS → Protection**
-  shows a separate amber status banner (**Some TrueNAS protection collections
-  failed.** `Affected snapshot and replication outcomes reflect the last
-  successful TrueNAS poll because Pulse could not refresh TrueNAS protection
-  data. Newer runs or failures may be missing. Check the affected TrueNAS
-  connections in Settings.`) so a stale source cannot hide a collection
-  failure. Both banners can appear together for different appliances, each
-  appends its own live-ticking detail line (`Last TrueNAS reading: ...`) naming
-  up to three affected TrueNAS systems, longest silence first (ranking systems
-  that have never delivered a reading since startup first), with each system's
-  last TrueNAS reading age (ignoring online linked agent refreshes) and
-  counting any remaining systems (`more system` / `more systems`), disambiguating
-  identically named appliances across banners and clearing independently with
-  active filters, search, or live recovery.
-- **Owning-system matching:** Pulse matches each event to its TrueNAS system by
-  connection ID or provider scope first (keeping appliances that share a
-  hostname isolated), then by unambiguous hostname, falling back only when host
-  metadata is absent and every connected TrueNAS system is stale.
-- **Filters, ranking and search:** Stale **Healthy** and stale **Running**
-  events are excluded from the **Healthy** and **Running** filter counts,
-  included in **Attention**, and selectable with the amber **Stale** filter
-  chip that appears alongside **Attention** whenever stale events exist.
-  Default ordering ranks stale events ahead of fresh ones (behind **Failed**
-  and **Warning**), and search matches stale labels, detail text and system
-  names.
-- **Row badges:** Stale **Healthy** rows display an amber **Stale data**
-  outcome badge (**Stale** on phones), appending live-ticking silence ages
-  (`Stale data · <age>` at desktop widths, compact `Stale · <age>` on phones,
-  or plain `Stale data` when no timestamp is available, derived from validated
-  `sourceStatus.truenas.lastSeen` while ignoring fresh linked-agent `lastSeen`
-  and unset pre-2000 zero timestamps and keeping healthy tables unsubscribed
-  from the clock). Stale **Failed**, **Warning**, muted non-pulsing
-  **Running**, and **Unknown** rows keep their primary outcome badge and add an
-  amber **Stale data** cue beneath the dataset name that also ticks live when a
-  validated timestamp is available. When the owning TrueNAS source reports
-  `error`, `failed`, or `unauthorized`, those badges and cues and the expanded
-  **Status** row read **Collection error** instead (`Collection error · <age>`),
-  matching the **Some TrueNAS protection collections failed.** banner. Phones
-  keep the whole **Collection error** label rather than abbreviating it, so a
-  failed collection never reads as ordinary staleness.
-- **Expanded detail and live recovery:** Expanding a stale row shows an amber
-  warning notice (`Readings from <system> may be out of date.` / `Showing the
-  last reported protection event. Newer snapshots, replication runs, or
-  failures may be missing.`, ticking its silence age live with `aria-live="off"`
-  inside `role="status"`) and replaces **Outcome** with **Status** (`Stale
-  data`) and **Last reported** (the last reported outcome), ticking the Status
-  silence age live (`Stale data · <age>`) when available. Live WebSocket
-  updates clear these stale indicators automatically once TrueNAS polling
-  recovers.
+- **Some TrueNAS protection collections failed.** Pulse could not read TrueNAS.
+  Affected rows show **Collection error**. Check that connection in **Settings**.
+- **Some TrueNAS protection readings are stale.** Readings stopped arriving
+  without a reported error. Affected rows show **Stale data**, or **Stale** on
+  phones.
+
+Both banners can appear together for different systems. Affected rows leave
+**Healthy** and **Running** and appear under **Attention** and the **Stale**
+filter. A **Failed** or **Warning** row keeps that result. Expand a row to see
+**Last reported**, the last result TrueNAS gave. Pulse matches events to a system
+by connection first, so two systems with the same name stay separate. The labels
+clear by themselves when polling recovers.
 
 | Row kind | What it records | What to check separately |
 |---|---|---|
@@ -222,39 +182,11 @@ while TrueNAS still reports the condition.
 use the saved per-disk temperature override, then the TrueNAS-wide default,
 then the inherited agent/by-type policy. An Off or disabled temperature policy
 leaves the reading visible but unjudged; a last known reading is never current
-heat. When TrueNAS polling goes stale, **Storage →
-Physical Disks** shows a filter-aware warning banner above the table whenever
-visible disks are stale (**Some physical disk readings are stale.** `SMART
-health, temperature, and wear for affected disks show the last successful poll,
-not current conditions.`), hiding automatically when filters narrow to
-current-only disks or live polling recovers. When disk collection fails
-explicitly (`error`, `failed`, or `unauthorized`), **Storage → Physical Disks**
-shows a separate filter-aware warning banner (**Some physical disk collections
-failed.** `SMART health, temperature, and wear for affected disks show the last
-successful poll because Pulse could not refresh disk data.`), so a stale source
-cannot hide a collection failure. Both banners can appear together for different
-visible disks, each with its own live-ticking detail line (`Last disk reading:
-...`) naming up to three affected hosts longest silence first (ranking hosts
-that have never delivered a reading since startup first) with each host's own
-last reading age and counting any additional stale hosts (`more host` / `more
-hosts`), and each clears independently when filtered out or when live polling
-recovers. Clear physical
-disks switch from **Healthy** to amber **Stale** (leaving the **Healthy** filter
-and joining **Attention** and **Warning**), while **Replace Now** and **Needs
-Attention** verdicts stay visible with an inline amber **Stale data** cue
-beneath the disk name. When a disk's TrueNAS source reports an explicit
-collection failure, clear disks and inline fault cues instead show **Poll
-failed** (`Poll failed · <age>` when the last reading age is known) so a failed
-poll stays distinct from a quiet stale disk (while **TrueNAS → Storage** uses
-**Collection error**). Stale temperatures and SSD **Life remaining** values
-render as muted last-known readings without triggering **Running Hot**, disk
-search matches stale labels, `poll failed`, `collection failed`, and source
-errors, and expanding the disk shows an amber notice (`Stale data. Retained
-last-known disk readings.` for quiet staleness, or **Poll failed.** with
-`Retained last-known disk readings.` and any reported poll error for a
-collection failure) while deferring
-temperature and SMART history charts as last-known values until live polling
-recovers. A display mismatch is not proof that your saved rule failed. Compare the same disk, observation time and saved threshold with
+heat. When TrueNAS stops updating, **TrueNAS → Storage** keeps the old
+temperature and marks the disk **Stale data** or **Collection error**. See
+[Stale TrueNAS data](#stale-truenas-data).
+
+A display mismatch is not proof that your saved rule failed. Compare the same disk, observation time and saved threshold with
 its existing TrueNAS reading and SMART state; do not raise thresholds, run new
 SMART tests, force a probe or restart merely to make the views agree.
 
@@ -732,102 +664,35 @@ stale readings on another have resumed, and vice versa.
 | No timestamps advance, or no completed attempt is recorded | Check that the connection and integration are enabled, then preserve the bounded local error above. This is not proof of an invalid key. |
 | Reconnects or TrueNAS sign-ins increase while `observed.collectedAt` advances | Session turnover alone does not establish failed authentication or stopped polling. Record the timing and any existing close/error message separately from the data freshness. |
 
-Each whole inventory refresh is bounded by `PULSE_TRUENAS_POLL_TIMEOUT`
-(`45s` default). If that deadline or a cancellation fires during optional
-reads (services, apps, VMs, shares, snapshots or replication tasks), Pulse
-stops further reads instead of publishing a truncated snapshot as healthy
-and keeps the last accepted cached records and `poll.lastSuccessAt` until a
-full refresh succeeds. Existing Prometheus poll-success and freshness evidence
-likewise stays unchanged while a successful read is still waiting for the
-inventory cache, publishing metrics only for accepted provider batches while
-preserving the original read timestamp and duration. When an edited TrueNAS connection fails client
-initialization, Pulse closes the previous live connection and clears stale
-cached records rather than continuing to poll the old endpoint. A valid edit
-that builds a new client preserves the last accepted cached records until
-the rebuilt connection completes an accepted refresh. When a saved TrueNAS
-connection is edited, paused, or removed, Pulse retires the old poller
-ownership before closing its transport and cancels in-flight RPC work
-(including a socket blocked in negotiation) without waiting for an appliance
-timeout or replaying interrupted operations.
+Each whole inventory refresh is bounded by `PULSE_TRUENAS_POLL_TIMEOUT` (`45s`
+default). If it runs out of time, Pulse keeps the last complete inventory and
+leaves `poll.lastSuccessAt` unchanged. It never publishes a partial inventory as
+healthy.
 
-When TrueNAS polling goes quiet or hits a collection error, **TrueNAS → Storage**
-(`/truenas/storage`) separates explicit collection failures from silent
-staleness with two independent, filter-aware warning banners above the table.
-Whenever any displayed pool, dataset, or physical disk has stale TrueNAS
-readings, it shows **Some TrueNAS storage readings are stale.** (`Affected pool,
-dataset, and disk capacity, health, and temperature figures reflect the last
-successful TrueNAS poll, not current conditions.`). Whenever any displayed item
-reports an explicit collection failure (`error`, `failed`, or `unauthorized`),
-it shows **Some TrueNAS storage collections failed.** (`Affected pool, dataset,
-and disk capacity, health, and temperature figures reflect the last successful
-TrueNAS poll because Pulse could not refresh TrueNAS storage data. Check the
-affected TrueNAS connections in Settings.`), preserving collection-failure
-precedence when a system has mixed rows. Both banners can appear together for
-different appliances, each appending a live-ticking detail line (`Last TrueNAS
-reading: ...`) that names up to three affected TrueNAS systems, longest silence
-first (ranking systems that have never delivered a reading since startup first),
-with each system's last TrueNAS reading age (ignoring online linked agent
-refreshes) and counting any remaining systems (`more system` / `more systems`),
-disambiguating identically named appliances across banners and hiding
-independently when active status, storage type, or search filters narrow to
-current-only items or when live readings recover. Clear ZFS pools in
-**TrueNAS → Storage** switch to amber **Stale** (leaving **Status: Healthy**,
-joining **Status: Needs attention** and **Status: Warning**, and sorting ahead
-of fresh healthy pools), while **Degraded**, **Faulted**, **Offline**, and open
-alert headlines remain visible with an inline amber **Stale data** cue
-(**Collection error** when the TrueNAS source reports a failed collection) and
-retained usage bars. Expanding the pool drawer lists the stale **State** reason
-under **Worth checking**, defers inline Capacity History as a last-known value
-(`Retained last-known storage values, not a current reading.`), and shows total
-pool capacity instead of a live used figure in the facts strip until live
-polling recovers.
+If you edit a connection, Pulse stops the old one straight away. When the new
+settings are valid, the last inventory stays visible until the first full refresh.
+When they are not, Pulse clears the old inventory instead of polling the old
+address.
 
-**TrueNAS → Services** (`/truenas/services`), **TrueNAS → Apps** (`/truenas/apps`),
-**TrueNAS → VMs** (`/truenas/vms`), and **TrueNAS → Shares** (`/truenas/shares`)
-apply the same filter-aware separation above their tables: explicit collection
-failures (`error`, `failed`, or `unauthorized`) show **Some TrueNAS service
-collections failed.**, **Some TrueNAS app collections failed.**, **Some TrueNAS
-VM collections failed.**, or **Some TrueNAS share collections failed.** (directing
-you to check the affected TrueNAS connections in Settings), while silent
-staleness shows **Some TrueNAS service readings are stale.**, **Some TrueNAS app
-readings are stale.**, **Some TrueNAS VM readings are stale.**, or **Some TrueNAS
-share readings are stale.** Both banners can appear together for different
-appliances, each with a live-ticking `Last TrueNAS reading: ...` detail line
-naming up to three affected systems longest silence first (`more system` /
-`more systems`), disambiguating identically named appliances across buckets,
-and hiding automatically when status or search filters narrow to current-only
-rows or when live polling recovers.
+**What the other TrueNAS tabs show.** The same two problems are named on each tab:
 
-Across **TrueNAS → Systems**, **TrueNAS → Storage**, **TrueNAS → Protection**,
-and TrueNAS resource detail drawers (systems, pools, datasets, physical disks,
-shares, VMs, and apps), backend health staleness (`verdict: stale` or
-`telemetry_stale`) is qualified with report-age detail that ticks live (such as
-`Stale data · <age>` at desktop widths, compact `Stale · <age>` on phones,
-`Collection error · <age>` at every width when the source reports a failed
-collection, with the age wrapping beneath the label rather than being clipped
-in a narrow phone name column, `No TrueNAS report for <age>`, or `(last report <age> ago)`, derived from
-validated `sourceStatus.truenas.lastSeen` while ignoring fresh linked-agent
-timestamps and unset pre-2000 zero timestamps and keeping healthy tables and
-drawers unsubscribed from the clock), and Storage search matches stale labels
-and collection-error text. Inside stale or collection-errored TrueNAS detail
-drawers, positive green status tones are demoted to neutral while every
-last-reported value and all warning or danger tones remain visible, and both
-drawer **Readings** rows and deferred-metrics **LATEST READINGS** notes advance
-live in lockstep with the top banners. Drawer metric History defers stale
-TrueNAS system, pool, dataset, and physical disk readings as last-known values,
-while hybrid appliances with a connected Pulse agent keep live agent host
-metrics flowing when only the TrueNAS API stalled unless backend health itself
-marked the system stale.
+| Tab | Pulse could not read TrueNAS | Readings stopped arriving |
+|---|---|---|
+| **TrueNAS → Storage** (`/truenas/storage`) | **Some TrueNAS storage collections failed.** | **Some TrueNAS storage readings are stale.** |
+| **TrueNAS → Services** (`/truenas/services`) | **Some TrueNAS service collections failed.** | **Some TrueNAS service readings are stale.** |
+| **TrueNAS → Apps** (`/truenas/apps`) | **Some TrueNAS app collections failed.** | **Some TrueNAS app readings are stale.** |
+| **TrueNAS → VMs** (`/truenas/vms`) | **Some TrueNAS VM collections failed.** | **Some TrueNAS VM readings are stale.** |
+| **TrueNAS → Shares** (`/truenas/shares`) | **Some TrueNAS share collections failed.** | **Some TrueNAS share readings are stale.** |
 
-The live-ticking TrueNAS staleness banners, row badges, and drawer report-age
-labels measure ages against the Pulse server's wall clock rather than raw
-browser time, using same-origin non-cached HTTP `Date` headers and live
-WebSocket `pong` timestamps (never snapshot `lastUpdate`). Synced browsers stay
-at a 0 ms offset within the 2.5 s engage / 1.5 s release deadband (ignoring
-samples whose round-trip time exceeds 10 s), while a skewed workstation clock
-(such as a one-hour daylight-saving mismatch) no longer makes live TrueNAS
-readings look falsely stale or hides genuinely stale ones. Published releases
-through v6.10.0 do not yet include this server-clock anchoring.
+The figures on the affected rows are then from the last good poll, not current
+conditions. Each banner names up to three systems after `Last TrueNAS reading:`:
+systems Pulse has never read first, then the longest silence. That time is TrueNAS's own last reading, not a linked
+agent's. The banners cover only the rows on screen, so check your filters before
+assuming a problem has gone. They clear by themselves when polling recovers.
+If the appliance also runs a Pulse agent, its host readings can stay current while
+the TrueNAS ones are stale.
+Ages are measured against the Pulse server's clock, so a wrong clock on your
+computer does not change them. Releases up to v6.10.0 used the browser's clock.
 
 **Test connection** is not a complete poll. Some older builds, including Pulse
 6.4.1 and 6.4.5, also let a saved-connection test update `lastAttemptAt` and

@@ -6089,6 +6089,45 @@ Private addresses are allowed, because that is where these apps run. Proofs:
 `patrol_apps_test.go` in `internal/ai` and `internal/api`, and
 `security_regression_test.go`.
 
+### Saved secrets stay with the address they were entered for (24 December 2026)
+
+A saved TrueNAS key or password, vCenter password or OIDC client secret is kept only while
+the scheme, host and port (for OIDC, the issuer URL) stay the same. A changed address needs
+the secret again, whether the request masks it or leaves it out, and also while the
+connection is disabled. Otherwise somebody who may edit settings but not read secrets could
+have one sent to a server of their choice. Addresses are compared as the client dials them,
+so another spelling is not a change.
+
+Audit webhook logs mask credentials in the URL, also inside error text, with the same rules
+as alert webhooks. The rules now live in `pkg/securityutil/webhook_url_redaction.go`.
+Proof: `internal/api/platform_connection_secret_address_test.go`,
+`pkg/audit/webhook_redaction_test.go`.
+
+### Tighter token and role checks (24 December 2026)
+
+- `ensureAdminSession`, `ensureOrgAdminSession` and `requestCarriesInstanceAuthority`
+  hold a proxy user without the admin role to the session rule: refused, unless an RBAC
+  administrator grant applies or, on organization routes, the user manages that
+  organization. Without a role header every proxy user stays an administrator. A
+  validated API token is judged by the token.
+- Patrol cost and model details need the settings check of the AI settings handlers.
+  Patrol app connections need the organization settings check, so an organization's own
+  administrators keep them. The outbound limit on them stays as a second barrier.
+- A token never creates one that outlives it. An expiring token cannot rotate a
+  longer-lived token, add scopes to one, regenerate the inventory or rerun setup, and
+  its configuration import leaves the archive's tokens and SSO settings out. It cannot
+  change SSO providers either.
+  Agent install, enrollment and action runner credentials stay lasting by design.
+- Renaming a token needs every scope that token holds, as changing its scopes does.
+- A token may acknowledge a Docker command only when the command's host reports with it.
+- While `sso.enc` cannot be read, an installation without another sign-in method no
+  longer admits local callers. `docs/TROUBLESHOOTING.md` describes recovery.
+
+Proofs: `internal/api/token_and_role_checks_test.go`,
+`TestSSOLoadFailureRequiresSignInFromLoopback` in
+`internal/api/sso_recovery_admission_test.go`, `TestSecurityStatusUsesRBACForProxyCapabilities`
+and `internal/monitoring/docker_command_token_test.go`.
+
 ### Patrol app connections keep the saving actor's outbound boundary (23 December 2026)
 
 `PUT /api/ai/patrol/app` carries the tenant outbound policy, and the connection saves
@@ -6097,6 +6136,14 @@ administrator can't point Patrol at loopback, link-local or metadata addresses, 
 at private networks on Pulse Cloud, and later background checks keep that limit. The
 instance's own administrator may use loopback, because the app can run beside Pulse.
 Tenant connections use no proxy. An unknown saved policy gets the narrowest rules.
+
+### Deleting an organization ends its ChatGPT sign-in (24 December 2026)
+
+Once an organization's services have stopped, the router deletes its ChatGPT sign-in, drops
+the copy in memory and asks OpenAI to cancel the tokens. An organization created later
+under the same ID can't get it. In demo mode the sign-in status leaves out the email
+address. Proof: `internal/ai/chatgptaccount/account_test.go` and
+`internal/api/ai_chatgpt_handlers_test.go`.
 
 ### Package commands reach into LXC containers (23 December 2026)
 
@@ -6137,42 +6184,3 @@ and password change remove the copy from the override of the service Pulse runs 
 carries Pulse's own header and `.env` holds the current values. All other lines are kept. The
 official installer runs Pulse as its own user and never had this copy.
 Proof: `TestDropGeneratedSystemdCredentials` in `internal/api/security_setup_fix_test.go`.
-
-### Saved secrets stay with the address they were entered for (24 December 2026)
-
-A saved TrueNAS key or password, vCenter password or OIDC client secret is kept only while
-the scheme, host and port (for OIDC, the issuer URL) stay the same. A changed address needs
-the secret again, whether the request masks it or leaves it out, and also while the
-connection is disabled. Otherwise somebody who may edit settings but not read secrets could
-have one sent to a server of their choice. Addresses are compared as the client dials them,
-so another spelling is not a change.
-
-Audit webhook logs mask credentials in the URL, also inside error text, with the same rules
-as alert webhooks. The rules now live in `pkg/securityutil/webhook_url_redaction.go`.
-Proof: `internal/api/platform_connection_secret_address_test.go`,
-`pkg/audit/webhook_redaction_test.go`.
-
-### Tighter token and role checks (24 December 2026)
-
-- `ensureAdminSession`, `ensureOrgAdminSession` and `requestCarriesInstanceAuthority`
-  hold a proxy user without the admin role to the session rule: refused, unless an RBAC
-  administrator grant applies or, on organization routes, the user manages that
-  organization. Without a role header every proxy user stays an administrator. A
-  validated API token is judged by the token.
-- Patrol cost and model details need the settings check of the AI settings handlers.
-  Patrol app connections need the organization settings check, so an organization's own
-  administrators keep them. The outbound limit on them stays as a second barrier.
-- A token never creates one that outlives it. An expiring token cannot rotate a
-  longer-lived token, add scopes to one, regenerate the inventory or rerun setup, and
-  its configuration import leaves the archive's tokens and SSO settings out. It cannot
-  change SSO providers either.
-  Agent install, enrollment and action runner credentials stay lasting by design.
-- Renaming a token needs every scope that token holds, as changing its scopes does.
-- A token may acknowledge a Docker command only when the command's host reports with it.
-- While `sso.enc` cannot be read, an installation without another sign-in method no
-  longer admits local callers. `docs/TROUBLESHOOTING.md` describes recovery.
-
-Proofs: `internal/api/token_and_role_checks_test.go`,
-`TestSSOLoadFailureRequiresSignInFromLoopback` in
-`internal/api/sso_recovery_admission_test.go`, `TestSecurityStatusUsesRBACForProxyCapabilities`
-and `internal/monitoring/docker_command_token_test.go`.

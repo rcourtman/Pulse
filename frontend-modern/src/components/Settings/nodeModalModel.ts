@@ -24,6 +24,8 @@ export interface NodeModalProps {
   editingNode?: NodeConfig;
   prefillNode?: Partial<NodeConfig>;
   proxyAgentOptions?: readonly NodeProxyAgentOption[];
+  // Names of connected PBS servers whose backups Pulse is set to read.
+  connectedBackupServers?: readonly string[];
   onSave: (nodeData: Partial<NodeConfig>) => void;
   showBackToDiscovery?: boolean;
   onBackToDiscovery?: () => void;

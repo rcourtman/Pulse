@@ -549,7 +549,7 @@ func listSMARTTargetsLinux(ctx context.Context, diskExclude []string) ([]smartct
 				Str("component", smartctlComponent).
 				Err(devErr).
 				Msg("Block device discovery failed; using smartctl --scan targets only")
-			return scanTargets, nil
+			return withoutFabricsNVMeTargets(scanTargets), nil
 		}
 		if scanErr != nil {
 			return nil, scanErr
@@ -557,7 +557,51 @@ func listSMARTTargetsLinux(ctx context.Context, diskExclude []string) ([]smartct
 		return nil, devErr
 	}
 
-	return unionSMARTTargets(scanTargets, devices), nil
+	return withoutFabricsNVMeTargets(unionSMARTTargets(scanTargets, devices)), nil
+}
+
+// withoutFabricsNVMeTargets drops NVMe devices attached over a network fabric.
+// The /sys/block listing already leaves them out as virtual devices, but
+// smartctl --scan globs /dev/nvme* and hands their controllers back. Such a
+// device is a volume on a storage server, not a disk in this machine, and its
+// target need not fill in the health log: a zeroed log reads as 0% available
+// spare and raises a critical wear alert (#7379).
+func withoutFabricsNVMeTargets(targets []smartctlTarget) []smartctlTarget {
+	kept := make([]smartctlTarget, 0, len(targets))
+	for _, target := range targets {
+		if transport := linuxNVMeFabricsTransport(target.Path); transport != "" {
+			log.Debug().
+				Str("component", smartctlComponent).
+				Str("action", "skip_nvme_fabrics_device").
+				Str("device", target.Path).
+				Str("transport", transport).
+				Msg("Skipping network-attached NVMe device for SMART collection")
+			continue
+		}
+		kept = append(kept, target)
+	}
+	return kept
+}
+
+// linuxNVMeFabricsTransport returns the kernel's transport name for an NVMe
+// controller or namespace attached over a fabric, and empty for a local (pcie)
+// device or when the kernel does not state a transport. Only a named fabric
+// counts, so an unreadable or unfamiliar value never hides a local drive.
+func linuxNVMeFabricsTransport(devicePath string) string {
+	name := path.Base(strings.TrimSpace(devicePath))
+	if !strings.HasPrefix(name, "nvme") {
+		return ""
+	}
+	transportFile := filepath.Join("/sys/block", name, "device", "transport")
+	if isNVMeControllerName(name) {
+		transportFile = filepath.Join("/sys/class/nvme", name, "transport")
+	}
+	switch transport := strings.ToLower(readTrimmedFile(transportFile)); transport {
+	case "tcp", "rdma", "fc", "loop":
+		return transport
+	default:
+		return ""
+	}
 }
 
 // unionSMARTTargets returns scanTargets plus an untyped target for every block

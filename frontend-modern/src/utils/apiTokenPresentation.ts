@@ -28,11 +28,11 @@ export function getAPITokensLoadErrorMessage(): string {
 }
 
 export function getAPITokenManagementLocationMessage(): string {
-  return 'Create or rotate API tokens in Settings → API Access.';
+  return 'Create or rotate API tokens in Settings → Security → API Access.';
 }
 
 export function getAPITokenRevealSettingsNote(): string {
-  return 'Copy this token now. You can reopen this dialog from Settings → API Access while this page stays open.';
+  return 'Copy this token now. You can reopen this dialog from Settings → Security → API Access while this page stays open.';
 }
 
 export function getAPITokenGenerateErrorMessage(error?: unknown): string {
