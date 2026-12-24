@@ -6432,8 +6432,10 @@ confirm_data_deletion() {
     IFS= read -r answer <&3 || answer=""
     exec 3>&-
     if [[ ! "$answer" =~ ^[Yy]([Ee][Ss])?$ ]]; then
+        # Not success: a script waiting on --uninstall or --reset over a
+        # terminal nobody answers must not carry on as if it had happened.
         print_info "Cancelled. Nothing was changed."
-        exit 0
+        exit 1
     fi
 }
 

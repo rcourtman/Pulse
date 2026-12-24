@@ -23,8 +23,8 @@ while True:
     if not chunk: break
     out += chunk
     if out.endswith(b"[y/N]: "): os.write(fd, sys.argv[1].encode() + b"\n")
-os.waitpid(pid, 0)
-sys.stdout.buffer.write(out)
+status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+sys.stdout.buffer.write(out + b"exit=%d\n" % status)
 `
 
 // --reset and --uninstall delete data, so a person at a terminal is asked first.
@@ -75,6 +75,9 @@ read_pulse_reset_unit_state() { echo PROCEEDS; exit 0; }
 				}
 				if got := strings.Contains(out, "PROCEEDS"); got != tc.proceeds {
 					t.Errorf("proceeded = %v, want %v:\n%s", got, tc.proceeds, out)
+				}
+				if tc.terminal && !tc.proceeds && !strings.Contains(out, "exit=1\n") {
+					t.Errorf("a cancelled run must not report success:\n%s", out)
 				}
 			})
 		}
