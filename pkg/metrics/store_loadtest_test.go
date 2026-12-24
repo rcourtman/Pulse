@@ -248,52 +248,6 @@ func BenchmarkLoadTest500Nodes_ConcurrentDashboardLoad(b *testing.B) {
 	}
 }
 
-// BenchmarkLoadTest500Nodes_RollupAtScale measures rollup aggregation
-// throughput with 500-node data volume. Exercises the rollupCandidate
-// path that runs once per resource/metric pair every 5 minutes in production.
-func BenchmarkLoadTest500Nodes_RollupAtScale(b *testing.B) {
-	suppressLogs(b)
-	store := newBenchStore(b)
-
-	// Seed data with minute-aligned timestamps for clean rollup boundaries.
-	rawBase := time.Now().Add(-30 * time.Minute).Unix()
-	base := time.Unix((rawBase/60)*60, 0)
-
-	batch := make([]WriteMetric, 0, loadTestNodes*loadTestSeedPoints)
-	for n := 0; n < loadTestNodes; n++ {
-		nodeID := fmt.Sprintf("node-%d", n)
-		for p := 0; p < loadTestSeedPoints; p++ {
-			batch = append(batch, WriteMetric{
-				ResourceType: "node",
-				ResourceID:   nodeID,
-				MetricType:   "cpu",
-				Value:        float64((n + p) % 100),
-				Timestamp:    base.Add(time.Duration(p) * 5 * time.Second),
-				Tier:         TierRaw,
-			})
-		}
-	}
-	store.WriteBatchSync(batch)
-
-	bucketSecs := int64(60)
-	startTs := (base.Unix() / bucketSecs) * bucketSecs
-	rawEnd := base.Add(time.Duration(loadTestSeedPoints) * 5 * time.Second).Unix()
-	endTs := ((rawEnd + bucketSecs - 1) / bucketSecs) * bucketSecs
-
-	// Precompute a random subset of nodes to rollup (benchmarking one node
-	// per iteration at 500-node scale, cycling through all nodes).
-	nodeIDs := make([]string, loadTestNodes)
-	for n := range nodeIDs {
-		nodeIDs[n] = fmt.Sprintf("node-%d", n)
-	}
-
-	b.ResetTimer()
-	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
-		store.rollupCandidate("node", nodeIDs[i%loadTestNodes], "cpu", TierRaw, TierMinute, bucketSecs, startTs, endTs)
-	}
-}
-
 // BenchmarkLoadTest500Nodes_RollupTierBatched measures the production batched
 // rollupTier path at 500-node scale. This is the real aggregation path used in
 // the store: bounded INSERT...SELECT...GROUP BY chunks across node/metric series.

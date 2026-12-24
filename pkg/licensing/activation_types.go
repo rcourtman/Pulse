@@ -87,12 +87,8 @@ func (g *GrantClaims) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// grantClaimsToClaims maps grant claims to the existing Claims struct so that
-// feature gating works unchanged.
-func grantClaimsToClaims(gc *GrantClaims) Claims {
-	return grantClaimsToClaimsWithContinuity(gc, ActivationContinuity{})
-}
-
+// grantClaimsToClaimsWithContinuity maps grant claims to the existing Claims
+// struct so that feature gating works unchanged.
 func grantClaimsToClaimsWithContinuity(gc *GrantClaims, _ ActivationContinuity) Claims {
 	c := Claims{
 		LicenseID:              gc.LicenseID,
@@ -130,11 +126,7 @@ func grantClaimsToClaimsWithContinuity(gc *GrantClaims, _ ActivationContinuity) 
 	return c
 }
 
-// grantClaimsToLicense creates a License from parsed grant claims.
-func grantClaimsToLicense(gc *GrantClaims, rawJWT string) *License {
-	return grantClaimsToLicenseWithContinuity(gc, rawJWT, ActivationContinuity{})
-}
-
+// grantClaimsToLicenseWithContinuity creates a License from parsed grant claims.
 func grantClaimsToLicenseWithContinuity(
 	gc *GrantClaims,
 	rawJWT string,

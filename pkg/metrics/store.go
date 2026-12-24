@@ -818,31 +818,6 @@ func isUniqueConstraintError(err error) bool {
 		strings.Contains(lower, "duplicate")
 }
 
-func (s *Store) metricsIndexExists(name string) (bool, error) {
-	rows, err := s.db.Query(`PRAGMA index_list(metrics)`)
-	if err != nil {
-		return false, err
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var (
-			sequence int
-			index    string
-			unique   int
-			origin   string
-			partial  int
-		)
-		if err := rows.Scan(&sequence, &index, &unique, &origin, &partial); err != nil {
-			return false, err
-		}
-		if index == name {
-			return true, nil
-		}
-	}
-	return false, rows.Err()
-}
-
 func (s *Store) metricsIndexMatches(name string, wantUnique bool, wantColumns []string) (bool, error) {
 	rows, err := s.db.Query(`PRAGMA index_list(metrics)`)
 	if err != nil {
@@ -909,14 +884,7 @@ func (s *Store) metricsIndexMatches(name string, wantUnique bool, wantColumns []
 // migrateAutoVacuum ensures the database uses incremental auto-vacuum.
 // SQLite cannot switch from NONE to INCREMENTAL without a full VACUUM to
 // restructure the file, so we detect and convert on first run after upgrade.
-func (s *Store) migrateAutoVacuum() {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
-	defer cancel()
-
-	s.migrateAutoVacuumContext(ctx)
-}
-
-func (s *Store) migrateAutoVacuumContext(ctx context.Context) {
+func (s *Store) migrateAutoVacuum(ctx context.Context) {
 	// auto_vacuum is only a per-connection setting until a VACUUM on that same
 	// connection rewrites the file header. Running the pragma and the VACUUM on
 	// separate pool connections could leave the file at NONE, so pin both to one
@@ -1288,7 +1256,7 @@ func (s *Store) runStartupMaintenance() {
 	// potentially rewrites the file.
 	s.runRetention()
 	s.runAvailabilityRetention()
-	s.migrateAutoVacuumContext(ctx)
+	s.migrateAutoVacuum(ctx)
 
 	log.Info().Dur("duration", time.Since(start)).Msg("Deferred metrics startup maintenance completed")
 }
@@ -1307,11 +1275,6 @@ func (s *Store) detachBufferLocked() []bufferedMetric {
 	s.bufferedSince = time.Time{}
 
 	return toWrite
-}
-
-// flush writes buffered metrics to the database (caller must hold bufferMu)
-func (s *Store) flushLocked() {
-	s.enqueueWrite(writeRequest{metrics: s.detachBufferLocked()})
 }
 
 // maxQueuedSamples bounds the metric samples waiting in writeCh. A minute's
@@ -1583,12 +1546,6 @@ func (s *Store) sleepWriteBackoff(d time.Duration) bool {
 	case <-s.baseWriteContext().Done():
 		return false
 	}
-}
-
-func (s *Store) setBeforeWriteOpHook(fn func(phase int32)) {
-	s.stallHookMu.Lock()
-	s.beforeWriteOpHook = fn
-	s.stallHookMu.Unlock()
 }
 
 func (s *Store) beginActiveWrite(phase int32) {
@@ -2464,15 +2421,6 @@ func (s *Store) retainedQuerySQLForLayout(layout metricsLayout, resourceType str
 	return query, params
 }
 
-// retainedQuerySQL reconciles overlapping storage buckets before any display
-// aggregation. The preferred tier owns its bucket, lower tiers fill uncovered
-// buckets, and a coarser fallback is omitted if a preferred point overlaps it.
-// Presence never establishes continuous collection or per-series coverage.
-// Every probe is restricted to the requested identities and timestamp window.
-func retainedQuerySQL(resourceType string, resourceIDs, metricTypes []string, start, end time.Time, stepSecs int64, tiers []Tier, groupSeries, valuesOnly bool) (string, []interface{}) {
-	return retainedQuerySQLWithLayout(metricsRowID, resourceType, resourceIDs, metricTypes, start, end, stepSecs, tiers, groupSeries, valuesOnly, false)
-}
-
 // Raw fleet reads return a statement-local resource number instead of decoding
 // the same resource ID for every observation. Their detached output already
 // holds every point, so order each completed series in Go rather than merging
@@ -2512,6 +2460,12 @@ func retainedQueryUsesPackedKnownMetrics(resources, metrics int, start, end time
 		end.Unix() <= (math.MaxInt64-series+1)/series
 }
 
+// retainedQuerySQLWithLayout reconciles overlapping storage buckets before any
+// display aggregation. The preferred tier owns its bucket, lower tiers fill
+// uncovered buckets, and a coarser fallback is omitted if a preferred point
+// overlaps it. Presence never establishes continuous collection or per-series
+// coverage. Every probe is restricted to the requested identities and timestamp
+// window.
 func retainedQuerySQLWithLayout(layout metricsLayout, resourceType string, resourceIDs, metricTypes []string, start, end time.Time, stepSecs int64, tiers []Tier, groupSeries, valuesOnly, exactWindow bool) (string, []interface{}) {
 	index := layout.index()
 	blocks := metricReadBlocks(layout, len(resourceIDs), tiers, start, end, exactWindow)
@@ -3652,62 +3606,6 @@ func (s *Store) rollupTierWindow(fromTier, toTier Tier, bucketSecs, startTs, end
 	return true
 }
 
-// rollupCandidate aggregates a single resource/metric from one tier to another
-func (s *Store) rollupCandidate(resourceType, resourceID, metricType string, fromTier, toTier Tier, bucketSecs, startTs, endTs int64) {
-	if startTs >= endTs || s.baseMaintContext().Err() != nil {
-		return
-	}
-	ctx, cancel := s.newMaintContext(maintenanceWriteTimeout)
-	defer cancel()
-
-	itx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return
-	}
-	defer func() { _ = itx.Rollback() }()
-
-	// Aggregate data into buckets
-	query := `
-		INSERT OR IGNORE INTO metrics (resource_type, resource_id, metric_type, value, min_value, max_value, timestamp, tier)
-		SELECT 
-			resource_type, 
-			resource_id, 
-			metric_type,
-			AVG(value) as value,
-			MIN(COALESCE(min_value, value)) as min_value,
-			MAX(COALESCE(max_value, value)) as max_value,
-			(timestamp / ?) * ? as bucket_ts,
-			?
-		FROM metrics
-		WHERE resource_type = ? AND resource_id = ? AND metric_type = ? 
-		AND tier = ? AND timestamp >= ? AND timestamp < ?
-		GROUP BY resource_type, resource_id, metric_type, bucket_ts
-	 `
-	params := []any{bucketSecs, bucketSecs, string(toTier), resourceType, resourceID, metricType, string(fromTier), startTs, endTs}
-	if s.metricsLayout() == metricsByTimeBlock {
-		query = timeBlockRollupSource + " AND resource_type = ?9 AND resource_id = ?10 AND metric_type = ?11" + timeBlockRollupGroup
-		params = []any{bucketSecs, bucketSecs, string(toTier), string(fromTier), startTs, endTs, metricBlockSeconds(fromTier), metricBlockSeconds(toTier), resourceType, resourceID, metricType}
-	}
-	_, err = itx.ExecContext(ctx, query, params...)
-
-	if err != nil {
-		log.Warn().Err(err).
-			Str("resource", resourceID).
-			Str("from", string(fromTier)).
-			Str("to", string(toTier)).
-			Msg("Failed to rollup metrics")
-		return
-	}
-
-	if err := itx.Commit(); err != nil {
-		log.Warn().Err(err).
-			Str("resource", resourceID).
-			Str("from", string(fromTier)).
-			Str("to", string(toTier)).
-			Msg("Failed to commit rollup transaction")
-	}
-}
-
 func (s *Store) getMetaInt(key string) (int64, bool) {
 	if s.baseMaintContext().Err() != nil {
 		return 0, false
@@ -4119,12 +4017,6 @@ func (s *Store) stallWatcher() {
 			s.evaluateStallWatcher()
 		}
 	}
-}
-
-func (s *Store) setStallHook(fn func(stalled bool, health IngestionHealth, stacks string, truncated bool)) {
-	s.stallHookMu.Lock()
-	s.stallHook = fn
-	s.stallHookMu.Unlock()
 }
 
 func (s *Store) evaluateStallWatcher() {
