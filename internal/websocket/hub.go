@@ -609,82 +609,14 @@ func (c *Client) queueStateDeltaForDispatch(current *clientStateSnapshot, dispat
 func cloneAlertData(alert interface{}) interface{} {
 	switch a := alert.(type) {
 	case *alerts.Alert:
-		cloned := cloneAlert(a)
-		return cloned
+		if a == nil {
+			return alerts.Alert{}
+		}
+		return *a.Clone()
 	case alerts.Alert:
-		cloned := cloneAlert(&a)
-		return cloned
+		return *a.Clone()
 	default:
 		return alert
-	}
-}
-
-// cloneAlert performs a deep copy of the mutable fields within alerts.Alert.
-func cloneAlert(src *alerts.Alert) alerts.Alert {
-	if src == nil {
-		return alerts.Alert{}
-	}
-	clone := *src
-
-	if src.AckTime != nil {
-		t := *src.AckTime
-		clone.AckTime = &t
-	}
-
-	if len(src.EscalationTimes) > 0 {
-		clone.EscalationTimes = append([]time.Time(nil), src.EscalationTimes...)
-	}
-
-	if src.Metadata != nil {
-		clone.Metadata = cloneMetadata(src.Metadata)
-	}
-
-	return clone
-}
-
-// cloneMetadata creates a deep copy of alert metadata to detach from shared maps/slices.
-func cloneMetadata(src map[string]interface{}) map[string]interface{} {
-	if src == nil {
-		return nil
-	}
-
-	dst := make(map[string]interface{}, len(src))
-	for k, v := range src {
-		dst[k] = cloneMetadataValue(v)
-	}
-	return dst
-}
-
-func cloneMetadataValue(value interface{}) interface{} {
-	switch v := value.(type) {
-	case map[string]interface{}:
-		return cloneMetadata(v)
-	case map[string]string:
-		m := make(map[string]interface{}, len(v))
-		for key, val := range v {
-			m[key] = val
-		}
-		return m
-	case []interface{}:
-		arr := make([]interface{}, len(v))
-		for i, elem := range v {
-			arr[i] = cloneMetadataValue(elem)
-		}
-		return arr
-	case []string:
-		arr := make([]string, len(v))
-		copy(arr, v)
-		return arr
-	case []int:
-		arr := make([]int, len(v))
-		copy(arr, v)
-		return arr
-	case []float64:
-		arr := make([]float64, len(v))
-		copy(arr, v)
-		return arr
-	default:
-		return v
 	}
 }
 
