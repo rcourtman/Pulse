@@ -205,6 +205,7 @@ describe('cache-inclusive Proxmox memory sources', () => {
     expect(vm.cacheNote).toContain('can let Pulse show its own figure');
     expect(vm.cacheNote).not.toMatch(/\bwill\b/);
     expect(vm.cacheNote).toContain('QEMU guest agent on a Linux VM');
+    expect(vm.cacheNote).toContain('sends no memory alerts from this reading, except on Windows');
     const canonicalVm = getWorkloadMemoryObservationPresentation(
       reading('status-mem', 'current', { type: 'vm', workloadType: 'vm' }),
     )!;

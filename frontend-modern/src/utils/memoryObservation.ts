@@ -49,7 +49,7 @@ const isCacheInclusiveMemorySource = (source: string, kind: MemoryGuestKind | un
 
 const getCacheNote = (kind: MemoryGuestKind | undefined): string => {
   const noun = kind === 'vm' ? 'VM' : kind === 'container' ? 'container' : 'guest';
-  const caveat = `Proxmox's reading may include cached memory the ${noun} can reuse, so a high percentage alone does not mean it is short of memory.`;
+  const caveat = `Proxmox's reading may include cached memory the ${noun} can reuse, so a high percentage alone does not mean it is short of memory.${kind === 'vm' ? ' Pulse sends no memory alerts from this reading, except on Windows.' : ''}`;
   // A fallback memory value does not establish that it is safe to change the
   // guest's agents. Keep the precaution with the advice, even without a known
   // backup lock: Pulse cannot infer the absence of a guest incident.
