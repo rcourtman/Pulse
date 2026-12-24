@@ -760,7 +760,7 @@ jobs:
           PULSE_E2E_SKIP_PLAYWRIGHT_INSTALL: "true"
           PULSE_MOCK_MODE: "false"
           PULSE_MULTI_TENANT_ENABLED: "true"
-        run: npx playwright test tests/journeys/04-agent-install-registration.spec.ts --project=chromium
+        run: npx playwright test tests/journeys/{04,08,09,10,11}-*.spec.ts --project=chromium
 
       - name: Collect container logs
         if: always()
