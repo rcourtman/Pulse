@@ -97,3 +97,37 @@ func TestHeldAlertFollowsShortenedQuietHours(t *testing.T) {
 	require.Len(t, rows, 1)
 	require.Equal(t, now.Add(time.Hour).Unix(), rows[0].NextRetryAt.Unix())
 }
+
+// A warning that waited for a send slot when quiet hours began is held by them
+// from then on, so a critical update must not join it.
+func TestCriticalDoesNotJoinWarningHeldAfterWaitingForSendSlot(t *testing.T) {
+	t.Parallel()
+	q, err := NewNotificationQueue(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = q.Stop() })
+	start := time.Now().Add(-time.Minute)
+	alert := func(level alerts.AlertLevel) *QueuedNotification {
+		return &QueuedNotification{Type: "webhook", Config: []byte(`{"id":"pd"}`), Alerts: []*alerts.Alert{
+			{ID: "disk", Level: level, StartTime: start, LastSeen: time.Now()}}}
+	}
+	warning := alert(alerts.AlertLevelWarning)
+	soon := time.Now().Add(time.Hour)
+	warning.NextRetryAt = &soon
+	require.NoError(t, q.Enqueue(warning))
+	_, err = q.db.Exec(`UPDATE notification_queue SET last_error = ?, next_retry_at = 1 WHERE id = ?`, webhookRateHoldMessage, warning.ID)
+	require.NoError(t, err)
+	morning := time.Now().Add(8 * time.Hour)
+	ready, err := q.prepareQuietHoursDelivery(warning, func(*alerts.Alert, time.Time) *time.Time { return &morning })
+	require.NoError(t, err)
+	require.False(t, ready)
+
+	critical := alert(alerts.AlertLevelCritical)
+	require.NoError(t, q.enqueueFiring(critical, true))
+	pending, err := q.GetPending(10)
+	require.NoError(t, err)
+	require.Len(t, pending, 1, "the critical alert must be due now")
+	require.Equal(t, alerts.AlertLevelCritical, pending[0].Alerts[0].Level)
+	var held int
+	require.NoError(t, q.db.QueryRow(`SELECT COUNT(*) FROM notification_queue WHERE status = 'pending'`).Scan(&held))
+	require.Equal(t, 1, held, "the outdated warning must not follow in the morning")
+}

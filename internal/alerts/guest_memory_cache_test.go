@@ -85,12 +85,14 @@ func TestVMMemoryAlertsIgnoreReadingsThatCountCache(t *testing.T) {
 		}
 		// The guest's own figure starts the day again.
 		check(m, "guest-agent-meminfo", "", 96)
-		now = now.Add(23 * time.Hour)
 		check(m, "status-mem", "", 99)
+		now = now.Add(23 * time.Hour)
+		// A dip that does not reach the clear level proves nothing either way.
+		check(m, "status-mem", "", 82)
 		if open(m) == nil {
 			t.Fatal("alert closed soon after the guest confirmed it")
 		}
-		now = now.Add(24 * time.Hour)
+		now = now.Add(time.Hour)
 		check(m, "status-mem", "", 99)
 		if open(m) != nil {
 			t.Fatal("alert is stuck after its agent was removed")

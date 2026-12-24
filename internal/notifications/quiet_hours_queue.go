@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
+	"github.com/rs/zerolog/log"
 )
 
 // prepareQuietHoursDelivery runs under the original batch's delivery gates,
@@ -85,7 +87,7 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 	}
 	if len(ready) == 0 {
 		_, err := nq.db.Exec(`UPDATE notification_queue
-  SET next_retry_at = ?, method = ? WHERE id = ? AND status = 'pending'`, deadline.Unix(), method, current.ID)
+  SET next_retry_at = ?, method = ?, last_error = NULLIF(last_error, ?) WHERE id = ? AND status = 'pending'`, deadline.Unix(), method, webhookRateHoldMessage, current.ID)
 		if err != nil {
 			return false, fmt.Errorf("postpone quiet-hours notification: %w", err)
 		}
@@ -139,8 +141,8 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 		return false, fmt.Errorf("persist ready quiet-hours partition: %w", err)
 	}
 	_, err = tx.Exec(`UPDATE notification_queue
-  SET alerts = ?, operational_links = ?, next_retry_at = ?, method = ?
-  WHERE id = ? AND status = 'pending'`, string(heldJSON), string(heldLinksJSON), deadline.Unix(), method, current.ID)
+  SET alerts = ?, operational_links = ?, next_retry_at = ?, method = ?, last_error = NULLIF(last_error, ?)
+  WHERE id = ? AND status = 'pending'`, string(heldJSON), string(heldLinksJSON), deadline.Unix(), method, webhookRateHoldMessage, current.ID)
 	if err != nil {
 		return false, fmt.Errorf("persist held quiet-hours partition: %w", err)
 	}
@@ -171,7 +173,11 @@ func (nq *NotificationQueue) enqueueHeldFiring(notif *QueuedNotification) error 
 			logEnqueued()
 		}
 	}()
-	waiting, err := nq.waitingFiringsLocked(notif)
+	reason := ""
+	if notif.NextRetryAt == nil {
+		reason = webhookRateHoldMessage
+	}
+	waiting, err := nq.waitingFiringsLocked(notif, reason)
 	if err != nil {
 		return err
 	}
@@ -214,16 +220,16 @@ func (nq *NotificationQueue) enqueueHeldFiring(notif *QueuedNotification) error 
 }
 
 // waitingFiringsLocked reads the alerts of every untried, not yet due row for
-// the same destination as notif, by row ID. A firing that may go out now joins
-// only rows that wait for a send slot, never one that quiet hours hold back.
-// Call with nq.mu held.
-func (nq *NotificationQueue) waitingFiringsLocked(notif *QueuedNotification) (map[string][]*alerts.Alert, error) {
+// the same destination as notif, by row ID. The reason is empty for rows that
+// quiet hours hold and webhookRateHoldMessage for rows that wait for a send
+// slot. Call with nq.mu held.
+func (nq *NotificationQueue) waitingFiringsLocked(notif *QueuedNotification, reason string) (map[string][]*alerts.Alert, error) {
 	rows, err := nq.db.Query(`SELECT id, alerts FROM notification_queue
   WHERE type = ? AND config = ? AND receipt_epoch IS ? AND status = 'pending'
    AND attempts = 0 AND last_attempt IS NULL AND next_retry_at > ?
-   AND (? OR last_error = ?)`,
+   AND COALESCE(last_error, '') = ?`,
 		notif.Type, string(notif.Config), notif.ReceiptEpoch, time.Now().Unix(),
-		notif.NextRetryAt != nil, webhookRateHoldMessage)
+		reason)
 	if err != nil {
 		return nil, fmt.Errorf("read held notifications: %w", err)
 	}
@@ -316,4 +322,56 @@ func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification)
 	}
 	notif.Alerts = kept
 	return true, nil
+}
+
+// enqueueFiring admits a firing that may go out now and drops the same alert
+// from messages that quiet hours still hold for its destination. Otherwise the
+// held warning would follow the critical alert it grew into.
+func (nq *NotificationQueue) enqueueFiring(notif *QueuedNotification, refreshWaiting bool) error {
+	enqueue := nq.Enqueue
+	if refreshWaiting {
+		enqueue = nq.enqueueHeldFiring
+	}
+	current := append([]*alerts.Alert(nil), notif.Alerts...)
+	if err := enqueue(notif); err != nil {
+		return err
+	}
+	// The new message is already queued, so a failure here must not send twice.
+	if err := nq.dropHeldFirings(notif, current); err != nil {
+		log.Error().Err(err).Msg("Failed to drop an outdated notification held by quiet hours")
+	}
+	return nil
+}
+
+func (nq *NotificationQueue) dropHeldFirings(notif *QueuedNotification, current []*alerts.Alert) error {
+	nq.mu.Lock()
+	defer nq.mu.Unlock()
+	held, err := nq.waitingFiringsLocked(notif, "")
+	if err != nil {
+		return err
+	}
+	for id, batch := range held {
+		kept := make([]*alerts.Alert, 0, len(batch))
+		for _, alert := range batch {
+			sentNow := slices.ContainsFunc(current, func(other *alerts.Alert) bool {
+				return alert != nil && other != nil && !other.StartTime.IsZero() &&
+					alert.ID == other.ID && alert.StartTime.Equal(other.StartTime)
+			})
+			if !sentNow {
+				kept = append(kept, alert)
+			}
+		}
+		switch len(kept) {
+		case len(batch):
+			continue
+		case 0:
+			err = nq.updateNotificationStatusNoLock(id, QueueStatusCancelled, "A newer message about this alert was sent", time.Now())
+		default:
+			err = nq.rewritePendingAlertsLocked(id, notif.DestinationID, kept)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -317,7 +317,7 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 		NetworkOut: networkOutMetric,
 	}, thresholds, evalOpts, separatelyEvaluated...)
 	if !snapshot.MemoryUnavailable {
-		m.trackGuestMemoryReading(guestID, highOnlyWithCache, snapshot.MemoryCountsCache)
+		m.trackGuestMemoryReading(guestID, snapshot.MemoryCountsCache)
 	}
 
 	// Retained/failed filesystem evidence is useful to display, but neither
@@ -432,9 +432,10 @@ const (
 )
 
 // trackGuestMemoryReading records on an open memory alert whether the guest's
-// readings leave out cache, and closes it once they have been high only with
-// cache included for so long that nothing supports it any more.
-func (m *Manager) trackGuestMemoryReading(guestID string, highOnlyWithCache, countsCache bool) {
+// readings leave out cache, and closes it once they have included cache for so
+// long that nothing supports it any more. Only a reading without cache starts
+// that time again. A low one with cache included has already closed the alert.
+func (m *Manager) trackGuestMemoryReading(guestID string, countsCache bool) {
 	stateID := canonicalMetricStateID(guestID, "memory")
 	now := m.policyNow()
 	m.mu.Lock()
@@ -445,7 +446,7 @@ func (m *Manager) trackGuestMemoryReading(guestID string, highOnlyWithCache, cou
 	}
 	since, waiting := alert.Metadata[guestMemoryCacheSinceKey].(string)
 	usable := alert.Metadata[guestMemoryReadingKey] == guestMemoryReadingUsable
-	if highOnlyWithCache && waiting {
+	if countsCache && waiting {
 		started, err := time.Parse(time.RFC3339, since)
 		limit := guestMemoryUnmarkedAlertLimit
 		if usable {
@@ -459,7 +460,7 @@ func (m *Manager) trackGuestMemoryReading(guestID string, highOnlyWithCache, cou
 		}
 		return
 	}
-	if !highOnlyWithCache && !waiting && (usable || countsCache) {
+	if !countsCache && !waiting && usable {
 		m.mu.Unlock()
 		return
 	}
@@ -467,13 +468,11 @@ func (m *Manager) trackGuestMemoryReading(guestID string, highOnlyWithCache, cou
 	for key, value := range alert.Metadata {
 		metadata[key] = value
 	}
-	if highOnlyWithCache {
+	if countsCache {
 		metadata[guestMemoryCacheSinceKey] = now.UTC().Format(time.RFC3339)
 	} else {
 		delete(metadata, guestMemoryCacheSinceKey)
-		if !countsCache {
-			metadata[guestMemoryReadingKey] = guestMemoryReadingUsable
-		}
+		metadata[guestMemoryReadingKey] = guestMemoryReadingUsable
 	}
 	alert.Metadata = metadata
 	m.mu.Unlock()

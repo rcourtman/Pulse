@@ -224,6 +224,10 @@ func TestRecoveryDuringQuietHoursIsNotLost(t *testing.T) {
 		case <-time.After(10 * time.Second):
 			t.Fatal("the critical alert waited for quiet hours to end")
 		}
+		rig.expect("alert critical backups")
+		rig.endQuietHours()
+		rig.expectQuiet()
+		require.Empty(t, severity, "the held warning followed the critical alert")
 	})
 
 	t.Run("a critical alert that eases off before it clears", func(t *testing.T) {
