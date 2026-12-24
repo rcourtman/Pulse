@@ -10159,6 +10159,21 @@ coverage, suppression, fail-safe handling, and readiness payload output.
 resolution checks (`A`, `AAAA`, `CNAME`, `TXT`, `MX`, `NS`, `SRV`, `PTR` over
 UDP or TCP) with `CGO_ENABLED=0` static build compatibility preserved.
 
+### Server installer completion and failure output (24 December 2026)
+
+systemd reports a `Type=simple` service active as soon as its process exists.
+After the active readback, `start_pulse` therefore compares `NRestarts` across
+five seconds and fails when Pulse was restarted, before any completion marker
+or success message. An unreadable counter is not a failure. When the journal
+shows the port is taken, the output names the effective port and the drop-in
+that changes it. `current_frontend_port` reads the data directory's `.env`,
+then the unit's effective environment, so drop-ins are honoured.
+
+`install_dependencies` leaves apt alone when every tool is present, does not
+stop on a failed index refresh, and prints apt's own error when the packages
+cannot be installed. `build_printed_management_command` never repeats an
+install-time `--version`; a prerelease version prints `--rc`.
+
 ## Release-body updater ownership (30 September 2026)
 
 Each executable `/bin/update --version` example in a published body must carry

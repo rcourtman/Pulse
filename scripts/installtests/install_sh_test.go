@@ -7349,7 +7349,7 @@ func TestCheckDockerEnvironmentUsesConfiguredImageAndDocs(t *testing.T) {
 		t.Fatalf("expected docker environment check to exit non-zero:\n%s", out)
 	}
 	got := string(out)
-	if !strings.Contains(got, "docker run -d -p 7655:7655 example/pulse-enterprise:latest") {
+	if !strings.Contains(got, "docker run -d -p 7655:7655 -v pulse_data:/data --name pulse --restart unless-stopped example/pulse-enterprise:latest") {
 		t.Fatalf("docker guidance missing configured image repo:\n%s", got)
 	}
 	if !strings.Contains(got, "https://github.com/example/pulse-fork/blob/v9.9.9/docs/DOCKER.md") {
@@ -7463,7 +7463,7 @@ printf 'Data: %s\n' "$PULSE_DATA_DIR"
 	}
 }
 
-func TestBuildPrintedManagementCommandPreservesForcedVersion(t *testing.T) {
+func TestBuildPrintedManagementCommandDropsInstallTimeVersion(t *testing.T) {
 	t.Parallel()
 	script := `
 		GITHUB_REPO="rcourtman/Pulse"
@@ -7484,11 +7484,12 @@ func TestBuildPrintedManagementCommandPreservesForcedVersion(t *testing.T) {
 	if len(lines) != 2 {
 		t.Fatalf("expected 2 commands, got %d:\n%s", len(lines), out)
 	}
-	if got := lines[0]; got != "/bin/update --version v1.2.3" {
-		t.Fatalf("update command missing version pin: %s", lines[0])
+	// A pinned update command would reinstall the same version forever.
+	if got := lines[0]; got != "/bin/update" {
+		t.Fatalf("update command = %q, want no version pin", got)
 	}
-	if got := lines[1]; got != "/bin/update --version v1.2.3 --reset" {
-		t.Fatalf("reset command missing version pin: %s", lines[1])
+	if got := lines[1]; got != "/bin/update --reset" {
+		t.Fatalf("reset command = %q, want no version pin", got)
 	}
 }
 
