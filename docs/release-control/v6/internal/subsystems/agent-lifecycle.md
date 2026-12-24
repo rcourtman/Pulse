@@ -13138,3 +13138,9 @@ Proofs: `patrol_updates_safety_test.go`, `patrol_stop_test.go`.
 When an agent has both update checks and commands off, `internal/api/patrol_updates.go` offers
 to turn on the checks first. Commands follow only for somebody who wants Patrol to install.
 What an agent allows by default is unchanged. Proof: `patrol_updates_test.go`.
+
+### Update schedules and agents (24 December 2026)
+
+`internal/api/patrol_updates.go` moves a schedule to another agent or guest only when a person
+sends `carry_on`. `router_ai_wiring.go` hands Patrol the backup postures, which asks agents
+for nothing. Proof: `patrol_updates_test.go`.

@@ -383,6 +383,10 @@ func (r *Router) startPatrolWatches(ctx context.Context, orgID string, aiService
 		})
 	}
 
+	if r.attentionHandlers != nil {
+		patrol.SetBackupPostures(r.attentionHandlers.patrolBackupPostures(orgID))
+	}
+
 	patrol.StartWatches(ctx)
 }
 

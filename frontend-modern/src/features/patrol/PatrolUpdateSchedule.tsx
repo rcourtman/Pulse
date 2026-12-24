@@ -97,6 +97,13 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
   const save = (schedule: Schedule) =>
     change(() => savePatrolUpdates(props.resourceId, schedule, view()?.plan?.revision ?? 0));
 
+  const carryOn = () => {
+    const { revision, days, start_minute, end_minute, timezone, backup_days, first } =
+      view()!.plan!;
+    const schedule = { days, start_minute, end_minute, timezone, backup_days, first };
+    return change(() => savePatrolUpdates(props.resourceId, schedule, revision, true));
+  };
+
   const edit = () => {
     const plan = view()?.plan;
     setError('');
@@ -108,6 +115,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
             end_minute: plan.end_minute,
             timezone: plan.timezone,
             backup_days: plan.backup_days,
+            first: plan.first,
           }
         : suggestedPatrolUpdateSchedule(Boolean(view()?.status.guest)),
     );
@@ -154,7 +162,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                     size="sm"
                     class={`mt-2 ${BUTTON_CLASS}`}
                     isLoading={busy()}
-                    onClick={() => void save(plan()!)}
+                    onClick={() => void carryOn()}
                   >
                     Carry on installing updates
                   </Button>

@@ -1,12 +1,14 @@
 package ai
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	recoverymodel "github.com/rcourtman/pulse-go-rewrite/internal/recovery/model"
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
@@ -515,5 +517,44 @@ func TestPatrolLogDoesNotCallAStoppedContainerFineAgain(t *testing.T) {
 	h.round(5 * time.Minute)
 	if got := last(); got.Kind != PatrolLogChanged || got.Summary != "Not running." {
 		t.Fatalf("stopped: %+v", got)
+	}
+}
+
+func TestPatrolRoundNoticesAFailedBackup(t *testing.T) {
+	h := newRoundHarness(t, roundContainer())
+	postures, complete := map[string]recoverymodel.ProtectionPosture{}, true
+	h.patrol.SetBackupPostures(func(_ context.Context, ids []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+		if len(ids) != 1 || ids[0] != "pihole" {
+			t.Errorf("asked about %v", ids)
+		}
+		return postures, complete
+	})
+	look := func() PatrolRoundCheck {
+		h.round(patrolRoundInterval)
+		return h.check("pihole", PatrolRoundBackup)
+	}
+	if check := look(); check.State != PatrolRoundOK {
+		t.Fatalf("nothing known against it: %+v", check)
+	}
+	postures["pihole"] = recoverymodel.ProtectionPosture{State: recoverymodel.ProtectionStateAttention, Reason: recoverymodel.ProtectionReasonSourceFailed}
+	if check := look(); check.State != PatrolRoundAttention || check.Summary != "Its last backup failed. The last good one is 24 hours old." {
+		t.Fatalf("a failed backup: %+v", check)
+	}
+	// Not being able to look doesn't mean that it is over.
+	postures, complete = nil, false
+	if check := look(); check.State != PatrolRoundUnknown {
+		t.Fatalf("without the history: %+v", check)
+	}
+	postures, complete = map[string]recoverymodel.ProtectionPosture{"pihole": {State: recoverymodel.ProtectionStateExcluded, Reason: recoverymodel.ProtectionReasonExcluded}}, true
+	if check := look(); check.State != PatrolRoundOK || check.Summary != "You left it out of the backup checks." {
+		t.Fatalf("a guest that needs no backup: %+v", check)
+	}
+	if entries := h.patrol.Log(); len(entries) != 3 {
+		t.Fatalf("log: %+v", entries)
+	}
+	h.resources[0].Proxmox.LastBackup = time.Time{}
+	postures = map[string]recoverymodel.ProtectionPosture{"pihole": {Reason: recoverymodel.ProtectionReasonSourceFailed}}
+	if check := look(); check.Summary != "Its last backup failed, and Pulse can't see an earlier good one." {
+		t.Fatalf("none ever worked: %+v", check)
 	}
 }

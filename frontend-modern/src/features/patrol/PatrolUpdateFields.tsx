@@ -70,6 +70,24 @@ export const suggestedPatrolUpdateSchedule = (guest: boolean): Schedule => ({
   backup_days: guest ? 7 : 0,
 });
 
+/** Which of several things gets the same updates before the others. */
+export const PatrolUpdateFirst: Component<{
+  things: readonly { id: string; name: string }[];
+  first: string;
+  onChange: (id: string) => void;
+}> = (props) => (
+  <FormSelect
+    label="Update first"
+    fieldClass="max-w-md"
+    help="The others get the same updates once this one has worked for 15 minutes. If it can't be updated, they don't wait for it."
+    value={props.things.some(({ id }) => id === props.first) ? props.first : ''}
+    onChange={(event) => props.onChange(event.currentTarget.value)}
+  >
+    <option value="">Whichever was updated longest ago</option>
+    <For each={props.things}>{({ id, name }) => <option value={id}>{name}</option>}</For>
+  </FormSelect>
+);
+
 /** The days, the hours and the backup Patrol needs before it installs updates. */
 export const PatrolUpdateFields: Component<{
   schedule: Schedule;

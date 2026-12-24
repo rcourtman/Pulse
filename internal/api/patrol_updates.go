@@ -741,6 +741,10 @@ type patrolUpdateRequest struct {
 	Timezone    string   `json:"timezone"`
 	BackupDays  int      `json:"backup_days"`
 	Revision    uint64   `json:"revision"`
+	// First is for the machine that gets updates before the others do.
+	First bool `json:"first"`
+	// CarryOn lets Patrol go on after it stopped, on the machine that is there now.
+	CarryOn bool `json:"carry_on"`
 }
 
 // HandlePatrolUpdates reads and changes the schedule on which Patrol keeps one
@@ -795,12 +799,15 @@ func (h *AISettingsHandler) HandlePatrolUpdates(w http.ResponseWriter, r *http.R
 		plan := ai.PatrolUpdatePlan{
 			ResourceID: resourceID, Days: request.Days, StartMinute: request.StartMinute, EndMinute: request.EndMinute,
 			Timezone: request.Timezone, BackupDays: request.BackupDays, Revision: request.Revision,
-			CreatedBy: auth.GetUser(r.Context()), Machine: status.Machine,
+			CreatedBy: auth.GetUser(r.Context()), Machine: status.Machine, First: request.First, CarryOn: request.CarryOn,
 		}
 		saved, err := patrol.SaveUpdatePlan(plan, time.Now())
 		detail := "Keep " + resourceID + " updated"
 		if err == nil {
 			detail += " " + saved.Schedule()
+			if request.CarryOn {
+				detail += ", and carry on"
+			}
 		}
 		audit("patrol_updates_scheduled", err, detail)
 		if err != nil {

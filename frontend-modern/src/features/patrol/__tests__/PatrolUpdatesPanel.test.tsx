@@ -285,8 +285,46 @@ describe('PatrolUpdatesPanel', () => {
         'a',
         expect.objectContaining({ days: ['sun'], start_minute: 180 }),
         3,
+        true,
       ),
     );
+  });
+
+  it('lets someone choose what is updated first', async () => {
+    api.savePatrolUpdates.mockResolvedValue({});
+    await show([
+      subject('a', 'agent', {}, plan({ first: true })),
+      subject('b', 'agent', {}, plan()),
+      subject('c', 'agent', {}, plan({ days: [] })),
+    ]);
+    expect(screen.getByRole('heading', { name: /a goes first/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Change every Sunday/ }));
+    const first = screen.getByRole('combobox', { name: 'Update first' });
+    expect(first).toHaveValue('a');
+    fireEvent.change(first, { target: { value: 'b' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.savePatrolUpdates).toHaveBeenCalledTimes(2));
+    expect(
+      api.savePatrolUpdates.mock.calls.map(([id, schedule, , carryOn]) => [
+        id,
+        schedule.first,
+        carryOn,
+      ]),
+    ).toEqual([
+      ['a', false, undefined],
+      ['b', true, undefined],
+    ]);
+  });
+
+  it('points only at the one that failed, not at those it holds back', async () => {
+    const summary = 'Not installed, because some of the same updates went wrong on a.';
+    const last_run = { at: new Date().toISOString(), state: 'skipped' as const, summary };
+    await show([
+      subject('b', 'agent', {}, plan({ last_run, held: { since: '', summary, by_other: true } })),
+      subject('c', 'agent', {}, plan({ last_run, held: { since: '', summary } })),
+    ]);
+    expect(screen.getAllByLabelText('Needs you')).toHaveLength(1);
+    expect(screen.getAllByLabelText('Fine')).toHaveLength(1);
   });
 
   it('asks before it stops updating something', async () => {

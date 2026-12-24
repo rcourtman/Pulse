@@ -183,6 +183,7 @@ describe('PatrolUpdateSchedule', () => {
     expect(await show({ ...guest, plan: stopped })).toHaveTextContent('It did not start.');
     fireEvent.click(screen.getByRole('button', { name: 'Carry on installing updates' }));
     await waitFor(() => expect(api.savePatrolUpdates.mock.calls[0]?.[2]).toBe(4));
+    expect(api.savePatrolUpdates.mock.calls[0]?.[3]).toBe(true);
     await waitFor(() => expect(screen.queryByText(/It did not start/)).not.toBeInTheDocument());
   });
 

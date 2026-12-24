@@ -16023,3 +16023,10 @@ Patrol had a problem with is now in a different state that isn't healthy, such a
 unhealthy container that stopped. Such an entry was sent as `cleared` before. Clients that
 don't know the kind can show it as a plain entry. Proof: `patrol_rounds_test.go`,
 `patrolRounds.test.tsx`.
+
+### Carrying on is asked for by name (24 December 2026)
+
+`PUT /api/ai/patrol/updates` takes `first` and `carry_on`. Without `carry_on` a save keeps
+`plan.stopped` and the guest the schedule was made for. The audit entry says when it was sent.
+`plan.held` carries `since`, `summary` and `by_other`. A client that leaves out `first` takes it
+off that resource. Proof: `patrol_updates_test.go`.

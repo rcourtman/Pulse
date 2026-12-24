@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "7dc9a738431331aa85dd21449aa881f2fd3f1ca2",
+  "verified_at": "2026-12-24T23:55:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx",
+    "frontend-modern/src/features/patrol/patrolRoundsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "71744f92c0d1b6b891c3d14c61c8a6e673b304d538fa13194f9e55380a20fe46",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx": "f3d9cc6016bde19229f4a223ef67bf535ee7d944284027da5b12ec5b487501e0",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx": "55595b7904ed631cf1956200cbcd0aedc86ff5e560ce55ee328f5e4f2f80a212",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "82c1191899d86a7dca432488a8b9487d09cebb401fca524286e96ceb7376caeb",
+    "frontend-modern/src/features/patrol/patrolRoundsPresentation.ts": "0d3e51f4b04d2273a9f3a13cedc25deffdac701a468a0a49f67d4112a8103723"
+  },
+  "routes": [
+    "/patrol",
+    "/proxmox/lxc?resource="
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "A schedule of four containers with one that goes first, one stopped after a failure, one held back by that failure, one without a recent backup and one that is fine (schedule replies stubbed in the browser)",
+    "Only the stopped one and the one without a backup are marked as needing somebody",
+    "The form with Update first and its explanation",
+    "Two failed backups as one entry on Patrol's page (rounds reply stubbed)",
+    "A stopped schedule on a container's own Patrol tab",
+    "No page errors or horizontal overflow on desktop and phone"
+  ],
+  "interactions": [
+    "Chose another container to go first and changed the hours: the stopped one stayed stopped",
+    "Pressed Carry on in the list, and Carry on installing updates on the container's tab: only these sent carry_on",
+    "Pressed Show all on Patrol's page"
+  ]
+}

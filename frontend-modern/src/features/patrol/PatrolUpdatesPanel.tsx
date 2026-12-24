@@ -37,6 +37,7 @@ import {
   describePatrolUpdateSchedule,
   patrolBackupAge,
   PatrolUpdateFields,
+  PatrolUpdateFirst,
   suggestedPatrolUpdateSchedule,
 } from './PatrolUpdateFields';
 import { PatrolUpdateGap } from './PatrolUpdateGap';
@@ -60,6 +61,8 @@ const KINDS = [
 interface Draft {
   schedule: Schedule;
   chosen: ReadonlySet<string>;
+  /** What gets the same updates before the others, if someone chose that. */
+  first: string;
   /** Set when a schedule that several things share is being changed. */
   changing: boolean;
 }
@@ -69,6 +72,9 @@ const updates = (n: number) => count(n, 'update', 'updates');
 const errorText = (cause: unknown) =>
   cause instanceof Error && cause.message ? cause.message : 'Pulse could not save that. Try again.';
 const nameOf = (subject: PatrolUpdateSubject) => subject.name || 'Something Pulse no longer sees';
+
+const goesFirst = (subjects: readonly PatrolUpdateSubject[]) =>
+  subjects.length > 1 ? subjects.find((subject) => subject.plan?.first) : undefined;
 
 const scheduleKey = (schedule: Schedule) =>
   [
@@ -85,6 +91,7 @@ const scheduleOf = (schedule: Schedule): Schedule => ({
   end_minute: schedule.end_minute,
   timezone: schedule.timezone,
   backup_days: schedule.backup_days,
+  first: schedule.first,
 });
 
 /** Lets someone hand the updates of many things to Patrol in one go. */
@@ -173,6 +180,7 @@ export const PatrolUpdatesPanel: Component = () => {
     setDraft({
       schedule: suggestedPatrolUpdateSchedule(true),
       chosen: new Set(ids),
+      first: '',
       changing: false,
     });
   };
@@ -206,7 +214,7 @@ export const PatrolUpdatesPanel: Component = () => {
     });
 
   const save = async () => {
-    const { schedule } = draft()!;
+    const { schedule, first } = draft()!;
     const todo = chosen();
     const failed: string[] = [];
     setErrors([]);
@@ -215,7 +223,11 @@ export const PatrolUpdatesPanel: Component = () => {
       try {
         await savePatrolUpdates(
           subject.resource_id,
-          { ...schedule, backup_days: subject.status.guest ? schedule.backup_days : 0 },
+          {
+            ...schedule,
+            backup_days: subject.status.guest ? schedule.backup_days : 0,
+            first: subject.resource_id === first,
+          },
           subject.plan?.revision ?? 0,
         );
       } catch (cause) {
@@ -252,7 +264,7 @@ export const PatrolUpdatesPanel: Component = () => {
         plan().stopped ||
         status().changed ||
         status().gap ||
-        (plan().last_run?.state === 'skipped' && !waits()),
+        (plan().last_run?.state === 'skipped' && !waits() && !plan().held?.by_other),
       );
     return (
       <li class="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
@@ -323,6 +335,7 @@ export const PatrolUpdatesPanel: Component = () => {
                             props.subject.resource_id,
                             scheduleOf(plan()),
                             plan().revision,
+                            true,
                           ),
                         )
                       }
@@ -590,6 +603,13 @@ export const PatrolUpdatesPanel: Component = () => {
         guest={chosen().some((subject) => subject.status.guest)}
         onChange={(schedule) => setDraft((current) => current && { ...current, schedule })}
       />
+      <Show when={chosen().length > 1}>
+        <PatrolUpdateFirst
+          things={chosen().map((subject) => ({ id: subject.resource_id, name: nameOf(subject) }))}
+          first={props.draft.first}
+          onChange={(first) => setDraft((current) => current && { ...current, first })}
+        />
+      </Show>
       <div class="flex flex-wrap items-center gap-2">
         <Button
           type="submit"
@@ -711,6 +731,9 @@ export const PatrolUpdatesPanel: Component = () => {
                           {group.schedule.backup_days > 0
                             ? `, with a backup from ${patrolBackupAge(group.schedule.backup_days)}`
                             : ''}
+                          {goesFirst(group.subjects)
+                            ? `. ${nameOf(goesFirst(group.subjects)!)} goes first`
+                            : ''}
                         </h3>
                         <Show when={canChange() && !needsPro()}>
                           <UpdateAll subjects={group.subjects} />
@@ -728,6 +751,7 @@ export const PatrolUpdatesPanel: Component = () => {
                                     .filter((subject) => !subject.status.gap)
                                     .map((subject) => subject.resource_id),
                                 ),
+                                first: goesFirst(group.subjects)?.resource_id ?? '',
                                 changing: true,
                               });
                             }}

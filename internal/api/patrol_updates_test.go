@@ -257,6 +257,10 @@ func TestPatrolUpdateScheduleRequests(t *testing.T) {
 	if response := send(http.MethodPost, "", ask); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"due":true`) {
 		t.Fatalf("now: %d %s", response.Code, response.Body)
 	}
+	first := strings.TrimSuffix(good, "}") + `,"revision":1,"first":true,"carry_on":true}`
+	if response := send(http.MethodPut, "", first); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"first":true`) {
+		t.Fatalf("the one that goes first: %d %s", response.Code, response.Body)
+	}
 	if response := send(http.MethodPost, "", strings.Replace(ask, "host-1", "host-2", 1)); response.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("now, without a schedule: %d %s", response.Code, response.Body)
 	}

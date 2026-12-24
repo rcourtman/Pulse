@@ -292,8 +292,9 @@ func (p *PatrolService) startDueUpdates(ctx context.Context, now time.Time) {
 	}()
 }
 
-// patrolUpdateOrder puts what was updated longest ago first. When a window is too
-// short for everything, it is not always the same machine that misses out.
+// patrolUpdateOrder starts with what a person wants to go first, and then takes
+// what was updated longest ago. When a window is too short for everything, it is
+// not always the same machine that misses out.
 func patrolUpdateOrder(plans []PatrolUpdatePlan) []PatrolUpdatePlan {
 	updated := func(plan PatrolUpdatePlan) time.Time {
 		if run := plan.LastRun; run != nil && run.State != PatrolUpdateSkipped {
@@ -301,7 +302,15 @@ func patrolUpdateOrder(plans []PatrolUpdatePlan) []PatrolUpdatePlan {
 		}
 		return time.Time{}
 	}
-	slices.SortStableFunc(plans, func(a, b PatrolUpdatePlan) int { return updated(a).Compare(updated(b)) })
+	slices.SortStableFunc(plans, func(a, b PatrolUpdatePlan) int {
+		if a.First != b.First {
+			if a.First {
+				return -1
+			}
+			return 1
+		}
+		return updated(a).Compare(updated(b))
+	})
 	return plans
 }
 
@@ -348,9 +357,18 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		}
 	}
 
+	held, byOther := plan.Held, false
 	save := func(run *PatrolUpdateRun, stopped bool) {
+		if run != nil {
+			switch run.State {
+			case PatrolUpdateSkipped:
+				held = held.still(*run, byOther)
+			case PatrolUpdateInstalled, PatrolUpdateFailed:
+				held = nil
+			}
+		}
 		if err := store.record(plan.ResourceID, func(current *PatrolUpdatePlan) {
-			current.Progress = progress
+			current.Progress, current.Held = progress, held
 			if run != nil {
 				current.LastRun = run
 			}
@@ -400,6 +418,7 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 			// meant what was waiting then, not what turns up in the next hours.
 			progress.Done = plan.asked(now) && (!progress.Checked || now.Sub(progress.Window) >= patrolUpdateRetryAfter)
 			progress.NextTry = now.Add(patrolUpdateRetryAfter)
+			held = nil
 			save(nil, false)
 			return
 		case status.Blocked != "":
@@ -409,18 +428,20 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 				break
 			}
 			var wait bool
-			if wait, reason = p.sameUpdates(store, plan.ResourceID, status.contents(), now); wait {
+			if wait, reason = p.sameUpdates(store, plan.ResourceID, status.contents(), now); wait || (reason == "" && p.waitsForFirst(ctx, store, installer, plan, status.contents(), now)) {
 				progress.NextTry, progress.Waited = now.Add(patrolUpdateRecheck), true
 				save(nil, false)
 				return
 			}
-			progress.Waited = false
+			progress.Waited, byOther = false, reason != ""
 		}
 		if reason != "" {
 			progress.NextTry, progress.Waited = now.Add(patrolUpdateRetryAfter), false
 			run := PatrolUpdateRun{At: now, State: PatrolUpdateSkipped, Summary: reason}
 			save(&run, false)
-			p.logSkippedUpdate(plan, run, progress.Window)
+			if !byOther {
+				p.logSkippedUpdate(plan, run, progress.Window)
+			}
 			return
 		}
 		progress.Updates, progress.Packages, progress.Worked, progress.Previous = "", nil, nil, ""
@@ -544,11 +565,15 @@ func (s PatrolUpdateStatus) installedSentence() string {
 	return sentence + names[0] + "."
 }
 
-// logSkippedUpdate writes down why nothing was installed, once per window. Patrol
-// tries again every few minutes, and mostly for the same reason.
+// logSkippedUpdate writes down why nothing was installed, once for as long as it
+// is the same reason. A person who asked for the updates now gets an answer in
+// any case.
 func (p *PatrolService) logSkippedUpdate(plan PatrolUpdatePlan, run PatrolUpdateRun, window time.Time) {
-	if last := plan.LastRun; last != nil && last.State == PatrolUpdateSkipped && last.Summary == run.Summary && !last.At.Before(window) {
-		return
+	if held := plan.Held; held != nil && samePatrolHold(held.Summary, run.Summary) {
+		last := plan.LastRun
+		if !plan.asked(run.At) || (last != nil && last.State == PatrolUpdateSkipped && !last.At.Before(window)) {
+			return
+		}
 	}
 	log.Info().Str("resource_id", plan.ResourceID).Str("reason", run.Summary).Msg("Patrol did not update a resource")
 	p.logUpdate(plan.ResourceID, "", run)
@@ -614,10 +639,14 @@ func (p PatrolUpdatePlan) keptUp(status PatrolUpdateStatus, now time.Time) (Patr
 		return PatrolRoundAttention, "Patrol no longer keeps it updated. " + status.Blocked
 	}
 	// Anything else may sort itself out while a window is open.
-	_, open := p.OpenWindow(now)
+	window, open := p.OpenWindow(now)
 	pending := status.Gap != "" || status.Waiting > 0 || status.CanCheck
-	if last := p.LastRun; !open && pending && last != nil && last.State == PatrolUpdateSkipped && !last.At.Before(p.UpdatedAt) {
-		return PatrolRoundAttention, last.Summary
+	// What held in an earlier window still does until this one shows otherwise.
+	if held := p.Held; pending && held != nil && (!open || held.Since.Before(window)) {
+		if held.ByOther {
+			return PatrolRoundNote, held.Summary
+		}
+		return PatrolRoundAttention, held.Summary
 	}
 	if status.Gap != "" {
 		return PatrolRoundUnknown, "Patrol can't tell whether it is up to date. " + status.Gap
@@ -657,12 +686,16 @@ func (p PatrolUpdatePlan) backupGap(status PatrolUpdateStatus, now time.Time) st
 		return "Not installed, because Pulse has not seen a backup of it since you chose this guest."
 	}
 	if now.Sub(status.LastBackup) > time.Duration(p.BackupDays)*24*time.Hour {
-		return fmt.Sprintf("Not installed, because the last backup is %s old.", formatPatrolWatchAge(now.Sub(status.LastBackup)))
+		return patrolBackupTooOld + formatPatrolWatchAge(now.Sub(status.LastBackup)) + " old."
 	}
 	return ""
 }
 
 func (p *PatrolService) raiseUpdateFinding(plan PatrolUpdatePlan, run PatrolUpdateRun, name, title, help string) {
+	others := ""
+	if len(p.GetUpdatePlanStore().List()) > 1 && len(run.Packages) > 0 {
+		others = " Until then, no other machine gets these updates from Patrol either."
+	}
 	finding := &Finding{
 		ID:           fmt.Sprintf("%s%s:%d", patrolUpdateFindingIDPrefix, plan.ResourceID, run.At.Unix()),
 		Key:          "patrol-update-failed",
@@ -671,7 +704,7 @@ func (p *PatrolService) raiseUpdateFinding(plan PatrolUpdatePlan, run PatrolUpda
 		ResourceID:   plan.ResourceID,
 		ResourceName: name,
 		Title:        title,
-		Description: run.Summary + " " + help + "Patrol will not install more updates here until you let it carry on, on the Patrol page under Your instructions." +
+		Description: run.Summary + " " + help + "Patrol will not install more updates here until you let it carry on, on the Patrol page under Your instructions." + others +
 			" You asked Patrol to keep this updated " + plan.Schedule() + ".",
 		Source:     PatrolUpdateFindingSource,
 		DetectedAt: run.At,
@@ -692,8 +725,8 @@ func IsPatrolRequestedFinding(f *Finding) bool {
 	return IsPatrolWatchFinding(f) || (f != nil && strings.HasPrefix(f.ID, patrolUpdateFindingIDPrefix))
 }
 
-// SaveUpdatePlan stores a person's schedule. Saving is also how they tell
-// Patrol to carry on after an update failed.
+// SaveUpdatePlan stores a person's schedule. With CarryOn it is also how they
+// tell Patrol to go on after an update failed.
 func (p *PatrolService) SaveUpdatePlan(plan PatrolUpdatePlan, now time.Time) (PatrolUpdatePlan, error) {
 	saved, err := p.GetUpdatePlanStore().Save(plan, now)
 	if err == nil {

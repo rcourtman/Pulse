@@ -10815,3 +10815,10 @@ section of the alert thresholds for sessions that can open it. The line says wha
 the alerts cover: the age of the last successful backup, not a failed job. An
 unread config, or alerts switched off altogether, shows no line.
 Proof: `ProxmoxBackupsTable.alertsOff.test.tsx`.
+
+### Patrol reads the backup posture (24 December 2026)
+
+`router_ai_wiring.go` gives Patrol's round the postures that Alerts and Recovery show, for all
+guests at once and within 10 seconds. Patrol reports `source-failed` and leaves excluded guests
+out. It derives no verdict of its own. When not every posture could be read, a problem that was
+open stays open. Proof: `TestPatrolRoundNoticesAFailedBackup`.
