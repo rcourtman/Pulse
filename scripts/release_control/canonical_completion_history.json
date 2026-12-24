@@ -138,8 +138,8 @@
     },
     {
       "incomplete_commit": "f8430ebc4ab9e32f8c0163e1589a22fa65c11fd2",
-      "completion_commit": "47fd0051715d472ef2474581416b5138cedef85e",
-      "reason": "Evaluate the installer change that lets --enable-commands raise a recovered monitoring-only ceiling together with the follow-up commit that moves its unchanged regression test into the registry-accepted install_sh_test.go, as one completion unit."
+      "completion_commit": "ee75c126e882bcd231309950d120c6e45a9e5778",
+      "reason": "Evaluate the installer change that lets --enable-commands raise a recovered monitoring-only ceiling together with the follow-up commit that records the deployment-installability contract and extends the regression proof in install_sh_test.go, as one completion unit."
     }
   ]
 }
