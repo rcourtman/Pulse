@@ -13045,3 +13045,9 @@ A machine whose agent stopped reporting gets a reason that says it may be off. T
 stop in `internal/api/patrol_stop.go` sends agents nothing new and leaves a running command
 alone. What agents report and how they install are unchanged.
 Proofs: `patrol_updates_safety_test.go`, `patrol_stop_test.go`.
+
+### Update checks are asked for before commands (24 December 2026)
+
+When an agent has both update checks and commands off, `internal/api/patrol_updates.go` offers
+to turn on the checks first. Commands follow only for somebody who wants Patrol to install.
+What an agent allows by default is unchanged. Proof: `patrol_updates_test.go`.

@@ -12466,3 +12466,10 @@ lists takes one row, told apart with the shared `isCephType`. Proof:
 Summary's rows look the same. Where a system has several problems, its row now shows one that
 is still happening and counts a recovering one under "and 1 more". The order is decided in
 `features/summary/summaryModel.ts`. Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Kubernetes nodes take their filters from the address (24 December 2026)
+
+The **Nodes** page passes the shared `createKubernetesSharedToolbar` state to
+`KubernetesNodesTable`, like the workloads page. A reset clears search and status in one
+navigation. The attention list on Overview keeps its own state.
+Proof: `KubernetesPageSurfaceUrlFilters.test.tsx`.

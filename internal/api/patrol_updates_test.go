@@ -432,6 +432,7 @@ func TestPatrolSaysWhatAContainerNeedsForUpdates(t *testing.T) {
 		"no agent on the node": {says: "Install the Pulse agent on its Proxmox machine", fix: ai.PatrolUpdateFixAgent},
 		"commands off":         {node: &unified.AgentData{AgentID: "agent-1"}, says: "Commands are not enabled", fix: ai.PatrolUpdateFixCommands},
 		"checks off":           {node: &unified.AgentData{AgentID: "agent-1", CommandsEnabled: true, APTCheckState: "disabled"}, says: "turned off on node", fix: ai.PatrolUpdateFixChecks},
+		"both off":             {node: &unified.AgentData{AgentID: "agent-1", APTCheckState: "disabled"}, says: "turned off on node", fix: ai.PatrolUpdateFixChecks},
 		"not reported":         {node: &unified.AgentData{AgentID: "agent-1", CommandsEnabled: true}, says: "Debian and Ubuntu"},
 	} {
 		registry := unified.NewRegistry(nil)

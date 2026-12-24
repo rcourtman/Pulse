@@ -3399,3 +3399,13 @@ While it holds, a notice says so with **Allow changes again**, and **Update now*
 A machine that waits because something else gets the same updates first says that
 (`patrolWaitsForAnother`), here and on its own Patrol tab, in place of an older reason for skipping it.
 Proof: `PatrolUpdatesPanel.test.tsx`.
+
+### Names and links that lead somewhere (24 December 2026)
+
+Disks and storage that share a name in a round are named with their machine, then their device
+(`nameApart`). On a view-only screen, which cannot open Patrol, the strip on platform pages has
+no link and no introduction. A Kubernetes node that runs the Pulse agent opens under **Nodes**,
+filtered to it. When update checks are off, a schedule asks for those before it asks to allow
+commands, because they give Pulse less and are enough to see what is waiting.
+Proofs: `patrol_rounds_test.go`, `patrol_updates_test.go`, `PatrolWatchStrip.test.tsx`,
+`resourcePagePath.test.ts`, `KubernetesPageSurfaceUrlFilters.test.tsx`.

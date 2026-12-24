@@ -10780,3 +10780,8 @@ After somebody selects Carry on for a guest that was replaced, only a backup mad
 satisfies the backup rule of its update schedule. The emergency stop in
 `internal/api/patrol_stop.go` does not touch backups. Recovery data are unchanged.
 Proof: `patrol_update_machine_test.go`.
+
+### Update checks before commands (24 December 2026)
+
+`internal/api/patrol_updates.go` names a different first step when update checks are off. The
+backup rule and recovery data are unchanged.

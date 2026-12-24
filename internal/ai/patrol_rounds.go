@@ -90,6 +90,33 @@ type PatrolRoundResource struct {
 	Checks     []PatrolRoundCheck
 	// repeats is set for the agent inside a guest that is listed itself.
 	repeats bool
+	// on names what this belongs to, such as the machine a disk is in, and
+	// device the disk there.
+	on, device string
+}
+
+// nameApart adds where they are to disks and storage that share a name, such as
+// "local" on every Proxmox node.
+func nameApart(resources []PatrolRoundResource) {
+	type kind struct {
+		name string
+		of   unifiedresources.ResourceType
+	}
+	for _, more := range []func(PatrolRoundResource) (string, string){
+		func(r PatrolRoundResource) (string, string) { return " on ", r.on },
+		func(r PatrolRoundResource) (string, string) { return ", ", r.device },
+	} {
+		seen := make(map[kind]int)
+		for _, resource := range resources {
+			seen[kind{resource.Name, resource.Type}]++
+		}
+		for i, resource := range resources {
+			disk := resource.Type == unifiedresources.ResourceTypeStorage || resource.Type == unifiedresources.ResourceTypePhysicalDisk
+			if join, where := more(resource); disk && where != "" && seen[kind{resource.Name, resource.Type}] > 1 {
+				resources[i].Name += join + where
+			}
+		}
+	}
 }
 
 // Attention returns the checks that need somebody.
@@ -312,7 +339,14 @@ func (p *PatrolService) makeRound(now time.Time) {
 		if !patrolRoundCovers(resource) {
 			continue
 		}
-		looked := PatrolRoundResource{ResourceID: resource.ID, Name: patrolWatchResourceName(resource), Type: resource.Type}
+		looked := PatrolRoundResource{ResourceID: resource.ID, Name: patrolWatchResourceName(resource), Type: resource.Type, on: strings.TrimSpace(resource.ParentName)}
+		if looked.on == "" && resource.Proxmox != nil {
+			// Storage that a cluster shares belongs to no single node.
+			looked.on = strings.TrimSpace(resource.Proxmox.Instance)
+		}
+		if resource.PhysicalDisk != nil {
+			looked.device = strings.TrimPrefix(resource.PhysicalDisk.DevPath, "/dev/")
+		}
 		agent := inside.agents[resource.ID]
 		looked.repeats = inside.guests[resource.ID]
 		looked.Checks = p.checkOnRound(resource, agent, settling, now)
@@ -336,6 +370,7 @@ func (p *PatrolService) makeRound(now time.Time) {
 		}
 		round.Resources = append(round.Resources, looked)
 	}
+	nameApart(round.Resources)
 	slices.SortFunc(round.Resources, func(a, b PatrolRoundResource) int {
 		return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.ResourceID, b.ResourceID))
 	})

@@ -15971,3 +15971,9 @@ Agent deployment and `POST /api/updates/apply` are not covered.
 
 A machine that is off and has not reported since Pulse started has a `gap` without a `fix`.
 Proofs: `patrol_stop_test.go`, `patrol_updates_test.go`.
+
+### Which `fix` an update gap names (24 December 2026)
+
+`GET /api/ai/patrol/updates` answers `fix: "update_checks"` when both update checks and commands
+are off, and `commands` once the checks are on. The values are unchanged. `name` in the rounds
+reply can end in " on <machine>" for disks and storage. Proof: `patrol_updates_test.go`.

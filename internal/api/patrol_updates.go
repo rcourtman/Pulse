@@ -209,10 +209,11 @@ func patrolGuestContainerUpdateTarget(registry *patrolUpdateRegistry, resource u
 		case strings.TrimSpace(agent.Agent.AgentID) == "":
 		case !agent.Agent.CommandsEnabled && agent.Status == unified.StatusOffline:
 			return patrolUpdateTarget{}, patrolAgentSilentGap(agent.Name)
+		case agent.Agent.APTCheckState == "disabled" || agent.Agent.APTCheckState == "disabled-after-upgrade":
+			// Needed to see updates at all, and it gives Pulse less than commands do.
+			return patrolUpdateTarget{fix: ai.PatrolUpdateFixChecks, fixHostID: agent.ID}, "Checking for updates is turned off on " + agent.Name + "."
 		case !agent.Agent.CommandsEnabled:
 			return patrolUpdateTarget{fix: ai.PatrolUpdateFixCommands, fixHostID: agent.ID}, actionlifecycle.HostCommandsDisabledReason(agent.Name)
-		case agent.Agent.APTCheckState == "disabled" || agent.Agent.APTCheckState == "disabled-after-upgrade":
-			return patrolUpdateTarget{fix: ai.PatrolUpdateFixChecks, fixHostID: agent.ID}, "Checking for updates is turned off on " + agent.Name + "."
 		default:
 			return patrolUpdateTarget{}, "Pulse has no update information for it yet. Patrol can keep Debian and Ubuntu containers updated through the Pulse agent on " + agent.Name + "."
 		}
@@ -255,10 +256,10 @@ func patrolMachineUpdateTarget(resource unified.Resource) (patrolUpdateTarget, s
 		return patrolUpdateTarget{}, "Patrol can't update this kind of machine."
 	case !agent.CommandsEnabled && resource.Status == unified.StatusOffline:
 		return patrolUpdateTarget{}, patrolAgentSilentGap(resource.Name)
-	case !agent.CommandsEnabled:
-		return patrolUpdateTarget{fix: ai.PatrolUpdateFixCommands, fixHostID: resource.ID}, actionlifecycle.HostCommandsDisabledReason(resource.Name)
 	case agent.APTCheckState == "disabled" || agent.APTCheckState == "disabled-after-upgrade":
 		return patrolUpdateTarget{fix: ai.PatrolUpdateFixChecks, fixHostID: resource.ID}, "Checking for updates is turned off on " + resource.Name + "."
+	case !agent.CommandsEnabled:
+		return patrolUpdateTarget{fix: ai.PatrolUpdateFixCommands, fixHostID: resource.ID}, actionlifecycle.HostCommandsDisabledReason(resource.Name)
 	case agent.PackageUpdates == nil:
 		return patrolUpdateTarget{}, "The Pulse agent has not reported its updates yet."
 	case !agent.PackageUpdates.Supported || strings.TrimSpace(agent.PackageUpdates.Manager) != "apt":

@@ -11873,3 +11873,9 @@ both within one resource's line and in the list. A reading too old to trust does
 better. Severity still comes first, and no alert is hidden or closed by this.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### One node from a link (24 December 2026)
+
+`/kubernetes/nodes` reads `q` and `status`, so a link can open one node. A node merged with its
+Pulse agent (`type` `agent` with Kubernetes facts) resolves to that page. No resource changes.
+Proofs: `KubernetesPageSurface.contract.test.tsx`, `resourcePagePath.test.ts`.

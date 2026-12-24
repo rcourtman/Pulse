@@ -9544,3 +9544,9 @@ check of a schedule into a note when a window ended before Patrol got to it.
 `ApplyPatrolAutonomyConfig` also publishes the emergency stop. A stop holds before that, in the
 memory of the `AISettingsHandler`, so readers ask `patrolChangesStopped` and not the saved field.
 Proofs: `patrol_update_watch_test.go`, `patrol_update_machine_test.go`.
+
+### Names in a round (24 December 2026)
+
+`nameApart` in `patrol_rounds.go` adds the machine, or the Proxmox connection for shared
+storage, to disks and storage that share a name, and then the device. Other names, IDs and
+the order by name are unchanged. Proof: `patrol_rounds_test.go`.
