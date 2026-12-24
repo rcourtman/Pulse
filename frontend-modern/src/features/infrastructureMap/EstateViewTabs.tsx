@@ -21,11 +21,11 @@ export function EstateViewTabs(props: {
   const kioskMode = useKioskMode();
   return (
     <Show when={hasEstateViews() && !kioskMode()}>
-      <div class="mb-2 flex items-stretch">
-        <div class="flex min-w-0 flex-1 flex-col justify-end">
+      <div class="-mt-1 mb-2 flex items-stretch sm:-mt-3">
+        <div class="flex min-w-0 flex-1 flex-col justify-end sm:[&_nav_a]:min-h-8">
           <PlatformSectionTabs tabs={VIEWS} active={props.active} ariaLabel="Summary and Map" />
         </div>
-        <div class="flex shrink-0 items-center gap-2 border-b border-border pb-1">
+        <div class="flex shrink-0 items-center gap-2 border-b border-border pb-1 sm:pb-0.5">
           {props.actions}
         </div>
       </div>

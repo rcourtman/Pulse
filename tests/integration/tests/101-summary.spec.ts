@@ -148,7 +148,7 @@ test.describe("Summary", () => {
     const urgent =
       (await needs.getByRole("listitem").count()) -
       (await upkeep.getByRole("listitem").count());
-    expect(urgent).toBeLessThanOrEqual(10);
+    expect(urgent).toBeLessThanOrEqual(8);
     expect(await page.getByTestId("summary-host").count()).toBeGreaterThan(3);
 
     // Nothing is cut off at the side, at any width the suite uses.
@@ -201,19 +201,22 @@ test.describe("Summary", () => {
     await expect(
       upkeep.getByRole("heading", { name: "When you have time" }),
     ).toBeVisible({ timeout: 60_000 });
-    const job = upkeep.getByText("2 systems no longer get free security fixes");
+    // The suite's own estate can have other jobs, such as a container left off.
+    const job = upkeep
+      .locator("details")
+      .filter({ hasText: "2 systems no longer get free security fixes" });
     await expect(job).toBeVisible();
-    await expect(upkeep.getByRole("link")).toHaveCount(0);
-    await job.click();
-    await expect(upkeep.getByRole("link")).toHaveCount(2);
+    await expect(job.getByRole("link")).toHaveCount(0);
+    await job.locator("summary").click();
+    await expect(job.getByRole("link")).toHaveCount(2);
 
     // Back returns to the line as it was left, not to a folded page.
-    await upkeep.getByRole("link").first().click();
+    await job.getByRole("link").first().click();
     await expect(page).toHaveURL(/resource=/, { timeout: 30_000 });
     await page.goBack();
     await expect(page).toHaveURL(/\/summary$/);
-    await expect(upkeep.getByRole("link")).toHaveCount(2, { timeout: 60_000 });
-    await expect(upkeep.getByRole("link").first()).toBeInViewport();
+    await expect(job.getByRole("link")).toHaveCount(2, { timeout: 60_000 });
+    await expect(job.getByRole("link").first()).toBeInViewport();
 
     await page
       .getByRole("link", { name: /^Patrol\s+Checked 40 things/ })
@@ -331,8 +334,7 @@ test.describe("Summary", () => {
     const host = page.getByTestId("summary-host").getByRole("link").first();
     const href = await host.getAttribute("href");
     expect(href).toBeTruthy();
-    // A phone has what runs on the host on the row's second line, which opens it.
-    await host.click({ position: { x: 40, y: 10 } });
+    await host.click();
     await expect(page).not.toHaveURL(/\/summary$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Page Not Found" }),
