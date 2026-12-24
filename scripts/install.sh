@@ -596,12 +596,15 @@ Options:
   --enable-host           Enable host metrics (default: true)
   --disable-host          Disable host metrics
   --enable-docker         Force enable Docker monitoring
+  --disable-docker        Disable Docker monitoring even if detected
   --enable-kubernetes     Force enable Kubernetes monitoring
+  --disable-kubernetes    Disable Kubernetes monitoring even if detected
   --kubeconfig <path>     Path to kubeconfig file
   --kube-include-all-pods Include all non-succeeded pods
   --kube-include-all-deployments Include all deployments
   --enable-proxmox        Enable automatic Proxmox API setup (auto-detected on fresh installs)
   --disable-proxmox       Keep automatic Proxmox API setup off
+  --proxmox-type <type>   Set up as pve or pbs instead of detecting it
   --proxmox-backups-from-pbs Keep the Proxmox VE token read-only on storage when Pulse reads backups from a PBS connection (=false turns it off again)
   --agent-id <id>         Custom agent identifier
   --hostname <name>       Override hostname reported to Pulse
@@ -919,7 +922,7 @@ log_manual_uninstall_steps() {
     log_info "To finish the removal:"
     log_info "  1. In Pulse, open Settings > Infrastructure and remove this machine if it is still listed."
     if [[ ${#saved_tokens[@]} -eq 0 ]]; then
-        log_info "  2. Remove the token from the agent's service definition, then run the uninstall again."
+        log_info "  2. Stop the agent, remove its token from the agent's service definition (and any PULSE_TOKEN line from ${STATE_DIR%/}/connection.env), then run the uninstall again without --token."
         return 0
     fi
     log_info "  2. On this machine, set the saved token aside:"
@@ -967,6 +970,12 @@ agent_report_delivery_state() {
         printf 'accepted\n'
         return 0
     fi
+    # This process has not had a report refused yet, so any rejection in the log
+    # is from an earlier run. The start line below can be missing (log level).
+    if ! printf '%s\n' "$metrics" | grep '^pulse_agent_destination_delivery_up{.*role="primary".*} 0$' >/dev/null; then
+        printf 'unknown\n'
+        return 0
+    fi
     # Only lines since the latest start count; an older run may have used a
     # different token.
     if command -v journalctl >/dev/null 2>&1; then
@@ -977,7 +986,7 @@ agent_report_delivery_state() {
     fi
     if printf '%s\n' "$log_lines" | awk '
         /Starting Pulse Unified Agent/ { rejected = 0 }
-        /"endpoint":"[^"]*\/report"/ && /"status_code":40[13][,}]/ { rejected = 1 }
+        !/"role":"observer"/ && /"endpoint":"[^"]*\/report"/ && /"status_code":40[13][,}]/ { rejected = 1 }
         END { exit rejected ? 0 : 1 }'; then
         printf 'rejected\n'
         return 0
