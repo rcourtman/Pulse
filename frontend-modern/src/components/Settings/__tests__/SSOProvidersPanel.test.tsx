@@ -191,6 +191,75 @@ describe('SSOProvidersPanel OIDC group role mappings', () => {
   });
 });
 
+describe('SSOProvidersPanel administrator access', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    document.cookie = 'pulse_csrf=test-csrf-token';
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const missing = /No group is mapped to the admin role/;
+
+  it('says why sign-in makes nobody an administrator and opens the setting that fixes it', async () => {
+    setupFetch([{ ...corpProvider, groupsClaim: 'groups' }], {
+      ...corpProviderDetails,
+      groupRoleMappings: {},
+    });
+    render(() => <SSOProvidersPanel />);
+
+    expect(await screen.findByText(missing)).toHaveTextContent('pulse-admins=admin');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Map an administrator group for Corporate OIDC' }),
+    );
+    const mappings = await screen.findByRole('textbox', { name: 'Group Role Mappings' });
+    await waitFor(() => expect(mappings).toHaveFocus());
+    expect(fetchMock.mock.calls.every(([, options]) => (options?.method ?? 'GET') === 'GET')).toBe(
+      true,
+    );
+  });
+
+  it('points a mapped provider with no claim name at Groups Claim', async () => {
+    setupFetch([{ ...corpProvider, groupRoleMappings: { admins: 'admin' } }], {
+      ...corpProviderDetails,
+      groupsClaim: '',
+    });
+    render(() => <SSOProvidersPanel />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Set Groups Claim for Corporate OIDC' }),
+    );
+    const claim = await screen.findByRole('textbox', { name: 'Groups Claim' });
+    await waitFor(() => expect(claim).toHaveFocus());
+    expect(screen.queryByText(missing)).not.toBeInTheDocument();
+  });
+
+  it('stays quiet for a working mapping and for a provider nobody can sign in with', async () => {
+    setupFetch([
+      { ...corpProvider, groupsClaim: 'groups', groupRoleMappings: { admins: 'admin' } },
+      { ...corpProvider, id: 'off', name: 'Switched off', enabled: false },
+    ]);
+    render(() => <SSOProvidersPanel />);
+
+    await screen.findByText('Switched off');
+    expect(screen.queryByText(missing)).not.toBeInTheDocument();
+  });
+
+  it('explains the gap to a read-only account without offering an edit', async () => {
+    setupFetch([corpProvider]);
+    render(() => <SSOProvidersPanel canManage={false} />);
+
+    expect(await screen.findByText(missing)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Map an administrator group/ }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe('SSOProvidersPanel IdP endpoint URLs', () => {
   beforeEach(() => {
     fetchMock.mockReset();

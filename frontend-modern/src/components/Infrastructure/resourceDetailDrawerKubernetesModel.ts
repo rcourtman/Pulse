@@ -109,7 +109,19 @@ export const buildKubernetesDetailSections = (
   const sections: Array<DetailSection | null> = [];
 
   if (resource.type === 'pod') {
-    const podRows = compactRows([makeRow('QoS class', k.qosClass)]);
+    const podRows = compactRows([
+      // Warning-toned so the drawer lifts it to Worth checking: for a pod no
+      // node can take, this is the only place that says why.
+      makeRow(
+        'Reason',
+        [asString(k.podReason), asString(k.podMessage)].filter(Boolean).join(': '),
+        {
+          tone: 'warning',
+          wrap: true,
+        },
+      ),
+      makeRow('QoS class', k.qosClass),
+    ]);
     if (podRows.length > 0) {
       sections.push({ label: 'Pod', rows: podRows });
     }

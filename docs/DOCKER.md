@@ -185,8 +185,8 @@ is worth reporting, even when memory no longer grows.
 
 ## Name a Docker host in Pulse
 
-Two servers can report the same hostname, or one that says little. To give a
-host its own name, open the **Docker** page, open the host's row, choose
+Two servers can report the same hostname, or one that says little. From
+`v6.12.0`, to give a host its own name, open the **Docker** page, open the host's row, choose
 **Manage**, type a name and select **Save name**. This needs an administrator
 account that can manage Docker.
 
@@ -213,8 +213,8 @@ In **Alerts → Thresholds → Docker**, runtime connectivity, per-container ale
 rules and machine maintenance have different scopes. Turning off one check
 is not a blanket mute for everything on that machine.
 
-- **Runtime Offline Alerts** controls that runtime's connectivity alert. It
-  does **not** turn off alerts for its containers. The runtime row's general
+- **Offline Alerts** in the **Container Runtimes** table controls that
+  runtime's connectivity alert. It does **not** turn off alerts for its containers. The runtime row's general
   **Alerts** switch is not a runtime-and-children control; do not rely on it
   to mute the containers below it.
 - **One container's Alerts → Off** disables that container's threshold alerts,
@@ -235,8 +235,8 @@ is not a blanket mute for everything on that machine.
 
 There is no single switch for both a runtime and its containers. If your
 version does not have the [container group mute](#mute-all-containers-on-one-runtime),
-turn off alerts for each unwanted container separately and, if wanted, turn off
-**Runtime Offline Alerts**. Review the settings of containers added later.
+turn off alerts for each unwanted container separately and, if wanted, turn off the
+runtime's **Offline Alerts**. Review the settings of containers added later.
 Keep wanted machine and other-runtime alerts enabled.
 
 Use existing alert details to distinguish the runtime, container and machine;
@@ -256,8 +256,8 @@ is still ticked. This covers containers already there and ones added later.
 Other runtimes, machine alerts, Swarm services and endpoint checks keep their
 own settings. Monitoring continues.
 
-Use **Runtime Offline Alerts** separately if you also want to stop that
-runtime's disconnection alerts. To resume the container rules, untick the
+Turn off the runtime's **Offline Alerts** too if you also want to stop its
+disconnection alerts. To resume the container rules, untick the
 runtime and save. Containers you set to **Off** individually stay off.
 
 ### A finished job is not an offline container
@@ -507,7 +507,7 @@ environments and registry credentials private.
 4. Pulse attempts to:
    - Pull the latest image (and require a resolved image ID in `v6.12.0`+)
    - Recheck the live daemon before stopping the original container (`v6.12.0`+): a late shared-network client stops with `docker_network_shared`, and a rename, restart, or changed running state stops with `target_state_changed`
-   - Stop the current container if it was running
+   - Stop the current container if it was running, giving it its own stop timeout to shut down (at least 30 seconds, at most five minutes)
    - Rename the original container with the `_pulse_backup_` suffix
    - Recreate the container from its current inspected configuration, reusing its data mounts, and verify the replacement's image ID matches the pulled image before startup (`v6.12.0`+)
    - Start it only if the original was running, then perform a short runtime check
@@ -541,7 +541,8 @@ In the Docker host drawer, **Check updates** (and **Update all** when shown) req
   A failed banner does not prove that the original container is running or that
   no change occurred.
 - **Limited verification**: the running replacement is inspected after a short
-  wait and rejected if stopped or explicitly unhealthy. A missing healthcheck
+  wait and rejected if stopped, restarting over and over or explicitly
+  unhealthy. A missing healthcheck
   or a `starting` health status is not proof that the application is ready.
 - **Inspected configuration**: Pulse reuses container settings and mounts; it
   does not reconcile your deployment manager or roll back application data
@@ -709,8 +710,9 @@ other container names, environments or registry credentials.
 
 ### Registry proxy settings
 
-Image update checks honor `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY` from the
-Pulse Agent process environment. Set them on the agent service or container.
+From `v6.12.0`, image update checks use `HTTP_PROXY`, `HTTPS_PROXY` and
+`NO_PROXY` from the Pulse Agent process environment. Earlier agents ignore them
+and contact registries directly. Set them on the agent service or container.
 Use `NO_PROXY` for registry endpoints that the agent should reach directly.
 Docker or Podman manages the proxy settings for image pulls separately.
 

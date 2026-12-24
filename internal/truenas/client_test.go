@@ -1363,7 +1363,7 @@ func TestGetSystemMetricHistoryUsesReportingRPC(t *testing.T) {
 	if got := history.MemoryPercent[1].Value; got <= 0 {
 		t.Fatalf("expected non-zero memory percent, got %+v", history.MemoryPercent)
 	}
-	if got := history.NetInRate[1].Value; got != 4096.0 {
+	if got := history.NetInRate[1].Value; got != 4096.0*125 {
 		t.Fatalf("expected network history, got %+v", history.NetInRate)
 	}
 	if got := history.DiskWriteRate[1].Value; got != 4096.0 {

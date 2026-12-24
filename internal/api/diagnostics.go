@@ -1696,7 +1696,7 @@ func buildDockerAgentDiagnostic(m *monitoring.Monitor, serverVersion string) *Do
 				message := fmt.Sprintf("Command %s is still in progress.", cmdStatus)
 				if !command.UpdatedAt.IsZero() && now.Sub(command.UpdatedAt.UTC()) > 15*time.Minute {
 					diag.AgentsWithStaleCommand++
-					message = fmt.Sprintf("Command %s has been pending since %s; consider allowing re-enrolment.", cmdStatus, command.UpdatedAt.UTC().Format(time.RFC3339))
+					message = fmt.Sprintf("Command %s has been pending since %s; check that the agent on this host is running. Pulse drops the command the next time it reports.", cmdStatus, command.UpdatedAt.UTC().Format(time.RFC3339))
 				}
 				issues = append(issues, message)
 			}
@@ -1739,7 +1739,7 @@ func buildDockerAgentDiagnostic(m *monitoring.Monitor, serverVersion string) *Do
 		appendNote(fmt.Sprintf("%s %s not reported an agent version yet. Reinstall from Settings → Infrastructure to enable the new command system.", dockerPodmanAgentCount(diag.AgentsWithoutVersion), pluralVerb(diag.AgentsWithoutVersion, "has", "have")))
 	}
 	if diag.AgentsWithStaleCommand > 0 {
-		appendNote(fmt.Sprintf("%s %s stuck. Use the 'Allow reconnect' action in Settings → Infrastructure to reset.", dockerPodmanAgentCommandCount(diag.AgentsWithStaleCommand), pluralVerb(diag.AgentsWithStaleCommand, "appears", "appear")))
+		appendNote(fmt.Sprintf("%s %s stuck because the agent stopped reporting. Start or restart the agent on that host and Pulse drops the command.", dockerPodmanAgentCommandCount(diag.AgentsWithStaleCommand), pluralVerb(diag.AgentsWithStaleCommand, "appears", "appear")))
 	}
 	if diag.AgentsPendingUninstall > 0 {
 		appendNote(fmt.Sprintf("%s %s pending uninstall. Confirm the uninstall or clear the flag from Settings → Infrastructure.", dockerPodmanAgentCount(diag.AgentsPendingUninstall), pluralVerb(diag.AgentsPendingUninstall, "is", "are")))

@@ -7,6 +7,7 @@ import {
   getSSOConnectionTestErrorMessage,
   getSSOConnectionTestFailureMessage,
   getSSOConnectionTestSuccessMessage,
+  getSSOAdminAccessNotice,
   getSSOEndpointUnavailableHint,
   getSSOProviderCardClass,
   getSSOProviderDeleteErrorMessage,
@@ -108,6 +109,26 @@ describe('ssoProviderPresentation', () => {
     expect(getSSOEndpointUnavailableHint('SP metadata and ACS URLs')).toBe(
       'No SP metadata and ACS URLs available. Check Settings > System public URL and saved provider settings.',
     );
+  });
+
+  it('reports a missing administrator mapping only when the saved settings prove it', () => {
+    const field = (provider: Parameters<typeof getSSOAdminAccessNotice>[0]) =>
+      getSSOAdminAccessNotice(provider)?.field ?? null;
+    const oidc = { type: 'oidc', groupsClaim: 'groups' } as const;
+
+    expect(field({ ...oidc })).toBe('groupRoleMappings');
+    expect(field({ ...oidc, groupRoleMappings: { ops: 'operator' } })).toBe('groupRoleMappings');
+    // Sign-in skips a blank group name, and role IDs are case-sensitive.
+    expect(field({ ...oidc, groupRoleMappings: { ' ': 'admin' } })).toBe('groupRoleMappings');
+    expect(field({ ...oidc, groupRoleMappings: { ops: 'Admin' } })).toBe('groupRoleMappings');
+    expect(field({ ...oidc, groupRoleMappings: { ops: 'operator', root: 'admin' } })).toBeNull();
+
+    // OIDC reads no groups without a claim name, so the mapping cannot apply.
+    expect(field({ type: 'oidc', groupRoleMappings: { root: 'admin' } })).toBe('groupsClaim');
+    expect(getSSOAdminAccessNotice({ type: 'oidc' })?.message).toContain('Fill in Groups Claim');
+    // The provider list does not carry every SAML attribute setting.
+    expect(field({ type: 'saml', groupRoleMappings: { root: 'admin' } })).toBeNull();
+    expect(getSSOAdminAccessNotice({ type: 'saml' })?.message).not.toContain('Groups Claim');
   });
 
   it('formats certificate tone and expired label canonically', () => {

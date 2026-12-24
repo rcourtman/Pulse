@@ -129,6 +129,7 @@ AGENT_ID=""
 HOSTNAME_OVERRIDE=""
 REPORT_IP=""
 ENABLE_COMMANDS="false"
+ENABLE_COMMANDS_EXPLICIT="false" # true once this run named --enable-commands, as opposed to recovering it from the service
 ENABLE_FAILURE_LOGS="false"   # Report a failed container's last log lines (opt-in)
 FAILURE_LOGS_EXPLICIT="false" # true once this run named the choice, so a recovered service argument cannot override it
 COMMAND_AUTHORITY="${PULSE_COMMAND_AUTHORITY:-}"
@@ -141,6 +142,7 @@ HEALTH_ADDR_SET="false"
 if [[ -n "${PULSE_HEALTH_ADDR+x}" ]]; then
     HEALTH_ADDR_SET="true"
 fi
+KEPT_OPT_OUTS=""  # --disable-* options found on the installed service
 ENROLL="false"
 KUBECONFIG_PATH=""  # Path to kubeconfig file for Kubernetes monitoring
 KUBE_INCLUDE_ALL_PODS="false"
@@ -4216,7 +4218,7 @@ nas_agent_removal_paths_safe() {
 # line containing pulse-agent; that also deletes unrelated tools and installs.
 # status returns one fixed word, never the source (which may contain secrets).
 filter_nas_agent_boot_file() {
-    local platform="$1" path="$2" mode="$3" size="" expected="" last="" unraid_launch=""
+    local platform="$1" path="$2" mode="$3" size="" text_size="" expected="" expected_v5="" last="" unraid_launch=""
     if [[ ! -e "$path" && ! -L "$path" ]]; then
         [[ "$mode" != status ]] || printf 'absent\n'
         return 0
@@ -4228,17 +4230,23 @@ filter_nas_agent_boot_file() {
         last=$(tail -c 1 "$path" && printf x) || return 1
         [[ "$last" == $'\nx' ]] || return 1
     fi
+    # BusyBox awk rejects a pattern containing NUL, so NUL bytes are found here.
+    text_size=$(LC_ALL=C tr -d '\000' < "$path" | wc -c) || return 1
+    (( size == text_size )) || return 1
     if [[ "$platform" == QNAP ]]; then
         expected=$(render_qnap_autorun_block "$STATE_DIR/start-pulse-agent.sh") || return 1
+        expected_v5=$(render_qnap_autorun_block "$STATE_DIR/start-pulse-agent.sh" v5-root-log &&
+            render_qnap_autorun_block "$STATE_DIR/start-pulse-agent.sh" v5-data-log) || return 1
     else
         unraid_launch=$(render_unraid_go_launch "$STATE_DIR/start-pulse-agent.sh") || return 1
     fi
-    PULSE_NAS_BOOT_EXPECTED="$expected" PULSE_NAS_BOOT_LAUNCH="$unraid_launch" LC_ALL=C awk -v platform="$platform" -v mode="$mode" \
-        -v wrapper="$STATE_DIR/start-pulse-agent.sh" -v runtime="$INSTALL_DIR/$BINARY_NAME" '
+    PULSE_NAS_BOOT_EXPECTED="$expected" PULSE_NAS_BOOT_V5="$expected_v5" PULSE_NAS_BOOT_LAUNCH="$unraid_launch" LC_ALL=C awk -v platform="$platform" -v mode="$mode" \
+        -v wrapper="$STATE_DIR/start-pulse-agent.sh" -v runtime="$INSTALL_DIR/$BINARY_NAME" -v root_log="/var/log/$AGENT_NAME.log" '
         function launch(s) {
             # Installers before the detached entry launched the wrapper in the foreground.
             if (platform == "Unraid") return s == ENVIRON["PULSE_NAS_BOOT_LAUNCH"] || s == "bash " wrapper || s == "bash \"" wrapper "\""
-            return s == wrapper " &" || s == "\"" wrapper "\" &" ||
+            # v5.1.15 to v5.1.28 also sent the wrapper output to the root log.
+            return s == wrapper " &" || s == wrapper " >> " root_log " 2>&1 &" || s == "\"" wrapper "\" &" ||
                    s == "sh " wrapper " &" || s == "sh \"" wrapper "\" &"
         }
         function target(s, word,    i,c) {
@@ -4246,20 +4254,29 @@ filter_nas_agent_boot_file() {
             c = substr(s, i + length(word), 1)
             return c == "" || c ~ /[[:space:]"\047;&|)]/
         }
-        BEGIN { expected = ENVIRON["PULSE_NAS_BOOT_EXPECTED"]; owned = 0; block = ""; marker = 0; bad = 0 }
+        BEGIN {
+            expected = ENVIRON["PULSE_NAS_BOOT_EXPECTED"] "\n"
+            # The two v5 deferred blocks, each starting with the plain marker.
+            v5 = ENVIRON["PULSE_NAS_BOOT_V5"] "\n"; split_at = index(substr(v5, 2), "# Pulse Agent\n")
+            v5_root = substr(v5, 1, split_at); v5_data = substr(v5, split_at + 1)
+            owned = 0; block = ""; last = ""; marker = 0; bad = 0
+        }
         {
-            if ($0 ~ /[\000-\010\013-\037\177]/) { bad = 1; exit 1 }
+            if ($0 ~ /[\001-\010\013-\037\177]/) { bad = 1; exit 1 }
             if (block != "") {
                 block = block $0 "\n"
-                if ($0 == "# Pulse Agent bootstrap end") {
-                    if (block != expected "\n") { bad = 1; exit 1 }
+                if ($0 == last) {
+                    if (block != expected && block != v5_root && block != v5_data) { bad = 1; exit 1 }
                     block = ""; owned++; next
                 }
                 next
             }
             if ($0 == "# Pulse Agent bootstrap begin") {
                 if (platform != "QNAP" || marker) { bad = 1; exit 1 }
-                block = $0 "\n"; next
+                block = $0 "\n"; last = "# Pulse Agent bootstrap end"; next
+            }
+            if (marker && platform == "QNAP" && $0 == "(") {
+                marker = 0; block = "# Pulse Agent\n(\n"; last = ") &"; next
             }
             if (marker) {
                 if (!launch($0)) { bad = 1; exit 1 }
@@ -4355,6 +4372,33 @@ nas_agent_boot_operation() {
     return "$code"
 }
 
+# On a reported NAS, ps is a BusyBox build without -o and pkill left old agents running
+# (#1317). Print the same "pid ppid comm args" rows from /proc, without starting
+# a process per row. A process that exits during the read is skipped; one that is
+# still there but cannot be read makes the result incomplete.
+list_proc_processes() {
+    local process="" line="" name="" parent="" arg="" args=""
+    for process in /proc/[1-9]*; do
+        name="" parent="" args=""
+        {
+            while IFS= read -r line; do
+                case "$line" in
+                    Name:*) name="${line#Name:}"; name="${name#[[:space:]]}" ;;
+                    PPid:*) parent="${line#PPid:}"; parent="${parent//[[:space:]]/}" ;;
+                esac
+            done < "$process/status"
+            while IFS= read -r -d '' arg || [[ -n "$arg" ]]; do args+="${args:+ }$arg"; done < "$process/cmdline"
+        } 2>/dev/null || true
+        if [[ -z "$name" || -z "$parent" ]]; then
+            [[ ! -e "$process/status" ]] || return 1
+            continue
+        fi
+        # Kernel threads and zombies have no arguments; ps shows their name.
+        [[ -n "$args" ]] || args="[$name]"
+        printf '%s %s %s %s\n' "${process##*/}" "$parent" "${name//[[:space:]]/_}" "${args//$'\n'/ }"
+    done
+}
+
 # Read complete kernel evidence before signalling; expose only numeric IDs and
 # roles. Relative/foreign wrappers, QNAP deferred autorun shells and live Unraid
 # go shells have unknown ownership, so retain recovery instead of signalling an
@@ -4364,8 +4408,12 @@ read_nas_agent_removal_processes() {
     local wrapper="$STATE_DIR/start-pulse-agent.sh" runtime="$INSTALL_DIR/$BINARY_NAME"
     local complete=false count=0 seen=" " shell=""
     local -a rows=()
-    observation=$(LC_ALL=C timeout -k 1 5 ps -ax -o pid= -o ppid= -o comm= -o args= 2>&1 &&
-        printf '%s' '__pulse_nas_processes_complete__') || return 1
+    if [[ "$platform" == QNAP && "$(ps --help 2>&1 || true)" == *BusyBox* ]]; then
+        observation=$(list_proc_processes && printf '%s' '__pulse_nas_processes_complete__') || return 1
+    else
+        observation=$(LC_ALL=C timeout -k 1 5 ps -ax -o pid= -o ppid= -o comm= -o args= 2>&1 &&
+            printf '%s' '__pulse_nas_processes_complete__') || return 1
+    fi
     while IFS= read -r line; do
         [[ "$complete" == false ]] || return 1
         if [[ "$line" == __pulse_nas_processes_complete__ ]]; then complete=true; continue; fi
@@ -4773,15 +4821,30 @@ EOF
     chmod +x "$wrapper_script"
 }
 
+# The v5 entries are rendered only to recognise what older installers wrote:
+# v5-root-log is v5.1.29 to v5.1.31 and v5-data-log is v5.1.32 to v5.1.36.
 render_qnap_autorun_block() {
-    local wrapper_script="$1"
+    local wrapper_script="$1" entry="${2:-current}" log="/var/log/${AGENT_NAME}.log" make_log_dir=""
+    local begin="# Pulse Agent" end=") &"
+    case "$entry" in
+        current)
+            begin="# Pulse Agent bootstrap begin"
+            end=") >> ${log} 2>&1 &"$'\n'"# Pulse Agent bootstrap end"
+            ;;
+        v5-root-log) ;;
+        v5-data-log)
+            log="${wrapper_script%/*}/logs/${AGENT_NAME}.log"
+            make_log_dir=$'\n    mkdir -p "$(dirname "$_pulse_log")" 2>/dev/null || true'
+            ;;
+        *) return 1 ;;
+    esac
     cat <<EOF
-# Pulse Agent bootstrap begin
+${begin}
 (
     _pulse_wrapper="${wrapper_script}"
-    _pulse_log="/var/log/${AGENT_NAME}.log"
+    _pulse_log="${log}"
     _pulse_waited=0
-    _pulse_wait_max=1800
+    _pulse_wait_max=1800${make_log_dir}
     while [ ! -x "\$_pulse_wrapper" ] && [ "\$_pulse_waited" -lt "\$_pulse_wait_max" ]; do
         sleep 2
         _pulse_waited=\$((_pulse_waited + 2))
@@ -4792,9 +4855,41 @@ render_qnap_autorun_block() {
     else
         echo "\$(date '+%Y-%m-%d %H:%M:%S') [pulse-agent-autorun] timed out after \${_pulse_wait_max}s waiting for \$_pulse_wrapper" >> "\$_pulse_log"
     fi
-) >> /var/log/${AGENT_NAME}.log 2>&1 &
-# Pulse Agent bootstrap end
+${end}
 EOF
+}
+
+# Stop every agent this install replaces, wherever an older installer put it.
+# Wrappers go first because each one restarts its agent. Names are matched
+# exactly, so pulse-agent-prod, a .bak copy and an open editor are left alone.
+stop_qnap_agents() {
+    local step="" processes="" pid="" parent="" comm="" args="" running="" role="" waited=0
+    for step in wrapper agent wait KILL confirm; do
+        while :; do
+            processes=$(list_proc_processes) || return 1
+            running=""
+            while read -r pid parent comm args; do
+                role=""
+                case "$comm" in
+                    pulse-agent) role=agent ;;
+                    sh|bash|dash|ash|busybox|start-pulse-age)
+                        [[ ! "$args" =~ /start-pulse-agent\.sh([[:space:]]|$) ]] || role=wrapper ;;
+                esac
+                [[ -n "$role" && "$pid" != "$$" ]] || continue
+                running+=" $pid"
+                case "$step" in
+                    "$role") kill -TERM "$pid" 2>/dev/null || true ;;
+                    KILL) kill -KILL "$pid" 2>/dev/null || true ;;
+                esac
+            done <<< "$processes"
+            [[ -n "$running" ]] || return 0
+            sleep 1
+            # Give a signalled agent up to ten seconds to finish its shutdown.
+            [[ "$step" == wait && "$waited" -lt 10 ]] || break
+            waited=$((waited + 1))
+        done
+    done
+    return 1
 }
 
 append_qnap_autorun_block() {
@@ -5380,6 +5475,7 @@ build_exec_arg_items() {
     if [[ -n "$OBSERVERS_FILE" ]]; then EXEC_ARG_ITEMS+=(--observers-file "$OBSERVERS_FILE"); fi
     if [[ "$ENABLE_COMMANDS" == "true" ]]; then EXEC_ARG_ITEMS+=(--enable-commands); fi
     if [[ "${ENABLE_FAILURE_LOGS:-false}" == "true" ]]; then EXEC_ARG_ITEMS+=(--enable-failure-logs); fi
+    for opt_out in ${KEPT_OPT_OUTS:-}; do EXEC_ARG_ITEMS+=("$opt_out"); done
     EXEC_ARG_ITEMS+=(--command-authority "${COMMAND_AUTHORITY:-legacy}")
     if [[ "$HEALTH_ADDR_SET" == "true" ]]; then EXEC_ARG_ITEMS+=(--health-addr "$HEALTH_ADDR"); fi
     if [[ "$ENROLL" == "true" ]]; then EXEC_ARG_ITEMS+=(--enroll); fi
@@ -5757,6 +5853,19 @@ update_connection_state_incomplete() {
 }
 
 resolve_command_authority_profile() {
+    # Fresh monitoring installs record monitoring-only, and an update reads it
+    # back. Root naming --enable-commands on this host is the local consent that
+    # record waits for, so it replaces the saved ceiling. A ceiling named in
+    # this run still conflicts, and a least-privilege collector is never raised.
+    if [[ "$COMMAND_AUTHORITY" == "monitoring-only" && "$COMMAND_AUTHORITY_SOURCE" == "recovered" &&
+          "${ENABLE_COMMANDS_EXPLICIT:-false}" == "true" ]]; then
+        if grep -q "^User=${LEAST_PRIVILEGE_USER}\$" "${PULSE_AGENT_SYSTEMD_UNIT_PATH:-/etc/systemd/system/${AGENT_NAME}.service}" 2>/dev/null; then
+            fail "This agent runs the least-privilege profile; --enable-commands requires reinstalling the root profile first" "$EXIT_MISSING_ARGS"
+        fi
+        log_info "Changing this agent from monitoring-only to command-capable because this run asked for --enable-commands."
+        COMMAND_AUTHORITY="command-capable"
+    fi
+
     if [[ -z "$COMMAND_AUTHORITY" ]]; then
         if [[ "$ENABLE_COMMANDS" == "true" ]]; then
             COMMAND_AUTHORITY="command-capable"
@@ -5906,6 +6015,21 @@ recover_connection_state_from_arg_stream() {
             --kube-include-all-deployments|-kube-include-all-deployments)
                 KUBE_INCLUDE_ALL_DEPLOYMENTS="true"
                 RECOVERED_AGENT_ARG_STATE="true"
+                ;;
+            *)
+                # Opt-outs the owner added to the service by hand. This
+                # installer has no option for them, so an update that dropped
+                # one would turn the behaviour back on without saying so.
+                value="${arg#-}"
+                value="--${value#-}"
+                value="${value%=true}"
+                case "$value" in
+                    --disable-auto-update|--disable-docker-update-checks|--disable-registry-credentials|--disable-ceph|--disable-cluster-peer-sensors)
+                        # The process and the service file can both be read.
+                        [[ " ${KEPT_OPT_OUTS:-} " == *" $value "* ]] || KEPT_OPT_OUTS="${KEPT_OPT_OUTS:-} $value"
+                        RECOVERED_AGENT_ARG_STATE="true"
+                        ;;
+                esac
                 ;;
         esac
     done
@@ -6684,7 +6808,7 @@ while [[ $# -gt 0 ]]; do
         --cacert) CURL_CA_BUNDLE="$2"; shift 2 ;;
         --server-fingerprint) SERVER_FINGERPRINT="$2"; shift 2 ;;
         --observers-file) OBSERVERS_FILE="$2"; shift 2 ;;
-        --enable-commands) ENABLE_COMMANDS="true"; shift ;;
+        --enable-commands) ENABLE_COMMANDS="true"; ENABLE_COMMANDS_EXPLICIT="true"; shift ;;
         --enable-failure-logs) ENABLE_FAILURE_LOGS="true"; FAILURE_LOGS_EXPLICIT="true"; shift ;;
         --disable-failure-logs) ENABLE_FAILURE_LOGS="false"; FAILURE_LOGS_EXPLICIT="true"; shift ;;
         --command-authority) COMMAND_AUTHORITY="$2"; COMMAND_AUTHORITY_SOURCE="explicit"; shift 2 ;;
@@ -8567,13 +8691,9 @@ if [[ -f /sbin/getcfg ]] || [[ -f /etc/config/qpkg.conf ]]; then
     build_exec_args
 
     log_info "Stopping any existing pulse agents..."
-    # Supervisor before the agent it supervises: the wrapper is a watchdog, so
-    # stopping the agent first only races the respawn. The dot is escaped and
-    # the far end bounded so an editor session or a .bak copy of the wrapper is
-    # not swept up with it.
-    pkill -f "/start-pulse-agent\.sh([[:space:]]|$)" 2>/dev/null || true
-    pkill -x "pulse-agent" 2>/dev/null || true
-    sleep 2
+    if ! stop_qnap_agents; then
+        fail "Could not stop the Pulse agent that is already running, so the new one was not started. Restart the NAS, then run the install command again." "$EXIT_GENERAL"
+    fi
 
     write_qnap_wrapper_script "$WRAPPER_SCRIPT" "$RUNTIME_BINARY" "$QNAP_STORED_BINARY" "$QNAP_LOG_DIR" "$STATE_DIR"
 

@@ -548,6 +548,9 @@ ownership and missing observation tools refuse before mutation.
 
 One complete bounded boot-file parse admits only the exact generated Unraid
 launch or canonical QNAP deferred block/legacy direct launch for that wrapper.
+The QNAP set includes the three entries stable v5 installers wrote: the direct
+launch of v5.1.15 to v5.1.28 and the deferred blocks of v5.1.29 to v5.1.31 and
+v5.1.32 to v5.1.36. The deferred block of the v6.0.0 previews is still refused.
 All duplicates retire; unrelated entries (including co-installed names and
 legacy Telegraf) remain. Foreign/indirect targets, partial or changed blocks,
 linked/non-regular files, binary/incomplete content and over-1-MiB files refuse
@@ -559,6 +562,9 @@ retains the actual original and never restores automatic activation. New boot
 content uses no-clobber file creation, compatible with FAT without hard links;
 this is not an atomic whole-content swap or a lock against external root writers.
 
+On QNAP, process evidence comes from `/proc` when `ps` identifies itself as
+BusyBox, whose small builds have no `-o`. A live process that cannot be read
+there refuses too.
 Complete bounded kernel evidence returns only numeric IDs and roles. Only exact
 selected watchdog/collector processes receive checked TERM, watchdog first,
 with independent absence observations. Editor sessions, backup wrappers and
@@ -2320,8 +2326,12 @@ discarding existing explicit disk exclusions.
 Unified Agent installers persist `--command-authority` as an explicit local
 service invariant. Fresh installs default to `monitoring-only`; an explicit
 command-enabled install uses `command-capable`; an upgrade of an older service
-with no marker writes `legacy` to preserve compatibility. A contradictory
-monitoring-only plus command-enabled request fails closed. Linux systemd units
+with no marker writes `legacy` to preserve compatibility. A run that itself
+names `--enable-commands` (`-EnableCommands` on Windows) raises a recovered
+`monitoring-only` marker to `command-capable`; a saved command option never
+does. A contradictory monitoring-only plus command-enabled request, with both
+named in one run, fails closed, and a least-privilege service is refused before
+anything is replaced. Linux systemd units
 must grant ambient `CAP_SETUID`/`CAP_SETGID` only to the explicit command-capable
 PVE profile; fresh monitoring PVE, PBS/PMG, and least-privilege units retain no
 such ambient capabilities. Windows service replacement recovers the same
@@ -3267,6 +3277,11 @@ artifact-selection behaviour.
    recovery that `--update` runs, and `--proxmox-backups-from-pbs=false` is the
    way off. It is off by default. The root server installer's equivalent is
    `PULSE_AUTO_BACKUP_PERMS=false`.
+   Host-local opt-outs already on the installed service are carried through
+   `install.sh --update` and every `install.ps1` run, though neither installer
+   has an option for them: `--disable-auto-update`,
+   `--disable-docker-update-checks` and `--disable-registry-credentials`, plus
+   `--disable-ceph` and `--disable-cluster-peer-sensors` in `install.sh`.
    For command-enabled PVE agents, the generated systemd unit must keep the
    normal service hardening except for the two flags that block host-side
    `pct exec` / `lxc-attach`: `NoNewPrivileges=false` and
@@ -4975,6 +4990,8 @@ The experiment adds no installer dependency, network access or service.
 
 The next release including local APT consent must include the APT change from RELEASE_NOTES_UNRELEASED.md. Preserve the default-off upgrade warning, the Settings > Infrastructure path and the local restart instructions.
 
+The v6.12.0 notes must also carry "What moved in v6.12.0" from the same file: Actions inside Alerts, the Availability tab hidden until a first check, Patrol's everyday checks starting for installs that use AI, and the five-minute wait for CPU and critical temperature alerts. `whatsNewModel.test.ts` keeps these in the upgrade notes the app shows.
+
 ### Windows Authenticode restoration via SignPath Foundation (9 December 2026)
 
 On 2026-12-08 SignPath Foundation issued and installed `Release certificate 2026`
@@ -5027,6 +5044,21 @@ and registration caller with confined filesystem and manager controls. The
 existing `TestInstallSHNASBootOwnersQuiesceBeforeRecoveryErasure` also consumes
 its output. Native QNAP reboot/update/removal and #2897/#1617 recovery remain
 separate; source fixtures do not establish installed acceptance.
+
+### QNAP upgrade stops earlier agents through /proc (24 December 2026)
+
+In #1317 a v5.1.19 install ran `pkill` on a real NAS and the old wrapper and
+agent kept running beside the new pair. `stop_qnap_agents` therefore reads
+`/proc` and signals wrappers before agents, at any install location, matching
+names exactly. An agent gets up to ten seconds to finish before it is killed.
+If one is still running after that, the install fails before it writes a new
+wrapper, instead of reporting success with two agents or the old one.
+
+QTS supplies its tools through BusyBox, so
+`TestInstallSHQNAPFixturesPassWithOnlyBusyBoxTools` runs the QNAP fixtures with
+only BusyBox applets and Bash on `PATH`. It skips where BusyBox is missing. The
+process fixtures use a private `/proc` layout and a modelled `kill`. None of
+this is a run on a QNAP device.
 
 
 ### Hosted chart verdict writer has no proposed executable

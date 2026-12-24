@@ -1595,7 +1595,7 @@ func (a *Agent) sendReportToTarget(ctx context.Context, target TargetConfig, pay
 				Str("hostID", a.hostID).
 				Str("pulseURL", target.URL).
 				Str("detail", hostRemoved).
-				Msg("Pulse rejected docker report because monitoring was previously stopped for this host. Allow reconnect from the Pulse UI or rerun the installer with a docker:manage token.")
+				Msg("Pulse rejected docker report because monitoring was previously stopped for this host. Choose Allow re-enrol in Settings → Infrastructure → Agent Doctor in Pulse, or rerun the installer with a docker:manage token.")
 			return ErrStopRequested
 		}
 		errMsg := strings.TrimSpace(string(bodyBytes))

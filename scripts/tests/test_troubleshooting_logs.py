@@ -423,7 +423,13 @@ class SeverityLogEvidenceTest(unittest.TestCase):
         text = section(self.heading).split("\n#### ", 1)[0]
         blocks = re.findall(r"```bash\n(.*?)```", text, re.DOTALL)
         self.assertEqual(len(blocks), 1)
-        return blocks[0]
+        # The guide gives one replacement line for the general systemd reader.
+        # Exercise the script the reader ends up with after following it.
+        general = recipes("### Inspect Notification Logs")["journalctl"]
+        reader_lines = re.findall(r"^journalctl .*\n", general, re.MULTILINE)
+        self.assertEqual(len(reader_lines), 1)
+        self.assertRegex(blocks[0], r"\Ajournalctl [^\n]*\n\Z")
+        return general.replace(reader_lines[0], blocks[0])
 
     def exercise(self, **settings):
         result, argv = exercise_log_recipe("journalctl", self.copied(), **settings)

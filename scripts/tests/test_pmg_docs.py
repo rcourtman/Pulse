@@ -93,30 +93,24 @@ class PMGDocsTest(unittest.TestCase):
         section = self.guide.split("When readings are stale", 1)[1].split("Alerts", 1)[0]
         for phrase in (
             "independent availability check",
-            "does not make mail, queue or quarantine counts current",
-            "collection error",
-            "backend health staleness",
-            "names up to three affected gateways, longest silence first",
-            "Last Mail Gateway reading: ...",
-            "(no report for <age>)",
-            "more gateway",
-            "more gateways",
-            "ignoring linked-agent timestamps",
-            "ticking live without re-announcing the status region",
-            "Initial pending discovery with no error and unrelated non-PMG source stalls stay quiet",
-            "keeps the retained mail, quarantine and node queue counts visible",
-            "labels the row Readings stale",
-            "last-report age as Readings stale · `<age>`",
-            "out of Healthy into Attention",
-            "Searching for `readings stale`, `stale data`, `poll failed`, or text from the collection error matches affected gateways",
-            "Offline gateway remains under Offline",
-            "open critical alerts keep their alert indicator alongside the reading warning",
-            "Readings stale. Showing the last poll.",
+            "A passing availability check does not make mail, queue or quarantine counts current",
+            "the last poll returned an error",
+            "Readings stopped arriving without a reported error",
+            "names up to three affected gateways",
+            "`Last Mail Gateway reading:`: gateways Pulse has never read first, then the longest silence",
+            "The time is the gateway's own last reading, not a linked agent's",
+            "A new connection waiting for its first poll shows no banner",
+            "means the mail, quarantine and queue counts shown are old",
+            "Readings stale, with an age when known",
+            "The gateway moves out of Healthy into Attention",
+            "search for `readings stale` or `poll failed`",
+            "Offline gateways stay under Offline",
+            "open critical alerts stay visible beside the reading warning",
+            "Figures are from the last good poll, not current conditions",
             "PMG collection error: ...",
-            "without attributing a quiet poll to PMG itself",
-            "demoted from green Online to neutral Last reported online",
-            "clears Readings stale or Poll failed, and restores Healthy",
-            "without reloading or restarting Pulse",
+            "Cluster nodes in a stale gateway read Last reported online instead of Online",
+            "The labels clear by themselves when a fresh poll arrives",
+            "You do not need to reload the page or restart Pulse",
             "Older published releases may not display Readings stale",
         ):
             self.assertIn(phrase, section)
@@ -152,14 +146,14 @@ class PMGDocsTest(unittest.TestCase):
             self.guide.split("When readings are stale", 1)[1].split("Alerts", 1)[0].split()
         )
         for phrase in (
-            f"{collection_heading} `{collection_body}`",
-            f"{stale_heading} `{stale_body}`",
-            "Explicit poll failures and silent polls get separate banners",
-            "the PMG poll reported `error`, `failed` or `unauthorized`, or it returned an error before reporting any status",
-            "When the connection fails, the row shows Poll failed and the banner says no reading time reported. The failed attempt is not a successful reading.",
-            "Both banners can appear together, and each hides on its own once no displayed gateway still matches it",
-            "followed by its PMG host, such as `mx (mx.east.example)`",
-            "`PMG API authentication failed`, `PMG collection failed`",
+            collection_heading,
+            stale_heading,
+            "Pulse could not connect, or the last poll returned an error. Figures may be missing or out of date.",
+            "Readings stopped arriving without a reported error. Figures are from the last good poll, not current conditions.",
+            "Poll failed means the connection attempt failed. If the banner says no reading time reported, Pulse has no earlier reading. The failed attempt is not a successful reading.",
+            "Both banners can appear together.",
+            "followed by their PMG host, such as `mx (mx.east.example)`",
+            "`PMG API authentication failed` or `PMG collection failed`",
         ):
             self.assertIn(phrase, section)
         data_flow = " ".join(
@@ -182,8 +176,8 @@ class PMGDocsTest(unittest.TestCase):
         self.assertIn("{ensureStaleNoticeSentence(notice().detail)}", table)
         section = self.guide.split("When readings are stale", 1)[1].split("Alerts", 1)[0]
         for phrase in (
-            "ticking live in lockstep with the top banner from the gateway's own last Mail Gateway reading while ignoring linked-agent timestamps and unset timestamps",
-            "ticking live in lockstep with the top banner without re-announcing the notice to screen readers",
+            "The time is the gateway's own last reading, not a linked agent's.",
+            "Readings stale, with an age when known",
         ):
             self.assertIn(phrase, section)
 
@@ -437,12 +431,8 @@ class PMGDocsTest(unittest.TestCase):
                 self.assertIn(marker, clock)
 
         for phrase in (
-            "Server-anchored staleness clocks:",
-            "Pulse server wall time",
-            "same-origin non-cached HTTP `Date` headers and live WebSocket `pong` timestamps (never snapshot `lastUpdate`)",
-            "2.5 s engage / 1.5 s release deadband",
-            "10 s RTT guard",
-            "Published releases through `v6.10.0` do not yet include this anchoring",
+            "Ages are measured against the Pulse server's clock, so a wrong clock on your computer does not change them.",
+            "Releases up to v6.10.0 used the browser's clock.",
         ):
             with self.subTest(doc="MAIL_GATEWAY.md", phrase=phrase):
                 self.assertIn(phrase, section)

@@ -962,6 +962,9 @@ ownership and missing observation tools refuse before mutation.
 
 One complete bounded boot-file parse admits only the exact generated Unraid
 launch or canonical QNAP deferred block/legacy direct launch for that wrapper.
+The QNAP set includes the three entries stable v5 installers wrote: the direct
+launch of v5.1.15 to v5.1.28 and the deferred blocks of v5.1.29 to v5.1.31 and
+v5.1.32 to v5.1.36. The deferred block of the v6.0.0 previews is still refused.
 All duplicates retire; unrelated entries (including co-installed names and
 legacy Telegraf) remain. Foreign/indirect targets, partial or changed blocks,
 linked/non-regular files, binary/incomplete content and over-1-MiB files refuse
@@ -973,6 +976,9 @@ retains the actual original and never restores automatic activation. New boot
 content uses no-clobber file creation, compatible with FAT without hard links;
 this is not an atomic whole-content swap or a lock against external root writers.
 
+On QNAP, process evidence comes from `/proc` when `ps` identifies itself as
+BusyBox, whose small builds have no `-o`. A live process that cannot be read
+there refuses too.
 Complete bounded kernel evidence returns only numeric IDs and roles. Only exact
 selected watchdog/collector processes receive checked TERM, watchdog first,
 with independent absence observations. Editor sessions, backup wrappers and
@@ -2248,6 +2254,12 @@ An explicit command-enabled install is `command-capable`; an already-installed
 service with no marker remains `legacy` during the compatibility window so an
 upgrade does not silently revoke an existing operator choice. Installers must
 persist the marker in the service command line and recover it during updates.
+When root or a Windows administrator names the command option in the installer
+run itself, that run raises a recovered `monitoring-only` marker to
+`command-capable`; this is what **Enable remote commands** copies. A saved
+command option, remote configuration or an update without the option never
+does. A ceiling named in the same run still conflicts, and a least-privilege
+collector is refused before anything is replaced.
 The reported privilege projection carries this local ceiling independently of
 the current `commandsEnabled` state and the server-issued credential scope.
 The host telemetry module owns lossless physical-disk report assembly. Linux
@@ -2876,6 +2888,15 @@ must report compensation truth and attempt rollback rather than declaring a
 partially connected replacement successful. The typed host-agent command path
 owns durable terminal receipts for that mutation: reconnect or server recovery
 may replay a persisted result, but may not execute the Docker mutation twice.
+A container's command is dropped as an image default only when its entrypoint
+also came from the image, because Docker fills in the two together. A changed
+entrypoint keeps its command, and on Docker one switched off stays off. Podman
+lists only an entrypoint the container was given, so an empty one there means
+the image's and is left to the new image.
+The stop before a single-container replacement gives the container its own
+stop timeout, never less than 30 seconds and never more than five minutes.
+A replacement that has already restarted is looked at a second time, and one
+that restarted again rolls back even when both looks found it running.
 The agent checks the live daemon for containers that use the target's network
 before a direct update and again after the pull. A new client blocks the
 stop with `docker_network_shared`. Both checks use the reference matching rules in
@@ -3029,7 +3050,7 @@ that leaves the tag on the image the container already runs refuses with
 `image_unchanged` instead of restarting the service for nothing. Each step that
 stops an update before any change names itself with a bounded refusal code
 (`target_inspection_unavailable`, `target_precondition_failed`,
-`docker_network_shared`, `target_state_changed`, `image_pull_failed`,
+`docker_unnamed_volume`, `docker_removed_on_stop`, `docker_network_shared`, `target_state_changed`, `image_pull_failed`,
 `image_unchanged`, `container_stop_failed`,
 `container_rename_failed`). A failed stop or rename call is not proof that
 nothing changed, because the daemon may have acted before the response was
@@ -3173,6 +3194,10 @@ transport that report, but must not reinterpret it as host-capacity utilization;
 monitoring and unified resources own the normalized CPU contract used by
 history, alerts, and canonical app-container metrics.
 The same module authors the container OOM evidence boundary from Docker inspect.
+Container memory in the report is usage minus the inactive file cache, as
+`docker stats` shows it. Shared memory stays in the figure on cgroup v1 too.
+The Docker report names its host after `--hostname` when that is set and after
+the container daemon otherwise, so alerts use the name the pages show.
 Current agents must serialize a non-null `OOMKilled` boolean for inspected
 containers, preserving explicit false; absence is reserved for older or
 reduced-fidelity report producers. Lifecycle transport must not synthesize OOM
@@ -4863,6 +4888,11 @@ those checks without them. Administrator sessions keep the complete read.
    server response turns it on or off. `scripts/install.sh` writes it into the
    service arguments, and an update that does not name it keeps what is
    installed (`PROXMOX_BACKUPS_EXPLICIT`).
+   The Proxmox VE dialog offers the same choice in Connect via API, Host
+   Telemetry Agent and Manual Token Setup, off by default in each. When a
+   connected PBS server supplies backups, the dialog names it beside the choice
+   but must not tick the box. In manual setup, ticking it hides the `/storage`
+   grant command.
    Runtime startup must preserve the token-optional path for already-installed
    non-enrollment agents; only enrollment mode may fail CLI configuration
    loading solely because no API token was supplied.
@@ -5004,6 +5034,9 @@ those checks without them. Administrator sessions keep the complete read.
    active members occupy roles 24 and 25 has two configured members, not 22
    failed disks; ordinary in-range degraded maps such as `[4/3] [UUU_]` retain
    their missing-member semantics (#1688).
+   Agents keep reporting md arrays in `diskIO` beside their members. The member
+   list lets the server leave an array out of the host disk rate, which
+   otherwise counts its I/O twice; monitoring owns that rule.
    Server-side lifecycle admission must preserve that same continuity across
    Pulse restart and upgrade. When a standalone host comes back with the same
    durable machine/report identity and token continuity, the shared admission
@@ -6102,6 +6135,15 @@ Agent` secondary handoff against the live setup wizard instead of relying
     `internal/hostagent/issue1595_sas_collection_test.go` and
     `TestParseSmartctlScanTargetsRealScanOutput` in
     `internal/hostagent/smartctl_discovery_test.go`.
+    The scan also globs `/dev/nvme*`, so it returns the controllers of NVMe
+    volumes attached over a network fabric, which the `/sys/block` listing
+    leaves out as virtual devices. The joined target list drops any NVMe
+    device whose kernel `transport` is `tcp`, `rdma`, `fc` or `loop`. Such a
+    volume is not a disk in this machine, and a target that returns a zeroed
+    health log would read as 0% available spare (#7379). An absent or
+    unfamiliar transport keeps the device. Regression coverage:
+    `TestCollectSMARTLocalSkipsNVMeOverFabrics` in
+    `internal/hostagent/smartctl_discovery_test.go`.
 
 ## Current State
 
@@ -6113,7 +6155,7 @@ Only an unstamped Linux development collector with local APT permission inspects
 
 Installed kernel inventory is a separate Linux development permission. Set `PULSE_ENABLE_KERNEL_INVENTORY=true` or `--enable-kernel-inventory` locally alongside APT opt-in and restart the collector. Explicit denial wins. Set the inventory variable to `false` and restart to revoke only this permission. With both permissions, each successful uncached APT simulation allows one set of fixed `/usr/bin/dpkg-query` status and file list queries at the collector's current privileges, at most once per 30-minute cache period. The inventory has a 10-second limit within the shared inspection budget and checks at most 32 versioned candidates. No action runner or remote setting can grant consent.
 
-APT checks default to off on agent upgrade. This is a normal monitoring choice. Settings > Infrastructure explains the transition and both local choices without a global warning. Opening help never changes agent permissions. The collector reports permission separately from package results. The installed collector test covers default denial, temporary permission and revocation on both monitoring profiles.
+Settings and the Software updates guide offer one root command per choice. It writes a systemd drop-in that sorts after `override.conf`, reloads systemd and restarts the collector. Pulse never runs it. APT checks default to off on agent upgrade. This is a normal monitoring choice. Settings > Infrastructure explains the transition and both local choices without a global warning. Opening help never changes agent permissions. The collector reports permission separately from package results. The installed collector test covers default denial, temporary permission and revocation on both monitoring profiles.
 
 - Server update coordination touchpoint (2026-11-30): `internal/api/router.go`, `internal/api/system_settings.go`, and `internal/api/configapi/config_system_handlers.go` wire Pulse Pro update capability detection, `SetUpdateRestartHook`, and `StartProAutoUpdater` without altering agent registration, transport, or host-agent lifecycle behavior.
 
@@ -6906,6 +6948,11 @@ checks that used to work anonymously keep working, and
 `--disable-registry-credentials` / `PULSE_DISABLE_REGISTRY_CREDENTIALS`
 keeps detection anonymous-only without reading the store or executing
 helpers.
+
+Host-local `--disable-*` options saved in the service arguments, including
+`--disable-registry-credentials` and `--disable-auto-update`, must survive an
+agent update. The installers read them from the installed service and write them
+back, so an update cannot turn credential reads or automatic updates on again.
 
 ### Docker Hub image aliases use the manifest API
 
@@ -12430,6 +12477,21 @@ failure. The existing NAS removal inventory consumes the changed writer too.
 These checks establish boot-file preservation and truthful local completion,
 not a native QNAP install/reboot/update/removal or resolution of #2897/#1617.
 
+### QNAP upgrade stops earlier agents through /proc (24 December 2026)
+
+In #1317 a v5.1.19 install ran `pkill` on a real NAS and the old wrapper and
+agent kept running beside the new pair. `stop_qnap_agents` therefore reads
+`/proc` and signals wrappers before agents, at any install location, matching
+names exactly. An agent gets up to ten seconds to finish before it is killed.
+If one is still running after that, the install fails before it writes a new
+wrapper, instead of reporting success with two agents or the old one.
+
+QTS supplies its tools through BusyBox, so
+`TestInstallSHQNAPFixturesPassWithOnlyBusyBoxTools` runs the QNAP fixtures with
+only BusyBox applets and Bash on `PATH`. It skips where BusyBox is missing. The
+process fixtures use a private `/proc` layout and a modelled `kill`. None of
+this is a run on a QNAP device.
+
 ### Unraid upgrade boot-file ownership (27 October 2026)
 
 The Unraid writer replaces only exact generated top-level launches, including
@@ -12854,6 +12916,13 @@ The `/api/ai/chatgpt` routes change only which model provider the server uses. N
 agent registers, reports or runs anything differently, and no agent ever receives
 the sign-in.
 
+### The Windows token file is limited on every language (24 December 2026)
+
+`scripts/install.ps1` replaces the saved agent token file with a new one, limits it to
+SYSTEM and Administrators by SID, and only then writes the token. Group names are translated
+on localized Windows, so the old command could fail there without saying so. A failure now
+prints a warning and the install continues. Proof: `TestInstallPS1LimitsRuntimeTokenFile`.
+
 ### Patrol reasoning effort setting unchanged for agents (23 December 2026)
 
 Adding optional `patrol_reasoning_effort` on `/api/settings/ai` (`internal/api/ai_handlers.go`) configures only Patrol AI provider reasoning requests (`Pulse#7280`) and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
@@ -12978,9 +13047,12 @@ registration, commands, updates and reporting are unchanged.
 `internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
 container's status as unknown. What the node's agent checks and installs is unchanged.
 
-### The Windows token file is limited on every language (24 December 2026)
+### A stuck command cannot stop host reports (24 December 2026)
 
-`scripts/install.ps1` replaces the saved agent token file with a new one, limits it to
-SYSTEM and Administrators by SID, and only then writes the token. Group names are translated
-on localized Windows, so the old command could fail there without saying so. A failure now
-prints a warning and the install continues. Proof: `TestInstallPS1LimitsRuntimeTokenFile`.
+A process stuck in the kernel can outlive SIGKILL, so waiting for it could block the
+report loop for good. `defaultCollector` in `internal/hostagent/sysinfo.go` stops
+waiting four seconds after a command's context ends. It skips that exact command
+line until the stuck process exits, so stuck processes do not pile up and the same
+tool still works with other arguments. A stuck `nvidia-smi` is logged
+once, and GPU readings return by themselves. Proof: `internal/hostagent/sysinfo_test.go`,
+`internal/hostagent/agent_sensors_test.go`.

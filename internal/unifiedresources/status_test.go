@@ -2,6 +2,7 @@ package unifiedresources
 
 import (
 	"testing"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
@@ -85,6 +86,18 @@ func TestStatusFromStorage_Offline(t *testing.T) {
 		if got != StatusOffline {
 			t.Errorf("statusFromStorage(status=%q) = %q, want offline", s, got)
 		}
+	}
+}
+
+func TestStatusFromStorage_SwitchedOffOrUnreadIsNotOffline(t *testing.T) {
+	t.Parallel()
+	for _, s := range []string{"disabled", "unknown"} {
+		if got := statusFromStorage(models.Storage{Status: s}); got != StatusUnknown {
+			t.Errorf("statusFromStorage(status=%q) = %q, want unknown", s, got)
+		}
+	}
+	if got := statusFromStorage(models.Storage{Status: "inactive", Enabled: true}); got != StatusOffline {
+		t.Errorf("enabled storage that is not active should be offline, got %q", got)
 	}
 }
 
@@ -357,6 +370,36 @@ func TestStatusFromKubernetesPod_Pending(t *testing.T) {
 	got := statusFromKubernetesPod(models.KubernetesPod{Phase: "pending"})
 	if got != StatusWarning {
 		t.Errorf("pending pod should be warning, got %q", got)
+	}
+}
+
+// --- statusFromKubernetesJob ---
+
+func TestStatusFromKubernetesJob(t *testing.T) {
+	t.Parallel()
+	done := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name string
+		job  models.KubernetesJob
+		want ResourceStatus
+	}{
+		{"completed after a retry", models.KubernetesJob{Failed: 1, Succeeded: 1, CompletionTime: &done}, StatusOnline},
+		{"working", models.KubernetesJob{Active: 1}, StatusOnline},
+		{"retrying", models.KubernetesJob{Active: 1, Failed: 1}, StatusWarning},
+		{"gave up", models.KubernetesJob{Failed: 2}, StatusOffline},
+		{"suspended", models.KubernetesJob{}, StatusUnknown},
+	}
+	for _, tt := range tests {
+		if got := statusFromKubernetesJob(tt.job); got != tt.want {
+			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestStatusFromKubernetesCronJob_SuspendedIsNotAProblem(t *testing.T) {
+	t.Parallel()
+	if got := statusFromKubernetesCronJob(models.KubernetesCronJob{Suspend: true}); got != StatusUnknown {
+		t.Errorf("suspended CronJob should be unknown, got %q", got)
 	}
 }
 

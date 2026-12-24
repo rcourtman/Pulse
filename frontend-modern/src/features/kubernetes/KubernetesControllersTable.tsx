@@ -78,19 +78,21 @@ const currentValue = (resource: Resource): number | undefined => {
   return k?.currentReplicas;
 };
 
+// The API leaves zero counts out, so a missing one means none: a ReplicaSet
+// with no ready pods reads 0, not the dash that means "does not apply".
 const readyOrDoneValue = (resource: Resource): number | undefined => {
   const k = resource.kubernetes;
-  if (resource.type === 'k8s-daemonset') return k?.numberReady;
-  if (resource.type === 'k8s-job') return k?.succeeded;
-  return resource.type === 'k8s-cronjob' ? undefined : k?.readyReplicas;
+  if (resource.type === 'k8s-daemonset') return k?.numberReady ?? 0;
+  if (resource.type === 'k8s-job') return k?.succeeded ?? 0;
+  return resource.type === 'k8s-cronjob' ? undefined : (k?.readyReplicas ?? 0);
 };
 
 const availableValue = (resource: Resource): number | undefined => {
   const k = resource.kubernetes;
   if (resource.type === 'k8s-replicaset' || resource.type === 'k8s-statefulset') {
-    return k?.availableReplicas;
+    return k?.availableReplicas ?? 0;
   }
-  return resource.type === 'k8s-daemonset' ? k?.numberAvailable : undefined;
+  return resource.type === 'k8s-daemonset' ? (k?.numberAvailable ?? 0) : undefined;
 };
 
 const exceptionSummary = (resource: Resource): string => {

@@ -2736,7 +2736,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		// A token minted after the host was removed means the user generated a
 		// fresh install command for this machine: that is explicit re-enroll
 		// intent, so clear the block instead of rejecting until the TTL
-		// expires or Allow reconnect is clicked. A still-running old agent
+		// expires or Allow re-enrol is chosen. A still-running old agent
 		// keeps presenting its pre-removal token and stays blocked. This
 		// mirrors the host-agent rule from #1581.
 		if err := m.AllowDockerHostReenroll(blockedID); err != nil {
@@ -2759,7 +2759,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			Str("dockerHostID", identifier).
 			Time("removedAt", removedAt).
 			Msg("Rejecting report from deliberately removed Docker host")
-		return models.DockerHost{}, fmt.Errorf("docker host %q had monitoring stopped at %v and cannot report again. Use Allow reconnect in Settings -> Infrastructure or rerun the installer with a docker:manage token to clear this block", identifier, removedAt.Format(time.RFC3339))
+		return models.DockerHost{}, fmt.Errorf("docker host %q had monitoring stopped at %v and cannot report again. Choose Allow re-enrol in Settings → Infrastructure → Agent Doctor, or rerun the installer with a docker:manage token, to clear this block", identifier, removedAt.Format(time.RFC3339))
 	}
 
 	unlockDockerReport := m.lockDockerReportApplication(identifier)
@@ -4480,24 +4480,32 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		totalRXBytes += nic.RXBytes
 		totalTXBytes += nic.TXBytes
 	}
-	var totalDiskReadBytes, totalDiskWriteBytes uint64
-	var totalDiskBusyMs uint64
-	for _, d := range host.DiskIO {
-		totalDiskReadBytes += d.ReadBytes
-		totalDiskWriteBytes += d.WriteBytes
-		totalDiskBusyMs += d.IOTime
-	}
-
 	hostRateKey := fmt.Sprintf("agent:%s", host.ID)
-	currentMetrics := IOMetrics{
-		DiskRead:   int64(totalDiskReadBytes),
-		DiskWrite:  int64(totalDiskWriteBytes),
-		DiskBusy:   int64(totalDiskBusyMs),
+	_, _, _, netInRate, netOutRate := m.rateTracker.calculateSampledRates(hostRateKey, IOMetrics{
 		NetworkIn:  int64(totalRXBytes),
 		NetworkOut: int64(totalTXBytes),
 		Timestamp:  now,
+	}, counterSampled)
+
+	// An md array's I/O is already counted on its members, so the total leaves
+	// out arrays built on reported disks. raid, unlike host.RAID, still holds
+	// the vendor system arrays. Totals over different disks are not comparable,
+	// so each set of left-out arrays has its own rate series.
+	arraysOnDisks := mdArraysOnReportedDisks(raid, host.DiskIO)
+	var totalDiskReadBytes, totalDiskWriteBytes uint64
+	for _, d := range host.DiskIO {
+		if slices.Contains(arraysOnDisks, normalizeHostDiskDevice(d.Device)) {
+			continue
+		}
+		totalDiskReadBytes += d.ReadBytes
+		totalDiskWriteBytes += d.WriteBytes
 	}
-	diskReadRate, diskWriteRate, _, netInRate, netOutRate := m.rateTracker.calculateSampledRates(hostRateKey, currentMetrics, counterSampled)
+	diskRateKey := fmt.Sprintf("agent-disks:%s:%s", host.ID, strings.Join(arraysOnDisks, ","))
+	diskReadRate, diskWriteRate, _, _, _ := m.rateTracker.calculateSampledRates(diskRateKey, IOMetrics{
+		DiskRead:  int64(totalDiskReadBytes),
+		DiskWrite: int64(totalDiskWriteBytes),
+		Timestamp: now,
+	}, counterSampled)
 
 	// Store computed rates on the host model so they flow through to unified resources
 	if netInRate >= 0 {
@@ -4667,6 +4675,28 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	m.refreshUnifiedResourceStoreAfterAgentReport()
 
 	return host, true, nil
+}
+
+// mdArraysOnReportedDisks returns the sorted names of the reported md arrays
+// that have at least one member, or the disk holding it, in disks. An array
+// whose members are all missing from disks is the only record of its I/O.
+func mdArraysOnReportedDisks(arrays []models.HostRAIDArray, disks []models.DiskIO) []string {
+	reported := make(map[string]bool, len(disks))
+	for _, disk := range disks {
+		reported[normalizeHostDiskDevice(disk.Device)] = true
+	}
+	var names []string
+	for _, array := range arrays {
+		name := normalizeHostDiskDevice(array.Device)
+		if reported[name] && slices.ContainsFunc(array.Devices, func(member models.HostRAIDDevice) bool {
+			device := normalizeHostDiskDevice(member.Device)
+			return device != "" && (reported[device] || reported[stripPartitionSuffix(device)])
+		}) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 func hostZFSPoolsFromAgentDisks(disks []agentshost.Disk) []models.HostZFSPool {

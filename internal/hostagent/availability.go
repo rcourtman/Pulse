@@ -223,7 +223,7 @@ func (m *availabilityProbeModule) check(ctx context.Context, target config.Avail
 	probeCtx, cancel := context.WithTimeout(ctx, timeout)
 	start := m.now()
 	probeResult, err := m.runProbe(probeCtx, target)
-	latency := m.now().Sub(start)
+	latency := probeResult.ResponseTime(m.now().Sub(start))
 	cancel()
 
 	if ctx.Err() != nil {

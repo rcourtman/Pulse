@@ -96,6 +96,9 @@ interface SelfHostedRecoveryPresentation {
   helpTextBeforeTerms: string;
   helpTextAfterTerms: string;
   termsLabel: string;
+  lostKeyLabel: string;
+  lostKeyDescription: string;
+  lostKeyUrl: string;
   privateRuntimeNotice: SelfHostedActivationNoticeCopy & LicenseExternalActionCopy;
   activateIdleLabel: string;
   activatePendingLabel: string;
@@ -217,7 +220,7 @@ const PRO_RUNTIME_REQUIRED_TIERS = new Set([
 ]);
 
 export const PULSE_PRO_DOWNLOAD_URL = 'https://pulserelay.pro/download.html';
-const PULSE_PRO_RETRIEVE_LICENSE_URL = 'https://pulserelay.pro/retrieve-license';
+export const PULSE_PRO_RETRIEVE_LICENSE_URL = 'https://pulserelay.pro/retrieve-license';
 export const PATROL_CONTROL_STARTER_URL = PATROL_CONTROL_PATH_WITH_STARTER;
 
 const PATROL_CONTROL_CAPABILITIES = new Set(['ai_autofix']);
@@ -916,9 +919,9 @@ export const getSelfHostedPlanStatusPresentation = (
       activeDetail:
         'Pulse Mobile pairing and push notifications are available on this instance until Pulse Mobile is retired on 31 March 2027.',
       partialDetail:
-        'Some Pulse Mobile capabilities are available. Refresh the plan or open recovery if Pulse Mobile pairing or push stays unavailable.',
+        'Some Pulse Mobile capabilities are available. Refresh the plan or enter your license key if Pulse Mobile pairing or push stays unavailable.',
       missingDetail:
-        'Pulse Mobile pairing or push notifications are not available yet. Refresh the plan or open recovery before relying on Pulse Mobile.',
+        'Pulse Mobile pairing or push notifications are not available yet. Refresh the plan or enter your license key before relying on Pulse Mobile.',
     }),
   );
 
@@ -933,7 +936,7 @@ export const getSelfHostedPlanStatusPresentation = (
         partialDetail:
           'Some Patrol capability is available, but investigation or remediation may not be fully enabled yet.',
         missingDetail:
-          'Patrol investigation or remediation capability is missing. Refresh the plan or open recovery before relying on Patrol to handle issues.',
+          'Patrol investigation or remediation capability is missing. Refresh the plan or enter your license key before relying on Patrol to handle issues.',
       }),
       buildCapabilityStatusItem({
         capabilities,
@@ -942,9 +945,9 @@ export const getSelfHostedPlanStatusPresentation = (
         activeDetail:
           'RBAC, audit logging, reporting, and agent profiles are available for governed operations.',
         partialDetail:
-          'Some team controls are available. Refresh the plan or open recovery if any of them stay unavailable.',
+          'Some team controls are available. Refresh the plan or enter your license key if any of them stay unavailable.',
         missingDetail:
-          'Team controls are not available yet. Refresh the plan or open recovery before relying on this Pro install.',
+          'Team controls are not available yet. Refresh the plan or enter your license key before relying on this Pro install.',
       }),
     );
   }
@@ -1203,13 +1206,13 @@ export const getPurchaseActivationNotice = (result?: string | null): LicenseInli
       return {
         tone: 'border-red-200 dark:border-red-900/25 bg-red-50 dark:bg-red-900/25 text-red-900 dark:text-red-100',
         title: 'Plan needs attention',
-        body: 'Checkout completed, but this instance could not apply the plan automatically. Review the current plan below, then open recovery if you already have a key from this purchase.',
+        body: 'Checkout completed, but this instance could not apply the plan automatically. Review the current plan below, then enter a license key if you already have one from this purchase.',
       };
     case 'unavailable':
       return {
         tone: 'border-amber-200 dark:border-amber-900/25 bg-amber-50 dark:bg-amber-900/25 text-amber-900 dark:text-amber-100',
         title: 'Pulse Account unavailable',
-        body: 'Pulse could not open the Pulse Account upgrade flow right now. The current plan state below is unchanged. Retry from this instance in a moment, or use recovery below if you already have a key.',
+        body: 'Pulse could not open the Pulse Account upgrade flow right now. The current plan state below is unchanged. Retry from this instance in a moment, or enter a license key below if you already have one.',
       };
     default:
       return null;
@@ -1276,15 +1279,18 @@ export const getNoActiveSelfHostedActivationState = (): LicenseLoadingStateCopy 
 });
 
 export const SELF_HOSTED_RECOVERY_PRESENTATION: SelfHostedRecoveryPresentation = {
-  disclosureLabel: 'Manual key recovery',
+  disclosureLabel: 'Paste or clear a license key',
   disclosureDescription:
-    'Normal checkout handles this automatically. Open this only if you already have a key or need to recover an older purchase.',
+    'Normal checkout handles this automatically. Open this if you already have a key or need to recover an older purchase.',
   fieldLabel: 'License key',
   fieldPlaceholder: 'Paste your license key',
   helpTextBeforeTerms:
     'Paste the key from the hosted checkout success page or email. Legacy Pulse v5 Pro/Lifetime keys can be migrated when supported. By applying a license, you agree to the',
   helpTextAfterTerms: '.',
   termsLabel: 'Terms of Service',
+  lostKeyLabel: 'Lost your key?',
+  lostKeyDescription: 'Request a one-time code to your purchase email.',
+  lostKeyUrl: PULSE_PRO_RETRIEVE_LICENSE_URL,
   privateRuntimeNotice: {
     title: 'Paid Docker and Linux installs use a private runtime',
     body: 'Public GitHub releases and the public Docker image are community builds. Pro-only runtime hooks require the private Pulse Pro Docker image or Linux archive.',
@@ -1297,7 +1303,7 @@ export const SELF_HOSTED_RECOVERY_PRESENTATION: SelfHostedRecoveryPresentation =
   clearPendingLabel: 'Clearing...',
   legacyNotice: {
     title: 'Legacy v5 license detected',
-    body: 'Pulse will try to migrate this key automatically. If migration is still pending, retry here or use self-serve retrieval to get the current v6 key.',
+    body: 'Pulse will try to migrate this key automatically. If migration is still pending, retry here or use Lost your key? below to get the current v6 key.',
   },
 };
 
