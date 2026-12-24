@@ -42,29 +42,32 @@ export const PatrolUpdateGap: Component<{
 
   return (
     <>
-      {props.status.gap}
-      <Show when={canSetUp()}>
-        <Switch>
-          <Match when={props.status.fix === 'agent'}>
-            {' '}
-            <A href={buildInfrastructureOnboardingPath()} class={LINK_CLASS}>
-              Install the agent
-            </A>
-          </Match>
-          <Match when={props.status.fix === 'update_checks' || (props.status.fix && host())}>
-            {' '}
-            <button
-              ref={trigger}
-              type="button"
-              class={LINK_CLASS}
-              aria-haspopup="dialog"
-              onClick={() => setOpen(true)}
-            >
-              {props.status.fix === 'commands' ? 'Allow commands' : 'Turn on update checks'}
-            </button>
-          </Match>
-        </Switch>
-      </Show>
+      {/* Its own element, so opening the dialog doesn't move the button and drop its focus. */}
+      <span>
+        {props.status.gap}
+        <Show when={canSetUp()}>
+          <Switch>
+            <Match when={props.status.fix === 'agent'}>
+              {' '}
+              <A href={buildInfrastructureOnboardingPath()} class={LINK_CLASS}>
+                Install the agent
+              </A>
+            </Match>
+            <Match when={props.status.fix === 'update_checks' || (props.status.fix && host())}>
+              {' '}
+              <button
+                ref={trigger}
+                type="button"
+                class={LINK_CLASS}
+                aria-haspopup="dialog"
+                onClick={() => setOpen(true)}
+              >
+                {props.status.fix === 'commands' ? 'Allow commands' : 'Turn on update checks'}
+              </button>
+            </Match>
+          </Switch>
+        </Show>
+      </span>
       <Show when={open()}>
         <Suspense>
           <Show

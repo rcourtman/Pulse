@@ -12235,6 +12235,9 @@ for many resources and shares its fields through `PatrolUpdateFields.tsx`.
 `PatrolUpdateGap.tsx` opens the existing command access dialog, or a small dialog
 around the shared `AptCheckInstructions`. It doesn't use the Software updates setup
 guide, which describes a page that release builds leave out.
+The panel's refresh keeps its rows when nothing changed, so an open dialog stays open and
+closing it returns focus to the button that opened it. Proof:
+`PatrolUpdatesPanel.test.tsx`.
 
 The Patrol settings page keeps the settings shell, form fields and toggles. Only its
 labels, its order and the self-saving **Everyday checks** toggle changed. Proof:
