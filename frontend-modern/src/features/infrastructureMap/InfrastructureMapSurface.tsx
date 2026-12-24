@@ -2186,7 +2186,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
     // On a phone the page scrolls, and its last line would end under the
     // navigation bar by the few pixels the shell leaves every page short.
     <div class="flex flex-col gap-3 pb-2 md:pb-0" data-testid="infrastructure-map">
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 max-sm:gap-x-1.5">
         {/* Beside Summary the page's tabs name it. AppLayout already titles the
             browser tab for this route with the brand name. */}
         <Show when={!hasEstateViews()}>
@@ -2200,7 +2200,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
           <A
             href={buildPatrolWorkspacePath('inbox')}
             data-testid="infrastructure-map-patrol"
-            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-patrol-edge bg-patrol-tint px-3 py-1.5 text-xs font-medium whitespace-nowrap text-patrol-content transition-colors hover:border-patrol focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2.5 sm:py-0.5"
+            class="max-sm:hidden inline-flex min-h-11 items-center gap-1.5 rounded-full border border-patrol-edge bg-patrol-tint px-3 py-1.5 text-xs font-medium whitespace-nowrap text-patrol-content transition-colors hover:border-patrol focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2.5 sm:py-0.5"
           >
             <PulsePatrolLogo class="h-3.5 w-3.5 shrink-0" decorative />
             <span>{patrolStatus()}</span>
@@ -2235,7 +2235,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
             networkCount() >= 2
           }
         >
-          <div class="flex w-full flex-wrap items-center gap-1.5 md:contents max-sm:[&>button]:px-2">
+          <div class="flex w-full flex-wrap items-center gap-1.5 max-sm:contents md:contents max-sm:[&>button]:px-2">
             <Show
               when={estateTrafficBytes() >= MAP_TRAFFIC_ACTIVE_BYTES || topActiveMover() !== null}
             >
@@ -2365,6 +2365,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
             />
             <FilterButtonGroup
               variant="compact"
+              class={densityChoice() === 'names' ? '' : 'max-sm:hidden'}
               ariaLabel="Map detail"
               options={DENSITY_OPTIONS}
               value={density()}
@@ -2441,7 +2442,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
             <Button
               variant={namesHidden() ? 'primaryFlat' : 'secondary'}
               size="sm"
-              class="gap-1.5"
+              class={`gap-1.5 ${namesHidden() ? '' : 'max-sm:hidden'}`}
               aria-pressed={namesHidden()}
               title="Replace every name with what the thing is, so the image is safe to post"
               onClick={toggleNamesHidden}
@@ -2452,7 +2453,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
             <Button
               variant="secondary"
               size="sm"
-              class="gap-1.5"
+              class="gap-1.5 max-sm:hidden"
               disabled={exporting()}
               title="Save this map as an image file"
               onClick={() => void handleDownload()}
