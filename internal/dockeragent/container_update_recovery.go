@@ -58,6 +58,21 @@ func (a *Agent) endContainerUpdate(id string) {
 	a.activeUpdates.Delete(id)
 }
 
+var errAgentUpdatingItself = errors.New("the Pulse agent is updating itself; try again in a few minutes")
+
+// holdSelfUpdate keeps the agent from replacing itself, and with that breaking
+// off a container change, until release is called. It reports false when the
+// agent is already updating itself.
+func (a *Agent) holdSelfUpdate() (release func(), ok bool) {
+	if a.cfg.Maintenance == nil {
+		return func() {}, true
+	}
+	if !a.cfg.Maintenance.TryRLock() {
+		return nil, false
+	}
+	return a.cfg.Maintenance.RUnlock, true
+}
+
 func (a *Agent) updateRecordPath(id string) string {
 	if a.cfg.StateDir == "" || id == "" || id != filepath.Base(id) {
 		return ""
@@ -116,6 +131,7 @@ func (a *Agent) RecoverInterruptedUpdates(ctx context.Context) {
 	if a.cfg.StateDir == "" {
 		return
 	}
+	a.adoptUnrecordedUpdates(ctx)
 	paths, err := filepath.Glob(filepath.Join(a.cfg.StateDir, interruptedUpdatesDir, "*.json"))
 	if err != nil {
 		return
@@ -136,7 +152,7 @@ func (a *Agent) RecoverInterruptedUpdates(ctx context.Context) {
 // there is a record to settle.
 func WatchInterruptedUpdates(ctx context.Context, agent *Agent, runtimeName, stateDir string, logger *zerolog.Logger) {
 	for {
-		if records, _ := filepath.Glob(filepath.Join(stateDir, interruptedUpdatesDir, "*.json")); len(records) > 0 {
+		if records, _ := filepath.Glob(filepath.Join(stateDir, interruptedUpdatesDir, "*.json")); len(records) > 0 || agent != nil {
 			if agent == nil {
 				if connected, err := NewActionRuntime(runtimeName, stateDir, logger); err == nil {
 					agent = connected

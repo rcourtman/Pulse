@@ -2636,6 +2636,18 @@ runner looks every minute, so a daemon that answers late does not end recovery. 
 a backup whose update did not finish, and a kept backup never has the restart
 policy `always`.
 
+Agents up to v6.11.0 write no such record. Once per start the agent looks for
+their leftovers (`container_update_leftover.go`) and writes the record for them
+only when it is certain: the original ran until the rename, and either the
+daemon's event log reaches back to the rename and shows no other container under
+the name, or the name is held by a replacement that never started. It also
+leaves the backup alone when a running container created since writes to the
+same volume or folder, whatever its name. Any other
+backup is left alone and logged, since a finished update leaves the same backup
+and its replacement may have been removed on purpose. Container, Compose and
+group updates hold `Config.Maintenance` for reading, as package installation
+does, so the agent does not restart to update itself while one is running.
+
 ## Canonical Files
 
 1. `scripts/verify-agent-executable-identity.sh` builds the exact staged-source packet and requires full format, installer and ARM execution proofs.

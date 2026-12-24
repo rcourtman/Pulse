@@ -2078,6 +2078,10 @@ then closes them, so an event stream cannot use up Docker's ten-second stop
 window before state is saved and the databases are closed.
 `TestStopHTTPServersClosesOpenStreams` is the proof.
 
+`cmd/pulse-agent/main.go` shares its self-update lock with the Docker module.
+An agent that is updating itself refuses a container update before any change.
+The lock grants no authority and changes no signature or checksum check.
+
 ## Canonical Files
 
 1. `SECURITY.md`

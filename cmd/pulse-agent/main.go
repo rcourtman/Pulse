@@ -662,7 +662,7 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 			return fmt.Errorf("configure typed privilege-helper container inventory: %w", err)
 		}
 	}
-	maintenance := &sync.Mutex{}
+	maintenance := &sync.RWMutex{}
 	updater := newUpdater(agentupdate.Config{
 		Maintenance:        maintenance,
 		PulseURL:           cfg.PulseURL,
@@ -806,6 +806,7 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 			AllowLiveLogs:              cfg.EnableLiveLogs,
 			ComposeSourcesFile:         cfg.ComposeSourcesFile,
 			StateDir:                   cfg.StateDir,
+			Maintenance:                maintenance,
 			Runtime:                    cfg.DockerRuntime,
 			LogLevel:                   cfg.LogLevel,
 			Logger:                     &logger,

@@ -149,7 +149,7 @@ type Config struct {
 
 	// Maintenance is shared with the agent's self-update, so that the agent
 	// does not restart while it installs packages.
-	Maintenance         *sync.Mutex
+	Maintenance         *sync.RWMutex
 	customSensorExecute customSensorExecution
 }
 

@@ -5863,6 +5863,13 @@ agent, including Docker/Podman runtime reports and active alerts keyed to the
 removed host. Pulse must republish the remaining unified read state after the
 cleanup so readers cannot retain orphaned runtime or alert projections.
 
+### Container events are read only to recover an update (24 December 2026)
+
+`ContainerEvents` in `internal/dockeragent/docker_client.go` reads back the
+daemon's own event log, container events only, when the agent starts and finds a
+backup container without a record. The events are not reported to Pulse and feed
+no metric. The agent-lifecycle contract owns the recovery rule.
+
 ## Canonical Files
 
 1. `internal/monitoring/monitor.go`

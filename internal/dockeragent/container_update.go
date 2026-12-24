@@ -578,6 +578,13 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		return result
 	}
 	defer a.endContainerUpdate(containerID)
+	release, ok := a.holdSelfUpdate()
+	if !ok {
+		result.Error = errAgentUpdatingItself.Error()
+		result.ReasonCode = agentexec.ActionRefusalTargetPreconditionFailed
+		return result
+	}
+	defer release()
 	record := updateRecord{
 		OriginalID: containerID, Name: result.ContainerName, WasRunning: wasRunning,
 		StartedAt: current.State.StartedAt, RestartPolicy: current.HostConfig.RestartPolicy, NewImageID: pulledImageID,

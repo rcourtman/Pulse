@@ -596,7 +596,7 @@ func TestUpdater_CheckAndUpdate_WaitsWhileTheAgentMustNotRestart(t *testing.T) {
 		_, _ = w.Write([]byte(`{"version":"1.1.0"}`))
 	}))
 	t.Cleanup(server.Close)
-	maintenance := &sync.Mutex{}
+	maintenance := &sync.RWMutex{}
 	u := newUpdaterForTest(server.URL)
 	u.client = server.Client()
 	u.cfg.CurrentVersion = "1.0.0"
@@ -604,18 +604,18 @@ func TestUpdater_CheckAndUpdate_WaitsWhileTheAgentMustNotRestart(t *testing.T) {
 	updates := 0
 	u.performUpdateFn = func(context.Context, string) error {
 		updates++
-		if maintenance.TryLock() {
-			t.Error("packages could have been installed while the agent restarts")
+		if maintenance.TryRLock() {
+			t.Error("updates could have been installed while the agent restarts")
 		}
 		return errors.New("stop here")
 	}
 
-	maintenance.Lock()
+	maintenance.RLock()
 	u.CheckAndUpdate(context.Background())
 	if updates != 0 || u.Snapshot().State != UpdateStateIdle {
 		t.Fatalf("updated %d times during maintenance, status %+v", updates, u.Snapshot())
 	}
-	maintenance.Unlock()
+	maintenance.RUnlock()
 	u.CheckAndUpdate(context.Background())
 	if updates != 1 {
 		t.Fatalf("updated %d times after maintenance, want 1", updates)

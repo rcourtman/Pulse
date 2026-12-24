@@ -167,9 +167,10 @@ type Config struct {
 	// replacement.
 	PrivilegedUpdate PrivilegedUpdate
 
-	// Maintenance is held by the agent while it does something a restart would
-	// break off. An update that finds it held waits for the next check.
-	Maintenance *sync.Mutex
+	// Maintenance is held for reading by the agent while it does something a
+	// restart would break off. An update that finds it held waits for the next
+	// check.
+	Maintenance *sync.RWMutex
 }
 
 // Updater handles automatic updates for Pulse agents.
@@ -519,7 +520,7 @@ func (u *Updater) CheckAndUpdate(ctx context.Context) {
 			u.updateStatus(func(status *Status) { status.State = UpdateStateIdle })
 			u.logger.Info().
 				Str("availableVersion", serverVersion).
-				Msg("Agent update postponed until the next check: this agent is installing package updates on the host")
+				Msg("Agent update postponed until the next check: this agent is installing updates")
 			return
 		}
 		defer u.cfg.Maintenance.Unlock()
