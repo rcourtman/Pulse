@@ -504,6 +504,8 @@ describe('APITokenManager', () => {
     renderAPIAccessPanel();
 
     const tokenHeading = await screen.findByRole('heading', { name: 'API tokens' });
+    const tokenIcon = document.querySelector('.lucide-badge-check')?.parentElement;
+    expect(tokenIcon).toHaveClass('bg-blue-600', 'text-white');
     const tokenSection = tokenHeading.closest('[data-testid="api-access-token-section"]');
 
     expect(tokenSection).not.toBeNull();

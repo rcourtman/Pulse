@@ -12,7 +12,7 @@ export const AIProviderRuntimeControlsSection: Component<AIRuntimeControlsSectio
 
   return (
     <div class="grid gap-3 lg:grid-cols-2">
-      <div class="flex items-center gap-3 p-3 rounded-md border border-border bg-surface-alt">
+      <div class="flex flex-wrap items-center gap-3 p-3 rounded-md border border-border bg-surface-alt">
         <svg
           class="w-4 h-4 text-muted shrink-0"
           fill="none"
@@ -54,7 +54,7 @@ export const AIProviderRuntimeControlsSection: Component<AIRuntimeControlsSectio
       </div>
 
       <div class="flex flex-col gap-1">
-        <div class="flex items-center gap-3 p-3 rounded-md border border-border bg-surface-alt">
+        <div class="flex flex-wrap items-center gap-3 p-3 rounded-md border border-border bg-surface-alt">
           <svg
             class="w-4 h-4 text-muted shrink-0"
             fill="none"

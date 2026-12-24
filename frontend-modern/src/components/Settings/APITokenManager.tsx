@@ -509,7 +509,7 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
         <div class="flex flex-col gap-6 p-4 sm:p-6 lg:p-8">
           <div class="flex flex-wrap items-center justify-between gap-4">
             <div class="flex flex-wrap items-center gap-3">
-              <div class="flex h-10 w-10 items-center justify-center rounded-md bg-blue-600 text-blue-600 dark:bg-blue-500 dark:text-blue-200">
+              <div class="flex h-10 w-10 items-center justify-center rounded-md bg-blue-600 text-white">
                 <BadgeCheck class="h-5 w-5" />
               </div>
               <SectionHeader
