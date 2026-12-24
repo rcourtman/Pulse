@@ -15915,3 +15915,9 @@ manager to its Patrol service before watches start. No endpoint changed shape.
 When Proxmox reports a container's status as unknown, the update view says that Proxmox
 isn't saying whether it is running. It no longer says to start it. Only the words of `gap`
 change. Proof: `internal/api/patrol_updates_test.go`.
+
+`POST /api/system/settings/update` refuses `telemetryEnabled` with 409
+`env_locked` when `DO_NOT_TRACK` decides usage telemetry, as it already does for
+`PULSE_TELEMETRY`. The message names the variable in charge, and
+`GET /api/system/settings` reports it as `envOverrides.DO_NOT_TRACK` next to
+`envOverrides.telemetryEnabled`.

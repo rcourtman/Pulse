@@ -12991,3 +12991,7 @@ registration, commands, updates and reporting are unchanged.
 
 `internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
 container's status as unknown. What the node's agent checks and installs is unchanged.
+
+Locking usage telemetry through `DO_NOT_TRACK` in
+`internal/api/system_settings.go` changes only the server's own usage
+telemetry. It changes no agent enrolment, command, update or report behaviour.

@@ -12429,3 +12429,7 @@ Summary's rows, dots and bars are unchanged. `features/summary/summaryModel.ts` 
 what they say: a host goes by one name in every row, and a Ceph pool that Proxmox also
 lists takes one row, told apart with the shared `isCephType`. Proof:
 `features/summary/__tests__/summaryModel.test.ts`.
+
+The General settings telemetry row takes the name shown by its
+`EnvironmentLockBadge` from the settings state, so the badge reads
+`DO_NOT_TRACK` or `PULSE_TELEMETRY` according to which one locks the switch.

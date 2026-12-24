@@ -4713,3 +4713,7 @@ own history entry. Moving between the tabs of one section, a query change and a 
 still keep the place. A smooth scroll that the page being left had under way is stopped,
 so it cannot move the next one. Banners, sign-in, plan checks and routes do not change.
 Proof: `useAppShellScrollMemory.test.tsx`, `83-product-trust-layout-scroll.spec.ts`.
+
+Provider MSP onboarding telemetry stays off when `DO_NOT_TRACK` opts the control
+plane or a workspace runtime out, unless a valid `PULSE_TELEMETRY` value says
+otherwise. `CP_MSP_ONBOARDING_TELEMETRY=true` does not override that opt-out.

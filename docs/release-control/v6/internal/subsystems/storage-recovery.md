@@ -10766,3 +10766,7 @@ their alerts and recovery data are unchanged.
 
 `internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
 container's status as unknown. The backup rule for updates and recovery data are unchanged.
+
+Usage telemetry locked by `DO_NOT_TRACK` in `internal/api/system_settings.go` is
+an environment decision and is never written to `system.json`, so backups and
+restores keep the saved `telemetryEnabled` choice.
