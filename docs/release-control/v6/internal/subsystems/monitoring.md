@@ -10608,6 +10608,12 @@ Local-interface enumeration failure rejects the signal rather than weakening
 the different-host guarantee, so a hostname or LAN address that resolves back
 to Pulse cannot masquerade as an external watchdog.
 
+`ApplyKubernetesReport` drops a `Failed` pod owned by a Job that the same
+report shows as complete. Agents never list succeeded pods, and a failed
+attempt that a retry made good needs no more attention than those. Failed pods
+of a Job without a completion time stay, and so do failed pods with any other
+owner.
+
 The runtime persists a privacy-minimized `alerts/deadman-state.json` record
 through fsync, atomic replacement, and directory sync. Checkpoint writes do
 not gate external signals. One writer with a single pending wake reads the

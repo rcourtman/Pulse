@@ -254,8 +254,17 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 		}
 	}
 
+	completedJobs := completedKubernetesJobs(report.Jobs)
 	pods := make([]models.KubernetesPod, 0, len(report.Pods))
 	for _, p := range report.Pods {
+		// Kubernetes keeps the failed attempts of a Job that later completed.
+		// Like the pods that succeeded, which agents leave out, they are done
+		// and need nothing.
+		if strings.EqualFold(strings.TrimSpace(p.Phase), "failed") &&
+			strings.TrimSpace(p.OwnerKind) == "Job" &&
+			completedJobs[kubernetesJobKey(p.Namespace, p.OwnerName)] {
+			continue
+		}
 		var usageCPUMilli int
 		var usageMemoryBytes int64
 		var networkRxBytes int64
@@ -563,6 +572,20 @@ func convertKubernetesServices(services []agentsk8s.Service) []models.Kubernetes
 		}.NormalizeCollections())
 	}
 	return out
+}
+
+func kubernetesJobKey(namespace, name string) string {
+	return strings.TrimSpace(namespace) + "/" + strings.TrimSpace(name)
+}
+
+func completedKubernetesJobs(jobs []agentsk8s.Job) map[string]bool {
+	completed := make(map[string]bool)
+	for _, job := range jobs {
+		if job.CompletionTime != nil && !job.CompletionTime.IsZero() {
+			completed[kubernetesJobKey(job.Namespace, job.Name)] = true
+		}
+	}
+	return completed
 }
 
 func convertKubernetesJobs(jobs []agentsk8s.Job) []models.KubernetesJob {
