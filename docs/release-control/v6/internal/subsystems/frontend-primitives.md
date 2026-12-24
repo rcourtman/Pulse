@@ -12468,3 +12468,10 @@ lists takes one row, told apart with the shared `isCephType`. Proof:
 Summary's rows look the same. Where a system has several problems, its row now shows one that
 is still happening and counts a recovering one under "and 1 more". The order is decided in
 `features/summary/summaryModel.ts`. Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Subscription management wording (24 December 2026)
+
+`selfHostedBillingPresentation.ts` also owns the text of the permanent
+subscription link in Plans & Billing. The link uses the shared
+`ExternalTextLink`, so it opens in a new tab with the standard `rel`. The
+question in front of it appears only when no license is active on the install.
