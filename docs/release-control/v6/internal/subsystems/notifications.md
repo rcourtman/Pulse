@@ -966,6 +966,8 @@ firing was already delivered there, such as a critical alert that quiet hours
 let through, `dropSupersededRecoveries` cancels the older recovery, so
 "resolved" does not close a problem that is back
 (`internal/monitoring/monitor_recovery_delivery_test.go`).
+`TestGuestRecoveryAfterQuietHoursReachesEveryDestinationType` there checks email,
+Apprise and every built-in webhook type.
 
 ### Persistent resolved-alert grouping
 

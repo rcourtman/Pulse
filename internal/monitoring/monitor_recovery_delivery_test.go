@@ -3,9 +3,15 @@ package monitoring
 import (
 	"database/sql"
 	"encoding/json"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/textproto"
 	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -273,4 +279,119 @@ func TestRecoveryIsSentWhenFlappingEndsUp(t *testing.T) {
 	require.Empty(t, rig.received, "still down when that recovery came due")
 	rig.guest("running")
 	rig.expect("resolved warning nas")
+}
+
+// A guest that went down before quiet hours and came back during them owes a
+// recovery to every kind of destination, not only to a plain webhook.
+func TestGuestRecoveryAfterQuietHoursReachesEveryDestinationType(t *testing.T) {
+	t.Parallel()
+	rig := newRecoveryRig(t)
+	require.NoError(t, rig.nm.DeleteWebhook("hook"))
+
+	var mu sync.Mutex
+	got := make(map[string][]string)
+	record := func(destination, message string) {
+		mu.Lock()
+		defer mu.Unlock()
+		got[destination] = append(got[destination], strings.ToLower(message))
+	}
+	messages := func(destination string) []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(got[destination])
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		destination := strings.Split(strings.Trim(r.URL.Path, "/"), "/")[0]
+		record(destination, r.Header.Get("Title")+" "+string(body))
+		w.Header().Set("Content-Type", "application/json")
+		if destination == "pagerduty" {
+			w.WriteHeader(http.StatusAccepted)
+		}
+		_, _ = io.WriteString(w, `{"ok":true,"status":1}`)
+	}))
+	t.Cleanup(server.Close)
+
+	destinations := []string{"email", "apprise"}
+	for _, template := range notifications.GetWebhookTemplates() {
+		destinations = append(destinations, template.Service)
+		rig.nm.AddWebhook(notifications.WebhookConfig{
+			ID: template.Service, Name: template.Service, Service: template.Service, Enabled: true,
+			URL:          server.URL + "/" + template.Service + "/hook?chat_id=1",
+			Headers:      map[string]string{"routing_key": "key"},
+			CustomFields: map[string]string{"app_token": "app", "user_token": "user"},
+		})
+	}
+	require.NoError(t, rig.nm.SetAppriseConfig(notifications.AppriseConfig{
+		Enabled: true, Mode: notifications.AppriseModeHTTP, ServerURL: server.URL + "/apprise", Targets: []string{"json://ops"},
+	}))
+	host, port := recoveryMailServer(t, func(message string) { record("email", message) })
+	require.NoError(t, rig.nm.SetEmailConfig(notifications.EmailConfig{
+		Enabled: true, SMTPHost: host, SMTPPort: port, From: "pulse@example.com", To: []string{"ops@example.com"},
+	}))
+	waitFor := func(want int) {
+		t.Helper()
+		for _, destination := range destinations {
+			require.Eventually(t, func() bool { return len(messages(destination)) >= want }, 20*time.Second, 20*time.Millisecond,
+				"%s received %d messages, want %d", destination, len(messages(destination)), want)
+		}
+		rig.waitPending(0)
+	}
+
+	rig.guest("stopped")
+	waitFor(1)
+	rig.startQuietHours()
+	rig.guest("running")
+	rig.waitPending(len(destinations))
+	rig.endQuietHours()
+	waitFor(2)
+	for _, destination := range destinations {
+		sent := messages(destination)
+		require.Len(t, sent, 2, destination)
+		require.Regexp(t, "resolve|recover", sent[1], destination)
+	}
+}
+
+// recoveryMailServer accepts mail on localhost and reports each message.
+func recoveryMailServer(t *testing.T, received func(string)) (string, int) {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				text := textproto.NewConn(conn)
+				_ = text.PrintfLine("220 test")
+				for {
+					line, err := text.ReadLine()
+					if err != nil {
+						return
+					}
+					switch strings.ToUpper(strings.SplitN(line, " ", 2)[0]) {
+					case "DATA":
+						_ = text.PrintfLine("354 go on")
+						message, err := text.ReadDotBytes()
+						if err != nil {
+							return
+						}
+						received(string(message))
+						_ = text.PrintfLine("250 ok")
+					case "QUIT":
+						_ = text.PrintfLine("221 bye")
+						return
+					default:
+						_ = text.PrintfLine("250 ok")
+					}
+				}
+			}()
+		}
+	}()
+	address := listener.Addr().(*net.TCPAddr)
+	return address.IP.String(), address.Port
 }
