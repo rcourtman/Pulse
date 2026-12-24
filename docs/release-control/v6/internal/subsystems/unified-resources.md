@@ -9358,7 +9358,8 @@ top reason is unchanged while surfaces can still tell that a resource stopped
 reporting. That reason, alone under a `stale` verdict or trailing another, is
 the only staleness signal platform tables read, through
 `features/platformPage/resourceStaleness.ts`; tables never derive staleness
-from `lastSeen` themselves. A stale Docker host dims its CPU, memory and
+from `lastSeen` themselves. The age is that of the oldest stale source, not of the
+resource, whose `lastSeen` a sibling source such as Docker can keep fresh. A stale Docker host dims its CPU, memory and
 disk cells and shows the age under Uptime ("No report for 1h" on hover and
 for assistive tech), and its container group header says the same. In
 grouped-by-host mode the containers table drops the Host and Engine
