@@ -1747,6 +1747,10 @@ one canonical resource. A matching Pulse host report and Docker report merge
 into one `agent` resource with Agent and Docker facets, and the Hosts and
 Docker-host views must return that same canonical ID. A Docker-only resource
 keeps its `docker-host` contract type and is not admitted to the Hosts view.
+A Proxmox VM or container whose runtime status is `unknown` has no CPU metric.
+Proxmox listed it without a reading, so 0% would be invented. A stopped guest
+keeps its true 0%.
+
 For Docker and Podman container resources, the canonical CPU metric represents
 host-capacity-normalized utilization. Runtime-native per-core CPU percent is
 kept on Docker metadata as raw evidence and must not replace the canonical

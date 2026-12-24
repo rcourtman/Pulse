@@ -11331,6 +11331,19 @@ matching the existing setter during live monitor dependency rebinding. The
 `TestBackupHealthRecoveryRebindingCanOverlapActiveReaders` race proof exercises
 rebinding while both consumers remain active.
 
+### Guests Proxmox lists without readings
+
+Five minutes after a node stops reporting, Proxmox drops its guests'
+statistics. The cluster list then carries only id, VMID, node, kind and status
+`unknown`, plus cluster configuration such as tags. That row proves the guest
+exists and is not a reading of it. `internal/monitoring/pve_unread_guests.go`
+publishes the last known name, tags, sizes and addresses with status `unknown`
+and the original `LastSeen`, and with no CPU, memory, disk or I/O usage. A
+known template stays a template. A row that is gone still removes the guest,
+and the next row with readings replaces everything. After a restart the name
+comes from saved guest metadata. Proof:
+`TestGuestsOnALongDeadNodeKeepWhatIsKnown`.
+
 ### Proxmox guest retention in development builds (18 December 2026)
 
 A complete cluster guest list can leave an online node empty after a move

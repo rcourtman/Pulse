@@ -1970,6 +1970,9 @@ func resourceFromVMWithBundle(vm *models.VM, bundle *proxmoxGuestIngestBundle) (
 	}
 	sourceID := proxmoxVMSourceID(*vm)
 	metrics := metricsFromVMInto(vm, &bundle.cpuSlab)
+	if vm.Status == "unknown" {
+		metrics.CPU = nil // Nobody read this guest, so 0% would be invented.
+	}
 	bundle.memory = vm.Memory
 	bundle.proxmox = ProxmoxData{
 		SourceID:           sourceID,
@@ -2062,6 +2065,9 @@ func resourceFromContainerWithBundle(ct *models.Container, bundle *proxmoxGuestI
 	}
 	sourceID := proxmoxContainerSourceID(*ct)
 	metrics := metricsFromContainerInto(ct, &bundle.cpuSlab)
+	if ct.Status == "unknown" {
+		metrics.CPU = nil // Nobody read this guest, so 0% would be invented.
+	}
 	bundle.memory = ct.Memory
 	bundle.proxmox = ProxmoxData{
 		SourceID:          sourceID,
