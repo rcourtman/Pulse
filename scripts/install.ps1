@@ -1401,8 +1401,9 @@ Write-Host "Installing binary..." -ForegroundColor Cyan
 # cannot silently revoke a command state that was enabled remotely.
 $ExistingService = Get-CimInstance Win32_Service -Filter "Name='$AgentName'" -ErrorAction SilentlyContinue
 $ExistingServicePath = if ($null -ne $ExistingService) { [string]$ExistingService.PathName } else { "" }
-if (-not $PSBoundParameters.ContainsKey('EnableCommands') -and
-    [string]::IsNullOrWhiteSpace($env:PULSE_ENABLE_COMMANDS) -and
+$EnableCommandsExplicit = $PSBoundParameters.ContainsKey('EnableCommands') -or
+    -not [string]::IsNullOrWhiteSpace($env:PULSE_ENABLE_COMMANDS)
+if (-not $EnableCommandsExplicit -and
     $ExistingServicePath -match '(?i)(?:^|\s)--enable-commands(?:\s|$)') {
     $EnableCommands = $true
 }
@@ -1418,6 +1419,13 @@ if ([string]::IsNullOrWhiteSpace($CommandAuthority)) {
     $authorityMatch = [regex]::Match($ExistingServicePath, '(?i)(?:^|\s)--command-authority(?:=|\s+)["'']?([a-z-]+)')
     if ($authorityMatch.Success) {
         $CommandAuthority = $authorityMatch.Groups[1].Value
+        # An administrator naming EnableCommands in this run is the local consent
+        # a saved monitoring-only ceiling waits for. A CommandAuthority named in
+        # this run still conflicts below.
+        if ($CommandAuthority -eq 'monitoring-only' -and $EnableCommands -and $EnableCommandsExplicit) {
+            Write-Host "Changing this agent from monitoring-only to command-capable because this run asked for EnableCommands." -ForegroundColor Cyan
+            $CommandAuthority = 'command-capable'
+        }
     } elseif ($EnableCommands) {
         $CommandAuthority = 'command-capable'
     } elseif (-not [string]::IsNullOrWhiteSpace($ExistingServicePath)) {
