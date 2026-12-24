@@ -511,6 +511,32 @@ func TestTCPDialAnswerNamesResetsAndRefusals(t *testing.T) {
 	}
 }
 
+// The wait that proves a silent port stays open is Pulse's own. Counting it
+// showed every quiet TCP service (an MQTT broker, SMB) as 250 ms away.
+func TestTCPCheckReportsConnectTimeNotItsOwnWait(t *testing.T) {
+	setTCPAcceptGrace(t, 400*time.Millisecond)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	start := time.Now()
+	result, err := DetailedResult(context.Background(), tcpTarget(listener.Addr().(*net.TCPAddr).Port, 2000))
+	elapsed := time.Since(start)
+	if err != nil || result.Outcome != OutcomeReachable {
+		t.Fatalf("result = %+v, %v", result, err)
+	}
+	if elapsed < 400*time.Millisecond {
+		t.Fatalf("check took %v, expected it to wait out the grace", elapsed)
+	}
+	if got := result.ResponseTime(elapsed); got <= 0 || got > 200*time.Millisecond {
+		t.Fatalf("response time = %v for a loopback connect", got)
+	}
+	if got := (ProbeResult{}).ResponseTime(elapsed); got != elapsed {
+		t.Fatalf("response time without a measurement = %v, want the whole check, %v", got, elapsed)
+	}
+}
+
 // Plenty of small web servers only implement GET. An error or a dropped
 // connection on HEAD says nothing about whether the page opens.
 func TestHTTPCheckAsksWithGETBeforeCallingAServerDown(t *testing.T) {

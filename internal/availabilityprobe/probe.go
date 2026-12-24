@@ -69,6 +69,19 @@ type ProbeResult struct {
 	TransportOutcome Outcome                         `json:"transportOutcome"`
 	Application      *ApplicationResult              `json:"application,omitempty"`
 	Certificate      *tlsutil.CertificateObservation `json:"certificate,omitempty"`
+	// Latency is how long the target took to answer, set only when the check
+	// goes on working after the answer. See ResponseTime.
+	Latency time.Duration `json:"-"`
+}
+
+// ResponseTime is the response time to report for a check that ran for elapsed.
+// A TCP check waits after connecting to see whether the port stays open. That
+// wait is Pulse's own and must not read as a slow service.
+func (r ProbeResult) ResponseTime(elapsed time.Duration) time.Duration {
+	if r.Latency > 0 {
+		return r.Latency
+	}
+	return elapsed
 }
 
 // Run executes one agentless availability check.
@@ -104,8 +117,9 @@ func DetailedResult(ctx context.Context, target config.AvailabilityTarget) (Prob
 		outcome, err := outcomeFromError(probeICMP(probeCtx, target))
 		return ProbeResult{Outcome: outcome, TransportOutcome: outcome}, err
 	case config.AvailabilityProbeTCP:
-		outcome, err := outcomeFromError(probeTCP(probeCtx, target))
-		return ProbeResult{Outcome: outcome, TransportOutcome: outcome}, err
+		connected, err := probeTCP(probeCtx, target)
+		outcome, err := outcomeFromError(err)
+		return ProbeResult{Outcome: outcome, TransportOutcome: outcome, Latency: connected}, err
 	case config.AvailabilityProbeUDP:
 		outcome, err := probeUDP(probeCtx, target)
 		return ProbeResult{Outcome: outcome, TransportOutcome: outcome}, err
@@ -239,27 +253,31 @@ func pingArgs(host string, timeoutMillis int) []string {
 	}
 }
 
-func probeTCP(ctx context.Context, target config.AvailabilityTarget) error {
+// probeTCP also returns how long the connection took to open, or zero when the
+// Go dialer did not open it.
+func probeTCP(ctx context.Context, target config.AvailabilityTarget) (time.Duration, error) {
 	host := target.ProbeAddress()
 	if host == "" {
-		return fmt.Errorf("tcp availability target host is required")
+		return 0, fmt.Errorf("tcp availability target host is required")
 	}
 	addr := net.JoinHostPort(host, strconv.Itoa(target.Port))
 
 	dialer := net.Dialer{}
+	start := time.Now()
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	connected := time.Since(start)
 	if err == nil {
 		defer conn.Close()
-		return confirmTCPStaysOpen(ctx, conn)
+		return connected, confirmTCPStaysOpen(ctx, conn)
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return ctxErr
+		return 0, ctxErr
 	}
 	if answer := tcpDialAnswer(err, runtime.GOOS); answer != nil {
-		return answer
+		return 0, answer
 	}
 
-	return probeTCPViaSystem(ctx, host, target.Port, target.EffectiveTimeoutMillis())
+	return 0, probeTCPViaSystem(ctx, host, target.Port, target.EffectiveTimeoutMillis())
 }
 
 var (

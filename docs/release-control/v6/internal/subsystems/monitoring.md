@@ -7782,7 +7782,8 @@ connecting, `internal/availabilityprobe` waits up to 250 ms, never past the
 check's own timeout, for the first read. Data, or silence until the wait ends,
 is reachable. A connection closed or reset with nothing sent is unreachable,
 because a forwarder with nothing behind it completes the handshake and then
-closes: Docker's published-port proxy does this within about 3 ms (measured on
+closes. The reported response time is the time to connect and leaves this wait
+out. Docker's published-port proxy closes within about 3 ms (measured on
 Docker 29.8), which made a dead service on the same Docker host as Pulse or
 its agent read as reachable. A dial that fails with a reset has the same
 verdict, and a refusal is reported as such. Neither may go to the `nc`
