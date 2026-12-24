@@ -342,7 +342,10 @@ func NewManager(cfg *config.Config) *Manager {
 	}
 
 	// Clean up old temp directories and stale update backups from previous runs.
-	go m.cleanupOldUpdateArtifacts(time.Now())
+	// Which installed files to look at is settled here, so that the background
+	// work shares nothing with what callers set up on the new manager.
+	binaryPath, lockDir := m.installedServerPaths()
+	go m.cleanupOldUpdateArtifacts(time.Now(), binaryPath, lockDir)
 
 	// Start heartbeat for SSE connections (see sseHeartbeatInterval)
 	m.heartbeatWg.Add(1)
@@ -2124,6 +2127,20 @@ func (m *Manager) serverBinaryPath() (string, error) {
 	return os.Executable()
 }
 
+// installedServerPaths returns the installed server binary, empty when it cannot
+// be determined, and the directory whose lock guards replacing it.
+func (m *Manager) installedServerPaths() (binaryPath, lockDir string) {
+	binaryPath, err := m.serverBinaryPath()
+	if err != nil {
+		binaryPath = ""
+	}
+	lockDirFn := m.installLockDirFn
+	if lockDirFn == nil {
+		lockDirFn = resolveInstallLockDir
+	}
+	return binaryPath, lockDirFn()
+}
+
 // createBackup creates a backup of the current installation. The backup only
 // gets its final name once it is complete, so an attempt that is stopped or
 // runs out of space can neither be offered for rollback nor push an older
@@ -3310,9 +3327,9 @@ func (m *Manager) pruneRetainedUpdateBackups(ctx context.Context) error {
 	return nil
 }
 
-func (m *Manager) cleanupOldUpdateArtifacts(processStart time.Time) {
+func (m *Manager) cleanupOldUpdateArtifacts(processStart time.Time, binaryPath, lockDir string) {
 	cleanupInterruptedUpdateDirs(processStart)
-	m.cleanupInterruptedFileReplacements(processStart)
+	cleanupInterruptedFileReplacements(processStart, binaryPath, lockDir)
 	if err := m.pruneRetainedUpdateBackups(context.Background()); err != nil {
 		log.Debug().Err(err).Msg("Failed to prune retained update backups during startup cleanup")
 	}
@@ -3330,16 +3347,11 @@ func cleanupInterruptedUpdateDirs(processStart time.Time) {
 
 // cleanupInterruptedFileReplacements removes the staged copy of the one file
 // that was being installed when an earlier process stopped.
-func (m *Manager) cleanupInterruptedFileReplacements(processStart time.Time) {
-	binaryPath, err := m.serverBinaryPath()
-	if err != nil {
+func cleanupInterruptedFileReplacements(processStart time.Time, binaryPath, lockDir string) {
+	if binaryPath == "" {
 		return
 	}
-	lockDirFn := m.installLockDirFn
-	if lockDirFn == nil {
-		lockDirFn = resolveInstallLockDir
-	}
-	unlock, err := acquireInstallDirLock(lockDirFn())
+	unlock, err := acquireInstallDirLock(lockDir)
 	if err != nil {
 		return // Another updater is working on these files.
 	}

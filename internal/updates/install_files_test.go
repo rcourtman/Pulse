@@ -153,7 +153,8 @@ func TestStartupRemovesWhatAnInterruptedUpdateLeft(t *testing.T) {
 		serverBinaryPathFn: func() (string, error) { return binaryPath, nil },
 		installLockDirFn:   func() string { return installDir },
 	}
-	manager.cleanupOldUpdateArtifacts(processStart)
+	server, lockDir := manager.installedServerPaths()
+	manager.cleanupOldUpdateArtifacts(processStart, server, lockDir)
 
 	for _, path := range abandoned {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -176,16 +177,12 @@ func TestStartupKeepsStagedFilesWhileAnotherUpdaterHoldsTheLock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lock: %v", err)
 	}
-	manager := &Manager{
-		serverBinaryPathFn: func() (string, error) { return binaryPath, nil },
-		installLockDirFn:   func() string { return installDir },
-	}
-	manager.cleanupInterruptedFileReplacements(time.Now().Add(time.Second))
+	cleanupInterruptedFileReplacements(time.Now().Add(time.Second), binaryPath, installDir)
 	if _, err := os.Stat(binaryPath + ".new"); err != nil {
 		t.Fatalf("removed a file another updater was writing: %v", err)
 	}
 	unlock()
-	manager.cleanupInterruptedFileReplacements(time.Now().Add(time.Second))
+	cleanupInterruptedFileReplacements(time.Now().Add(time.Second), binaryPath, installDir)
 	if _, err := os.Stat(binaryPath + ".new"); !os.IsNotExist(err) {
 		t.Fatalf("abandoned file was kept, stat err: %v", err)
 	}
