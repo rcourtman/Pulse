@@ -778,19 +778,6 @@ func clearQuietHoursNotificationReplay(alert *Alert) {
 	delete(alert.Metadata, MetadataQuietHoursReplayAt)
 }
 
-func hasQuietHoursNotificationReplay(alert *Alert) bool {
-	if alert == nil || alert.Metadata == nil {
-		return false
-	}
-	if replayAt, ok := alert.Metadata[MetadataQuietHoursReplayAt].(string); ok && strings.TrimSpace(replayAt) != "" {
-		return true
-	}
-	if suppressed, ok := alert.Metadata[MetadataQuietHoursSuppressed].(bool); ok {
-		return suppressed
-	}
-	return false
-}
-
 type notificationPolicyDiagnostic struct {
 	event   *zerolog.Event
 	message string
@@ -881,11 +868,10 @@ func (m *Manager) ShouldSuppressNotification(alert *Alert) bool {
 	return false
 }
 
-// ShouldSuppressResolvedNotification checks if a recovery notification should be suppressed.
-// Recovery notifications keep the existing quiet-hours rule unless the firing
-// notification was already deferred into the owned queue replay path; in that
-// case the resolved notification is also allowed to enter the queue so the
-// close-the-loop delivery is not lost.
+// ShouldSuppressResolvedNotification checks if a recovery notification must be
+// dropped. It does not look at quiet hours or at whether the firing was sent:
+// the delivery queue only sends a recovery where that firing was delivered, and
+// holds it until quiet hours end by the severity the destination was told.
 func (m *Manager) ShouldSuppressResolvedNotification(alert *Alert) bool {
 	if alert == nil {
 		return false
@@ -919,31 +905,7 @@ func (m *Manager) ShouldSuppressResolvedNotification(alert *Alert) bool {
 		return true
 	}
 
-	quietHoursReplay := hasQuietHoursNotificationReplay(alert)
-	if alert.LastNotified == nil && !quietHoursReplay {
-		diagnostics.add("Recovery notification suppressed because firing notification was never sent", log.Debug().
-			Str("alertID", alert.ID).
-			Str("type", alert.Type))
-		return true
-	}
-
-	suppressed, reason := m.shouldSuppressNotificationWithDiagnostics(alert, &diagnostics)
-	if suppressed {
-		if quietHoursReplay {
-			diagnostics.add("Recovery notification allowed into quiet-hours replay queue", log.Debug().
-				Str("alertID", alert.ID).
-				Str("type", alert.Type).
-				Str("level", string(alert.Level)).
-				Str("quietHoursRule", reason))
-			return false
-		}
-		diagnostics.add("Recovery notification suppressed during quiet hours", log.Debug().
-			Str("alertID", alert.ID).
-			Str("type", alert.Type).
-			Str("level", string(alert.Level)).
-			Str("quietHoursRule", reason))
-	}
-	return suppressed
+	return false
 }
 
 // shouldNotifyAfterCooldown decides whether a re-notification can be sent for

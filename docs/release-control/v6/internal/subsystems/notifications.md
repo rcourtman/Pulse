@@ -958,6 +958,12 @@ refreshed. Other occurrences keep their own rows.
 `TestQuietHoursDeliverOneMessagePerAlertWhenTheyEnd` in
 `internal/notifications/quiet_hours_reminder_test.go` pins it.
 
+A recovery for a firing that was delivered waits for the end of quiet hours in
+the same way. When a processing batch holds a recovery and a newer firing of the
+same alert for one destination, the recovery is sent first, so "resolved" is
+never the last word on a problem that is back
+(`internal/monitoring/monitor_recovery_delivery_test.go`).
+
 ### Persistent resolved-alert grouping
 
 `SendResolvedAlert` applies the configured grouping window to recoveries as

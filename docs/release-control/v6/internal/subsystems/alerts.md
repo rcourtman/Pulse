@@ -4018,6 +4018,13 @@ initial raised notification. Resolved notifications must not fan out when the
 alert was never notified or was already acknowledged, and monitoring-driven
 escalation delivery must consult the same quiet-hours suppression path while
 still letting canonical escalation state reach websocket consumers.
+The alert manager drops a recovery only for acknowledgement, snooze, operator
+policy and monitor-only alerts. Whether the firing was delivered is decided by
+the delivery receipt, not by `LastNotified`, which a re-fired occurrence does not
+carry over. Quiet hours hold a recovery in the queue, at the severity that
+destination was sent, instead of dropping it. A recovery released together with
+a newer firing of the same alert is sent first. Proof:
+`internal/monitoring/monitor_recovery_delivery_test.go`.
 Resource-tag filtering must not re-evaluate mutable tags for a resolved event.
 The notification owner uses the firing delivery receipt to select recovery
 destinations, so a tag change between firing and recovery cannot suppress a

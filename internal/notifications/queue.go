@@ -2148,19 +2148,41 @@ func (nq *NotificationQueue) processBatch() {
 		Int("batchLimit", batchLimit).
 		Msg("Processing notification batch")
 
-	// Process notifications concurrently with semaphore limiting
+	// Process notifications concurrently with semaphore limiting. The end of
+	// quiet hours can release a recovery and a newer firing of the same alert
+	// together, and the recovery must not arrive last.
+	recovered := make(map[string][]<-chan struct{})
+	finished := make([]chan struct{}, len(pending))
+	for i, notif := range pending {
+		if _, event := normalizeQueueType(notif.Type); event == eventResolved {
+			finished[i] = make(chan struct{})
+			for _, id := range alertIdentifiersFromAlerts(notif.Alerts) {
+				key := string(notif.Config) + "\x00" + id
+				recovered[key] = append(recovered[key], finished[i])
+			}
+		}
+	}
 	var wg sync.WaitGroup
-	for _, notif := range pending {
+	for i, notif := range pending {
 		wg.Add(1)
-		go func(n *QueuedNotification) {
+		go func(n *QueuedNotification, done chan struct{}) {
 			defer wg.Done()
+			if done != nil {
+				defer close(done)
+			} else {
+				for _, id := range alertIdentifiersFromAlerts(n.Alerts) {
+					for _, earlier := range recovered[string(n.Config)+"\x00"+id] {
+						<-earlier
+					}
+				}
+			}
 
 			// Acquire semaphore slot
 			nq.workerSem <- struct{}{}
 			defer func() { <-nq.workerSem }()
 
 			nq.processNotification(n)
-		}(notif)
+		}(notif, finished[i])
 	}
 	wg.Wait()
 }
