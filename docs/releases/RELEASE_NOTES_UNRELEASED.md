@@ -29,3 +29,13 @@ The agent uses local package lists, sends results to Pulse and any configured ob
 - **The Availability tab appears once you have a check.** Without one, the tab is hidden. Add your first check in **Settings → Availability checks**.
 - **Patrol's everyday checks start by themselves if you use AI.** They use no AI, change nothing and send no notifications. They stay off if you had turned Patrol off. Turn them on or off with **Everyday checks** in **Settings → Pulse Intelligence → Patrol**.
 - **CPU and critical temperature alerts wait five minutes.** Short bursts no longer open an alert. A delay you set yourself still applies.
+
+### Sign-in and permission changes
+
+Most people don't need to do anything. Check these if you use a sign-in proxy, API tokens or automation.
+
+- **Reverse proxy sign-in without the admin role is limited like any other user.** This only applies if you set `PROXY_AUTH_ROLE_HEADER`. People without the admin role no longer reach user management, audit logs or reports through the proxy. To give someone that access, add them to the group named in `PROXY_AUTH_ADMIN_ROLE`, or make them an administrator in Pulse if you use its roles. See [the proxy guide](../PROXY_AUTH.md).
+- **A new address needs its password again.** When you change the address of a TrueNAS or vCenter connection, or the issuer of a single sign-on provider, enter its password, API key or client secret again. Connections you leave alone keep working. Scripts that change an address must send the secret too.
+- **API tokens that expire can do less.** They can't change single sign-on providers, and a token they create expires no later than they do. For automation that manages sign-in, use a full-access token without an expiry date. Agents you have already installed keep working.
+- **More agent commands ask for approval.** A command that contains `$` outside single quotes now waits for you, even when it only reads. Approve it in **Alerts → Actions**, or write the value out in full.
+- **Custom webhook templates have size limits.** Ordinary templates are not affected. If Pulse stops one, the webhook shows a configuration error. See [the webhook guide](../WEBHOOKS.md).

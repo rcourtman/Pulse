@@ -553,6 +553,7 @@ describe('authored release notification packets', () => {
         'The Availability tab appears once you have a check',
         'everyday checks start by themselves if you use AI',
         'CPU and critical temperature alerts wait five minutes',
+        'A new address needs its password again',
       ],
     },
     {
