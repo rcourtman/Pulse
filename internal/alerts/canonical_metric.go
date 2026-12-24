@@ -467,7 +467,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 			m.holdNotificationNoLock(trackingKey)
 		} else if oldLevel == AlertLevelCritical && existingAlert.Level != AlertLevelCritical && existingAlert.LastNotified != nil {
 			// It eased again before the rise was sent, and the warning already was.
-			existingAlert.notificationHeld = false
+			existingAlert.NotificationHeld = false
 		}
 		_, snoozed := alertSnoozeUntil(existingAlert, m.policyNow())
 		switch {

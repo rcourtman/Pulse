@@ -450,7 +450,7 @@ func callAlertSubscribers(snapshot *Alert, callbacks []func(*Alert), panicMessag
 
 func (m *Manager) holdNotificationNoLock(trackingKey string) {
 	if active, exists := m.getActiveAlertNoLock(trackingKey); exists {
-		active.notificationHeld = true
+		active.NotificationHeld = true
 	}
 }
 
@@ -468,7 +468,7 @@ func (m *Manager) sendHeldNotifications() {
 	}
 	now := time.Now()
 	for _, alert := range m.activeAlerts {
-		if alert == nil || !alert.notificationHeld || alert.Acknowledged {
+		if alert == nil || !alert.NotificationHeld || alert.Acknowledged || awaitsMetricReading(alert) {
 			continue
 		}
 		if _, snoozed := alertSnoozeUntil(alert, m.policyNow()); snoozed {
@@ -478,7 +478,7 @@ func (m *Manager) sendHeldNotifications() {
 		if now.Before(m.suppressedUntil[trackingKey]) || !m.checkRateLimit(trackingKey) {
 			continue
 		}
-		alert.notificationHeld = false
+		alert.NotificationHeld = false
 		m.dispatchAlertLocked(alert, true, &diagnostics)
 	}
 }
@@ -489,12 +489,12 @@ func (m *Manager) recordAlertNotifiedNoLock(alert *Alert, notifiedAt time.Time) 
 	}
 
 	setAlertLastNotified(alert, notifiedAt)
-	alert.notificationHeld = false
+	alert.NotificationHeld = false
 
 	if trackingKey := canonicalTrackingKeyForAlert(alert); trackingKey != "" {
 		if active, exists := m.getActiveAlertNoLock(trackingKey); exists && active != nil {
 			setAlertLastNotified(active, notifiedAt)
-			active.notificationHeld = false
+			active.NotificationHeld = false
 			return
 		}
 	}

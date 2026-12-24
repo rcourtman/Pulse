@@ -16,6 +16,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/reducer"
+	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	"github.com/rs/zerolog/log"
 )
@@ -778,6 +779,15 @@ func activeStateSnapshots(alerts []*Alert) ([]eventlog.ActiveStateSnapshot, erro
 	return snapshots, nil
 }
 
+// awaitsMetricReading reports a restored usage alert that no reading has reached
+// since the restart. What it says may have passed, and the next reading over
+// the limit sends it anyway.
+func awaitsMetricReading(alert *Alert) bool {
+	return alert.CanonicalKind == string(alertspecs.AlertSpecKindMetricThreshold) && alert.MetricStatus == nil
+}
+
+// scheduleRestoredCriticalAlert announces a restored critical alert nobody was
+// told about before the restart. One that was sent keeps to its own reminders.
 func (m *Manager) scheduleRestoredCriticalAlert(alert *Alert, epoch uint64) {
 	if m == nil || alert == nil {
 		return
@@ -799,15 +809,10 @@ func (m *Manager) scheduleRestoredCriticalAlert(alert *Alert, epoch uint64) {
 			if m.restoredAlertEpoch.Load() != epoch {
 				return
 			}
-			log.Info().
-				Str("alertID", a.ID).
-				Str("resource", a.ResourceName).
-				Msg("Attempting to send notification for restored critical alert")
-
 			var dispatchLogs notificationPolicyDiagnostics
 			m.mu.Lock()
 			if active, ok := m.getActiveAlertNoLock(a.ID); ok && active.StartTime.Equal(a.StartTime) {
-				if _, snoozed := alertSnoozeUntil(active, m.policyNow()); !snoozed || active.LastNotified == nil {
+				if active.LastNotified == nil && !awaitsMetricReading(active) {
 					m.dispatchAlertLocked(active, false, &dispatchLogs)
 				}
 			}

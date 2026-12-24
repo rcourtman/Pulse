@@ -403,6 +403,7 @@ func normalizeOwnedAlertForOutput(alert *Alert) {
 	alert.Level = NormalizeAlertLevel(alert.Level)
 	backfillCanonicalIdentity(alert)
 	alert.ID = exportedAlertID(alert, alert.ID)
+	alert.NotificationHeld = false
 }
 
 func canonicalizeAlertHistoryForOutput(history []Alert) []Alert {

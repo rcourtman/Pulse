@@ -3278,7 +3278,9 @@ modeled-time controls are not installed notification-destination acceptance.
 
 Most alert families dispatch only when they fire or rise to critical, so a
 firing refused by a flapping pause or the hourly limit marks the active alert
-(`Alert.notificationHeld`, not persisted). The one-minute alert worker
+(`Alert.NotificationHeld`). The mark is saved with the active alert, so a restart
+does not lose the message, and `normalizeOwnedAlertForOutput` strips it from every
+copy that leaves the manager. The one-minute alert worker
 dispatches it through the ordinary delivery policy once the hold has ended, if
 the alert is still active and is neither acknowledged nor snoozed. An alert
 that clears first is never announced, and neither is its recovery.
@@ -3292,6 +3294,16 @@ notifications are paused does not delay the alert after they are resumed.
 `TestOutageThatOutlastsFlappingPauseIsAnnounced` and
 `TestOutageHeldByHourlyLimitIsAnnouncedWhenTheHourPasses` in
 `internal/alerts/held_notification_test.go` drive real storage outages.
+
+### A restart does not send alerts again (24 December 2026)
+
+Ten seconds after a restore, `scheduleRestoredCriticalAlert` announces a restored
+critical alert only if it has no `LastNotified`. One that was sent before the restart
+keeps to its ordinary reminders and escalations, whatever its age. A usage alert is
+never sent from its saved value, neither here nor by the held-notification worker: it
+has no `MetricStatus` until a reading arrives, and a reading over the limit sends it
+through the ordinary cooldown. It used to be sent again while it was only waiting out
+its recovery window. Proof: `internal/alerts/restored_critical_alert_test.go`.
 
 ### A deleted Proxmox guest's alerts resolve (24 December 2026)
 
