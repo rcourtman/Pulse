@@ -7256,6 +7256,7 @@ verify_update_running_executable() {
     [[ "$1" == pulse-url-fixture ]] || return 97
     printf '%s\n' "$1" >> "$FIXTURE_DIR/process-readback.log"
 }
+update_service_stays_up() { return 0; }
 # Relocate only the helper's temporary files, keeping creation/mode/cleanup real.
 mktemp() {
     local -a args=("$@")

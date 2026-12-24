@@ -177,7 +177,7 @@ func parseCPUTemps(chipMap map[string]interface{}, data *TemperatureData) {
 		if strings.Contains(sensorName, "Package id") ||
 			strings.Contains(sensorName, "Tdie") ||
 			strings.Contains(sensorNameLower, "tctl") {
-			if tempVal := extractTempInput(sensorMap); !math.IsNaN(tempVal) {
+			if tempVal := ExtractTempInput(sensorMap); !math.IsNaN(tempVal) {
 				data.CPUPackage = tempVal
 				foundPackageTemp = true
 				if tempVal > data.CPUMax {
@@ -189,14 +189,14 @@ func parseCPUTemps(chipMap map[string]interface{}, data *TemperatureData) {
 		// Capture generic temp1 for chips like cpu_thermal (RPi, ARM SoCs)
 		// that don't have labeled sensors
 		if sensorNameLower == "temp1" {
-			if tempVal := extractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 && tempVal < 150 {
+			if tempVal := ExtractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 && tempVal < 150 {
 				genericTemp = tempVal
 			}
 		}
 
 		// Look for AMD chiplet temperatures
 		if strings.HasPrefix(sensorName, "Tccd") {
-			if tempVal := extractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
+			if tempVal := ExtractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
 				chipletTemps = append(chipletTemps, tempVal)
 				if tempVal > data.CPUMax {
 					data.CPUMax = tempVal
@@ -208,7 +208,7 @@ func parseCPUTemps(chipMap map[string]interface{}, data *TemperatureData) {
 		if strings.Contains(sensorNameLower, "cputin") ||
 			strings.Contains(sensorNameLower, "cpu temperature") ||
 			(strings.Contains(sensorNameLower, "temp") && strings.Contains(sensorNameLower, "cpu")) {
-			if tempVal := extractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
+			if tempVal := ExtractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
 				if !foundPackageTemp {
 					data.CPUPackage = tempVal
 					foundPackageTemp = true
@@ -221,7 +221,7 @@ func parseCPUTemps(chipMap map[string]interface{}, data *TemperatureData) {
 
 		// Look for individual core temperatures
 		if strings.Contains(sensorName, "Core ") {
-			if tempVal := extractTempInput(sensorMap); !math.IsNaN(tempVal) {
+			if tempVal := ExtractTempInput(sensorMap); !math.IsNaN(tempVal) {
 				data.Cores[sensorName] = tempVal
 				if tempVal > data.CPUMax {
 					data.CPUMax = tempVal
@@ -257,7 +257,7 @@ func extractNVMeCompositeTemp(chipMap map[string]interface{}) (float64, bool) {
 
 		// Look for Composite temperature (main NVMe temp)
 		if strings.Contains(sensorName, "Composite") {
-			if tempVal := extractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
+			if tempVal := ExtractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
 				return tempVal, true
 			}
 		}
@@ -279,7 +279,7 @@ func parseGPUTemps(chipName string, chipMap map[string]interface{}, data *Temper
 			strings.Contains(sensorNameLower, "junction") ||
 			strings.Contains(sensorNameLower, "mem") ||
 			strings.Contains(sensorNameLower, "temp1") {
-			if tempVal := extractTempInput(sensorMap); !math.IsNaN(tempVal) {
+			if tempVal := ExtractTempInput(sensorMap); !math.IsNaN(tempVal) {
 				// Use sensor name as key (e.g., "edge", "junction")
 				key := fmt.Sprintf("%s_%s", chipName, sensorName)
 				data.GPU[key] = tempVal
@@ -293,7 +293,9 @@ func parseGPUTemps(chipName string, chipMap map[string]interface{}, data *Temper
 	}
 }
 
-func extractTempInput(sensorMap map[string]interface{}) float64 {
+// ExtractTempInput returns the reading in a sensor chip entry in Celsius, or NaN
+// when it has none.
+func ExtractTempInput(sensorMap map[string]interface{}) float64 {
 	// Look for temp*_input field (the actual temperature reading)
 	for key, value := range sensorMap {
 		if IsTemperatureInput(key) {
@@ -397,7 +399,7 @@ func parseFansAndOther(chipName, keyPrefix string, chipMap map[string]interface{
 		}
 
 		// Extract other temperature readings (DDR5, motherboard, etc.)
-		tempVal := extractTempInput(sensorMap)
+		tempVal := ExtractTempInput(sensorMap)
 		if !math.IsNaN(tempVal) && tempVal > 0 && tempVal < 150 { // Sanity check: 0-150°C range
 			sensorKey := keyPrefix + normalizeSensorLabel(sensorNameLower)
 			// The legacy map exposes one reading per normalized label per chip.

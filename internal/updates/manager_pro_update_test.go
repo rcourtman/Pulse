@@ -120,6 +120,11 @@ func newProBrokerFixture(t *testing.T, version string, prerelease bool) *proBrok
 		if r.URL.Query().Get("X-Amz-Signature") == "" {
 			t.Error("signature download must use the presigned URL from the broker manifest")
 		}
+		if f.tarballCalls > 0 {
+			// The signed URL expired while the archive was downloading.
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
 		if _, err := w.Write([]byte("dummy-sshsig")); err != nil {
 			t.Errorf("write sshsig: %v", err)
 		}

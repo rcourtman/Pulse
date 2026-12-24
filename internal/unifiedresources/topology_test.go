@@ -5885,6 +5885,28 @@ func TestBuildTopologyDeduplicatesProxmoxLXCDockerHostOntoGuest(t *testing.T) {
 	}
 }
 
+// A probed Docker host keeps the ID it was found under. Its guest's ID changes
+// with the node the guest runs on.
+func TestBuildTopologyFoldsProbedDockerHostAfterGuestMovesNode(t *testing.T) {
+	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	nodesFor := func(sourceID string) []TopologyNode {
+		snap, ok := BuildTopology([]Resource{
+			{ID: "ct-105", Type: ResourceTypeSystemContainer, Name: "frigate", Status: StatusOnline, LastSeen: now, Proxmox: &ProxmoxData{SourceID: sourceID}},
+			{ID: "dock-105", Type: ResourceTypeAgent, Name: "frigate", Status: StatusOnline, LastSeen: now, Docker: &DockerData{HostSourceID: "proxmox-lxc-docker:homelab:delly:105"}},
+		}, TopologyOptions{Now: now})
+		if !ok {
+			t.Fatal("expected topology")
+		}
+		return snap.Nodes
+	}
+	if got := nodesFor("homelab:minipc:105"); len(got) != 1 || got[0].ID != "ct-105" {
+		t.Fatalf("moved guest: nodes = %+v, want only ct-105", got)
+	}
+	if got := nodesFor("office:delly:105"); len(got) != 2 {
+		t.Fatalf("guest of another connection: nodes = %+v, want both", got)
+	}
+}
+
 func TestBuildTopology_PBSDatastoreTypeAndSwarmPorts(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)

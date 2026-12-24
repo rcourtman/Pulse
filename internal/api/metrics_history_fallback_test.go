@@ -746,3 +746,54 @@ func TestMetricsHistoryCanonicalUnraidStorageUsesSyncedUnifiedMetrics(t *testing
 		t.Fatalf("expected last point 40.0, got %f", resp.Points[len(resp.Points)-1].Value)
 	}
 }
+
+// Storage history no longer repeats a capacity nobody read, so a range without
+// samples must not be filled with one either: an inactive storage has no
+// usage, and an unreachable node's storage keeps only its last reading.
+func TestMetricsHistoryStorageLivePointNeedsCurrentCapacity(t *testing.T) {
+	setMockModeForTest(t, false)
+	now := time.Now().UTC()
+	state := models.NewState()
+	state.UpdateStorageForInstance("pve1", []models.Storage{
+		{ID: "current", Name: "current", Instance: "pve1", Node: "a", Status: "available", Total: 100, Used: 40, Free: 60, Usage: 40, Enabled: true, Active: true, LastSeen: now},
+		{ID: "inactive", Name: "inactive", Instance: "pve1", Node: "a", Status: "inactive", Enabled: true, LastSeen: now},
+		{ID: "unread", Name: "unread", Instance: "pve1", Node: "b", Status: "available", Total: 100, Used: 70, Free: 30, Usage: 70, Enabled: true, Active: true, LastSeen: now.Add(-3 * time.Hour)},
+	})
+	monitor := &monitoring.Monitor{}
+	setUnexportedField(t, monitor, "state", state)
+	setUnexportedField(t, monitor, "metricsHistory", monitoring.NewMetricsHistory(10, time.Hour))
+	store, err := metrics.NewStore(metrics.DefaultConfig(t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	setUnexportedField(t, monitor, "metricsStore", store)
+	router := &Router{monitor: monitor}
+
+	wants := map[string][]float64{"current": {40}, "inactive": nil, "unread": nil}
+	// The same storage can be asked for by its unified ID.
+	for _, pool := range monitor.GetUnifiedReadStateOrSnapshot().StoragePools() {
+		if pool.ID() == pool.SourceID() {
+			t.Fatalf("pool %q has no separate unified ID", pool.ID())
+		}
+		wants[pool.ID()] = wants[pool.SourceID()]
+	}
+	if len(wants) != 6 {
+		t.Fatalf("storage IDs = %v, want each pool under both of its IDs", wants)
+	}
+	for id, want := range wants {
+		req := httptest.NewRequest(http.MethodGet, "/api/metrics-store/history?resourceType=storage&resourceId="+id+"&metric=usage&range=1h", nil)
+		rec := httptest.NewRecorder()
+		router.handleMetricsHistory(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status %d: %s", id, rec.Code, rec.Body.String())
+		}
+		var resp metricsHistoryResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if len(resp.Points) != len(want) || (len(want) > 0 && resp.Points[0].Value != want[0]) {
+			t.Errorf("%s: points = %+v, want %v", id, resp.Points, want)
+		}
+	}
+}
