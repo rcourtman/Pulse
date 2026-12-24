@@ -206,7 +206,7 @@ func (p *PatrolService) sampleApp(resource unifiedresources.Resource, spec Patro
 	kind, _ := patrolAppKindOf(connection.App)
 	tripped := func(title, summary string) patrolWatchSample {
 		return patrolWatchSample{
-			state: PatrolWatchTripped, summary: summary, category: FindingCategoryReliability,
+			state: PatrolWatchTripped, summary: summary,
 			title: title, description: summary,
 		}
 	}

@@ -10745,3 +10745,9 @@ Back from another section returns to the same place in the storage and backup ta
 through `useAppShellScrollMemory` in `App.tsx`. Moving between Proxmox tabs keeps the
 place as before. No storage or recovery data changes.
 Proof: `useAppShellScrollMemory.test.tsx`.
+
+### A disk request is an alert of its own (24 December 2026)
+
+Asking Patrol about a disk raises `requested-disk` or `requested-disk-forecast` on the
+machine, through the wiring in `internal/api/router_ai_wiring.go`. Storage pools, backups,
+their alerts and recovery data are unchanged.

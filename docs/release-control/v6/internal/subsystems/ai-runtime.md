@@ -9454,3 +9454,23 @@ Opening Patrol from another section now starts at its top, through
 `useAppShellScrollMemory` in `App.tsx`. A link to a finding or an instruction still
 scrolls to it, because the shell moves before the page draws. No AI route, permission or
 data changes. Proof: `useAppShellScrollMemory.test.tsx`.
+
+### Watches raise alerts, and Patrol does not repeat them (24 December 2026)
+
+This replaces the finding rules under "Watches: instructions Patrol checks without a
+model". A watch that trips calls `RaiseRequestedAlert` on the organization's alert
+manager through `PatrolAlerts`, and `RecoverRequestedAlert` when its own check passes. It
+records no finding. Saved objectives, their observers and the check rules are unchanged,
+so nothing has to be migrated. `StartWatches` closes findings that watches left open
+before this change, and a problem that is still there comes back as an alert.
+
+- Missing data still neither raises nor clears. Acknowledging the alert keeps it quiet
+  until the problem has cleared and returned.
+- A tripped watch says so when alert notifications are off.
+- Failed update schedules stay findings and still notify.
+- A new finding that restates an active alert is recorded without a push or a
+  notification when that alert already reached somebody (`alertAlreadyTold`). A
+  filesystem alert covers a finding only when the finding names that path or no path.
+
+Proofs: `internal/ai/patrol_watches_test.go`, `internal/ai/patrol_apps_test.go`,
+`internal/ai/findings_alert_mirror_test.go`.

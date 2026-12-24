@@ -18,6 +18,8 @@ export const describeAlertEventReason = (reason?: string): string => {
       return 'Snoozed';
     case 'correlated_primary':
       return 'Grouped under primary alert';
+    case 'already_requested':
+      return 'Covered by your own request';
     case 'awaiting_backup_evaluation':
       return 'Awaiting backup check';
     case 'operator_maintenance':
@@ -101,6 +103,8 @@ export const describeAlertDeliveryStatus = (
     }
     case 'correlated_primary':
       return { label: 'Grouped: primary alert notifies', tone: 'muted' };
+    case 'already_requested':
+      return { label: 'The alert you asked for already said this', tone: 'muted' };
     case 'awaiting_backup_evaluation':
       return { label: 'Awaiting backup evaluation', tone: 'attention' };
     case 'operator_maintenance':

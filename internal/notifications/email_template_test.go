@@ -884,3 +884,19 @@ func TestEmailTemplateGroupedPatrolFindingEscapesFindingContent(t *testing.T) {
 		t.Fatalf("grouped Patrol HTML omitted escaped finding title: %q", htmlBody)
 	}
 }
+
+func TestRequestedAlertsHavePlainLabelsAndUnits(t *testing.T) {
+	for alertType, want := range map[string][2]string{
+		alerts.RequestedDownAlertType:         {"Stopped", "90"},
+		alerts.RequestedDiskAlertType:         {"Disk", "90%"},
+		alerts.RequestedDiskForecastAlertType: {"Disk filling up", "90"},
+		alerts.RequestedCPUAlertType:          {"CPU", "90%"},
+		alerts.RequestedMemoryAlertType:       {"Memory", "90%"},
+		alerts.RequestedTemperatureAlertType:  {"Temperature", "90°C"},
+		alerts.RequestedAppAlertType:          {"App", "90"},
+	} {
+		if label, limit := alertTypeDisplay(alertType), formatMetricThreshold(alertType, 90); label != want[0] || limit != want[1] {
+			t.Errorf("%s reads %q with limit %q, want %v", alertType, label, limit, want)
+		}
+	}
+}

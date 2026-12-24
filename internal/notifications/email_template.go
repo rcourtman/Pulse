@@ -53,6 +53,20 @@ func alertTypeDisplay(alertType string) string {
 		return "I/O"
 	case "patrol_finding":
 		return "Patrol Finding"
+	case alerts.RequestedDownAlertType:
+		return "Stopped"
+	case alerts.RequestedDiskAlertType:
+		return "Disk"
+	case alerts.RequestedDiskForecastAlertType:
+		return "Disk filling up"
+	case alerts.RequestedCPUAlertType:
+		return "CPU"
+	case alerts.RequestedMemoryAlertType:
+		return "Memory"
+	case alerts.RequestedTemperatureAlertType:
+		return "Temperature"
+	case alerts.RequestedAppAlertType:
+		return "App"
 	default:
 		return titleCase(alertType)
 	}
@@ -674,9 +688,10 @@ func metricUnit(metricType string) string {
 	switch strings.ToLower(metricType) {
 	case "diskread", "diskwrite", "networkin", "networkout":
 		return " MB/s"
-	case "temperature", "disktemperature", "disk_temperature":
+	case "temperature", "disktemperature", "disk_temperature", alerts.RequestedTemperatureAlertType:
 		return "°C"
-	case "cpu", "memory", "disk", "usage", "disk-wearout", "docker-container-memory-limit", "docker-service-health":
+	case "cpu", "memory", "disk", "usage", "disk-wearout", "docker-container-memory-limit", "docker-service-health",
+		alerts.RequestedDiskAlertType, alerts.RequestedCPUAlertType, alerts.RequestedMemoryAlertType:
 		return "%"
 	default:
 		return ""

@@ -12375,3 +12375,12 @@ Proof: `summaryModel.test.ts`.
 `EstateViewTabs` keeps its tabs on the same bottom line as the button beside them, which
 is taller than the tabs on a phone. `Subtabs` and `Button` do not change.
 Proof: `101-summary.spec.ts`.
+
+### Alerts somebody asked for read like the others (24 December 2026)
+
+`features/alerts/helpers.ts` labels the `requested-*` alert types,
+`deliveryDiagnosisPresentation.ts` explains the reason `already_requested`, and
+`AlertOverviewAlertCard.tsx` shows their limit with its unit. They use the existing alert
+card, badges and actions, with no new primitive. Proof:
+`features/alerts/__tests__/helpers.test.ts` and
+`features/alerts/__tests__/deliveryDiagnosisPresentation.test.ts`.

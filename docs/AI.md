@@ -133,7 +133,7 @@ fill up”. Patrol shows how it understood each part before it starts anything.
 
 Pulse checks these itself and sends nothing to your AI provider:
 
-| You ask about | Patrol tells you when |
+| You ask about | You are told when |
 | --- | --- |
 | Stopping | 2 checks in a row, 30 seconds apart, find it stopped |
 | The disk filling up | up to 7 days of history show it will be full within the days you chose, or it reaches 95% |
@@ -141,11 +141,19 @@ Pulse checks these itself and sends nothing to your AI provider:
 | A CPU or memory limit | every check for the time you chose is over it |
 | A temperature limit | 2 checks in a row are over it |
 
-Patrol notifies you through the same destinations as your alerts, once each time
-a problem starts. It closes the finding when the problem clears. If Pulse can't
-get the data, the watch says so and does not count it as healthy. Maintenance
-windows keep watches quiet, and a problem that is still there afterwards is
-reported then.
+Each of these is an [alert](ALERTING.md) for that one machine or container. You
+find it under **Alerts** and can acknowledge or snooze it there. It goes to your
+usual destinations, quiet hours and maintenance windows apply, and it closes when
+the problem clears. If alert notifications are off, the **Patrol** tab says that
+Pulse won't message you.
+
+- **You are told once.** When one of Pulse's own alerts has already told you the
+  same thing, your instruction doesn't send a second message. It works the other
+  way round too. A higher limit or a more serious level is still sent.
+- **Your alert limits stay as they are.** An instruction never changes them, and
+  turning off an alert type doesn't turn off what you asked for.
+- **Missing data is not good news.** If Pulse can't get the data, the **Patrol**
+  tab says so and doesn't count it as healthy.
 
 You can see what Patrol looks after without opening each one. The Proxmox,
 Docker and Machines pages have a line with how many things it looks after there
@@ -159,13 +167,13 @@ What needs attention comes first.
 Connect the app that runs in a container, VM or machine, in the same **Patrol**
 tab, and Patrol can watch these too, also without an AI provider:
 
-| App | What you need | Patrol tells you when |
+| App | What you need | You are told when |
 | --- | --- | --- |
 | Pi-hole 6 | An app password | Ad blocking is turned off for good, or DNS stops answering. A timed pause is fine |
 | Radarr, Sonarr | The API key | Something is waiting and nothing has moved for the hours you chose (6 unless you say otherwise), or the download client or indexers fail |
 | qBittorrent | The web page's user name and password | No finished torrent is seeding, one has an error, or qBittorrent is offline |
 
-Patrol also tells you when a connected app stops answering for 5 minutes. It
+You are also told when a connected app stops answering for 5 minutes. It
 asks each app once a minute from the Pulse server, so the server must be able to
 reach the address you enter. DNS is tested only if Pi-hole answered the Pulse
 server when you connected it.

@@ -7,6 +7,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/relay"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -222,5 +223,63 @@ func TestReconcileAlertMirrorsMatchesFindingsOnTheUnifiedResource(t *testing.T) 
 		if got := ps.findings.Get(id).MirrorsAlertID; got != want {
 			t.Errorf("%s mirrors %q, want %q", id, got, want)
 		}
+	}
+}
+
+type toldAlerts struct {
+	PatrolAlerts
+	told map[string]bool
+}
+
+func (a toldAlerts) ToldAbout(alertID string) bool { return a.told[alertID] }
+
+func TestPatrolStaysQuietAboutWhatAnAlertAlreadySaid(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	snapshot := models.StateSnapshot{
+		VMs:   []models.VM{{ID: "pve1:node1:100", VMID: 100, Name: "db", Node: "node1", Instance: "pve1", Status: "stopped", Type: "qemu", LastSeen: now}},
+		Hosts: []models.Host{{ID: "host-src-1", Hostname: "backup-box", MachineID: "machine-1", Status: "online", LastSeen: now}},
+		ActiveAlerts: []models.Alert{
+			{ID: "off", ResourceID: "pve1:node1:100", Type: "powered-off"},
+			{ID: "data", ResourceID: "agent:host-src-1/disk:data", Type: "disk", Metadata: map[string]interface{}{"mountpoint": "/data"}},
+		},
+	}
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(snapshot)
+	ids := map[string]string{}
+	for _, resource := range registry.List() {
+		ids[resource.Name] = resource.ID
+	}
+	stopped := Finding{ResourceID: ids["db"], Title: "Proxmox VM db stopped", Category: FindingCategoryReliability}
+	disk := func(title string) Finding {
+		return Finding{ResourceID: ids["backup-box"], Title: title, Category: FindingCategoryCapacity}
+	}
+	for name, tc := range map[string]struct {
+		finding Finding
+		told    string
+		want    int
+	}{
+		"the alert said it":            {stopped, "off", 0},
+		"nobody got the alert":         {stopped, "", 1},
+		"the same filesystem":          {disk("Disk /data is 95% full"), "data", 0},
+		"a filesystem it doesn't name": {disk("Disk is 95% full"), "data", 0},
+		"another filesystem":           {disk("Disk /backup is 95% full"), "data", 1},
+		"another problem":              {Finding{ResourceID: ids["db"], Title: "Backups of db keep failing", Category: FindingCategoryBackup}, "off", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ps := NewPatrolService(nil, &mockStateProvider{state: snapshot})
+			ps.SetAlerts(toldAlerts{told: map[string]bool{tc.told: true}})
+			notified, pushed := 0, 0
+			ps.SetFindingNotifyCallback(func(*Finding) { notified++ })
+			ps.SetPushNotifyCallback(func(relay.PushNotificationPayload) { pushed++ })
+			finding := tc.finding
+			finding.ID, finding.Severity = "f1", FindingSeverityWarning
+			if !ps.recordFinding(&finding) || ps.findings.Get("f1") == nil {
+				t.Fatal("the finding was not kept")
+			}
+			if notified != tc.want || pushed != tc.want {
+				t.Fatalf("notified %d, pushed %d, want %d", notified, pushed, tc.want)
+			}
+		})
 	}
 }

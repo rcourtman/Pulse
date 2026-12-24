@@ -570,7 +570,7 @@ func (p *PatrolService) resolveSettledUpdateFindings() {
 			continue
 		}
 		if plan, found := store.Get(finding.ResourceID); !found || !plan.Stopped {
-			p.resolveWatchFinding(finding.ID, "The update schedule was changed.")
+			p.resolveOwnFinding(finding.ID, "The update schedule was changed.")
 		}
 	}
 }

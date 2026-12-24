@@ -2385,22 +2385,6 @@ func (s *FindingsStore) resolveOpen(id string, reason string) bool {
 	return true
 }
 
-// operatorSuppressionLifted reports whether a finding was silenced by a
-// maintenance window or monitoring policy that no longer applies.
-func (s *FindingsStore) operatorSuppressionLifted(f *Finding, now time.Time) bool {
-	if f == nil || f.DismissedReason == "" || findOperatorStateDismissCause(f) == "" {
-		return false
-	}
-	s.mu.RLock()
-	provider := s.resourceOperatorStateProvider
-	s.mu.RUnlock()
-	if provider == nil {
-		return true
-	}
-	projection, ok := provider.OperatorStateProjection(f.ResourceID, now)
-	return !ok || !projection.suppressesFinding(f)
-}
-
 // Acknowledge marks a finding as acknowledged
 func (s *FindingsStore) Acknowledge(id string) bool {
 	s.mu.Lock()

@@ -42,6 +42,17 @@ delays can also apply. See [thresholds and inheritance](CONFIGURATION.md#metric-
 for the exact semantics. Do not lower a threshold or interrupt a workload just
 to make a test alert fire.
 
+### Ask for one alert in your own words
+
+For one VM, container or machine you can also write what you want to hear about,
+for example “tell me if it stops” or “tell me if the disk goes over 90%”. Open it
+and choose the **Patrol** tab. It needs no AI provider and works for what
+Pi-hole, Radarr, Sonarr and qBittorrent are doing too.
+
+You get an ordinary alert, which quotes your request. The rules under
+**Thresholds** don't change it. To stop it, change or remove the request in the
+**Patrol** tab. See [what you can ask for](AI.md#tell-patrol-what-to-look-after).
+
 ### Wait before a CPU or memory alert fires
 
 Unless you change it, a CPU, memory or temperature reading has to stay above its

@@ -152,6 +152,7 @@ describe('describeAlertDeliveryStatus', () => {
 
   it.each([
     ['correlated_primary', 'Grouped: primary alert notifies'],
+    ['already_requested', 'The alert you asked for already said this'],
     ['operator_maintenance', 'Maintenance window: notifications paused'],
     ['operator_muted', 'Resource muted: no notifications'],
     ['operator_retired', 'Resource retired: no notifications'],
@@ -268,6 +269,7 @@ describe('describeAlertEventReason', () => {
     ['acknowledged', 'Acknowledged'],
     ['snoozed', 'Snoozed'],
     ['correlated_primary', 'Grouped under primary alert'],
+    ['already_requested', 'Covered by your own request'],
     ['awaiting_backup_evaluation', 'Awaiting backup check'],
     ['operator_maintenance', 'Maintenance window'],
     ['operator_muted', 'Resource muted'],

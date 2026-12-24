@@ -311,6 +311,9 @@ func (r *Router) startPatrolWatches(ctx context.Context, orgID string, aiService
 	}
 	if monitor != nil {
 		patrol.SetWatchHistory(patrolWatchHistory(monitor))
+		if owner := monitor.GetAlertManager(); owner != nil {
+			patrol.SetAlerts(owner)
+		}
 		if nm := monitor.GetNotificationManager(); nm != nil {
 			var alertLifecycle func(string, time.Time) alerts.NotificationOccurrenceLifecycle
 			if owner := monitor.GetAlertManager(); owner != nil {

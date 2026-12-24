@@ -339,6 +339,22 @@ export function alertTypeDisplayLabel(type: string): string {
     case 'docker-host-offline':
       return 'Host Offline';
 
+    // What somebody asked Patrol to look out for on one resource
+    case 'requested-down':
+      return 'Stopped';
+    case 'requested-disk':
+      return 'Disk';
+    case 'requested-disk-forecast':
+      return 'Disk filling up';
+    case 'requested-cpu':
+      return 'CPU';
+    case 'requested-memory':
+      return 'Memory';
+    case 'requested-temperature':
+      return 'Temperature';
+    case 'requested-app':
+      return 'App';
+
     // Infrastructure alert types
     case 'host-offline':
       return 'Agent Not Reporting';
