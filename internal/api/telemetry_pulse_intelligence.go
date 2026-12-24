@@ -262,6 +262,8 @@ var pulseIntelligenceAllowedFailureReasonCodes = map[string]struct{}{
 	"package_inventory_changed":           {},
 	"cleanup_inventory_changed":           {},
 	"image_unchanged":                     {},
+	"docker_unnamed_volume":               {},
+	"docker_removed_on_stop":              {},
 	"target_inspection_unavailable":       {},
 	"package_manager_busy":                {},
 	"package_index_refresh_failed":        {},
