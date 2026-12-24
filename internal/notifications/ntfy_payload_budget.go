@@ -27,7 +27,7 @@ const (
 // multi-line format unchanged; otherwise it lists as many whole alert lines
 // as fit and states how many were left out.
 func ntfyGroupedMessage(primary string, total int, others []string, budget int) string {
-	head := fmt.Sprintf("%s\n\nAll %d alerts:\n", primary, total)
+	head := fmt.Sprintf("%s\n\n%s:\n", primary, moreAlerts(total-1))
 	full := head + strings.Join(others, "\n")
 	if budget <= 0 || len(full) <= budget {
 		return full
@@ -36,7 +36,7 @@ func ntfyGroupedMessage(primary string, total int, others []string, budget int) 
 	// A primary message that alone exhausts the budget is cut so the count
 	// of alerts in the batch still reaches the phone.
 	if len(head)+ntfyOmissionByteSpare > budget {
-		suffix := fmt.Sprintf("\n\nAll %d alerts:\n", total)
+		suffix := fmt.Sprintf("\n\n%s:\n", moreAlerts(total-1))
 		primary, _ = truncateNtfyText(primary, budget-len(suffix)-ntfyOmissionByteSpare)
 		head = primary + suffix
 	}

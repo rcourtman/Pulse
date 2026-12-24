@@ -112,6 +112,9 @@ func (m *Manager) customRuleThresholdsNoLock(base ThresholdConfig, guest any) Th
 		// not copy guest collections for disabled rules or empty stacks.
 		if !metricsReady && len(rule.FilterConditions.Filters) > 0 {
 			metrics, hasGuest = extractGuestMetrics(guest)
+			if m.config.VMMemoryAlertsIncludeCache {
+				metrics.MemoryCountsCache = false
+			}
 			metricsReady = true
 		}
 		if evaluateGuestFilterStack(metrics, hasGuest, rule.FilterConditions) {

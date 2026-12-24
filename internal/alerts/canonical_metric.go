@@ -56,21 +56,44 @@ func resourceTypeLabel(resourceType string) string {
 	}
 }
 
+// metricNameAndUnit names a metric as a person would write it mid-sentence.
+func metricNameAndUnit(metricType string) (string, string) {
+	switch metricType {
+	case "cpu":
+		return "CPU", "%"
+	case "diskRead":
+		return "disk read", " MB/s"
+	case "diskWrite":
+		return "disk write", " MB/s"
+	case "networkIn":
+		return "network in", " MB/s"
+	case "networkOut":
+		return "network out", " MB/s"
+	case "disk_temperature", "diskTemperature":
+		return "disk temperature", "°C"
+	case "temperature":
+		return "temperature", "°C"
+	default:
+		return metricType, "%"
+	}
+}
+
 func metricAlertMessage(resourceType, metricType string, value float64, opts *metricOptions) (string, string) {
 	if opts != nil && opts.Message != "" {
 		return opts.Message, ""
 	}
 
 	label := resourceTypeLabel(resourceType)
+	name, suffix := metricNameAndUnit(metricType)
 	switch metricType {
 	case "usage", "disk":
 		return label + " at " + formatMetricValue(value, "%"), "%"
 	case "diskRead", "diskWrite", "networkIn", "networkOut":
-		return label + " " + metricType + " at " + formatMetricValue(value, " MB/s"), "MB/s"
+		return label + " " + name + " at " + formatMetricValue(value, suffix), "MB/s"
 	case "temperature", "disk_temperature", "diskTemperature":
-		return label + " " + metricType + " at " + formatMetricValue(value, "°C"), "°C"
+		return label + " " + name + " at " + formatMetricValue(value, suffix), "°C"
 	default:
-		return label + " " + metricType + " at " + formatMetricValue(value, "%"), ""
+		return label + " " + name + " at " + formatMetricValue(value, suffix), ""
 	}
 }
 
@@ -126,7 +149,11 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 	}
 
 	observedAt := m.policyNow()
-	windowed := m.evaluateMetricWindow(spec.ResourceID, resourceType, metricType, value, observedAt)
+	historyID, historyType := spec.ResourceID, resourceType
+	if opts != nil && opts.HistoryResourceID != "" {
+		historyID, historyType = opts.HistoryResourceID, opts.HistoryResourceType
+	}
+	windowed := m.evaluateMetricWindow(historyID, historyType, metricType, value, observedAt)
 	if !windowed.Ready {
 		m.interruptMetricRun(spec)
 		return false
@@ -385,13 +412,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 				return true
 			}
 
-			if len(m.getAlertCallbacks()) > 0 || len(m.getAlertFiringCallbacks()) > 0 {
-				now := time.Now()
-				alert.LastNotified = &now
-				if !m.dispatchAlertLocked(alert, true, &dispatchLogs) {
-					alert.LastNotified = nil
-				}
-			}
+			m.dispatchRateLimitedNoLock(trackingKey, alert, &dispatchLogs)
 			return true
 		}
 
@@ -443,19 +464,28 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 		if !m.setActiveAlertNoLock(storageKey, existingAlert) {
 			return true
 		}
-		shouldRenotify := false
-		if existingAlert.Acknowledged {
-		} else if m.shouldNotifyAfterCooldown(existingAlert) {
-			shouldRenotify = m.allowNotificationByRateLimit(trackingKey, existingAlert, "cooldown", &dispatchLogs)
-		} else if oldLevel != existingAlert.Level && existingAlert.Level == AlertLevelCritical {
-			shouldRenotify = m.allowNotificationByRateLimit(trackingKey, existingAlert, "critical-escalation", &dispatchLogs)
+		becameCritical := oldLevel != existingAlert.Level && existingAlert.Level == AlertLevelCritical
+		if becameCritical && !existingAlert.Acknowledged {
+			// Owed until it is sent, so a rise that comes while notifications
+			// are paused or held is announced as soon as they are not.
+			m.holdNotificationNoLock(trackingKey)
+		} else if oldLevel == AlertLevelCritical && existingAlert.Level != AlertLevelCritical && existingAlert.LastNotified != nil {
+			// It eased again before the rise was sent, and the warning already was.
+			existingAlert.NotificationHeld = false
 		}
-
-		if shouldRenotify && (len(m.getAlertCallbacks()) > 0 || len(m.getAlertFiringCallbacks()) > 0) {
-			now := time.Now()
-			existingAlert.LastNotified = &now
-			if !m.dispatchAlertLocked(existingAlert, true, &dispatchLogs) {
-				existingAlert.LastNotified = nil
+		_, snoozed := alertSnoozeUntil(existingAlert, m.policyNow())
+		switch {
+		case existingAlert.Acknowledged:
+		case snoozed && !becameCritical:
+			// A reminder every poll would only use up the hourly limit, and
+			// keep the alert quiet after the snooze has ended.
+		case m.shouldNotifyAfterCooldown(existingAlert):
+			if m.allowNotificationByRateLimit(trackingKey, existingAlert, "cooldown", &dispatchLogs) {
+				m.dispatchRateLimitedNoLock(trackingKey, existingAlert, &dispatchLogs)
+			}
+		case becameCritical:
+			if m.allowNotificationByRateLimit(trackingKey, existingAlert, "critical-escalation", &dispatchLogs) {
+				m.dispatchRateLimitedNoLock(trackingKey, existingAlert, &dispatchLogs)
 			}
 		}
 	default:

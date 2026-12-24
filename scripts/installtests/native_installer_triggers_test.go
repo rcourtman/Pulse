@@ -20,14 +20,26 @@ var nativeServerUpgradeInputs = []string{
 	"scripts/tests/test_server_service_discovery.py",
 }
 
+// nativeWorkflowTrigger is one entry of a workflow's `on` map. A schedule is a
+// list rather than a mapping and has no paths to read.
+type nativeWorkflowTrigger struct{ Paths []string }
+
+func (trigger *nativeWorkflowTrigger) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.MappingNode {
+		return nil
+	}
+	type plain nativeWorkflowTrigger
+	return node.Decode((*plain)(trigger))
+}
+
 func validateNativeServerUpgradeTriggers(content []byte) error {
 	var workflow struct {
-		On map[string]struct{ Paths []string }
+		On map[string]nativeWorkflowTrigger
 	}
 	if err := yaml.Unmarshal(content, &workflow); err != nil {
 		return err
 	}
-	for _, event := range []string{"push", "pull_request"} {
+	for _, event := range []string{"pull_request"} {
 		paths := workflow.On[event].Paths
 		for _, pattern := range paths {
 			if strings.HasPrefix(pattern, "!") {
@@ -56,9 +68,9 @@ func TestNativeInstallerWorkflowAdmitsServerUpgradeSource(t *testing.T) {
 	if err := validateNativeServerUpgradeTriggers(content); err != nil {
 		t.Fatal(err)
 	}
-	// Decode and change one event at a time. A matching input in the other
-	// event, or an unrelated job string, cannot conceal a missing admission.
-	for _, event := range []string{"push", "pull_request"} {
+	// Decode and change the event's own paths. An unrelated job string cannot
+	// conceal a missing admission.
+	for _, event := range []string{"pull_request"} {
 		for _, required := range nativeServerUpgradeInputs {
 			for _, exclusion := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/%s/excluded=%t", event, required, exclusion), func(t *testing.T) {

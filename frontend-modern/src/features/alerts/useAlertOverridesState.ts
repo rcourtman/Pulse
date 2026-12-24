@@ -29,6 +29,16 @@ const isVirtualizationHostResource = (resource: Resource): boolean => {
   return resolveProxmoxPlatformScope(resource) === 'proxmox-pve';
 };
 
+// Guests whose alerts are set under Proxmox. vSphere VMs have their own tab with
+// their own defaults. A VM of another platform raises only package update
+// alerts, and those need a Pulse agent inside it.
+const isProxmoxTabGuest = (resource: Resource): boolean => {
+  if (resource.proxmox) return true;
+  const platformType = resolveResourcePlatformType(resource);
+  if (platformType === 'vmware-vsphere') return false;
+  return !platformType || platformType === 'proxmox-pve' || Boolean(resource.agent);
+};
+
 export function useAlertOverridesState(props: AlertOverridesStateProps) {
   const [overrides, setOverrides] = createSignal<Override[]>([]);
   const [rawOverridesConfig, setRawOverridesConfig] = createSignal<
@@ -36,11 +46,12 @@ export function useAlertOverridesState(props: AlertOverridesStateProps) {
   >({});
 
   const allGuests = createMemo(
-    () => [
-      ...props.byType('vm'),
-      ...props.byType('system-container'),
-      ...props.byType('oci-container'),
-    ],
+    () =>
+      [
+        ...props.byType('vm'),
+        ...props.byType('system-container'),
+        ...props.byType('oci-container'),
+      ].filter(isProxmoxTabGuest),
     [],
     {
       equals: (prev, next) => {

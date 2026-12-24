@@ -351,13 +351,14 @@ func (m *Manager) CheckSnapshotsForInstance(instanceName string, snapshots []mod
 	m.mu.RLock()
 	enabled := m.config.Enabled
 	snapshotCfg := m.config.SnapshotDefaults
+	snapshotAlertsEnabled := m.config.SnapshotAlertsEnabled()
 	m.mu.RUnlock()
 
 	if !enabled {
 		return
 	}
 
-	if !snapshotCfg.Enabled {
+	if !snapshotAlertsEnabled {
 		m.clearSnapshotAlertsForInstance(instanceName)
 		return
 	}
@@ -643,7 +644,7 @@ func (m *Manager) CheckBackupsWithInventory(
 	inventoryScope *BackupInventoryScope,
 ) {
 	m.mu.RLock()
-	enabled := m.config.Enabled
+	enabled := m.config.Enabled && m.config.BackupAlertsEnabled()
 	backupCfg := m.config.BackupDefaults
 	m.mu.RUnlock()
 
@@ -652,7 +653,7 @@ func (m *Manager) CheckBackupsWithInventory(
 		backupCfg.AlertOrphaned = &alertOrphaned
 	}
 
-	if !enabled || !backupCfg.Enabled {
+	if !enabled {
 		m.clearBackupAlerts()
 		return
 	}

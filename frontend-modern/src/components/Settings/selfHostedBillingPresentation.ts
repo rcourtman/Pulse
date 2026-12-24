@@ -27,6 +27,8 @@ interface SelfHostedProBillingPresentation {
   purchaseExpiredActionLabel: string;
   purchaseFailedActionLabel: string;
   purchaseUnavailableActionLabel: string;
+  manageSubscriptionBody: string;
+  manageSubscriptionActionLabel: string;
   recoverySectionTitle: string;
   recoverySectionDescription: string;
   mspReferralBody: string;
@@ -112,6 +114,8 @@ export const SELF_HOSTED_PRO_BILLING_PRESENTATION: SelfHostedProBillingPresentat
   purchaseExpiredActionLabel: 'View plans',
   purchaseFailedActionLabel: 'Enter a license key',
   purchaseUnavailableActionLabel: 'Try again',
+  manageSubscriptionBody: 'Already paying for a Pulse plan?',
+  manageSubscriptionActionLabel: 'Manage or cancel your subscription',
   recoverySectionTitle: 'Enter a license key',
   recoverySectionDescription: 'Paste a license key or clear the license on this install.',
   mspReferralBody:

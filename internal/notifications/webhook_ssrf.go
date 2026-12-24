@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -43,6 +44,11 @@ func (n *NotificationManager) validateWebhookURLWithContext(ctx context.Context,
 
 	u, err := url.Parse(webhookURL)
 	if err != nil {
+		// url.Error repeats the whole address, which can carry a token.
+		var parseErr *url.Error
+		if errors.As(err, &parseErr) {
+			err = parseErr.Err
+		}
 		return FailfWithClass(NotificationFailureConfiguration, "invalid URL format: %w", err)
 	}
 	if u.User != nil {
@@ -93,7 +99,14 @@ func (n *NotificationManager) validateWebhookURLWithContext(ctx context.Context,
 	// Resolve hostname to IPs and check for private ranges (DNS rebinding protection)
 	ips, err := n.lookupWebhookHostIPs(ctx, host)
 	if err != nil {
-		// DNS resolution failed - reject for security
+		// DNS resolution failed - reject for security. The reason is shown to
+		// whoever edits the webhook, so it leaves out Pulse's own DNS server.
+		var dnsErr *net.DNSError
+		if errors.As(err, &dnsErr) {
+			withoutServer := *dnsErr
+			withoutServer.Server = ""
+			err = &withoutServer
+		}
 		return fmt.Errorf("failed to resolve webhook hostname %s: %w (DNS resolution required for security)", host, err)
 	}
 

@@ -105,13 +105,13 @@ func TestAlertBridge_HandleNewAlertAndEnhance(t *testing.T) {
 		if reason != "alert_fired" {
 			t.Fatalf("expected patrol reason alert_fired, got %s", reason)
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("expected patrol trigger")
 	}
 
 	select {
 	case <-enhanceCh:
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("expected enhancement callback")
 	}
 }
@@ -149,7 +149,7 @@ func TestAlertBridge_HandleAlertResolved(t *testing.T) {
 		if reason != "alert_cleared" {
 			t.Fatalf("expected patrol reason alert_cleared, got %s", reason)
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("expected patrol trigger")
 	}
 

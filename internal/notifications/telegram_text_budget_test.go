@@ -168,7 +168,7 @@ func TestTelegramPartsKeepRateHoldAndProviderRejectionIndependent(t *testing.T) 
 	awaitTelegramSizeQueue(t, q, 1, 0, 2)
 	require.Eventually(t, func() bool {
 		var held int
-		err := q.db.QueryRow("SELECT count(*) FROM notification_queue WHERE status='pending' AND last_error=?", telegramRateHoldMessage).Scan(&held)
+		err := q.db.QueryRow("SELECT count(*) FROM notification_queue WHERE status='pending' AND last_error=?", webhookRateHoldMessage).Scan(&held)
 		return err == nil && held == 2
 	}, 10*time.Second, 5*time.Millisecond)
 	require.Len(t, received(), 1)

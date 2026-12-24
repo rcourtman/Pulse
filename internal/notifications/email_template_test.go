@@ -132,7 +132,7 @@ func TestFormatDuration(t *testing.T) {
 		{
 			name:     "one second",
 			duration: time.Second,
-			expected: "1 seconds",
+			expected: "1 second",
 		},
 		{
 			name:     "30 seconds",
@@ -147,12 +147,12 @@ func TestFormatDuration(t *testing.T) {
 		{
 			name:     "one minute exactly",
 			duration: time.Minute,
-			expected: "1 minutes",
+			expected: "1 minute",
 		},
 		{
 			name:     "90 seconds",
 			duration: 90 * time.Second,
-			expected: "1 minutes",
+			expected: "1 minute",
 		},
 		{
 			name:     "30 minutes",

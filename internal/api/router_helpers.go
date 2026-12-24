@@ -198,5 +198,8 @@ func (r *Router) SetMultiTenantMonitor(mtm *monitoring.MultiTenantMonitor) {
 	// Wire tenant state provider to resource handlers
 	if r.resourceHandlers != nil {
 		r.resourceHandlers.SetTenantStateProvider(NewMultiTenantStateProvider(mtm, r.monitor))
+		if mtm != nil {
+			r.resourceHandlers.SetTenantStorageGate(mtm.AcceptsTenantStorage)
+		}
 	}
 }

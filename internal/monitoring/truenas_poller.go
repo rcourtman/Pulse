@@ -1513,6 +1513,22 @@ func (p *TrueNASPoller) captureCachedRecordBatches(orgID string) ([]trueNASCache
 	return batches, total
 }
 
+// MonitoredConnectionIDs returns the connections this poller reads, or with
+// saved the enabled ones in the saved settings. It is false when unknown.
+func (p *TrueNASPoller) MonitoredConnectionIDs(orgID string, saved bool) (map[string]struct{}, bool) {
+	if p == nil || p.multiTenant == nil {
+		return nil, false
+	}
+	orgID = normalizeTrueNASOrgID(orgID)
+	if !saved {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return connectionIDSet(p.configsByOrg[orgID]), true
+	}
+	configs, known := p.savedConnectionConfigsForOrg(orgID, nil)
+	return connectionIDSet(configs), known
+}
+
 func (p *TrueNASPoller) activeConnectionConfigsForOrg(orgID string) (map[string]config.TrueNASInstance, bool) {
 	orgID = normalizeTrueNASOrgID(orgID)
 	if p == nil {
@@ -1522,6 +1538,12 @@ func (p *TrueNASPoller) activeConnectionConfigsForOrg(orgID string) (map[string]
 	p.mu.Lock()
 	cached := cloneTrueNASConnectionConfigMap(p.configsByOrg[orgID])
 	p.mu.Unlock()
+	return p.savedConnectionConfigsForOrg(orgID, cached)
+}
+
+// savedConnectionConfigsForOrg reads the enabled saved connections unless
+// cached already holds some.
+func (p *TrueNASPoller) savedConnectionConfigsForOrg(orgID string, cached map[string]config.TrueNASInstance) (map[string]config.TrueNASInstance, bool) {
 	return loadActiveInstanceConfigs(
 		cached,
 		p.multiTenant,

@@ -853,7 +853,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "**Notification delivery needs attention:**",
             "**Failed** (retained for 7 days)",
             "**Retries stopped** (dead-lettered, retained for 30 days)",
-            "Recoverable retry attempts do not trigger this warning",
+            "The first few retries do not trigger this warning",
             "(**Failed**, **Retries stopped**, **Queued**, **Sending**, and **Sent**)",
             "**Failure causes (last 7 days)**",
             "**Authentication failure**",
@@ -901,7 +901,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "`notification_storage_bootstrap_unavailable`",
             "`notification_storage_unsettled`",
             "`occurrence_lifecycle_unavailable`",
-            "`queue.attention_required` counts retained `failed`, `dlq`, `settlement_pending`, and `occurrence_pending` obligations",
+            "`queue.attention_required` counts retained `failed`, `dlq`, `retrying`, `settlement_pending`, and `occurrence_pending` obligations",
             "`completed_retention_days`: 7",
             "`dead_letter_retention_days`: 30",
             "`failure_classes_7d`, `failure_classes_available`, and `failure_class_window_days` (7 days)",
@@ -1898,7 +1898,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "restarts pending CPU, memory, and filesystem usage alert runs as well as active recovery windows without opening or resolving the alert.",
             "an open memory alert needs a full recovery window (300 seconds by default) of healthy reports after the gap before it clears",
             "a pending sustained-for alert cannot fire on the first breaching report after the gap just because wall-clock time passed during the silence.",
-            "Brief pauses shorter than the reporting lease are not treated as gaps, and open usage alerts keep their existing lifecycle until a confirmed connectivity transition.",
+            "Brief pauses shorter than the reporting lease are not treated as gaps. A machine's alerts stay open while its Pulse agent is silent, because Pulse cannot see whether the problem has passed.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, norm)

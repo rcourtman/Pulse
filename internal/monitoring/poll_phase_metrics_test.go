@@ -29,6 +29,7 @@ func TestSchedulerScrapeSeparatesOrdinaryCycleSlotsFromAvailabilityPlanning(t *t
 		manager := alerts.NewManagerWithDataDir(t.TempDir())
 		defer manager.Stop()
 		m.alertManager = manager
+		m.state.AddRemovedDockerHost(models.RemovedDockerHost{ID: "orphan", RemovedAt: time.Now()})
 		for range 3 {
 			manager.HandleDockerHostOffline(models.DockerHost{ID: "orphan", DisplayName: "fixture"})
 		}

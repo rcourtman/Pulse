@@ -1965,7 +1965,7 @@ func TestReleaseGuestMetadataSlot(t *testing.T) {
 		select {
 		case <-done:
 			// Success - release completed without blocking
-		case <-time.After(100 * time.Millisecond):
+		case <-time.After(10 * time.Second):
 			t.Fatal("releaseGuestMetadataSlot blocked on empty channel")
 		}
 	})

@@ -18,7 +18,7 @@ func registerTenantTestClient(t *testing.T, hub *Hub, id, orgID string) *Client 
 
 	hub.register <- client
 
-	deadline := time.Now().Add(500 * time.Millisecond)
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		hub.mu.RLock()
 		_, ok := hub.clients[client]

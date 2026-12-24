@@ -317,6 +317,8 @@ func (m *Manager) CheckConnection(snap ConnectionSnapshot) {
 		AddToHistory:  true,
 		RateLimit:     true,
 		DispatchAsync: false,
+		// A stale connection that turns out to be down is worth telling again.
+		NotifyOnSeverityChange: severity == AlertLevelCritical,
 	})
 }
 

@@ -114,6 +114,9 @@ export function useAlertsConfigurationSnapshotState(
   const [ignoredGuestPrefixes, setIgnoredGuestPrefixes] = createSignal<string[]>(
     defaultSnapshot.ignoredGuestPrefixes,
   );
+  const [vmMemoryAlertsIncludeCache, setVmMemoryAlertsIncludeCache] = createSignal(
+    defaultSnapshot.vmMemoryAlertsIncludeCache,
+  );
   const [guestTagWhitelist, setGuestTagWhitelist] = createSignal<string[]>(
     defaultSnapshot.guestTagWhitelist,
   );
@@ -213,6 +216,7 @@ export function useAlertsConfigurationSnapshotState(
     setDockerMutedContainerHosts([...snapshot.dockerMutedContainerHosts]);
     setDockerIgnoredPrefixes([...snapshot.dockerIgnoredPrefixes]);
     setIgnoredGuestPrefixes([...snapshot.ignoredGuestPrefixes]);
+    setVmMemoryAlertsIncludeCache(snapshot.vmMemoryAlertsIncludeCache);
     setGuestTagWhitelist([...snapshot.guestTagWhitelist]);
     setGuestTagBlacklist([...snapshot.guestTagBlacklist]);
     setStorageDefault(snapshot.storageDefault);
@@ -284,6 +288,7 @@ export function useAlertsConfigurationSnapshotState(
     dockerMutedContainerHosts: [...dockerMutedContainerHosts()],
     dockerIgnoredPrefixes: [...dockerIgnoredPrefixes()],
     ignoredGuestPrefixes: [...ignoredGuestPrefixes()],
+    vmMemoryAlertsIncludeCache: vmMemoryAlertsIncludeCache(),
     guestTagWhitelist: [...guestTagWhitelist()],
     guestTagBlacklist: [...guestTagBlacklist()],
     storageDefault: storageDefault(),
@@ -427,6 +432,8 @@ export function useAlertsConfigurationSnapshotState(
     setDockerIgnoredPrefixes,
     ignoredGuestPrefixes,
     setIgnoredGuestPrefixes,
+    vmMemoryAlertsIncludeCache,
+    setVmMemoryAlertsIncludeCache,
     guestTagWhitelist,
     setGuestTagWhitelist,
     guestTagBlacklist,

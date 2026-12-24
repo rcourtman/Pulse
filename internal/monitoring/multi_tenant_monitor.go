@@ -749,3 +749,14 @@ func (mtm *MultiTenantMonitor) OrgExists(orgID string) bool {
 	}
 	return mtm.persistence.OrgExists(orgID)
 }
+
+// AcceptsTenantStorage reports whether an organization's files may be opened.
+// They may not be while a deletion is removing them, nor once it is gone. A
+// monitor without persistence keeps no organizations, so it refuses none.
+func (mtm *MultiTenantMonitor) AcceptsTenantStorage(orgID string) bool {
+	orgID = strings.TrimSpace(orgID)
+	mtm.mu.RLock()
+	_, deleting := mtm.tenantDeleting[orgID]
+	mtm.mu.RUnlock()
+	return !deleting && (mtm.persistence == nil || mtm.OrgExists(orgID))
+}

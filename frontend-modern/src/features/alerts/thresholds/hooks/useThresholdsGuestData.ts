@@ -10,6 +10,8 @@ import {
 import { getAlertResourceDisplayLabel } from '@/features/alerts/helpers';
 import type { Disk } from '@/types/api';
 import { getUnifiedResourceAlertResourceIds } from '@/utils/alerts';
+import { getMemoryPercent } from '@/types/resource';
+import { getMemoryObservationPresentation } from '@/utils/memoryObservation';
 import { hasPulseRelaxedGuestTag } from '@/utils/metricThresholds';
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import { getWorkloadGuestDiskRead } from '@/utils/workloadGuestPresentation';
@@ -120,6 +122,35 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
   const guestsFlat = createMemo<TableResource[]>(() =>
     Object.values(guestsGroupedByNode() ?? {}).flat(),
   );
+
+  // Running VMs whose only memory figure is a Proxmox one that counts cache, so
+  // their memory alerts depend on vmMemoryAlertsIncludeCache. This mirrors
+  // vmMemoryCountsCache in internal/alerts, and leaves out VMs whose memory
+  // alerts are off anyway. The list ignores the search box.
+  const cachedMemoryVMNames = (): string[] => {
+    const overridesMap = createOverridesMap(props.overrides());
+    return (props.allGuests() ?? [])
+      .filter((guest) => {
+        if (guest.type !== 'vm' || guest.proxmox?.osName?.toLowerCase().includes('windows')) {
+          return false;
+        }
+        const reading = getMemoryObservationPresentation(
+          guest.memory ? getMemoryPercent(guest) : undefined,
+          guest.memory?.observation,
+          false,
+          { guestKind: 'vm' },
+        );
+        // The server's own state, as the browser's clock may run behind.
+        if (guest.memory?.observation?.state !== 'current' || !reading?.mayIncludeCache) {
+          return false;
+        }
+        const override = findOverrideByCandidates(overridesMap, guestOverrideIdCandidates(guest));
+        const trigger = override?.thresholds?.memory ?? props.guestDefaults.memory;
+        return !override?.disabled && typeof trigger === 'number' && trigger > 0;
+      })
+      .map((guest) => getAlertResourceDisplayLabel(guest))
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  };
 
   const allGuestDisksWithOverrides = createMemo<TableResource[]>((prev = []) => {
     if (editingId()) {
@@ -284,6 +315,7 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
     guestDisksWithOverrides,
     guestsGroupedByNode,
     guestsFlat,
+    cachedMemoryVMNames,
     guestGroupHeaderMeta,
   };
 }

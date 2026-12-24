@@ -13,7 +13,7 @@ interface AlertOverviewStatsCardsProps {
 }
 
 // One line beside the active-alerts heading: what is open now by severity,
-// then how much fired in the last day. It replaces a three-row table whose
+// then how much fired in the last day, closed alerts included. It replaces a three-row table whose
 // override count was configuration, not status.
 export function AlertOverviewStatsCards(props: AlertOverviewStatsCardsProps) {
   const labels = () => getAlertOverviewStatsLabels();
@@ -39,7 +39,7 @@ export function AlertOverviewStatsCards(props: AlertOverviewStatsCardsProps) {
           class="font-semibold tabular-nums text-base-content"
           data-testid="alert-overview-stat-value"
         >
-          {props.state.alertStats().total24h}
+          {props.state.alertStats().total24h ?? '—'}
         </span>
       </span>
       <Show when={props.state.alertStats().acknowledged > 0}>

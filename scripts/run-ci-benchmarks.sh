@@ -16,6 +16,10 @@ SHARD="${PULSE_BENCH_SHARD:-all}"
 # limit. Checked after every round, so a suite that has outgrown its budget
 # stops early and names each package's cost instead of meeting a step timeout.
 BUDGET_SECONDS="${PULSE_BENCH_BUDGET_SECONDS:-}"
+# Rows that check-bench-regression.sh --flagged wrote for a finished paired run.
+# When set, collect a second, independent paired set of only those top-level
+# benchmarks, within whatever the first run left of the budget.
+CONFIRM_ROWS="${PULSE_BENCH_CONFIRM_ROWS:-}"
 
 if ! [[ "${SAMPLE_COUNT}" =~ ^[1-9][0-9]*$ ]]; then
   echo "PULSE_BENCH_SAMPLE_COUNT must be a positive integer." >&2
@@ -36,6 +40,25 @@ fi
 if [[ -n "${BASELINE_DIR}" && ! -d "${BASELINE_DIR}" ]]; then
   echo "Benchmark baseline tree not found: ${BASELINE_DIR}" >&2
   exit 2
+fi
+
+if [[ -n "${CONFIRM_ROWS}" ]]; then
+  if [[ -z "${BASELINE_DIR}" || ! -s "${CONFIRM_ROWS}" ]]; then
+    echo "Confirmation needs a baseline tree and a non-empty list of flagged rows." >&2
+    exit 2
+  fi
+  if [[ -n "${BUDGET_SECONDS}" ]]; then
+    spent="$(sed -n 's/^elapsed_seconds=//p' "${CURRENT_DIR}/bench-metadata.txt" 2>/dev/null || true)"
+    if ! [[ "${spent}" =~ ^[0-9]+$ ]]; then
+      echo "Cannot confirm: the first run did not record how much of the budget it used." >&2
+      exit 1
+    fi
+    if ((spent >= BUDGET_SECONDS)); then
+      echo "Cannot confirm: the first run used ${spent}s of the ${BUDGET_SECONDS}s budget." >&2
+      exit 1
+    fi
+    BUDGET_SECONDS=$((BUDGET_SECONDS - spent))
+  fi
 fi
 
 # Declare package order and shard membership together. A slot suffix
@@ -173,7 +196,37 @@ select_packages() {
   SELECTED_INDICES=("${picked[@]}")
   selection="affected"
 }
-if [[ -n "${BASELINE_DIR}" ]]; then
+# Resolve flagged rows (package, metric, name) to the assigned packages and
+# their top-level functions. A row that resolves to neither fails the run.
+CONFIRM_FILTERS=()
+select_flagged() {
+  local index package names total mapped=0 rows picked=()
+  total="$(wc -l < "${CONFIRM_ROWS}")"
+  for index in "${!PACKAGES[@]}"; do
+    package="${PACKAGES[index]#./}"
+    names="$(awk -F '\t' -v suffix="/${package%/}" '
+      length($1) > length(suffix) &&
+      substr($1, length($1) - length(suffix) + 1) == suffix {
+        name = $3
+        if (!sub(/\/.*$/, "", name)) sub(/-[0-9]+$/, "", name)
+        if (name ~ /^[A-Za-z0-9_]+$/) print name
+      }' "${CONFIRM_ROWS}")"
+    [[ -n "${names}" ]] || continue
+    rows="$(wc -l <<< "${names}")"
+    mapped=$((mapped + rows))
+    picked+=("${index}")
+    CONFIRM_FILTERS+=("^($(sed 's/^/Benchmark/' <<< "${names}" | LC_ALL=C sort -u | paste -sd'|'))\$")
+  done
+  if ((mapped != total)); then
+    echo "Cannot confirm: ${mapped} of ${total} flagged rows belong to a package in shard ${SHARD}." >&2
+    exit 1
+  fi
+  SELECTED_INDICES=("${picked[@]}")
+  selection="flagged rows"
+}
+if [[ -n "${CONFIRM_ROWS}" ]]; then
+  select_flagged
+elif [[ -n "${BASELINE_DIR}" ]]; then
   select_packages
 fi
 
@@ -244,18 +297,27 @@ benchmark_weight_table() {
 WEIGHTS
 }
 
+# Function layout seed of the binaries in use; empty is the linker's own order.
+LAYOUT=""
+# Alignment alone does not make two layouts equivalent: the same source still
+# times differently when functions move relative to each other, and a rerun of
+# the same bytes repeats that exactly. A confirmation therefore links both trees
+# in a fresh random function order for every two rounds, one in each run order.
+# A slowdown in the code follows it into every layout.
+confirm_layout() { echo $((($1 + 1) / 2)); }
+
 compiled_binary_path() {
   local label="$1" package="$2"
   local pkg_rel="${package#./}"
   pkg_rel="${pkg_rel%/}"
   local pkg_base="${pkg_rel##*/}"
-  printf '%s/bins/%s/%s.test' "${work_dir}" "${label}" "${pkg_base}"
+  printf '%s/bins/%s/%s.test' "${work_dir}" "${label}${LAYOUT:+.${LAYOUT}}" "${pkg_base}"
 }
 
 compile_tree_binaries() {
   local tree="$1" label="$2"
   shift 2
-  local bin_dir="${work_dir}/bins/${label}"
+  local bin_dir="${work_dir}/bins/${label}${LAYOUT:+.${LAYOUT}}"
   local package pkg_rel pkg_base bin_path
   local -A seen_bases=()
   for package in "$@"; do
@@ -272,7 +334,8 @@ compile_tree_binaries() {
   # The linker packs functions at 32-byte boundaries, so any added code can move
   # an unchanged function by half a 64-byte cache line. That alone changed tight
   # loops by 12 to 27%. Start every function of both trees on a line of its own.
-  (cd "${tree}" && go test -c -o "${bin_dir}/" -ldflags=-funcalign=64 "$@")
+  (cd "${tree}" && go test -c -o "${bin_dir}/" \
+    "-ldflags=-funcalign=64${LAYOUT:+ -randlayout=${LAYOUT}}" "$@")
   for package in "$@"; do
     bin_path="$(compiled_binary_path "${label}" "${package}")"
     if [[ ! -x "${bin_path}" ]]; then
@@ -292,8 +355,17 @@ if [[ -n "${BASELINE_DIR}" && ${#SELECTED_INDICES[@]} -gt 0 ]]; then
   for index in "${SELECTED_INDICES[@]}"; do
     selected_packages+=("${PACKAGES[index]}")
   done
-  compile_tree_binaries "${BASELINE_DIR}" baseline "${selected_packages[@]}"
-  compile_tree_binaries "${CURRENT_DIR}" candidate "${selected_packages[@]}"
+  if [[ -z "${CONFIRM_ROWS}" ]]; then
+    layouts=("")
+  else
+    # Only linking repeats; the build cache already holds the compiled packages.
+    mapfile -t layouts < <(seq 1 "$(confirm_layout "${SAMPLE_COUNT}")")
+  fi
+  for LAYOUT in "${layouts[@]}"; do
+    compile_tree_binaries "${BASELINE_DIR}" baseline "${selected_packages[@]}"
+    compile_tree_binaries "${CURRENT_DIR}" candidate "${selected_packages[@]}"
+  done
+  LAYOUT=""
 fi
 
 list_package_benchmarks() {
@@ -376,7 +448,10 @@ SELECTED=()
 for index in "${SELECTED_INDICES[@]}"; do
   package="${PACKAGES[index]}"
   slot="${PACKAGE_SLOTS[index]}"
-  if [[ -n "${slot}" ]]; then
+  if [[ -n "${CONFIRM_ROWS}" ]]; then
+    SPLIT_PACKAGES+=("${package}")
+    SPLIT_FILTERS+=("${CONFIRM_FILTERS[${#SELECTED[@]}]}")
+  elif [[ -n "${slot}" ]]; then
     filter="$(select_split_filter "${package}" "${slot}")" || exit 1
     [[ -n "${filter}" ]] || continue
     SPLIT_PACKAGES+=("${package}")
@@ -390,7 +465,9 @@ echo "Benchmark packages, ${selection}, shard ${SHARD}: ${SELECTED[*]:-none}"
 
 # Retain provenance without dumping credentials, remote URLs or working paths.
 # PR checkouts may be synthetic merges; Go selects a toolchain for each tree.
-metadata="${CURRENT_DIR}/bench-metadata.txt"
+output_prefix="${CURRENT_DIR}/bench"
+[[ -z "${CONFIRM_ROWS}" ]] || output_prefix="${CURRENT_DIR}/bench-confirm"
+metadata="${output_prefix}-metadata.txt"
 revision() {
   is_git_root "$1" || { echo unavailable; return; }
   git -C "$1" rev-parse --verify "$2" 2>/dev/null || echo unavailable
@@ -526,6 +603,10 @@ run_sample() {
   local data_dir="${work_dir}/${label}-${round}"
 
   mkdir -p "${data_dir}"
+  if [[ -n "${CONFIRM_ROWS}" ]]; then
+    LAYOUT="$(confirm_layout "${round}")"
+    printf 'layout=%s,%s,%s\n' "${label}" "${round}" "${LAYOUT}" >> "${metadata}"
+  fi
   printf 'sample=%s,%s,%s\n' "${label}" "${round}" "$(date -u +%FT%TZ)" >> "${metadata}"
   echo "=== ${label} benchmark sample ${round}/${SAMPLE_COUNT} ==="
   run_paired_tree_benchmarks "${tree}" "${label}" "${round}" 1 "${BENCHTIME}" yes "${data_dir}" | tee -a "${output}"
@@ -544,8 +625,8 @@ if [[ -z "${BASELINE_DIR}" ]]; then
   exit 0
 fi
 
-baseline_output="${CURRENT_DIR}/bench-baseline.txt"
-candidate_output="${CURRENT_DIR}/bench-results.txt"
+baseline_output="${output_prefix}-baseline.txt"
+candidate_output="${output_prefix}-results.txt"
 : > "${baseline_output}"
 : > "${candidate_output}"
 
@@ -576,8 +657,10 @@ check_budget() {
 # Populate build and filesystem caches without adding a timed sample. This
 # avoids consistently charging the first measured tree for cold setup.
 mkdir -p "${work_dir}/warmup"
-run_paired_tree_benchmarks "${BASELINE_DIR}" baseline warmup 1 1x no "${work_dir}/warmup" >/dev/null
-run_paired_tree_benchmarks "${CURRENT_DIR}" candidate warmup 1 1x no "${work_dir}/warmup" >/dev/null
+for LAYOUT in "${layouts[@]}"; do
+  run_paired_tree_benchmarks "${BASELINE_DIR}" baseline warmup 1 1x no "${work_dir}/warmup" >/dev/null
+  run_paired_tree_benchmarks "${CURRENT_DIR}" candidate warmup 1 1x no "${work_dir}/warmup" >/dev/null
+done
 
 sampling_started="${SECONDS}"
 for ((round = 1; round <= SAMPLE_COUNT; round++)); do
@@ -590,3 +673,5 @@ for ((round = 1; round <= SAMPLE_COUNT; round++)); do
   fi
   check_budget "${round}"
 done
+# A confirmation may use only what this run leaves of the shared budget.
+printf 'elapsed_seconds=%s\n' "${SECONDS}" >> "${metadata}"
