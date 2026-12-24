@@ -3029,7 +3029,8 @@ own status when that is worse, otherwise amber while anything attached needs
 attention (degraded, not down; each container keeps its own severity in the
 expansion), otherwise green. The State words take that tone without a second
 dot, and the table's Healthy / Degraded / Offline chips filter by the same
-verdict. Inside the expansion each attached-container card's state words read
+verdict. The Containers table follows the same rule: a running container counts
+as Healthy only when that dot is green, and otherwise under Attention. Inside the expansion each attached-container card's state words read
 in its own dot's colour ("Unhealthy" red, "12 restarts" amber), as the
 containers table's State words do. A phone row leaves Subnets and Driver, header and cell together, to
 the expansion's Network details.

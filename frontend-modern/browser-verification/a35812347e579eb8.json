@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "5198ca3cee4adef1e5de3f1fc1f02475491073e4",
+  "verified_at": "2026-12-24T10:34:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/dockerPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/dockerPageModel.ts": "f1b7e20bdf7a36112d8b4f3a518b68e0b6d4d58039387c8d61ab539fc64ac75c"
+  },
+  "routes": [
+    "/docker (embedded production build of this change with a real Docker agent reporting, Chromium via Playwright)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "33 containers: All 33, Healthy 23, Attention 6, Offline 4",
+    "Attention lists the unhealthy container (red dot), one whose health check is starting (amber dot) and four restarting containers",
+    "Healthy lists running containers without the unhealthy and starting ones",
+    "before, on the main build: the unhealthy container was counted under Healthy (All 11, Healthy 7, Attention 1, Offline 3)"
+  ],
+  "interactions": [
+    "pressed the Attention chip, then the Healthy chip, at both widths and read the rows left in the table",
+    "on the phone width opened Filters first to reach the chips",
+    "no page errors were raised"
+  ]
+}
