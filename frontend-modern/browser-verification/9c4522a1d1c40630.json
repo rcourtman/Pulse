@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "0a02cef9ebbb1d347377f8cbb6d9d1ae034085fd",
+  "verified_at": "2026-12-24T13:39:03Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/ChangePasswordModal.tsx",
+    "frontend-modern/src/components/Settings/useInfrastructureConfiguredNodesState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/ChangePasswordModal.tsx": "d6505f169be523f9f70cee15944d5bdf2a8b4d109a85b843af102c30a0b21da4",
+    "frontend-modern/src/components/Settings/useInfrastructureConfiguredNodesState.ts": "aef9f828a6433c53b83736e1baa53a4d55f93954e758db54c85c9a9656c3a62c"
+  },
+  "routes": [
+    "/",
+    "/settings/security-auth",
+    "/settings/infrastructure?add=pve"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "The tab used for first-time setup, before and after the password changed",
+    "Proxmox form saved with a password the server refuses"
+  ],
+  "interactions": [
+    "Finished first-time setup, changed the password, signed in with the new one and logged out",
+    "Added a Proxmox server with a wrong password"
+  ],
+  "page_errors": 0,
+  "browser": "Playwright Chromium against a local Pulse server built from this change"
+}
