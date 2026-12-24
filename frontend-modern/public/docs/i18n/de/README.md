@@ -55,8 +55,8 @@ kein `ppk_live_` activation key und funktioniert auf dieser Download-Seite nicht
 ## Schnellstart: Proxmox LXC
 
 Wenn du Proxmox VE verwendest, ist der offizielle LXC-Installer der
-Pulse-native Einstieg. Er installiert den Pulse-Server. Führe diesen Block auf
-deinem Proxmox-Host aus: Er prüft die signierte Installer-Datei und startet erst
+Pulse-native Einstieg. Er installiert den Pulse-Server. Führe diesen Block als
+root in der Shell deines Proxmox-Hosts aus: Er prüft die signierte Installer-Datei und startet erst
 dann den Installer:
 
 ```bash
@@ -88,11 +88,12 @@ docker run -d \
   --name pulse \
   -p 7655:7655 \
   -v pulse_data:/data \
+  -e PULSE_DEPLOYMENT_METHOD=docker_run \
   --restart unless-stopped \
   rcourtman/pulse:v6.11.0
 ```
 
-Öffne danach Pulse unter `http://<your-ip>:7655`.
+Weiter geht es mit der [ersten Anmeldung](#erste-anmeldung).
 
 Für Docker Compose kann dieselbe Compose-Datei Community- und private Pro-Images
 verwenden, wenn sie die `PULSE_IMAGE`-Variable nutzt:
@@ -107,6 +108,8 @@ services:
       - "7655:7655"
     volumes:
       - pulse_data:/data
+    environment:
+      - PULSE_DEPLOYMENT_METHOD=docker_compose
 
 volumes:
   pulse_data:
@@ -131,15 +134,29 @@ Admin-Account erstellen.
 | Docker | `docker exec pulse /app/pulse bootstrap-token` |
 | Kubernetes | `kubectl exec -it <pod> -- /app/pulse bootstrap-token` |
 | Systemd | `sudo pulse bootstrap-token` |
+| Proxmox LXC (auf dem Proxmox-Host) | `pct exec <ctid> -- /usr/local/bin/pulse bootstrap-token` |
+
+Ist Pulse in Kubernetes im Namespace `pulse` installiert, ergänze `-n pulse` nach
+`kubectl`. Den Pod-Namen zeigt `kubectl -n pulse get pods`. In Docker-Oberflächen
+wie Unraid, Portainer oder TrueNAS öffne die Konsole des Pulse-Containers und
+führe dort `/app/pulse bootstrap-token` aus.
 
 Füge den Token-String ein, den der Befehl ausgibt. Füge nicht direkt den Inhalt
 der Datei `.bootstrap_token` ein. In v6 kann diese Datei einen verschlüsselten
 JSON-Snapshot enthalten, nicht den verwendbaren Setup-Token.
 
-1. Öffne `http://<your-ip>:7655`.
-2. Füge das **Bootstrap Token** ein.
-3. Schließe den **Quick Security Setup**-Assistenten ab.
-4. Öffne **Settings → Infrastructure → Install on a host**, wenn du den
+1. Öffne `http://<your-ip>:7655`. Bei Proxmox LXC ist das die Adresse des
+   Containers, nicht die des Proxmox-Hosts. Für Kubernetes ohne Ingress siehe den
+   [Installation Guide](../../INSTALL.md#step-2-create-admin-account).
+2. Füge das **Bootstrap Token** ein und bestätige es.
+3. Erstelle den Admin-Account: Lass ein Passwort erzeugen oder wähle ein eigenes
+   mit mindestens 12 Zeichen.
+4. Speichere Benutzername, Passwort und Admin-API-Token. Pulse zeigt sie nur
+   einmal. Das Token hat vollen Administratorzugriff. Verwende es nicht für Agenten.
+5. Verbinde dein erstes System unter **Settings → Infrastructure**.
+6. Richte unter **Alerts** ein Ziel ein und schalte die Zustellung ein. **Eine
+   neue Installation verschickt vorher keine Benachrichtigungen.**
+7. Öffne **Settings → Infrastructure → Install on a host**, wenn du den
    unified agent auf Hosts installieren möchtest.
 
 Für Proxmox solltest du mit API-only Monitoring starten, wenn Inventar,
