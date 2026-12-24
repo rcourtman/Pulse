@@ -539,6 +539,13 @@ quiescence can precede refusal: retained files do not mean the service stayed
 running. This does not execute the root entry, native systemd/appliance removal
 or establish the cause of a reporter's unexplained removal failure.
 
+### Unix installer checks the service manager before replacing an agent
+
+A host with no usable service manager is refused before download, service stop
+or binary replacement, so a plain container is not left with an agent that
+nothing starts. `TestInstallSHChecksServiceManagerBeforeInstalling` covers
+systemd running and not running, OpenRC, SysV and none.
+
 ### Unix agent URL admission precedes replacement
 
 After checksum and signature verification, the Unix installer runs the staged

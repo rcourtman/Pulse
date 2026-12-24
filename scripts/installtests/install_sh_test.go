@@ -2773,7 +2773,7 @@ func TestInstallSHChecksDiskHeadroomBeforeDownload(t *testing.T) {
 
 	for _, needle := range []string{
 		`json_event "preflight" "disk_ok" "Sufficient disk space for agent install"`,
-		`json_event "preflight" "disk_low"`,
+		`preflight_failure "disk_low"`,
 	} {
 		if !strings.Contains(script, needle) {
 			t.Fatalf("install.sh preflight-only mode missing disk headroom reporting: %s", needle)
@@ -8360,6 +8360,55 @@ func TestInstallSHWarnAgentTokenRejectedIsActionable(t *testing.T) {
 		if !strings.Contains(string(out), needle) {
 			t.Fatalf("warn_agent_token_rejected missing %q:\n%s", needle, out)
 		}
+	}
+}
+
+// TestInstallSHChecksServiceManagerBeforeInstalling covers plain containers:
+// the installer used to download and install the binary, then fail or leave a
+// half-finished install because nothing could run the service.
+func TestInstallSHChecksServiceManagerBeforeInstalling(t *testing.T) {
+	t.Parallel()
+	content, err := os.ReadFile(repoFile("scripts", "install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if check, download := strings.Index(string(content), "\nrequire_supported_service_manager\n"),
+		strings.Index(string(content), "TMP_BIN=$(mktemp)"); check < 0 || check > download {
+		t.Fatal("service manager check does not run before the download")
+	}
+	fn := extractInstallShellFunction(t, "require_supported_service_manager")
+	for _, tc := range []struct {
+		name, tools string
+		dirs        []string
+		want        string
+	}{
+		{"systemd running", "systemctl", []string{"/run/systemd/system"}, "supported"},
+		{"systemd not running", "systemctl", []string{"/etc/init.d"}, "systemd is installed but not running"},
+		{"OpenRC", "rc-service", []string{"/etc/init.d"}, "supported"},
+		{"SysV", "", []string{"/etc/init.d"}, "supported"},
+		{"none", "", nil, "No supported service manager found"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			for _, dir := range tc.dirs {
+				if err := os.MkdirAll(filepath.Join(root, dir), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rooted := fn
+			for _, prefix := range []string{"/usr/", "/etc/", "/sbin/", "/run/"} {
+				rooted = strings.ReplaceAll(rooted, " "+prefix, " "+root+prefix)
+			}
+			script := fmt.Sprintf(`OS=linux TRUENAS=false EXIT_PREFLIGHT_FAILED=14 TOOLS=%q
+command() { [[ " $TOOLS " == *" $2 "* ]]; }
+systemctl() { return 1; }
+fail() { echo "$1"; exit "$2"; }
+`, tc.tools) + rooted + "\nrequire_supported_service_manager\necho supported\n"
+			out, err := exec.Command("bash", "-c", script).CombinedOutput()
+			if (err == nil) != (tc.want == "supported") || !strings.Contains(string(out), tc.want) {
+				t.Fatalf("got %q (%v), want %q", out, err, tc.want)
+			}
+		})
 	}
 }
 

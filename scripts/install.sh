@@ -7142,7 +7142,9 @@ fi
 
 # --- Platform Auto-Detection ---
 # Only auto-detect if flags weren't explicitly set
-log_info "Detecting available platforms..."
+# The installer reports this once, when it installs: checks and removal do not
+# act on it.
+[[ "$PREFLIGHT_ONLY" == "true" || "$UNINSTALL" == "true" ]] || log_info "Detecting available platforms..."
 
 resolve_initial_container_monitoring_detection
 
@@ -7176,6 +7178,7 @@ if [[ "$PROXMOX_EXPLICIT" != "true" ]]; then
 fi
 
 # Summary of what will be monitored
+if [[ "$PREFLIGHT_ONLY" != "true" && "$UNINSTALL" != "true" ]]; then
 log_info "Monitoring configuration:"
 log_info "  Agent metrics: $ENABLE_HOST"
 log_info "  Docker/Podman: $ENABLE_DOCKER"
@@ -7199,6 +7202,7 @@ if [[ "$ENABLE_COMMANDS" == "true" ]]; then
     log_info "    The Pulse server must also be started with PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY=true."
 else
     log_info "    Command execution is off; enable only when Patrol actions or Proxmox LXC Docker inventory are needed."
+fi
 fi
 
 # Legacy/root installs retain the system-Docker-first behavior from issue
@@ -7872,6 +7876,11 @@ if [[ "$(uname -s)" == "Linux" ]] && { [[ -f /sbin/getcfg ]] || [[ -f /etc/confi
 fi
 
 # --- Preflight-Only Mode ---
+# Text output names each failed check too, not only the JSON events.
+preflight_failure() {
+    json_event "preflight" "$1" "$2" "$3"
+    [[ "$OUTPUT_FORMAT" == "json" ]] || log_error "$2"
+}
 if [[ "$PREFLIGHT_ONLY" == "true" ]]; then
     json_event "preflight" "checking" "Running preflight checks"
 
@@ -7903,7 +7912,7 @@ if [[ "$PREFLIGHT_ONLY" == "true" ]]; then
     if ensure_agent_disk_headroom "${TMPDIR:-/tmp}" "$INSTALL_DIR"; then
         json_event "preflight" "disk_ok" "Sufficient disk space for agent install"
     else
-        json_event "preflight" "disk_low" "Not enough free disk space to stage and install the agent" "$EXIT_PREFLIGHT_FAILED"
+        preflight_failure "disk_low" "Not enough free disk space to stage and install the agent" "$EXIT_PREFLIGHT_FAILED"
         PREFLIGHT_EXIT="$EXIT_PREFLIGHT_FAILED"
     fi
 
@@ -7921,7 +7930,7 @@ if [[ "$PREFLIGHT_ONLY" == "true" ]]; then
         if curl "${CURL_TEST_ARGS[@]}" "${PULSE_URL}/api/health"; then
             json_event "preflight" "pulse_reachable" "Pulse URL reachable"
         else
-            json_event "preflight" "pulse_unreachable" "Pulse URL not reachable" "$EXIT_PREFLIGHT_FAILED"
+            preflight_failure "pulse_unreachable" "Cannot reach Pulse at ${PULSE_URL}. Check that this is the address you open Pulse on, including the port, and that this machine can reach it." "$EXIT_PREFLIGHT_FAILED"
             PREFLIGHT_EXIT="$EXIT_PREFLIGHT_FAILED"
         fi
 
@@ -7938,11 +7947,11 @@ if [[ "$PREFLIGHT_ONLY" == "true" ]]; then
             if [[ -n "$PREFLIGHT_EXPECTED_SHA" ]]; then
                 json_event "preflight" "agent_download_available" "Agent binary available for ${PF_ARCH_PARAM}"
             else
-                json_event "preflight" "agent_download_checksum_missing" "Agent binary download did not include checksum header" "$EXIT_CHECKSUM_FAILED"
+                preflight_failure "agent_download_checksum_missing" "Agent binary download did not include checksum header" "$EXIT_CHECKSUM_FAILED"
                 PREFLIGHT_EXIT="$EXIT_CHECKSUM_FAILED"
             fi
         else
-            json_event "preflight" "agent_download_unavailable" "Agent binary unavailable for ${PF_ARCH_PARAM}" "$EXIT_DOWNLOAD_FAILED"
+            preflight_failure "agent_download_unavailable" "Agent binary unavailable for ${PF_ARCH_PARAM}" "$EXIT_DOWNLOAD_FAILED"
             PREFLIGHT_EXIT="$EXIT_DOWNLOAD_FAILED"
         fi
 
@@ -7954,11 +7963,11 @@ if [[ "$PREFLIGHT_ONLY" == "true" ]]; then
                 if [[ -n "$PREFLIGHT_HELPER_SHA" ]]; then
                     json_event "preflight" "helper_download_available" "Typed helper binary available for ${PF_ARCH_PARAM}"
                 else
-                    json_event "preflight" "helper_download_checksum_missing" "Typed helper download did not include checksum header" "$EXIT_CHECKSUM_FAILED"
+                    preflight_failure "helper_download_checksum_missing" "Typed helper download did not include checksum header" "$EXIT_CHECKSUM_FAILED"
                     PREFLIGHT_EXIT="$EXIT_CHECKSUM_FAILED"
                 fi
             else
-                json_event "preflight" "helper_download_unavailable" "Typed helper binary unavailable for ${PF_ARCH_PARAM}" "$EXIT_DOWNLOAD_FAILED"
+                preflight_failure "helper_download_unavailable" "Typed helper binary unavailable for ${PF_ARCH_PARAM}" "$EXIT_DOWNLOAD_FAILED"
                 PREFLIGHT_EXIT="$EXIT_DOWNLOAD_FAILED"
             fi
         fi
@@ -7970,11 +7979,11 @@ if [[ "$PREFLIGHT_ONLY" == "true" ]]; then
                 if [[ -n "$PREFLIGHT_RUNNER_SHA" ]]; then
                     json_event "preflight" "runner_download_available" "Typed action runner binary available for ${PF_ARCH_PARAM}"
                 else
-                    json_event "preflight" "runner_download_checksum_missing" "Typed action runner download did not include checksum header" "$EXIT_CHECKSUM_FAILED"
+                    preflight_failure "runner_download_checksum_missing" "Typed action runner download did not include checksum header" "$EXIT_CHECKSUM_FAILED"
                     PREFLIGHT_EXIT="$EXIT_CHECKSUM_FAILED"
                 fi
             else
-                json_event "preflight" "runner_download_unavailable" "Typed action runner binary unavailable for ${PF_ARCH_PARAM}" "$EXIT_DOWNLOAD_FAILED"
+                preflight_failure "runner_download_unavailable" "Typed action runner binary unavailable for ${PF_ARCH_PARAM}" "$EXIT_DOWNLOAD_FAILED"
                 PREFLIGHT_EXIT="$EXIT_DOWNLOAD_FAILED"
             fi
         fi
@@ -8016,6 +8025,21 @@ esac
 # Construct arch param in format expected by download endpoint (e.g., linux-amd64)
 ARCH_PARAM="${OS}-${ARCH}"
 
+# Fail before downloading or installing anything when nothing here could run the
+# service. Keep the order in step with the service installation section.
+require_supported_service_manager() {
+    [[ "$OS" == "darwin" || "$OS" == "freebsd" || "$TRUENAS" == true ]] && return 0
+    [[ -d /usr/syno || -f /etc/unraid-version || -f /sbin/getcfg || -f /etc/config/qpkg.conf || -f /etc/rc.subr ]] && return 0
+    if command -v systemctl >/dev/null 2>&1; then
+        [[ -d /run/systemd/system ]] || systemctl show --property=Version >/dev/null 2>&1 ||
+            fail "systemd is installed but not running, so the agent cannot run as a service here. If this is a container, install the agent on its host instead. If this is WSL, turn on systemd in /etc/wsl.conf first. Nothing was changed." "$EXIT_PREFLIGHT_FAILED"
+        return 0
+    fi
+    [[ -d /etc/init.d ]] && { command -v rc-service >/dev/null 2>&1 || [[ -w /etc/init.d ]]; } && return 0
+    fail "No supported service manager found (systemd, OpenRC or SysV init), so the agent cannot run as a service here. If this is a container, install the agent on its host instead. Nothing was changed." "$EXIT_PREFLIGHT_FAILED"
+}
+require_supported_service_manager
+
 # Fail before downloading if the temp and install filesystems cannot hold the
 # staged plus installed binary (mktemp below honours TMPDIR).
 if ! ensure_agent_disk_headroom "${TMPDIR:-/tmp}" "$INSTALL_DIR"; then
@@ -8052,9 +8076,15 @@ fi
 DOWNLOAD_URL="${PULSE_URL}/download/${BINARY_NAME}?${DOWNLOAD_QUERY}"
 log_info "Downloading agent from ${DOWNLOAD_URL}..."
 
-if ! curl -q "${CURL_ARGS[@]}" "$DOWNLOAD_URL"; then
-    fail "Download failed. Check URL and connectivity." "$EXIT_DOWNLOAD_FAILED"
-fi
+download_status=0
+curl -q "${CURL_ARGS[@]}" "$DOWNLOAD_URL" || download_status=$?
+case "$download_status" in
+    0) ;;
+    35|51|60|77|83|91)
+        fail "Could not make a trusted HTTPS connection to ${PULSE_URL}. If Pulse uses its own certificate, copy its CA file here and add --cacert <file>. Otherwise check that this machine has CA certificates installed (package ca-certificates) and that its clock is right." "$EXIT_DOWNLOAD_FAILED" ;;
+    *)
+        fail "Could not download the agent from ${PULSE_URL}. Check that this is the address you open Pulse on, including the port, and that this machine can reach it." "$EXIT_DOWNLOAD_FAILED" ;;
+esac
 
 # Verify downloaded binary
 if [[ ! -s "$TMP_BIN" ]]; then

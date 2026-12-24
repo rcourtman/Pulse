@@ -155,6 +155,15 @@ download architecture, and retain synthetic installed files unchanged. Separate
 real-CLI removal controls bind saved CA/pin and exact server confirmation to
 confined teardown; service/process doubles are not native acceptance.
 
+### Agent installer refuses hosts that cannot run a service
+
+`scripts/install.sh` checks for a usable service manager before it downloads or
+replaces anything, and exits 14 with "Nothing was changed" when there is none.
+systemd counts only when it is running, not when just its tools are installed.
+Failed preflight checks are named in text output as well as in the JSON events,
+and a failed download separates certificate problems from an unreachable
+address. The monitoring summary is printed only by an install or update.
+
 ### Agent installer completion retains failed startup
 
 The shared Unix agent completion path must return service-start failure exit
