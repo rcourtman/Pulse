@@ -15,6 +15,18 @@ import {
 
 vi.mock('@/utils/featureReleases', () => ({ isFeatureAvailable: vi.fn() }));
 
+it('only links to Summary in a build with the page', () => {
+  const available = vi.mocked(isFeatureAvailable);
+  available.mockReturnValue(false);
+  expect(sanitizeAppRoute('/summary')).toBeUndefined();
+  expect(routeActionLabel('/summary')).toBe('Open in Pulse');
+  available.mockImplementation((feature) => feature === 'summary');
+  expect(sanitizeAppRoute('/summary?example=1')).toBe('/summary');
+  expect(sanitizeAppRoute('/summary/other')).toBeUndefined();
+  expect(routeActionLabel('/summary')).toBe('Open Summary');
+  available.mockReset();
+});
+
 it('only links a release visual to Software updates in a build with the page', () => {
   const visual = [
     '## See the difference',

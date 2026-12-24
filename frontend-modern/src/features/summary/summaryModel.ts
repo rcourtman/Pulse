@@ -3,6 +3,7 @@ import type { PatrolRounds } from '@/api/patrol';
 import type { PhonePushes } from '@/features/alerts/useNotificationDeliveryHealth';
 import { getMetricAlertPresentation } from '@/features/alerts/metricAlertPresentation';
 import {
+  DEGRADED_STATUS,
   describeResourceAttention,
   getMapCollectionError,
   resolveMapHealth,
@@ -17,6 +18,7 @@ import { patrolChecksOfFinding } from '@/features/patrol/patrolNeeds';
 import {
   groupPatrolRoundIssues,
   isPressingPatrolCheck,
+  namePatrolThings,
 } from '@/features/patrol/patrolRoundsPresentation';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
 import { isCephType } from '@/features/storageBackups/storageDomain';
@@ -32,6 +34,7 @@ import { getAlertsForUnifiedResource, getUnifiedResourceAlertResourceIds } from 
 import { isAlertMirroredFinding } from '@/utils/findingAlertIdentity';
 import { normalizeDiskArray } from '@/utils/format';
 import { getPreferredResourceHostname } from '@/utils/resourceIdentity';
+import { describeDegraded, isPlainlyDegraded } from './degradedWords';
 
 // Summary answers "Is everything OK? If not, what needs me?" from what the app
 // already holds. It judges nothing itself: health is the server's verdict as
@@ -642,6 +645,35 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       ownsListed.get(resource.id) ?? Infinity,
       (diskFault(resource) ? undefined : explainsParts.get(resource.parentId ?? '')) ?? Infinity,
     ) <= TONE_RANK[tone];
+  // An owner marked "degraded" and nothing more names its marked parts. Only a
+  // disk that says what is wrong with it then still gets a line of its own.
+  const markedParts = new Map<string, Resource[]>();
+  for (const { resource } of marked) {
+    const owner = resource.parentId;
+    if (owner) markedParts.set(owner, [...(markedParts.get(owner) ?? []), resource]);
+  }
+  const degradedText = (resource: Resource): string | undefined => {
+    const own = describeDegraded(resource);
+    if (own) return own;
+    const names = [...(markedParts.get(resource.id) ?? [])]
+      .sort((a, b) => resourceName(a).localeCompare(resourceName(b), undefined, { numeric: true }))
+      .map((part) => {
+        const why = isPlainlyDegraded(part) ? describeDegraded(part) : undefined;
+        return why ? `${resourceName(part)} (${why})` : resourceName(part);
+      });
+    return names.length > 0 ? `Needs attention: ${namePatrolThings(names, 2)}` : undefined;
+  };
+  /** The server's words for a mark, or what the resource itself reports when those say nothing. */
+  const attentionWords = (
+    resource: Resource | undefined,
+    reasons: readonly string[] | undefined,
+  ): readonly string[] | undefined => {
+    if (!resource || !isPlainlyDegraded(resource) || reasons?.[0] !== DEGRADED_STATUS) {
+      return reasons;
+    }
+    const text = degradedText(resource);
+    return text ? [text] : reasons;
+  };
   // Owners before their parts, so a part finds its owner already listed.
   const isPart = (resource: Resource) => Number(Boolean(resource.parentId));
   marked.sort((a, b) => isPart(a.resource) - isPart(b.resource));
@@ -657,7 +689,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       text: withoutSubject(
         unreadText(resource) ??
           diskFault(resource) ??
-          describeResourceAttention(source)[0] ??
+          attentionWords(source, describeResourceAttention(source))?.[0] ??
           'Needs attention',
         resourceName(resource),
       ),
@@ -809,7 +841,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
           : noteFor(
               tone,
               needById.get(item.id) ?? updates.find((update) => update.id === item.id),
-              item.attentionReasons,
+              attentionWords(byId.get(item.id), item.attentionReasons),
             ),
       ...readings(item.id, isOff(item.id, tone), item),
       ...(item.app?.icon ? { icon: item.app.icon } : {}),
@@ -873,7 +905,11 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       note:
         !needById.has(host.id) && guests.some((guest) => isSummaryProblem(guest.tone))
           ? undefined
-          : noteFor(tone, needById.get(host.id), host.attentionReasons),
+          : noteFor(
+              tone,
+              needById.get(host.id),
+              attentionWords(byId.get(host.id), host.attentionReasons),
+            ),
       ...readings(host.id, hostOff, host),
       platform,
       kind: host.platform,
