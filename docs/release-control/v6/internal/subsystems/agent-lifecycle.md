@@ -2248,6 +2248,12 @@ An explicit command-enabled install is `command-capable`; an already-installed
 service with no marker remains `legacy` during the compatibility window so an
 upgrade does not silently revoke an existing operator choice. Installers must
 persist the marker in the service command line and recover it during updates.
+When root or a Windows administrator names the command option in the installer
+run itself, that run raises a recovered `monitoring-only` marker to
+`command-capable`; this is what **Enable remote commands** copies. A saved
+command option, remote configuration or an update without the option never
+does. A ceiling named in the same run still conflicts, and a least-privilege
+collector is refused before anything is replaced.
 The reported privilege projection carries this local ceiling independently of
 the current `commandsEnabled` state and the server-issued credential scope.
 The host telemetry module owns lossless physical-disk report assembly. Linux
@@ -5004,6 +5010,9 @@ those checks without them. Administrator sessions keep the complete read.
    active members occupy roles 24 and 25 has two configured members, not 22
    failed disks; ordinary in-range degraded maps such as `[4/3] [UUU_]` retain
    their missing-member semantics (#1688).
+   Agents keep reporting md arrays in `diskIO` beside their members. The member
+   list lets the server leave an array out of the host disk rate, which
+   otherwise counts its I/O twice; monitoring owns that rule.
    Server-side lifecycle admission must preserve that same continuity across
    Pulse restart and upgrade. When a standalone host comes back with the same
    durable machine/report identity and token continuity, the shared admission
