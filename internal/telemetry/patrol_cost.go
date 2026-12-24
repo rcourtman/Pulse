@@ -1,8 +1,6 @@
 package telemetry
 
 import (
-	"net"
-	"net/url"
 	"strings"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -134,7 +132,7 @@ func ClassifyAIProviderClass(cfg *config.AIConfig) string {
 	case config.AIProviderChatGPT, config.AIProviderCodexSubscription, config.AIProviderClaudeSubscription:
 		return AIProviderClassCloudSubscription
 	case config.AIProviderOpenAI:
-		if config.IsCustomOpenAICompatibleEndpoint(cfg.OpenAIBaseURL) && endpointHostIsLocal(cfg.OpenAIBaseURL) {
+		if config.IsCustomOpenAICompatibleEndpoint(cfg.OpenAIBaseURL) && config.IsLocalModelEndpoint(cfg.OpenAIBaseURL) {
 			return AIProviderClassLocal
 		}
 		return AIProviderClassCloudBYOK
@@ -147,32 +145,6 @@ func ClassifyAIProviderClass(cfg *config.AIConfig) string {
 		return AIProviderClassCloudBYOK
 	}
 	return AIProviderClassUnknown
-}
-
-// endpointHostIsLocal reports whether a configured base URL points at a host
-// an operator would run themselves. It is a syntactic check only; telemetry
-// must never resolve DNS or open a connection to classify a route.
-func endpointHostIsLocal(raw string) bool {
-	parsed, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil {
-		return false
-	}
-	host := strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))
-	if host == "" {
-		return false
-	}
-	if ip := net.ParseIP(host); ip != nil {
-		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified()
-	}
-	if host == "localhost" || !strings.Contains(host, ".") {
-		return true
-	}
-	for _, suffix := range []string{".local", ".localdomain", ".lan", ".internal", ".home", ".home.arpa", ".localhost"} {
-		if strings.HasSuffix(host, suffix) {
-			return true
-		}
-	}
-	return false
 }
 
 // PatrolInputTokensBucket maps a 30-day Patrol input token total to its

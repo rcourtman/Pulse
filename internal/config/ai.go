@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"math"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -542,6 +543,33 @@ func IsCustomOpenAICompatibleEndpoint(raw string) bool {
 	}
 	host := strings.TrimSuffix(parsed.Hostname(), ".")
 	return !strings.EqualFold(host, "api.openai.com")
+}
+
+// IsLocalModelEndpoint reports whether raw points at a model server an operator
+// would run themselves (loopback, RFC1918, link-local, single-label or local DNS
+// suffix). The check is syntactic: telemetry and model listing use it and must
+// never resolve DNS or open a connection to classify an endpoint.
+func IsLocalModelEndpoint(raw string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))
+	if host == "" {
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified()
+	}
+	if host == "localhost" || !strings.Contains(host, ".") {
+		return true
+	}
+	for _, suffix := range []string{".local", ".localdomain", ".lan", ".internal", ".home", ".home.arpa", ".localhost"} {
+		if strings.HasSuffix(host, suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 // RemoveProvider deletes all provider-owned configuration and any model
