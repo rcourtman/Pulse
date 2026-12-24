@@ -212,8 +212,8 @@ func TestRound35_TenantRuntimeConfigCopyRaceWithAPITokenMutation(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for i := 0; i < 100; i++ {
-			if _, err := loadTenantRuntimeConfig(baseCfg, tenantP); err != nil {
-				t.Errorf("loadTenantRuntimeConfig failed: %v", err)
+			if _, _, _, err := loadTenantRuntimeConfigWithTokenMeta(baseCfg, tenantP); err != nil {
+				t.Errorf("loadTenantRuntimeConfigWithTokenMeta failed: %v", err)
 				return
 			}
 		}

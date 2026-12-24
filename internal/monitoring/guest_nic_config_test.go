@@ -304,7 +304,7 @@ func TestRunningVMNICConfigRefreshesAfterTTL(t *testing.T) {
 	key := guestMetadataCacheKey("pve", "node1", 100)
 	stale := time.Now().Add(-(vmNICConfigTTL + vmNICConfigTTLJitter + time.Second))
 	m.vmNICConfig.startedAt = stale
-	m.vmNICConfig.store(key, []containerNetworkDetails{{Name: "net0", Bridge: "vmbr0", VLAN: 30}}, stale)
+	m.vmNICConfig.storeWithAccelerators(key, []containerNetworkDetails{{Name: "net0", Bridge: "vmbr0", VLAN: 30}}, nil, stale)
 	client := &nicConfigClient{config: map[string]interface{}{"net0": "virtio=BC:24:11:00:00:01,bridge=vmbr0,tag=40"}}
 
 	got := m.runningVMNICConfig(context.Background(), client, "pve", "node1", 100)
@@ -320,7 +320,7 @@ func TestRunningVMNICConfigKeepsLastReadingWhenReadFails(t *testing.T) {
 	key := guestMetadataCacheKey("pve", "node1", 100)
 	stale := time.Now().Add(-(vmNICConfigTTL + vmNICConfigTTLJitter + time.Second))
 	m.vmNICConfig.startedAt = stale
-	m.vmNICConfig.store(key, []containerNetworkDetails{{Name: "net0", Bridge: "vmbr0", VLAN: 30}}, stale)
+	m.vmNICConfig.storeWithAccelerators(key, []containerNetworkDetails{{Name: "net0", Bridge: "vmbr0", VLAN: 30}}, nil, stale)
 	client := &nicConfigClient{err: errors.New("permission denied")}
 
 	for i := 0; i < 3; i++ {
@@ -381,8 +381,8 @@ func TestVMNICConfigCacheForgetsGuestsNoLongerPolled(t *testing.T) {
 
 	var cache vmNICConfigCache
 	old := time.Now().Add(-2 * vmNICConfigRetention)
-	cache.store("gone", []containerNetworkDetails{{Name: "net0", Bridge: "vmbr0"}}, old)
-	cache.store("live", []containerNetworkDetails{{Name: "net0", Bridge: "vmbr0"}}, time.Now())
+	cache.storeWithAccelerators("gone", []containerNetworkDetails{{Name: "net0", Bridge: "vmbr0"}}, nil, old)
+	cache.storeWithAccelerators("live", []containerNetworkDetails{{Name: "net0", Bridge: "vmbr0"}}, nil, time.Now())
 	if _, kept := cache.entries["gone"]; kept {
 		t.Fatal("an entry nothing has asked about must be dropped")
 	}

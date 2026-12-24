@@ -97,36 +97,6 @@ func TestTimePtr_Independence(t *testing.T) {
 	}
 }
 
-// --- clampUint64ToInt64 ---
-
-func TestClampUint64ToInt64_Normal(t *testing.T) {
-	t.Parallel()
-	if got := clampUint64ToInt64(42); got != 42 {
-		t.Errorf("expected 42, got %d", got)
-	}
-}
-
-func TestClampUint64ToInt64_MaxInt64(t *testing.T) {
-	t.Parallel()
-	if got := clampUint64ToInt64(uint64(math.MaxInt64)); got != math.MaxInt64 {
-		t.Errorf("expected MaxInt64, got %d", got)
-	}
-}
-
-func TestClampUint64ToInt64_Overflow(t *testing.T) {
-	t.Parallel()
-	if got := clampUint64ToInt64(uint64(math.MaxInt64) + 1); got != math.MaxInt64 {
-		t.Errorf("overflow should clamp to MaxInt64, got %d", got)
-	}
-}
-
-func TestClampUint64ToInt64_MaxUint64(t *testing.T) {
-	t.Parallel()
-	if got := clampUint64ToInt64(math.MaxUint64); got != math.MaxInt64 {
-		t.Errorf("MaxUint64 should clamp to MaxInt64, got %d", got)
-	}
-}
-
 // --- isLegacyAgent ---
 
 func TestIsLegacyAgent_Unified(t *testing.T) {

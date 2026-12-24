@@ -81,10 +81,6 @@ func (c *vmNICConfigCache) due(key string, now time.Time) ([]containerNetworkDet
 	return devices, now.Sub(entry.readAt) >= vmNICConfigTTL+vmNICConfigJitter(key, vmNICConfigTTLJitter)
 }
 
-func (c *vmNICConfigCache) store(key string, devices []containerNetworkDetails, now time.Time) {
-	c.storeWithAccelerators(key, devices, nil, now)
-}
-
 func (c *vmNICConfigCache) storeWithAccelerators(key string, devices []containerNetworkDetails, accelerators []string, now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

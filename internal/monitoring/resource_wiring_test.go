@@ -433,14 +433,14 @@ func TestResourceWiringModeBoundProvidersDoNotCrossTheSwitchHookGap(t *testing.T
 	for _, mode := range []bool{false, true} {
 		mustSetMockEnabled(t, mode)
 		m := &Monitor{supplementalProviders: map[unifiedresources.DataSource]MonitorSupplementalRecordsProvider{unifiedresources.SourceTrueNAS: &modeBoundWiringProvider{mock: !mode}}}
-		if got := m.collectSupplementalRecordsBySource(); len(got) != 0 {
+		if got := m.captureResourceStoreBinding().providers.recordsBySource(m); len(got) != 0 {
 			t.Fatalf("mode %v included opposite-mode records: %v", mode, got)
 		}
-		if got := m.providerOwnedSnapshotSources(); len(got) != 0 {
+		if got := m.captureResourceStoreBinding().providers.ownedSnapshotSources(m); len(got) != 0 {
 			t.Fatalf("mode %v kept opposite-mode snapshot ownership: %v", mode, got)
 		}
 		m.supplementalProviders[unifiedresources.SourceTrueNAS] = &modeBoundWiringProvider{mock: mode}
-		if got := m.collectSupplementalRecordsBySource(); len(got[unifiedresources.SourceTrueNAS]) != 1 {
+		if got := m.captureResourceStoreBinding().providers.recordsBySource(m); len(got[unifiedresources.SourceTrueNAS]) != 1 {
 			t.Fatalf("mode %v lost its matching records: %v", mode, got)
 		}
 	}

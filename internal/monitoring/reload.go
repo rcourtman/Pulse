@@ -470,79 +470,6 @@ func (rm *ReloadableMonitor) GetConfig() *config.Config {
 	return rm.config
 }
 
-// ReadSnapshot returns the current state for a specific tenant.
-func (rm *ReloadableMonitor) ReadSnapshot(orgID string) interface{} {
-	if orgID == "" {
-		orgID = "default"
-	}
-	mtMonitor := rm.GetMultiTenantMonitor()
-	if mtMonitor == nil {
-		log.Debug().Str("orgID", orgID).Msg("ReadSnapshot requested with no active multi-tenant monitor")
-		return nil
-	}
-
-	monitor, err := mtMonitor.GetMonitor(orgID)
-	if err != nil {
-		log.Debug().Err(err).Str("orgID", orgID).Msg("ReadSnapshot monitor unavailable")
-		return nil
-	}
-	return monitor.ReadSnapshot()
-}
-
-// AggregateInstallSnapshotCounts returns install-wide resource and alert counts
-// across all provisioned organizations.
-func (rm *ReloadableMonitor) AggregateInstallSnapshotCounts() InstallSnapshotCounts {
-	rm.mu.RLock()
-	mtMonitor := rm.mtMonitor
-	persistence := rm.persistence
-	rm.mu.RUnlock()
-
-	if mtMonitor == nil {
-		return InstallSnapshotCounts{}
-	}
-
-	orgIDs := []string{"default"}
-	if persistence != nil {
-		orgs, err := persistence.ListOrganizations()
-		if err != nil {
-			log.Warn().Err(err).Msg("Telemetry snapshot falling back to default organization after tenant listing failed")
-		} else {
-			seen := make(map[string]struct{}, len(orgs))
-			orgIDs = orgIDs[:0]
-			for _, org := range orgs {
-				if org == nil {
-					continue
-				}
-				orgID := strings.TrimSpace(org.ID)
-				if orgID == "" {
-					continue
-				}
-				if _, exists := seen[orgID]; exists {
-					continue
-				}
-				seen[orgID] = struct{}{}
-				orgIDs = append(orgIDs, orgID)
-			}
-			if len(orgIDs) == 0 {
-				orgIDs = []string{"default"}
-			}
-		}
-	}
-
-	var counts InstallSnapshotCounts
-	now := time.Now().UTC()
-	for _, orgID := range orgIDs {
-		monitor, err := mtMonitor.GetMonitor(orgID)
-		if err != nil || monitor == nil {
-			log.Debug().Err(err).Str("org_id", orgID).Msg("Telemetry snapshot could not load tenant monitor")
-			continue
-		}
-		accumulateInstallSnapshotCounts(&counts, monitor)
-		accumulateInstallOutcomeCounts(&counts, monitor, now)
-	}
-	return counts
-}
-
 // AggregateInstallSnapshotCountsReadOnly aggregates resource and outcome counts
 // across already-running tenant monitors without constructing writable tenant
 // persistence, creating encryption keys, or starting dormant tenant monitors.
@@ -626,20 +553,6 @@ func accumulateInstallOutcomeCounts(counts *InstallSnapshotCounts, monitor *Moni
 		counts.NotificationFailuresServerError7d += stats.FailureClasses.ServerError
 		counts.NotificationFailuresUnknown7d += stats.FailureClasses.Unknown
 	}
-}
-
-// accumulateAlertOutcomeCounts remains the focused history-folding seam used
-// by monitoring tests. Production collection uses the manager snapshot so the
-// same calculation also includes current age, adoption, and persistence health.
-func accumulateAlertOutcomeCounts(counts *InstallSnapshotCounts, history []alerts.Alert, cutoff time.Time) {
-	if counts == nil {
-		return
-	}
-	quality := alerts.CalculateAlertQualitySnapshot(history, nil, cutoff, cutoff.Add(30*24*time.Hour))
-	counts.AlertQuality.Add(quality)
-	counts.AlertsFired30d += quality.Fired30d
-	counts.AlertsAcknowledged30d += quality.Acknowledged30d
-	counts.AlertsResolved30d += quality.Resolved30d
 }
 
 func accumulateInstallSnapshotCounts(counts *InstallSnapshotCounts, monitor *Monitor) {

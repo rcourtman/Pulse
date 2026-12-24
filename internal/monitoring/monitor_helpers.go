@@ -211,25 +211,6 @@ func parsePositiveDurationEnv(key string, defaultVal time.Duration) time.Duratio
 	return parsed
 }
 
-// parseIntEnv parses an integer from an environment variable, returning defaultVal if not set or invalid
-func parseIntEnv(key string, defaultVal int) int {
-	val := os.Getenv(key)
-	if val == "" {
-		return defaultVal
-	}
-	parsed, err := strconv.Atoi(val)
-	if err != nil {
-		log.Warn().
-			Str("key", key).
-			Str("value", val).
-			Err(err).
-			Int("default", defaultVal).
-			Msg("Failed to parse integer from environment variable, using default")
-		return defaultVal
-	}
-	return parsed
-}
-
 // parseNonNegativeIntEnv parses an integer from an environment variable and
 // enforces a non-negative value, otherwise returning defaultVal.
 func parseNonNegativeIntEnv(key string, defaultVal int) int {
@@ -259,13 +240,6 @@ func parseNonNegativeIntEnv(key string, defaultVal int) int {
 	}
 
 	return parsed
-}
-
-func clampUint64ToInt64(val uint64) int64 {
-	if val > math.MaxInt64 {
-		return math.MaxInt64
-	}
-	return int64(val)
 }
 
 func cloneStringFloatMap(src map[string]float64) map[string]float64 {
