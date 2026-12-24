@@ -205,6 +205,7 @@ jobs:
           Run control plane audit unit tests :: python3 scripts/release_control/control_plane_audit_test.py
           Parse workflow PowerShell run blocks with pwsh :: python3 scripts/release_control/workflow_powershell_parse.py
           Verify mechanical stable patch source :: python3 scripts/release_control/stable_patch_test.py
+          Run release body rendering and unreleased notes tests :: python3 scripts/release_control/render_release_body_test.py
           Validate Pulse Intelligence release-gate schema :: python3 scripts/release_control/pulse_intelligence_gate.py --validate-only --matrix docs/release-control/v6/internal/pulse-intelligence-release-gate.json
           Run Pulse Intelligence release-gate unit tests :: python3 scripts/release_control/pulse_intelligence_gate_test.py
           Run registry audit :: python3 scripts/release_control/registry_audit.py --check --repo-scope pulse
