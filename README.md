@@ -162,7 +162,8 @@ Open `http://<your-ip>:7655`, paste the one-time token from `docker exec pulse /
 
 ## Community and support
 
-- [GitHub Discussions](https://github.com/rcourtman/Pulse/discussions) · [GitHub Issues](https://github.com/rcourtman/Pulse/issues) (read the [safe reporting guidance](docs/TROUBLESHOOTING.md#-getting-help) first and keep credentials out of public attachments) · [Home Assistant add-ons](https://github.com/Kosztyk/homeassistant-addons) · [GitHub Sponsors](https://github.com/sponsors/rcourtman) · [Ko-fi](https://ko-fi.com/rcourtman)
+- [GitHub Discussions](https://github.com/rcourtman/Pulse/discussions) · [GitHub Issues](https://github.com/rcourtman/Pulse/issues) (read the [safe reporting guidance](docs/TROUBLESHOOTING.md#-getting-help) first and keep credentials out of public attachments) · [GitHub Sponsors](https://github.com/sponsors/rcourtman) · [Ko-fi](https://ko-fi.com/rcourtman)
+- **Home Assistant** (third-party projects, not maintained or supported by Pulse): [add-ons that run Pulse](https://github.com/Kosztyk/homeassistant-addons) · [pulse-ha](https://github.com/voznik/pulse-ha), an integration that shows hosts running the Pulse agent, Docker containers and active alerts in Home Assistant. Give an integration its own [API token](docs/API.md#api-token-recommended) with only the `monitoring:read` scope.
 
 ## Development & license
 
