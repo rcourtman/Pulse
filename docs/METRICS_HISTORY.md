@@ -198,6 +198,7 @@ Metrics history is stored in a SQLite database named `metrics.db` under the Puls
 
 - **systemd/LXC installs**: typically `/etc/pulse/metrics.db`
 - **Docker/Kubernetes installs**: typically `/data/metrics.db`
+- **Volumes that another user owns** (`v6.12.0`+, usual on Kubernetes): `/data/metrics/metrics.db`
 
 ## Retention Model (Tiered)
 

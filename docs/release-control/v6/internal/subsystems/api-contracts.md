@@ -1959,6 +1959,10 @@ Proofs: `TestPatrolInvestigationTelemetry*`,
 reject inconsistent partitions and older-schema spoofing. Aggregate proofs
 retain null counts for unmeasured/older installs and reject extra content.
 
+The deploy store opened by `internal/api/router.go` follows the same rule as the
+metrics store: in a data directory another user owns, `deploy.db` lives in its
+own `deploy/` folder, and one already there is moved into it.
+
 ## Canonical Files
 
 1. `internal/agentidentity/version-pattern.txt` is the shared runtime/producer version grammar.

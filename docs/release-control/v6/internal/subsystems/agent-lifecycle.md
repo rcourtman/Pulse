@@ -2627,6 +2627,15 @@ telemetry is enabled. It reads and changes no agent, enrolment, command,
 token, or install state. The security-privacy contract owns the tally and the
 schema v26 fields.
 
+A container update is recorded under the agent state directory before the
+original is stopped (`container_update_recovery.go`). The next agent start
+settles a record that is still there by restoring the original, unless its
+replacement runs, was in use after the update, or someone changed the container
+since. It first waits for a stop the daemon may still be carrying out. The action
+runner looks every minute, so a daemon that answers late does not end recovery. Backup cleanup keeps
+a backup whose update did not finish, and a kept backup never has the restart
+policy `always`.
+
 ## Canonical Files
 
 1. `scripts/verify-agent-executable-identity.sh` builds the exact staged-source packet and requires full format, installer and ARM execution proofs.

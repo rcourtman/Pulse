@@ -63,6 +63,9 @@ type Config struct {
 	CollectFailureLogs bool
 	AllowLiveLogs      bool // Local permission for on-demand, masked log reads.
 	ComposeSourcesFile string
+	// StateDir is the agent's state folder. Container updates are recorded
+	// there so that one that was cut off can be undone at the next start.
+	StateDir string
 	// DisableRegistryCredentials keeps update checks from reading the host's
 	// Docker credential store (config.json auths and credential helpers), so
 	// private-registry checks fall back to anonymous-only behavior.
@@ -144,6 +147,7 @@ func setAgentHeaders(req *http.Request, token string) {
 
 // Agent collects Docker / Podman metrics and posts them to Pulse.
 type Agent struct {
+	activeUpdates      sync.Map // container IDs being replaced or recovered
 	filesystemObserver filesystemprobe.Observer
 	// Optional native-read seam for collection boundary tests. Production uses
 	// the bounded filesystemObserver above.

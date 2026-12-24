@@ -156,6 +156,7 @@ func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, cha
 			IncludeTasks:       true,
 			CollectDiskMetrics: true,
 			Targets:            dockerReportTargets(ws.cfg),
+			StateDir:           ws.cfg.StateDir,
 			MonitoringOnly:     ws.cfg.CommandAuthorityProfile == hostagent.CommandAuthorityMonitoringOnly,
 
 			// Local opt-outs restrict the service as they do the foreground runtime.

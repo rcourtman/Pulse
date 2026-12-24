@@ -540,6 +540,9 @@ In the Docker host drawer, **Check updates** (and **Update all** when shown) req
   ID in `v6.12.0`+) and running state. Removal, rename or restart can fail too.
   A failed banner does not prove that the original container is running or that
   no change occurred.
+- **Interrupted update** (`v6.12.0`+): if the agent or the host stops halfway,
+  the agent puts the original container back under its name and starts it the
+  next time the agent starts, unless the replacement is already running.
 - **Limited verification**: the running replacement is inspected after a short
   wait and rejected if stopped, restarting over and over or explicitly
   unhealthy. A missing healthcheck

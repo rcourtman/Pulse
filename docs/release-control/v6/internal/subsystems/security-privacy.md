@@ -2073,6 +2073,11 @@ Proofs: `TestPatrolInvestigationTelemetry*`,
 reject inconsistent partitions and older-schema spoofing. Aggregate proofs
 retain null counts for unmeasured/older installs and reject extra content.
 
+Shutdown in `pkg/server/server.go` gives open HTTP requests three seconds and
+then closes them, so an event stream cannot use up Docker's ten-second stop
+window before state is saved and the databases are closed.
+`TestStopHTTPServersClosesOpenStreams` is the proof.
+
 ## Canonical Files
 
 1. `SECURITY.md`

@@ -805,6 +805,7 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 			CollectFailureLogs:         cfg.EnableFailureLogs,
 			AllowLiveLogs:              cfg.EnableLiveLogs,
 			ComposeSourcesFile:         cfg.ComposeSourcesFile,
+			StateDir:                   cfg.StateDir,
 			Runtime:                    cfg.DockerRuntime,
 			LogLevel:                   cfg.LogLevel,
 			Logger:                     &logger,

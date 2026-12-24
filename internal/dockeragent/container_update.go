@@ -572,6 +572,27 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		inheritPodmanEntrypoint(recreatePlan.config, oldImage)
 	}
 
+	if !a.beginContainerUpdate(containerID) {
+		result.Error = "Another update of this container is still in progress"
+		result.ReasonCode = agentexec.ActionRefusalTargetStateChanged
+		return result
+	}
+	defer a.endContainerUpdate(containerID)
+	record := updateRecord{
+		OriginalID: containerID, Name: result.ContainerName, WasRunning: wasRunning,
+		StartedAt: current.State.StartedAt, RestartPolicy: current.HostConfig.RestartPolicy, NewImageID: pulledImageID,
+		StopDeadline: stopDeadline(current.Config),
+	}
+	if err := a.saveUpdateRecord(record); err != nil {
+		a.logger.Warn().Err(err).Msg("Could not record the container update; it cannot be recovered if the agent stops halfway")
+	}
+	// A rollback that did not succeed keeps its record, so it is tried again.
+	defer func() {
+		if result.Success || !result.RollbackAttempted || result.RolledBack {
+			a.removeUpdateRecord(containerID)
+		}
+	}()
+
 	// 3. Stop the current container (only if it was running).
 	if wasRunning {
 		reportProgress(fmt.Sprintf("Stopping container %s...", result.ContainerName))
@@ -592,6 +613,13 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 
 		a.logger.Info().Str("container", result.ContainerName).Msg("Container stopped")
 	}
+
+	a.keepBackupStopped(ctx, containerID, record.RestartPolicy)
+	defer func() {
+		if !result.Success {
+			a.restoreRestartPolicy(ctx, containerID, record.RestartPolicy)
+		}
+	}()
 
 	// 4. Rename the old container for backup
 	backupName := result.ContainerName + backupContainerMarker + nowFn().Format("20060102_150405")
@@ -636,6 +664,10 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	result.NewContainerID = newContainerID
 	result.ContainerID = newContainerID
 	a.logger.Info().Str("newContainerId", newContainerID).Msg("New container created")
+	record.ReplacementID = newContainerID
+	if err := a.saveUpdateRecord(record); err != nil {
+		a.logger.Warn().Err(err).Msg("Could not add the new container to the update record")
+	}
 
 	// 6. Restore every additional network before starting the replacement.
 	for _, attachment := range recreatePlan.additionalNetworks {
