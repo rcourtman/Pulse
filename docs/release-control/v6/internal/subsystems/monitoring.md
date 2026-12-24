@@ -6252,7 +6252,8 @@ service-history reads plus denial/recovery without fabricated samples.
    with `HEAD` and ask once more with `GET`, inside the same timeout, when
    `HEAD` gets `405`, any server error, or a dropped connection, because small
    servers often implement `GET` only. The `GET` answer is the verdict. When
-   `GET` gets no answer, the status `HEAD` got is reported. The two requests
+   `GET` gets no answer, a server error `HEAD` got is reported, except `501`,
+   which like `405` only means the server has no `HEAD`. The two requests
    never share a connection. Explicit application contracts instead execute their bounded
    `HEAD`, `GET`, or `POST` request exactly once, distinguish a received HTTP
    response from an application assertion failure, and inspect no more than

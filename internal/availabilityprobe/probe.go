@@ -434,8 +434,11 @@ func probeHTTP(ctx context.Context, target config.AvailabilityTarget, timeout ti
 		if resp.StatusCode != http.StatusMethodNotAllowed && resp.StatusCode < http.StatusInternalServerError {
 			return ProbeResult{Outcome: OutcomeReachable, TransportOutcome: OutcomeReachable, Certificate: certificate}, nil
 		}
-		headAnswer = &ProbeResult{Outcome: OutcomeUnreachable, TransportOutcome: OutcomeReachable, Certificate: certificate}
-		headErr = fmt.Errorf("http probe returned status %d", resp.StatusCode)
+		// 405 and 501 say only that the server has no HEAD, not what is wrong.
+		if resp.StatusCode != http.StatusMethodNotAllowed && resp.StatusCode != http.StatusNotImplemented {
+			headAnswer = &ProbeResult{Outcome: OutcomeUnreachable, TransportOutcome: OutcomeReachable, Certificate: certificate}
+			headErr = fmt.Errorf("http probe returned status %d", resp.StatusCode)
+		}
 	} else if ctxErr := ctx.Err(); ctxErr != nil {
 		return httpTransportFailure(ctxErr)
 	}

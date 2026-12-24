@@ -580,23 +580,36 @@ func TestHTTPCheckAsksWithGETBeforeCallingAServerDown(t *testing.T) {
 	}
 }
 
-func TestHTTPCheckKeepsTheHEADErrorWhenGETGetsNoAnswer(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodHead {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
-		}
-		<-r.Context().Done()
-	}))
-	defer server.Close()
-	result, err := DetailedResult(context.Background(), config.AvailabilityTarget{
-		Address: server.URL, Protocol: config.AvailabilityProbeHTTP, Enabled: true, TimeoutMillis: 500,
-	})
-	if result.Outcome != OutcomeUnreachable || result.TransportOutcome != OutcomeReachable {
-		t.Fatalf("outcome = %q, transport = %q", result.Outcome, result.TransportOutcome)
-	}
-	if err == nil || !strings.Contains(err.Error(), "503") {
-		t.Fatalf("error = %v, want the 503 the server answered", err)
+func TestHTTPCheckReasonWhenGETGetsNoAnswer(t *testing.T) {
+	for _, tc := range []struct {
+		head          int
+		wantTransport Outcome
+		blamesHEAD    bool
+	}{
+		{http.StatusServiceUnavailable, OutcomeReachable, true},
+		// These say only that the server has no HEAD.
+		{http.StatusMethodNotAllowed, OutcomeUnreachable, false},
+		{http.StatusNotImplemented, OutcomeUnreachable, false},
+	} {
+		t.Run(http.StatusText(tc.head), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodHead {
+					w.WriteHeader(tc.head)
+					return
+				}
+				<-r.Context().Done()
+			}))
+			defer server.Close()
+			result, err := DetailedResult(context.Background(), config.AvailabilityTarget{
+				Address: server.URL, Protocol: config.AvailabilityProbeHTTP, Enabled: true, TimeoutMillis: 500,
+			})
+			if result.Outcome != OutcomeUnreachable || result.TransportOutcome != tc.wantTransport {
+				t.Fatalf("outcome = %q, transport = %q, want transport %q", result.Outcome, result.TransportOutcome, tc.wantTransport)
+			}
+			if err == nil || strings.Contains(err.Error(), "returned status") != tc.blamesHEAD {
+				t.Fatalf("error = %v, want the HEAD status named: %t", err, tc.blamesHEAD)
+			}
+		})
 	}
 }
 
