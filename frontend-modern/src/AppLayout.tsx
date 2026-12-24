@@ -890,7 +890,17 @@ export function AppLayout(props: AppLayoutProps) {
                 </span>
               </Show>
               <Show when={props.versionInfo()?.channel === 'rc'}>
-                <PreviewTag />
+                {/* Two header buttons leave no room for this on a narrow phone, and the
+                    header would wrap. A page in preview carries its own tag. */}
+                <span
+                  class={
+                    isFeatureAvailable('summary') && isFeatureAvailable('softwareUpdates')
+                      ? 'hidden min-[430px]:contents'
+                      : 'contents'
+                  }
+                >
+                  <PreviewTag />
+                </span>
               </Show>
             </div>
           </div>
