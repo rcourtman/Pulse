@@ -1,7 +1,7 @@
 import { MemoryRouter, Route, Router } from '@solidjs/router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import {
   recordInfrastructureMapExport,
@@ -4178,4 +4178,65 @@ it('shortens the Patrol pill on a phone', () => {
   } finally {
     rounds.mockRestore();
   }
+});
+
+describe('Patrol on a tile that stands for several resources', () => {
+  const looked = (id: string, state: 'ok' | 'attention' | 'unknown', summary = '') => ({
+    resource_id: id,
+    name: id,
+    type: 'storage',
+    state,
+    issues: summary ? [{ check_id: 'space', state: 'attention', summary }] : [],
+  });
+  const hostsWithLocal = () =>
+    ['1', '2'].flatMap((n) => [
+      resource({ id: `pve-${n}`, type: 'agent', name: `pve-${n}`, platformType: 'proxmox-pve' }),
+      resource({
+        id: `local-${n}`,
+        type: 'storage',
+        name: 'local',
+        platformType: 'proxmox-pve',
+        parentId: `pve-${n}`,
+        parentName: `pve-${n}`,
+        status: 'online',
+        disk: { current: 91, total: 100_000_000_000, used: 91_000_000_000 },
+      }),
+    ]);
+  const tileFor = (name: string, resources: Resource[], answers: Record<string, unknown>) => {
+    const rounds = vi
+      .spyOn(patrolRoundsStore, 'forResource')
+      .mockImplementation((id) => answers[id] as ReturnType<typeof patrolRoundsStore.forResource>);
+    onTestFinished(() => rounds.mockRestore());
+    resourcesMock.read = () => resources;
+    const { container } = render(() => <InfrastructureMapSurface />);
+    fireEvent.click(screen.getByRole('button', { name: 'By role' }));
+    const tiles = [...container.querySelectorAll(`[aria-label^="${name},"]`)];
+    expect(tiles).toHaveLength(1);
+    return tiles[0];
+  };
+
+  it('says what Patrol found on any of them, and opens that one', () => {
+    const other = tileFor('local', hostsWithLocal(), {});
+    const plain = other.getAttribute('href');
+    cleanup();
+    const tile = tileFor('local', hostsWithLocal(), {
+      'local-1': looked('local-1', 'ok'),
+      'local-2': looked('local-2', 'attention', 'The disk is 91% full.'),
+    });
+    expect(tile.getAttribute('aria-label')).toContain('Patrol: The disk is 91% full.');
+    expect(tile.getAttribute('aria-label')).not.toContain('Nothing needs you');
+    expect(tile.getAttribute('href')).toContain('local-2');
+    expect(plain).toContain('local-1');
+  });
+
+  it('does not call them well while Patrol could not check one', () => {
+    const answers = { 'local-1': looked('local-1', 'ok'), 'local-2': looked('local-2', 'unknown') };
+    const tile = tileFor('local', hostsWithLocal(), answers);
+    expect(tile.getAttribute('aria-label')).not.toContain('Patrol');
+    cleanup();
+    answers['local-2'] = looked('local-2', 'ok');
+    expect(tileFor('local', hostsWithLocal(), answers).getAttribute('aria-label')).toContain(
+      'Nothing needs you',
+    );
+  });
 });

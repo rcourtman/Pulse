@@ -45,7 +45,11 @@ import {
   countPatrolWatches,
   describePatrolWatchCount,
 } from '@/features/patrol/patrolWatchPresentation';
-import { patrolPresenceFor, usePatrolPresence } from '@/features/patrol/patrolPresence';
+import {
+  patrolPresenceFor,
+  patrolPresenceForAny,
+  usePatrolPresence,
+} from '@/features/patrol/patrolPresence';
 import { buildPatrolWorkspacePath } from '@/features/patrol/patrolWorkspaceRouting';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
@@ -1279,9 +1283,12 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
         from: 'map',
       });
     }
-    return hit ? hrefForResourceId(hit.id) : null;
+    if (!hit) return null;
+    // A tile that stands for several opens the one its Patrol mark is about.
+    const flagged = hit.memberIds?.find((id) => patrolPresenceFor(id)?.tone === 'attention');
+    return (flagged && hrefForResourceId(flagged)) || hrefForResourceId(hit.id);
   };
-  const patrolFor = patrolPresenceFor;
+  const patrolFor = (hit: MapHit) => patrolPresenceForAny(hit.memberIds ?? [hit.id]);
   const patrolCount = createMemo(() => countPatrolWatches(patrolWatchStore.all()));
   const patrolStatus = createMemo(() => {
     const rounds = patrolRoundsStore.rounds();
@@ -1345,7 +1352,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
         density: density(),
         canAddCheck: canAddCheck(),
         showArrowHint: byKeys() && !arrowsUsed() && hits().length > 1,
-        patrol: patrolFor(hit.id),
+        patrol: patrolFor(hit),
       });
     }
     const network = hoveredNetworkInfo();
@@ -2148,7 +2155,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
       [
         found.hit.name,
         ...hitLines(found.hit, density()),
-        ...(patrolFor(found.hit.id) ? [patrolFor(found.hit.id)!.label] : []),
+        ...(patrolFor(found.hit) ? [patrolFor(found.hit)!.label] : []),
         !opens ? '' : found.hit.checkAddress ? 'Tap again to add a check' : 'Tap again to open',
       ]
         .filter(Boolean)

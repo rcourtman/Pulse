@@ -108,6 +108,8 @@ export interface DiagramTile {
   zfsState?: string;
   rebuildInProgress?: boolean;
   zfsErrorCount?: number;
+  /** Every resource a merged tile stands for, where that is more than its own id. */
+  memberIds?: string[];
   cpu?: number;
   memory?: number;
   netRxBytes?: number;
@@ -1042,6 +1044,7 @@ const poolTiles = (
           ...(zfsState ? { zfsState } : {}),
           ...(rebuildInProgress ? { rebuildInProgress: true } : {}),
           ...(zfsErrorTotal > 0 ? { zfsErrorCount: zfsErrorTotal } : {}),
+          ...(members.length > 1 ? { memberIds: members.map((member) => member.id) } : {}),
           navigable: true,
         },
         pools: members,
@@ -1469,6 +1472,7 @@ export function buildServiceDiagram(
     const tile = allTilesById.get(guestId);
     if (!tile) continue;
     allTilesById.set(container.id, tile);
+    tile.memberIds = [guestId, container.id];
     tile.links = [...(tile.links ?? []), `Runs in Docker as ${container.name}`];
     if (!tile.detail && container.detail) tile.detail = container.detail;
     if (container.ingressHosts?.length && !ingressHostsById.has(guestId)) {

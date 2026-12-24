@@ -3466,6 +3466,8 @@ describe('a guest and the one container that is its app', () => {
     expect(pve.stacks).toEqual([]);
     expect(pve.looseTiles.map((tile) => tile.id)).toEqual(['ct-105']);
     expect(guestTile(diagram).links).toContain('Runs in Docker as frigate');
+    // Patrol is asked about both, so a problem with either marks the tile.
+    expect(guestTile(diagram).memberIds).toHaveLength(2);
   });
 
   it('leaves the other containers in the box with the guest', () => {

@@ -339,6 +339,24 @@ describe('buildInfrastructureMapModel', () => {
 });
 
 describe('resolveMapHealth', () => {
+  it('draws storage somebody switched off as off, and unread storage as unknown', () => {
+    const storage = (enabled: boolean, extra: Partial<Resource> = {}) =>
+      resource({
+        id: 's',
+        type: 'storage',
+        name: 'old-nfs',
+        status: 'unknown',
+        storage: { enabled },
+        ...extra,
+      });
+    const unknown = { health: { verdict: 'unknown', reasons: [{ code: 'status_unknown' }] } };
+    expect(resolveMapHealth(storage(false, unknown as Partial<Resource>))).toBe('off');
+    expect(resolveMapHealth(storage(false))).toBe('off');
+    expect(resolveMapHealth(storage(true, unknown as Partial<Resource>))).toBe('unknown');
+    const stale = { health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale' }] } };
+    expect(resolveMapHealth(storage(false, stale as Partial<Resource>))).toBe('stale');
+  });
+
   it('trusts the registry verdict over the raw status', () => {
     expect(
       resolveMapHealth(

@@ -1223,6 +1223,10 @@ const isExplicitlyPoweredOffWorkload = (resource: Resource): boolean => {
   return false;
 };
 
+/** Proxmox storage somebody switched off, which the Storage page calls Disabled. */
+const isSwitchedOffStorage = (resource: Resource): boolean =>
+  resource.storage?.enabled === false && resource.status === 'unknown';
+
 const reportedMapHealth = (resource: Resource): MapHealth => {
   const verdict = resource.health?.verdict;
   if (verdict) {
@@ -1230,6 +1234,7 @@ const reportedMapHealth = (resource: Resource): MapHealth => {
     if (verdict === 'critical' || verdict === 'attention') return verdict;
     if (hasCollectionErrorMapResourceTelemetry(resource)) return 'attention';
     if (hasStaleMapSourceStatus(resource)) return 'stale';
+    if (verdict === 'unknown' && isSwitchedOffStorage(resource)) return 'off';
     return verdict;
   }
   switch (resource.status) {
@@ -1251,7 +1256,7 @@ const reportedMapHealth = (resource: Resource): MapHealth => {
     case 'paused':
       return 'off';
     default:
-      return 'unknown';
+      return isSwitchedOffStorage(resource) ? 'off' : 'unknown';
   }
 };
 
