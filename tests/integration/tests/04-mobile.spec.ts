@@ -628,3 +628,23 @@ test.describe("Mobile viewport flows", () => {
   });
 
 });
+
+// Touch and a coarse pointer, whichever project runs the file: the rules below
+// depend on them, not only on the width.
+test.describe("Phone reading and typing", () => {
+  test.use({
+    viewport: { width: 320, height: 568 },
+    isMobile: true,
+    hasTouch: true,
+  });
+
+  test("search fields are large enough that iOS does not zoom into them", async ({ page }) => {
+    await ensureAuthenticated(page);
+    for (const route of ["/proxmox/overview", "/docker/overview"]) {
+      await gotoMobileRoute(page, route);
+      const search = page.locator("main input").first();
+      await expect(search).toBeVisible();
+      await expect(search).toHaveCSS("font-size", "16px");
+    }
+  });
+});

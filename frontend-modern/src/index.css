@@ -811,6 +811,19 @@
     padding: var(--pulse-panel-padding);
   }
 
+  /* iOS zooms the page into any field whose text is under 16px and leaves it
+     zoomed, so every field a phone can type in or open is 16px there. The type
+     exclusions also give the rule the weight to beat a text-xs utility.
+     `compact-select` is for a select that shares a line with tabs. */
+  @media (pointer: coarse) and (max-width: 63.999rem) {
+    input:not([type='checkbox'], [type='radio'], [type='range']),
+    textarea:not([type='hidden']),
+    select:not(.compact-select),
+    div.search-completion {
+      font-size: 1rem;
+    }
+  }
+
   @media (max-width: 640px) {
     .pulse-panel {
       padding: 0.25rem;
@@ -845,7 +858,6 @@
       min-height: 2.25rem;
       padding-top: 0.25rem;
       padding-bottom: 0.25rem;
-      font-size: 0.75rem;
     }
 
     .filter-bar > div > div:first-child button {
