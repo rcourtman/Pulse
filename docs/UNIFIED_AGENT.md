@@ -1227,11 +1227,10 @@ not proof that Pulse removed a server record or revoked every credential.
 
 For Windows, use the [privately prepared PowerShell installer](#windows-powershell-run-as-administrator)
 in an Administrator session, not the Unix script. Use the same prepared
-session, or set `$installerFile` to the already inspected private script path:
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
-```
+session, or set `$installerFile` to the already inspected private script path.
+In a new session, first run
+`Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force`, which
+lets that session alone run the script:
 
 ```powershell
 & $installerFile -Uninstall $true
