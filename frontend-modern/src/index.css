@@ -27,6 +27,9 @@
    hover-capable pointers unless the variant is redefined. */
 @custom-variant hover (&:hover);
 
+/* A phone too short for full-size extras: any small one, or one on its side. */
+@custom-variant short-phone (@media (pointer: coarse) and (max-height: 43rem));
+
 /*
  * v3 spacing between children: the margin goes on every visible child after
  * the first and overrides that child's own margin utilities. v4 instead puts
@@ -365,7 +368,7 @@
     box-shadow: 0 0 0 1000px var(--color-bg-surface) inset;
   }
 
-  /* The document root never scrolls: the app shell is h-screen with
+  /* The document root never scrolls: the app shell is h-dvh with
      overflow hidden and .app-scroll-shell owns vertical scrolling.
      Forcing a root scrollbar here would reserve a dead gutter at the
      right viewport edge and shift every fixed right-anchored element

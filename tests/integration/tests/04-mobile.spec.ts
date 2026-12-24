@@ -647,4 +647,11 @@ test.describe("Phone reading and typing", () => {
       await expect(search).toHaveCSS("font-size", "16px");
     }
   });
+
+  test("sign in fits a small phone without scrolling", async ({ page }) => {
+    await page.goto("/");
+    const signIn = page.getByRole("button", { name: /^Sign in/ });
+    await expect(signIn).toBeInViewport({ ratio: 1 });
+    await expect(page.getByLabel(/username/i)).toBeInViewport({ ratio: 1 });
+  });
 });
