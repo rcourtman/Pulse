@@ -256,13 +256,16 @@ and inspect the script first; do not use `Invoke-Expression` on a web response:
 
 ```powershell
 $installerFile = Join-Path $setupDir 'install.ps1'
-Invoke-WebRequest -Uri 'https://pulse.example.com/install.ps1' -OutFile $installerFile -ErrorAction Stop
+Invoke-WebRequest -UseBasicParsing -Uri 'https://pulse.example.com/install.ps1' -OutFile $installerFile -ErrorAction Stop
 ```
 
-Only after a successful download and inspection, run the saved script. Clear
-an old `PULSE_TOKEN` environment value so it cannot override the file:
+Only after a successful download and inspection, run the saved script. Windows
+blocks script files by default, so the first line allows them in this window
+only. Clear an old `PULSE_TOKEN` environment value so it cannot override the
+file:
 
 ```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 Remove-Item Env:PULSE_TOKEN -ErrorAction SilentlyContinue
 & $installerFile -Url 'https://pulse.example.com' -TokenFile $tokenFile
 ```
@@ -1227,6 +1230,7 @@ in an Administrator session, not the Unix script. Use the same prepared
 session, or set `$installerFile` to the already inspected private script path:
 
 ```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 & $installerFile -Uninstall $true
 ```
 
