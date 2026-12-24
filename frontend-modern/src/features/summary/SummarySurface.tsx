@@ -7,7 +7,6 @@ import {
   createMemo,
   createSignal,
   onMount,
-  type JSX,
 } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import LayoutListIcon from 'lucide-solid/icons/layout-list';
@@ -15,7 +14,6 @@ import { recordSummaryOpen } from '@/api/summaryActivity';
 import { FeaturePreviewTag } from '@/components/FeatureRelease';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { ProgressBar } from '@/components/shared/ProgressBar';
 import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { useWebSocket } from '@/contexts/appRuntime';
 import { useNotificationDeliveryHealth } from '@/features/alerts/useNotificationDeliveryHealth';
@@ -40,57 +38,44 @@ import {
   sessionCanReadNotificationHealth,
 } from '@/stores/sessionSettingsCapabilities';
 import { formatRelativeTime } from '@/utils/format';
-import { getMetricColorClass } from '@/utils/metricThresholds';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getStartPage, setStartPage } from '@/utils/startPage';
-import { HostCard, RailRow, RowLink, ToneDot, UpkeepRow, toneTextClass } from './SummaryRows';
+import {
+  FactRow,
+  HostHeadings,
+  HostRow,
+  PoolRow,
+  RowLink,
+  ToneDot,
+  UpkeepRow,
+  toneTextClass,
+} from './SummaryRows';
 import { createSummaryFold } from './summaryFolds';
 import {
   EMPTY_SUMMARY,
   buildSummaryModel,
   describeAlertDelivery,
+  isSummaryProblem,
   summaryHeadline,
+  type SummaryHost,
   type SummaryModel,
+  type SummaryTone,
 } from './summaryModel';
 
-const NEEDS_SHOWN = 10;
-const HEALTHY_POOLS_SHOWN = 3;
-const CHECKS_SHOWN = 6;
-/** Above this, healthy guests fold into their host's line. Nine in ten installs are below it. */
-const GUESTS_LISTED = 100;
+// The page is one screen on a typical install, and two on a phone. Nine in ten
+// installs have nine hosts or fewer.
+const SHOWN = { needs: 10, hosts: 12, pools: 5 };
+const SHOWN_ON_PHONE = { needs: 5, hosts: 9, pools: 3 };
+/** Guests are listed from the start only where every one of them fits on that screen. */
+const LINES_FOR_HOSTS_AND_GUESTS = 18;
 
 const linkClass = 'text-blue-700 hover:underline dark:text-blue-300';
-
-function RailSection(props: {
-  title: string;
-  link?: { href: string; label: string };
-  children: JSX.Element;
-}) {
-  return (
-    <section class="rounded-md border border-border bg-surface p-2">
-      <div class="mb-1 flex items-baseline justify-between gap-2 px-1">
-        <h2 class="text-xs font-semibold text-base-content">{props.title}</h2>
-        <Show when={props.link}>
-          {(link) => (
-            <A
-              href={link().href}
-              class={`-my-1.5 inline-flex min-h-7 shrink-0 items-center text-[11px] sm:-my-1 sm:min-h-6 ${linkClass}`}
-            >
-              {link().label}
-            </A>
-          )}
-        </Show>
-      </div>
-      {props.children}
-    </section>
-  );
-}
 
 export function SummarySurface() {
   const { resources, loading, error, refetch } = useResources();
   const ws = useWebSocket();
   const kioskMode = useKioskMode();
-  const { isMobile } = useBreakpoint();
+  const { isMobile, isAtLeast } = useBreakpoint();
   const now = useRelativeTimeNow();
   const delivery = useNotificationDeliveryHealth();
   const canReadDelivery = () => sessionCanReadNotificationHealth();
@@ -125,11 +110,38 @@ export function SummarySurface() {
   const [model, setModel] = createStore<SummaryModel>({ ...EMPTY_SUMMARY });
   createComputed(() => setModel(reconcile(compute(), { key: 'id' })));
 
+  const shown = () => (isMobile() ? SHOWN_ON_PHONE : SHOWN);
   const [allNeeds, setAllNeeds] = createSummaryFold('needs');
-  const needs = () => (allNeeds() ? model.needs : model.needs.slice(0, NEEDS_SHOWN));
-  const fold = () => isMobile() || model.guestCount > GUESTS_LISTED;
-  const hasProxmox = () => model.groups.some((group) => group.id === 'proxmox');
-  const isEmpty = () => model.hostCount === 0 && model.checks.length === 0;
+  const needs = () => (allNeeds() ? model.needs : model.needs.slice(0, shown().needs));
+  const moreNeeds = () => {
+    const hidden = model.needs.slice(shown().needs);
+    const critical = hidden.filter((need) => need.tone === 'critical').length;
+    return `Show ${hidden.length} more${critical ? `, ${critical} critical` : ''}`;
+  };
+
+  const [allHosts, setAllHosts] = createSummaryFold('hosts');
+  const marked = (host: SummaryHost) => host.tone !== 'ok' || host.troubled > 0;
+  /** Those with something to say first claim a place, and each stays in its order. */
+  const hosts = () => {
+    const room = shown().hosts;
+    if (allHosts() || model.hosts.length <= room) return model.hosts;
+    const chosen = new Set(
+      [
+        ...model.hosts.filter((host) => isSummaryProblem(host.tone)),
+        ...model.hosts.filter((host) => !isSummaryProblem(host.tone) && marked(host)),
+        ...model.hosts.filter((host) => !marked(host)),
+      ]
+        .slice(0, room)
+        .map((host) => host.id),
+    );
+    return model.hosts.filter((host) => chosen.has(host.id));
+  };
+  const guestsFit = () =>
+    !isMobile() &&
+    model.hosts.length + Math.ceil(model.guestCount / (isAtLeast('xl') ? 2 : 1)) <=
+      LINES_FOR_HOSTS_AND_GUESTS;
+  const hasProxmox = () => model.hosts.some((host) => host.platform === 'Proxmox');
+  const isEmpty = () => model.hosts.length === 0 && model.checks.total === 0;
 
   const guestIds = createMemo(() =>
     resources()
@@ -146,14 +158,39 @@ export function SummarySurface() {
       ? summarizeProtection(postures.postures(), postures.policy())
       : null,
   );
+  const backupFact = (): {
+    text: string;
+    tone: SummaryTone;
+    exceptions?: { text: string; tone: SummaryTone }[];
+  } => {
+    const verdict = backups();
+    if (!verdict) {
+      return postures.response.error
+        ? { text: 'Status could not be read', tone: 'warning' }
+        : { text: 'Reading...', tone: 'quiet' };
+    }
+    return {
+      text: verdict.headline,
+      tone: verdict.exceptions.some((one) => one.tone !== 'unknown') ? 'warning' : 'ok',
+      exceptions: verdict.exceptions.map((one) => ({
+        text: `${one.label}: ${one.count.toLocaleString()}`,
+        tone: one.tone === 'unknown' ? 'quiet' : 'warning',
+      })),
+    };
+  };
   const alertDelivery = () =>
     canReadDelivery()
       ? describeAlertDelivery(delivery.deliveryHealth(), delivery.phonePushes())
       : null;
 
-  // Everything marked, then the fullest of the rest.
-  const pools = () => model.pools.slice(0, model.poolsMarked + HEALTHY_POOLS_SHOWN);
-  const checks = () => model.checks.slice(0, Math.max(CHECKS_SHOWN, model.checksDown));
+  const pools = () => model.pools.slice(0, shown().pools);
+  const connections = () => {
+    const [first, ...others] = model.unread;
+    if (!first) return 'All working';
+    return others.length === 0
+      ? `${first.name}: ${first.text}`
+      : `${model.unread.length} of ${model.hosts.length} can't be read`;
+  };
 
   const [startsHere, setStartsHere] = createSignal(getStartPage() === 'summary');
   const chooseStart = (here: boolean) => {
@@ -232,240 +269,214 @@ export function SummarySurface() {
           </Show>
         }
       >
-        <section
-          class="rounded-md border border-border bg-surface p-2 sm:p-3"
-          aria-labelledby="summary-needs"
-          data-testid="summary-needs"
-        >
-          <h2 id="summary-needs" class="px-1 text-base font-semibold text-base-content">
-            {summaryHeadline(model)}
-          </h2>
-          <ul hidden={model.needs.length === 0} class="mt-1">
-            <For each={needs()}>
-              {(need) => (
-                <li>
-                  <RowLink
-                    href={need.href}
-                    title={[need.text, ...need.others].join('\n')}
-                    class="grid min-h-9 grid-cols-[0.5rem_minmax(0,1fr)_auto] content-center items-baseline gap-x-2 rounded-sm px-1 py-1 text-xs sm:min-h-6 sm:grid-cols-[0.5rem_14rem_minmax(0,1fr)_auto] sm:py-0.5 lg:grid-cols-[0.5rem_20rem_minmax(0,1fr)_auto] xl:grid-cols-[0.5rem_26rem_minmax(0,1fr)_auto]"
-                  >
-                    <span class="self-center">
-                      <ToneDot tone={need.tone} />
-                    </span>
-                    <span class="min-w-0 truncate font-medium text-base-content">
-                      {need.subject}
-                      <Show when={need.where}>
-                        <span class="font-normal text-muted"> on {need.where}</span>
-                      </Show>
-                    </span>
-                    <span class="col-span-2 col-start-2 row-start-2 min-w-0 sm:col-span-1 sm:col-start-3 sm:row-start-1 sm:truncate">
-                      <span class={toneTextClass(need.tone)}>
-                        {need.tone === 'critical' ? 'Critical: ' : ''}
-                      </span>
-                      {need.text}
-                      <Show when={need.others.length > 0}>
-                        <span class="text-muted"> and {need.others.length} more</span>
-                      </Show>
-                    </span>
-                    <span class="col-start-3 row-start-1 text-right tabular-nums text-muted sm:col-start-4">
-                      <Show when={need.sinceMs}>
-                        {formatRelativeTime(need.sinceMs, { compact: true, now: now() })}
-                      </Show>
-                    </span>
-                  </RowLink>
-                </li>
-              )}
-            </For>
-          </ul>
-          <Show when={model.needs.length > NEEDS_SHOWN}>
-            <button
-              type="button"
-              class={`min-h-9 px-1 text-xs sm:min-h-6 ${linkClass}`}
-              aria-expanded={allNeeds()}
-              onClick={() => setAllNeeds(!allNeeds())}
+        <div class="grid items-start gap-2 lg:grid-cols-[minmax(0,1fr)_19rem]">
+          <div class="min-w-0 space-y-2">
+            <section
+              class="rounded-md border border-border bg-surface p-2"
+              aria-labelledby="summary-needs"
+              data-testid="summary-needs"
             >
-              {allNeeds() ? 'Show fewer' : `Show ${model.needs.length - NEEDS_SHOWN} more`}
-            </button>
-          </Show>
-          <Show when={model.upkeep.length > 0}>
-            <div class="mt-1 border-t border-border-subtle pt-1.5" data-testid="summary-upkeep">
-              <h3 class="px-1 text-xs font-semibold text-muted">When you have time</h3>
-              <ul>
-                <For each={model.upkeep}>{(job) => <UpkeepRow job={job} />}</For>
-              </ul>
-            </div>
-          </Show>
-          <div class="flex flex-wrap items-center gap-x-4 px-1 text-xs text-muted">
-            <Show when={model.acknowledgedAlerts > 0}>
-              <A href="/alerts" class={`inline-flex min-h-7 items-center sm:min-h-6 ${linkClass}`}>
-                {model.acknowledgedAlerts} acknowledged
-              </A>
-            </Show>
-            <Show when={model.minorFindings > 0}>
-              <A
-                href={PATROL_PATH}
-                class={`inline-flex min-h-7 items-center sm:min-h-6 ${linkClass}`}
-              >
-                {model.minorFindings} minor from Patrol
-              </A>
-            </Show>
-            <Show when={model.patrol}>
-              {(patrol) => (
-                <A
-                  href={PATROL_PATH}
-                  class={`inline-flex min-h-7 items-center sm:min-h-6 ${linkClass}`}
-                >
-                  Patrol checked {patrol().checked.toLocaleString()}{' '}
-                  {patrol().checked === 1 ? 'thing' : 'things'}
-                  <Show when={patrol().atMs}>
-                    {' '}
-                    {formatRelativeTime(patrol().atMs, { now: now() })}
-                  </Show>
-                </A>
-              )}
-            </Show>
-          </div>
-        </section>
-
-        <div class="grid gap-2 lg:grid-cols-[minmax(0,1fr)_19rem]">
-          <div class="space-y-2">
-            <For each={model.groups}>
-              {(group) => (
-                <section aria-label={group.label}>
-                  <div class="flex items-baseline justify-between px-2 pb-0.5">
-                    <h2 class="text-xs font-semibold text-muted">{group.label}</h2>
-                  </div>
-                  <div class="columns-1 gap-2 xl:columns-2 2xl:columns-3">
-                    <For each={group.hosts}>{(host) => <HostCard host={host} fold={fold()} />}</For>
-                  </div>
-                </section>
-              )}
-            </For>
-          </div>
-
-          <div class="space-y-2">
-            <Show when={model.pools.length > 0}>
-              <RailSection
-                title="Storage"
-                link={
-                  hasProxmox()
-                    ? { href: buildProxmoxPath('storage'), label: 'Proxmox storage' }
-                    : undefined
-                }
-              >
-                <ul>
-                  <For each={pools()}>
-                    {(pool) => (
-                      <RailRow {...pool}>
-                        <Show when={pool.usedPercent !== undefined}>
-                          <span class="w-10 shrink-0">
-                            <ProgressBar
-                              value={pool.usedPercent!}
-                              class="h-1.5"
-                              fillClass={getMetricColorClass(pool.usedPercent!, 'disk')}
-                            />
+              <h2 id="summary-needs" class="px-1 text-base font-semibold text-base-content">
+                {summaryHeadline(model)}
+              </h2>
+              <ul hidden={model.needs.length === 0} class="mt-1">
+                <For each={needs()}>
+                  {(need) => (
+                    <li>
+                      <RowLink
+                        href={need.href}
+                        title={[need.text, ...need.others].join('\n')}
+                        class="grid min-h-9 grid-cols-[0.5rem_minmax(0,1fr)_auto] content-center items-baseline gap-x-2 rounded-sm px-1 py-1 text-xs sm:min-h-6 sm:grid-cols-[0.5rem_14rem_minmax(0,1fr)_auto] sm:py-0.5 xl:grid-cols-[0.5rem_20rem_minmax(0,1fr)_auto]"
+                      >
+                        <span class="self-center">
+                          <ToneDot tone={need.tone} />
+                        </span>
+                        <span class="min-w-0 truncate font-medium text-base-content">
+                          {need.subject}
+                          <Show when={need.where}>
+                            <span class="font-normal text-muted"> on {need.where}</span>
+                          </Show>
+                        </span>
+                        <span class="col-span-2 col-start-2 row-start-2 min-w-0 sm:col-span-1 sm:col-start-3 sm:row-start-1 sm:truncate">
+                          <span class={toneTextClass(need.tone)}>
+                            {need.tone === 'critical' ? 'Critical: ' : ''}
                           </span>
-                          <span class="w-8 text-right">{Math.round(pool.usedPercent!)}%</span>
-                        </Show>
-                      </RailRow>
-                    )}
-                  </For>
-                </ul>
-                <Show when={model.pools.length > pools().length}>
-                  <p class="px-1 pt-1 text-[11px] text-muted">
-                    {model.pools.length - pools().length} more, all less full
-                  </p>
-                </Show>
-              </RailSection>
-            </Show>
-
-            <Show when={guestIds().length > 0}>
-              <RailSection
-                title="Backups"
-                link={{ href: PROXMOX_BACKUPS_PATH, label: 'All backups' }}
-              >
-                <Show
-                  when={backups()}
-                  fallback={
-                    <p class="px-1 text-xs text-muted">
-                      {postures.response.error
-                        ? 'Backup status could not be read'
-                        : 'Checking backups...'}
-                    </p>
-                  }
-                >
-                  {(verdict) => (
-                    <>
-                      <p class="px-1 text-xs text-base-content">{verdict().headline}</p>
-                      <ul>
-                        <For each={verdict().exceptions}>
-                          {(exception) => (
-                            <li class="flex justify-between gap-2 px-1 text-xs">
-                              <span
-                                class={
-                                  exception.tone === 'unknown'
-                                    ? 'text-muted'
-                                    : toneTextClass('warning')
-                                }
-                              >
-                                {exception.label}
-                              </span>
-                              <span class="tabular-nums text-muted">{exception.count}</span>
-                            </li>
-                          )}
-                        </For>
-                      </ul>
-                    </>
-                  )}
-                </Show>
-              </RailSection>
-            </Show>
-
-            <Show when={model.checks.length > 0}>
-              <RailSection title="Checks" link={{ href: AVAILABILITY_PATH, label: 'All checks' }}>
-                <ul>
-                  <For each={checks()}>
-                    {(check) => (
-                      <RailRow {...check}>
-                        <Show when={check.latencyMs !== undefined}>
-                          {Math.round(check.latencyMs!)} ms
-                        </Show>
-                      </RailRow>
-                    )}
-                  </For>
-                </ul>
-                <Show when={model.checks.length > checks().length}>
-                  <p class="px-1 pt-1 text-[11px] text-muted">
-                    {model.checks.length - checks().length} more, none failing
-                  </p>
-                </Show>
-              </RailSection>
-            </Show>
-
-            <RailSection
-              title="Pulse itself"
-              link={
-                sessionCanReadInfrastructureSettings()
-                  ? { href: buildInfrastructureWorkspacePath(), label: 'Connections' }
-                  : undefined
-              }
-            >
-              <ul>
-                <For
-                  each={model.unread}
-                  fallback={<RailRow href={null} tone="ok" name="Reading every system" />}
-                >
-                  {(item) => (
-                    <RailRow href={item.href} tone="warning" name={item.name} note={item.text} />
+                          {need.text}
+                          <Show when={need.others.length > 0}>
+                            <span class="text-muted"> and {need.others.length} more</span>
+                          </Show>
+                        </span>
+                        <span class="col-start-3 row-start-1 text-right tabular-nums text-muted sm:col-start-4">
+                          <Show when={need.sinceMs}>
+                            {formatRelativeTime(need.sinceMs, { compact: true, now: now() })}
+                          </Show>
+                        </span>
+                      </RowLink>
+                    </li>
                   )}
                 </For>
+              </ul>
+              <Show when={model.needs.length > shown().needs}>
+                <button
+                  type="button"
+                  class={`min-h-9 px-1 text-xs sm:min-h-6 ${linkClass}`}
+                  aria-expanded={allNeeds()}
+                  onClick={() => setAllNeeds(!allNeeds())}
+                >
+                  {allNeeds() ? 'Show fewer' : moreNeeds()}
+                </button>
+              </Show>
+              <Show when={model.upkeep.length > 0}>
+                <div class="mt-1 border-t border-border-subtle pt-1.5" data-testid="summary-upkeep">
+                  <h3 class="px-1 text-xs font-semibold text-muted">When you have time</h3>
+                  <ul>
+                    <For each={model.upkeep}>{(job) => <UpkeepRow job={job} />}</For>
+                  </ul>
+                </div>
+              </Show>
+              <div class="flex flex-wrap items-center gap-x-4 px-1 text-xs text-muted">
+                <Show when={model.acknowledgedAlerts > 0}>
+                  <A
+                    href="/alerts"
+                    class={`inline-flex min-h-7 items-center sm:min-h-6 ${linkClass}`}
+                  >
+                    {model.acknowledgedAlerts} acknowledged
+                  </A>
+                </Show>
+                <Show when={model.minorFindings > 0}>
+                  <A
+                    href={PATROL_PATH}
+                    class={`inline-flex min-h-7 items-center sm:min-h-6 ${linkClass}`}
+                  >
+                    {model.minorFindings} minor from Patrol
+                  </A>
+                </Show>
+              </div>
+            </section>
+
+            <Show when={model.hosts.length > 0}>
+              <section
+                class="rounded-md border border-border bg-surface pt-1"
+                aria-label="Hosts"
+                data-testid="summary-hosts"
+              >
+                <HostHeadings />
+                <ul>
+                  <For each={hosts()}>{(host) => <HostRow host={host} open={guestsFit()} />}</For>
+                </ul>
+                <Show when={model.hosts.length > shown().hosts}>
+                  <div class="border-t border-border-subtle px-2">
+                    <button
+                      type="button"
+                      class={`min-h-9 text-xs sm:min-h-7 ${linkClass}`}
+                      aria-expanded={allHosts()}
+                      onClick={() => setAllHosts(!allHosts())}
+                    >
+                      {allHosts()
+                        ? 'Show fewer hosts'
+                        : `Show ${model.hosts.length - hosts().length} more ${
+                            model.hosts.length - hosts().length === 1 ? 'host' : 'hosts'
+                          }`}
+                    </button>
+                  </div>
+                </Show>
+              </section>
+            </Show>
+          </div>
+
+          <div class="min-w-0 space-y-2">
+            <section
+              class="rounded-md border border-border bg-surface p-1"
+              aria-label="Backups, checks and alerts"
+              data-testid="summary-facts"
+            >
+              <ul>
+                <Show when={guestIds().length > 0}>
+                  <FactRow
+                    href={PROXMOX_BACKUPS_PATH}
+                    name="Backups"
+                    tone={backupFact().tone}
+                    text={backupFact().text}
+                    exceptions={backupFact().exceptions}
+                  />
+                </Show>
+                <Show when={model.checks.total > 0}>
+                  <FactRow
+                    href={AVAILABILITY_PATH}
+                    name="Checks"
+                    tone={model.checks.answering < model.checks.total ? 'warning' : 'ok'}
+                    text={
+                      model.checks.answering < model.checks.total
+                        ? `${model.checks.answering} of ${model.checks.total} answering`
+                        : `All ${model.checks.total} answering`
+                    }
+                  />
+                </Show>
                 <Show when={alertDelivery()}>
                   {(line) => (
-                    <RailRow href="/alerts/destinations" tone={line().tone} name={line().text} />
+                    <FactRow
+                      href="/alerts/destinations"
+                      name="Alerts"
+                      tone={line().tone}
+                      text={line().text}
+                    />
+                  )}
+                </Show>
+                <FactRow
+                  href={
+                    sessionCanReadInfrastructureSettings()
+                      ? buildInfrastructureWorkspacePath()
+                      : null
+                  }
+                  name="Connections"
+                  tone={model.unread.length > 0 ? 'warning' : 'ok'}
+                  text={connections()}
+                />
+                <Show when={model.patrol}>
+                  {(patrol) => (
+                    <FactRow
+                      href={PATROL_PATH}
+                      name="Patrol"
+                      tone="ok"
+                      text={
+                        <>
+                          Checked {patrol().checked.toLocaleString()}{' '}
+                          {patrol().checked === 1 ? 'thing' : 'things'}
+                          <Show when={patrol().atMs}>
+                            {' '}
+                            {formatRelativeTime(patrol().atMs, { compact: true, now: now() })}
+                          </Show>
+                        </>
+                      }
+                    />
                   )}
                 </Show>
               </ul>
-            </RailSection>
+            </section>
+
+            <Show when={model.pools.length > 0}>
+              <section class="rounded-md border border-border bg-surface p-1">
+                <div class="flex items-baseline justify-between gap-2 px-1">
+                  <h2 class="text-xs font-semibold text-base-content">Fullest storage</h2>
+                  <Show when={hasProxmox()}>
+                    <A
+                      href={buildProxmoxPath('storage')}
+                      class={`inline-flex min-h-7 shrink-0 items-center text-[11px] sm:min-h-6 ${linkClass}`}
+                    >
+                      Proxmox storage
+                    </A>
+                  </Show>
+                </div>
+                <ul>
+                  <For each={pools()}>{(pool) => <PoolRow pool={pool} />}</For>
+                </ul>
+                <Show when={model.pools.length > pools().length}>
+                  <p class="px-1 pb-1 text-[11px] text-muted">
+                    {(model.pools.length - pools().length).toLocaleString()} more, all less full
+                  </p>
+                </Show>
+              </section>
+            </Show>
           </div>
         </div>
       </Show>
