@@ -513,8 +513,8 @@ func (p *Provider) Records() []unifiedresources.IngestRecord {
 	return truenasRecordsFromSnapshot(p.Snapshot(), p.connectionID, p.now)
 }
 
-// RecordsFromSnapshot projects an already-classified defensive snapshot using
-// the provider's connection-scoped identity.
+// RecordsFromSnapshot projects a defensive snapshot using the provider's
+// connection-scoped identity.
 func (p *Provider) RecordsFromSnapshot(snapshot *FixtureSnapshot) []unifiedresources.IngestRecord {
 	if p == nil || !IsFeatureEnabled() {
 		return nil
@@ -2092,9 +2092,6 @@ func statusFromDataset(dataset Dataset) unifiedresources.ResourceStatus {
 	if !dataset.Mounted {
 		return unifiedresources.StatusOffline
 	}
-	if dataset.ReadOnly && dataset.ReadOnlyReason != DatasetReadOnlyReplicationTarget {
-		return unifiedresources.StatusWarning
-	}
 	return unifiedresources.StatusOnline
 }
 
@@ -2104,9 +2101,6 @@ func datasetStateTag(dataset Dataset) string {
 	}
 	if !dataset.Mounted {
 		return "state:unmounted"
-	}
-	if dataset.ReadOnly && dataset.ReadOnlyReason == DatasetReadOnlyReplicationTarget {
-		return "state:replication-readonly"
 	}
 	if dataset.ReadOnly {
 		return "state:readonly"

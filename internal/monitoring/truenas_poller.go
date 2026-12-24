@@ -6,10 +6,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -123,12 +121,6 @@ type TrueNASPoller struct {
 type trueNASPollerProviderEntry struct {
 	connectionID string
 	provider     *truenas.Provider
-}
-
-type trueNASReplicationConnection struct {
-	connectionID   string
-	configuredHost string
-	snapshot       *truenas.FixtureSnapshot
 }
 
 // NewTrueNASPoller builds a new TrueNAS poller with the provided poll interval.
@@ -645,56 +637,28 @@ func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) map[string]*tru
 
 	p.mu.Lock()
 	providers := p.providersByOrg[orgID]
-	type providerSelection struct {
-		connectionID            string
-		configuredHost          string
-		expectedIntervalSeconds int64
-		provider                *truenas.Provider
-	}
-	selections := make([]providerSelection, 0, len(providers))
 	providersByConnection := make(map[string]*truenas.Provider, len(providers))
 	expectedIntervalByConn := make(map[string]int64, len(providers))
 	for connectionID, provider := range providers {
 		if provider == nil {
 			continue
 		}
-		instance := p.configsByOrg[orgID][connectionID]
-		expectedIntervalSecs := trueNASExpectedUpdateIntervalSeconds(p.effectiveRuntimePollInterval(instance))
-		selections = append(selections, providerSelection{
-			connectionID:            connectionID,
-			configuredHost:          instance.Host,
-			expectedIntervalSeconds: expectedIntervalSecs,
-			provider:                provider,
-		})
 		providersByConnection[connectionID] = provider
-		expectedIntervalByConn[connectionID] = expectedIntervalSecs
+		expectedIntervalByConn[connectionID] = trueNASExpectedUpdateIntervalSeconds(
+			p.effectiveRuntimePollInterval(p.configsByOrg[orgID][connectionID]))
 	}
 	p.mu.Unlock()
 
-	connections := make([]trueNASReplicationConnection, 0, len(selections))
-	for _, selection := range selections {
-		connections = append(connections, trueNASReplicationConnection{
-			connectionID:   selection.connectionID,
-			configuredHost: selection.configuredHost,
-			snapshot:       selection.provider.Snapshot(),
-		})
-	}
-
-	targetsByConnection := expectedTrueNASReplicationReadOnlyTargets(connections)
-	recordsByConnection := make(map[string][]unifiedresources.IngestRecord, len(connections))
-	for _, connection := range connections {
-		if connection.snapshot == nil {
-			delete(providersByConnection, connection.connectionID)
+	recordsByConnection := make(map[string][]unifiedresources.IngestRecord, len(providersByConnection))
+	for connectionID, provider := range providersByConnection {
+		snapshot := provider.Snapshot()
+		if snapshot == nil {
+			delete(providersByConnection, connectionID)
 			continue
 		}
-		provider := providersByConnection[connection.connectionID]
-		classified := applyTrueNASReplicationReadOnlyTargets(
-			connection.snapshot,
-			targetsByConnection[connection.connectionID],
-		)
-		recordsByConnection[connection.connectionID] = withTrueNASRecordCadence(
-			provider.RecordsFromSnapshot(classified),
-			expectedIntervalByConn[connection.connectionID],
+		recordsByConnection[connectionID] = withTrueNASRecordCadence(
+			provider.RecordsFromSnapshot(snapshot),
+			expectedIntervalByConn[connectionID],
 		)
 	}
 
@@ -704,7 +668,7 @@ func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) map[string]*tru
 	}
 	for connectionID, records := range recordsByConnection {
 		// A concurrent settings update may have replaced or removed a
-		// provider while snapshots were classified outside the lock.
+		// provider while snapshots were projected outside the lock.
 		if p.providersByOrg[orgID][connectionID] != providersByConnection[connectionID] {
 			delete(providersByConnection, connectionID)
 			continue
@@ -715,136 +679,6 @@ func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) map[string]*tru
 	}
 	p.mu.Unlock()
 	return providersByConnection
-}
-
-func expectedTrueNASReplicationReadOnlyTargets(connections []trueNASReplicationConnection) map[string][]string {
-	aliases := make(map[string][]string)
-	for _, connection := range connections {
-		for _, alias := range dedupeTrueNASStrings([]string{
-			normalizeTrueNASHost(connection.configuredHost),
-			normalizeTrueNASHost(snapshotTrueNASHostname(connection.snapshot)),
-		}) {
-			aliases[alias] = append(aliases[alias], connection.connectionID)
-		}
-	}
-
-	targetSets := make(map[string]map[string]struct{})
-	addTarget := func(connectionID, dataset string) {
-		connectionID = strings.TrimSpace(connectionID)
-		dataset = strings.Trim(strings.TrimSpace(dataset), "/")
-		if connectionID == "" || dataset == "" {
-			return
-		}
-		if targetSets[connectionID] == nil {
-			targetSets[connectionID] = make(map[string]struct{})
-		}
-		targetSets[connectionID][dataset] = struct{}{}
-	}
-
-	for _, connection := range connections {
-		if connection.snapshot == nil {
-			continue
-		}
-		for _, task := range connection.snapshot.ReplicationTasks {
-			switch strings.ToUpper(strings.TrimSpace(task.ReadOnlyMode)) {
-			case "SET", "REQUIRE":
-			default:
-				continue
-			}
-
-			direction := strings.ToUpper(strings.TrimSpace(task.Direction))
-			transport := strings.ToUpper(strings.TrimSpace(task.Transport))
-			switch {
-			case direction == "PULL" || transport == "LOCAL":
-				addTarget(connection.connectionID, task.TargetDataset)
-			case direction == "PUSH":
-				targetHost := normalizeTrueNASHost(task.TargetHost)
-				candidates := dedupeTrueNASStrings(aliases[targetHost])
-				if targetHost == "" || len(candidates) != 1 {
-					continue
-				}
-				addTarget(candidates[0], task.TargetDataset)
-			}
-		}
-	}
-
-	targets := make(map[string][]string, len(targetSets))
-	for connectionID, set := range targetSets {
-		for dataset := range set {
-			targets[connectionID] = append(targets[connectionID], dataset)
-		}
-		sort.Strings(targets[connectionID])
-	}
-	return targets
-}
-
-func applyTrueNASReplicationReadOnlyTargets(snapshot *truenas.FixtureSnapshot, targets []string) *truenas.FixtureSnapshot {
-	if snapshot == nil {
-		return nil
-	}
-	classified := *snapshot
-	classified.Datasets = append([]truenas.Dataset(nil), snapshot.Datasets...)
-	for i := range classified.Datasets {
-		if !classified.Datasets[i].ReadOnly {
-			continue
-		}
-		dataset := strings.Trim(strings.TrimSpace(classified.Datasets[i].Name), "/")
-		for _, target := range targets {
-			target = strings.Trim(strings.TrimSpace(target), "/")
-			if target != "" && (dataset == target || strings.HasPrefix(dataset, target+"/")) {
-				classified.Datasets[i].ReadOnlyReason = truenas.DatasetReadOnlyReplicationTarget
-				break
-			}
-		}
-	}
-	return &classified
-}
-
-func snapshotTrueNASHostname(snapshot *truenas.FixtureSnapshot) string {
-	if snapshot == nil {
-		return ""
-	}
-	return snapshot.System.Hostname
-}
-
-func normalizeTrueNASHost(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return ""
-	}
-	candidate := raw
-	if !strings.Contains(candidate, "://") {
-		candidate = "//" + candidate
-	}
-	if parsed, err := url.Parse(candidate); err == nil {
-		if hostname := parsed.Hostname(); hostname != "" {
-			return strings.TrimSuffix(strings.ToLower(hostname), ".")
-		}
-	}
-	if host, _, err := net.SplitHostPort(raw); err == nil {
-		raw = host
-	}
-	return strings.TrimSuffix(strings.ToLower(strings.Trim(raw, "[]")), ".")
-}
-
-func dedupeTrueNASStrings(values []string) []string {
-	if len(values) == 0 {
-		return nil
-	}
-	seen := make(map[string]struct{}, len(values))
-	out := make([]string, 0, len(values))
-	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value == "" {
-			continue
-		}
-		if _, exists := seen[value]; exists {
-			continue
-		}
-		seen[value] = struct{}{}
-		out = append(out, value)
-	}
-	return out
 }
 
 type trueNASConnectionRuntimeSnapshot struct {

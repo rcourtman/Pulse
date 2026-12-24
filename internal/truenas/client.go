@@ -2173,14 +2173,6 @@ func parseReplicationTasks(response []map[string]any) []ReplicationTask {
 		name := readStringAny(item, "name")
 		direction := readStringAny(item, "direction")
 		targetDataset := readStringAny(item, "target_dataset", "targetDataset", "target")
-		transport := readStringAny(item, "transport")
-		readOnlyMode := readStringAny(item, "readonly", "read_only", "readOnly")
-		targetHost := ""
-		if credentials := readMapAny(item, "ssh_credentials", "sshCredentials"); credentials != nil {
-			if attributes := readMapAny(credentials, "attributes"); attributes != nil {
-				targetHost = readStringAny(attributes, "host", "hostname")
-			}
-		}
 
 		sourceDatasets := readStringSliceAny(item, "source_datasets", "sourceDatasets", "sources", "source")
 
@@ -2214,9 +2206,6 @@ func parseReplicationTasks(response []map[string]any) []ReplicationTask {
 			SourceDatasets: dedupeStrings(sourceDatasets),
 			TargetDataset:  strings.TrimSpace(targetDataset),
 			Direction:      strings.TrimSpace(direction),
-			Transport:      strings.TrimSpace(transport),
-			ReadOnlyMode:   strings.TrimSpace(readOnlyMode),
-			TargetHost:     strings.TrimSpace(targetHost),
 			LastRun:        lastRun,
 			LastState:      strings.TrimSpace(lastState),
 			LastError:      strings.TrimSpace(lastError),

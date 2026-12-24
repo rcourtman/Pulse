@@ -6569,8 +6569,8 @@ distinct evidence. Storage must not translate unknown telemetry or
 `disk.query` absence into failure, replacement, or recovery.
 
 Locked and unmounted datasets are availability conditions. Readonly is not
-itself a fault: receive-side replication targets classified by native
-replication intent remain healthy. This classification changes storage health
+itself a fault, whether or not Pulse knows the replication task behind it; the
+drawer states it as a fact. This classification changes storage health
 only; it does not widen restore, mutation, replacement, or TrueNAS
 administration authority. Ceph may share the normalized pool-health envelope
 at cluster scope when native Ceph health evidence exists, but no ZFS leaf or

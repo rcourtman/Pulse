@@ -2294,8 +2294,8 @@ returns nothing for healthy pools, datasets, and disks, so their Health cell
 stays empty and the status dot alone says healthy. A non-healthy row carries
 the reasons TrueNAS gave, in order: native TrueNAS alert text on that
 resource, storage and physical-disk risk summaries, then the dataset state tag
-(`state:locked`, `state:unmounted`, `state:readonly`, which is the only place
-the provider says why a dataset is impaired). Without any of those it falls
+(`state:locked`, `state:unmounted`; `state:readonly` is not a fault). Without
+any of those it falls
 back to the pool state, the disk health value, or an impaired TrueNAS source.
 The first reason renders in the desktop Health column on the row's single line,
 coloured by bucket, with a count for the rest and the full list in the title
@@ -3733,8 +3733,8 @@ The Overview tab's Needs attention list merges open alerts with the health
 presenter's reasons (`getResourceHealthIssuePresentation`), skipping only the
 reasons an open alert already states, so one matching alert never hides the
 rest. The presenter keeps every incident summary, not only the rollup, adds a
-TrueNAS dataset's state (`state:readonly`, `state:locked`, `state:unmounted`)
-because a read-only dataset raises no incident, and uses the rollup's category
+TrueNAS dataset's fault state (`state:locked`, `state:unmounted`) but never
+`state:readonly`, which is not a fault, and uses the rollup's category
 label (Resource Health Issue, Capacity Pressure) only when no reason is more
 specific.
 Below the charts, the resource and Docker host Overviews read their

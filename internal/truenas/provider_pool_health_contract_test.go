@@ -41,7 +41,7 @@ func TestProviderProjectsFullZFSHealthAndActionableDatasetAppIncidents(t *testin
 		}},
 		Datasets: []Dataset{
 			{ID: "tank/locked", Name: "tank/locked", Pool: "tank", Locked: true},
-			{ID: "tank/receive", Name: "tank/receive", Pool: "tank", Mounted: true, ReadOnly: true, ReadOnlyReason: DatasetReadOnlyReplicationTarget},
+			{ID: "tank/receive", Name: "tank/receive", Pool: "tank", Mounted: true, ReadOnly: true},
 		},
 		Disks: []Disk{
 			{ID: "disk-a", Name: "sda", Pool: "tank", Status: "ONLINE"},

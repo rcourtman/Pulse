@@ -903,8 +903,8 @@ export function getTrueNASStorageIssue(
   // Heat is Pulse's own judgement, not a restatement of TrueNAS state, so it
   // stays listed beside any native alert text.
   push(getTrueNASDiskHeatSummary(resource, resolveDiskTemperatureThresholds));
-  // A read-only dataset raises no incident, so its state tag is the only
-  // reason the provider gives. The drawer reads the same shared mapping.
+  // Stands in when a locked or unmounted dataset arrives without its incident.
+  // The drawer reads the same shared mapping.
   if (reasons.length === leading && resource.storage?.topology === 'dataset') {
     push(getTrueNASDatasetStateSummary(resource.tags));
   }

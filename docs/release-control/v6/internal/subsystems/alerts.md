@@ -4821,9 +4821,8 @@ Their stable native ID suppresses only the duplicate synthetic pool/vdev state,
 missing-member, or scan condition; distinct read/write/checksum evidence
 continues to participate. Pulse does not send a second TrueNAS email stream.
 Intentional stopped apps and other stable conditions remain suppressible
-through the canonical per-resource or global alert configuration, and readonly
-replication targets do not produce incidents when native replication evidence
-classifies them as healthy.
+through the canonical per-resource or global alert configuration, and a
+read-only dataset does not produce an incident.
 
 Ceph contributes one cluster-scoped provider incident only for native
 `HEALTH_WARN` or `HEALTH_ERR` evidence. It shares the same confirmation,

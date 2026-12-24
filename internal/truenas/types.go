@@ -174,26 +174,16 @@ type PoolScan struct {
 	EndedAt               *time.Time
 }
 
-// DatasetReadOnlyReason describes why a dataset is read-only when the API
-// reports readonly=on. An unspecified reason remains operator-actionable.
-type DatasetReadOnlyReason string
-
-const (
-	DatasetReadOnlyUnspecified       DatasetReadOnlyReason = ""
-	DatasetReadOnlyReplicationTarget DatasetReadOnlyReason = "replication-target"
-)
-
 // Dataset mirrors the subset of TrueNAS dataset fields needed for unified mapping.
 type Dataset struct {
-	ID             string
-	Name           string
-	Pool           string
-	UsedBytes      int64
-	AvailBytes     int64
-	Mounted        bool
-	Locked         bool
-	ReadOnly       bool
-	ReadOnlyReason DatasetReadOnlyReason
+	ID         string
+	Name       string
+	Pool       string
+	UsedBytes  int64
+	AvailBytes int64
+	Mounted    bool
+	Locked     bool
+	ReadOnly   bool
 }
 
 // Disk mirrors a TrueNAS disk listing entry.
@@ -460,11 +450,6 @@ type ReplicationTask struct {
 	SourceDatasets []string
 	TargetDataset  string
 	Direction      string
-	Transport      string
-	ReadOnlyMode   string
-	// TargetHost is the configured SSH credential host for remote PUSH
-	// replication. It is intentionally absent for unexpanded credentials.
-	TargetHost string
 
 	LastRun   *time.Time
 	LastState string // SUCCESS / FAILED / RUNNING / etc, best-effort

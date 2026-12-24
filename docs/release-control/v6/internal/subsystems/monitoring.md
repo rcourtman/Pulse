@@ -6480,13 +6480,11 @@ service-history reads plus denial/recovery without fabricated samples.
     connection-local pool list, preserve the boot-pool role, and derive
     path-only leaf devices without matching pool or disk identities across
     configured appliances.
-    Read-only dataset health must retain replication intent from
-    `replication.query`: `SET` and `REQUIRE` target roots may normalize
-    receive-side read-only datasets and descendants only after the poller maps a
-    local/PULL task or uniquely matches a remote PUSH target host to one
-    configured connection. Missing or ambiguous remote identity fails closed,
-    `IGNORE` never normalizes read-only state, and locked, unmounted, pool
-    failure, disk failure, or unavailable state remains fault-bearing.
+    A read-only dataset is healthy: replication receivers are read-only by
+    default, and the sender may be a system Pulse does not monitor.
+    Read-only travels as the `state:readonly` tag, which the resource drawer
+    states as a fact. Locked, unmounted, pool failure, disk failure, or
+    unavailable state remains fault-bearing.
     TrueNAS VMs and network shares follow the same provider-owned inventory
     boundary: `vm.query` data publishes native `TrueNASData.VM` on canonical
     `vm` resources, while SMB/NFS share data from `sharing.smb.query` and
@@ -9483,19 +9481,14 @@ null, empty, missing, unknown, or unavailable SMART telemetry to canonical
 `UNKNOWN` health with no replacement-required risk. Explicit SMART failure and
 native failure states such as `FAULTED`, `FAILED`, `OFFLINE`, `REMOVED`, and
 `UNAVAIL` must continue to produce canonical disk-health risk.
-That same boundary owns boot-pool and replication-target storage posture.
+That same boundary owns boot-pool and dataset storage posture.
 `internal/truenas/client.go` must collect `boot.get_state` through the
 connection's negotiated transport, use REST only on a version-gated legacy
 connection, merge it only within the current configured connection, and use
 its vdev leaves to enrich boot-disk pool membership and native ZFS state.
-`internal/monitoring/truenas_poller.go` must correlate
-`replication.query` intent across providers within the same organization using
-local/PULL ownership or a unique configured/observed target-host match for
-remote PUSH tasks. The resulting `SET`/`REQUIRE` receive-side read-only posture
-is healthy, while ordinary read-only datasets remain warning and locked or
-unmounted datasets remain offline. Correlation must fail closed when target
-identity is absent or ambiguous, and common pool or dataset names on another
-connection are never sufficient identity.
+Read-only datasets are healthy whether or not Pulse knows the replication task
+that made them so, while locked or unmounted datasets remain offline. Common
+pool or dataset names on another connection are never sufficient identity.
 That same boundary now also owns recent aggregate TrueNAS disk temperature
 history. `internal/truenas/client.go` must ingest `disk.temperature_agg`, and
 `internal/truenas/provider.go` must project the returned min/avg/max readings
@@ -10137,8 +10130,8 @@ device, a recovered pool, or a zero-error observation.
 The poller keys system and child source identity by configured connection.
 Appliances with matching hostnames, restored pool GUIDs, or matching pool names
 remain separate through refresh, cache rebuild, restart, and registry ingest.
-Replication-target readonly classification remains a separate native-evidence
-step and cannot hide locked or unmounted dataset state.
+A read-only dataset is healthy, which cannot hide locked or unmounted dataset
+state.
 
 TrueNAS pool and dataset storage facets carry `StorageMeta.Enabled` and
 `Active` like every other storage producer, because the AI storage tools and

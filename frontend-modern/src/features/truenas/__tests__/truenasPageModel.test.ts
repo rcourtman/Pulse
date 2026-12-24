@@ -773,17 +773,18 @@ describe('truenasPageModel', () => {
     expect(getTrueNASStorageDotStatus(plain, resolveWith(config))).toBe('warning');
   });
 
-  it('renders expected receive-side replication readonly posture as healthy', () => {
+  it('does not flag a read-only dataset', () => {
     const replicatedDataset = makeResource({
       id: 'dataset-replica',
       type: 'storage',
       name: 'backup/replicas',
       status: 'online',
-      tags: ['truenas', 'dataset', 'zfs', 'state:replication-readonly'],
+      tags: ['truenas', 'dataset', 'zfs', 'state:readonly'],
       storage: { topology: 'dataset', platform: 'truenas' },
     });
 
     expect(mapTrueNASStorageStatus(replicatedDataset)).toBe('healthy');
+    expect(getTrueNASStorageIssue(replicatedDataset)).toBeNull();
     const row = buildTrueNASStorageTopologyRows([replicatedDataset])[0];
     expect(row?.kind).toBe('dataset');
     expect(row && mapTrueNASStorageStatus(row.resource)).toBe('healthy');
@@ -880,16 +881,6 @@ describe('truenasPageModel', () => {
     expect(getTrueNASStorageIssue(failingDisk)?.reasons).toEqual([
       'Device /dev/sdc has SMART test failures.',
     ]);
-
-    const readOnlyDataset = makeResource({
-      id: 'dataset-cold',
-      type: 'storage',
-      name: 'archive/cold',
-      status: 'warning',
-      tags: ['truenas', 'dataset', 'zfs', 'state:readonly'],
-      storage: { topology: 'dataset', platform: 'truenas' },
-    });
-    expect(getTrueNASStorageIssue(readOnlyDataset)?.reasons).toEqual(['Dataset is read-only']);
 
     // The provider raises its own incident for a locked dataset, which wins
     // over the state tag instead of being repeated by it.

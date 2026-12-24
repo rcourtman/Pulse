@@ -1062,9 +1062,6 @@ func TestGetReplicationTasksUsesNativeReplicationQueryShape(t *testing.T) {
 	if len(task.SourceDatasets) != 1 || task.SourceDatasets[0] != "tank/apps" || task.TargetDataset != "backup/apps" {
 		t.Fatalf("unexpected replication datasets: %+v", task)
 	}
-	if task.Transport != "SSH" || task.ReadOnlyMode != "SET" || task.TargetHost != "backup.example.test" {
-		t.Fatalf("unexpected replication target posture: %+v", task)
-	}
 	if task.LastState != "SUCCESS" || task.LastSnapshot != "tank/apps@auto-20260331-0600" {
 		t.Fatalf("unexpected replication state: %+v", task)
 	}
