@@ -1,4 +1,5 @@
 import { createContext, createSignal, lazy, Show, Suspense, type ParentComponent } from 'solid-js';
+import { ResourceActionsAPI } from '@/api/resourceActions';
 import type { ActionDetailResponse } from '@/types/actionAudit';
 
 const ActionReviewDialog = lazy(() =>
@@ -34,6 +35,14 @@ export const ContainerUpdateReviewProvider: ParentComponent = (props) => {
       },
     });
   };
+  // The dialog hears nothing until the update ends. Closed before that, the row
+  // would offer the running update again, so read where the action has got to.
+  const close = (id: string, changed: (next: ActionDetailResponse) => void) => {
+    setReview(undefined);
+    void ResourceActionsAPI.getAction(id)
+      .then((latest) => latest.audit.state === 'executing' && changed(latest))
+      .catch(() => {});
+  };
   return (
     <ContainerUpdateReviewContext.Provider value={open}>
       {props.children}
@@ -44,7 +53,7 @@ export const ContainerUpdateReviewProvider: ParentComponent = (props) => {
               detail={current.detail()}
               onChanged={current.changed}
               returnFocus={current.returnFocus}
-              onClose={() => setReview(undefined)}
+              onClose={() => close(current.detail().audit.id, current.changed)}
             />
           </Suspense>
         )}

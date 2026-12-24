@@ -271,7 +271,7 @@ export function useContainerUpdateButtonState(
       const message = getUpdatePlanErrorMessage(error);
       setErrorMessage(message);
       setLocalState('idle');
-      if (!review) markContainerUpdateError(props.agentId, props.containerId, message);
+      if (!review) markContainerUpdateError(agentId, containerId, message);
     }
   };
 
@@ -292,10 +292,12 @@ export function useContainerUpdateButtonState(
     if (state === 'queued' || state === 'inconclusive') {
       const actionId = storeState()?.actionId;
       if (!actionId) return;
+      // The row can move to another container while the read is in flight.
+      const { agentId, containerId } = props;
       try {
         const detail = await ResourceActionsAPI.getAction(actionId);
-        showReview(detail, props.agentId, props.containerId);
-        recordOutcome(detail, props.agentId, props.containerId);
+        showReview(detail, agentId, containerId);
+        recordOutcome(detail, agentId, containerId);
         setErrorMessage('');
       } catch {
         setErrorMessage('Could not re-read the action. No new update was sent.');
