@@ -11830,7 +11830,8 @@ minutes. `agentUpdatesItself` (`features/platformPage/agentVersion.ts`) reads th
 facet's `agentUpdate`, now typed on `ResourceAgentMeta`, and `collectOutdatedAgentHosts`
 leaves such an agent out of the platform notices and the Machines marker. An agent is
 still named when its updates are off or failed, when it last looked over two hours ago,
-when an update has run for ten minutes, and when it reports none of this. Settings and
+when an update has run for ten minutes, and when it reports none of this. One that has just
+started and not looked yet counts as updating itself, because it looks within seconds. Settings and
 Agent Doctor are unchanged. Proof: `features/platformPage/agentVersion.test.ts`.
 
 The Machines table explains **Last seen** in its heading's tooltip instead of a line above
