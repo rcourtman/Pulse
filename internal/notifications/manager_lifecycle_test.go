@@ -140,7 +140,13 @@ func TestStopWaitsForAdmittedNotificationWrites(t *testing.T) {
 					m.SendResolvedAlert(&alerts.ResolvedAlert{Alert: alert, ResolvedTime: time.Now()})
 				}()
 			case "group-timer":
+				// Joining the group writes the alert once already. Only the write
+				// that sends the group may meet the barrier.
+				alert.Metadata = nil
 				m.SendAlert(alert)
+				m.mu.Lock()
+				m.pendingAlerts[0].Metadata = map[string]interface{}{"barrier": barrier}
+				m.mu.Unlock()
 				go func() {
 					defer close(admitted)
 					m.sendGroupedAlerts()

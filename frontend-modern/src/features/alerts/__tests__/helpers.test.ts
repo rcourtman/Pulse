@@ -136,7 +136,7 @@ describe('alerts helpers', () => {
       const result = createDefaultCooldown();
 
       expect(result.enabled).toBe(true);
-      expect(result.minutes).toBe(30);
+      expect(result.minutes).toBe(60);
       expect(result.maxAlerts).toBe(3);
     });
   });
