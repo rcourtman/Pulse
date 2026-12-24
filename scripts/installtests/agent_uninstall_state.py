@@ -146,6 +146,9 @@ run_collector_lifecycle_command() {
 pkill() { printf 'process-stop\n' >> "$EVENTS"; }
 sleep() { :; }
 systemctl() { return 91; }
+# This fixture covers the systemd path on every host, so it never touches a real
+# launchd job. test_agent_uninstall_macos.py covers the macOS block.
+uname() { printf 'Linux\n'; }
 # This fixture checks the caller's refusal gate, not systemd observations.
 # agent_systemd_teardown.py executes that real boundary independently.
 quiesce_agent_units_for_removal() {

@@ -1231,6 +1231,9 @@ session, or set `$installerFile` to the already inspected private script path:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+```
+
+```powershell
 & $installerFile -Uninstall $true
 ```
 
