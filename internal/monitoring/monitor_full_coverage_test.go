@@ -379,14 +379,8 @@ func TestMonitor_TaskWorker(t *testing.T) {
 	}
 
 	// Verify rescheduling occurred (task should be in queue again with future time)
-	// Wait for reschedule? reschedule happens after Execute returns.
-	// We might need to wait a small bit or check queue periodically.
-	time.Sleep(100 * time.Millisecond)
-
-	// Check queue size (should be 1)
-	if queue.Size() != 1 {
-		t.Errorf("Task was not rescheduled, queue size: %d", queue.Size())
-	}
+	// The worker reschedules after Execute returns.
+	waitForCondition(t, 10*time.Second, func() bool { return queue.Size() == 1 }, "task was not rescheduled")
 }
 
 func TestMonitor_AlertCallbacks(t *testing.T) {
