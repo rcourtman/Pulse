@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -371,6 +372,10 @@ func (r *Router) handleDownloadAgentHelper(w http.ResponseWriter, req *http.Requ
 		if (sigErr != nil || sshSigErr != nil) && isPublishedReleaseAssetVersion(r.serverVersion) {
 			continue
 		}
+		if r.agentCompanionIsStale(candidate, normalized) {
+			log.Warn().Str("path", candidate).Msg("Skipping local agent companion left by another release")
+			continue
+		}
 		file, err := os.Open(candidate)
 		if err != nil {
 			continue
@@ -394,6 +399,25 @@ func (r *Router) handleDownloadAgentHelper(w http.ResponseWriter, req *http.Requ
 	r.proxyAgentHelperFromGitHub(w, req, normalized)
 }
 
+// agentCompanionIsStale reports whether a helper or action runner was left
+// behind by another release. Server updates replace only the files their
+// archive carries, so companions for other platforms stay on disk with valid
+// signatures. They embed no release identity, but always arrive with the agent
+// for the same platform, so that agent's version decides.
+func (r *Router) agentCompanionIsStale(companionPath, target string) bool {
+	if !isPublishedReleaseAssetVersion(r.serverVersion) {
+		return false
+	}
+	agentPath := filepath.Join(filepath.Dir(companionPath), unifiedAgentLocalFilename(target))
+	expectedVersion := expectedAgentBinaryVersion(r.resolveAgentBinaryVersionSource())
+	file, _, _, err := r.openValidatedUnifiedAgent(agentPath, expectedVersion, target)
+	if err != nil {
+		return !errors.Is(err, os.ErrNotExist)
+	}
+	_ = file.Close()
+	return false
+}
+
 func (r *Router) proxyAgentHelperFromGitHub(w http.ResponseWriter, req *http.Request, normalized string) {
 	assetName := "pulse-agent-helper-" + normalized
 	assetURL, err := r.releaseAssetURL(assetName)
@@ -404,6 +428,9 @@ func (r *Router) proxyAgentHelperFromGitHub(w http.ResponseWriter, req *http.Req
 	client := r.installScriptClient
 	if client == nil {
 		client = &http.Client{Timeout: 5 * time.Minute}
+	}
+	if req.Method == http.MethodHead && serveReleaseAssetMetadata(w, req, client, assetURL) {
+		return
 	}
 	asset, release, err := r.proxiedReleaseAssets.acquire(req.Context(), assetURL, func() ([]byte, string, string, error) {
 		response, err := client.Get(assetURL)
@@ -484,6 +511,10 @@ func (r *Router) handleDownloadAgentRunner(w http.ResponseWriter, req *http.Requ
 		if (sigErr != nil || sshSigErr != nil) && isPublishedReleaseAssetVersion(r.serverVersion) {
 			continue
 		}
+		if r.agentCompanionIsStale(candidate, normalized) {
+			log.Warn().Str("path", candidate).Msg("Skipping local agent companion left by another release")
+			continue
+		}
 		file, err := os.Open(candidate)
 		if err != nil {
 			continue
@@ -516,6 +547,9 @@ func (r *Router) proxyAgentRunnerFromGitHub(w http.ResponseWriter, req *http.Req
 	client := r.installScriptClient
 	if client == nil {
 		client = &http.Client{Timeout: 5 * time.Minute}
+	}
+	if req.Method == http.MethodHead && serveReleaseAssetMetadata(w, req, client, assetURL) {
+		return
 	}
 	asset, release, err := r.proxiedReleaseAssets.acquire(req.Context(), assetURL, func() ([]byte, string, string, error) {
 		response, err := client.Get(assetURL)
@@ -661,6 +695,9 @@ func (r *Router) proxyAgentBinaryFromGitHub(w http.ResponseWriter, req *http.Req
 		}
 	}
 
+	if req.Method == http.MethodHead && serveReleaseAssetMetadata(w, req, client, githubURL) {
+		return
+	}
 	asset, release, err := r.proxiedReleaseAssets.acquire(req.Context(), githubURL, func() ([]byte, string, string, error) {
 		return r.fetchAgentBinaryFromGitHub(client, githubURL, normalized)
 	})
@@ -688,6 +725,41 @@ func (r *Router) proxyAgentBinaryFromGitHub(w http.ResponseWriter, req *http.Req
 		return
 	}
 	serveProxiedAgentBinaryWithSignatures(w, asset.content, asset.checksum, strings.TrimSpace(string(signature)), encodeSSHSignatureForHeader(sshSignature), asset.servedFrom)
+}
+
+// serveReleaseAssetMetadata answers a HEAD request for a release asset from its
+// published checksum and signatures. Installers allow 10 to 30 seconds for this
+// check, which is not enough to fetch the whole binary first on a slow link.
+// It reports false when the release does not publish the asset that way, so the
+// caller fetches the binary instead. A download still hashes the bytes it sends.
+func serveReleaseAssetMetadata(w http.ResponseWriter, req *http.Request, client *http.Client, assetURL string) bool {
+	checksumLine, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sha256", 1024)
+	if err != nil {
+		var connectionErr *url.Error
+		if !errors.As(err, &connectionErr) {
+			return false
+		}
+		log.Error().Err(err).Str("url", assetURL).Msg("Failed to reach release asset on GitHub")
+		http.Error(w, "Failed to fetch release asset", http.StatusServiceUnavailable)
+		return true
+	}
+	fields := strings.Fields(string(checksumLine))
+	if len(fields) != 2 || fields[1] != assetURL[strings.LastIndex(assetURL, "/")+1:] {
+		return false
+	}
+	if digest, err := hex.DecodeString(fields[0]); err != nil || len(digest) != sha256.Size {
+		return false
+	}
+	signature, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sig", 16*1024)
+	if err != nil {
+		return false
+	}
+	sshSignature, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sshsig", 64*1024)
+	if err != nil {
+		return false
+	}
+	serveProxiedAgentBinaryWithSignatures(w, nil, strings.ToLower(fields[0]), string(signature), encodeSSHSignatureForHeader(sshSignature), "github-proxy")
+	return true
 }
 
 // fetchAgentBinaryFromGitHub fetches the standalone agent release asset, or

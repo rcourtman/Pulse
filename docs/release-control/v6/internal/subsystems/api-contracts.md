@@ -16176,3 +16176,12 @@ Proof: `TestAgentInstallTokenNamesTheAgentItRepairs`.
 
 `status.passing` of `/api/ai/patrol/updates` says that `gap` or `blocked` may clear up by itself.
 `name` holds the last known name of a scheduled resource that Pulse does not see now.
+
+### Helpers left by another release are not served (24 December 2026)
+
+Server updates replace only the files their archive carries, so helpers and action
+runners for other platforms can stay in `bin/` from an older release with valid
+signatures. `internal/api/unified_agent.go` skips such a file in a published release
+when the agent for the same platform beside it is not this server's version, and
+fetches the matching release asset instead. Routes, headers and the case without an
+agent beside it are unchanged. Proof: `unified_agent_more_test.go`.
