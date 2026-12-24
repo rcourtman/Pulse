@@ -256,10 +256,7 @@ class PVEBackupTroubleshootingDocsTest(unittest.TestCase):
         self.assertNotIn("browser clock advancing", text)
         for phrase in (
             "advancing server-anchored time, not evidence of a new poll",
-            "anchor to live Pulse server wall time",
-            "same-origin non-cached HTTP `Date` headers and WebSocket `pong` timestamps, never snapshot `lastUpdate`",
-            "2.5 s engage and 1.5 s release deadband so synced browsers stay at 0 ms offset",
-            "workstation clock skew does not turn live syncs falsely overdue",
+            "Ages and countdowns follow the Pulse server's clock, so a wrong clock on your computer does not make a sync look overdue.",
         ):
             with self.subTest(doc="TROUBLESHOOTING.md", phrase=phrase):
                 self.assertIn(phrase, text)

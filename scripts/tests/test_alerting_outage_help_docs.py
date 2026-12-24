@@ -637,11 +637,9 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         self.assertEqual(faq_doc, faq_mirror)
         faq_norm = " ".join(faq_doc.split())
         for phrase in (
-            "every 30 seconds once connected with initial state, every 15 seconds while waiting for the first snapshot or while disconnected with a reachable backend, and every 5 seconds while reconnecting",
-            "If `/api/health` reports `websocketStateStalled: true` because a shared WebSocket state build has been held for at least 30 seconds while the socket is connected or the backend is reachable",
-            "amber **Updates stalled** warning (`Backend is reachable, but live dashboard state updates are stalled.`) and clears automatically once live updates resume",
-            "**Reconnecting...** or **Disconnected** still takes precedence",
-            "A green **Connected** badge only means live updates are connected (`Live updates are connected. Source readings may be older.`), and hosted or multi-tenant servers omit `websocketStateStalled` from public `/api/health`",
+            "**Connected** only means live updates are connected (`Live updates are connected. Source readings may be older.`).",
+            "**Updates stalled** (`Backend is reachable, but live dashboard state updates are stalled.`) clears by itself once updates resume.",
+            "**Reconnecting...** and **Disconnected** mean your browser has lost the live connection to Pulse.",
         ):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, faq_norm)

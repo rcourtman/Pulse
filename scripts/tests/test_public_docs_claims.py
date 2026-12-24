@@ -1016,14 +1016,23 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
             mirror = (ROOT / "frontend-modern/public" / rel).read_text(encoding="utf-8")
             self.assertEqual(doc, mirror)
             norm = " ".join(doc.split())
-            for phrase in (
+            phrases = (
                 "Status: Healthy",
                 "Status: Needs attention",
                 "Status: Warning",
                 "Stale data",
                 "Worth checking",
                 "Retained last-known storage values, not a current reading.",
-            ):
+            )
+            if rel == "docs/FAQ.md":
+                # The FAQ gives the meaning. The storage guides give the detail.
+                phrases = (
+                    "Stale data",
+                    "They are last known, not current.",
+                    "**Some storage pool readings are stale.**",
+                    "A last known healthy pool or disk is not proof that it is healthy now.",
+                )
+            for phrase in phrases:
                 with self.subTest(doc=rel, phrase=phrase):
                     self.assertIn(phrase, norm)
 
