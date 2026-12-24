@@ -603,8 +603,14 @@ func (m *Manager) evaluateDockerService(host models.DockerHost, service models.D
 			return
 		}
 
-		message := fmt.Sprintf("Docker service '%s' update state: %s", serviceName, service.UpdateStatus.State)
-		summary := fmt.Sprintf("Update state: %s", service.UpdateStatus.State)
+		stateText := map[string]string{
+			"paused":           "update paused",
+			"rollback_started": "rollback started",
+			"rollback_paused":  "rollback paused",
+			"rollback_failed":  "rollback failed",
+		}[updateState]
+		message := fmt.Sprintf("Docker service '%s' %s", serviceName, stateText)
+		summary := strings.ToUpper(stateText[:1]) + stateText[1:]
 		if updateMessage != "" {
 			message = fmt.Sprintf("%s (%s)", message, updateMessage)
 			summary = fmt.Sprintf("%s (%s)", summary, updateMessage)
@@ -1723,6 +1729,7 @@ func (m *Manager) checkDockerContainerImageUpdate(host models.DockerHost, contai
 
 	// Create or update the alert
 	pendingHours := int(pendingDuration.Hours())
+	pendingFor := pendingUpdateAge(pendingHours)
 	spec, err := buildCanonicalSeverityThresholdSpec(resourceID+"-image-update", resourceID, containerName, unifiedresources.ResourceTypeAppContainer, "image-update-hours", float64(delayHours), 0, false)
 	if err != nil {
 		log.Warn().
@@ -1757,8 +1764,8 @@ func (m *Manager) checkDockerContainerImageUpdate(host models.DockerHost, contai
 		ResourceName:      containerName,
 		Node:              nodeName,
 		Instance:          instanceName,
-		Message:           fmt.Sprintf("Docker container '%s' has an image update available for %d hours", containerName, pendingHours),
-		Summary:           fmt.Sprintf("Image update available for %d hours", pendingHours),
+		Message:           fmt.Sprintf("Docker container '%s' has an image update available for %s", containerName, pendingFor),
+		Summary:           "Image update available for " + pendingFor,
 		StartTimeOverride: firstSeen,
 		Metadata:          metadata,
 		AddToRecent:       true,
@@ -1771,6 +1778,17 @@ func (m *Manager) checkDockerContainerImageUpdate(host models.DockerHost, contai
 		Str("image", container.Image).
 		Int("pendingHours", pendingHours).
 		Msg("Docker container has pending image update")
+}
+
+func pendingUpdateAge(hours int) string {
+	switch {
+	case hours == 1:
+		return "1 hour"
+	case hours < 48:
+		return fmt.Sprintf("%d hours", hours)
+	default:
+		return fmt.Sprintf("%d days", hours/24)
+	}
 }
 
 func (m *Manager) cleanupDockerContainerAlerts(host models.DockerHost, seen map[string]struct{}) {

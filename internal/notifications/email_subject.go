@@ -58,6 +58,9 @@ func subjectIdentity(alert *alerts.Alert) emailSubjectIdentity {
 }
 
 func (identity emailSubjectIdentity) label() string {
+	if identity.resource == identity.node && identity.display == identity.node {
+		return boundEmailSubjectLabel(identity.resource)
+	}
 	node := boundEmailSubjectLabel(identity.node)
 	display := boundEmailSubjectLabel(identity.display)
 	host := display

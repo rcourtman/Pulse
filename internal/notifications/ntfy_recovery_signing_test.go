@@ -101,14 +101,14 @@ func TestNtfyRecoverySigningContract(t *testing.T) {
 					}
 				}
 				wantTitle := "RESOLVED: " + primary.ResourceName
-				wantBody := "Resolved: " + primary.ResourceName + " on " + primary.Node + " is now healthy"
+				wantBody := "Resolved: " + alertNameOnNode(primary) + " is now healthy"
 				if len(batch) > 1 {
 					count := strconv.Itoa(len(batch))
 					wantTitle = "RESOLVED: " + count + " alerts"
 					wantBody = count + " alerts resolved at " + resolvedAt.Format(time.RFC822) + ":\n"
 					for _, alert := range batch {
 						if alert != nil {
-							wantBody += "- " + alert.ResourceName + " on " + alert.Node + "\n"
+							wantBody += "- " + alertNameOnNode(alert) + "\n"
 						}
 					}
 				}

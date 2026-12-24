@@ -3509,7 +3509,7 @@ func TestDockerServiceUpdateStateAlert(t *testing.T) {
 	if state, ok := alert.Metadata["updateState"].(string); !ok || state != "rollback_failed" {
 		t.Fatalf("expected updateState metadata to be rollback_failed, got %v", alert.Metadata["updateState"])
 	}
-	if want := "Update state: rollback_failed (Rollback failed)"; alert.Summary != want {
+	if want := "Rollback failed (Rollback failed)"; alert.Summary != want {
 		t.Fatalf("summary = %q, want %q", alert.Summary, want)
 	}
 }

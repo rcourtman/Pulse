@@ -40,7 +40,7 @@ func (n *NotificationManager) sendGroupedEmail(config EmailConfig, alertList []*
 	// by using the From address as the recipient
 
 	// Generate email using template
-	subject, htmlBody, textBody := EmailTemplateWithBranding(alertList, false, n.publicURL, config.Branding())
+	subject, htmlBody, textBody := EmailTemplateWithBranding(alertList, len(alertList) == 1, n.publicURL, config.Branding())
 
 	// Send using HTML-aware method
 	return deliveredToSomeRecipients(n.sendThreadedHTMLEmailWithError(subject, htmlBody, textBody, alertListThreadID(alertList), config))

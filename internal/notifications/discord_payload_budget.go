@@ -41,7 +41,7 @@ const discordGroupedOmissionReserve = 40
 // out, so the recipient knows the message is partial and the count still
 // covers the whole group. The other alerts stay in Pulse's alert list.
 func discordGroupedMessage(primary string, total int, others []string) string {
-	head := fmt.Sprintf("%s | %d alerts: ", primary, total)
+	head := fmt.Sprintf("%s | %s: ", primary, moreAlerts(total-1))
 	full := head + strings.Join(others, ", ")
 	if utf8.RuneCountInString(full) <= discordEmbedDescriptionLimit {
 		return full

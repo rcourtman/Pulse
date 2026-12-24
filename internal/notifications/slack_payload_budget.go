@@ -45,20 +45,20 @@ func slackGroupedMessage(primary string, total int, others []string) string {
 // limit Unicode code points, keeping whole alert lines and stating how many
 // were omitted when the full list exceeds limit.
 func fitGroupedAlertLines(primary string, total int, others []string, limit, omissionBuffer int, marker string) string {
-	head := fmt.Sprintf("%s\n\nAll %d alerts:\n", primary, total)
+	head := fmt.Sprintf("%s\n\n%s:\n", primary, moreAlerts(total-1))
 	full := head + strings.Join(others, "\n")
 	if utf8.RuneCountInString(full) <= limit {
 		return full
 	}
 
-	omissionHead := fmt.Sprintf("\n\nAll %d alerts:\n", total)
+	omissionHead := fmt.Sprintf("\n\n%s:\n", moreAlerts(total-1))
 	maxPrimary := limit - utf8.RuneCountInString(omissionHead) - omissionBuffer
 	if maxPrimary < 0 {
 		maxPrimary = 0
 	}
 	if utf8.RuneCountInString(primary) > maxPrimary {
 		primary, _ = truncateWebhookText(primary, maxPrimary, marker)
-		head = fmt.Sprintf("%s\n\nAll %d alerts:\n", primary, total)
+		head = fmt.Sprintf("%s\n\n%s:\n", primary, moreAlerts(total-1))
 	}
 
 	used := utf8.RuneCountInString(head) + omissionBuffer

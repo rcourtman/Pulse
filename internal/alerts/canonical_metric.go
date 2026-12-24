@@ -56,21 +56,44 @@ func resourceTypeLabel(resourceType string) string {
 	}
 }
 
+// metricNameAndUnit names a metric as a person would write it mid-sentence.
+func metricNameAndUnit(metricType string) (string, string) {
+	switch metricType {
+	case "cpu":
+		return "CPU", "%"
+	case "diskRead":
+		return "disk read", " MB/s"
+	case "diskWrite":
+		return "disk write", " MB/s"
+	case "networkIn":
+		return "network in", " MB/s"
+	case "networkOut":
+		return "network out", " MB/s"
+	case "disk_temperature", "diskTemperature":
+		return "disk temperature", "°C"
+	case "temperature":
+		return "temperature", "°C"
+	default:
+		return metricType, "%"
+	}
+}
+
 func metricAlertMessage(resourceType, metricType string, value float64, opts *metricOptions) (string, string) {
 	if opts != nil && opts.Message != "" {
 		return opts.Message, ""
 	}
 
 	label := resourceTypeLabel(resourceType)
+	name, suffix := metricNameAndUnit(metricType)
 	switch metricType {
 	case "usage", "disk":
 		return label + " at " + formatMetricValue(value, "%"), "%"
 	case "diskRead", "diskWrite", "networkIn", "networkOut":
-		return label + " " + metricType + " at " + formatMetricValue(value, " MB/s"), "MB/s"
+		return label + " " + name + " at " + formatMetricValue(value, suffix), "MB/s"
 	case "temperature", "disk_temperature", "diskTemperature":
-		return label + " " + metricType + " at " + formatMetricValue(value, "°C"), "°C"
+		return label + " " + name + " at " + formatMetricValue(value, suffix), "°C"
 	default:
-		return label + " " + metricType + " at " + formatMetricValue(value, "%"), ""
+		return label + " " + name + " at " + formatMetricValue(value, suffix), ""
 	}
 }
 

@@ -148,6 +148,20 @@ func annotateResolvedMetadata(alert *alerts.Alert, resolvedAt time.Time) {
 	alert.Metadata[metadataResolvedAt] = resolvedAt.Format(time.RFC3339Nano)
 }
 
+// alertNameOnNode names an alert's resource and the machine it runs on. A
+// machine's own alert has the same name for both.
+func alertNameOnNode(alert *alerts.Alert) string {
+	if alert.Node == "" || alert.Node == alert.ResourceName {
+		return alert.ResourceName
+	}
+	return alert.ResourceName + " on " + alert.Node
+}
+
+// moreAlerts heads the alerts listed after the first one of a group.
+func moreAlerts(count int) string {
+	return fmt.Sprintf("%d more alert%s", count, pluralize(count))
+}
+
 // resolvedAlertMessage is the one-line account of a resolved alert. A close
 // that was not a recovery, such as a node alert that moved to the Pulse agent
 // now monitoring the machine, says what happened instead of "now healthy".
@@ -158,7 +172,7 @@ func resolvedAlertMessage(alert *alerts.Alert) string {
 	if alert.Type == "package-updates" {
 		return alert.Message
 	}
-	return fmt.Sprintf("%s on %s is now healthy", alert.ResourceName, alert.Node)
+	return alertNameOnNode(alert) + " is now healthy"
 }
 
 // resolvedAlertNotRecoveredSummary names the alert in its resolution summary,
@@ -188,7 +202,7 @@ func resolvedAlertListEntry(alert *alerts.Alert) string {
 	if alert.Type == "package-updates" && alert.Resolution == nil {
 		return alert.Message
 	}
-	entry := fmt.Sprintf("%s on %s", alert.ResourceName, alert.Node)
+	entry := alertNameOnNode(alert)
 	if outcome := alert.Resolution.Outcome(); outcome != "" {
 		entry += ", " + outcome
 	}

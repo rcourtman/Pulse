@@ -361,7 +361,7 @@ func (m *Monitor) handleAlertEscalated(hub *websocket.Hub, alert *alerts.Alert, 
 		log.Info().
 			Str("alertID", alert.ID).
 			Int("level", level).
-			Msg("Escalated notification suppressed during quiet hours")
+			Msg("Escalated notification suppressed by alert policy")
 		m.broadcastEscalatedAlert(hub, alert)
 		return
 	}

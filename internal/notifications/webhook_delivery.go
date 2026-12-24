@@ -366,10 +366,7 @@ func withNtfyAlertHeaders(webhook WebhookConfig, alertList []*alerts.Alert) Webh
 	titleSubject := fmt.Sprintf("%d alerts", len(alertList))
 	typeTag := "grouped"
 	if len(alertList) == 1 && primary != nil {
-		titleSubject = primary.ResourceName
-		if primary.Node != "" {
-			titleSubject += " on " + primary.Node
-		}
+		titleSubject = alertNameOnNode(primary)
 		if primary.Type != "" {
 			typeTag = primary.Type
 		}
@@ -384,10 +381,7 @@ func withNtfyAlertHeaders(webhook WebhookConfig, alertList []*alerts.Alert) Webh
 
 // sendGroupedWebhook sends a grouped webhook notification
 func groupedWebhookAlertLine(alert *alerts.Alert) string {
-	label := alert.ResourceName
-	if alert.Node != "" {
-		label += " on " + alert.Node
-	}
+	label := alertNameOnNode(alert)
 	if alert.Message != "" {
 		return fmt.Sprintf("• %s: %s", label, alert.Message)
 	}
@@ -418,7 +412,7 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 			if webhook.Service == "discord" {
 				primaryAlert.Message = discordGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
 			} else if strings.TrimSpace(webhook.Template) != "" {
-				primaryAlert.Message = fmt.Sprintf("%s\\n\\nAll %d alerts:\\n%s", primaryAlert.Message, len(alertList), strings.Join(otherAlerts, "\\n"))
+				primaryAlert.Message = fmt.Sprintf("%s\\n\\n%s:\\n%s", primaryAlert.Message, moreAlerts(len(otherAlerts)), strings.Join(otherAlerts, "\\n"))
 			} else if webhook.Service == "slack" {
 				primaryAlert.Message = slackGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
 			} else if webhook.Service == "pagerduty" {
@@ -428,7 +422,7 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 			} else if webhook.Service == "mattermost" {
 				primaryAlert.Message = mattermostGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
 			} else {
-				primaryAlert.Message = fmt.Sprintf("%s\n\nAll %d alerts:\n%s", primaryAlert.Message, len(alertList), strings.Join(otherAlerts, "\n"))
+				primaryAlert.Message = fmt.Sprintf("%s\n\n%s:\n%s", primaryAlert.Message, moreAlerts(len(otherAlerts)), strings.Join(otherAlerts, "\n"))
 			}
 		}
 	}
@@ -1136,6 +1130,7 @@ func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert,
 
 func templateFuncMap() template.FuncMap {
 	return template.FuncMap{
+		"alertType": alertTypeDisplay,
 		"title": func(s string) string {
 			if s == "" {
 				return s
