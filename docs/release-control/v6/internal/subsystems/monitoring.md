@@ -3032,6 +3032,8 @@ existing alert list and served state, with no raw database/provider/path error.
 A complete subsequent evaluation clears that warning; normal cancellation or a
 missing manager does not stand in for read recovery. Deliberately disabled checks
 clear their irrelevant warning without reading recovery history.
+Checks count as disabled only when the default is off and no guest has its own
+backup alerts turned on (`AlertConfig.BackupAlertsEnabled`).
 
 Overlapping global checks coalesce instead of queueing. The single evaluation
 owner orders failure/recovery publication so an older success cannot erase a

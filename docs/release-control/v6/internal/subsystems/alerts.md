@@ -3654,6 +3654,12 @@ Overrides whose thresholds differ from the current globals must be preserved:
 persisted values alone cannot distinguish deliberate per-guest settings from a
 legacy copy made before the globals changed. A global-settings screenshot does
 not establish the effective guest threshold.
+Backup and snapshot alerts ship off. A guest with its own setting turned on is
+evaluated while the default is off, and no other guest is
+(`BackupAlertsEnabled`, `SnapshotAlertsEnabled`). The polls used to stop at the
+default, so such a guest showed Enabled and never alerted
+(`TestRecoveryAlertsEnabledForOneGuestWhileDefaultIsOff`,
+`TestBackupAlertEvaluationRunsForOneGuestWhileDefaultIsOff`).
 `TestBackupDivergentDefaultsOnLoad` in `internal/alerts/alerts_test.go` verifies
 JSON-decoded configuration with 33/34-day globals: absent and enabled-only
 overrides inherit the globals, while a retained 7/14-day override still fires
