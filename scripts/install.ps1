@@ -904,6 +904,8 @@ function Write-RuntimeTokenFile {
             Start-Sleep -Milliseconds 200
         }
     }
+    # A new file can carry an entry of its own, for the account that made it.
+    try { icacls.exe $TokenFilePath /reset 2>&1 | Out-Null } catch { $aclError = "$_" }
     try {
         $aclOutput = icacls.exe $TokenFilePath /inheritance:r /grant:r "*S-1-5-18:F" "*S-1-5-32-544:F" 2>&1
         if ($LASTEXITCODE -ne 0) { $aclError = "$aclError $aclOutput".Trim() }
