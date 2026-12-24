@@ -524,7 +524,7 @@ describe('ProxmoxReplicationTable relative times', () => {
     expect(screen.queryByText('10m')).not.toBeInTheDocument();
   });
 
-  it('does not mark a healthy job late in the minute or so its sync takes to start', () => {
+  it('warns about the next sync only once it is overdue, not as it approaches or starts', () => {
     vi.useFakeTimers({ now: start });
     renderTable();
     const nextSync = (minutesPastDue: number) => {
@@ -533,11 +533,17 @@ describe('ProxmoxReplicationTable relative times', () => {
       return screen.getByText('100-0').closest('tr')!.cells[6];
     };
 
-    // Proxmox starts due syncs on its own one-minute schedule.
-    for (const elapsed of [0.1, 1.5]) {
-      const due = nextSync(elapsed);
-      expect(due).toHaveTextContent('due now');
-      expect(due.querySelector('[class*="text-red"]')).toBeNull();
+    // Every run passes through these, and Proxmox starts due syncs on its own
+    // one-minute schedule.
+    for (const [elapsed, text] of [
+      [-4, 'in 4m'],
+      [-1, 'in 1m'],
+      [0.1, 'due now'],
+      [1.5, 'due now'],
+    ] as const) {
+      const cell = nextSync(elapsed);
+      expect(cell).toHaveTextContent(text);
+      expect(cell.querySelector('[class*="text-red"], [class*="text-amber"]')).toBeNull();
     }
 
     const overdue = nextSync(3);

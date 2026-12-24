@@ -757,6 +757,10 @@ test.describe("Hosted Cloud Companion", () => {
       page.getByRole("button", { name: "Start 14-day free trial" }),
     ).toHaveCount(0);
 
+    // Leaving while the shell is still loading cancels its requests, and WebKit
+    // reports each cancelled one as a page error.
+    await page.waitForLoadState("networkidle");
+
     // 2. Admin completes the 2-step email verification trial using keyboard Enter.
     await page.unroute("**/api/security/status");
     await withSettingsCapabilitiesOverride(page, {
