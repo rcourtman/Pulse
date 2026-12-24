@@ -7385,6 +7385,11 @@ host identity only for Off, Suspended, or Unknown; powered-on hosts retain only
 the canonical health dot there. Tablet and desktop widths keep the full Power
 column, and the mobile exception badge must not replace or recolor the health
 indicator.
+A platform table column that exists only while some row needs it must not come
+and go with live updates. Once an update has shown it, it stays until the
+operator changes a filter or the layout changes; the Docker containers table's
+State, Restarts and Uptime columns follow this. Proof:
+`features/docker/__tests__/DockerContainersTable.sort.test.tsx`.
 Canonical Linux memory usage-unavailable is a first-class metric fallback,
 not a numeric zero. Shared workload bars, platform tables, drawers, and live
 history labels must render `N/A` (while retaining known capacity where useful)

@@ -9404,7 +9404,10 @@ health check, Exited (139) for a crash, Restarting, and muted Exited or Paused
 for a container stopped on purpose, with the full sentence on hover. A health
 status only counts for a running container, because Docker keeps the last one
 on a stopped container (#1724). The State column appears when any row in view
-has one of those states, including an unhealthy running container. A narrow
+has one of those states, including an unhealthy running container. State,
+Restarts and Uptime appear when a live update first needs them and then stay
+until a filter or the layout changes, so a container that restarts and
+recovers cannot shift the other columns out and back. A narrow
 table (under 360 pixels, most phones) has no State column: beside the shared
 40 percent name it cut "Unhealthy" to "Unhe…", so the same words read under
 the container name on every row, and a saved State sort waits for a layout
