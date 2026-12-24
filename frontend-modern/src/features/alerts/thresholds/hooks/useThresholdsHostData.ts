@@ -13,12 +13,14 @@ import {
   agentAlertResourceId,
   agentDiskResourceId,
   buildAgentHeaderMeta,
+  buildMachineQualifiers,
   createOverridesMap,
   findOverrideByCandidates,
   getFriendlyAlertNodeName,
   hasThresholdDiff,
   hostActionId,
   hostOverrideIdCandidates,
+  machineLabel,
   matchesThresholdResourceSearch,
   platformData,
   readRecord,
@@ -28,6 +30,8 @@ import {
 
 export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
   const { props, editingId, searchTerm } = inputs;
+
+  const machineQualifiers = createMemo(() => buildMachineQualifiers(props.agents ?? []));
 
   const nodesWithOverrides = createMemo<TableResource[]>((prev = []) => {
     if (editingId()) {
@@ -135,6 +139,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
         name: displayName,
         displayName,
         rawName: agentResource.identity?.hostname ?? agentResource.name,
+        qualifier: machineQualifiers().get(agentResource.id),
         type: 'agent' as const,
         resourceType: 'System',
         node: displayName,
@@ -196,7 +201,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
     const disks: TableResource[] = [];
 
     (props.agents ?? []).forEach((agentResource) => {
-      const agentDisplayName = getAlertResourceDisplayLabel(agentResource);
+      const agentDisplayName = machineLabel(agentResource, machineQualifiers());
       const agentIdCandidates = hostOverrideIdCandidates(agentResource);
       const agentIdForActions = hostActionId(agentResource);
       const data = platformData(agentResource);
@@ -343,7 +348,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
 
     (props.agents ?? []).forEach((agentResource) => {
       const hostId = readString(agentResource.agent?.agentId) || hostActionId(agentResource);
-      const agentDisplayName = getAlertResourceDisplayLabel(agentResource);
+      const agentDisplayName = machineLabel(agentResource, machineQualifiers());
       const hostReporting =
         agentResource.status !== 'offline' && agentResource.agent?.stale !== true;
       const reported = (agentResource.agent?.sensors?.native ?? []).filter(
@@ -476,7 +481,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
   const agentGroupHeaderMeta = createMemo<Record<string, GroupHeaderMeta>>(() => {
     const meta: Record<string, GroupHeaderMeta> = {};
     (props.agents ?? []).forEach((agent) => {
-      const { headerMeta, keys } = buildAgentHeaderMeta(agent);
+      const { headerMeta, keys } = buildAgentHeaderMeta(agent, machineQualifiers());
       keys.forEach((key: string) => {
         meta[key] = headerMeta;
       });

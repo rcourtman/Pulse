@@ -6161,6 +6161,9 @@ forms as lookup candidates. Threshold rows carry that chain as
 connectivity, offline state, edit, remove) strips the historical keys and
 writes only the name key; docker surfaces must not derive container override
 keys locally from resource-id parsing.
+Machine and storage group names on that page come from `buildMachineQualifiers`
+and `buildStorageNodeLabels` in the same file. A table must not group machines or
+Proxmox nodes by bare name, because two sites can reuse one.
 
 The frontend already has several guardrail tests. The next step is to keep
 turning repeated local patterns into explicit shared primitives with hard usage

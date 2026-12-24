@@ -232,8 +232,42 @@ export function buildNodeHeaderMeta(node: Resource) {
   return { headerMeta, keys };
 }
 
-export function buildAgentHeaderMeta(agent: Resource) {
-  const displayName = getAlertResourceDisplayLabel(agent);
+/** What tells each machine from others with its name, by resource ID; unique names have none. */
+export const buildMachineQualifiers = (agents: readonly Resource[]): Map<string, string> => {
+  const agentsByName = new Map<string, Resource[]>();
+  agents.forEach((agent) => {
+    const name = getAlertResourceDisplayLabel(agent);
+    agentsByName.set(name, [...(agentsByName.get(name) ?? []), agent]);
+  });
+
+  const qualifiers = new Map<string, string>();
+  agentsByName.forEach((sharing, name) => {
+    if (sharing.length < 2) return;
+    const candidates = sharing.map((agent) =>
+      uniqueIds(
+        getPreferredResourceHostname(agent),
+        agent.identity?.ips?.[0],
+        agent.agent?.agentId,
+        agent.id,
+      ).filter((value) => value !== name),
+    );
+    sharing.forEach((agent, index) => {
+      const others = new Set(candidates.filter((_, other) => other !== index).flat());
+      const own = candidates[index].find((value) => !others.has(value));
+      qualifiers.set(agent.id, own ?? agent.id);
+    });
+  });
+  return qualifiers;
+};
+
+export const machineLabel = (agent: Resource, qualifiers: ReadonlyMap<string, string>): string => {
+  const name = getAlertResourceDisplayLabel(agent);
+  const qualifier = qualifiers.get(agent.id);
+  return qualifier ? `${name} (${qualifier})` : name;
+};
+
+export function buildAgentHeaderMeta(agent: Resource, qualifiers: ReadonlyMap<string, string>) {
+  const displayName = machineLabel(agent, qualifiers);
   const rawName = getPreferredResourceHostname(agent) || agent.name || agent.id;
 
   const headerMeta: GroupHeaderMeta = {
@@ -343,6 +377,35 @@ export const storageCoords = (resource: Resource): { node: string; instance: str
   return {
     node: (data?.node as string | undefined) || '',
     instance: (data?.instance as string | undefined) || resource.platformId || '',
+  };
+};
+
+/**
+ * Names each storage's node, adding its Proxmox connection when another
+ * connection has a node with that name. Other platforms send the storage's own
+ * ID as its instance, which says nothing about the node.
+ */
+export const buildStorageNodeLabels = (
+  storage: readonly Resource[],
+): ((resource: Resource) => string) => {
+  const connectionFor = (resource: Resource, instance: string) =>
+    resource.type === 'storage' && instance !== resource.id ? instance : '';
+  const connectionsByNode = new Map<string, Set<string>>();
+  storage.forEach((resource) => {
+    const { node, instance } = storageCoords(resource);
+    const connection = connectionFor(resource, instance);
+    if (!node || !connection) return;
+    connectionsByNode.set(node, (connectionsByNode.get(node) ?? new Set()).add(connection));
+  });
+
+  return (resource) => {
+    const { node, instance } = storageCoords(resource);
+    const connection = connectionFor(resource, instance);
+    if (!connection || (connectionsByNode.get(node)?.size ?? 0) < 2) return node;
+    // A second connection added with a used name is saved as `pve (10.0.2.5)`.
+    return connection === node || connection.startsWith(`${node} (`)
+      ? connection
+      : `${node} (${connection})`;
   };
 };
 

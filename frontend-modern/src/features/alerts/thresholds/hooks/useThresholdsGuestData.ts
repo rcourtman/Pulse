@@ -300,10 +300,16 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
 
   const guestGroupHeaderMeta = createMemo<Record<string, GroupHeaderMeta>>(() => {
     const meta: Record<string, GroupHeaderMeta> = {};
-    (props.nodes ?? []).forEach((node) => {
-      const { headerMeta, keys } = buildNodeHeaderMeta(node);
+    const headers = (props.nodes ?? []).map(buildNodeHeaderMeta);
+    headers.forEach(({ headerMeta, keys }) => {
       keys.forEach((key: string) => {
         meta[key] = headerMeta;
+      });
+    });
+    // Another site's node can call itself what this one is shown as.
+    headers.forEach(({ headerMeta }) => {
+      [headerMeta.rawName, headerMeta.displayName].forEach((name) => {
+        if (name) meta[name] = headerMeta;
       });
     });
     return meta;
