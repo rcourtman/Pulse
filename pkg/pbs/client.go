@@ -1351,6 +1351,7 @@ type JobHealthEvidence struct {
 	Family         string `json:"family"`
 	Store          string `json:"store,omitempty"`
 	Remote         string `json:"remote,omitempty"`
+	SyncDirection  string `json:"sync-direction,omitempty"`
 	Namespace      string `json:"namespace,omitempty"`
 	Schedule       string `json:"schedule,omitempty"`
 	Comment        string `json:"comment,omitempty"`
@@ -1396,7 +1397,17 @@ func (c *Client) GetJobHealthEvidence(ctx context.Context, datastores []string, 
 			return
 		}
 		path := "/admin/" + family
-		configs, err := c.listJobConfigMaps(ctx, path)
+		query := path
+		if family == "sync" {
+			// PBS 3.3 added push sync jobs but lists only pull jobs by default.
+			query += "?sync-direction=all"
+		}
+		configs, err := c.listJobConfigMaps(ctx, query)
+		if status, ok := HTTPStatus(err); ok && status == http.StatusBadRequest && query != path && strings.Contains(err.Error(), "sync-direction") {
+			// Older PBS rejects the parameter; it has pull jobs only. PBS also
+			// answers 400 to a failed read, which must stay a failure.
+			configs, err = c.listJobConfigMaps(ctx, path)
+		}
 		if err != nil && isPBSNotFoundError(err) {
 			path = "/config/" + family
 			configs, err = c.listJobConfigMaps(ctx, path)
@@ -1789,6 +1800,7 @@ func jobEvidenceFromConfigMap(family string, raw map[string]interface{}) JobHeal
 		Family:         family,
 		Store:          stringJobField(raw, "store", "datastore", "remote-store", "remote_store"),
 		Remote:         stringJobField(raw, "remote", "remote-store", "remote_store"),
+		SyncDirection:  stringJobField(raw, "sync-direction"),
 		Namespace:      stringJobField(raw, "ns", "namespace"),
 		Schedule:       stringJobField(raw, "schedule"),
 		Comment:        stringJobField(raw, "comment"),

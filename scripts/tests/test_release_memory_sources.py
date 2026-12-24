@@ -19,6 +19,7 @@ OBJECT = f"repos/{REPO}/git/tags/{TAG_SHA}"
 RELEASE = {"tag_name": TAG, "draft": False, "prerelease": False, "immutable": True}
 LIGHTWEIGHT = {"ref": f"refs/tags/{TAG}", "object": {"type": "commit", "sha": SHA}}
 ANNOTATED = {"ref": f"refs/tags/{TAG}", "object": {"type": "tag", "sha": TAG_SHA}}
+RELEASES = f"repos/{REPO}/releases?per_page=100"
 PEELED = {"tag": TAG, "sha": TAG_SHA, "object": {"type": "commit", "sha": SHA}}
 CANONICAL_MAIN = "github.repository == 'rcourtman/Pulse' && github.ref == 'refs/heads/main'"
 ESTATE_JOBS = (("compare", "memory"), ("compare-agents", "memory-agents"),
@@ -30,7 +31,7 @@ class MemoryWatchSources(unittest.TestCase):
         self.workflow = yaml.safe_load(WORKFLOW.read_text())
         self.jobs = self.workflow["jobs"]
 
-    def run_resolver(self, responses):
+    def run_resolver(self, responses, job="resolve-stable"):
         with tempfile.TemporaryDirectory() as tmp:
             scratch = Path(tmp)
             fixture = scratch / "gh"
@@ -49,8 +50,8 @@ class MemoryWatchSources(unittest.TestCase):
                 path.write_text(json.dumps(response))
             github_output, calls = scratch / "github-output", scratch / "calls"
             result = subprocess.run(
-                ["bash", "-c", self.jobs["resolve-stable"]["steps"][0]["run"]],
-                env={"PATH": f"{scratch}:{os.environ['PATH']}", "GITHUB_REPOSITORY": REPO,
+                ["bash", "-c", self.jobs[job]["steps"][0]["run"]],
+                env={"BASELINE_TAG": TAG, "GITHUB_STEP_SUMMARY": str(scratch / "summary"), "PATH": f"{scratch}:{os.environ['PATH']}", "GITHUB_REPOSITORY": REPO,
                      "GITHUB_OUTPUT": str(github_output), "FIXTURES": str(fixtures), "CALLS": str(calls)},
                 capture_output=True, text=True, timeout=10,
             )
@@ -363,6 +364,93 @@ class MemoryWatchSources(unittest.TestCase):
                 self.assertIn("${{ runner.temp }}/memory-agent-modules/candidate-build",
                               upload["with"]["path"].splitlines())
         self.assertNotIn("compare-agent-modules", self.jobs["report-scheduled-result"]["needs"])
+
+    def test_newest_published_candidate_above_stable_is_measured(self):
+        def release(tag, day, **changes):
+            return {"tag_name": tag, "draft": False, "prerelease": True, "immutable": True,
+                    "published_at": f"2026-12-{day:02}T00:00:00Z"} | changes
+
+        def tag_ref(tag):
+            return {f"repos/{REPO}/git/ref/tags/{tag}":
+                    {"ref": f"refs/tags/{tag}", "object": {"type": "commit", "sha": SHA}}}
+
+        ignored = [
+            release("v6.8.0-rc.4", 20),  # Already promoted to the current stable.
+            release("v6.7.9-rc.1", 21),
+            release("v6.9.0-beta.3", 22),
+            release("v6.9.0-rc.8", 23, draft=True),
+            release("v6.9.0-rc.8", 24, immutable=False),
+            release("v6.9.0", 25, prerelease=False),
+        ]
+        for candidates, expected in (
+            ([], None),
+            ([release("v6.9.0-rc.1", 1)], "v6.9.0-rc.1"),
+            ([release("v6.9.0-rc.10", 3), release("v6.9.0-rc.9", 2)], "v6.9.0-rc.10"),
+            ([release("v6.10.0-rc.1", 4)], "v6.10.0-rc.1"),
+            ([release("v6.9.0-rc.2", 5), release("v6.8.1-rc.1", 6)], "v6.8.1-rc.1"),
+        ):
+            with self.subTest(expected=expected):
+                responses = {RELEASES: ignored + candidates} | (tag_ref(expected) if expected else {})
+                result, _, output = self.run_resolver(responses, "resolve-release-candidate")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(output, f"tag={expected}\nsha={SHA}\n" if expected else None)
+
+        rc = "v6.9.0-rc.1"
+        for responses in ({}, {RELEASES: [release(rc, 1)]},
+                          {RELEASES: [release(rc, 1)],
+                           f"repos/{REPO}/git/ref/tags/{rc}": {"ref": "refs/heads/main", "object": LIGHTWEIGHT["object"]}}):
+            with self.subTest(refused=responses):
+                result, _, output = self.run_resolver(responses, "resolve-release-candidate")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIsNone(output)
+
+    def test_candidate_comparison_reports_on_every_estate_and_holds_nothing(self):
+        job = self.jobs["compare-release-candidate"]
+        self.assertEqual(job["needs"], ["resolve-stable", "resolve-release-candidate"])
+        self.assertEqual(job["if"], "needs.resolve-release-candidate.outputs.tag != ''")
+        self.assertEqual(job["strategy"], {"fail-fast": False, "matrix": {"estate": ["mock", "agents", "proxmox"]}})
+        for name, other in self.jobs.items():
+            if name != "compare-release-candidate":
+                self.assertFalse({"resolve-release-candidate", "compare-release-candidate"} & set(
+                    [other["needs"]] if isinstance(other.get("needs"), str) else other.get("needs", [])))
+        # PyYAML reads the bare `on` key as True.
+        self.assertEqual(set(self.workflow[True]), {"schedule", "workflow_dispatch"})
+
+        steps = {step["name"]: step for step in job["steps"]}
+        self.assertEqual(steps["Checkout measurement harness"]["with"]["ref"], "${{ github.sha }}")
+        measure = steps["Measure both releases"]
+        self.assertEqual(measure["env"]["PULSE_MEMORY_GATE"], "0")
+        self.assertEqual(measure["env"]["PULSE_FOOTPRINT_ESTATE"], "${{ matrix.estate }}")
+        with tempfile.TemporaryDirectory() as tmp:
+            launcher = Path(tmp) / "harness/scripts/memory/compare_release_memory.sh"
+            launcher.parent.mkdir(parents=True)
+            launcher.write_text('printf "%s\n" "$@"\n')
+            env = {"PATH": os.environ["PATH"], "RUNNER_TEMP": tmp, "BASELINE_TAG": TAG,
+                   "BASELINE_SHA": SHA, "CANDIDATE_SHA": TAG_SHA}
+            result = subprocess.run(["bash", "-c", measure["run"]], cwd=tmp, env=env,
+                                    capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.stdout.splitlines(),
+                             ["baseline", "candidate", f"{tmp}/memory-rc", TAG, SHA, TAG_SHA])
+
+    def test_candidate_sources_must_match_their_resolved_commits(self):
+        checkout, = [step for step in self.jobs["compare-release-candidate"]["steps"]
+                     if step["name"] == "Checkout verified release sources"]
+        rc, rc_sha = "v6.9.0-rc.1", "c" * 40
+        for resolved, accepted in ((rc_sha, True), (TAG_SHA, False)):
+            with self.subTest(resolved=resolved), tempfile.TemporaryDirectory() as tmp:
+                git, calls = Path(tmp) / "git", Path(tmp) / "calls"
+                git.write_text(
+                    '#!/bin/bash\nprintf "%s\\n" "$*" >> "$CALLS"\n'
+                    f'case "$*" in *rev-parse*{rc}*) echo {resolved} ;; *rev-parse*) echo {SHA} ;; esac\n')
+                git.chmod(0o700)
+                result = subprocess.run(
+                    ["bash", "-c", checkout["run"]], cwd=tmp, capture_output=True, text=True, timeout=5,
+                    env={"PATH": f"{tmp}:{os.environ['PATH']}", "CALLS": str(calls), "BASELINE_TAG": TAG,
+                         "BASELINE_SHA": SHA, "CANDIDATE_TAG": rc, "CANDIDATE_SHA": rc_sha})
+                self.assertEqual(result.returncode == 0, accepted, result.stderr)
+                checked_out = [line for line in calls.read_text().splitlines() if " checkout " in line]
+                self.assertEqual(checked_out, [f"-C baseline checkout --detach {SHA}"] + (
+                    [f"-C candidate checkout --detach {rc_sha}"] if accepted else []))
 
     def test_resolution_failure_remains_a_scheduled_watch_failure(self):
         reporter = self.jobs["report-scheduled-result"]

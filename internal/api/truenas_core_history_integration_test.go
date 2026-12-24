@@ -179,7 +179,7 @@ func TestCORE13RESTReportingChartJourney(t *testing.T) {
 			if history.Code != 200 || json.Unmarshal(history.Body.Bytes(), &data) != nil || data.ResourceType != "agent" || data.ResourceID != "core-rest-fixture" {
 				t.Fatalf("chart response %d: %s", history.Code, history.Body.String())
 			}
-			expected := map[string]float64{"cpu": 12, "memory": 37.5, "diskread": 1024, "diskwrite": 2048, "netin": 32, "netout": 64, "temperature": 42}
+			expected := map[string]float64{"cpu": 12, "memory": 37.5, "diskread": 1024, "diskwrite": 2048, "netin": 32.0 / 8, "netout": 64.0 / 8, "temperature": 42}
 			for metric, value := range expected {
 				known := knownMemory || (metric == "cpu" && knownCPU)
 				if !known {

@@ -586,7 +586,9 @@ answers.
 The same warning is repeated beside the data it affects:
 
 - **Backup health** and **Backup jobs** add `· Poll failed` or `· Stale data`.
-  A green **Protected** row becomes **Protected at last read** in amber.
+  Protected guests from the affected source move to their own amber
+  **Protected at last read** row. Guests on sources that
+  still report stay in the green **Protected** row.
 - **Coverage** and **By date** rows from the affected source show **Poll failed**
   or **Stale data**, with the age when known. Rows from other sources are not
   changed. Expand a row to read the reason.

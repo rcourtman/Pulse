@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "fb893d0e0803ba88a23c011ed43b28fd61b86488",
+  "verified_at": "2026-12-24T10:11:49Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupVerdict.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "39032007df8c45847fc5d5543fbe5c4b981f2ed77f83f4f155ff90d65feeb84d",
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx": "ff27bcf0dafce2fef6709fae0bc500367e2e5ad35a738836aa9825bd119598f8",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "4e01836b3033c50712a2f541ad78811b11530765a60aaecd2be3f15868936912",
+    "frontend-modern/src/features/proxmox/proxmoxBackupVerdict.ts": "c107f31dfd1ea45826161e59910afea91ec721b5ec7c3755f30188e1e3a02320"
+  },
+  "routes": [
+    "/proxmox/backups/coverage",
+    "/proxmox/backups/coverage?reason=stale",
+    "/proxmox/backups/coverage?posture=attention",
+    "/proxmox/backups/date"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "Vite dev server of this branch in front of a mock backend with 929 guests, driven by headless Chromium, with the guest list requests delayed 4 s each and the protection requests delayed 7 s so each loading state could be read. The main build on the same backend was read with the same script for comparison.",
+    "Before: with the guest list still loading, main showed Nothing to rate yet, 1267 unmatched and 3 targets. With this change the page shows Loading Proxmox resources until the guests arrive, then 929 checking, then 457 of 929 rated workloads protected.",
+    "Filtered links while the first check runs: main showed No workload coverage rows match current filters; this change shows Checking backups. The reason chip reads Backup overdue instead of stale.",
+    "No horizontal overflow at either width in any of these states."
+  ],
+  "interactions": [
+    "Open each filtered and unfiltered link directly and read the page until the check settles, at both widths.",
+    "After it settles, click Last backup failed in Backup health (34 of 932 targets at desktop), click it again to clear, then open By date and confirm rows are listed, at both widths."
+  ]
+}

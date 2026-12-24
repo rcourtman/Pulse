@@ -1055,6 +1055,13 @@ configured prune and verify jobs from config-only with no run state to
 `last-run-state` OK matched to their tasks; `TestClient_GetJobHealthEvidence_ReadsRunStatusFromAdminEndpoints`
 fails against the old reads.
 
+The sync list asks for `sync-direction=all`: PBS 3.3 and later can return only
+pull jobs by default, which hid configured push jobs and their failures. An
+older PBS rejects that parameter by name with HTTP 400 and is read again
+without it; any other HTTP 400 stays a failed read. The job's
+`sync-direction`, when PBS reports one, is carried as evidence so a failed push
+is described as copying to its remote, not from it.
+
 ### Docker image replacements invalidate older tag comparisons
 
 Successful tag/platform results are cached for six hours. If an unseen local

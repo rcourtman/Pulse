@@ -178,7 +178,7 @@ test.describe('Self-hosted manual activation success', () => {
     await expect(page.getByText('What Pulse Pro adds')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Compare plans' })).toHaveCount(0);
 
-    await page.locator('summary').filter({ hasText: 'Manual key recovery' }).first().click();
+    await page.locator('summary').filter({ hasText: 'Paste or clear a license key' }).first().click();
     const activationField = page.locator('#pulse-pro-license-key');
     await expect(activationField).toBeVisible();
     await activationField.fill('ppk_live_test_activation_key');

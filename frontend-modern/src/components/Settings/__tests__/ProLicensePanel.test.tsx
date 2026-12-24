@@ -1386,7 +1386,7 @@ describe('ProLicensePanel', () => {
   it('shows migration guidance when the pasted key looks like a legacy v5 license', async () => {
     renderPanel();
 
-    fireEvent.click(screen.getByText('Manual key recovery'));
+    fireEvent.click(screen.getByText('Paste or clear a license key'));
 
     fireEvent.input(screen.getByLabelText(/license key/i), {
       target: { value: 'header.payload.signature' },
@@ -1421,7 +1421,7 @@ describe('ProLicensePanel', () => {
     {
       purchase: SELF_HOSTED_PRO_BILLING_PURCHASE_FAILED,
       title: 'Plan needs attention',
-      actionLabel: 'Open recovery',
+      actionLabel: 'Enter a license key',
       actionHref: getSelfHostedBillingHref('plan', {
         detail: SELF_HOSTED_PRO_BILLING_RECOVERY_DETAIL,
       }),
@@ -1607,7 +1607,9 @@ describe('ProLicensePanel', () => {
 
     renderPanel();
 
-    const recoveryDisclosure = screen.getAllByText('Manual key recovery')[0]?.closest('details');
+    const recoveryDisclosure = screen
+      .getAllByText('Paste or clear a license key')[0]
+      ?.closest('details');
     expect(recoveryDisclosure).toHaveAttribute('open');
   });
 
@@ -1894,6 +1896,9 @@ describe('ProLicensePanel', () => {
     const termsLink = screen.getByRole('link', { name: /terms/i });
     expect(termsLink.getAttribute('href')).toBe(TERMS_DOC_URL);
     expect(termsLink.getAttribute('href')).not.toContain('TERMS.md');
+    expect(screen.getByRole('heading', { name: 'Enter a license key' })).toBeInTheDocument();
+    const lostKeyLink = screen.getByRole('link', { name: /lost your key\?/i });
+    expect(lostKeyLink.getAttribute('href')).toBe('https://pulserelay.pro/retrieve-license');
   });
 
   it('offers one-click in-place Pro runtime switch and shows progress when a Pro license runs on community runtime', async () => {

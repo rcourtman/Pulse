@@ -14,6 +14,8 @@ name: Memory Regression Watch
 # The compare-proxmox job repeats it against synthetic Proxmox VE and PBS
 # servers, because neither mock nor agents exercises PVE/PBS polling,
 # recovery.db ingestion, protection posture refreshes, or PBS backup cloning.
+# The compare-release-candidate job measures a published release candidate on
+# all three estates, because the other jobs only ever measure main.
 on:
   schedule:
     - cron: '41 4 * * *'
@@ -470,6 +472,161 @@ jobs:
             ${{ runner.temp }}/memory-proxmox/run-baseline-wait.json
             ${{ runner.temp }}/memory-proxmox/run-candidate-wait.json
             ${{ runner.temp }}/memory-proxmox/run-*.log
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # The comparisons above measure main, which is not what ships. While a release
+  # candidate newer than stable is public, the next two jobs measure its exact
+  # tag as well. The release train soaks a candidate for a day, so a daily run
+  # normally meets each one before promotion. They report without gating, no
+  # release job waits for them, and the scheduled reporter does not read them.
+  resolve-release-candidate:
+    name: Find a published release candidate
+    needs: resolve-stable
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.rc.outputs.tag }}
+      sha: ${{ steps.rc.outputs.sha }}
+    steps:
+      - name: Resolve the newest release candidate above stable
+        id: rc
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASELINE_TAG: ${{ needs.resolve-stable.outputs.tag }}
+        run: |
+          set -euo pipefail
+          releases="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100")"
+          candidates="$(jq -r '
+            [.[] | select(.draft == false and .prerelease == true and .immutable == true)
+              | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-rc\\.[0-9]+$"))]
+            | sort_by(.published_at) | reverse | .[].tag_name
+          ' <<<"$releases")"
+          # Stable is only compared against. The tag comes from the release list.
+          tag=none
+          while IFS= read -r candidate; do
+            newest="$(printf '%s\n' "${BASELINE_TAG:?}" "${candidate%-rc.*}" | sort -V | tail -n 1)"
+            if [[ "$newest" != "$BASELINE_TAG" ]]; then
+              tag="$candidate"
+              break
+            fi
+          done <<<"$candidates"
+          if [[ "$tag" == none ]]; then
+            echo "No published release candidate is newer than ${BASELINE_TAG}; nothing to measure." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] || { echo "No release candidate tag found." >&2; exit 1; }
+
+          ref="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/$tag")"
+          test "$(jq -er '.ref' <<<"$ref")" = "refs/tags/$tag"
+          type="$(jq -er '.object.type' <<<"$ref")"
+          sha="$(jq -er '.object.sha' <<<"$ref")"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          if [[ "$type" == tag ]]; then
+            object="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/$sha")"
+            test "$(jq -er '.sha' <<<"$object")" = "$sha"
+            test "$(jq -er '.tag' <<<"$object")" = "$tag"
+            type="$(jq -er '.object.type' <<<"$object")"
+            sha="$(jq -er '.object.sha' <<<"$object")"
+          fi
+          [[ "$type" == commit && "$sha" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "The release candidate tag did not resolve to a commit." >&2
+            exit 1
+          }
+          printf 'tag=%s\nsha=%s\n' "$tag" "$sha" >> "$GITHUB_OUTPUT"
+          printf 'Release candidate: %s (%s)\n' "$tag" "$sha"
+
+  compare-release-candidate:
+    name: Compare the release candidate with stable (${{ matrix.estate }})
+    needs: [resolve-stable, resolve-release-candidate]
+    if: needs.resolve-release-candidate.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        estate: [mock, agents, proxmox]
+    steps:
+      # Main's harness drives both builds, so every candidate meets the same setup.
+      - name: Checkout measurement harness
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: harness
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: harness/go.mod
+          cache: false
+
+      - name: Checkout verified release sources
+        env:
+          BASELINE_TAG: ${{ needs.resolve-stable.outputs.tag }}
+          BASELINE_SHA: ${{ needs.resolve-stable.outputs.sha }}
+          CANDIDATE_TAG: ${{ needs.resolve-release-candidate.outputs.tag }}
+          CANDIDATE_SHA: ${{ needs.resolve-release-candidate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          checkout_release() {
+            local tree="$1" tag="$2" sha="$3" resolved
+            git -c init.defaultBranch=main init "$tree"
+            git -C "$tree" fetch --no-tags --no-recurse-submodules --depth=1 \
+              https://github.com/rcourtman/Pulse.git "refs/tags/${tag}:refs/remotes/release/${tag}"
+            resolved="$(git -C "$tree" rev-parse --verify "refs/remotes/release/${tag}^{commit}")"
+            if [[ "$resolved" != "$sha" ]]; then
+              echo "Tag ${tag} resolved to ${resolved}, expected ${sha}." >&2
+              return 1
+            fi
+            git -C "$tree" checkout --detach "$resolved"
+          }
+          checkout_release baseline "${BASELINE_TAG:?}" "${BASELINE_SHA:?}"
+          checkout_release candidate "${CANDIDATE_TAG:?}" "${CANDIDATE_SHA:?}"
+
+      - name: Measure both releases
+        env:
+          GOTOOLCHAIN: auto
+          PULSE_MEMORY_DURATION: '900'
+          PULSE_FOOTPRINT_ESTATE: ${{ matrix.estate }}
+          PULSE_MEMORY_GATE: '0'
+          BASELINE_TAG: ${{ needs.resolve-stable.outputs.tag }}
+          BASELINE_SHA: ${{ needs.resolve-stable.outputs.sha }}
+          CANDIDATE_SHA: ${{ needs.resolve-release-candidate.outputs.sha }}
+        run: |
+          bash harness/scripts/memory/compare_release_memory.sh baseline candidate "$RUNNER_TEMP/memory-rc" \
+            "${BASELINE_TAG:?}" "${BASELINE_SHA:?}" "${CANDIDATE_SHA:?}"
+
+      - name: Publish the comparison
+        if: ${{ !cancelled() }}
+        env:
+          BASELINE_TAG: ${{ needs.resolve-stable.outputs.tag }}
+          CANDIDATE_TAG: ${{ needs.resolve-release-candidate.outputs.tag }}
+        run: |
+          evidence_dir="$RUNNER_TEMP/memory-rc"
+          mkdir -p "$evidence_dir"
+          printf '# Release candidate %s against %s\n\n' "$CANDIDATE_TAG" "$BASELINE_TAG" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f "$evidence_dir/summary.md" ]]; then
+            cat "$evidence_dir/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The release candidate measurement did not finish; see the run logs." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          bash harness/scripts/memory/report_build_toolchains.sh "$evidence_dir" \
+            > "$evidence_dir/build-toolchains.md"
+          cat "$evidence_dir/build-toolchains.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload release candidate evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: memory-release-candidate-${{ matrix.estate }}
+          path: |
+            ${{ runner.temp }}/memory-rc/*.tsv
+            ${{ runner.temp }}/memory-rc/*.pb.gz
+            ${{ runner.temp }}/memory-rc/*.txt
+            ${{ runner.temp }}/memory-rc/*.md
+            ${{ runner.temp }}/memory-rc/*.json
+            ${{ runner.temp }}/memory-rc/*.log
           if-no-files-found: ignore
           retention-days: 30
 

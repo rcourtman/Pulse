@@ -35,12 +35,23 @@ describe('useProtectionPostures transport', () => {
     expect(url.searchParams.get('limit')).toBe(String(MAX_PROTECTION_POSTURE_BATCH_SIZE));
   });
 
-  it('rejects a batch larger than the server contract', () => {
+  it('keeps a full batch of container IDs inside an 8 KB request line', () => {
+    // nginx and Apache refuse a longer request line with 414 by default, and
+    // the page then could not rate a single guest behind that proxy.
+    const resourceIDs = Array.from(
+      { length: MAX_PROTECTION_POSTURE_BATCH_SIZE },
+      (_, index) => `system-container-${String(index).padStart(16, '0')}`,
+    );
+    const requestLine = `GET ${buildProtectionPostureBatchURL(resourceIDs)} HTTP/1.1\r\n`;
+    expect(requestLine.length).toBeLessThan(8190);
+  });
+
+  it('rejects a batch larger than the limit', () => {
     const resourceIDs = Array.from(
       { length: MAX_PROTECTION_POSTURE_BATCH_SIZE + 1 },
       (_, index) => `vm:${index}`,
     );
-    expect(() => buildProtectionPostureBatchURL(resourceIDs)).toThrow(/limited to 200/);
+    expect(() => buildProtectionPostureBatchURL(resourceIDs)).toThrow(/limited to 100/);
   });
 
   it('joins the batches of a large fleet into the rows and the policy the tab reads', async () => {
@@ -63,7 +74,7 @@ describe('useProtectionPostures transport', () => {
           .reverse()
           .map((subjectResourceId) => protectionPosture(subjectResourceId)),
         policy,
-        meta: { page: 1, limit: 200, total: requested.length, totalPages: 1 },
+        meta: { page: 1, limit: 100, total: requested.length, totalPages: 1 },
       };
     });
     let dispose = () => {};
@@ -88,7 +99,7 @@ describe('useProtectionPostures transport', () => {
         ...resourceIDs.slice(0, MAX_PROTECTION_POSTURE_BATCH_SIZE).reverse(),
         ...resourceIDs.slice(MAX_PROTECTION_POSTURE_BATCH_SIZE),
       ]);
-      expect(hook.postureByResourceID().get('vm:200')?.state).toBe('protected');
+      expect(hook.postureByResourceID().get('vm:100')?.state).toBe('protected');
       expect(hook.policy()).toEqual(policy);
       // The joined response is the rows and the policy at runtime too: the wire meta of the
       // batches is not carried over (the type pin below cannot see a spread of it).
@@ -101,7 +112,7 @@ describe('useProtectionPostures transport', () => {
   it('models the data and policy of a posture response and nothing else', () => {
     // Enforced by the frontend type check, not at runtime. The endpoint still
     // sends its pagination meta, but the Proxmox Backups tab reads the rows and
-    // the policy, and the hook joins 200-ID batches into one response, so a page
+    // the policy, and the hook joins 100-ID batches into one response, so a page
     // count or limit would only be invented client-side with no reader.
     expectTypeOf<keyof ProtectionPosturesResponse>().toEqualTypeOf<'data' | 'policy'>();
   });
@@ -109,7 +120,7 @@ describe('useProtectionPostures transport', () => {
   it.each<ProtectionState>(['protected', 'attention', 'unprotected', 'unknown'])(
     'withdraws a retained %s assessment if any batch fails, until a complete retry succeeds',
     async (state) => {
-      const resourceIDs = Array.from({ length: 201 }, (_, index) => `vm:${index}`);
+      const resourceIDs = Array.from({ length: 101 }, (_, index) => `vm:${index}`);
       const response = (url: string): ProtectionPosturesResponse => ({
         data: new URL(url, 'https://pulse.invalid').searchParams
           .getAll('resourceId')
@@ -138,7 +149,7 @@ describe('useProtectionPostures transport', () => {
         return useProtectionPostures(() => resourceIDs);
       });
       try {
-        await vi.waitFor(() => expect(hook.postures()).toHaveLength(201));
+        await vi.waitFor(() => expect(hook.postures()).toHaveLength(101));
         const failure = new Error('Second batch failed');
         apiFetchJSONMock.mockImplementation(async (url: string) => {
           if (new URL(url, 'https://pulse.invalid').searchParams.getAll('resourceId').length === 1)
@@ -146,7 +157,7 @@ describe('useProtectionPostures transport', () => {
           return response(url);
         });
         const failedRead = hook.refetch();
-        expect(hook.postures()).toHaveLength(201);
+        expect(hook.postures()).toHaveLength(101);
         await failedRead;
         expect(hook.response.error).toBe(failure);
         expect(hook.resolvedOnce()).toBe(true);
@@ -171,7 +182,7 @@ describe('useProtectionPostures transport', () => {
         pending[1]();
         await retry;
         expect(hook.response.error).toBeNull();
-        expect(hook.postures()).toHaveLength(201);
+        expect(hook.postures()).toHaveLength(101);
         expect(hook.policy().freshnessWindowSeconds).toBe(604800);
       } finally {
         dispose();
@@ -267,9 +278,9 @@ describe('useProtectionPostures transport', () => {
   });
 
   it.each(['row', 'policy', 'duplicate', 'mixed policies', 'timestamp'])(
-    'withdraws the whole 201-subject read after a malformed %s in the last batch',
+    'withdraws the whole 101-subject read after a malformed %s in the last batch',
     async (invalid) => {
-      const ids = Array.from({ length: 201 }, (_, index) => `vm:${index}`);
+      const ids = Array.from({ length: 101 }, (_, index) => `vm:${index}`);
       const validResponse = (url: string) => ({
         data: new URL(url, 'https://pulse.invalid').searchParams
           .getAll('resourceId')
@@ -283,7 +294,7 @@ describe('useProtectionPostures transport', () => {
         return useProtectionPostures(() => ids);
       });
       try {
-        await vi.waitFor(() => expect(hook.postures()).toHaveLength(201));
+        await vi.waitFor(() => expect(hook.postures()).toHaveLength(101));
         apiFetchJSONMock.mockImplementation(async (url: string) => {
           const response = validResponse(url);
           if (response.data.length > 1) return response;
@@ -307,7 +318,7 @@ describe('useProtectionPostures transport', () => {
         apiFetchJSONMock.mockImplementation(async (url: string) => validResponse(url));
         await hook.refetch();
         expect(hook.response.error).toBeNull();
-        expect(hook.postures()).toHaveLength(201);
+        expect(hook.postures()).toHaveLength(101);
         expect(hook.policy()).toEqual(protectionPolicy);
       } finally {
         dispose();

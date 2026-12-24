@@ -354,11 +354,6 @@ export function buildStackedDiskBarPresentation(
     aggregateMode && allDisks.length > 1 && summaryStrategy === 'max' && maxInfo !== null;
   const displayPercentValue = useMaxSummary && maxInfo ? maxInfo.percent : overallPercent;
   const barPercent = Math.min(displayPercentValue, 100);
-  const maxLabelShort = maxInfo
-    ? useMaxSummary
-      ? 'max'
-      : `max ${formatPercent(maxInfo.percent)}`
-    : '';
   const maxLabelFull = maxInfo
     ? `${valuePrefix ? 'Last known highest' : 'Highest'} usage: ${maxInfo.label} ${formatPercent(maxInfo.percent)}`
     : '';
@@ -389,11 +384,25 @@ export function buildStackedDiskBarPresentation(
   const showDiskCount = Boolean(props.showDiskCount && hasMultipleDisks);
   // The max marker is a hint, never worth clipping the percentage for: on a
   // narrow cell it drops and the tooltip still names the fullest disk.
+  const fitsBesidePercent = (label: string) =>
+    containerWidth >= estimateTextWidth(displayLabel, { detail: ` ${label}` }) + LABEL_PADDING_PX;
+  // A second bare percentage does not say what it measures, so name the disk
+  // where there is room, and leave it out when it repeats the first.
+  const maxPercentLabel = maxInfo ? formatPercent(maxInfo.percent) : '';
+  const namedMaxLabel = maxInfo ? `${maxInfo.label} ${maxPercentLabel}` : '';
+  const maxLabelShort = !maxInfo
+    ? ''
+    : useMaxSummary
+      ? 'max'
+      : maxPercentLabel === displayLabel
+        ? ''
+        : fitsBesidePercent(namedMaxLabel)
+          ? namedMaxLabel
+          : `max ${maxPercentLabel}`;
   const showMaxLabel =
     (useMaxSummary || (aggregateMode && hasMultipleDisks)) &&
     maxLabelShort.length > 0 &&
-    containerWidth >=
-      estimateTextWidth(displayLabel, { detail: ` ${maxLabelShort}` }) + LABEL_PADDING_PX;
+    fitsBesidePercent(maxLabelShort);
   // The anomaly marker shares the label's line whenever it renders.
   const anomalyMarker = anomaly?.description && anomalyRatio ? ` ${anomalyRatio}` : '';
   const showSublabel =

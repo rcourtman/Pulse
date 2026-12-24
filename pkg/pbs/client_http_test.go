@@ -1662,3 +1662,91 @@ func TestClient_TaskHistoryRequiresEveryRunIdentity(t *testing.T) {
 		})
 	}
 }
+
+// PBS 3.3 and later can list only pull jobs from /admin/sync unless asked for all;
+// older versions know no direction and reject the parameter.
+func TestClient_GetJobHealthEvidence_ListsPushSyncJobs(t *testing.T) {
+	pull := `{"id":"s-pull","store":"main","remote":"dc2","remote-store":"tank","last-run-state":"OK","last-run-endtime":1770000000}`
+	push := `{"id":"s-push","store":"main","remote":"offsite","remote-store":"tank","sync-direction":"push","last-run-state":"connection refused","last-run-endtime":1770000000}`
+	for _, tt := range []struct {
+		name            string
+		knowsDirections bool
+		want            []string
+	}{
+		{"direction-aware PBS", true, []string{"s-pull", "s-push:push"}},
+		{"older PBS", false, []string{"s-pull"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.URL.Path != "/api2/json/admin/sync" {
+					_, _ = w.Write([]byte(`{"data":[]}`))
+					return
+				}
+				direction := r.URL.Query().Get("sync-direction")
+				switch {
+				case direction != "" && !tt.knowsDirections:
+					w.WriteHeader(http.StatusBadRequest)
+					_, _ = w.Write([]byte("parameter verification failed - 'sync-direction': schema does not allow additional properties."))
+				case direction == "all":
+					_, _ = w.Write([]byte(`{"data":[` + pull + `,` + push + `]}`))
+				default:
+					_, _ = w.Write([]byte(`{"data":[` + pull + `]}`))
+				}
+			}))
+			defer server.Close()
+
+			client, err := NewClient(ClientConfig{Host: server.URL, TokenName: "root@pam!token", TokenValue: "secret"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			evidence, err := client.GetJobHealthEvidence(context.Background(), []string{"main"}, JobHealthOptions{MonitorSyncJobs: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, entry := range evidence {
+				id := entry.ID
+				if entry.SyncDirection != "" {
+					id += ":" + entry.SyncDirection
+				}
+				got = append(got, id)
+			}
+			if strings.Join(got, ",") != strings.Join(tt.want, ",") {
+				t.Fatalf("sync jobs = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// PBS answers 400 to any failed read. Reading the plain list instead would drop
+// push jobs and pass the shorter list off as complete.
+func TestClient_GetJobHealthEvidence_KeepsAFailedSyncReadPartial(t *testing.T) {
+	var plainReads atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/api2/json/admin/sync" {
+			if r.URL.Query().Get("sync-direction") == "" {
+				plainReads.Add(1)
+			} else {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte("could not open statefile for s-push"))
+				return
+			}
+		}
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	}))
+	defer server.Close()
+
+	client, err := NewClient(ClientConfig{Host: server.URL, TokenName: "root@pam!token", TokenValue: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	evidence, err := client.GetJobHealthEvidence(context.Background(), []string{"main"}, JobHealthOptions{MonitorSyncJobs: true})
+	if plainReads.Load() != 0 {
+		t.Fatal("a failed read was replaced by the pull-only list")
+	}
+	if err == nil && len(evidence) == 0 {
+		t.Fatal("a failed sync read left no trace")
+	}
+}
