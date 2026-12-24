@@ -734,6 +734,37 @@ func TestUpdater_CheckAndUpdate_RecoversAfterOfflineAndPartialFailure(t *testing
 	}
 }
 
+// A server without access to GitHub has no agent for other platforms. The
+// recorded error has to say what to do, not only that a request failed.
+func TestUpdater_CheckAndUpdate_ExplainsServerWithoutThisPlatformsAgent(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/download/") {
+			w.Header().Set("X-Pulse-Agent-Unavailable", "release-fetch-failed")
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(serverVersionResponse{Version: "6.1.1"})
+	}))
+	defer server.Close()
+
+	originalSleep := retrySleepFn
+	retrySleepFn = func(context.Context, time.Duration) error { return nil }
+	t.Cleanup(func() { retrySleepFn = originalSleep })
+
+	u := New(Config{PulseURL: server.URL, AgentName: "pulse-agent", CurrentVersion: "6.1.0"})
+	u.CheckAndUpdate(context.Background())
+
+	status := u.Snapshot()
+	if status.State != UpdateStateError {
+		t.Fatalf("status = %+v", status)
+	}
+	for _, want := range []string{"could not get it from GitHub", "/docs/UNIFIED_AGENT"} {
+		if !strings.Contains(status.LastError, want) {
+			t.Errorf("error does not mention %q: %s", want, status.LastError)
+		}
+	}
+}
+
 func TestUpdater_CheckAndUpdate_RecordsLifecycleStatus(t *testing.T) {
 	t.Parallel()
 	t.Run("current", func(t *testing.T) {

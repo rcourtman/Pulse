@@ -10905,5 +10905,6 @@ Proof: `internal/api/router_recovery_test.go`.
 
 `internal/api/unified_agent.go` skips agent helpers and action runners that an older
 release left in `bin/`, and answers `HEAD` for a published agent from its signed release
-metadata. Settings, history, backups and recovery routes are unchanged.
+metadata. When GitHub does not deliver a file, the response says how to add it, with a link
+from `internal/api/docs_links.go`. Settings, history, backups and recovery routes are unchanged.
 Proof: `unified_agent_more_test.go`.

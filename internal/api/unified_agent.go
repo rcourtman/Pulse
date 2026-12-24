@@ -429,7 +429,7 @@ func (r *Router) proxyAgentHelperFromGitHub(w http.ResponseWriter, req *http.Req
 	if client == nil {
 		client = &http.Client{Timeout: 5 * time.Minute}
 	}
-	if req.Method == http.MethodHead && serveReleaseAssetMetadata(w, req, client, assetURL) {
+	if req.Method == http.MethodHead && r.serveReleaseAssetMetadata(w, req, client, assetURL) {
 		return
 	}
 	asset, release, err := r.proxiedReleaseAssets.acquire(req.Context(), assetURL, func() ([]byte, string, string, error) {
@@ -448,18 +448,18 @@ func (r *Router) proxyAgentHelperFromGitHub(w http.ResponseWriter, req *http.Req
 		return content, checksum, "github-proxy", nil
 	})
 	if err != nil {
-		writeProxiedReleaseAssetError(w, err)
+		r.writeProxiedReleaseAssetError(w, assetURL, err)
 		return
 	}
 	defer release()
 	signature, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sig", 16*1024)
 	if err != nil {
-		http.Error(w, "Failed to fetch agent helper binary signature", http.StatusServiceUnavailable)
+		r.writeReleaseAssetUnavailable(w, assetURL, http.StatusServiceUnavailable, "Failed to fetch agent helper binary signature")
 		return
 	}
 	sshSignature, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sshsig", 64*1024)
 	if err != nil {
-		http.Error(w, "Failed to fetch agent helper binary SSH signature", http.StatusServiceUnavailable)
+		r.writeReleaseAssetUnavailable(w, assetURL, http.StatusServiceUnavailable, "Failed to fetch agent helper binary SSH signature")
 		return
 	}
 	serveProxiedAgentBinaryWithSignatures(
@@ -548,7 +548,7 @@ func (r *Router) proxyAgentRunnerFromGitHub(w http.ResponseWriter, req *http.Req
 	if client == nil {
 		client = &http.Client{Timeout: 5 * time.Minute}
 	}
-	if req.Method == http.MethodHead && serveReleaseAssetMetadata(w, req, client, assetURL) {
+	if req.Method == http.MethodHead && r.serveReleaseAssetMetadata(w, req, client, assetURL) {
 		return
 	}
 	asset, release, err := r.proxiedReleaseAssets.acquire(req.Context(), assetURL, func() ([]byte, string, string, error) {
@@ -567,18 +567,18 @@ func (r *Router) proxyAgentRunnerFromGitHub(w http.ResponseWriter, req *http.Req
 		return content, checksum, "github-proxy", nil
 	})
 	if err != nil {
-		writeProxiedReleaseAssetError(w, err)
+		r.writeProxiedReleaseAssetError(w, assetURL, err)
 		return
 	}
 	defer release()
 	signature, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sig", 16*1024)
 	if err != nil {
-		http.Error(w, "Failed to fetch agent runner binary signature", http.StatusServiceUnavailable)
+		r.writeReleaseAssetUnavailable(w, assetURL, http.StatusServiceUnavailable, "Failed to fetch agent runner binary signature")
 		return
 	}
 	sshSignature, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sshsig", 64*1024)
 	if err != nil {
-		http.Error(w, "Failed to fetch agent runner binary SSH signature", http.StatusServiceUnavailable)
+		r.writeReleaseAssetUnavailable(w, assetURL, http.StatusServiceUnavailable, "Failed to fetch agent runner binary SSH signature")
 		return
 	}
 	serveProxiedAgentBinaryWithSignatures(w, asset.content, asset.checksum, strings.TrimSpace(string(signature)), encodeSSHSignatureForHeader(sshSignature), asset.servedFrom)
@@ -695,14 +695,14 @@ func (r *Router) proxyAgentBinaryFromGitHub(w http.ResponseWriter, req *http.Req
 		}
 	}
 
-	if req.Method == http.MethodHead && serveReleaseAssetMetadata(w, req, client, githubURL) {
+	if req.Method == http.MethodHead && r.serveReleaseAssetMetadata(w, req, client, githubURL) {
 		return
 	}
 	asset, release, err := r.proxiedReleaseAssets.acquire(req.Context(), githubURL, func() ([]byte, string, string, error) {
 		return r.fetchAgentBinaryFromGitHub(client, githubURL, normalized)
 	})
 	if err != nil {
-		writeProxiedReleaseAssetError(w, err)
+		r.writeProxiedReleaseAssetError(w, githubURL, err)
 		return
 	}
 	defer release()
@@ -710,13 +710,13 @@ func (r *Router) proxyAgentBinaryFromGitHub(w http.ResponseWriter, req *http.Req
 	signature, sigErr := fetchReleaseAssetContent(req.Context(), client, signatureURL, 16*1024)
 	if sigErr != nil {
 		log.Error().Err(sigErr).Str("url", signatureURL).Msg("Failed to fetch agent binary signature from GitHub")
-		http.Error(w, "Failed to fetch agent binary signature", http.StatusServiceUnavailable)
+		r.writeReleaseAssetUnavailable(w, githubURL, http.StatusServiceUnavailable, "Failed to fetch agent binary signature")
 		return
 	}
 	sshSignature, sshSigErr := fetchReleaseAssetContent(req.Context(), client, sshSignatureURL, 64*1024)
 	if sshSigErr != nil {
 		log.Error().Err(sshSigErr).Str("url", sshSignatureURL).Msg("Failed to fetch agent binary SSH signature from GitHub")
-		http.Error(w, "Failed to fetch agent binary SSH signature", http.StatusServiceUnavailable)
+		r.writeReleaseAssetUnavailable(w, githubURL, http.StatusServiceUnavailable, "Failed to fetch agent binary SSH signature")
 		return
 	}
 	if err := agentidentity.ValidateReader(bytes.NewReader(asset.content), expectedVersion, normalized); err != nil {
@@ -732,15 +732,19 @@ func (r *Router) proxyAgentBinaryFromGitHub(w http.ResponseWriter, req *http.Req
 // check, which is not enough to fetch the whole binary first on a slow link.
 // It reports false when the release does not publish the asset that way, so the
 // caller fetches the binary instead. A download still hashes the bytes it sends.
-func serveReleaseAssetMetadata(w http.ResponseWriter, req *http.Request, client *http.Client, assetURL string) bool {
-	checksumLine, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sha256", 1024)
+func (r *Router) serveReleaseAssetMetadata(w http.ResponseWriter, req *http.Request, client *http.Client, assetURL string) bool {
+	// A firewall that drops packets keeps the connection waiting longer than the
+	// installers do, and they would never learn why.
+	ctx, cancel := context.WithTimeout(req.Context(), releaseAssetMetadataTimeout)
+	defer cancel()
+	checksumLine, err := fetchReleaseAssetContent(ctx, client, assetURL+".sha256", 1024)
 	if err != nil {
 		var connectionErr *url.Error
-		if !errors.As(err, &connectionErr) {
+		if !errors.As(err, &connectionErr) && !errors.Is(err, context.DeadlineExceeded) {
 			return false
 		}
 		log.Error().Err(err).Str("url", assetURL).Msg("Failed to reach release asset on GitHub")
-		http.Error(w, "Failed to fetch release asset", http.StatusServiceUnavailable)
+		r.writeReleaseAssetUnavailable(w, assetURL, http.StatusServiceUnavailable, "Failed to fetch release asset")
 		return true
 	}
 	fields := strings.Fields(string(checksumLine))
@@ -815,6 +819,9 @@ var (
 	// without a deadline of its own a client that never reads would keep the
 	// shared copy in memory indefinitely.
 	proxiedReleaseAssetWriteTimeout = 5 * time.Minute
+	// releaseAssetMetadataTimeout is how long GitHub may take to answer the first
+	// request behind a HEAD. It stays below the 10 seconds install.ps1 waits.
+	releaseAssetMetadataTimeout = 7 * time.Second
 )
 
 var errProxiedReleaseAssetsBusy = errors.New("too many release assets are being proxied")
@@ -828,11 +835,39 @@ type proxiedReleaseAssetError struct {
 
 func (e *proxiedReleaseAssetError) Error() string { return e.message }
 
-func writeProxiedReleaseAssetError(w http.ResponseWriter, err error) {
+// agentUnavailableHeader tells installers and agents why a download failed.
+// They check with HEAD first, which has no body, and turn the code into their
+// own wording. scripts/install.sh, scripts/install.ps1 and internal/agentupdate
+// read it.
+const (
+	agentUnavailableHeader      = "X-Pulse-Agent-Unavailable"
+	agentUnavailableFetchFailed = "release-fetch-failed"
+)
+
+// writeReleaseAssetUnavailable reports that this server has no usable copy of a release
+// binary and could not get it from GitHub, and how to add it by hand. That is a
+// normal state for a server without access to GitHub: its own archive carries
+// the agent for one platform only.
+func (r *Router) writeReleaseAssetUnavailable(w http.ResponseWriter, assetURL string, status int, reason string) {
+	assetName := assetURL[strings.LastIndex(assetURL, "/")+1:]
+	archive := "the complete release archive"
+	if tag, err := r.releaseAssetTag(); err == nil {
+		archive = "pulse-" + tag + ".tar.gz"
+	}
+	log.Error().Str("asset", assetName).Str("reason", reason).
+		Msg("This server has no usable copy of an agent file and could not get it from GitHub. Let the server reach github.com and release-assets.githubusercontent.com, or add the agents for every platform from " + archive + ". The steps are in UNIFIED_AGENT.md")
+	w.Header().Set(agentUnavailableHeader, agentUnavailableFetchFailed)
+	http.Error(w, reason+"\n"+
+		"This Pulse server has no usable copy of "+assetName+" and could not get it from GitHub.\n"+
+		"Let the server reach github.com and release-assets.githubusercontent.com, or add the agents for every platform from "+archive+".\n"+
+		"Steps: "+shippedOtherPlatformAgentsDocPath+" on this Pulse server.", status)
+}
+
+func (r *Router) writeProxiedReleaseAssetError(w http.ResponseWriter, assetURL string, err error) {
 	var assetErr *proxiedReleaseAssetError
 	switch {
 	case errors.As(err, &assetErr):
-		http.Error(w, assetErr.message, assetErr.status)
+		r.writeReleaseAssetUnavailable(w, assetURL, assetErr.status, assetErr.message)
 	case errors.Is(err, errProxiedReleaseAssetsBusy):
 		w.Header().Set("Retry-After", strconv.Itoa(proxiedReleaseAssetRetryAfterSeconds))
 		http.Error(w, "Release asset downloads are busy, retry shortly", http.StatusServiceUnavailable)

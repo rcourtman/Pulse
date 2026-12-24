@@ -3559,6 +3559,8 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    platforms' agents exhaust a 1 GB container. `validate-release.sh` rejects
    them. The running server fetches other platforms from the same release, for
    which every agent, including macOS, is published as a bare signed asset.
+   When it cannot, `scripts/install.sh` and `scripts/install.ps1` name the missing
+   file and link to the server's own guide for adding it from the complete archive.
    `pulse-v<version>.tar.gz` stays complete for offline use, and
    `install.sh --archive` installs the server for the host's platform from it. Pro archives stay
    complete unless the Pro build sets

@@ -13288,4 +13288,10 @@ and runners left by another release. Installers first check a download with a `H
 request limited to 10 or 30 seconds, so the server answers it from the asset's published
 checksum and signatures, without fetching the binary. A server without access to GitHub needs the agents
 from the universal archive once per server update. Docker images carry them all.
-Proof: `unified_agent_more_test.go`, `build_release_assets_test.go`.
+When the server has no usable copy and GitHub does not deliver one, the response carries
+`X-Pulse-Agent-Unavailable: release-fetch-failed`. `scripts/install.sh`,
+`scripts/install.ps1` and `internal/agentupdate` compare that fixed code and print their
+own steps; they never print text from the server. A `HEAD` gets this answer within 7
+seconds even when GitHub never responds, because `install.ps1` waits 10.
+Proof: `unified_agent_more_test.go`, `unified_agent_offline_preflight_test.go`,
+`update_http_test.go`, `build_release_assets_test.go`.
