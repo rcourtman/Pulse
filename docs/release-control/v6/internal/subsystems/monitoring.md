@@ -11331,6 +11331,13 @@ matching the existing setter during live monitor dependency rebinding. The
 `TestBackupHealthRecoveryRebindingCanOverlapActiveReaders` race proof exercises
 rebinding while both consumers remain active.
 
+### Container CPU counts can be fractions
+
+A container with a CPU limit and no cores reports the limit as its CPU count,
+for example `0.5`, and older versions send it as text. The guest lists accept
+both and count part of a CPU as one. A single such row must never reject the
+cluster list. Proof: `TestClusterResourcesAcceptFractionalCPUCount`.
+
 ### Guests Proxmox lists without readings
 
 Five minutes after a node stops reporting, Proxmox drops its guests'
