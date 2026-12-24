@@ -163,7 +163,7 @@ type Alert struct {
 	// unset. Not persisted: after a restart a restored alert counts once.
 	flappingCounted bool
 	// notificationHeld is set while a notification for this firing waits for a
-	// flapping pause or the hourly limit to end. sendHeldNotifications
+	// flapping pause, a snooze or the hourly limit to end. sendHeldNotifications
 	// delivers it. Not persisted.
 	notificationHeld bool
 }

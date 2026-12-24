@@ -385,13 +385,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 				return true
 			}
 
-			if len(m.getAlertCallbacks()) > 0 || len(m.getAlertFiringCallbacks()) > 0 {
-				now := time.Now()
-				alert.LastNotified = &now
-				if !m.dispatchAlertLocked(alert, true, &dispatchLogs) {
-					alert.LastNotified = nil
-				}
-			}
+			m.dispatchAlertLocked(alert, true, &dispatchLogs)
 			return true
 		}
 
@@ -443,19 +437,20 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 		if !m.setActiveAlertNoLock(storageKey, existingAlert) {
 			return true
 		}
-		shouldRenotify := false
-		if existingAlert.Acknowledged {
-		} else if m.shouldNotifyAfterCooldown(existingAlert) {
-			shouldRenotify = m.allowNotificationByRateLimit(trackingKey, existingAlert, "cooldown", &dispatchLogs)
-		} else if oldLevel != existingAlert.Level && existingAlert.Level == AlertLevelCritical {
-			shouldRenotify = m.allowNotificationByRateLimit(trackingKey, existingAlert, "critical-escalation", &dispatchLogs)
-		}
-
-		if shouldRenotify && (len(m.getAlertCallbacks()) > 0 || len(m.getAlertFiringCallbacks()) > 0) {
-			now := time.Now()
-			existingAlert.LastNotified = &now
-			if !m.dispatchAlertLocked(existingAlert, true, &dispatchLogs) {
-				existingAlert.LastNotified = nil
+		becameCritical := oldLevel != existingAlert.Level && existingAlert.Level == AlertLevelCritical
+		_, snoozed := alertSnoozeUntil(existingAlert, m.policyNow())
+		switch {
+		case existingAlert.Acknowledged:
+		case snoozed && !becameCritical:
+			// A reminder every poll would only use up the hourly limit, and
+			// keep the alert quiet after the snooze has ended.
+		case m.shouldNotifyAfterCooldown(existingAlert):
+			if m.allowNotificationByRateLimit(trackingKey, existingAlert, "cooldown", &dispatchLogs) {
+				m.dispatchAlertLocked(existingAlert, true, &dispatchLogs)
+			}
+		case becameCritical:
+			if m.allowNotificationByRateLimit(trackingKey, existingAlert, "critical-escalation", &dispatchLogs) {
+				m.dispatchAlertLocked(existingAlert, true, &dispatchLogs)
 			}
 		}
 	default:
