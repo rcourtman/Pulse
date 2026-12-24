@@ -123,6 +123,7 @@ type APIResource = {
     backupInProgress?: boolean;
     disks?: APIDiskInfo[];
     diskStatusReason?: string;
+    diskObservedAt?: string;
     guestAgentStatus?: string;
     guestAgentExpected?: boolean;
     networkInterfaces?: APINetworkInterface[];
@@ -804,6 +805,7 @@ const mapResourceToWorkload = (resource: APIResource): WorkloadGuest | null => {
     // Both the API and owning platform snapshot pass through this mapper.
     // A retained numeric metric must not lose the provider's read deferral.
     diskStatusReason: resource.proxmox?.diskStatusReason,
+    diskObservedAt: resource.proxmox?.diskObservedAt,
     guestAgentStatus: resource.proxmox?.guestAgentStatus,
     guestAgentExpected: resource.proxmox?.guestAgentExpected,
     ipAddresses: resource.identity?.ipAddresses ?? [],

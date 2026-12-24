@@ -15702,6 +15702,16 @@ Verified by `frontend-modern/src/api/__tests__/nodes.test.ts`,
 `frontend-modern/src/utils/__tests__/nodeModalPresentation.test.ts`,
 `NodeModalMonitoringSection.test.tsx` and `useNodeModalState.guidedSetup.test.ts`.
 
+### A retained guest disk reading carries its time (24 December 2026)
+
+`proxmox.diskObservedAt` on a VM resource is an optional RFC 3339 time: when the
+guest supplied the disk reading that a `prev-` `diskStatusReason` marks as
+retained. It is omitted otherwise, and clients must not substitute the
+resource's last-seen time. The disk reason vocabulary gains
+`agent-command-unsupported` (and its `prev-` form) for a guest agent that
+answered but does not provide the filesystem command. Those replies read
+`agent-error` before. `resourceStateAdapters.test.ts` covers the client side.
+
 ### Per-guest display-ignored metrics on `/api/guests/metadata` (22 December 2026)
 
 `config.GuestMetadata` (`internal/config/guest_metadata.go`) and

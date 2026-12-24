@@ -995,8 +995,14 @@ and time through adapter, clone, typed view and previous-guest projection.
 Complete guest facets replace this evidence in both directions, including a
 missing/expired origin; partial non-guest facets cannot renew or clear it.
 Linked agent selection remains independent and cannot become QGA fallback
-proof. `DiskObservation` is internal only (`json:"-"`): no JSON, identity,
+proof. `DiskObservation` is internal only (`json:"-"`): no identity,
 History key, source-priority or agent report contract changes.
+
+One value derived from it is public. While `diskStatusReason` starts with
+`prev-`, the facet's optional `diskObservedAt` gives the retained reading's
+original time. It is absent for a current reading, for an unknown time and for
+any source other than the guest agent. A complete facet replaces it together
+with the reason. `TestRetainedGuestDiskReadingServesItsOriginalTime` checks this.
 
 `TestGuestDiskObservationDoesNotChangeWireOrIdentity`,
 `TestGuestDiskObservationViewUsesOnlyItsOwnSource` and
@@ -1316,7 +1322,7 @@ carries old numeric values. Valid `prev-` and measured-zero readings remain.
 
 Optional native VM fields are omitted on the wire when empty/false. When a new
 facet identifies a positive VMID and explicitly reports runtime state and a
-guest-agent outcome, omitted diskStatusReason/lock/guestAgentExpected replace
+guest-agent outcome, omitted diskStatusReason/diskObservedAt/lock/guestAgentExpected replace
 the previous values rather than keeping an obsolete deferral or backup lock.
 This applies to the canonical and compatibility provider facets and the
 validated fast-delta path. Partial or legacy facets without that combination

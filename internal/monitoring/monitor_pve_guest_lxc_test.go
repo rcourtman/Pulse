@@ -904,7 +904,7 @@ func TestGuestFilesystemFailureGuidanceUsesObservedEvidence(t *testing.T) {
 		logged                      bool
 	}{
 		{"stopped", `{"message":"QEMU guest agent is not running"}`, "agent-not-running", "Proxmox reports the guest agent is not running", 500, true},
-		{"unsupported", "unsupported command: guest-get-fsinfo", "agent-error", "Guest filesystem query failed", 500, true},
+		{"unsupported", "unsupported command: guest-get-fsinfo", "agent-command-unsupported", "The guest agent answered that it cannot report filesystems", 500, true},
 		{"forbidden", "provider-private-detail", "permission-denied", "Guest filesystem query was not authorised", 403, true},
 		{"unauthorised-quotes-stopped", "API error 500: QEMU guest agent is not running", "permission-denied", "Guest filesystem query was not authorised", 401, true},
 		{"bad-request-quotes-permission", "API error 403: permission denied", "agent-error", "Guest filesystem query failed", 400, true},

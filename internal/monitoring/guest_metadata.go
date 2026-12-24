@@ -858,7 +858,7 @@ func isGuestAgentOSInfoUnsupportedError(err error) bool {
 	if err == nil {
 		return false
 	}
-	if proxmox.IsGuestAgentCommandDisabled(err) {
+	if proxmox.GuestAgentErrorReason(err) == proxmox.GuestAgentReasonCommandUnsupported {
 		return true
 	}
 

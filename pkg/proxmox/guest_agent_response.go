@@ -26,9 +26,14 @@ func (e *apiResponseError) Unwrap() error { return e.cause }
 
 const guestAgentReasonCommandDisabled = "agent-command-disabled"
 
+// GuestAgentReasonCommandUnsupported means the guest agent answered that it
+// does not provide this command, or that its configuration turns it off. The
+// exchange finished, so nothing is paused, and retrying cannot fix it.
+const GuestAgentReasonCommandUnsupported = "agent-command-unsupported"
+
 // GuestAgentErrorReason preserves observed HTTP/command evidence for callers
 // without treating numbers or instructions quoted in an error body as status.
-// It returns only existing fixed disk-status reasons, never provider text.
+// It returns only fixed disk-status reasons, never provider text.
 func GuestAgentErrorReason(err error) string {
 	if reason := GuestAgentDeferredReason(err); reason != "" {
 		return reason
@@ -43,7 +48,7 @@ func GuestAgentErrorReason(err error) string {
 	case http.StatusInternalServerError:
 		if response.guestCommandRejected {
 			if response.guestFailureReason == guestAgentReasonCommandDisabled {
-				return "agent-error"
+				return GuestAgentReasonCommandUnsupported
 			}
 			return response.guestFailureReason
 		}
@@ -82,13 +87,19 @@ func guestAgentTerminalFailureReason(path string, body []byte) string {
 		commands = []string{"guest-file-read", "guest-file-open"}
 	}
 	for _, qmpCommand := range commands {
-		trimmed := strings.TrimPrefix(message, fmt.Sprintf("VM %d qmp command '%s' failed - ", vmid, qmpCommand))
+		trimmed, commandNamed := strings.CutPrefix(message, fmt.Sprintf("VM %d qmp command '%s' failed - ", vmid, qmpCommand))
 		switch trimmed {
 		case "QEMU guest agent is not running":
 			return "agent-not-running"
 		case "unsupported command: " + qmpCommand,
 			"The command " + qmpCommand + " has not been found":
-			return "agent-error"
+			return GuestAgentReasonCommandUnsupported
+		case "this feature or command is not currently supported":
+			// This text names no command, so only Proxmox's own prefix for this
+			// VM and command makes it an answer to the request just sent.
+			if commandNamed {
+				return GuestAgentReasonCommandUnsupported
+			}
 		case "The command " + qmpCommand + " has been disabled for this instance":
 			return guestAgentReasonCommandDisabled
 		}

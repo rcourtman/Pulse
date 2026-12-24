@@ -19,7 +19,7 @@ def assert_disk_reason_wiring(test, row, presentation):
     test.assertIn("title={getDiskStatusTooltip()}", disk_cell)
     test.assertIn("{status().message}", disk_cell)
     test.assertIn("state: reason.startsWith('prev-') ? 'last-known' : 'unavailable'", presentation)
-    test.assertIn("message: getWorkloadGuestDiskStatusMessage(reason)", presentation)
+    test.assertIn("message: getWorkloadGuestDiskStatusMessage(reason, ", presentation)
 
 
 class GuestDiskReadingDocsTest(unittest.TestCase):
@@ -67,7 +67,7 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
             with self.subTest(missing=required), self.assertRaises(AssertionError):
                 assert_disk_reason_wiring(self, row.replace(required, ""), presentation)
         for required in ("state: reason.startsWith('prev-') ? 'last-known' : 'unavailable'",
-                         "message: getWorkloadGuestDiskStatusMessage(reason)"):
+                         "message: getWorkloadGuestDiskStatusMessage(reason, "):
             with self.subTest(missing=required), self.assertRaises(AssertionError):
                 assert_disk_reason_wiring(self, row, presentation.replace(required, ""))
 
