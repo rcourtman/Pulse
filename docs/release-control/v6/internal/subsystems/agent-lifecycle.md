@@ -5753,7 +5753,8 @@ a running replacement must pass one 15s interval without a restart. One restart
 starts the wait again, including the health wait, because some images restart
 themselves to finish an upgrade. A second restart at any point, or a replacement
 that stops, is rolled back. Restarts before the 5s check are forgiven if none
-follow. A replacement still `starting` at the cap skips the 15s interval, but
+follow. A replacement still `starting` when a
+wait ends without a restart skips the 15s interval, but
 its restarts during the wait still count.
 
 Verification: `TestDockerContainerUpdateAgentReadbackMustSupportRunningClaim`

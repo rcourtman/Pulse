@@ -1001,6 +1001,7 @@ func (a *Agent) watchReplacement(ctx context.Context, containerID string, inspec
 	allowedRestarts := max(1, inspect.RestartCount)
 	for replacementRunning(inspect) && !replacementUnhealthy(inspect) && inspect.RestartCount <= allowedRestarts {
 		var err error
+		restarts := inspect.RestartCount
 		if replacementHealthStarting(inspect) {
 			// Docker reports "starting" until the first probe passes, which
 			// with the default 30s interval is long after the first look, so
@@ -1010,14 +1011,14 @@ func (a *Agent) watchReplacement(ctx context.Context, containerID string, inspec
 			if err != nil {
 				return inspect, false, err
 			}
-			if replacementHealthStarting(inspect) {
-				// The wait ran out. It was longer than the interval below.
+			if replacementHealthStarting(inspect) && inspect.RestartCount == restarts {
+				// The wait ran out without a restart. It was longer than the
+				// interval below, so there is nothing more to learn from that.
 				break
 			}
 			continue
 		}
 		reportProgress("Checking that the container stays up...")
-		restarts := inspect.RestartCount
 		sleepFn(dockerUpdateRestartRecheckDelay)
 		inspect, err = dockerCallWithRetry(ctx, dockerCleanupCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
 			return a.docker.ContainerInspect(callCtx, containerID)

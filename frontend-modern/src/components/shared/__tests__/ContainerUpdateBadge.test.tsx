@@ -41,12 +41,18 @@ vi.mock('@/api/resourceActions', () => ({
   ResourceActionsAPI: { getAction: vi.fn(), planAction: vi.fn() },
 }));
 
+let reportOutcome: (detail: never) => void;
 vi.mock('@/features/actions/ActionReviewDialog', () => ({
   ActionReviewDialog: (props: {
     detail: { audit: { id: string } } | null;
     onClose: () => void;
+    onChanged: (detail: never) => void;
   }) => (
-    <div data-testid="action-review-fixture" onDblClick={() => props.onClose()}>
+    <div
+      data-testid="action-review-fixture"
+      onDblClick={() => props.onClose()}
+      ref={() => (reportOutcome = props.onChanged)}
+    >
       {props.detail?.audit.id}
     </div>
   ),
@@ -914,14 +920,14 @@ describe('ContainerUpdateBadge', () => {
     );
   });
 
-  it('marks the row as updating when its review is closed mid-update', async () => {
+  const closeRunningReview = async () => {
     vi.mocked(ResourceActionsAPI.planAction).mockResolvedValueOnce({
       allowed: true,
       actionId: 'running-one',
     } as never);
-    vi.mocked(ResourceActionsAPI.getAction)
-      .mockResolvedValueOnce({ audit: { id: 'running-one', state: 'pending' } } as never)
-      .mockResolvedValueOnce({ audit: { id: 'running-one', state: 'executing' } } as never);
+    vi.mocked(ResourceActionsAPI.getAction).mockResolvedValueOnce({
+      audit: { id: 'running-one', state: 'pending' },
+    } as never);
     render(() => (
       <ContainerUpdateReviewProvider>
         <UpdateButton
@@ -936,9 +942,40 @@ describe('ContainerUpdateBadge', () => {
     fireEvent.click(screen.getByRole('button', { name: /update/i }));
     fireEvent.dblClick(await screen.findByText('running-one'));
     expect(screen.queryByText('running-one')).toBeNull();
-    await waitFor(() =>
-      expect(markContainerQueued).toHaveBeenCalledWith('agent-1', 'web-old', 'running-one'),
+  };
+
+  it.each([[['executing']], [['approved', 'executing']]])(
+    'marks the row as updating when its review is closed mid-update (%s)',
+    async (states) => {
+      vi.mocked(ResourceActionsAPI.getAction).mockResolvedValue({
+        audit: { id: 'running-one', state: states[0] },
+      } as never);
+      await closeRunningReview();
+      if (states.length > 1) {
+        await waitFor(() => expect(ResourceActionsAPI.getAction).toHaveBeenCalledTimes(2));
+        expect(markContainerQueued).not.toHaveBeenCalled();
+        vi.mocked(ResourceActionsAPI.getAction).mockResolvedValue({
+          audit: { id: 'running-one', state: 'executing' },
+        } as never);
+      }
+      await waitFor(
+        () => expect(markContainerQueued).toHaveBeenCalledWith('agent-1', 'web-old', 'running-one'),
+        { timeout: 4000 },
+      );
+    },
+  );
+
+  it('keeps the reported outcome when the read after closing arrives late', async () => {
+    let answer!: (detail: never) => void;
+    vi.mocked(ResourceActionsAPI.getAction).mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
     );
+    await closeRunningReview();
+    reportOutcome({ audit: { id: 'running-one', state: 'failed' } } as never);
+    expect(markContainerUpdateError).toHaveBeenCalledOnce();
+    answer({ audit: { id: 'running-one', state: 'executing' } } as never);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(markContainerQueued).not.toHaveBeenCalled();
   });
 
   it('records a re-read outcome for the container that was clicked', async () => {

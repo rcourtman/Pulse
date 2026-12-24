@@ -1025,7 +1025,8 @@ The row owns selection until a plan has an action ID.
 group, in the signed-in shell, because the update replaces the container and
 removes its row. This holds even when Docker temporarily removes every row. Attribute outcomes
 to the agent and container captured at planning. A delayed response cannot
-reopen a closed review. Closing a review re-reads its action once, so a row
+reopen a closed review. Closing a review re-reads its action (twice if it was
+only approved, never over an outcome the dialog has since reported), so a row
 whose update is still executing shows `Review action` instead of offering the
 update again. Return focus to the original enabled button if
 it remains, otherwise to the main content. `ContainerUpdateBadge.test.tsx`

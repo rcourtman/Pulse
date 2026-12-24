@@ -543,7 +543,9 @@ In the Docker host drawer, **Check updates** (and **Update all** when shown) req
 - **Limited verification**: a running replacement is watched for about 20
   seconds, or up to a few minutes while its healthcheck is `starting`. It is
   rejected if stopped, restarting over and over or explicitly unhealthy.
-  Registered Compose projects and shared-network groups get a shorter check.
+  A registered Compose service is only checked once to be running. In a
+  shared-network group, a running container with a healthcheck must report
+  healthy.
   A missing healthcheck or a `starting` health status is not proof that the
   application is ready.
 - **Inspected configuration**: Pulse reuses container settings and mounts; it

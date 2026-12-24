@@ -1620,7 +1620,8 @@ func TestUpdateRollsBackAReplacementThatKeepsRestarting(t *testing.T) {
 		{"crash loop that never leaves starting", []int{0, 0, 1, 1, 2}, []string{"starting"}, false},
 		{"slow start without a restart", []int{0}, []string{"starting"}, true},
 		{"healthy again after one restart", []int{0, 0, 1, 1}, []string{"starting", "healthy", "starting", "healthy"}, true},
-		{"unhealthy after one restart", []int{0, 0, 1, 1}, []string{"starting", "healthy", "starting", "unhealthy"}, false},
+		{"unhealthy after one restart", []int{0, 0, 1}, []string{"starting", "healthy", "starting", "starting", "unhealthy"}, false},
+		{"slow crash loop that never leaves starting", append(slices.Repeat([]int{0}, 50), append(slices.Repeat([]int{1}, 70), 2)...), []string{"starting"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			swap(t, &sleepFn, func(time.Duration) {})
