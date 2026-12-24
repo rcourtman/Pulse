@@ -336,11 +336,13 @@ Independent Proxmox checks can still report updates.
 
 In **Settings > Infrastructure**, open **Package update checks (APT)**
 to see the last reported status by agent. Choose **How to turn checks on**
-or **How to turn checks off** for local instructions. Opening the guide
-does not change the agent’s permissions.
+or **How to turn checks off** and copy the command to run as root on that
+machine. It saves your choice in
+`/etc/systemd/system/pulse-agent.service.d/zz-pulse-apt-checks.conf` and
+restarts the agent. Opening the guide does not change the agent’s permissions.
 
 Set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` in the collector service environment
-or pass `--enable-apt-update-checks` directly to the agent. For systemd, use
+or pass `--enable-apt-update-checks` directly to the agent. To edit systemd yourself, use
 `systemctl edit pulse-agent.service` to add the following override.
 
 ```ini
@@ -355,7 +357,7 @@ queued reports before retrying delivery. Previously delivered reports are
 unaffected. Remote profiles and command access cannot grant this permission.
 
 Before applying or rolling back the safe service profile, remove the APT
-override. Profile changes require a service without drop-ins. Restore the
+override, including that file. Profile changes require a service without drop-ins. Restore the
 override and restart the agent afterwards if you still want the checks.
 
 Read-only Linux APT pending-update inspection runs directly in the collector
