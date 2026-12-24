@@ -21,7 +21,7 @@ func (r *Router) registerDebugRoutes() {
 		http.Redirect(w, req, "/debug/pprof/", http.StatusMovedPermanently)
 	})))
 	r.mux.HandleFunc("/debug/pprof/", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, func(w http.ResponseWriter, req *http.Request) {
-		log.Debug().Str("path", req.URL.Path).Str("ip", req.RemoteAddr).Msg("pprof index request")
+		log.Debug().Str("path", loggablePath(req.URL.Path)).Str("ip", req.RemoteAddr).Msg("pprof index request")
 		pprof.Index(w, req)
 	})))
 	r.mux.HandleFunc("/debug/pprof/cmdline", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, func(w http.ResponseWriter, req *http.Request) {

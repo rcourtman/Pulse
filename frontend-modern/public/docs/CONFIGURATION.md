@@ -904,9 +904,9 @@ Recovery follows the configured grouping window too, so it need not send
 immediately when the incident clears. A destination that never successfully
 received that occurrence's firing notification is not eligible for its recovery.
 A successful delivery record means provider acceptance, **not that a person
-read the message**. Acknowledgement, snooze, quiet hours, destination settings
-and provider failures can also prevent recovery delivery; enabling the toggle
-does not bypass those controls.
+read the message**. Acknowledgement, snooze, destination settings and provider
+failures can also prevent recovery delivery, quiet hours can delay it until
+they end, and enabling the toggle does not bypass those controls.
 
 **A missing reminder or recovery message is not a workload health check.** Check
 fresh readings and the incident's state in **Alerts → Overview** or **History**,

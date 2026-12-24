@@ -190,6 +190,7 @@ func TestCriticalLevelIsToldWhenSendingWasRefusedBefore(t *testing.T) {
 			request.Level = AlertLevelCritical
 			m.RaiseRequestedAlert(request, time.Now())
 			check(99)
+			m.sendHeldNotifications()
 			m.RetireRequestedAlerts(func(string, string) bool { return false })
 		},
 	} {
@@ -207,7 +208,7 @@ func TestCriticalLevelIsToldWhenSendingWasRefusedBefore(t *testing.T) {
 			}
 			check(88)
 			setup(m, check)
-			check(99)
+			m.sendHeldNotifications()
 			for {
 				select {
 				case got := <-sent:

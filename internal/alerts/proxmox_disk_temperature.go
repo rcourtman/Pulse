@@ -41,6 +41,8 @@ type ProxmoxDiskTemperatureReading struct {
 //
 // A disk a linked agent lists is the agent's: its open alert here closes as
 // moved to the agent rather than recovered, so the disk never alerts twice.
+// While that agent is silent, an alert it already holds for the disk stays the
+// only one and is judged by the reading here.
 // An excluded disk, or a policy switched off by the agent Disk Temp default,
 // closes its alert. A disk with no current reading (or while alerts are
 // globally disabled) keeps any open alert as it is, since no reading shows it
@@ -62,6 +64,10 @@ func (m *Manager) CheckProxmoxDiskTemperature(instance, node string, reading Pro
 	if !enabled {
 		m.interruptMetricRunIDs(resourceID, canonicalMetricSpecID(resourceID, proxmoxDiskTemperatureMetric), canonicalMetricStateID(resourceID, proxmoxDiskTemperatureMetric))
 		return
+	}
+
+	if !reading.AgentOwned && !reading.Excluded {
+		reading.AgentOwned = m.judgeSilentHostAgentDiskTemperature(instance, node, disk.DevPath, resourceID, reading.Celsius)
 	}
 
 	if reading.AgentOwned || reading.Excluded || threshold == nil || threshold.Trigger <= 0 {

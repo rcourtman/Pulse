@@ -539,8 +539,6 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
                     setOverviewOverrides={setOverviewOverrides}
                     hasUnsavedChanges={hasUnsavedChanges}
                     setHasUnsavedChanges={setHasUnsavedChanges}
-                    alertsActivationState={alertsActivation.activationState}
-                    alertsActivationConfig={alertsActivation.config}
                   />
                 )}
               </Show>

@@ -763,6 +763,11 @@ func markReportScheduleDeliveryFailed(schedule config.ReportSchedule, now time.T
 		schedule.LastError = "The mail server may have accepted the report. Check the recipient before retrying to avoid a duplicate."
 		return schedule
 	}
+	var refused *notifications.EmailRecipientsRefusedError
+	if errors.As(err, &refused) {
+		schedule.LastError = fmt.Sprintf("The mail server refused %s. The other recipients were sent the report, so retrying sends them a copy. Correct the address in this schedule instead.", strings.Join(refused.Recipients, ", "))
+		return schedule
+	}
 	class := notifications.ClassifyNotificationFailureError(err)
 	switch class {
 	case notifications.NotificationFailureAuthentication:

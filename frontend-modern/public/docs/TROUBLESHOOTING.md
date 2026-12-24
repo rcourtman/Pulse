@@ -1450,6 +1450,16 @@ a near-100% value alone does not establish guest pressure or a leak. Conversely,
 a cache-heavy reading does not prove the guest is healthy. Keep an unresponsive
 workload or genuine allocation failure separate from a misleading percentage.
 
+For this reason Pulse sends no memory alert for a VM while its only reading may
+include cache. To get memory alerts for that VM, set up the QEMU guest agent or
+install a Pulse agent in it. A Windows VM keeps its alerts on the Proxmox
+reading, because the QEMU guest agent has no better figure for it. Pulse knows
+that a VM runs Windows only when the QEMU guest agent reports it.
+
+**Alerts > Thresholds > Proxmox** names the VMs this affects. To get alerts on
+the Proxmox reading for them anyway, turn on **Alert on Proxmox's reading**
+there.
+
 Compare **existing observations of the same guest, kernel and time**, with the
 same units and memory allocation. The Proxmox node's available memory is not the
 VM's available memory, and a single application's RSS is not total guest usage.

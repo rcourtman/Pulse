@@ -9510,3 +9510,9 @@ update still stops the schedule, and nothing starts after the window closes.
 
 Proofs: `TestPatrolTriesASkippedUpdateThroughTheWindow` and
 `TestPatrolInstallsOnceABusyMachineIsFree` in `internal/ai/patrol_updates_test.go`.
+
+### Provider errors do not repeat the credential (24 December 2026)
+
+Provider clients pass error responses through `internal/ai/providers/key_masking.go`, which
+replaces the key or password the request carried. Successful and streaming responses, retries,
+timeouts and error classification are unchanged. Proof: `key_masking_test.go`.

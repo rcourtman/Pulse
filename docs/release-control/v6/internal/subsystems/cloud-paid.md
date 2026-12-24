@@ -4674,6 +4674,16 @@ says "payment method" because most subscriptions are paid through Link or
 PayPal, not a card entered directly. Proof: `pkg/licensing/payment_failure_test.go`,
 `PaymentFailedBanner.test.tsx` and `ProLicensePanel.test.tsx`.
 
+### Permanent subscription management link (24 December 2026)
+
+`ProLicensePlanSection.tsx` always shows **Manage or cancel your subscription**,
+linking to `pulserelay.pro/manage`, whatever plan this install reports. A
+customer can be paying for a plan that is not activated on the install they are
+looking at, so entitlements must not decide whether the link appears. Hosted
+workspaces leave it out because Pulse Account bills them. The failed-payment
+link stays separate. `selfHostedBillingPresentation.ts` owns the wording.
+Proof: `ProLicensePanel.test.tsx`.
+
 ### `apiClient` structured `failureClass` error preservation (20 December 2026)
 
 `frontend-modern/src/utils/apiClient.ts` (`createAPIErrorFromResponse`)

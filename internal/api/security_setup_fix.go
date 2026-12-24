@@ -274,7 +274,7 @@ func ensureAdminSession(cfg *config.Config, w http.ResponseWriter, req *http.Req
 	}
 
 	log.Warn().
-		Str("path", req.URL.Path).
+		Str("path", loggablePath(req.URL.Path)).
 		Str("user", sessionUser).
 		Bool("org_scoped", sessionIsOrgScoped(req)).
 		Msg("Session user missing instance admin privileges for privileged operation")
@@ -352,7 +352,7 @@ func ensureOrgAdminSession(cfg *config.Config, w http.ResponseWriter, req *http.
 		}
 
 		log.Warn().
-			Str("path", req.URL.Path).
+			Str("path", loggablePath(req.URL.Path)).
 			Str("user", sessionUser).
 			Msg("Session user missing admin privileges for organization operation")
 		http.Error(w, "Admin privileges required", http.StatusForbidden)
@@ -513,7 +513,7 @@ func ensureTokenSettingsScope(w http.ResponseWriter, req *http.Request, record *
 
 	log.Warn().
 		Str("token_id", record.ID).
-		Str("path", req.URL.Path).
+		Str("path", loggablePath(req.URL.Path)).
 		Str("required_scope", scope).
 		Msg("API token missing required settings scope for privileged operation")
 	respondMissingScope(w, scope)
@@ -529,7 +529,7 @@ func refuseOrgBoundToken(w http.ResponseWriter, req *http.Request, record *confi
 
 	log.Warn().
 		Str("token_id", record.ID).
-		Str("path", req.URL.Path).
+		Str("path", loggablePath(req.URL.Path)).
 		Msg("Organization-bound API token refused for instance administration")
 	http.Error(w, "Admin privileges required", http.StatusForbidden)
 	return false
@@ -560,7 +560,7 @@ func ensureSSOProviderWrite(cfg *config.Config, w http.ResponseWriter, req *http
 	if callerToken := getAPITokenRecordFromRequest(req); callerToken != nil && (!tokenHasInstanceWideAuthority(callerToken) || callerToken.ExpiresAt != nil) {
 		log.Warn().
 			Str("token_id", callerToken.ID).
-			Str("path", req.URL.Path).
+			Str("path", loggablePath(req.URL.Path)).
 			Msg("API token without instance-wide authority attempted to change SSO providers")
 		http.Error(w, "SSO providers decide who can sign in and with which role, so changing them needs a full-access token that has no expiry and is not bound to any non-default organization.", http.StatusForbidden)
 		return false

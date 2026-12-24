@@ -41,6 +41,12 @@ func isPatrolFindingAlert(alert *alerts.Alert) bool {
 	return alert != nil && strings.EqualFold(strings.TrimSpace(alert.Type), "patrol_finding")
 }
 
+// showsReading reports whether an alert carries a reading to print. A state
+// alert, such as an offline node, has none and showed as "0.0 (Threshold: 0)".
+func showsReading(alert *alerts.Alert) bool {
+	return !isPatrolFindingAlert(alert) && (alert.Value != 0 || alert.Threshold != 0)
+}
+
 func alertTypeDisplay(alertType string) string {
 	switch strings.ToLower(strings.TrimSpace(alertType)) {
 	case "cpu":
@@ -57,6 +63,22 @@ func alertTypeDisplay(alertType string) string {
 		return "Stopped"
 	case alerts.RequestedDiskAlertType:
 		return "Disk"
+	case "connectivity":
+		return "Offline"
+	case "powered-off":
+		return "Powered Off"
+	case "usage":
+		return "Storage Usage"
+	case "diskread":
+		return "Disk Read"
+	case "diskwrite":
+		return "Disk Write"
+	case "networkin":
+		return "Network In"
+	case "networkout":
+		return "Network Out"
+	case "disktemperature", "disk_temperature":
+		return "Disk Temperature"
 	case alerts.RequestedDiskForecastAlertType:
 		return "Disk filling up"
 	case alerts.RequestedCPUAlertType:
@@ -228,7 +250,7 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 		escapedCurrentValue,
 		escapedThresholdValue,
 	)
-	if isPatrolFindingAlert(alert) {
+	if !showsReading(alert) {
 		metricsHTML = ""
 	}
 
@@ -331,7 +353,7 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 		footerHTML,
 	)
 
-	if isPatrolFindingAlert(alert) {
+	if !showsReading(alert) {
 		textBody = fmt.Sprintf(`%s ALERT
 
 %s ALERT: %s
@@ -387,7 +409,7 @@ This is an automated notification from %s.
 		alert.ResourceName,
 		alert.ResourceName,
 		alert.ResourceID,
-		alert.Type,
+		alertType,
 		formatMetricValue(alert.Type, alert.Value),
 		formatMetricThreshold(alert.Type, alert.Threshold),
 		alert.Message,
@@ -467,7 +489,7 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
 		if link := alertLinkURL(publicURL, alert); link != "" {
 			nameHTML = fmt.Sprintf(`<a href="%s" style="color: #1a1a1a;">%s</a>`, html.EscapeString(link), escapedResourceName)
 		}
-		escapedType := html.EscapeString(alert.Type)
+		escapedType := html.EscapeString(alertTypeDisplay(alert.Type))
 		escapedNode := html.EscapeString(alertNodeDisplay(alert))
 		escapedLevel := html.EscapeString(string(level))
 		escapedValue := html.EscapeString(formatMetricValue(alert.Type, alert.Value))
@@ -476,6 +498,9 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
 		escapedDetail := escapedType + " on " + escapedNode
 		value := fmt.Sprintf(`<div style="font-weight: 500;">%s</div>
                         <div style="font-size: 12px; color: #666;">of %s</div>`, escapedValue, escapedThreshold)
+		if !showsReading(alert) {
+			value = ""
+		}
 		if isPatrolFindingAlert(alert) {
 			escapedDetail = html.EscapeString(alert.Message)
 			category := html.EscapeString(patrolFindingCategory(alert))
@@ -636,8 +661,8 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
 	for i, alert := range alertList {
 		level := alerts.NormalizeAlertLevel(alert.Level)
 		textBuilder.WriteString(fmt.Sprintf("\n%d. %s (%s)\n", i+1, alert.ResourceName, alert.ResourceID))
-		textBuilder.WriteString(fmt.Sprintf("   Level: %s | Type: %s\n", strings.ToUpper(string(level)), alert.Type))
-		if !isPatrolFindingAlert(alert) {
+		textBuilder.WriteString(fmt.Sprintf("   Level: %s | Type: %s\n", strings.ToUpper(string(level)), alertTypeDisplay(alert.Type)))
+		if showsReading(alert) {
 			textBuilder.WriteString(fmt.Sprintf("   Value: %s (Threshold: %s)\n", formatMetricValue(alert.Type, alert.Value), formatMetricThreshold(alert.Type, alert.Threshold)))
 		}
 		textBuilder.WriteString(fmt.Sprintf("   Node: %s | Started: %s ago\n", alertNodeDisplay(alert), formatDuration(time.Since(alert.StartTime))))
@@ -664,9 +689,11 @@ func formatAlertStartTime(t time.Time) string {
 
 func formatDuration(d time.Duration) string {
 	if d < time.Minute {
-		return fmt.Sprintf("%d seconds", int(d.Seconds()))
+		seconds := int(d.Seconds())
+		return fmt.Sprintf("%d second%s", seconds, pluralize(seconds))
 	} else if d < time.Hour {
-		return fmt.Sprintf("%d minutes", int(d.Minutes()))
+		minutes := int(d.Minutes())
+		return fmt.Sprintf("%d minute%s", minutes, pluralize(minutes))
 	} else if d < 24*time.Hour {
 		return fmt.Sprintf("%.1f hours", d.Hours())
 	}

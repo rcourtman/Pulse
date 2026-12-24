@@ -3039,6 +3039,8 @@ existing alert list and served state, with no raw database/provider/path error.
 A complete subsequent evaluation clears that warning; normal cancellation or a
 missing manager does not stand in for read recovery. Deliberately disabled checks
 clear their irrelevant warning without reading recovery history.
+Checks count as disabled only when the default is off and no guest has its own
+backup alerts turned on (`AlertConfig.BackupAlertsEnabled`).
 
 Overlapping global checks coalesce instead of queueing. The single evaluation
 owner orders failure/recovery publication so an older success cannot erase a
@@ -4909,7 +4911,12 @@ clear transient operation/progress fields from host and canonical resource
 projections while retaining static topology/health evidence that remains in
 the live last-known host snapshot. After a server restart, durable continuity
 must still expire persisted operation alerts on the same accepted-telemetry
-lease; missing telemetry then remains visible through the separate confirmed
+lease, while the agent's other alerts stay open until it reports or is removed.
+Pulse was not running to hear those reports, so a saved agent's alerts expire no
+earlier than one reporting window after the monitor started. Before the first
+Proxmox poll, `expectSilentHostAgents` names the saved linked agents to the alert
+manager, so a node's first reading does not repeat an alert its dead agent holds.
+Missing telemetry then remains visible through the separate confirmed
 connectivity lifecycle.
 After a restart, a saved agent enrollment without a report in this monitor
 generation waits only while its last accepted report remains inside that same
@@ -5505,16 +5512,14 @@ Mock alert evaluation preserves the live Docker connectivity boundary. An
 explicitly offline Docker fixture routes through `HandleDockerHostOffline`, not
 the fresh-report `CheckDockerHost` path. Its last container states are unknown
 supporting inventory rather than a new batch of independent exits, so the
-confirmed host incident clears child alerts instead of producing one alert per
-container.
+confirmed host incident raises no alert per container. Container alerts that
+were already open stay open until the host reports again.
 
 Mock Docker hosts also keep the live removal boundary. Nested Docker-in-LXC
 hosts are named after their guest's VMID, so a runtime mock config change can
 drop one from the estate; `evaluateMockDockerHosts` then routes it through
-`HandleDockerHostRemoved`, as a deleted live host is. `pruneStaleDockerAlerts`
-clears the same alerts, but only on a state read or subscribed broadcast, so an
-unwatched stack would otherwise keep them active for `/api/alerts/active`,
-Patrol and escalations. The Docker pass shares the host-agent pass's lock and
+`HandleDockerHostRemoved`, as a deleted live host is. Nothing else would close
+them, because `pruneStaleDockerAlerts` acts only on hosts recorded as removed. The Docker pass shares the host-agent pass's lock and
 mock-mode check, and leaving mock mode removes the fixture Docker hosts too, so
 a pass in flight cannot leave Docker alerts behind in live mode.
 `TestMockDockerHostLeavingFixtureUsesRemovalLifecycle`,
@@ -5691,8 +5696,12 @@ through it:
   `pollGuestSnapshots`, whose guest inventory is the fixture read view in mock
   mode;
 - `checkConnectionAlerts`, whose ledger lists fixture connections in mock mode;
-- `pruneStaleDockerAlerts`, which removes Docker alerts for hosts missing from
-  the read view;
+- `pruneStaleDockerAlerts`, which removes Docker alerts for hosts that are
+  missing from the read view and were removed from Pulse, themselves or with
+  their machine. Missing alone is not enough: Docker hosts are not saved, so
+  after a restart or reload none is known until its agent reports, and a dead
+  agent never does. Its alerts stay open
+  (`TestRestartKeepsAlertsOfADockerHostThatHasNotReported`);
 - the resource-store refresh. `updateResourceStore` and
   `updateResourceStoreForRead` take the scope of the state they rebuild from
   (`currentStateWithScope` for `GetState`), and the unified alert sync

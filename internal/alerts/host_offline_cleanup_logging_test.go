@@ -10,7 +10,7 @@ import (
 )
 
 func TestHostOfflineCleanupDoesNotHoldAlertLockWhileLogging(t *testing.T) {
-	for _, phase := range []string{"confirmed disconnect", "custom sensor expiry", "RAID expiry", "disabled native sensor expiry"} {
+	for _, phase := range []string{"custom sensors", "RAID", "native sensors"} {
 		t.Run(phase, func(t *testing.T) {
 			m := newTestManager(t)
 			host := models.Host{ID: "silent-agent", Hostname: "silent-agent"}
@@ -18,29 +18,24 @@ func TestHostOfflineCleanupDoesNotHoldAlertLockWhileLogging(t *testing.T) {
 			peer := platformConnectionSnapshot("independent-pve", "Independent PVE", ConnectionStateStale)
 			for range 2 {
 				m.CheckConnection(peer)
-				if phase == "confirmed disconnect" {
-					m.HandleHostOffline(host)
-				}
 			}
 
+			// Silence alone keeps alerts open. Agent alerts being off clears them.
 			m.mu.Lock()
+			m.config.DisableAllAgents = true
 			var retired []*Alert
 			switch phase {
-			case "confirmed disconnect":
-				_, cpu := testNewCanonicalAlert(resourceID, canonicalMetricSpecID(resourceID, "cpu"), "metric-threshold", "cpu")
-				retired = []*Alert{cpu, {ID: "disk-alert", ResourceID: resourceID + "/disk:root", Type: "disk"}}
-			case "custom sensor expiry":
+			case "custom sensors":
 				retired = []*Alert{
 					{ID: "custom-sensor-a", ResourceID: resourceID + "/custom:a"},
 					{ID: "custom-sensor-b", ResourceID: resourceID + "/custom:b"},
 				}
-			case "RAID expiry":
+			case "RAID":
 				retired = []*Alert{
 					{ID: "raid-a", ResourceID: resourceID + "/raid:a", Type: "raid"},
 					{ID: "raid-b", ResourceID: resourceID + "/raid:b", Type: "raid"},
 				}
-			case "disabled native sensor expiry":
-				m.config.DisableAllAgents = true
+			case "native sensors":
 				retired = []*Alert{
 					{ID: "native-sensor-a", ResourceID: HostNativeSensorResourceID(host.ID, "a")},
 					{ID: "native-sensor-b", ResourceID: HostNativeSensorResourceID(host.ID, "b")},
@@ -112,7 +107,7 @@ func TestHostOfflineCleanupDoesNotHoldAlertLockWhileLogging(t *testing.T) {
 			t.Cleanup(func() { <-done })
 			select {
 			case got := <-progress:
-				if !got.peerFiring || got.agentOffline != (phase == "confirmed disconnect") ||
+				if !got.peerFiring || got.agentOffline ||
 					got.retiredStillActive || !maps.Equal(got.resolved, wantResolved) {
 					t.Errorf("while diagnostic blocked: %+v, want peer firing and exactly %v resolved", got, wantResolved)
 				}
