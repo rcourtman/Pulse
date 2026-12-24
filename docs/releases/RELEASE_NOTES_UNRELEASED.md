@@ -2,7 +2,7 @@
 
 ## Highlights
 
-- **New in Preview: Software updates.** See pending package updates and container image changes in one place. You turn package checks on or off for each Linux machine with one command. Checks never install packages.
+- **New in Preview: Software updates.** See pending package updates and container image changes in one place. Package update checks are optional: you turn them on or off for each Linux machine with one command. Checks never install packages.
 
 ## Breaking changes
 
@@ -10,6 +10,6 @@ Earlier Linux agents checked for pending APT updates automatically. **Upgrading 
 
 ## Upgrade notes
 
-Open **Settings > Infrastructure > Package update checks (APT)** to review each agent. To turn checks on or off for a machine, copy the command shown there and run it on that machine. It sets `PULSE_ENABLE_APT_UPDATE_CHECKS` to `true` or `false` and restarts the agent.
+Open **Settings > Infrastructure > Package update checks (APT)** to review each agent. To turn checks on or off for a machine, copy the command shown there and run it on that machine. To make the change by hand, set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` or `PULSE_ENABLE_APT_UPDATE_CHECKS=false` in the agent's service environment and restart the agent.
 
 The agent uses local package lists, sends results to Pulse and any configured observers, and does not install updates. Remote commands can stay off. See [the agent guide](../UNIFIED_AGENT.md) for systemd instructions and the data included in each report.
