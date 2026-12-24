@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "base_sha": "2c86b2bf61a70aea66278d5f6d3a03c8e1a345ce",
+  "verified_at": "2026-12-24T15:01:17Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts",
+    "frontend-modern/src/features/alerts/AlertGroupingSection.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewStatsCards.tsx",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts",
+    "frontend-modern/src/features/alerts/types.ts",
+    "frontend-modern/src/features/alerts/useAlertOverviewState.ts",
+    "frontend-modern/src/features/alerts/useAlertScheduleState.ts",
+    "frontend-modern/src/features/alerts/useAlertWebhookDestinationsState.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx",
+    "frontend-modern/src/utils/alertConfigPresentation.ts",
+    "frontend-modern/src/utils/alerts.ts",
+    "frontend-modern/src/utils/apiAccessError.ts",
+    "frontend-modern/src/utils/apiClient.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts": "3b450ac901683f4bc583b54b7d9876ba0513d4a986954a2c7c11c7ff881cca8e",
+    "frontend-modern/src/features/alerts/AlertGroupingSection.tsx": "6e82dee562664f9cde2ac9a8a799b78eddfd79f4c88adc0b30ca8b0b0d594c0d",
+    "frontend-modern/src/features/alerts/AlertOverviewStatsCards.tsx": "c3b7cd9ce8e70ff948e06e3e7e004f977abbf7caba2347ce611ce777d7fcbffb",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts": "3b5d4c8b904e5ba82498310f6c4dc27e972b1986167292dc0999f20ff81ca69f",
+    "frontend-modern/src/features/alerts/types.ts": "6b41a0118c3414b0f398dba7d0f986aa8c58837f23f944b15d7844ac9283aff4",
+    "frontend-modern/src/features/alerts/useAlertOverviewState.ts": "a41b13a408c4bde54ceefb308872f7be7d3c2842317d0baa79328c20f1b43f6f",
+    "frontend-modern/src/features/alerts/useAlertScheduleState.ts": "ab834aaf66b338fece3de8f6f9a457ce8481d98ec902b939f94d8bae05bdf2ae",
+    "frontend-modern/src/features/alerts/useAlertWebhookDestinationsState.ts": "404a1cf8418d564e35977f939ad978eef220c2371bff60ed8839f0daabe5e6c5",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "b961c6d4efaa1d674d94fa1ae4e93567f03728e244047ccdcef94d2abb6fc800",
+    "frontend-modern/src/utils/alertConfigPresentation.ts": "ad2c875fadc59126d28250e1e1f9154ce300133eefb0cd24c614bc96112d76cd",
+    "frontend-modern/src/utils/alerts.ts": "85e5cc04ff1f421c81738ae8c9d718c07b1851d07b460a2583ff126770ba3b10",
+    "frontend-modern/src/utils/apiAccessError.ts": "a46475e8dd5dc3eae3cba2affe5fbd277855dd6a9ae2a1457e7d603148ff98cd",
+    "frontend-modern/src/utils/apiClient.ts": "ed67e41a2b066e558018a2109aa95c1e36dc65a45e2d425b0070cce803af79c2"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/notifications",
+    "/alerts/schedule",
+    "/proxmox/overview",
+    "/proxmox/backups",
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Triggered (24h) counts open and closed alerts, and shows a dash while history cannot be read",
+    "A refused webhook address shows the server's reason and keeps the draft",
+    "A saved 30 second grouping window shows as 30 sec and stays 30 after saving another change",
+    "A guest with an open disk alert is highlighted, and its drawer lists each filesystem's alert",
+    "The Proxmox Backups page says that backup alerts are off, in light and dark theme, and says nothing when they are on",
+    "No horizontal overflow and no page errors at either width"
+  ],
+  "interactions": [
+    "Added a webhook with a private address",
+    "Turned off a saved webhook whose address is no longer allowed",
+    "Toggled per guest grouping and read the saved request",
+    "Opened a guest with two disk alerts",
+    "Followed the backup alert settings link to the thresholds page"
+  ]
+}

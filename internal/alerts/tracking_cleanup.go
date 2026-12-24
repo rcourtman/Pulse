@@ -183,6 +183,7 @@ func (m *Manager) cleanupStaleMaps() {
 		diagnostic := staleAlertDiagnostic{
 			id: alertID, resourceName: alert.ResourceName, lastSeen: alert.LastSeen,
 		}
+		alert.Resolution = &AlertResolution{Reason: AlertResolutionNotChecked}
 		if clearedID, cleared := m.resolveActiveAlertNoLock(alertID); cleared {
 			diagnostic.clearedID = clearedID
 			resolved = append(resolved, diagnostic)

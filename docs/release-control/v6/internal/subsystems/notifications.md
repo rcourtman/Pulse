@@ -129,7 +129,7 @@ which applies `fitDiscordPayload`. That function:
 A body already within limits, or one that is not a JSON object, is sent byte
 for byte as rendered, so an accepted custom template keeps its exact layout.
 
-A grouped Discord description that fits keeps its `<message> | N alerts:` list
+A grouped Discord description that fits keeps its `<message> | N more alerts:` list
 unchanged. When the list would exceed the description limit,
 `discordGroupedMessage` lists whole alert lines while they fit and ends with
 `… and K more not shown`. Every alert is then either named or counted. The
@@ -229,8 +229,9 @@ fix.
   `slackGroupedResolvedMessage`) and grouped PagerDuty firing notifications
   (`pagerDutyGroupedSummary`) keep their existing format unchanged when they
   fit, and otherwise keep whole entries and end with `… and K more not shown`.
-  Queue-level partitioning (as Telegram does) is not implemented for Slack or
-  PagerDuty.
+  Queue-level partitioning (as Telegram does) is not implemented for Slack.
+  New built-in PagerDuty firing jobs carry one alert each, so the grouped
+  PagerDuty summary only serves groups queued before that split.
 
 `slack_payload_budget_test.go` and `pagerduty_payload_budget_test.go` verify
 byte-identical pass-through, UTF-8 truncation, blank/oversized fields,
@@ -773,8 +774,9 @@ or displayed a notification.
    `internal/notifications/delivery_health.go`. `ClassifyQueueHealth` is the
    single rule for whether configured destinations are reaching anyone, and it
    lives beside the queue that produces the counts so consumers cannot each
-   carry their own copy. Only terminal failed or dead-letter outcomes count as
-   unhealthy; recoverable retry attempts do not. A queue that cannot be read
+   carry their own copy. Failed and dead-letter outcomes count as unhealthy,
+   and so does a delivery still being retried after `retryingAttentionAttempts`
+   (four) failed attempts, at least 36 seconds in. Earlier retries do not. A queue that cannot be read
    reports `unavailable` and never `healthy`, because an unreadable queue must
    not be mistaken for successful delivery. `internal/api/alerting/notifications.go`
    delegates to this rule rather than reimplementing it, and `monitoring`
@@ -949,6 +951,25 @@ concurrent snapshots, grouped recoveries and all six provider/event families.
 constructor with due persisted work across two startups. These are local source
 and HTTP-receipt proofs, not installed provider or natural-day acceptance.
 
+An occurrence waits for the end of quiet hours once per destination. A reminder,
+escalation or restart that comes due while it is held refreshes the waiting
+alert snapshot in place (`enqueueHeldFiring`) and adds no queue row, so the end
+of quiet hours delivers one message with the latest reading. Only untried rows
+with the same type, destination configuration and receipt generation are
+refreshed. Other occurrences keep their own rows.
+`TestQuietHoursDeliverOneMessagePerAlertWhenTheyEnd` in
+`internal/notifications/quiet_hours_reminder_test.go` pins it.
+
+A recovery for a firing that was delivered waits for the end of quiet hours in
+the same way. When a processing batch holds a recovery and a newer firing of the
+same alert for one destination, the recovery is sent first. When the newer
+firing was already delivered there, such as a critical alert that quiet hours
+let through, `dropSupersededRecoveries` cancels the older recovery, so
+"resolved" does not close a problem that is back
+(`internal/monitoring/monitor_recovery_delivery_test.go`).
+`TestGuestRecoveryAfterQuietHoursReachesEveryDestinationType` there checks email,
+Apprise and every built-in webhook type.
+
 ### Persistent resolved-alert grouping
 
 `SendResolvedAlert` applies the configured grouping window to recoveries as
@@ -975,7 +996,16 @@ Generic payloads and built-in/custom recovery summary data retain all grouped
 alerts and the count, rather than rendering only the first alert. PagerDuty's
 built-in Events v2 resolve path remains one deduplication key per request;
 it is explicitly excluded from coalescing to avoid consuming other incidents'
-receipts. Existing rate limits, retry budgets, destination security checks and
+receipts. Built-in PagerDuty firing alerts are also one job per alert: a
+shared trigger opened one incident under the first alert's key, and that
+alert's recovery closed it while the others were still firing. Their reminders
+refresh a firing that still waits for a send slot (`enqueueHeldFiring`) instead
+of adding a row. A firing that quiet hours let through never joins a row they
+hold back. `enqueueFiring` queues it and drops the same occurrence from those
+rows, for every destination type. A critical firing also drops its warning from
+a row that waits for a send slot, because quiet hours could otherwise hold that
+row until morning. A reminder leaves such a row alone. Existing rate
+limits, retry budgets, destination security checks and other destinations'
 firing grouping are unchanged.
 
 Verification: `resolved_grouping_contract_test.go` establishes ordinary firing
@@ -1221,6 +1251,10 @@ That same delivery boundary also owns SMTP mailbox normalization. `From`,
 recipient, and `Reply-To` inputs must be parsed as canonical mailboxes before
 headers or SMTP envelope commands are constructed, so notification delivery
 cannot treat raw config strings as header fragments or `RCPT TO` input.
+When the server permanently refuses some recipients, the message still goes to
+the ones it accepted. An alert or recovery then settles as delivered and the
+refusal is logged, while a Test send reports the refused address. A temporary
+refusal ends the attempt before `DATA`, so its retry cannot duplicate mail.
 That same SMTP boundary also owns MIME-safe body construction. Text and HTML
 payloads must be emitted through canonical multipart writers with encoded body
 parts instead of being concatenated directly into handcrafted message bodies.
@@ -1286,7 +1320,11 @@ activation delivers it. This preserves disabled-destination policy at
 processing time without letting startup timing decide it.
 Alert delivery cooldown is also owned at this boundary. Normal alert delivery
 must suppress duplicate sends for the same active alert occurrence when
-cooldown is disabled or still active. A manager-admitted increase above the
+cooldown is disabled or still active. The alert manager counts the cooldown
+from its request, this boundary from the delivery, which comes up to a grouping
+window or a slow send later. A snapshot marked `Alert.Reminder` has already
+waited a cooldown at the manager, so it passes. Otherwise every second reminder
+is dropped. A manager-admitted increase above the
 highest delivered severity for that occurrence is new information and must pass
 this gate, while retaining normal destination selection and grouping. Late
 lower-severity delivery receipts must not lower that high-water mark and permit
@@ -1341,7 +1379,16 @@ row still retained by the queue: `sent`, `failed`, and `cancelled` rows for
 seven days, dead-letter rows for 30 days, and nonterminal rows until they
 complete. The notification health API must report `degraded` when any retained
 `failed` or `dlq` row exists and `unavailable`, never healthy, when those
-counts cannot be read. Pending retries do not degrade health. The response
+counts cannot be read. It also reports `degraded`, with `deliveries_retrying` and a
+`retrying` count, while a pending or sending row has already failed four times.
+Retries now run for about half an hour before a dead letter, so waiting for the
+terminal state called an unreachable destination healthy all that time. The first
+three failures do not degrade health, and delivery or an operator retry clears it. A
+given-up delivery that is queued again counts only once it has been tried. While
+anything has been given up on, `deliveries_retrying` does not announce the
+delivery warning again, because the warning's own message to the broken
+destination is one of those retried.
+Proof: `internal/notifications/delivery_health_test.go`. The response
 must expose fixed reason codes and retention metadata rather than raw queue
 errors or notification content.
 
@@ -1922,17 +1969,22 @@ restart; an unannounced destination receives no recovery.
 ### A close that was not a recovery says what happened
 
 A resolved alert can carry an `alerts.AlertResolution` when it closed without
-recovering. The one reason so far, `moved_to_agent`, means the metric now
-belongs to the resource's linked Pulse agent. Delivery is unchanged: the close
+recovering. `moved_to_agent` means the metric now belongs to the resource's
+linked Pulse agent, `docker_host_removed` and `agent_removed` that the alert's
+Docker host or Pulse agent was removed from Pulse, and `agent_silent` that an
+alert about a rebuild or array check closed because its agent stopped
+reporting. `not_checked` means nothing had checked the alert for 24 hours.
+Delivery is unchanged: the close
 is still queued, gated on the firing receipt and sent, and PagerDuty still
 receives `resolve` for the alert's dedup key. Only the wording changes.
 `resolvedAlertMessage` gives the resolution's summary with the alert named
 ("Memory alert moved to pve1 (Host Agent). This is not a recovery: check the
-agent for the current reading.") in place of "<resource> on <node> is now
-healthy" for every templated webhook `.Message`. Grouped lists append the
+agent for the current reading.") in place of the ordinary recovery sentence for
+every templated webhook `.Message`. Grouped lists append the
 short outcome ("moved to pve1 (Host Agent)") to the moved entry. ntfy titles a
 single moved alert `MOVED: <resource>`. Email and Apprise title it `Pulse alert
-moved: <resource>` and add the summary after the breach message. Recovery
+moved: <resource>` and add the summary after the breach message. For every
+other reason `resolvedAlertVerb` makes those titles say closed. Recovery
 visuals follow the same rule: when any close in a resolved delivery was not a
 recovery, `WebhookPayloadData.NotRecovered` is set and the built-in templates
 drop them (Discord's green embed becomes the neutral blue, both Teams cards
@@ -1954,8 +2006,21 @@ pins that the cause may only enter `resolved` and only with evidence.
 Verification: `resolved_handover_test.go` drives the firing, its receipt and
 the queued close through the normal entry points for ntfy, and renders Discord,
 both Teams cards, Mattermost, PagerDuty, a grouped Slack list, a grouped ntfy
-batch and email/Apprise content, plus the unchanged ordinary recovery wording
-and visuals.
+batch and email/Apprise content, plus the ordinary recovery wording and visuals.
+
+### A recovery names the alert that cleared
+
+A guest can have several alerts open, so clearing one says nothing about the
+others. An ordinary recovery therefore reads "Memory alert for pihole on pve has
+cleared" (`resolvedAlertMessage`) and never says that the resource is healthy.
+Grouped recoveries name each closed alert the same way ("Memory alert for pihole
+on pve", `resolvedAlertListEntry`). This covers ntfy and the `.Message` of every
+webhook template, custom ones included. Slack's top-level text, the only part a
+push notification shows, carries that sentence too. Email and Apprise give each
+closed alert's type and original message in the body. A machine back under the
+package-update limit keeps its own message. Titles, subjects, colours, receipts,
+grouping and the default JSON payload are unchanged. Proof:
+`internal/notifications/recovery_names_alert_test.go`.
 
 ### Default email subjects retain bounded resource and host identity
 
@@ -2627,7 +2692,7 @@ duplication.
   - `renderWebhookPayloadJSON` runs `fitTeamsPayload` and `fitTeamsAdaptivePayload` (stripping invalid/non-HTTP `OpenUri` / `Action.OpenUrl` actions, ensuring non-empty MessageCard `summary`, and bounding serialized JSON payloads to Microsoft Teams' 28 KB / 28,672-byte ceiling), `fitMattermostPayload` (ensuring non-empty `text` when no attachments exist and bounding `text` and attachment `text`/`fallback` to Mattermost's 16,383-rune ceiling), and `fitGotifyPayload` (ensuring non-empty `message`). Valid bodies within limits are returned unchanged byte for byte.
   - Grouped firing and resolved Teams and Mattermost sends pre-fit alert lists line-by-line via `teamsGroupedMessage`, `teamsGroupedResolvedMessage`, `mattermostGroupedMessage`, and `mattermostGroupedResolvedMessage` (sharing `fitGroupedAlertLines` and `fitGroupedResolvedEntries`), preserving whole alert entries and stating `"… and N more not shown"`.
 - **Local webhook rate-limit `RetryAfter` propagation (`webhook_delivery.go`, `webhook_enhanced.go`):**
-  - `sendWebhookRequest` (non-Telegram), `sendResolvedWebhookNtfy`, and `SendEnhancedWebhook` now construct local per-webhook rate-limit errors via `localWebhookRateLimitError` (`FailfWithClassAndRetryAfter(NotificationFailureRateLimited, ...)`), attaching the remaining wait until the 1-minute `WebhookRateLimitWindow` clears. The notification queue therefore schedules `next_retry_at` after window reset rather than burning early `2s`/`4s` attempts inside the same exhausted window.
+  - `sendWebhookRequest` (except built-in Telegram and PagerDuty, whose split deliveries wait for a slot without using an attempt), `sendResolvedWebhookNtfy`, and `SendEnhancedWebhook` now construct local per-webhook rate-limit errors via `localWebhookRateLimitError` (`FailfWithClassAndRetryAfter(NotificationFailureRateLimited, ...)`), attaching the remaining wait until the 1-minute `WebhookRateLimitWindow` clears. The notification queue therefore schedules `next_retry_at` after window reset rather than burning early `2s`/`4s` attempts inside the same exhausted window.
 
 Verified by `TestFitTeamsPayloadSanitizesURLsSummaryAndByteLimit`, `TestFitTeamsAdaptivePayloadSanitizesURLsAndByteLimit`, `TestFitMattermostAndGotifyPayloads`, `TestBuiltInTeamsMattermostGotifyTemplatesOmitEmptyAlertURLAndFitLargeGroups`, and `TestLocalWebhookRateLimitPropagatesRetryAfterAndWaitsForWindowReset` in `internal/notifications/teams_mattermost_payload_budget_test.go`.
 
@@ -2641,8 +2706,9 @@ unchanged. Proof: `internal/notifications/email_template_test.go`.
 
 `notification_queue.db` and its `-wal` and `-shm` files are set to mode 0600 before SQLite
 opens them, because rows hold the destination settings used for a send. A volume that cannot
-store modes logs a warning and still delivers. The built-in Slack, Discord, Mattermost and
-Teams templates pass monitored names and messages through `slackText` or `chatText`, so a name
+store modes logs a warning and still delivers. The built-in Slack, Discord, Mattermost, Gotify
+and Teams templates pass monitored names and messages through `slackText` or `chatText`, so a name
 cannot mention a channel or show a disguised link. Mentions the user configured, Pulse's own
-link and custom templates are unchanged. Proof: `queue_files_test.go` and `chat_text_test.go`
+link and custom templates are unchanged. A refused webhook address is shown to the user, so the
+refusal leaves out the address itself and Pulse's DNS server. Proof: `queue_files_test.go` and `chat_text_test.go`
 in `internal/notifications/`.

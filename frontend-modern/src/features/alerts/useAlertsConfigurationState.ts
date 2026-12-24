@@ -14,7 +14,6 @@ import {
   sessionSettingsCapabilities,
 } from '@/stores/sessionSettingsCapabilities';
 import type { Alert } from '@/types/api';
-import type { ActivationState } from '@/types/alerts';
 import type { Resource, ResourceType } from '@/types/resource';
 import {
   getAlertConfigDiscardedSuccess,
@@ -178,12 +177,6 @@ export interface AlertsConfigurationSurfaceProps {
   setOverviewOverrides: (value: Override[]) => void;
   hasUnsavedChanges: Accessor<boolean>;
   setHasUnsavedChanges: (value: boolean) => void;
-  alertsActivationState: () => ActivationState | null;
-  alertsActivationConfig: () => {
-    enabled?: boolean;
-    activationTime?: string | null;
-    observationWindowHours?: number | null;
-  } | null;
 }
 
 export function useAlertsConfigurationState(props: AlertsConfigurationSurfaceProps) {
@@ -389,8 +382,6 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
       ? buildAlertsConfigurationPayload({
           snapshot: configurationSnapshotState.captureConfigurationSnapshot(),
           rawOverridesConfig: overridesState.rawOverridesConfig(),
-          alertsActivationState: props.alertsActivationState(),
-          alertsActivationConfig: props.alertsActivationConfig(),
         })
       : null;
     if (result?.dockerValidationError) {

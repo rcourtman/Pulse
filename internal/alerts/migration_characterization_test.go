@@ -703,7 +703,7 @@ func TestAlertCharacterizationGuestMetricResolutionUsesCurrentNodeIdentityAfterM
 	}
 	// Identity migration must not preserve the old firing observation in
 	// the snapshot used by recovery callbacks and recent-resolution reads.
-	if resolved.Value != 70 || !strings.HasPrefix(resolved.Message, "Resolved: VM cpu ") || !strings.Contains(resolved.Message, "70.0%") || strings.Contains(resolved.Message, "95.0%") {
+	if resolved.Value != 70 || !strings.HasPrefix(resolved.Message, "Resolved: VM CPU ") || !strings.Contains(resolved.Message, "70.0%") || strings.Contains(resolved.Message, "95.0%") {
 		t.Fatalf("resolved snapshot retained firing content: value=%v message=%q", resolved.Value, resolved.Message)
 	}
 	if !resolved.LastSeen.After(resolved.StartTime) {

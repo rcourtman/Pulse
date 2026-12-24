@@ -179,7 +179,10 @@ func (m *Monitor) migrateAlertIdentities(resources []unifiedresources.Resource) 
 	}
 }
 
-// pruneStaleDockerAlerts removes docker alerts that reference hosts no longer present in state.
+// pruneStaleDockerAlerts removes Docker alerts of hosts that were removed from
+// Pulse. A host that is only missing from state is not one of them: after a
+// restart or a reload every host is, until its agent reports, and the alerts of
+// one whose agent died must not close as recovered.
 func (m *Monitor) pruneStaleDockerAlerts() bool {
 	// Do not build an inventory view or scan Docker hosts just to decide
 	// that non-Docker alerts don't need orphan cleanup.
@@ -210,6 +213,9 @@ func (m *Monitor) pruneStaleDockerAlerts() bool {
 
 	cleared := false
 	for _, host := range m.alertManager.OrphanedDockerAlertHosts(knownHosts) {
+		if !m.dockerHostWasRemoved(host.ID) {
+			continue
+		}
 		if !scope.run(func() { m.alertManager.HandleDockerHostRemoved(host) }) {
 			return cleared
 		}
@@ -217,4 +223,14 @@ func (m *Monitor) pruneStaleDockerAlerts() bool {
 	}
 
 	return cleared
+}
+
+// dockerHostWasRemoved reports whether someone removed this Docker host, or the
+// machine whose agent reported it.
+func (m *Monitor) dockerHostWasRemoved(hostID string) bool {
+	if _, _, removed := m.lookupRemovedDockerHost([]string{hostID}); removed {
+		return true
+	}
+	_, removed := m.lookupRemovedHostAgent(hostID, "", "", "")
+	return removed
 }

@@ -373,7 +373,7 @@ func newTestMonitor(t *testing.T) *Monitor {
 
 	m := &Monitor{
 		state:               models.NewState(),
-		alertManager:        alerts.NewManager(),
+		alertManager:        alerts.NewManagerWithDataDir(t.TempDir()),
 		removedDockerHosts:  make(map[string]time.Time),
 		rateTracker:         NewRateTracker(),
 		metricsHistory:      NewMetricsHistory(1000, 24*time.Hour),

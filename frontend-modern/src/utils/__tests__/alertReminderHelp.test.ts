@@ -54,12 +54,10 @@ describe('existing alert reminders and recovery help', () => {
     const saved = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: 'active',
-      alertsActivationConfig: { enabled: true },
     });
     expect(saved.alertConfig?.schedule?.cooldown).toBe(0);
     expect(saved.alertConfig?.schedule?.maxAlertsHour).toBe(3);
-    const loaded = readAlertsConfigurationSnapshot(saved.alertConfig!);
+    const loaded = readAlertsConfigurationSnapshot({ enabled: true, ...saved.alertConfig! });
     expect(loaded.scheduleCooldown.enabled).toBe(false);
     expect(loaded.scheduleCooldown.maxAlerts).toBe(3);
     const guide = text(reminderHelp());

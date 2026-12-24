@@ -195,11 +195,8 @@ func metricWindowOptions(opts *metricOptions, metricType, resourceType string, o
 	merged.Metadata["evaluatedValue"] = observation.Value
 	if merged.Message == "" {
 		label := resourceTypeLabel(resourceType)
-		unit := "%"
-		if metricType == "diskRead" || metricType == "diskWrite" || metricType == "networkIn" || metricType == "networkOut" {
-			unit = " MB/s"
-		}
-		merged.Message = fmt.Sprintf("%s %s %s average at %.1f%s (current %.1f%s)", label, metricType, metricWindowLabel(observation.WindowSeconds), observation.Value, unit, observation.CurrentValue, unit)
+		name, unit := metricNameAndUnit(metricType)
+		merged.Message = fmt.Sprintf("%s %s %s average at %.1f%s (current %.1f%s)", label, name, metricWindowLabel(observation.WindowSeconds), observation.Value, unit, observation.CurrentValue, unit)
 	}
 	return merged
 }

@@ -261,8 +261,6 @@ describe('useAlertsConfigurationState', () => {
         setOverviewOverrides: vi.fn(),
         hasUnsavedChanges: () => false,
         setHasUnsavedChanges: vi.fn(),
-        alertsActivationState: () => null,
-        alertsActivationConfig: () => null,
       }),
     );
 
@@ -302,8 +300,6 @@ describe('useAlertsConfigurationState', () => {
         setOverviewOverrides: vi.fn(),
         hasUnsavedChanges: () => true,
         setHasUnsavedChanges,
-        alertsActivationState: () => 'active',
-        alertsActivationConfig: () => ({ enabled: true }),
       }),
     );
 
@@ -345,8 +341,6 @@ describe('useAlertsConfigurationState', () => {
         setOverviewOverrides: vi.fn(),
         hasUnsavedChanges: () => true,
         setHasUnsavedChanges: vi.fn(),
-        alertsActivationState: () => 'active',
-        alertsActivationConfig: () => ({ enabled: true }),
       }),
     );
     await waitFor(() => expect(result.isReloadingConfig()).toBe(false));
@@ -381,8 +375,6 @@ describe('useAlertsConfigurationState', () => {
           setOverviewOverrides: vi.fn(),
           hasUnsavedChanges: () => true,
           setHasUnsavedChanges: vi.fn(),
-          alertsActivationState: () => 'active',
-          alertsActivationConfig: () => ({ enabled: true }),
         }),
       );
       await waitFor(() => expect(result.isReloadingConfig()).toBe(false));
@@ -426,8 +418,6 @@ describe('useAlertsConfigurationState', () => {
             setOverviewOverrides: vi.fn(),
             hasUnsavedChanges: () => true,
             setHasUnsavedChanges: vi.fn(),
-            alertsActivationState: () => 'active',
-            alertsActivationConfig: () => ({ enabled: true }),
           }),
         );
         await waitFor(() => expect(result.isReloadingConfig()).toBe(false));
@@ -473,8 +463,6 @@ describe('useAlertsConfigurationState', () => {
         setOverviewOverrides: vi.fn(),
         hasUnsavedChanges: () => true,
         setHasUnsavedChanges,
-        alertsActivationState: () => 'active',
-        alertsActivationConfig: () => ({ enabled: true }),
       }),
     );
 

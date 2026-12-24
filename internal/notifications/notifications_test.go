@@ -1930,7 +1930,7 @@ func TestBuildResolvedNotificationContent(t *testing.T) {
 		}
 
 		// Check text body contains expected elements
-		if !strings.Contains(textBody, "Resolved at 2024-01-15T11:00:00Z") {
+		if !strings.Contains(textBody, "Resolved at "+formatAlertStartTime(resolvedAt)) {
 			t.Fatalf("expected resolved timestamp in body, got: %s", textBody)
 		}
 		if !strings.Contains(textBody, "[WARNING] vm-100") {
@@ -1939,16 +1939,16 @@ func TestBuildResolvedNotificationContent(t *testing.T) {
 		if !strings.Contains(textBody, "CPU usage exceeded threshold") {
 			t.Fatalf("expected message in body, got: %s", textBody)
 		}
-		if !strings.Contains(textBody, "Started: 2024-01-15T10:30:00Z") {
+		if !strings.Contains(textBody, "Started: "+formatAlertStartTime(startTime)) {
 			t.Fatalf("expected start time in body, got: %s", textBody)
 		}
-		if !strings.Contains(textBody, "Cleared: 2024-01-15T11:00:00Z") {
+		if !strings.Contains(textBody, "Cleared: "+formatAlertStartTime(resolvedAt)) {
 			t.Fatalf("expected cleared time in body, got: %s", textBody)
 		}
 		if !strings.Contains(textBody, "Node: pve1") {
 			t.Fatalf("expected node in body, got: %s", textBody)
 		}
-		if !strings.Contains(textBody, "Last value 95.50 (threshold 80.00)") {
+		if !strings.Contains(textBody, "Last value 95.5% (threshold 80%)") {
 			t.Fatalf("expected threshold/value in body, got: %s", textBody)
 		}
 
@@ -2013,23 +2013,9 @@ func TestBuildResolvedNotificationContent(t *testing.T) {
 			t.Fatalf("expected 'Resolved at' in body, got: %s", textBody)
 		}
 
-		// Extract the timestamp from the body and verify it's reasonable
-		// The format is "Resolved at 2024-01-15T11:00:00Z" or similar
-		lines := strings.Split(textBody, "\n")
-		if len(lines) == 0 {
-			t.Fatalf("expected at least one line in body")
-		}
-		firstLine := lines[0]
-		if !strings.HasPrefix(firstLine, "Resolved at ") {
-			t.Fatalf("expected first line to start with 'Resolved at ', got: %s", firstLine)
-		}
-		timestampStr := strings.TrimPrefix(firstLine, "Resolved at ")
-		parsedTime, err := time.Parse(time.RFC3339, timestampStr)
-		if err != nil {
-			t.Fatalf("failed to parse timestamp %q: %v", timestampStr, err)
-		}
-		if parsedTime.Before(beforeCall.Add(-time.Second)) || parsedTime.After(afterCall.Add(time.Second)) {
-			t.Fatalf("expected timestamp between %v and %v, got %v", beforeCall, afterCall, parsedTime)
+		firstLine, _, _ := strings.Cut(textBody, "\n")
+		if firstLine != "Resolved at "+formatAlertStartTime(beforeCall) && firstLine != "Resolved at "+formatAlertStartTime(afterCall) {
+			t.Fatalf("expected the current time, got: %s", firstLine)
 		}
 	})
 
@@ -2177,7 +2163,7 @@ func TestBuildResolvedNotificationContent(t *testing.T) {
 		_, _, textBodyWith := buildResolvedNotificationContent([]*alerts.Alert{alertWithValues}, time.Now(), "")
 		_, _, textBodyWithout := buildResolvedNotificationContent([]*alerts.Alert{alertWithoutValues}, time.Now(), "")
 
-		if !strings.Contains(textBodyWith, "Last value 95.00 (threshold 80.00)") {
+		if !strings.Contains(textBodyWith, "Last value 95.0 (threshold 80)") {
 			t.Fatalf("expected threshold/value in body with values, got: %s", textBodyWith)
 		}
 		if strings.Contains(textBodyWithout, "Last value") {
@@ -4211,7 +4197,7 @@ func TestSendResolvedWebhookServiceTemplates(t *testing.T) {
 		if !strings.Contains(text, "Resolved") {
 			t.Errorf("expected 'Resolved' in text, got %q", text)
 		}
-		if !strings.Contains(text, "web-vm-01 on pve1 is now healthy") || strings.Contains(text, testAlert.Message) {
+		if !strings.Contains(text, "CPU alert for web-vm-01 on pve1 has cleared") || strings.Contains(text, testAlert.Message) {
 			t.Errorf("recovery text must describe recovery, not the original breach: %q", text)
 		}
 		if testAlert.Message != "CPU high on web-vm-01" {
@@ -4253,7 +4239,7 @@ func TestSendResolvedWebhookServiceTemplates(t *testing.T) {
 		}
 		embed := embeds[0].(map[string]any)
 		description, _ := embed["description"].(string)
-		if !strings.Contains(description, "web-vm-01 on pve1 is now healthy") || strings.Contains(description, testAlert.Message) {
+		if !strings.Contains(description, "CPU alert for web-vm-01 on pve1 has cleared") || strings.Contains(description, testAlert.Message) {
 			t.Errorf("recovery description must describe recovery, not the original breach: %q", description)
 		}
 		// Green color = 3066993
@@ -4602,7 +4588,7 @@ func TestRenderWebhookPayloadJSON_UsesResolvedServiceTemplate(t *testing.T) {
 		Type:         "cpu",
 		Duration:     "5m",
 		ResolvedAt:   time.Now().Format(time.RFC3339),
-		Message:      "vm-100 on pve-1 is now healthy",
+		Message:      "CPU alert for vm-100 on pve-1 has cleared",
 	}
 
 	payload, err := nm.renderWebhookPayloadJSON(webhook, data, webhookRenderModeResolved, func() ([]byte, error) {

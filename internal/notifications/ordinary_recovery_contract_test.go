@@ -108,7 +108,7 @@ func TestOrdinaryNotificationRecoveryUsesDeliveredReceipt(t *testing.T) {
 				}
 				m.SendResolvedAlert(&alerts.ResolvedAlert{Alert: alert, ResolvedTime: time.Now()})
 				recovery := next()
-				if recovery.title != "RESOLVED: "+alert.ResourceName || !strings.Contains(recovery.body, alert.ResourceName) || !strings.Contains(recovery.body, "is now healthy") || recovery.priority != "default" {
+				if recovery.title != "RESOLVED: "+alert.ResourceName || recovery.body != "Resolved: CPU alert for "+alert.ResourceName+" has cleared" || recovery.priority != "default" {
 					t.Fatalf("incorrect recovery content: %+v", recovery)
 				}
 				waitReceipt(false)
