@@ -88,6 +88,18 @@ func TestStatusFromStorage_Offline(t *testing.T) {
 	}
 }
 
+func TestStatusFromStorage_SwitchedOffOrUnreadIsNotOffline(t *testing.T) {
+	t.Parallel()
+	for _, s := range []string{"disabled", "unknown"} {
+		if got := statusFromStorage(models.Storage{Status: s}); got != StatusUnknown {
+			t.Errorf("statusFromStorage(status=%q) = %q, want unknown", s, got)
+		}
+	}
+	if got := statusFromStorage(models.Storage{Status: "inactive", Enabled: true}); got != StatusOffline {
+		t.Errorf("enabled storage that is not active should be offline, got %q", got)
+	}
+}
+
 func TestStatusFromStorage_InactiveDefault(t *testing.T) {
 	t.Parallel()
 	got := statusFromStorage(models.Storage{Status: "", Active: false, Enabled: true})

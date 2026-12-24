@@ -396,6 +396,7 @@ export interface ResourceStorageMeta {
   contentTypes?: string[];
   aliasIds?: string[];
   shared?: boolean;
+  enabled?: boolean;
   isCeph?: boolean;
   isZfs?: boolean;
   platform?: string;
