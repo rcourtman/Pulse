@@ -449,19 +449,23 @@ echo -n "Your choice [1/2/3/4]: "
 # it in the terminal, and that answered the next question for them.
 
 MAIN_ACTION="${PULSE_SETUP_ACTION:-}"
-if [ -t 0 ]; then
-    if [ -z "$MAIN_ACTION" ]; then
-        read -r MAIN_ACTION
+if [ -z "$MAIN_ACTION" ]; then
+    # Read from the terminal, not from stdin, which may be the piped script.
+    if [ -t 0 ]; then
+        exec 3<&0
+    elif ! { exec 3</dev/tty; } 2>/dev/null; then
+        echo "(No terminal available - defaulting to Install)"
+        MAIN_ACTION="1"
     fi
-else
-    if [ -z "$MAIN_ACTION" ]; then
-        if read -r MAIN_ACTION </dev/tty 2>/dev/null; then
-            :
-        else
-            echo "(No terminal available - defaulting to Install)"
-            MAIN_ACTION="1"
+    # Only a choice from the menu may change this host.
+    while [ -z "$MAIN_ACTION" ]; do
+        read -r MAIN_ACTION <&3 || MAIN_ACTION="4"
+        if [[ ! $MAIN_ACTION =~ ^([1-4]|[IiAaRrCc]|install|audit|repair|remove|cancel)$ ]]; then
+            MAIN_ACTION=""
+            echo -n "Please type 1, 2, 3 or 4: "
         fi
-    fi
+    done
+    { exec 3<&-; } 2>/dev/null
 fi
 echo ""
 echo ""
@@ -595,7 +599,7 @@ if [[ $MAIN_ACTION =~ ^(3|[Rr]|remove)$ ]]; then
     exit 0
 fi
 
-# If we get here, user chose Install (or default)
+# If we get here, Install was chosen (or is the default without a terminal)
 echo "Proceeding with installation..."
 echo ""
 
@@ -1741,16 +1745,18 @@ if [ "$TOKEN_CREATE_RC" -ne 0 ]; then
     echo ""
 else
     TOKEN_CREATED=true
-    echo ""
-    echo "================================================================"
-    echo "IMPORTANT: Copy the token value below - it's only shown once!"
-    echo "================================================================"
-    echo "$TOKEN_OUTPUT"
 
     # Extract the token value for auto-registration
     TOKEN_VALUE=$(echo "$TOKEN_OUTPUT" | grep '"value"' | sed 's/.*"value"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/')
 
     if [ -z "$TOKEN_VALUE" ]; then
+        echo ""
+        echo "================================================================"
+        echo "IMPORTANT: Copy the token value below - it's only shown once!"
+        echo "================================================================"
+        echo "$TOKEN_OUTPUT"
+        echo "================================================================"
+        echo ""
         echo "⚠️  Failed to extract token value from output."
         echo "   Resolve the token output issue above and rerun this script on the node."
         echo ""
@@ -1849,8 +1855,6 @@ else
     fi
     echo ""
 fi
-echo "================================================================"
-echo ""
 
 # Set up permissions
 echo "Setting up permissions..."

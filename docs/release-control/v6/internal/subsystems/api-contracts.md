@@ -11192,9 +11192,13 @@ when requested. If the current token is absent or Pulse still receives 401
 after repair, the generated script must direct the operator to
 Install/Configure for explicit token rotation and re-registration instead of
 silently minting a replacement token from repair mode.
+At the PVE menu only a listed choice acts: any other terminal answer is asked
+again and closed input cancels. Runs without a terminal still default to
+Install, and `PULSE_SETUP_ACTION` is used as given.
 That same payload must also keep PBS token-copy guidance truthful: the
 one-time token banner may only be emitted from the successful token-create
-branch, not before the creation result is known.
+branch, and only when the token value could not be read. Otherwise the value is
+printed once, in the manual setup details after automatic registration failed.
 That same payload must also keep PBS auto-register attempt guidance truthful:
 the generated script may only print its attempt banner on the branch that is
 actually about to send the registration request, not before token-unavailable

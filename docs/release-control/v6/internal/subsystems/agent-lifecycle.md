@@ -9094,6 +9094,8 @@ only after the new token is ready, and never offers the current one.
 The generated PBS setup-script branch must also keep token-copy guidance
 truthful: it may only print the one-time token-copy banner after token creation
 has actually succeeded, not ahead of a failure path that produced no token.
+It prints the banner only when the token value could not be read, and the value
+itself only in the manual setup details after automatic registration failed.
 That same generated PBS setup-script branch must also keep auto-register
 attempt guidance truthful: it may only print the attempt banner on the real
 request path, after token-availability and setup-token gating are resolved,
