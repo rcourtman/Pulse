@@ -548,6 +548,7 @@ describe('authored release notification packets', () => {
       upgradeNotes: [
         'Alerts > Thresholds > Proxmox',
         'Settings > Infrastructure',
+        'Package update checks turn off when an older agent updates',
         'PULSE_ENABLE_APT_UPDATE_CHECKS=true',
         'restart the agent',
         'Docker memory may read higher, and new memory alerts may appear',

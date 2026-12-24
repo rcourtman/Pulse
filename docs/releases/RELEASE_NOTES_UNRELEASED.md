@@ -7,7 +7,7 @@
 
 ## Breaking changes
 
-Earlier Linux agents checked for pending APT updates automatically. **Upgrading the agent turns these checks off by default.** Other monitoring continues. A missing package count means the current count is unknown.
+**Updating a Linux agent older than v6.11.0 turns its package update checks (APT) off by default.** Other monitoring continues. The upgrade notes say how to turn them back on.
 
 **Some Proxmox VMs stop sending memory alerts.** Without the QEMU guest agent or a Pulse agent, Pulse has only Proxmox's memory reading for a VM, and that reading can count cached memory as used. Pulse no longer alerts on it. Windows VMs keep their alerts if the QEMU guest agent has reported that they run Windows. An alert already open on such a reading closes by itself, usually about 15 minutes after the upgrade.
 
@@ -15,9 +15,12 @@ Earlier Linux agents checked for pending APT updates automatically. **Upgrading 
 
 Open **Alerts > Thresholds > Proxmox** to see which VMs send no memory alerts. To get alerts for them, set up the QEMU guest agent on a Linux VM or install a Pulse agent in it. To keep alerts on Proxmox's reading as before, turn on **Alert on Proxmox's reading** there.
 
-Open **Settings > Infrastructure > Package update checks (APT)** to review each agent. To turn checks on or off for a machine, copy the command shown there and run it on that machine. To make the change by hand, set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` or `PULSE_ENABLE_APT_UPDATE_CHECKS=false` in the agent's service environment and restart the agent.
+### Package update checks turn off when an older agent updates
 
-The agent uses local package lists, sends results to Pulse and any configured observers, and does not install updates. Remote commands can stay off. See [the agent guide](../UNIFIED_AGENT.md) for systemd instructions and the data included in each report.
+This applies if you come to v6.12.0 with Linux agents older than v6.11.0. Those agents checked for pending APT updates automatically. Newer ones wait until you allow it on each machine, so package counts disappear after the agent updates. A missing count means unknown, not zero.
+
+- **To turn checks on or off:** open **Settings > Infrastructure > Package update checks (APT)**, copy the command and run it as root on that machine. Without systemd, set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` or `PULSE_ENABLE_APT_UPDATE_CHECKS=false` in the agent's service environment and restart the agent.
+- **What the checks do:** the agent reads local package lists and sends the result to Pulse and any configured observers. The checks install nothing. Where remote commands are on, turning on the checks also lets Pulse install updates that someone confirmed or scheduled. See [the agent guide](https://github.com/rcourtman/Pulse/blob/main/docs/UNIFIED_AGENT.md).
 
 ### Readings and alerts that may change
 

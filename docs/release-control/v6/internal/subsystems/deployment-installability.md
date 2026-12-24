@@ -5005,6 +5005,8 @@ The v6.12.0 notes must also carry "What moved in v6.12.0" from the same file: Ac
 from the manager's status, and points to the server log. What an update downloads, checks,
 installs and rolls back is unchanged. Proof: `internal/api/updates_test.go`.
 
+The same notes must say, in a level-three section that names the release, that updating an agent older than v6.11.0 turns its APT checks off and how to turn them back on. As plain paragraphs that text never reached the published notes.
+
 The same notes must carry "Readings and alerts that may change", and any merge that shifts a reading or raises new alerts adds its line there. Keep it under Upgrade notes: What's New drops a top-level heading it does not recognise.
 
 `render_release_body.py` adds these sections to the published body: every level-three section under Upgrade notes in RELEASE_NOTES_UNRELEASED.md that names the release, such as v6.12.0, goes under Before you upgrade in that release and its prereleases. A section already in the authored notes is not repeated. A section that names no release never ships, so the renderer test rejects it. Canonical governance runs that test on every pull request, because a note that breaks the release-note format, such as one with a semicolon, would otherwise first fail while the release is being created.
