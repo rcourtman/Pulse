@@ -3262,7 +3262,7 @@ the alert is still active and is neither acknowledged nor snoozed. An alert
 that clears first is never announced, and neither is its recovery.
 A new firing or a rise to critical during a snooze waits the same way. Ordinary
 reminders are not attempted while a metric alert is snoozed, so polling neither
-uses up its hourly limit nor clears `LastNotified`, which a recovery needs.
+uses up its hourly limit nor clears `LastNotified`, which times the next reminder.
 `TestSnoozedAlertKeepsItsNotificationState` covers the snooze.
 A metric notification that is refused gives its hourly slot back, so polling while
 notifications are paused does not delay the alert after they are resumed.
