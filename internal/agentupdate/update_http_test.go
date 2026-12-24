@@ -237,8 +237,10 @@ func TestNASAuthenticatedUpdateKeepsExecutableCopies(t *testing.T) {
 					t.Fatal(err)
 				}
 				for _, entry := range entries {
-					if strings.HasSuffix(entry.Name(), ".tmp") || strings.HasSuffix(entry.Name(), ".backup") {
-						t.Fatalf("update left a temporary/backup: %s", entry.Name())
+					// The previous version stays as .backup until the new one
+					// has kept running; see update_trial_test.go.
+					if strings.HasSuffix(entry.Name(), ".tmp") {
+						t.Fatalf("update left a temporary: %s", entry.Name())
 					}
 				}
 			}

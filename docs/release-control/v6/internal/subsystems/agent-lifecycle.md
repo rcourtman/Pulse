@@ -17,6 +17,10 @@
 
 ## Purpose
 
+### A privileged update that cannot be committed is held back (24 December 2026)
+
+`cmd/pulse-agent/main.go` records the version as failed whenever the rollback deadline passes, also when it was ready and reporting but the helper could not commit it. The retry then waits an hour, doubling to a day, instead of downloading the same version every two minutes.
+
 ### Recovery posture coverage exclusions leave agent lifecycle unchanged (21 December 2026)
 
 `internal/api/{recovery_handlers.go,attention_handlers.go,router.go}` wire tenant-scoped `AlertConfig` Recovery Coverage exclusions into protection posture reads (`#4909`) without altering agent registration, enrollment, command execution, or token scopes.
@@ -13053,3 +13057,41 @@ line until the stuck process exits, so stuck processes do not pile up and the sa
 tool still works with other arguments. A stuck `nvidia-smi` is logged
 once, and GPU readings return by themselves. Proof: `internal/hostagent/sysinfo_test.go`,
 `internal/hostagent/agent_sensors_test.go`.
+
+### The typed helper's update memory (24 December 2026)
+
+`internal/agenthelper/update_activation.go` hashes installed binaries as it reads
+them, allocates each binary it must hold once, and `cmd/pulse-agent-helper/main.go`
+sets a 128M soft limit, so staging, activating and committing fit the unit's 256M
+`MemoryMax`. Signature, digest, ownership and rollback checks are unchanged.
+Proof: `internal/agenthelper/update_activation_test.go`.
+
+### Windows agent files another program holds (24 December 2026)
+
+`internal/agentupdate/replace_files.go` waits up to about ten seconds for another
+process to let go of an executable while the agent swaps itself, and puts the
+service executable back from its backup at the next check when a swap could not. The
+staged self-test gets the launch retries the identity probe has. The gap between
+the two Windows renames remains. Proof: `internal/agentupdate/replace_files_test.go`
+and `replace_files_windows_test.go`, which runs on the native Windows job.
+
+### Downloads of killed agent updates (24 December 2026)
+
+`internal/agentupdate/stale_staging.go` and `privileged_update.go` delete staged agent
+downloads older than an hour, beside the executable and in the update quarantine,
+when the next update starts. Only the updater's own generated names are considered.
+Proof: `internal/agentupdate/stale_staging_test.go` and `privileged_update_test.go`.
+
+### Local agent updates that crash (24 December 2026)
+
+`internal/agentupdate/update_trial.go` keeps the replaced executable as `.backup`
+until the new version has stayed up for two minutes. `cmd/pulse-agent` counts service
+starts before anything else in `main`; after five that did not last (two on Windows,
+where the service manager stops restarting sooner) it puts the previous executable
+back. A start that ends because the service was told to stop is not counted. On Windows
+the process carries on after the rollback, because the service manager does not retry a
+service that stops before connecting to it. A version that was rolled back locally or by the typed helper is refused by its
+SHA-256 for one hour, doubling to a day, so another build installs at once. This needs
+a service manager that restarts the agent, and does not roll back an agent that runs
+but cannot report. Proof: `internal/agentupdate/update_trial_test.go`,
+`replace_files_windows_test.go` and `cmd/pulse-agent/main_test.go`.

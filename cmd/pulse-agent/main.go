@@ -210,6 +210,9 @@ func supervisePendingPrivilegedUpdate(
 		if result.Action != "rolled_back" || !strings.EqualFold(result.ActiveSHA256, activation.RollbackSHA256) {
 			return errors.New("typed helper returned an invalid recovered rollback result")
 		}
+		// The helper put this version back because the new one never confirmed
+		// itself. Without this record the updater would install it again now.
+		agentupdate.RecordFailedPrivilegedUpdate(stateDir, activation.ActiveSHA256)
 		if err := agentupdate.ClearPendingPrivilegedUpdate(stateDir); err != nil {
 			return fmt.Errorf("clear recovered helper update handoff: %w", err)
 		}
@@ -251,8 +254,16 @@ func supervisePendingPrivilegedUpdate(
 
 		select {
 		case <-ctx.Done():
+			// A signal says nothing about the new version; a failed module does.
+			if cause := context.Cause(ctx); !errors.Is(cause, context.Canceled) {
+				agentupdate.RecordFailedPrivilegedUpdate(stateDir, activation.ActiveSHA256)
+			}
 			return rollback(fmt.Errorf("runtime stopped before pending update commit: %w", ctx.Err()))
 		case <-deadline.C:
+			// Hold the version back even when it was ready and reporting. A helper
+			// that cannot commit it, such as one from v6.11 that runs out of
+			// memory, fails the same way again and would download it every time.
+			agentupdate.RecordFailedPrivilegedUpdate(stateDir, activation.ActiveSHA256)
 			return rollback(errors.New("pending update did not reach local readiness and accepted-report health floor before deadline"))
 		case <-reportAccepted:
 			reportOK = true
@@ -299,6 +310,7 @@ func main() {
 	if code, launcher := typedActionLauncherExit(os.Args); launcher {
 		os.Exit(code)
 	}
+	agentupdate.RecoverCrashedUpdate(os.Args[1:], os.Stderr)
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 	if len(os.Args) > 1 && isCollectorLifecycleCommand(os.Args[1]) {

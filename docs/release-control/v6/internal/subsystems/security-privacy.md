@@ -26,6 +26,10 @@
 
 A missing `.encryption.key` is regenerated only when the data directory holds none of the stores in `sealedFilePatterns`, including their backups. Add every new sealed store there. Other `.enc` files do not count: the licence key seals `license.enc` and `activation.enc`, and a settings export may be named `pulse-config.enc`.
 
+### Agent rollback runs only the binary it replaced (24 December 2026)
+
+After a self-update, `cmd/pulse-agent/main.go` restores the previous executable, which the updater kept beside the installed one, when the new version keeps failing to start. The backup and its trial record live in the install directory, so writing them needs the same access as replacing the agent. Signature and checksum checks on every download are unchanged.
+
 ### Recovery posture exclusion lookup preserves tenant isolation and alert write authority (21 December 2026)
 
 `internal/api/router.go` wires `RecoveryHandlers.SetAlertConfigProvider` through the tenant-scoped `configHandlers.Monitor(ctx)` resolver (`#4909`) without broadening `/api/recovery/postures` read scope or weakening `/api/alerts/config` write enforcement (`TestAlertPolicyRoutesAdmitRBACAlertWriteGrant`).
