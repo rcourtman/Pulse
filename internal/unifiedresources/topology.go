@@ -578,7 +578,7 @@ func (b *topologyBuilder) buildNodes() {
 					node.CPUPercent = &v
 				}
 			}
-			if r.Metrics.Memory != nil {
+			if r.Metrics.Memory != nil && r.Metrics.Memory.Observation.State != "unavailable" {
 				rawMem := r.Metrics.Memory.Percent
 				if rawMem == 0 && r.Metrics.Memory.Value > 0 {
 					rawMem = r.Metrics.Memory.Value

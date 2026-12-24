@@ -1338,7 +1338,7 @@ describe('live network telemetry extraction', () => {
     expect(hostNamed(model.blocks, 'bad-sensors').temperatureC).toBeUndefined();
   });
 
-  it('summarizes child physical disks, max disk temperature, and unhealthy count without altering totals or anonymization safety', () => {
+  it('summarizes child physical disks, max disk temperature, and unhealthy count, and marks the hosts that need attention', () => {
     const model = buildInfrastructureMapModel([
       resource({
         id: 'pve-1',
@@ -1469,12 +1469,12 @@ describe('live network telemetry extraction', () => {
     expect(mixed.diskMaxTempC).toBeUndefined();
     expect(mixed.unhealthyDiskCount).toBeUndefined();
 
-    // Physical disks do not perturb model.totals or model.attentionCount.
+    // Disks add nothing to the totals; each host with an unhealthy one needs attention.
     expect(Object.fromEntries(model.totals.map((total) => [total.label, total.count]))).toEqual({
       Hosts: 3,
       Storage: 1,
     });
-    expect(model.attentionCount).toBe(0);
+    expect(model.attentionCount).toBe(2);
 
     // Anonymization preserves generic thermal and disk summaries while revealing no names or serials.
     const anonymous = anonymizeInfrastructureMapModel(model);
@@ -2685,6 +2685,7 @@ describe('live network telemetry extraction', () => {
     const groups = model.blocks.flatMap((b) => (b.kind === 'group' ? [b.group] : []));
     const swarmGroup = groups.find((g) => g.id === 'map:group:docker:prod-swarm');
     expect(swarmGroup?.hosts.map((h) => h.name)).toEqual(['swarm-node-1', 'swarm-node-2']);
+    expect(swarmGroup?.typeLabel).toBe('Swarm');
 
     const pool = swarmGroup?.hosts[0].pools.find((p) => p.id === 'storage:swarm-1:backups');
     expect(pool?.backup).toBe(true);

@@ -742,12 +742,12 @@ type HostLibvirtDomain struct {
 	IORatesValid         bool    `json:"-"`
 }
 
-// MemoryUsage returns the best available (used, total) byte pair for the domain.
-// When libvirt reports guest-side virtio-balloon statistics (balloon.available
-// paired with balloon.usable or balloon.unused), actual guest memory usage is
-// preferred over host allocation (balloon.current), which otherwise reads 100%
-// whenever balloon.current equals balloon.maximum. Shutoff domains report zero
-// used bytes against their configured maximum.
+// MemoryUsage returns the domain's (used, total) bytes. Usage comes only from
+// the guest's virtio-balloon statistics (balloon.available paired with
+// balloon.usable or balloon.unused). Without them ok is false and total is the
+// configured maximum: balloon.current is what the host allocated, which reads
+// 100% on any running guest that is not ballooned down. Shutoff domains report
+// zero used bytes against their configured maximum.
 func (d HostLibvirtDomain) MemoryUsage() (used int64, total int64, ok bool) {
 	if strings.EqualFold(strings.TrimSpace(d.State), "shutoff") {
 		total = d.MemoryMaximumBytes
@@ -768,7 +768,7 @@ func (d HostLibvirtDomain) MemoryUsage() (used int64, total int64, ok bool) {
 		}
 	}
 	if d.MemoryMaximumBytes > 0 {
-		return max(int64(0), min(d.MemoryCurrentBytes, d.MemoryMaximumBytes)), d.MemoryMaximumBytes, true
+		return 0, d.MemoryMaximumBytes, false
 	}
 	return 0, 0, false
 }

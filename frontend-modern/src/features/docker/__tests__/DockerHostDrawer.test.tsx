@@ -14,7 +14,7 @@ vi.mock('../DockerHostDrawerOverview', () => ({
   ),
 }));
 
-const makeHost = (gpu: { id: string }[]): Resource =>
+const makeHost = (gpu: { id: string; temperatureCelsius?: number }[]): Resource =>
   ({
     id: 'agent:docker-1',
     name: 'docker-1',
@@ -31,7 +31,7 @@ afterEach(cleanup);
 
 describe('DockerHostDrawer history charts', () => {
   it('charts the GPU only on a host that has one', () => {
-    render(() => <DockerHostDrawer host={makeHost([{ id: 'gpu-0' }])} />);
+    render(() => <DockerHostDrawer host={makeHost([{ id: 'gpu-0', temperatureCelsius: 61 }])} />);
     expect(screen.getByTestId('history-groups')).toHaveTextContent(/gpu/i);
     cleanup();
     render(() => <DockerHostDrawer host={makeHost([])} />);

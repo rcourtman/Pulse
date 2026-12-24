@@ -274,6 +274,107 @@ describe('buildServiceDiagram', () => {
     });
   });
 
+  it('keeps storage two clusters each share apart, so the attention count matches the tiles', () => {
+    const cluster = (name: string): Resource[] => [
+      ...[1, 2].map((n) =>
+        resource({
+          id: `${name}-${n}`,
+          type: 'agent',
+          name: `${name}-${n}`,
+          platformType: 'proxmox-pve',
+          clusterId: name,
+          proxmox: { instance: name, clusterName: name, isClusterMember: true },
+        }),
+      ),
+      resource({
+        id: `${name}-ceph`,
+        type: 'storage',
+        name: 'ceph-rbd',
+        platformType: 'proxmox-pve',
+        clusterId: name,
+        status: 'degraded',
+        storage: { type: 'rbd', shared: true },
+        proxmox: { instance: name },
+      }),
+    ];
+    const model = buildInfrastructureMapModel([...cluster('east'), ...cluster('west')]);
+    const diagram = buildServiceDiagram(model);
+    expect(diagram.storage?.allTiles.map((tile) => [tile.name, tile.caption])).toEqual([
+      ['ceph-rbd', 'east'],
+      ['ceph-rbd', 'west'],
+    ]);
+    expect(model.attentionCount).toBe(2);
+    expect(
+      countDiagramResources(buildServiceDiagram(model, { filter: { attentionOnly: true } })),
+    ).toBe(2);
+  });
+
+  it('opens the Proxmox storage, not the Ceph record of the same pool', () => {
+    const pool = (id: string, type: string) =>
+      resource({
+        id,
+        type: 'storage',
+        name: 'ceph-rbd',
+        platformType: 'proxmox-pve',
+        clusterId: 'east',
+        storage: { type, shared: true },
+        proxmox: { instance: 'east' },
+      });
+    const diagram = buildServiceDiagram(
+      buildInfrastructureMapModel([pool('raw-pool', 'ceph'), pool('pve-storage', 'rbd')]),
+    );
+    expect(diagram.storage?.allTiles.map((tile) => tile.id)).toEqual(['pve-storage']);
+  });
+
+  it('draws plain Nginx as a way in only where traffic can reach it', () => {
+    const waysIn = (docker: Record<string, unknown>) => {
+      const model = buildInfrastructureMapModel([
+        resource({ id: 'host', type: 'docker-host', name: 'host', platformType: 'docker' }),
+        resource({
+          id: 'web',
+          type: 'app-container',
+          name: 'frontend',
+          parentId: 'host',
+          platformType: 'docker',
+          docker: { image: 'nginx:alpine', ...docker },
+        }),
+        resource({
+          id: 'br0',
+          type: 'docker-network',
+          name: 'br0',
+          parentId: 'host',
+          platformType: 'docker',
+          docker: { driver: 'macvlan' },
+        }),
+      ]);
+      return buildServiceDiagram(model).internet?.label;
+    };
+    expect(waysIn({ networkMode: 'bridge' })).toBeUndefined();
+    expect(waysIn({ ports: [{ publicPort: 443, privatePort: 443 }] })).toBe('reverse proxy');
+    expect(waysIn({ networkMode: 'host' })).toBe('reverse proxy');
+    expect(waysIn({ networkMode: 'br0' })).toBe('reverse proxy');
+    expect(waysIn({ networkMode: 'proxy', image: 'lscr.io/linuxserver/swag' })).toBe(
+      'reverse proxy',
+    );
+  });
+
+  it('counts and keeps a host whose only trouble is a failed disk', () => {
+    const model = buildInfrastructureMapModel([
+      resource({ id: 'nas', type: 'agent', name: 'nas' }),
+      resource({
+        id: 'disk',
+        type: 'physical_disk',
+        name: 'sda',
+        parentId: 'nas',
+        physicalDisk: { diskType: 'hdd', health: 'FAILED' },
+      }),
+    ]);
+    expect(model.attentionCount).toBe(1);
+    expect(
+      countDiagramResources(buildServiceDiagram(model, { filter: { attentionOnly: true } })),
+    ).toBe(1);
+  });
+
   it('lists the hardware with how much runs on each', () => {
     const diagram = diagramOf(homelab());
     expect(diagram.hardware?.tiles.map((tile) => [tile.name, tile.caption])).toEqual([

@@ -298,7 +298,7 @@ func patrolWatchGap(resource unifiedresources.Resource, spec PatrolWatchSpec) st
 			return "Pulse can't see CPU use here."
 		}
 	case PatrolWatchMemory:
-		if resource.Metrics == nil || resource.Metrics.Memory == nil {
+		if resource.Metrics == nil || resource.Metrics.Memory == nil || unifiedMemoryUnavailable(resource.Metrics.Memory) {
 			return "Pulse can't see memory use here. " + patrolWatchDataHint(resource)
 		}
 	case PatrolWatchTemperature:

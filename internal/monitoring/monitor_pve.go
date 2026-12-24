@@ -1388,12 +1388,20 @@ func (m *Monitor) maybePollPhysicalDisksAsync(
 		// Write SMART metrics to persistent store
 		if m.metricsStore != nil {
 			now := time.Now()
+			// A disk whose node this poll did not list is the last known row,
+			// not a reading taken now. Record only what the node's sensors or
+			// its agent supplied for it this time.
+			unlisted := make([]models.PhysicalDisk, 0)
 			for _, disk := range allDisks {
-				// A disk on an offline node is the last known row, not a
-				// reading taken now.
-				if !polledNodes[disk.Node] && nodeStatus[disk.Node] != "online" {
-					continue
+				if polledNodes[disk.Node] {
+					m.writeSMARTMetrics(disk, now)
+				} else if nodeStatus[disk.Node] == "online" {
+					unlisted = append(unlisted, withoutPhysicalDiskReadings(disk))
 				}
+			}
+			unlisted = mergeNVMeTempsIntoDisks(unlisted, nodesFromState)
+			unlisted = mergeHostAgentSMARTIntoDisks(unlisted, nodesFromState, hosts, splits)
+			for _, disk := range unlisted {
 				m.writeSMARTMetrics(disk, now)
 			}
 		}
@@ -1676,6 +1684,18 @@ func physicalDiskHardwareIdentitiesConflict(left, right models.PhysicalDisk) boo
 	}
 	return hasID(left) && hasID(right) &&
 		!diskinventory.HardwareIdentityMatch(left.Serial, left.WWN, right.Serial, right.WWN)
+}
+
+// withoutPhysicalDiskReadings is the disk's identity without the temperature
+// and SMART attributes an earlier poll left on it.
+func withoutPhysicalDiskReadings(disk models.PhysicalDisk) models.PhysicalDisk {
+	disk.Temperature = 0
+	disk.SmartAttributes = nil
+	// The copy shares its collection with the caller's record.
+	if disk.Collection = diskinventory.CloneStatus(disk.Collection); disk.Collection != nil {
+		disk.Collection.Temperature = diskinventory.FieldStatus{}
+	}
+	return disk
 }
 
 func preserveUnavailablePhysicalDiskEvidence(current, previous models.PhysicalDisk) models.PhysicalDisk {

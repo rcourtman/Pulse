@@ -1,6 +1,7 @@
 import type { ResourceType as HistoryResourceType } from '@/api/charts';
 import {
-  GPU_METRICS_HISTORY_GROUPS,
+  DOCKER_RUNTIME_METRICS_HISTORY_GROUPS,
+  getGPUMetricsHistoryGroups,
   HOST_METRICS_HISTORY_GROUPS,
 } from '@/components/shared/hostMetricsHistoryModel';
 import type { Resource } from '@/types/resource';
@@ -25,9 +26,12 @@ export const DOCKER_HOST_DRAWER_HISTORY_GROUPS: GuestDrawerHistoryGroupConfig[] 
 export const getDockerHostDrawerHistoryGroups = (
   host: Resource,
 ): GuestDrawerHistoryGroupConfig[] =>
-  (host.agent?.sensors?.gpu?.length ?? 0) > 0
-    ? [...DOCKER_HOST_DRAWER_HISTORY_GROUPS, ...GPU_METRICS_HISTORY_GROUPS]
-    : DOCKER_HOST_DRAWER_HISTORY_GROUPS;
+  getDockerHostDrawerHistoryTarget(host)?.resourceType === 'docker-host'
+    ? DOCKER_RUNTIME_METRICS_HISTORY_GROUPS
+    : [
+        ...DOCKER_HOST_DRAWER_HISTORY_GROUPS,
+        ...getGPUMetricsHistoryGroups(host.agent?.sensors?.gpu),
+      ];
 
 export const getDockerHostDrawerHistoryTarget = (
   host: Resource,

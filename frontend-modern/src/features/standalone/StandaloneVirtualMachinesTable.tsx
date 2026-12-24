@@ -50,6 +50,7 @@ import {
   STANDALONE_VM_SORT_KEYS,
   filterStandaloneVMs,
   getStandaloneVMHypervisorLabel,
+  getStandaloneVMMemoryPercent,
   getStandaloneVMName,
   getStandaloneVMSortValue,
   getStandaloneVMStateLabel,
@@ -415,13 +416,11 @@ export const StandaloneVirtualMachinesTable: Component<{
                         ? count
                         : undefined;
                     };
-                    const memPercent = () => getPlatformTableFiniteMetric(vm.memory?.current);
+                    const memPercent = () =>
+                      getPlatformTableFiniteMetric(getStandaloneVMMemoryPercent(vm));
                     const memUsed = () => getPlatformTableFiniteMetric(vm.memory?.used);
                     const memTotal = () => getPlatformTableFiniteMetric(vm.memory?.total);
-                    const hasMemory = () =>
-                      !isStopped() &&
-                      (memPercent() !== undefined ||
-                        (memTotal() !== undefined && (memTotal() ?? 0) > 0));
+                    const hasMemory = () => !isStopped() && memPercent() !== undefined;
                     const memorySublabel = () => {
                       const used = memUsed();
                       const total = memTotal();

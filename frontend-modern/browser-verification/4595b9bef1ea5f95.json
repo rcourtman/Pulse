@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "base_sha": "94efd7fb34a4b7a9ade8085d34a5409f42956f17",
+  "verified_at": "2026-12-24T15:08:05Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/AvailabilityDrawerHistory.tsx",
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts",
+    "frontend-modern/src/components/Workloads/nodeDrawerModel.ts",
+    "frontend-modern/src/components/shared/Subtabs.tsx",
+    "frontend-modern/src/components/shared/hostMetricsHistoryModel.ts",
+    "frontend-modern/src/features/docker/dockerHostDrawerModel.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapNetworks.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts",
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/standaloneVmTableModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/AvailabilityDrawerHistory.tsx": "da91857eb85970f398ca6d55ed059000635941d732337353eb55bd458a292a37",
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts": "bcf9b750ff2d2a0c56a6cf03ee1f396ce6929b375440b464cd7f16b61aacce9e",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts": "8a147983b89651ab5b50e7b8714e8c6db40d5383797c6c9680178b4ed4a6de1f",
+    "frontend-modern/src/components/Workloads/nodeDrawerModel.ts": "12d04d5c2b15d62dcfb2182e2e026c553c16d88017166b4a0bfd13c297ecefe7",
+    "frontend-modern/src/components/shared/Subtabs.tsx": "b9a64f57937d73c91d230aec4eea115b052f78d2c70ccff0ebcad8bfe8d1af61",
+    "frontend-modern/src/components/shared/hostMetricsHistoryModel.ts": "48c94ead3a50701ea39a837a51995d8ef45b6b2d72201a5b553db5bb09545d32",
+    "frontend-modern/src/features/docker/dockerHostDrawerModel.ts": "c6bfd0c1426a425152a47bb5421e356faa247c86f1593771fb41ecd42f43569b",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "eeb3da0bfc95fbf46396873521e9ee2676c5ece40b8198bd7c6e525593ecd54a",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapNetworks.ts": "a0eac7c5e07ca404b758b074f2365b173d18eaefa853dcccc554e6496b2cab67",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "1198c27c28fa10a0f7e745df1116b720bb91aee565cc4d5e166b53de6a966509",
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx": "bffc09228912f1c44b771d53b8068ae0e3f4a2e5263b861bb1245020a24bb903",
+    "frontend-modern/src/features/standalone/standaloneVmTableModel.ts": "4cf52b67bacfabbac5951e8b18d655928554df2b4d962b34c6d9d0f7f2a93b55"
+  },
+  "routes": [
+    "/map",
+    "/standalone/machines",
+    "/standalone/vms",
+    "/availability",
+    "/proxmox/overview",
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Production bundle embedded in the server, demo data (50 Proxmox nodes), headless Chromium, Europe/London, at 1440x900 and 390x844, light and dark. No page scrolled sideways on any route.",
+    "/map: the attention filter showed as many resources as its pill counted (58 of 58 on the first build). That build differed from these files only in the drawer header class in Subtabs.tsx.",
+    "/standalone/vms: XCP-ng VMs show their vCPU count and memory size with no usage bar. Shut-down VMs have a grey dot, running ones green, the crashed one red.",
+    "/standalone/vms, /standalone/machines and /docker/overview drawers at 7 days: charts drew, and memory without a reading had no chart.",
+    "/standalone/machines and /availability drawers at 390px: the name has its own line and the buttons follow below it. The machine name used to be squeezed to 47px and broke mid-word.",
+    "Not exercised: Firefox, Safari, a real estate, macvlan or SWAG containers in a browser (unit tests only), and the availability chart's 30-second refresh (unit tests only)."
+  ],
+  "interactions": [
+    "Turned on the map's attention filter",
+    "Opened a libvirt VM, an XCP-ng VM, a machine, an availability check and a Proxmox node",
+    "Chose 7 days in the history range of the VM, machine and Docker host drawers",
+    "Stepped the Docker host's history slider with the arrow keys"
+  ]
+}

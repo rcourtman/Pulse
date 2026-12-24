@@ -16,6 +16,7 @@ import {
 import { resolveMapConnections, type MapConnections } from './infrastructureMapConnections';
 import {
   HOST_LOCAL_INTERFACE,
+  lanDockerNetworkNames,
   parseMapAddress,
   resolveMapNetworks,
   type MapAttachment,
@@ -1777,6 +1778,8 @@ interface MapSnapshot {
   nowMs: number;
   liveSamplesExpired: boolean;
   activeAlerts?: Record<string, Alert>;
+  /** Docker networks whose containers sit straight on the LAN (macvlan, ipvlan). */
+  lanNetworks: ReadonlySet<string>;
 }
 
 const toItem = (
@@ -1838,7 +1841,11 @@ const toItem = (
     ...(vmid !== undefined ? { vmid } : {}),
     ...(composeProject ? { composeProject } : {}),
     cpu: finitePercent(resource.cpu?.current),
-    memory: finitePercent(getMemoryPercent(resource)),
+    // A hypervisor may know a VM's size without knowing what it uses.
+    memory:
+      resource.memory?.observation?.state === 'unavailable'
+        ? undefined
+        : finitePercent(getMemoryPercent(resource)),
     ...rates,
     ...diskRatesOf(resource, health, nowMs),
     ...(uptimeSeconds !== undefined ? { uptimeSeconds } : {}),
@@ -1898,6 +1905,24 @@ const mountsOf = (resource: Resource): MapMount[] => {
   return mounts;
 };
 
+/** Most plain Nginx containers serve one app's pages. It is a way in only where
+    traffic can reach it: with a published port, or on the host's network or the
+    LAN. SWAG shares its tile and is always a reverse proxy. */
+const isInternalWebServer = (
+  resource: Resource,
+  app: MapApp | undefined,
+  lanNetworks: ReadonlySet<string>,
+): boolean => {
+  if (app?.id !== 'nginx' || resource.type !== 'app-container') return false;
+  if (/\bswag\b/i.test(clean(resource.docker?.image))) return false;
+  const mode = clean(resource.docker?.networkMode);
+  return (
+    publishedPorts(resource) === undefined &&
+    mode.toLowerCase() !== 'host' &&
+    !lanNetworks.has(mode)
+  );
+};
+
 // A guest or container is what the service diagram draws as one tile, so it
 // also carries the app it is and the group that puts it in.
 const toService = (
@@ -1910,7 +1935,11 @@ const toService = (
   onBridge?: boolean,
   parentGuestId?: string,
 ): MapItem => {
-  const app = resolveMapApp({ name: displayName(resource), image: resource.docker?.image });
+  const known = resolveMapApp({ name: displayName(resource), image: resource.docker?.image });
+  const app: MapApp | undefined =
+    known && isInternalWebServer(resource, known, snapshot.lanNetworks)
+      ? { id: known.id, label: known.label, category: 'other', icon: known.icon }
+      : known;
   const mounts = mountsOf(resource);
   return {
     ...toItem(
@@ -2117,7 +2146,12 @@ export function buildInfrastructureMapModel(
     }
   }
   const liveSamplesExpired = isSampleTimestampExpired(latestSampleAtMs, nowMs);
-  const snapshot: MapSnapshot = { nowMs, liveSamplesExpired, activeAlerts };
+  const snapshot: MapSnapshot = {
+    nowMs,
+    liveSamplesExpired,
+    activeAlerts,
+    lanNetworks: lanDockerNetworkNames(resources),
+  };
   const networks = resolveMapNetworks(resources);
   const attachments = networks.attachments;
   const podExposures = resolveKubernetesPodExposures(resources);
@@ -2358,6 +2392,9 @@ export function buildInfrastructureMapModel(
     if (diskMeta.diskMaxTempC !== undefined) host.diskMaxTempC = diskMeta.diskMaxTempC;
     if (diskMeta.unhealthyDiskCount !== undefined) {
       host.unhealthyDiskCount = diskMeta.unhealthyDiskCount;
+      // The host is drawn with a disk warning, so it must be counted, coloured
+      // and kept by the attention filter as one that needs attention.
+      if (!isProblem(host.health) && host.health !== 'off') host.health = 'attention';
     }
     host.sections = [...draft.sections.values()]
       .map((section) => ({
@@ -2388,7 +2425,10 @@ export function buildInfrastructureMapModel(
       group = {
         id: `map:group:${key}`,
         name: clean(draft.resource.clusterId),
-        typeLabel: GROUP_TYPE_LABEL[host.platform] ?? 'Cluster',
+        // A Swarm's hosts are machines when each also runs a host agent.
+        typeLabel: key.startsWith('docker:')
+          ? 'Swarm'
+          : (GROUP_TYPE_LABEL[host.platform] ?? 'Cluster'),
         platform: host.platform,
         hosts: [],
         pools: [],

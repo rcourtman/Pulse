@@ -113,6 +113,10 @@ export const getStandaloneVMHypervisorLabel = (resource: Resource): string => {
   return raw ? formatPlatformTableTitleCaseValue(raw) : '';
 };
 
+/** Undefined when the hypervisor knows the VM's size but not what it uses. */
+export const getStandaloneVMMemoryPercent = (resource: Resource): number | undefined =>
+  resource.memory?.observation?.state === 'unavailable' ? undefined : resource.memory?.current;
+
 export const getStandaloneVMName = (resource: Resource): string =>
   asTrimmedString(resource.displayName) || asTrimmedString(resource.name) || resource.id;
 
@@ -242,7 +246,7 @@ export const getStandaloneVMSortValue = (
       return typeof value === 'number' && Number.isFinite(value) ? value : null;
     }
     case 'memory': {
-      const value = resource.memory?.current;
+      const value = getStandaloneVMMemoryPercent(resource);
       return typeof value === 'number' && Number.isFinite(value) ? value : null;
     }
     case 'diskio':
