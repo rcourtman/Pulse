@@ -524,6 +524,11 @@ func (m *Manager) evaluateDockerService(host models.DockerHost, service models.D
 
 	desired := service.DesiredTasks
 	running := service.RunningTasks
+	// Tasks of a job stop once they have done their work.
+	isJob := strings.HasSuffix(service.Mode, "-job")
+	if isJob {
+		running += service.CompletedTasks
+	}
 	if desired <= 0 {
 		m.clearDockerServiceAlert(resourceID)
 		return
@@ -591,6 +596,15 @@ func (m *Manager) evaluateDockerService(host models.DockerHost, service models.D
 		}
 	}
 
+	// The two conditions are separate alerts. Close whichever has passed, as
+	// the other can keep the service unhealthy for much longer.
+	if thresholdValue == 0 {
+		m.clearAlert(canonicalServiceGapStateID(resourceID))
+	}
+	if updateSeverity == "" {
+		m.clearAlert(canonicalDiscreteStateStateID(resourceID, "update-state"))
+	}
+
 	if thresholdValue == 0 && updateSeverity != "" {
 		spec, err := buildCanonicalDiscreteStateSpec(resourceID, serviceName, unifiedresources.ResourceTypeDockerService, updateSeverity, 1, false, "update-state",
 			[]string{"paused", "rollback_started", "rollback_paused", "rollback_failed"})
@@ -641,7 +655,6 @@ func (m *Manager) evaluateDockerService(host models.DockerHost, service models.D
 	}
 
 	if thresholdValue == 0 {
-		m.clearDockerServiceAlert(resourceID)
 		return
 	}
 
@@ -658,6 +671,10 @@ func (m *Manager) evaluateDockerService(host models.DockerHost, service models.D
 
 	message := fmt.Sprintf("Docker service '%s' is running %d of %d desired tasks", serviceName, service.RunningTasks, service.DesiredTasks)
 	summary := fmt.Sprintf("Running %d of %d desired tasks", service.RunningTasks, service.DesiredTasks)
+	if isJob {
+		message = fmt.Sprintf("Docker job '%s' has %d of %d tasks running or finished", serviceName, running, desired)
+		summary = fmt.Sprintf("%d of %d tasks running or finished", running, desired)
+	}
 	_, _ = m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
 		Spec: spec,
 		Evidence: alertspecs.AlertEvidence{

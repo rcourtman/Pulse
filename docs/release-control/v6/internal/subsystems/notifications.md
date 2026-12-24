@@ -129,7 +129,7 @@ which applies `fitDiscordPayload`. That function:
 A body already within limits, or one that is not a JSON object, is sent byte
 for byte as rendered, so an accepted custom template keeps its exact layout.
 
-A grouped Discord description that fits keeps its `<message> | N alerts:` list
+A grouped Discord description that fits keeps its `<message> | N more alerts:` list
 unchanged. When the list would exceed the description limit,
 `discordGroupedMessage` lists whole alert lines while they fit and ends with
 `… and K more not shown`. Every alert is then either named or counted. The
