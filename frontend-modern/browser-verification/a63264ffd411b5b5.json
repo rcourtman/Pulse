@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "146280ce80dc9d45853fe8b0ff2b2bce186e9823",
+  "verified_at": "2026-12-24T16:27:28Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx": "013ddf226e9e79cd53438ee0fb4a595ec15ad7697e6c874e83d6739c7f29d229",
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx": "d422bd4daa8daa808ba2ec1604a6a39b61f1988f06e4cc9eeb0902a43dd206fd",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx": "e1c484a2eeedd402d743571cb43aa54ae93d2ec63e24f04959cc5539c1ed5437"
+  },
+  "routes": [
+    "/docker",
+    "/kubernetes/workloads",
+    "/kubernetes/workloads?namespace=data"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "One Docker host: no Add filter; a second host reports while the page is open: Add filter offers both hosts",
+    "One Kubernetes namespace: no Add filter; a second namespace reports while the page is open: Add filter offers both",
+    "A link to the only namespace shows its removable filter",
+    "The selected Docker host is the only one left, or has gone: its filter can still be removed",
+    "No uncaught page errors or horizontal overflow; four console errors came from endpoints the proof does not serve, the same before the change"
+  ],
+  "interactions": [
+    "Chose a host and saw the other host's containers hidden",
+    "Opened the host list, typed \"ba\", and let a third host report: the list kept its text and focus and gained the new host",
+    "Removed the filter for a host that had gone and saw the remaining containers again",
+    "On a phone, opened the Filters section and repeated all of the above"
+  ]
+}
