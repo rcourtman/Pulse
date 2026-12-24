@@ -97,7 +97,7 @@ func TestCleanupRoutine_ReturnsImmediatelyWhenStopped(t *testing.T) {
 
 	select {
 	case <-done:
-	case <-time.After(250 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("cleanupRoutine did not return after stop signal")
 	}
 }

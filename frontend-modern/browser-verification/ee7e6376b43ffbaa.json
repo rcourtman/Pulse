@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "base_sha": "5005eefa90fca2b9d74dd2179b33c8251a5afcc9",
+  "verified_at": "2026-12-24T11:18:13Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/alerts.ts",
+    "frontend-modern/src/features/alerts/alertOverridesModel.ts",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsAvailabilityMutations.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsInfrastructureData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsOverrideMutationModel.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts",
+    "frontend-modern/src/pages/Alerts.tsx",
+    "frontend-modern/src/stores/alertsActivation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/alerts.ts": "7c459e3d1af03ed1373925afe3724710c262b50e1da104599bade29548c78cd6",
+    "frontend-modern/src/features/alerts/alertOverridesModel.ts": "9648e517d2941db9983fae6e4d1da4b2d0124c77c7d97ee8470cd9dc2e3b0764",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts": "6c410d2c7718fc32d942a8b46bcd70a5eb96847be713387544e9715e9288c03f",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsAvailabilityMutations.ts": "c47f5524506286efaad1dd3f0355c69a230e468b136fe23d9088bf376bd39979",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts": "9f6ab03f7a0873b37b85f8a1ce053686360aebf34edda1d870ff954f09d76936",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsInfrastructureData.ts": "b14fcc4e53c05fcdbaf2d892717ff463c35338dc2f4700b0e8ba35f68913cbcf",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts": "ff77900afe2d823090d685ff4cf37820bb3048119cb84af21c17f8c05d0a26b5",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsOverrideMutationModel.ts": "1a9500c6e273a107374722aa4858fe835616a4ceb74c1863b45ac5c91b29fc7d",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "b72b06427e05f28b7359d54f09f84872c77906dd468e89e7aa879f4164601aa0",
+    "frontend-modern/src/pages/Alerts.tsx": "63893d3d44388def94ddc315e3277fa4f363cb4b51dc050d13eef7a19955c709",
+    "frontend-modern/src/stores/alertsActivation.ts": "5612fd72c994df263581a31a2252e290c9377500c84c84e275d79a32251790d6"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Proxmox host, PBS server and mail gateway rows with alerts on, off after a page reload, and back on",
+    "Same rows with offline alerts off after a page reload",
+    "VM row with its own backup setting and note, alerts off after a page reload, then back on",
+    "Alerts overview with delivery not turned on yet, then turned on",
+    "No horizontal overflow and no page errors at 1440x900 and 390x844"
+  ],
+  "interactions": [
+    "Turned Alerts off, saved, reloaded, turned it on and saved for a Proxmox host, a PBS server and a mail gateway, reading the stored settings back from the API",
+    "Turned Offline alerts off, saved and reloaded for the same three rows",
+    "Turned a VM off and on again and read back that its backup setting and note were still stored",
+    "Changed the host CPU threshold through the API while the overview was open, then chose Turn on delivery there, and read back that the newer threshold was kept"
+  ]
+}

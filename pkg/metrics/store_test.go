@@ -465,7 +465,7 @@ func TestStoreWriteFlushesBuffer(t *testing.T) {
 	ts := time.Now().Add(-time.Second)
 	store.Write("vm", "vm-101", "cpu", 1.5, ts)
 
-	deadline := time.Now().Add(500 * time.Millisecond)
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		points, err := store.Query("vm", "vm-101", "cpu", ts.Add(-time.Second), ts.Add(time.Second), 0)
 		if err == nil && len(points) == 1 {

@@ -227,13 +227,13 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         self.assertEqual(verdict["needs"],
                          ["changes", "frontend-build", "frontend-checks", "frontend-unit",
                           "triage-helper", "help-proof"])
-        self.assertEqual(verdict["if"], "always()")
+        self.assertEqual(verdict["if"], "${{ !cancelled() }}")
         self.assertEqual(verdict["timeout-minutes"], 5)
         self.assertNotIn("continue-on-error", verdict)
         self.assertEqual([item.get("name") for item in verdict["steps"]],
                          [TRIAGE_VERDICT_STEP, HELP_VERDICT_STEP, RUNTIME_VERDICT_STEP])
         triage = self.step(TRIAGE_VERDICT_STEP, job="frontend")
-        self.assertEqual(triage["if"], "always()")
+        self.assertEqual(triage["if"], "${{ !cancelled() }}")
         self.assertNotIn("continue-on-error", triage)
         self.assertEqual(triage["env"], {
             "TRIAGE_REQUIRED": "${{ needs.changes.outputs.triage_helper }}",

@@ -329,3 +329,77 @@ describe('useThresholdsGuestData guest filesystems', () => {
     });
   });
 });
+
+describe('useThresholdsGuestData VMs without memory alerts', () => {
+  const vm = (
+    name: string,
+    source: string,
+    extra: { osName?: string; state?: string; type?: Resource['type'] } = {},
+  ): Resource => ({
+    id: `cluster-a:node-1:${name}`,
+    name,
+    displayName: name,
+    type: extra.type ?? 'vm',
+    status: 'online',
+    platformId: 'cluster-a',
+    platformType: 'proxmox-pve',
+    sourceType: 'api',
+    lastSeen: 1,
+    memory: {
+      current: 60,
+      observation: {
+        state: extra.state ?? 'current',
+        source,
+        observedAt: new Date(Date.now() - 1000).toISOString(),
+      },
+    },
+    proxmox: { instance: 'cluster-a', node: 'node-1', osName: extra.osName },
+  });
+  const names = (guests: Resource[], memory = 85, overrides: unknown[] = []) =>
+    createRoot((dispose) => {
+      const props = {
+        allGuests: () => guests,
+        overrides: () => overrides,
+        nodes: [],
+        guestDefaults: { memory },
+        backupDefaults: () => ({ enabled: false }),
+        snapshotDefaults: () => ({ enabled: false }),
+      } as unknown as ThresholdsTableProps;
+      const result = useThresholdsGuestData({
+        props,
+        editingId: () => null,
+        searchTerm: () => 'nothing matches this',
+      }).cachedMemoryVMNames();
+      dispose();
+      return result;
+    });
+
+  it('names the VMs the alert engine skips, whatever the search box says', () => {
+    expect(
+      names([
+        vm('web', 'cluster-resources'),
+        vm('app', 'status-mem', { osName: 'Ubuntu' }),
+        vm('win', 'status-mem', { osName: 'Microsoft Windows Server 2022' }),
+        vm('agent', 'agent'),
+        vm('qga', 'guest-agent-meminfo'),
+        vm('old', 'status-mem', { state: 'last-known' }),
+        vm('lxc', 'cluster-resources', { type: 'system-container' }),
+      ]),
+    ).toEqual(['app', 'web']);
+  });
+
+  it('follows the engine for an agent-only Windows VM and a slow browser clock', () => {
+    const windows = vm('win', 'status-mem');
+    windows.agent = { osName: 'Microsoft Windows 11 Pro', stale: true };
+    const ahead = vm('ahead', 'status-mem');
+    ahead.memory!.observation!.observedAt = new Date(Date.now() + 30_000).toISOString();
+    expect(names([windows, ahead])).toEqual(['ahead', 'win']);
+  });
+
+  it('leaves out VMs whose memory alerts are off anyway', () => {
+    const guest = vm('app', 'status-mem');
+    expect(names([guest], 0)).toEqual([]);
+    expect(names([guest], 85, [{ id: guest.id, disabled: true, thresholds: {} }])).toEqual([]);
+    expect(names([guest], 0, [{ id: guest.id, thresholds: { memory: 90 } }])).toEqual(['app']);
+  });
+});

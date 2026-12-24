@@ -10767,6 +10767,16 @@ their alerts and recovery data are unchanged.
 `internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
 container's status as unknown. The backup rule for updates and recovery data are unchanged.
 
+### The Backups page says when backup alerts are off (24 December 2026)
+
+Backup alerts stay off by default. While the default is off and no guest has its
+own turned on (the server's `BackupAlertsEnabled` rule), `ProxmoxBackupsTable.tsx`
+says so in one line under Backup health and links to the existing Backups
+section of the alert thresholds for sessions that can open it. The line says what
+the alerts cover: the age of the last successful backup, not a failed job. An
+unread config, or alerts switched off altogether, shows no line.
+Proof: `ProxmoxBackupsTable.alertsOff.test.tsx`.
+
 ### Kubernetes roles are not machines (24 December 2026)
 
 `frontend-modern/src/hooks/useUnifiedResources.ts` reads Kubernetes roles and role bindings

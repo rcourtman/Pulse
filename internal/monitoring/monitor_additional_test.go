@@ -704,6 +704,18 @@ func TestMatchZFSPoolForStorageKeepsLocalMatches(t *testing.T) {
 			pools:   multiPool,
 			want:    nil,
 		},
+		{
+			name:    "dir storage on ext4 ignores an unrelated sole pool",
+			storage: models.Storage{Name: "local", Type: "dir", Path: "/var/lib/vz"},
+			pools:   map[string]*models.ZFSPool{"tank": tank},
+			want:    nil,
+		},
+		{
+			name:    "dir storage inside a pool mounted elsewhere",
+			storage: models.Storage{Name: "isos", Type: "dir", Path: "/mnt/tank/isos"},
+			pools:   map[string]*models.ZFSPool{"tank": tank},
+			want:    tank,
+		},
 	}
 
 	// A default ext4 install with one extra ZFS pool: LVM storage is never on it.
@@ -1079,11 +1091,9 @@ func TestCorrelatedGuestMemoryNextPoll(t *testing.T) {
 				t.Fatalf("diagnostics disagree: %+v", snapshots)
 			}
 			active := manager.GetActiveAlerts()
-			if tc.want == 2800 && len(active) != 0 {
-				t.Fatalf("35 percent generated alerts: %+v", active)
-			}
-			if tc.want == 8000 && (len(active) != 1 || active[0].Value != 100) {
-				t.Fatalf("100 percent did not generate matching alert: %+v", active)
+			// 100 percent is Proxmox's figure, which may count the guest's cache.
+			if len(active) != 0 {
+				t.Fatalf("source %s generated alerts: %+v", source, active)
 			}
 			other := mon.previousGuestContextForInstance("pve-b")
 			if len(other.hostAgentsByVMID) != 0 {
@@ -3393,6 +3403,7 @@ func TestSchedulerScrapeShowsHeldPostPlanWork(t *testing.T) {
 		}()
 		seedRemovedHost := func(id string) {
 			host := models.DockerHost{ID: id, DisplayName: id}
+			m.state.AddRemovedDockerHost(models.RemovedDockerHost{ID: id, RemovedAt: time.Now()})
 			for i := 0; i < 3; i++ {
 				manager.HandleDockerHostOffline(host)
 			}

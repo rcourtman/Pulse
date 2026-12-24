@@ -68,7 +68,9 @@ export function OrgSwitcher(props: OrgSwitcherProps) {
             }
           >
             {/* The native control still sizes the field and owns input.
-                Only its closed display is replaced so it can wrap. */}
+                Only its closed display is replaced so it can wrap. Paint
+                containment keeps the longest option from widening the page:
+                Safari counts it as overflow even though it is not shown. */}
             <FormSelect
               id="org-switcher-select"
               label={
@@ -82,7 +84,7 @@ export function OrgSwitcher(props: OrgSwitcherProps) {
               }
               fieldBaseClass="group/org-picker grid min-w-0 max-w-44 grid-cols-[minmax(0,1fr)]"
               labelClass={`col-start-1 row-start-1 flex min-h-7 min-w-0 items-center rounded-md border border-border bg-surface px-2 py-1 shadow-xs group-focus-within/org-picker:outline-2 group-focus-within/org-picker:-outline-offset-2 group-focus-within/org-picker:outline-blue-500 ${props.loading ? 'opacity-60' : ''}`}
-              selectBaseClass="z-10 col-start-1 row-start-1 h-full w-full min-w-0 cursor-pointer text-xs opacity-0 disabled:cursor-not-allowed"
+              selectBaseClass="z-10 contain-paint col-start-1 row-start-1 h-full w-full min-w-0 cursor-pointer text-xs opacity-0 disabled:cursor-not-allowed"
               help={
                 selectedNeedsIdentity() ? (
                   <>

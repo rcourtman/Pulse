@@ -26,7 +26,6 @@ TRIAGE_INPUTS = frozenset({
 })
 MAIN_INTAKE_FORMS = frozenset({
     b".github/ISSUE_TEMPLATE/bug_report.yml",
-    b".github/ISSUE_TEMPLATE/v6_rc_feedback.yml",
 })
 
 

@@ -65,8 +65,10 @@ func (n *NotificationManager) checkpointPendingFiringGroupLocked(queue *Notifica
 		}
 		for _, bucket := range notificationQueueBucketsForJob(job, time.Now()) {
 			due := deadline
+			enqueue := queue.Enqueue
 			if bucket.nextRetryAt != nil && bucket.nextRetryAt.After(due) {
 				due = *bucket.nextRetryAt
+				enqueue = queue.enqueueHeldFiring
 			}
 			// Queue timestamps have second precision; truncation must never
 			// allow a send before either policy deadline.
@@ -76,7 +78,7 @@ func (n *NotificationManager) checkpointPendingFiringGroupLocked(queue *Notifica
 			row := &QueuedNotification{Type: queueTypeForNotificationDeliveryJob(bucket.job),
 				DestinationID: notificationDestinationIDForJob(bucket.job), Alerts: bucket.job.Alerts,
 				Config: configJSON, NextRetryAt: &due, ReceiptEpoch: deliveryJobEpoch(job)}
-			if err := queue.Enqueue(row); err != nil {
+			if err := enqueue(row); err != nil {
 				n.logNotificationJobError(bucket.job, err, "failed to preserve buffered notifications at shutdown; no early direct send")
 			}
 		}

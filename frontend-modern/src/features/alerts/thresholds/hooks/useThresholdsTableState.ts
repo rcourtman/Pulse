@@ -329,6 +329,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     guestsGroupedByNode: rawGuestsGroupedByNode,
     guestsFlat: rawGuestsFlat,
     guestGroupHeaderMeta,
+    cachedMemoryVMNames,
     guestDisksGroupedByGuest: rawGuestDisksGroupedByGuest = () => ({}),
     guestDisksTotal,
     guestDisksWithOverrides: rawGuestDisksWithOverrides = () => [],
@@ -977,6 +978,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         guestsFlat,
         dockerContainersFlat,
         pbsServersWithOverrides,
+        pmgServersWithOverrides,
         storageWithOverrides,
         kubernetesClustersWithOverrides,
         kubernetesNodesWithOverrides,
@@ -992,7 +994,6 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         vmwareDatastoresWithOverrides,
         vmwareNetworksWithOverrides,
       },
-      removeOverride,
     });
 
   const updateGuestBackupFreshness = (
@@ -1140,6 +1141,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     guestDisksGroupedByGuest,
     guestDisksWithOverrides,
     guestGroupHeaderMeta,
+    cachedMemoryVMNames,
     guestsFlat,
     guestsGroupedByNode,
     handleBulkEdit,

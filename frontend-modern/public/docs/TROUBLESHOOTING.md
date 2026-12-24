@@ -1363,13 +1363,36 @@ disks. Check there, not in the Pulse container:
   everything else.
 - On a NAS, `smartctl` may be outside the service's normal path. Set
   `PULSE_SMARTCTL_PATH` to its full path and restart the agent.
-- **Standby** is not a fault. Pulse does not wake a sleeping disk, so health and
-  temperature return when the disk is next in use.
+- **Standby** is not a fault. The agent does not wake a sleeping disk, so health
+  and temperature return when the disk is next in use.
 - The disk is not excluded with `--disk-exclude` or `PULSE_DISK_EXCLUDE`.
 - A virtual disk inside a VM usually has no SMART data. Install the agent on the
   physical host instead.
 
 See [S.M.A.R.T. disk health](UNIFIED_AGENT.md#smart-disk-health).
+
+#### Sleeping hard drives keep waking up on Proxmox VE
+
+Asking Proxmox for its disk list wakes hard drives that have spun down. Pulse
+asks for that list while **Monitor physical disk health (SMART)** is on. The
+Pulse Agent checks disks without waking them.
+
+From `v6.12.0`, Pulse can read disks from the agent alone:
+
+1. Install the agent on each Proxmox node whose disks you want to see. It needs
+   [`smartctl`](UNIFIED_AGENT.md#smart-disk-health).
+2. Open **Settings → Infrastructure** and choose **Manage** on the Proxmox VE
+   connection.
+3. Under **Advanced monitoring**, keep **Monitor physical disk health (SMART)**
+   on and tick **Read disks only from Pulse Agent**. Save.
+
+Nodes without an agent then show no physical disks. On earlier versions, choose a
+longer time under **Poll every**. That makes the scans less frequent but does not
+stop them.
+
+**Run Diagnostics** also asks Proxmox for the disk list, whatever these settings
+say, so running it can wake drives. If a drive wakes at other times, another
+program on that machine may be reading it.
 
 #### Container CPU differs from Docker or Podman stats
 
@@ -1407,6 +1430,16 @@ guest. Some Proxmox API readings include reclaimable cache or allocated memory;
 a near-100% value alone does not establish guest pressure or a leak. Conversely,
 a cache-heavy reading does not prove the guest is healthy. Keep an unresponsive
 workload or genuine allocation failure separate from a misleading percentage.
+
+For this reason Pulse sends no memory alert for a VM while its only reading may
+include cache. To get memory alerts for that VM, set up the QEMU guest agent or
+install a Pulse agent in it. A Windows VM keeps its alerts on the Proxmox
+reading, because the QEMU guest agent has no better figure for it. Pulse knows
+that a VM runs Windows only when the QEMU guest agent reports it.
+
+**Alerts > Thresholds > Proxmox** names the VMs this affects. To get alerts on
+the Proxmox reading for them anyway, turn on **Alert on Proxmox's reading**
+there.
 
 Compare **existing observations of the same guest, kernel and time**, with the
 same units and memory allocation. The Proxmox node's available memory is not the

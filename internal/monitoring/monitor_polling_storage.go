@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -154,11 +155,20 @@ func matchZFSPoolForStorage(storage models.Storage, zfsPoolMap map[string]*model
 		}
 	}
 
-	if len(normalizedPools) == 1 {
-		return solePool
+	if len(normalizedPools) != 1 {
+		return nil
 	}
-
-	return nil
+	// A folder names no pool. It is on the only one when its path runs through
+	// the pool's name, or when that is rpool, which Proxmox creates when its own
+	// disk is ZFS. Otherwise "local" on ext4 would take on an unrelated pool.
+	if strings.EqualFold(strings.TrimSpace(storage.Type), "dir") {
+		for name := range normalizedPools {
+			if name != "rpool" && !slices.Contains(strings.Split(strings.ToLower(trimmedPath), "/"), name) {
+				return nil
+			}
+		}
+	}
+	return solePool
 }
 
 func mergeLinkedHostZFSDatasets(

@@ -80,7 +80,16 @@ func (nq *NotificationQueue) enqueueResolvedGroup(notif *QueuedNotification, win
 			batch = append(batch, incoming)
 		}
 	}
-	links, err := normalizeNotificationLinks(id, notif.DestinationID, notificationLinksForAlerts(batch, notif.DestinationID), notificationDeliveryStateForQueueStatus(QueueStatusPending), nil, nil)
+	if err := nq.rewritePendingAlertsLocked(id, notif.DestinationID, batch); err != nil {
+		return fmt.Errorf("extend pending resolved group: %w", err)
+	}
+	return nil
+}
+
+// rewritePendingAlertsLocked replaces the alerts of an untouched pending row,
+// keeping its operational links in step. Call with nq.mu held.
+func (nq *NotificationQueue) rewritePendingAlertsLocked(id, destinationID string, batch []*alerts.Alert) error {
+	links, err := normalizeNotificationLinks(id, destinationID, notificationLinksForAlerts(batch, destinationID), notificationDeliveryStateForQueueStatus(QueueStatusPending), nil, nil)
 	if err != nil {
 		return err
 	}
@@ -92,8 +101,6 @@ func (nq *NotificationQueue) enqueueResolvedGroup(notif *QueuedNotification, win
 	if err != nil {
 		return err
 	}
-	if _, err := nq.db.Exec(`UPDATE notification_queue SET alerts = ?, operational_links = ? WHERE id = ?`, string(encoded), string(encodedLinks), id); err != nil {
-		return fmt.Errorf("extend pending resolved group: %w", err)
-	}
-	return nil
+	_, err = nq.db.Exec(`UPDATE notification_queue SET alerts = ?, operational_links = ? WHERE id = ?`, string(encoded), string(encodedLinks), id)
+	return err
 }

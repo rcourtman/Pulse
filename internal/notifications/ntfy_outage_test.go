@@ -55,7 +55,7 @@ func testQueuedNtfyRecoveryAfterProviderRejection(t *testing.T, status int, clas
 		}
 		if accepted.Add(1) == 2 {
 			if r.Header.Get("Priority") != "default" || r.Header.Get("Title") != "RESOLVED: database" ||
-				!strings.Contains(string(body), "is now healthy") {
+				!strings.Contains(string(body), "alert for database has cleared") {
 				t.Errorf("incorrect recovery: headers=%v body=%q", r.Header, body)
 			}
 		}

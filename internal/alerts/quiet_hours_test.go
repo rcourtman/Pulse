@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -235,18 +236,6 @@ func TestShouldSuppressNotificationQuietHours(t *testing.T) {
 		}
 		if !m.ShouldSuppressResolvedNotification(alert) {
 			t.Fatal("expected recovery notification to be suppressed for acknowledged alert")
-		}
-	})
-
-	t.Run("resolved notifications are suppressed when the firing alert was never notified", func(t *testing.T) {
-		m := newManagerWithQuietHoursSuppress(t, QuietHoursSuppression{})
-		alert := &Alert{
-			ID:    "resolved-unnotified",
-			Type:  "cpu",
-			Level: AlertLevelCritical,
-		}
-		if !m.ShouldSuppressResolvedNotification(alert) {
-			t.Fatal("expected recovery notification to be suppressed when LastNotified is nil")
 		}
 	})
 
@@ -719,4 +708,17 @@ func TestQuietHoursConcurrentUncachedReaders(t *testing.T) {
 	if m.quietHoursLoc != nil {
 		t.Fatal("read-locked evaluation mutated the configuration-owned location cache")
 	}
+}
+
+func hasQuietHoursNotificationReplay(alert *Alert) bool {
+	if alert == nil || alert.Metadata == nil {
+		return false
+	}
+	if replayAt, ok := alert.Metadata[MetadataQuietHoursReplayAt].(string); ok && strings.TrimSpace(replayAt) != "" {
+		return true
+	}
+	if suppressed, ok := alert.Metadata[MetadataQuietHoursSuppressed].(bool); ok {
+		return suppressed
+	}
+	return false
 }

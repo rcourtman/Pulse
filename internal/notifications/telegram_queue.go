@@ -14,11 +14,11 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 )
 
-const telegramRateHoldMessage = "Waiting for the local Telegram webhook send limit"
+const webhookRateHoldMessage = "Waiting for the local webhook send limit"
 
-type telegramRateHold struct{ retryAt time.Time }
+type webhookRateHold struct{ retryAt time.Time }
 
-func (*telegramRateHold) Error() string { return telegramRateHoldMessage }
+func (*webhookRateHold) Error() string { return webhookRateHoldMessage }
 
 // prepareTelegramBatchLocked runs before the first attempt, under the same
 // queue lock and delivery gates as claim. Do not partition sent, attempted, or
