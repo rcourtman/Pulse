@@ -1115,6 +1115,18 @@ the existing registry error and cache rules.
 `NO_PROXY` in a fresh process to avoid Go's cached proxy environment affecting
 the result.
 
+### Docker registry observation uses HTTPS unless the host lists the registry
+
+Manifest and token requests use HTTPS. A registry that a local operator lists
+in `--docker-http-registry` / `PULSE_DOCKER_HTTP_REGISTRIES` is checked over
+HTTP by exact host and port. A registry that is not listed and only serves HTTP
+stays a failed check, never an HTTP retry or an "up to date" result. A check
+that began over HTTPS does not follow a redirect to HTTP; it fails under the
+existing registry error and cache rules.
+
+`registry_plain_http_test.go` pins the default, the listed case with a saved
+login, manifest lists, token endpoints, redirects and rejected settings.
+
 ### Accepted storage listings survive a later child-budget timeout
 
 PVE storage polling commits listings accepted before a later node, content,

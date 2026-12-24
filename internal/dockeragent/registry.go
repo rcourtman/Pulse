@@ -23,6 +23,9 @@ type RegistryChecker struct {
 	// credentials optionally resolves host Docker credentials so private
 	// registries can be checked; nil keeps every lookup anonymous.
 	credentials registryCredentialSource
+	// plainHTTP lists the registries the operator allowed over plain HTTP. It
+	// is set before the first check and never changes; empty means HTTPS only.
+	plainHTTP   plainHTTPRegistries
 	localImages localImageMemo
 	logger      zerolog.Logger
 	mu          sync.RWMutex
@@ -181,7 +184,7 @@ func NewRegistryChecker(logger zerolog.Logger) *RegistryChecker {
 
 // newRegistryCheckerWithConfig creates a registry checker with the enabled state set.
 func newRegistryCheckerWithConfig(logger zerolog.Logger, enabled bool) *RegistryChecker {
-	return &RegistryChecker{
+	checker := &RegistryChecker{
 		httpClient: &http.Client{
 			Timeout: 30 * time.Second,
 			Transport: &http.Transport{
@@ -202,6 +205,8 @@ func newRegistryCheckerWithConfig(logger zerolog.Logger, enabled bool) *Registry
 		enabled:       enabled,
 		checkInterval: defaultCheckInterval,
 	}
+	checker.httpClient.CheckRedirect = checker.checkRedirect
+	return checker
 }
 
 // SetEnabled enables or disables update checking.
@@ -466,7 +471,7 @@ func (r *RegistryChecker) fetchDigest(ctx context.Context, registry, repository,
 	}
 
 	// Construct the manifest URL
-	manifestURL := fmt.Sprintf("https://%s/v2/%s/manifests/%s", registry, repository, tag)
+	manifestURL := r.manifestURL(registry, repository, tag)
 
 	resp, err := r.headManifest(ctx, manifestURL, authorization)
 	if err != nil {
@@ -479,7 +484,7 @@ func (r *RegistryChecker) fetchDigest(ctx context.Context, registry, repository,
 		// token (with host credentials when the store has them) or answer a
 		// Basic challenge directly, and retry once.
 		challenge := resp.Header.Get("Www-Authenticate")
-		if retryAuthorization, ok := r.retryAuthorization(ctx, challenge, repository, token, tokenUsedCreds, creds); ok {
+		if retryAuthorization, ok := r.retryAuthorization(ctx, challenge, registry, repository, token, tokenUsedCreds, creds); ok {
 			resp.Body.Close()
 			authorization = retryAuthorization
 			resp, err = r.headManifest(ctx, manifestURL, authorization)
@@ -650,7 +655,7 @@ func (r *RegistryChecker) setManifestRequestHeaders(req *http.Request, authoriza
 // credentials when the store has them); Basic challenges are answered
 // directly from host credentials. It returns false when no retry could do
 // better than the attempt that already failed.
-func (r *RegistryChecker) retryAuthorization(ctx context.Context, challenge, repository, token string, tokenUsedCreds bool, creds *registryCredential) (string, bool) {
+func (r *RegistryChecker) retryAuthorization(ctx context.Context, challenge, registry, repository, token string, tokenUsedCreds bool, creds *registryCredential) (string, bool) {
 	scheme := strings.ToLower(strings.TrimSpace(challenge))
 	switch {
 	case strings.HasPrefix(scheme, "basic"):
@@ -664,7 +669,7 @@ func (r *RegistryChecker) retryAuthorization(ctx context.Context, challenge, rep
 			// the same one again cannot succeed.
 			return "", false
 		}
-		negotiated, err := r.tokenFromChallenge(ctx, challenge, repository, creds)
+		negotiated, err := r.tokenFromChallenge(ctx, challenge, registry, repository, creds)
 		if err != nil {
 			return "", false
 		}
@@ -677,7 +682,7 @@ func (r *RegistryChecker) retryAuthorization(ctx context.Context, challenge, rep
 // tokenFromChallenge negotiates a pull token from the token endpoint named in
 // a registry's WWW-Authenticate Bearer challenge (Docker registry v2 token
 // auth), anonymously or with host credentials.
-func (r *RegistryChecker) tokenFromChallenge(ctx context.Context, challenge, repository string, creds *registryCredential) (string, error) {
+func (r *RegistryChecker) tokenFromChallenge(ctx context.Context, challenge, registry, repository string, creds *registryCredential) (string, error) {
 	params := parseBearerChallenge(challenge)
 	realm := params["realm"]
 	if realm == "" {
@@ -687,7 +692,7 @@ func (r *RegistryChecker) tokenFromChallenge(ctx context.Context, challenge, rep
 	if scope == "" {
 		scope = fmt.Sprintf("repository:%s:pull", repository)
 	}
-	return r.authorizeToken(ctx, realm, params["service"], scope, creds)
+	return r.authorizeToken(ctx, registry, realm, params["service"], scope, creds)
 }
 
 // parseBearerChallenge extracts the key="value" parameters from a
@@ -710,7 +715,7 @@ func parseBearerChallenge(header string) map[string]string {
 
 // resolveManifestList fetches the manifest list and finds the matching digest for the architecture.
 func (r *RegistryChecker) resolveManifestList(ctx context.Context, registry, repository, tag, arch, goos, variant, authorization string) (string, error) {
-	manifestURL := fmt.Sprintf("https://%s/v2/%s/manifests/%s", registry, repository, tag)
+	manifestURL := r.manifestURL(registry, repository, tag)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, manifestURL, nil)
 	if err != nil {
@@ -794,7 +799,7 @@ func (r *RegistryChecker) getScopedAuthToken(ctx context.Context, registry, repo
 	}
 
 	if creds != nil {
-		token, err := r.authorizeToken(ctx, realm, service, fmt.Sprintf("repository:%s:pull", repository), creds)
+		token, err := r.authorizeToken(ctx, registry, realm, service, fmt.Sprintf("repository:%s:pull", repository), creds)
 		if err == nil {
 			return token, true, nil
 		}
@@ -809,9 +814,9 @@ func (r *RegistryChecker) getScopedAuthToken(ctx context.Context, registry, repo
 
 // authorizeToken requests a pull token from a token endpoint, attaching Basic
 // credentials or exchanging an identity token when host credentials exist.
-func (r *RegistryChecker) authorizeToken(ctx context.Context, realm, service, scope string, creds *registryCredential) (string, error) {
+func (r *RegistryChecker) authorizeToken(ctx context.Context, registry, realm, service, scope string, creds *registryCredential) (string, error) {
 	realmURL, err := url.Parse(realm)
-	if err != nil || realmURL.Scheme != "https" {
+	if err != nil || !r.tokenRealmAllowed(registry, realmURL) {
 		return "", fmt.Errorf("invalid token realm")
 	}
 

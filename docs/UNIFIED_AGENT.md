@@ -701,6 +701,7 @@ sudo chmod 0700 /usr/local/libexec/pulse-queue-depth
 | `--disable-auto-update` | `PULSE_DISABLE_AUTO_UPDATE` | Disable auto-updates | `false` |
 | `--disable-docker-update-checks` | `PULSE_DISABLE_DOCKER_UPDATE_CHECKS` | Disable Docker image update detection | `false` |
 | `--disable-registry-credentials` | `PULSE_DISABLE_REGISTRY_CREDENTIALS` | Do not read host Docker credentials (config.json / credential helpers) for registry update checks | `false` |
+| `--docker-http-registry` | `PULSE_DOCKER_HTTP_REGISTRIES` | Registry (`host` or `host:port`) whose image update checks may use plain HTTP, sending any saved login for it in clear text. Repeat the flag, or separate registries with commas in the variable. See [Private Registries](DOCKER.md#private-registries) | *(none; HTTPS only)* |
 | `--enable-failure-logs` | `PULSE_ENABLE_FAILURE_LOGS` | Report the last log lines of a container that has failed, masked and cut short. Log text leaves this host. Only this setting turns it on; the server cannot. The installer takes `--enable-failure-logs` and `--disable-failure-logs` and keeps the choice across updates | `false` |
 | `--enable-live-logs` | `PULSE_ENABLE_LIVE_LOGS` | Allow Pulse administrators to request a bounded, masked log tail from a container on this host | `false` |
 | `--docker-compose-sources` | `PULSE_DOCKER_COMPOSE_SOURCES` | Path to the host-owned Compose project source registry | *(none)* |

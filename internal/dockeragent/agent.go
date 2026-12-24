@@ -63,6 +63,10 @@ type Config struct {
 	CollectFailureLogs bool
 	AllowLiveLogs      bool // Local permission for on-demand, masked log reads.
 	ComposeSourcesFile string
+	// PlainHTTPRegistries names registries (host or host:port) whose update
+	// checks may use plain HTTP, including any saved login. It is set only on
+	// this host; nothing the server sends can add to it.
+	PlainHTTPRegistries []string
 	// DisableRegistryCredentials keeps update checks from reading the host's
 	// Docker credential store (config.json auths and credential helpers), so
 	// private-registry checks fall back to anonymous-only behavior.
@@ -529,6 +533,7 @@ func New(cfg Config) (*Agent, error) {
 	}
 
 	agent.registryChecker.credentials = registryCredentialSourceForConfig(cfg, *logger)
+	agent.registryChecker.plainHTTP = plainHTTPRegistriesForConfig(cfg, *logger)
 
 	for _, state := range stateFilters {
 		agent.allowedStates[state] = struct{}{}

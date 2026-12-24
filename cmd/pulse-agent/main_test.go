@@ -3104,6 +3104,7 @@ func TestWindowsServiceRuntimeStartsHealthServer(t *testing.T) {
 		`CommandAuthorityProfile: ws.cfg.CommandAuthorityProfile,`,
 		`DisableUpdateChecks: ws.cfg.DisableDockerUpdateChecks,`,
 		`DisableRegistryCredentials: ws.cfg.DisableRegistryCredentials,`,
+		`PlainHTTPRegistries: ws.cfg.PlainHTTPRegistries,`,
 	}
 	for _, want := range localRestrictions {
 		if !strings.Contains(normalized, want) {
@@ -3591,6 +3592,30 @@ func TestLoadConfigRegistryCredentialOptOut(t *testing.T) {
 			t.Error("expected --disable-registry-credentials to disable credential reads")
 		}
 	})
+}
+
+func TestLoadConfigPlainHTTPRegistriesAreOptIn(t *testing.T) {
+	t.Parallel()
+	cfg, err := loadConfig([]string{"-token", "test-token"}, func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.PlainHTTPRegistries) != 0 {
+		t.Fatalf("plain HTTP registries by default = %v, want none", cfg.PlainHTTPRegistries)
+	}
+
+	env := map[string]string{"PULSE_DOCKER_HTTP_REGISTRIES": "registry.lan:5000, 10.0.0.5:5000"}
+	cfg, err = loadConfig(
+		[]string{"-token", "test-token", "-docker-http-registry", "nas.lan:5000"},
+		func(key string) string { return env[key] },
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"registry.lan:5000", "10.0.0.5:5000", "nas.lan:5000"}
+	if !reflect.DeepEqual(cfg.PlainHTTPRegistries, want) {
+		t.Fatalf("plain HTTP registries = %v, want %v", cfg.PlainHTTPRegistries, want)
+	}
 }
 
 // Failure logs carry log text off the host, so they are off unless the

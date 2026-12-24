@@ -2724,7 +2724,12 @@ the `white_label` branding entitlement.
     `PULSE_DISABLE_REGISTRY_CREDENTIALS` must keep detection anonymous-only
     without reading the store or executing helpers. Remote profile
     configuration has no key for this boundary and must not gain one that
-    can re-enable credential reads a local operator disabled.
+    can re-enable credential reads a local operator disabled. Registry
+    requests, and any login they carry, use HTTPS unless a local operator
+    lists that exact registry in `--docker-http-registry` /
+    `PULSE_DOCKER_HTTP_REGISTRIES`. There is no automatic fallback to plain
+    HTTP, the list must not become remotely settable, and the documentation
+    must say that a saved login for a listed registry travels in clear text.
 
 Node connection test telemetry reports two counters over the install-ID
 rotation window: `node_test_attempts_30d` and `node_test_failures_30d`. They

@@ -161,6 +161,7 @@ func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, cha
 			// Local opt-outs restrict the service as they do the foreground runtime.
 			DisableUpdateChecks:        ws.cfg.DisableDockerUpdateChecks,
 			DisableRegistryCredentials: ws.cfg.DisableRegistryCredentials,
+			PlainHTTPRegistries:        ws.cfg.PlainHTTPRegistries,
 		}
 
 		agent, err := dockeragent.New(dockerCfg)

@@ -789,6 +789,7 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 			DisableAutoUpdate:          cfg.DisableAutoUpdate,
 			DisableUpdateChecks:        cfg.DisableDockerUpdateChecks,
 			DisableRegistryCredentials: cfg.DisableRegistryCredentials,
+			PlainHTTPRegistries:        cfg.PlainHTTPRegistries,
 			CollectFailureLogs:         cfg.EnableFailureLogs,
 			AllowLiveLogs:              cfg.EnableLiveLogs,
 			ComposeSourcesFile:         cfg.ComposeSourcesFile,
@@ -1223,9 +1224,10 @@ type Config struct {
 
 	// Auto-update
 	DisableAutoUpdate          bool
-	DisableDockerUpdateChecks  bool // Disable Docker image update detection
-	DisableRegistryCredentials bool // Do not read host Docker credentials for registry update checks
-	EnableFailureLogs          bool // Report the last log lines of a failed container (off by default; log text leaves the host)
+	DisableDockerUpdateChecks  bool     // Disable Docker image update detection
+	DisableRegistryCredentials bool     // Do not read host Docker credentials for registry update checks
+	PlainHTTPRegistries        []string // Registries whose update checks may use plain HTTP
+	EnableFailureLogs          bool     // Report the last log lines of a failed container (off by default; log text leaves the host)
 	EnableLiveLogs             bool
 	ComposeSourcesFile         string
 	DockerRuntime              string // Force Docker / Podman runtime: docker, podman, or auto
@@ -1380,6 +1382,7 @@ func loadConfig(args []string, getenv func(string) string) (Config, error) {
 	envKubeIncludeAllDeployments := strings.TrimSpace(getenv("PULSE_KUBE_INCLUDE_ALL_DEPLOYMENTS"))
 	envKubeMaxPods := strings.TrimSpace(getenv("PULSE_KUBE_MAX_PODS"))
 	envStateDir := strings.TrimSpace(getenv("PULSE_STATE_DIR"))
+	envPlainHTTPRegistries := strings.TrimSpace(getenv("PULSE_DOCKER_HTTP_REGISTRIES"))
 	envDiskExclude := strings.TrimSpace(getenv("PULSE_DISK_EXCLUDE"))
 	envDiskInclude := strings.TrimSpace(getenv("PULSE_DISK_INCLUDE"))
 	envReportIP := strings.TrimSpace(getenv("PULSE_REPORT_IP"))
@@ -1512,6 +1515,8 @@ func loadConfig(args []string, getenv func(string) string) (Config, error) {
 	fs.Var(&kubeIncludeNamespaceFlags, "kube-include-namespace", "Namespace to include (repeatable; default is all)")
 	var kubeExcludeNamespaceFlags multiValue
 	fs.Var(&kubeExcludeNamespaceFlags, "kube-exclude-namespace", "Namespace to exclude (repeatable)")
+	var plainHTTPRegistryFlags multiValue
+	fs.Var(&plainHTTPRegistryFlags, "docker-http-registry", "Registry (host or host:port) whose image update checks may use plain HTTP, sending any saved login for it in clear text (repeatable; default is HTTPS only)")
 	var diskExcludeFlags multiValue
 	fs.Var(&diskExcludeFlags, "disk-exclude", "Device name/path or mount point pattern to exclude from disk monitoring (repeatable)")
 	var diskIncludeFlags multiValue
@@ -1641,6 +1646,7 @@ func loadConfig(args []string, getenv func(string) string) (Config, error) {
 	tags := gatherTags(envTags, tagFlags)
 	kubeIncludeNamespaces := gatherCSV(envKubeIncludeNamespaces, kubeIncludeNamespaceFlags)
 	kubeExcludeNamespaces := gatherCSV(envKubeExcludeNamespaces, kubeExcludeNamespaceFlags)
+	plainHTTPRegistries := gatherCSV(envPlainHTTPRegistries, plainHTTPRegistryFlags)
 	diskExclude := gatherCSV(envDiskExclude, diskExcludeFlags)
 	diskInclude := gatherCSV(envDiskInclude, diskIncludeFlags)
 
@@ -1694,6 +1700,7 @@ func loadConfig(args []string, getenv func(string) string) (Config, error) {
 		DisableAutoUpdate:          *disableAutoUpdateFlag,
 		DisableDockerUpdateChecks:  *disableDockerUpdateChecksFlag,
 		DisableRegistryCredentials: *disableRegistryCredentialsFlag,
+		PlainHTTPRegistries:        plainHTTPRegistries,
 		EnableFailureLogs:          *enableFailureLogsFlag,
 		EnableLiveLogs:             *enableLiveLogs,
 		ComposeSourcesFile:         *composeSourcesFile,

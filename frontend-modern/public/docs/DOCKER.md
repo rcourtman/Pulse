@@ -703,18 +703,38 @@ not on the Pulse server. It uses the login visible to that agent process;
 a successful pull in another user's shell does not prove the agent can
 authenticate. Detection does not require enabling command execution.
 
-**HTTPS is required for registry checks.** The agent contacts the registry
-directly over HTTPS; Docker's `insecure-registries` setting does not apply, and
-Pulse has no plain-HTTP registry option. A successful Docker pull from an
-HTTP-only registry does not establish support for Pulse's update check.
+**Registry checks use HTTPS by default.** The agent contacts the registry
+directly over HTTPS, and Docker's `insecure-registries` setting does not apply.
+A successful Docker pull from an HTTP-only registry does not mean Pulse's
+update check can reach it. Pulse never retries a failed HTTPS check over HTTP.
 
 If the existing error says `http: server gave HTTP response to HTTPS client`,
 the selected endpoint is serving HTTP where the checker expects TLS. This is
 not evidence of a missing login; changing registry credentials or adding them
-to the Pulse server will not repair that protocol mismatch. The supported
-route is an HTTPS registry endpoint, directly or through a TLS reverse proxy,
-with a certificate trusted by the agent. Do not disable TLS verification or
-send registry passwords over HTTP to test this.
+to the Pulse server will not repair that protocol mismatch. The recommended
+fix is an HTTPS registry endpoint, directly or through a TLS reverse proxy,
+with a certificate trusted by the agent. Do not disable TLS verification.
+
+**Allowing plain HTTP for one registry:** if a registry on a network you trust
+cannot offer HTTPS, name it on the agent with
+`--docker-http-registry registry.lan:5000` (repeatable) or
+`PULSE_DOCKER_HTTP_REGISTRIES=registry.lan:5000,nas.lan:5000`, then restart the
+agent. Every other registry stays on HTTPS.
+
+- Write the registry exactly as it appears in the image name, including any
+  port. Schemes, paths, wildcards and network ranges are ignored with a warning
+  in the agent log. Docker Hub, `ghcr.io` and the Pulse Pro registry cannot be
+  listed.
+- **A saved login for a listed registry is sent in clear text**, so anyone on
+  the network path can read it, including any proxy the agent uses. Update
+  results could also be altered on the way. To check without any login, set
+  `PULSE_DISABLE_REGISTRY_CREDENTIALS=true`, which applies to every registry.
+- If the registry uses a separate plain-HTTP token service, list that host too.
+- A redirect to plain HTTP is refused unless the check started over HTTP and
+  the target is also listed.
+- This is set only on the agent's host, not from the Pulse server or a profile.
+  It affects update checks only. Docker or Podman still decides how images are
+  pulled.
 
 **Native agent:** use its actual service account, home and service environment.
 Root and least-privilege installations can use different accounts. Log in
