@@ -210,9 +210,6 @@ func (m *Manager) syncCanonicalHealthAssessmentAlert(params canonicalHealthAsses
 		AddToRecent:    true,
 		AddToHistory:   true,
 		MessageBuilder: params.MessageBuilder,
-		// Health assessments have warning/critical firing levels. Only upward
-		// transitions notify; unchanged observations and downgrades stay quiet.
-		NotifyOnSeverityChange: severity == alertspecs.AlertSeverityCritical,
-		RateLimit:              true,
+		RateLimit:      true,
 	})
 }

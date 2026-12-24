@@ -304,11 +304,11 @@ is fitted to PagerDuty's Events API v2 rules before delivery:
   `info`.
 - Payloads already within PagerDuty's rules are sent byte-for-byte unchanged,
   so valid custom templates keep their exact layout.
-- When a built-in grouped firing summary would exceed 1,024 characters, Pulse
-  lists whole alert lines while they fit and ends with
-  `… and K more not shown`. Every alert stays in Pulse's alert list. Unlike
-  built-in Telegram, oversized PagerDuty groups are not split into multiple
-  queued messages.
+- With the built-in format, alerts that fire together are sent as one event
+  each, so every alert has its own incident and closing one does not close the
+  others. A custom template still receives the whole group in one request.
+  A large outage is sent at up to 10 events a minute. The rest wait their turn
+  without using up retry attempts, so none are lost.
 
 These protections apply only when the webhook service is set to **PagerDuty**.
 If you leave the service as **Generic** with an
@@ -337,7 +337,8 @@ Built-in **ntfy** webhooks send a `text/plain` body with automatic `Title`,
   (or `RESOLVED: <N> alerts`). When a resolved delivery includes a non-recovery
   close such as `moved_to_agent`, Pulse sends `Tags: arrow_right,pulse,resolved`
   instead of a green check mark, and titles a single moved alert
-  `MOVED: <resource>`.
+  `MOVED: <resource>`. Any other non-recovery close, such as
+  `docker_host_removed`, `agent_removed`, `agent_silent` or `not_checked`, is titled `CLOSED: <resource>`.
 - **Signing**: when `signingSecret` is set, Pulse signs the exact plain-text
   wire bytes ntfy receives with `X-Pulse-Timestamp` and `X-Pulse-Signature`.
 
@@ -1042,7 +1043,7 @@ parsing that text for recovery.
   "tenantName": "Acme Corp",
   "resource": "web-01",
   "node": "pve1",
-  "summary": "web-01 on pve1 is now healthy",
+  "summary": "CPU alert for web-01 on pve1 has cleared",
   "value": 95.2,
   "threshold": 90,
   "startedAt": "2026-06-10T14:03:00Z",

@@ -116,6 +116,8 @@ const buildProps = (): ThresholdsTabProps =>
     setDockerIgnoredPrefixes: vi.fn(),
     ignoredGuestPrefixes: () => [],
     setIgnoredGuestPrefixes: vi.fn(),
+    vmMemoryAlertsIncludeCache: () => false,
+    setVmMemoryAlertsIncludeCache: vi.fn(),
     guestTagWhitelist: () => [],
     setGuestTagWhitelist: vi.fn(),
     guestTagBlacklist: () => [],

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "e811911c7096035ba0653b8fce5df375c0e6720f",
+  "verified_at": "2026-12-24T15:00:44Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/notifications.ts",
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/notifications.ts": "d1a6b1a3c78659cd902217f4f8f49e491f399a68444afea1ecda03f491764537",
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx": "c615f65f8091f4678f57ab9a72fcdeb3d587ee4140250326007504f0f2c6b5ae",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "abca52feac502bc5cd32d8aefbc3effdda72fb5af64ee2af7977b85e97f88a1d"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A delivery to an unreachable webhook failed at least four times and was still queued: both routes say that Pulse is still trying",
+    "After the webhook answered and the deliveries arrived: no warning on either route",
+    "No horizontal overflow and no page errors at either width"
+  ],
+  "interactions": [
+    "Let the queued delivery keep failing and opened both routes",
+    "Started the webhook receiver, retried the retained deliveries, confirmed, and reloaded both routes"
+  ]
+}

@@ -232,3 +232,54 @@ func TestUnifiedStorageForecastUsesPlatformPolicyAndCanonicalIdentity(t *testing
 		t.Fatalf("capacity origin = %v, want forecast", got)
 	}
 }
+
+// Saving any alert setting re-judges open alerts. A "projected to fill" alert
+// is open while usage is still below the threshold, so judging it by that
+// threshold resolved it and the next polls raised and sent it again.
+func TestStorageForecastAlertSurvivesConfigSave(t *testing.T) {
+	t.Parallel()
+	m := newTestManager(t)
+	m.ClearActiveAlerts()
+	config := m.GetConfig()
+	config.ActivationState = ActivationActive
+	config.StorageDefault = HysteresisThreshold{Trigger: 85, Clear: 80}
+	m.UpdateConfig(config)
+
+	deliveries, resolved := 0, 0
+	m.SetAlertCallback(func(*Alert) { deliveries++ })
+	m.SetResolvedCallback(func(string) { resolved++ })
+
+	storage := models.Storage{
+		ID: "lab-pve1-archive", Name: "archive", Node: "pve1", Instance: "lab",
+		Status: "active", Total: 1000, Used: 720, Free: 280, Usage: 72,
+	}
+	trend := CapacityTrendObservation{
+		Ready: true, Reason: "increasing", ObservedAt: time.Now(),
+		DailyChange: 5, Confidence: 0.98,
+	}
+	key := canonicalMetricStateID(storage.ID, "usage")
+	m.CheckStorageWithCapacityTrend(storage, trend)
+	m.CheckStorageWithCapacityTrend(storage, trend)
+	testRequireActiveAlert(t, m, key)
+
+	// An unrelated edit.
+	config = m.GetConfig()
+	config.GuestDefaults.CPU = &HysteresisThreshold{Trigger: 91, Clear: 86}
+	m.UpdateConfig(config)
+	if !testHasActiveAlert(t, m, key) {
+		t.Error("an unrelated config save resolved the forecast alert")
+	}
+	m.CheckStorageWithCapacityTrend(storage, trend)
+	m.CheckStorageWithCapacityTrend(storage, trend)
+	if deliveries != 1 || resolved != 0 {
+		t.Errorf("deliveries = %d, resolved = %d, want 1 and 0", deliveries, resolved)
+	}
+
+	// Turning storage usage alerts off still closes it.
+	config = m.GetConfig()
+	config.StorageDefault = HysteresisThreshold{}
+	m.UpdateConfig(config)
+	if testHasActiveAlert(t, m, key) {
+		t.Error("forecast alert stayed open with storage usage alerts off")
+	}
+}

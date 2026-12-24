@@ -1403,14 +1403,17 @@ delivery for all resources.
 
 - `GET /api/notifications/health` (admin, `settings:read`; `settings:write` also accepted)
   - Queue health is `healthy` when no terminal failure or unsettled obligation
-    exists, `degraded` whenever any retained `failed` or `dlq` delivery exists,
+    exists, `degraded` whenever any retained `failed` or `dlq` delivery exists
+    or a delivery is still being retried after four failed attempts,
     and `unavailable` when queue state, saved notification configuration
     (`notification_configuration_unavailable`), storage bootstrap
     (`notification_storage_bootstrap_unavailable`), unsettled storage writes
     (`notification_storage_unsettled`), or alert occurrence state
-    (`occurrence_lifecycle_unavailable`) cannot be verified. Recoverable failed
-    attempts that returned to `pending` for retry do not degrade health.
-  - `queue.attention_required` counts retained `failed`, `dlq`,
+    (`occurrence_lifecycle_unavailable`) cannot be verified. The first three
+    failed attempts of a delivery do not degrade health.
+  - `queue.retrying` counts the `pending` and `sending` deliveries that already
+    failed at least four times (reason code `deliveries_retrying`).
+  - `queue.attention_required` counts retained `failed`, `dlq`, `retrying`,
     `settlement_pending`, and `occurrence_pending` obligations. `reason_codes`
     identifies those states without exposing notification content. Counts are
     retention-bounded (`completed_retention_days`: 7 for sent, failed, and
@@ -1616,7 +1619,7 @@ it, use the snooze and unsnooze endpoints below.
   preserves `lastSuccessAt`, and shutdown or configuration changes fence
   superseded cycles from overwriting clean shutdown records or the new
   destination's status.
-- `POST /api/alerts/activate` enables notification delivery and can notify about existing unacknowledged critical alerts. It is not a maintenance toggle, and there is no matching `/api/alerts/deactivate` endpoint.
+- `POST /api/alerts/activate` enables notification delivery and sends the open alerts that were never sent, plus every open critical one. Acknowledged alerts are left out. Turning delivery on through `PUT /api/alerts/config` does the same. It is not a maintenance toggle, and there is no matching `/api/alerts/deactivate` endpoint.
 - `GET /api/alerts/active` (see [Active alerts](#active-alerts) for live `metricStatus` evaluation fields)
 - `GET /api/alerts/delivery-diagnosis?alertIdentifier=<alert-id>` (omit `alertIdentifier` to get the diagnosis array for every active alert)
 - `GET /api/alerts/events?alertIdentifier=<alert-id>&type=<event-type,...>&since=<RFC3339>&limit=<n>` - append-only alert event log covering lifecycle transitions and notification decisions, including suppressions with reasons. All parameters are optional, newest first. Responses include `X-Pulse-History-Complete` and `X-Pulse-History-Gap-Revision` headers alongside the event array.

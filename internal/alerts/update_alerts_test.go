@@ -597,7 +597,7 @@ func TestDockerUpdateTrackingCleanup(t *testing.T) {
 	}
 
 	// Run cleanup
-	m.cleanupDockerContainerAlertsWithTracking(host, seen, seenUpdateTracking)
+	m.cleanupDockerContainerAlertsWithTracking(host, seen, seenUpdateTracking, nil)
 
 	// Verify container-3 tracking is removed
 	m.mu.RLock()

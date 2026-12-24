@@ -112,6 +112,7 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 	m.mu.RLock()
 	enabled := m.config.Enabled
 	disableAllGuests, disableAllGuestsOffline := m.alertPolicyTypeSwitchesNoLock("vm")
+	alertOnCachedMemory := m.config.VMMemoryAlertsIncludeCache
 	m.mu.RUnlock()
 
 	if !enabled {
@@ -127,6 +128,7 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 			Msg("CheckGuest: unsupported guest type")
 		return
 	}
+	m.judgeSilentHostAgentsOfGuest(snapshot)
 	if disableAllGuests {
 		log.Debug().Msg("checkGuest: all guest alerts disabled")
 		if cleared := m.suppressGuestAlerts(snapshot.ID); cleared {
@@ -267,7 +269,14 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 		evalOpts = &metricOptions{MonitorOnly: true}
 	}
 	var memoryMetric *UnifiedResourceMetric
-	if !snapshot.MemoryUnavailable {
+	var separatelyEvaluated []string
+	highOnlyWithCache := !snapshot.MemoryUnavailable && snapshot.MemoryCountsCache && !alertOnCachedMemory &&
+		thresholds.Memory != nil && thresholds.Memory.Trigger > 0 && memUsage >= thresholds.Memory.Trigger
+	if highOnlyWithCache {
+		// Neither a breach nor a gap. A guest agent that misses a read now and
+		// then must not restart the wait before a memory alert each time.
+		separatelyEvaluated = []string{"memory"}
+	} else if !snapshot.MemoryUnavailable {
 		memoryMetric = &UnifiedResourceMetric{Percent: memUsage}
 	}
 	diskReadMetric, diskWriteMetric, networkInMetric, networkOutMetric := guestIORateMetrics(snapshot)
@@ -308,7 +317,10 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 		DiskWrite:  diskWriteMetric,
 		NetworkIn:  networkInMetric,
 		NetworkOut: networkOutMetric,
-	}, thresholds, evalOpts)
+	}, thresholds, evalOpts, separatelyEvaluated...)
+	if !snapshot.MemoryUnavailable && (!snapshot.MemoryCountsCache || !alertOnCachedMemory) {
+		m.trackGuestMemoryReading(guestID, snapshot.MemoryCountsCache)
+	}
 
 	// Retained/failed filesystem evidence is useful to display, but neither
 	// its values nor an empty result can establish a breach, recovery or disk
@@ -405,6 +417,68 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 			m.saveActiveAlertsAsync("guest-disk-alerts-cleared")
 		}
 	}
+}
+
+const (
+	guestMemoryReadingKey    = "memoryReading"
+	guestMemoryReadingUsable = "excludes-cache"
+	guestMemoryCacheSinceKey = "memoryCountsCacheSince"
+
+	// An alert without the usable mark was raised by an earlier version, most
+	// likely on cache. The wait lets the guest agent answer after a restart.
+	guestMemoryUnmarkedAlertLimit = 15 * time.Minute
+	// A VM that is short of memory may be why its agent stopped answering, so
+	// an alert raised from its own figure stays much longer. It still ends, as
+	// the agent may have been removed for good.
+	guestMemoryUsableAlertLimit = 24 * time.Hour
+)
+
+// trackGuestMemoryReading records on an open memory alert whether the guest's
+// readings leave out cache, and closes it once they have included cache for so
+// long that nothing supports it any more. Only a reading without cache starts
+// that time again. A low one with cache included has already closed the alert.
+func (m *Manager) trackGuestMemoryReading(guestID string, countsCache bool) {
+	stateID := canonicalMetricStateID(guestID, "memory")
+	now := m.policyNow()
+	m.mu.Lock()
+	alert, exists := m.getActiveAlertNoLock(stateID)
+	if !exists {
+		m.mu.Unlock()
+		return
+	}
+	since, waiting := alert.Metadata[guestMemoryCacheSinceKey].(string)
+	usable := alert.Metadata[guestMemoryReadingKey] == guestMemoryReadingUsable
+	if countsCache && waiting {
+		started, err := time.Parse(time.RFC3339, since)
+		limit := guestMemoryUnmarkedAlertLimit
+		if usable {
+			limit = guestMemoryUsableAlertLimit
+		}
+		expired := err != nil || now.Sub(started) >= limit
+		m.mu.Unlock()
+		if expired {
+			m.clearAlertWithResolution(stateID, &AlertResolution{Reason: AlertResolutionReadingCountsCache})
+			m.saveActiveAlertsAsync("guest-memory-reading-counts-cache")
+		}
+		return
+	}
+	if !countsCache && !waiting && usable {
+		m.mu.Unlock()
+		return
+	}
+	metadata := make(map[string]interface{}, len(alert.Metadata)+1)
+	for key, value := range alert.Metadata {
+		metadata[key] = value
+	}
+	if countsCache {
+		metadata[guestMemoryCacheSinceKey] = now.UTC().Format(time.RFC3339)
+	} else {
+		delete(metadata, guestMemoryCacheSinceKey)
+		metadata[guestMemoryReadingKey] = guestMemoryReadingUsable
+	}
+	alert.Metadata = metadata
+	m.mu.Unlock()
+	m.saveActiveAlertsAsync("guest-memory-reading")
 }
 
 func guestDiskIdentity(disk models.Disk, idx int) (label, keySource, sanitizedKey string) {
