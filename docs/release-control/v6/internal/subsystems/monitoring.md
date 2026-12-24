@@ -7502,6 +7502,16 @@ whole truth. The read-state round trip (`hostDefaultGatewaysFromReadStateView`
 in `internal/monitoring/monitor.go`) keeps both. No alert, status, metric or
 History coordinate reads either list.
 
+### A host's disk total counts md arrays through their members
+
+The kernel counts md I/O on the array and again on its members, and the agent
+reports both. The host disk rate leaves out an array when the same report's
+RAID inventory gives it a member that is itself, or sits on, a reported disk.
+It keeps an array with no reported member or no inventory, and every array
+keeps its own disk history. Each set of left-out arrays has its own rate
+baseline, so a lost inventory makes one sample unknown instead of adding an
+array's lifetime count. `agent_md_array_disk_total_test.go` pins this.
+
 ### Local libvirt guests are bounded host-agent observations
 
 Authenticated Linux host reports may carry a read-only libvirt inventory for

@@ -4994,6 +4994,9 @@ those checks without them. Administrator sessions keep the complete read.
    active members occupy roles 24 and 25 has two configured members, not 22
    failed disks; ordinary in-range degraded maps such as `[4/3] [UUU_]` retain
    their missing-member semantics (#1688).
+   Agents keep reporting md arrays in `diskIO` beside their members. The member
+   list lets the server leave an array out of the host disk rate, which
+   otherwise counts its I/O twice; monitoring owns that rule.
    Server-side lifecycle admission must preserve that same continuity across
    Pulse restart and upgrade. When a standalone host comes back with the same
    durable machine/report identity and token continuity, the shared admission
