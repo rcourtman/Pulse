@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "60520b86cb9c6970071d709621bea3e7ce5b6f22",
+  "verified_at": "2026-12-24T10:27:48Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupRecoveryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "941ad44c71bbee547523a025c640b41300262ee89616fbf4879b319e427c24cc",
+    "frontend-modern/src/features/proxmox/proxmoxBackupRecoveryModel.ts": "898d140d17ab1e6f587683fc70ec41670685ebccee98adea5eabcdd731e329d5"
+  },
+  "routes": [
+    "/proxmox/backups/coverage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "Vite dev server of this branch and the main build in front of the same mock backend with 929 guests. The PBS backups response was edited in the browser to add three backups of one VM that does not exist, since the mock data has no unmatched backups.",
+    "Before: main showed 361 with PBS backups, which counted the missing VM, and 1 unmatched backup over a group holding three. After: 360 targets with PBS backups and 1 unmatched backup group, at both widths.",
+    "No horizontal overflow at either width; the phone card screenshot was inspected."
+  ],
+  "interactions": [
+    "Open Coverage, read the Backup health header, open the unmatched section and expand its one row, which lists three PBS restore points, at both widths."
+  ]
+}

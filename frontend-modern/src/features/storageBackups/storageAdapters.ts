@@ -206,7 +206,11 @@ const mapResourceStorageRecord = (resource: Resource, adapterId: string): Storag
       ? 'healthy'
       : normalizedHealth;
   const statusLabel =
-    isUnraid && storageMeta?.arrayState ? storageMeta.arrayState : resource.status;
+    isUnraid && storageMeta?.arrayState
+      ? storageMeta.arrayState
+      : resource.storage?.enabled === false && resource.status === 'unknown'
+        ? 'disabled'
+        : resource.status;
   const topologyLabel = getResourceStorageTopologyLabel(
     resource,
     storageType,

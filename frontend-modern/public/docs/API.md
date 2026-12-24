@@ -1308,7 +1308,7 @@ points, rollups, posture, and filter semantics. API tokens need `monitoring:read
 - `GET /api/recovery/postures`
   - Returns server-derived per-resource protection posture and provider evidence quality.
   - Query params: repeated `resourceId` values (maximum 200), `state` (`protected` | `attention` | `unprotected` | `unknown`), `page`, `limit` (maximum 200)
-  - Batch clients must make one bounded request per 200 resource ids, never one request per table row.
+  - Clients must batch resource ids, never one request per table row. Keep the whole URL under 8 KB, the default request-line limit in Nginx and Apache. Pulse sends 100 ids at a time.
   - Unknown identity, permission, history, or collection completeness remains `unknown`; clients must not infer a healthier state from raw backup or snapshot artifacts.
 - `GET /api/recovery/series`
   - Returns per-day counts for the activity chart.

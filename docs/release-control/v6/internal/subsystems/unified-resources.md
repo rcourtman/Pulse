@@ -10226,6 +10226,11 @@ above the hosts table without its filter toolbar. Nothing renders when
 vCenter reports no signals. The Overview's own model, workload snapshot and
 navigation facets still come from the Overview query; the Health tab keeps
 the filterable table.
+When `/api/resources/timeline` fails, `VmwarePageSurface` must not read the
+errored Solid resources (`activityEvidence()` or `activityTimeline()`) inside
+the tab or page-model memos: the tabs, facets and loaded inventory stay on
+screen, the Activity tab stays reachable, and the Activity tab renders its own
+error state and Refresh action.
 
 ### Correlated guest disks retain the independent agent source
 

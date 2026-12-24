@@ -706,6 +706,20 @@ func TestMatchZFSPoolForStorageKeepsLocalMatches(t *testing.T) {
 		},
 	}
 
+	// A default ext4 install with one extra ZFS pool: LVM storage is never on it.
+	for _, storage := range []models.Storage{
+		{Name: "local-lvm", Type: "lvmthin", Pool: "data"},
+		{Name: "vmdata", Type: "lvm"},
+		{Name: "fast", Type: "btrfs", Path: "/mnt/fast"},
+	} {
+		cases = append(cases, struct {
+			name    string
+			storage models.Storage
+			pools   map[string]*models.ZFSPool
+			want    *models.ZFSPool
+		}{name: storage.Type + " storage never takes the sole pool", storage: storage, pools: map[string]*models.ZFSPool{"tank": tank}})
+	}
+
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := matchZFSPoolForStorage(tc.storage, tc.pools); got != tc.want {

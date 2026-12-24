@@ -213,7 +213,7 @@ Pulse plan upgrades are activated locally with a license key.
 
 Monthly and annual plans bought with a Pulse 5 style license key renew with a new key. Pulse emails the new key when the renewal is paid. The old key has reached its end date by then, and Pulse keeps Pro features on for 7 days after that date. Add the new key within those 7 days to avoid an interruption.
 
-- **Pulse 6:** open **Settings → System → Plans & Billing** (**Plan** tab), expand **License recovery → Manual key recovery**, paste the new key and click **Apply key**. Pulse exchanges it into the v6 activation model, which renews by itself, so you only do this once.
+- **Pulse 6:** open **Settings → System → Plans & Billing** (**Plan** tab), expand **Enter a license key → Paste or clear a license key**, paste the new key and click **Apply key**. Pulse exchanges it into the v6 activation model, which renews by itself, so you only do this once.
 - **Pulse 5:** open **Settings → Pulse Pro**, paste the new key into **License Key** and click **Activate License**. Pulse 5 keys do not renew themselves, so repeat this at each renewal, or upgrade to Pulse 6.
 
 The renewal email is not a duplicate purchase, and you do not need to buy again. If the email is missing, use the self-serve key retrieval linked from the purchase email rather than starting a new checkout.
@@ -263,8 +263,8 @@ Read the current plan, runtime notice and specific error before changing anythin
 - **The key is rejected, expired or cannot be verified:** retain the specific
   message. A key-format error, an unavailable licence service and a build without
   a validation key need different remedies; none is proof that your purchase is
-  missing. After correcting the named cause, expand **License recovery → Manual
-  key recovery** and use **Apply key** for the intended key correction or
+  missing. After correcting the named cause, expand **Enter a license key → Paste
+  or clear a license key** and use **Apply key** for the intended key correction or
   supported legacy migration. Do not use **Clear key** as a diagnostic
   reset, delete licence files or change unrelated authentication settings.
 - **Plan status cannot be loaded:** the read is unavailable, not proof that the
