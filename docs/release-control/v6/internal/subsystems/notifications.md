@@ -999,7 +999,9 @@ alert's recovery closed it while the others were still firing. Their reminders
 refresh a firing that still waits for a send slot (`enqueueHeldFiring`) instead
 of adding a row. A firing that quiet hours let through never joins a row they
 hold back. `enqueueFiring` queues it and drops the same occurrence from those
-rows, for every destination type. Existing rate
+rows, for every destination type. A critical firing also drops its warning from
+a row that waits for a send slot, because quiet hours could otherwise hold that
+row until morning. A reminder leaves such a row alone. Existing rate
 limits, retry budgets, destination security checks and other destinations'
 firing grouping are unchanged.
 

@@ -150,4 +150,54 @@ func TestVMMemoryAlertsIgnoreReadingsThatCountCache(t *testing.T) {
 			t.Fatal("the missed read restarted the wait")
 		}
 	})
+
+	t.Run("a user can choose to alert on readings that count cache", func(t *testing.T) {
+		m := newManager(t)
+		now := time.Now()
+		m.now = func() time.Time { return now }
+		include := func(on bool) {
+			m.mu.Lock()
+			m.config.VMMemoryAlertsIncludeCache = on
+			m.mu.Unlock()
+		}
+		include(true)
+		check(m, "status-mem", "", 96)
+		if open(m) == nil {
+			t.Fatal("no alert although readings with cache were allowed")
+		}
+		now = now.Add(48 * time.Hour)
+		check(m, "status-mem", "", 97)
+		if alert := open(m); alert == nil || alert.Value != 97 {
+			t.Fatalf("alert closed or stopped updating while still allowed: %+v", alert)
+		}
+		include(false)
+		check(m, "status-mem", "", 97)
+		now = now.Add(15 * time.Minute)
+		check(m, "status-mem", "", 97)
+		if open(m) != nil {
+			t.Fatal("alert stayed open after the choice was turned off")
+		}
+	})
+
+	t.Run("rule filters follow the same choice", func(t *testing.T) {
+		m := newManager(t)
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.config.CustomRules = []CustomAlertRule{{
+			Enabled: true,
+			FilterConditions: FilterStack{LogicalOperator: "AND", Filters: []FilterCondition{
+				{Type: "metric", Field: "memory", Operator: ">", Value: 90.0},
+			}},
+			Thresholds: ThresholdConfig{Memory: &HysteresisThreshold{Trigger: 50, Clear: 45}},
+		}}
+		vm := models.VM{ID: guestID, Status: "running", Memory: models.Memory{Usage: 96, Observation: models.MemoryObservation{
+			State: "current", Source: "status-mem", ObservedAt: time.Now().Add(-time.Second),
+		}}}
+		for on, want := range map[bool]float64{false: 85, true: 50} {
+			m.config.VMMemoryAlertsIncludeCache = on
+			if got := m.getGuestThresholds(vm, guestID).Memory.Trigger; got != want {
+				t.Fatalf("include cache %v: trigger = %v, want %v", on, got, want)
+			}
+		}
+	})
 }

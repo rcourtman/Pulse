@@ -337,16 +337,31 @@ func (nq *NotificationQueue) enqueueFiring(notif *QueuedNotification, refreshWai
 		return err
 	}
 	// The new message is already queued, so a failure here must not send twice.
-	if err := nq.dropHeldFirings(notif, current); err != nil {
+	err := nq.dropHeldFirings(notif, current, "")
+	if err == nil && !refreshWaiting {
+		// A warning that waits for a send slot can still run into quiet hours.
+		// With refreshWaiting, the critical alert has already replaced it.
+		var critical []*alerts.Alert
+		for _, alert := range current {
+			if alert != nil && alert.Level == alerts.AlertLevelCritical {
+				critical = append(critical, alert)
+			}
+		}
+		err = nq.dropHeldFirings(notif, critical, webhookRateHoldMessage)
+	}
+	if err != nil {
 		log.Error().Err(err).Msg("Failed to drop an outdated notification held by quiet hours")
 	}
 	return nil
 }
 
-func (nq *NotificationQueue) dropHeldFirings(notif *QueuedNotification, current []*alerts.Alert) error {
+// dropHeldFirings removes the current alerts from rows that wait for the given
+// reason (see waitingFiringsLocked). A reminder never replaces a message that
+// waits for a send slot, or frequent reminders could keep pushing it back.
+func (nq *NotificationQueue) dropHeldFirings(notif *QueuedNotification, current []*alerts.Alert, reason string) error {
 	nq.mu.Lock()
 	defer nq.mu.Unlock()
-	held, err := nq.waitingFiringsLocked(notif, "")
+	held, err := nq.waitingFiringsLocked(notif, reason)
 	if err != nil {
 		return err
 	}
@@ -355,7 +370,8 @@ func (nq *NotificationQueue) dropHeldFirings(notif *QueuedNotification, current 
 		for _, alert := range batch {
 			sentNow := slices.ContainsFunc(current, func(other *alerts.Alert) bool {
 				return alert != nil && other != nil && !other.StartTime.IsZero() &&
-					alert.ID == other.ID && alert.StartTime.Equal(other.StartTime)
+					alert.ID == other.ID && alert.StartTime.Equal(other.StartTime) &&
+					(reason == "" || alert.Level != other.Level)
 			})
 			if !sentNow {
 				kept = append(kept, alert)

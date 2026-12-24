@@ -112,6 +112,7 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 	m.mu.RLock()
 	enabled := m.config.Enabled
 	disableAllGuests, disableAllGuestsOffline := m.alertPolicyTypeSwitchesNoLock("vm")
+	alertOnCachedMemory := m.config.VMMemoryAlertsIncludeCache
 	m.mu.RUnlock()
 
 	if !enabled {
@@ -268,7 +269,7 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 	}
 	var memoryMetric *UnifiedResourceMetric
 	var separatelyEvaluated []string
-	highOnlyWithCache := !snapshot.MemoryUnavailable && snapshot.MemoryCountsCache &&
+	highOnlyWithCache := !snapshot.MemoryUnavailable && snapshot.MemoryCountsCache && !alertOnCachedMemory &&
 		thresholds.Memory != nil && thresholds.Memory.Trigger > 0 && memUsage >= thresholds.Memory.Trigger
 	if highOnlyWithCache {
 		// Neither a breach nor a gap. A guest agent that misses a read now and
@@ -316,7 +317,7 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 		NetworkIn:  networkInMetric,
 		NetworkOut: networkOutMetric,
 	}, thresholds, evalOpts, separatelyEvaluated...)
-	if !snapshot.MemoryUnavailable {
+	if !snapshot.MemoryUnavailable && (!snapshot.MemoryCountsCache || !alertOnCachedMemory) {
 		m.trackGuestMemoryReading(guestID, snapshot.MemoryCountsCache)
 	}
 

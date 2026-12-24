@@ -1534,3 +1534,18 @@ describe('TrueNAS disk temperature round trip', () => {
     ).toBe(0);
   });
 });
+
+describe('vmMemoryAlertsIncludeCache', () => {
+  it('is off unless saved as on, and is always sent back', () => {
+    expect(readAlertsConfigurationSnapshot(cfg({})).vmMemoryAlertsIncludeCache).toBe(false);
+    const on = readAlertsConfigurationSnapshot(cfg({ vmMemoryAlertsIncludeCache: true }));
+    expect(on.vmMemoryAlertsIncludeCache).toBe(true);
+    for (const included of [true, false]) {
+      const { alertConfig } = buildAlertsConfigurationPayload({
+        snapshot: { ...on, vmMemoryAlertsIncludeCache: included },
+        rawOverridesConfig: {},
+      });
+      expect(alertConfig?.vmMemoryAlertsIncludeCache).toBe(included);
+    }
+  });
+});

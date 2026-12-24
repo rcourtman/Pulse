@@ -131,3 +131,35 @@ func TestCriticalDoesNotJoinWarningHeldAfterWaitingForSendSlot(t *testing.T) {
 	require.NoError(t, q.db.QueryRow(`SELECT COUNT(*) FROM notification_queue WHERE status = 'pending'`).Scan(&held))
 	require.Equal(t, 1, held, "the outdated warning must not follow in the morning")
 }
+
+// The reverse order: the warning still waits for its send slot when the
+// critical alert goes out, and quiet hours would then hold it until morning.
+func TestCriticalDropsWarningStillWaitingForSendSlot(t *testing.T) {
+	t.Parallel()
+	q, err := NewNotificationQueue(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = q.Stop() })
+	start := time.Now().Add(-time.Minute)
+	soon := time.Now().Add(time.Hour)
+	firing := func(level alerts.AlertLevel) *QueuedNotification {
+		return &QueuedNotification{Type: "webhook", Config: []byte(`{"id":"tg"}`), Alerts: []*alerts.Alert{
+			{ID: "disk", Level: level, StartTime: start, LastSeen: time.Now()}}}
+	}
+	pending := func() (n int) {
+		require.NoError(t, q.db.QueryRow(`SELECT COUNT(*) FROM notification_queue WHERE status = 'pending'`).Scan(&n))
+		return n
+	}
+	warning := firing(alerts.AlertLevelWarning)
+	warning.NextRetryAt = &soon
+	require.NoError(t, q.Enqueue(warning))
+	_, err = q.db.Exec(`UPDATE notification_queue SET last_error = ? WHERE id = ?`, webhookRateHoldMessage, warning.ID)
+	require.NoError(t, err)
+
+	require.NoError(t, q.enqueueFiring(firing(alerts.AlertLevelWarning), false))
+	require.Equal(t, 2, pending(), "a reminder must not replace a message that waits for its slot")
+	require.NoError(t, q.enqueueFiring(firing(alerts.AlertLevelCritical), false))
+	due, err := q.GetPending(10)
+	require.NoError(t, err)
+	require.Len(t, due, 2)
+	require.Equal(t, 2, pending(), "the waiting warning must not follow the critical alert")
+}

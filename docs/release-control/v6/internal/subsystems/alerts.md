@@ -741,6 +741,11 @@ without cache). After
 with the `reading_counts_cache` resolution. A marked one closes after 24 hours.
 Windows VMs are exempt when their guest agent has reported the system, because
 the QEMU guest agent path reads Linux `/proc/meminfo` only.
+`vmMemoryAlertsIncludeCache` (off by default, one switch for all VMs) makes
+incidents and metric filters use such readings as they are. The Proxmox
+Thresholds tab names the affected VMs beside the switch, and shows nothing when
+there are none and the switch is off. `cachedMemoryVMNames` must select the same
+VMs as `vmMemoryCountsCache`.
 `guest_memory_cache_test.go` pins this.
 
 Explicit disablement, suppression and stopped-guest behavior remain

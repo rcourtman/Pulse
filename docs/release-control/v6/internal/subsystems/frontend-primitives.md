@@ -1393,6 +1393,8 @@ A current reading from a cache-inclusive Proxmox source (`status-mem`,
 `status-freemem`, `cluster-resources`, `derived-total-minus-used`, the same
 sources and guest kinds the backend marks `MayIncludeCache`) keeps its numbers,
 colour and thresholds;
+the Proxmox Thresholds tab uses `mayIncludeCache` with the server's `current`
+state to name VMs that send no memory alerts;
 the shared presentation adds `mayIncludeCache` and a `cacheNote` saying a high
 percentage alone does not show memory pressure and which fix can supply the
 guest's own figure. A VM row shows a cache cue, a question-mark icon beside

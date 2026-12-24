@@ -174,6 +174,7 @@ export interface AlertsConfigurationSnapshot extends Record<DisableAllKey, boole
   dockerMutedContainerHosts: string[];
   dockerIgnoredPrefixes: string[];
   ignoredGuestPrefixes: string[];
+  vmMemoryAlertsIncludeCache: boolean;
   guestTagWhitelist: string[];
   guestTagBlacklist: string[];
   storageDefault: number;
@@ -369,6 +370,7 @@ export function createDefaultAlertsConfigurationSnapshot(): AlertsConfigurationS
     dockerMutedContainerHosts: [],
     dockerIgnoredPrefixes: [],
     ignoredGuestPrefixes: [],
+    vmMemoryAlertsIncludeCache: false,
     guestTagWhitelist: [],
     guestTagBlacklist: [],
     storageDefault: FACTORY_STORAGE_DEFAULT,
@@ -506,6 +508,7 @@ export function readAlertsConfigurationSnapshot(config: AlertConfig): AlertsConf
     .map(([id]) => id);
   snapshot.dockerIgnoredPrefixes = [...(config.dockerIgnoredContainerPrefixes ?? [])];
   snapshot.ignoredGuestPrefixes = [...(config.ignoredGuestPrefixes ?? [])];
+  snapshot.vmMemoryAlertsIncludeCache = config.vmMemoryAlertsIncludeCache === true;
   snapshot.guestTagWhitelist = [...(config.guestTagWhitelist ?? [])];
   snapshot.guestTagBlacklist = [...(config.guestTagBlacklist ?? [])];
 
@@ -899,6 +902,7 @@ export function buildAlertsConfigurationPayload({
       ),
       dockerIgnoredContainerPrefixes: normalizeStringList(snapshot.dockerIgnoredPrefixes),
       ignoredGuestPrefixes: normalizeStringList(snapshot.ignoredGuestPrefixes),
+      vmMemoryAlertsIncludeCache: snapshot.vmMemoryAlertsIncludeCache,
       guestTagWhitelist: normalizeStringList(snapshot.guestTagWhitelist),
       guestTagBlacklist: normalizeStringList(snapshot.guestTagBlacklist),
       storageDefault: createHysteresisThreshold(snapshot.storageDefault),
