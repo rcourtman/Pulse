@@ -7,12 +7,14 @@ import { ThresholdsTableProxmoxPBSSection } from './ThresholdsTableProxmoxPBSSec
 import { ThresholdsTableProxmoxPMGSection } from './ThresholdsTableProxmoxPMGSection';
 import { ThresholdsTableProxmoxSnapshotsSection } from './ThresholdsTableProxmoxSnapshotsSection';
 import { ThresholdsTableProxmoxStorageSection } from './ThresholdsTableProxmoxStorageSection';
+import { ThresholdsTableProxmoxVMMemorySection } from './ThresholdsTableProxmoxVMMemorySection';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
 
 export function ThresholdsTableProxmoxTab(props: ThresholdsTableSectionProps) {
   return (
     <>
       <ThresholdsTableProxmoxNodesSection {...props} />
+      <ThresholdsTableProxmoxVMMemorySection {...props} />
       <ThresholdsTableProxmoxGuestsSection {...props} />
       <ThresholdsTableProxmoxGuestDisksSection {...props} />
       <ThresholdsTableProxmoxGuestFilteringSection {...props} />

@@ -3,6 +3,7 @@ import type { Accessor } from 'solid-js';
 
 import { NotificationsAPI, type Webhook, type WebhookTemplate } from '@/api/notifications';
 import { toNotificationMinimumSeverity } from '@/utils/notificationMinimumSeverity';
+import { getAPIWriteRefusalReason } from '@/utils/apiAccessError';
 import { logger } from '@/utils/logger';
 import {
   ALERT_WEBHOOK_REDACTED_VALUE,
@@ -216,7 +217,10 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
 
   // The form and list share one writer. Do not let a late toggle acknowledgement
   // replace a later operator choice, or let list changes invalidate an open draft.
-  const mutateList = async (mutate: () => boolean | Promise<boolean>) => {
+  const mutateList = async (
+    mutate: () => boolean | Promise<boolean>,
+    describeRefusal = (reason: string) => `The server refused the change. ${reason}`,
+  ) => {
     if (disposed || saving() || adding()) return;
     setSaving(true);
     setMutationError(null);
@@ -224,13 +228,18 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
       'Could not confirm all webhook changes. Some destinations may already have changed. Check the configured destinations before trying again.';
     try {
       if ((await mutate()) !== true && !disposed) setMutationError(failureMessage);
-    } catch {
-      // Callback/provider text may contain private destination details.
-      if (!disposed) setMutationError(failureMessage);
+    } catch (error) {
+      // Only the server's own refusal is shown. Other callback/provider text
+      // may contain private destination details.
+      const reason = getAPIWriteRefusalReason(error);
+      if (!disposed) setMutationError(reason ? describeRefusal(reason) : failureMessage);
     } finally {
       if (!disposed) setSaving(false);
     }
   };
+
+  const describeBulkRefusal = (reason: string) =>
+    `The server refused one of the changes, so the rest were not sent. Some destinations may already have changed. ${reason}`;
 
   const toggleAllWebhooks = (enabled: boolean) =>
     mutateList(async () => {
@@ -244,7 +253,7 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
         if ((await props.onUpdate(webhook)) !== true) return false;
       }
       return true;
-    });
+    }, describeBulkRefusal);
 
   const toggleWebhook = (webhook: Webhook) =>
     mutateList(() => props.onUpdate(structuredClone({ ...webhook, enabled: !webhook.enabled })));
@@ -460,9 +469,13 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
         if (accepted === true) resetForm();
         else setSaveError(failureMessage);
       }
-    } catch {
-      // Callback/provider text can contain submitted destination details.
-      if (!disposed) setSaveError(failureMessage);
+    } catch (error) {
+      // Only the server's own refusal is shown. Other callback/provider text
+      // can contain submitted destination details.
+      const reason = getAPIWriteRefusalReason(error);
+      if (!disposed) {
+        setSaveError(reason ? `Not saved. Your changes are still here. ${reason}` : failureMessage);
+      }
     } finally {
       if (!disposed) setSaving(false);
     }

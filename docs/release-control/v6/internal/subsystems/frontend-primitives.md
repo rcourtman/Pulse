@@ -1393,6 +1393,8 @@ A current reading from a cache-inclusive Proxmox source (`status-mem`,
 `status-freemem`, `cluster-resources`, `derived-total-minus-used`, the same
 sources and guest kinds the backend marks `MayIncludeCache`) keeps its numbers,
 colour and thresholds;
+the Proxmox Thresholds tab uses `mayIncludeCache` with the server's `current`
+state to name VMs that send no memory alerts;
 the shared presentation adds `mayIncludeCache` and a `cacheNote` saying a high
 percentage alone does not show memory pressure and which fix can supply the
 guest's own figure. A VM row shows a cache cue, a question-mark icon beside
@@ -8950,8 +8952,8 @@ load/error section owners plus
 `frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx` instead of
 carrying those panels inline. That card is a route-owned danger surface, not a
 global success badge: degraded retained terminal delivery state and unavailable
-health reads remain visible, while healthy and retry-pending state add no
-banner. Its operator copy stays centralized in
+health reads remain visible, as do deliveries still retrying after four failures,
+while healthy and first-retry state add no banner. Its operator copy stays centralized in
 `frontend-modern/src/utils/alertDestinationsPresentation.ts`. Future
 cleanup should extend the transport hook, config model, override hook, or
 destinations runtime hook based on the true owner, not move config control
@@ -12473,3 +12475,10 @@ The **Nodes** page passes the shared `createKubernetesSharedToolbar` state to
 `KubernetesNodesTable`, like the workloads page. A reset clears search and status in one
 navigation. The attention list on Overview keeps its own state.
 Proof: `KubernetesPageSurfaceUrlFilters.test.tsx`.
+
+### Subscription management wording (24 December 2026)
+
+`selfHostedBillingPresentation.ts` also owns the text of the permanent
+subscription link in Plans & Billing. The link uses the shared
+`ExternalTextLink`, so it opens in a new tab with the standard `rel`. The
+question in front of it appears only when no license is active on the install.

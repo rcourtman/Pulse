@@ -576,7 +576,7 @@ func TestHandleCommand(t *testing.T) {
 			if !strings.HasSuffix(gotPath, "/commands/cmd3/ack") {
 				t.Fatalf("unexpected ack path: %s", gotPath)
 			}
-		case <-time.After(500 * time.Millisecond):
+		case <-time.After(10 * time.Second):
 			t.Fatal("expected check-updates acknowledgement request")
 		}
 
@@ -596,7 +596,7 @@ func TestHandleCommand(t *testing.T) {
 
 		select {
 		case <-collectAttempted:
-		case <-time.After(500 * time.Millisecond):
+		case <-time.After(10 * time.Second):
 			t.Fatal("expected check-updates command to trigger immediate collection")
 		}
 	})

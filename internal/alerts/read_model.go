@@ -366,7 +366,7 @@ func metadataBoolValue(metadata map[string]interface{}, key string) bool {
 }
 
 // NotifyExistingAlert re-dispatches a notification for an existing active alert
-// Used when activation state changes from pending to active
+// that the caller names. Turning delivery on uses NotifyOpenAlerts.
 func (m *Manager) NotifyExistingAlert(alertID string) {
 	var dispatchLogs notificationPolicyDiagnostics
 	defer dispatchLogs.emit()

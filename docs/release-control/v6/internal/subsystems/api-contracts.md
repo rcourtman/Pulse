@@ -10460,7 +10460,8 @@ normalization, so a cleared header is removed rather than sent empty.
 Its queue object reports `healthy`, `degraded`, or `unavailable`; includes
 retained status counts, `attention_required`, fixed `reason_codes`, and the
 seven-day completed/30-day dead-letter retention contract; and explicitly
-states that retry attempts do not affect health while terminal failures do.
+states that retry attempts and terminal failures affect health. `retrying` counts
+deliveries still being retried after four failed attempts, which also report `degraded`.
 Any retained `failed` or `dlq` row makes both queue and overall health false.
 A queue-stats read error also makes health false and must not expose the raw
 storage error. `frontend-modern/src/api/notifications.ts` owns normalization
@@ -15637,6 +15638,14 @@ that ignore `failureClass` are unaffected. Verified by
 `TestTestWebhookReturnsAuthoritativeFailureClass`, `apiClient.error.test.ts`,
 `docsLinks.test.ts`, and `scripts/tests/test_api_reference_routes.py`.
 
+### Plain-text refusals keep their reason (24 December 2026)
+
+`createAPIErrorFromResponse` keeps a plain-text error body of under 400
+characters, raised from 200, so Pulse's own refusals reach the page whole. The
+private webhook address refusal, which names the setting to change, was dropped
+for a generic status message. Markup and longer bodies are still dropped.
+Verified by `WebhookConfig.persistence.test.tsx` and `apiClient.issue1640.test.ts`.
+
 ### Backup inventory `meta.collection` disabled-collection status (20 December 2026)
 
 `GET /api/backups/pve` (`internal/api/pve_backups.go`) and `GET /api/backups/pbs`
@@ -15977,3 +15986,10 @@ Proofs: `patrol_stop_test.go`, `patrol_updates_test.go`.
 `GET /api/ai/patrol/updates` answers `fix: "update_checks"` when both update checks and commands
 are off, and `commands` once the checks are on. The values are unchanged. `name` in the rounds
 reply can end in " on <machine>" for disks and storage. Proof: `patrol_updates_test.go`.
+
+### Turning alert delivery on (24 December 2026)
+
+`POST /api/alerts/activate`, and `PUT /api/alerts/config` when it turns delivery on, send the
+open alerts that were never sent and every open critical one, not only the criticals.
+Acknowledged alerts are left out. Neither endpoint changed shape. Proof:
+`internal/api/alerting/alerts_test.go`.

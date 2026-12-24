@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "86f762cc1260d7a5cc0e7c881eb0ad70189a05dd",
+  "verified_at": "2026-12-24T16:10:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/apiClient.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/apiClient.ts": "55f2cb69da7ffc9022b789e475e786935df18d011c562b58ac4c6ec139c9a2f4"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/notifications",
+    "/alerts/schedule",
+    "/proxmox/overview",
+    "/proxmox/backups"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A refused webhook address shows the server's reason and keeps the draft, with the merged error handling",
+    "A saved webhook whose address is no longer allowed shows the reason when it is turned off",
+    "Triggered (24h) shows a dash while history cannot be read",
+    "No horizontal overflow and no page errors at either width"
+  ],
+  "interactions": [
+    "Added a webhook with a private address",
+    "Turned off a saved webhook whose address is no longer allowed",
+    "Toggled per guest grouping and read the saved request",
+    "Followed the backup alert settings link to the thresholds page"
+  ]
+}

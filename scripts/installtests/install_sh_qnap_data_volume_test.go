@@ -19,16 +19,56 @@ func TestInstallSHRelocatesQNAPInstallToDataVolume(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read install.sh: %v", err)
 	}
-
 	script := string(content)
-	required := []string{
-		`QNAP_EARLY_VOL=$(detect_qnap_data_volume || true)`,
-		`INSTALL_DIR="${QNAP_EARLY_VOL}/.pulse-agent"`,
-		`export TMPDIR="$QNAP_STAGING_TMPDIR"`,
+
+	_, block, found := strings.Cut(script, "# QNAP QTS/QuTS hero: the root filesystem is a small RAM-backed volume")
+	if !found {
+		t.Fatal("install.sh missing the QNAP relocation block")
+	}
+	block, _, found = strings.Cut(block, "# --- Preflight-Only Mode ---")
+	if !found {
+		t.Fatal("could not isolate the QNAP relocation block")
+	}
+	for _, tc := range []struct {
+		name, vendor, tmpdir, wantInstall, wantTmp string
+	}{
+		{"qnap", "qpkg.conf", "", "/volume/.pulse-agent", "/volume/.pulse-agent/tmp"},
+		{"qnap with TMPDIR set", "qpkg.conf", "/chosen", "/volume/.pulse-agent", "/chosen"},
+		{"other linux", "absent", "", "/usr/local/bin", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.Mkdir(filepath.Join(root, "volume"), 0o755); err != nil {
+				t.Fatalf("create data volume: %v", err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "qpkg.conf"), nil, 0o644); err != nil {
+				t.Fatalf("write vendor file: %v", err)
+			}
+			body := strings.NewReplacer(
+				"/etc/config/qpkg.conf", filepath.Join(root, tc.vendor),
+				"/sbin/getcfg", filepath.Join(root, "absent"),
+			).Replace("#" + block)
+			harness := "set -euo pipefail\nuname() { echo Linux; }\nlog_info() { :; }\n" +
+				"getcfg() { echo \"$ROOT/volume/\"; }\nINSTALL_DIR=/usr/local/bin\n" +
+				extractInstallShellFunction(t, "detect_qnap_data_volume") + "\n" + body +
+				"\nprintf '%s|%s' \"$INSTALL_DIR\" \"${TMPDIR:-}\"\n"
+			cmd := exec.Command("bash", "-c", harness)
+			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "ROOT=" + root, "TMPDIR=" + tc.tmpdir}
+			output, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("run QNAP relocation: %v\n%s", err, output)
+			}
+			got := strings.ReplaceAll(string(output), root, "")
+			if want := tc.wantInstall + "|" + tc.wantTmp; got != want {
+				t.Fatalf("install dir and TMPDIR = %q, want %q", got, want)
+			}
+		})
+	}
+
+	for _, needle := range []string{
 		`if [[ "$RUNTIME_BINARY" != "$QNAP_STORED_BINARY" ]]; then`,
 		`rm -f "/usr/local/bin/${BINARY_NAME}"`,
-	}
-	for _, needle := range required {
+	} {
 		if !strings.Contains(script, needle) {
 			t.Fatalf("install.sh missing QNAP data-volume install handling: %s", needle)
 		}

@@ -629,6 +629,7 @@ func (r *Router) setupRoutes() {
 	}
 	if r.mtMonitor != nil && r.resourceHandlers != nil {
 		r.resourceHandlers.SetTenantStateProvider(NewMultiTenantStateProvider(r.mtMonitor, r.monitor))
+		r.resourceHandlers.SetTenantStorageGate(r.mtMonitor.AcceptsTenantStorage)
 	}
 	if r.mtMonitor != nil {
 		r.mtMonitor.SetMonitorInitializer(r.configureMonitorDependencies)

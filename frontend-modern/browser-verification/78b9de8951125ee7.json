@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "7c8c2fc53ef119832683fc249491fc2057b9a17d",
+  "verified_at": "2026-12-24T17:19:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "3e559a3efc4be8db9910a8f84f46c83f9088fcf52085948e40b010721d76041f"
+  },
+  "routes": [
+    "/proxmox/backups",
+    "/proxmox/backups/coverage",
+    "/alerts/thresholds/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Backup alerts off: the hint shows under Backup health, together with the new wording of the counts",
+    "The hint stays when a reason filter is chosen",
+    "No horizontal overflow and no page errors at either width"
+  ],
+  "interactions": [
+    "Chose the No backup in 7 days group",
+    "Followed the backup alert settings link to the thresholds page"
+  ]
+}

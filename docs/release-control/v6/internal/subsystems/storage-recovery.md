@@ -10785,3 +10785,13 @@ Proof: `patrol_update_machine_test.go`.
 
 `internal/api/patrol_updates.go` names a different first step when update checks are off. The
 backup rule and recovery data are unchanged.
+
+### The Backups page says when backup alerts are off (24 December 2026)
+
+Backup alerts stay off by default. While the default is off and no guest has its
+own turned on (the server's `BackupAlertsEnabled` rule), `ProxmoxBackupsTable.tsx`
+says so in one line under Backup health and links to the existing Backups
+section of the alert thresholds for sessions that can open it. The line says what
+the alerts cover: the age of the last successful backup, not a failed job. An
+unread config, or alerts switched off altogether, shows no line.
+Proof: `ProxmoxBackupsTable.alertsOff.test.tsx`.

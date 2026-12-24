@@ -17,8 +17,6 @@ it('preserves saved minima and sends explicit off only in development', () => {
     buildAlertsConfigurationPayload({
       snapshot: readAlertsConfigurationSnapshot({ packageUpdateMinimum: value } as AlertConfig),
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     }).alertConfig;
   expect(save()?.packageUpdateMinimum).toBe(0);
   expect(save(7)?.packageUpdateMinimum).toBe(7);

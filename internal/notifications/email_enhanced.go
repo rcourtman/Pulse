@@ -888,6 +888,59 @@ func (e *EnhancedEmailManager) sendViaProviderWithAddresses(msg []byte, addresse
 	}
 }
 
+// EmailRecipientsRefusedError means the server accepted the message for at
+// least one recipient and permanently refused the listed ones. Sending again
+// would only duplicate the message for the recipients that already have it.
+type EmailRecipientsRefusedError struct {
+	Recipients []string
+	Err        error
+}
+
+func (e *EmailRecipientsRefusedError) Error() string {
+	return fmt.Sprintf("the mail server refused %s, other recipients were sent the message: %v",
+		strings.Join(e.Recipients, ", "), e.Err)
+}
+func (e *EmailRecipientsRefusedError) Unwrap() error { return e.Err }
+
+// offerRecipients names the recipients to the server. One dead address must not
+// keep the message from everybody else, so permanent refusals are returned as
+// partial, for the caller to report once the message is sent. A temporary
+// refusal still ends the attempt before DATA, so the retry can reach every
+// recipient without duplicates.
+func offerRecipients(client *smtp.Client, recipients []string) (partial, err error) {
+	var refused []string
+	var refusal error
+	for _, to := range recipients {
+		err := client.Rcpt(to)
+		if err == nil {
+			continue
+		}
+		err = fmt.Errorf("RCPT TO failed for %s: %w", to, err)
+		var reply *textproto.Error
+		if !errors.As(err, &reply) {
+			if refusal != nil {
+				// Some servers hang up after a refusal. The refusal is the reason.
+				return nil, refusal
+			}
+			return nil, err
+		}
+		if reply.Code < 500 {
+			return nil, err
+		}
+		refused = append(refused, to)
+		if refusal == nil {
+			refusal = err
+		}
+	}
+	if len(refused) == 0 {
+		return nil, nil
+	}
+	if len(refused) == len(recipients) {
+		return nil, refusal
+	}
+	return FailWithClass(NotificationFailureRejected, &EmailRecipientsRefusedError{Recipients: refused, Err: refusal}), nil
+}
+
 // sendTLS sends email over TLS connection
 func (e *EnhancedEmailManager) sendTLS(addr string, msg []byte, addresses resolvedEmailAddresses) error {
 	tlsConfig := &tls.Config{
@@ -934,10 +987,9 @@ func (e *EnhancedEmailManager) sendTLS(addr string, msg []byte, addresses resolv
 		return fmt.Errorf("MAIL FROM failed: %w", err)
 	}
 
-	for _, to := range envelopeRecipients(addresses.to) {
-		if err = client.Rcpt(to); err != nil {
-			return fmt.Errorf("RCPT TO failed for %s: %w", to, err)
-		}
+	partial, err := offerRecipients(client, envelopeRecipients(addresses.to))
+	if err != nil {
+		return err
 	}
 
 	w, err := client.Data()
@@ -956,7 +1008,7 @@ func (e *EnhancedEmailManager) sendTLS(addr string, msg []byte, addresses resolv
 	}
 
 	finishAcceptedSMTPSession(client)
-	return nil
+	return partial
 }
 
 // sendStartTLS sends email using STARTTLS
@@ -1009,10 +1061,9 @@ func (e *EnhancedEmailManager) sendStartTLS(addr string, msg []byte, addresses r
 		return fmt.Errorf("MAIL FROM failed: %w", err)
 	}
 
-	for _, to := range envelopeRecipients(addresses.to) {
-		if err = client.Rcpt(to); err != nil {
-			return fmt.Errorf("RCPT TO failed for %s: %w", to, err)
-		}
+	partial, err := offerRecipients(client, envelopeRecipients(addresses.to))
+	if err != nil {
+		return err
 	}
 
 	w, err := client.Data()
@@ -1031,7 +1082,7 @@ func (e *EnhancedEmailManager) sendStartTLS(addr string, msg []byte, addresses r
 	}
 
 	finishAcceptedSMTPSession(client)
-	return nil
+	return partial
 }
 
 // TestConnection tests the email server connection
@@ -1140,10 +1191,9 @@ func (e *EnhancedEmailManager) sendPlain(addr string, msg []byte, addresses reso
 		return fmt.Errorf("MAIL FROM failed: %w", err)
 	}
 
-	for _, to := range envelopeRecipients(addresses.to) {
-		if err = client.Rcpt(to); err != nil {
-			return fmt.Errorf("RCPT TO failed for %s: %w", to, err)
-		}
+	partial, err := offerRecipients(client, envelopeRecipients(addresses.to))
+	if err != nil {
+		return err
 	}
 
 	w, err := client.Data()
@@ -1162,7 +1212,7 @@ func (e *EnhancedEmailManager) sendPlain(addr string, msg []byte, addresses reso
 	}
 
 	finishAcceptedSMTPSession(client)
-	return nil
+	return partial
 }
 
 // The successful final DATA reply has transferred responsibility for the
