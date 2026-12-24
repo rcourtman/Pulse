@@ -5748,6 +5748,12 @@ original. One still `starting` at the cap is kept. Reaching the cap during an
 inspect ends the wait and does not fail the update. The cap is the per-Agent
 `healthSettleCap` seam (zero means 3 minutes), not a package global.
 
+Success also requires staying up. After the 5s check, and after health settles,
+a running replacement must pass one 15s interval without a restart. One restart
+starts a new interval, because some images restart themselves to finish an
+upgrade. A second restart, or a replacement that stops, is rolled back. A
+replacement still `starting` at the cap skips this, having been watched longer.
+
 Verification: `TestDockerContainerUpdateAgentReadbackMustSupportRunningClaim`
 asserts both verification outcomes and unchanged successful execution.
 `TestDockerContainerActionExecutorDispatchesTypedUpdate` retains typed-only
