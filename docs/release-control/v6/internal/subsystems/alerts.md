@@ -1728,6 +1728,9 @@ closes the alerts of a Docker host that was removed from Pulse, and
 `agent_removed` those of a removed Pulse agent. `agent_silent` closes a storage
 operation alert whose agent stopped reporting. `not_checked` closes an alert
 that nothing has checked for 24 hours, in the hourly `cleanupStaleMaps` sweep.
+An open metric alert is sent again after each cooldown. New installs start at 60
+minutes; a saved config without a cooldown keeps the 5 it ran with
+(`internal/config/alert_cooldown_default_test.go`).
 Every pass over a silent agent or Docker host marks its open alerts with
 `Alert.HeldAt`, unless those alerts are switched off, and so does every
 report that keeps a container's alert open between two restarts. `HeldAt` counts
