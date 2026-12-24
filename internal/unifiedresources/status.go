@@ -52,6 +52,11 @@ func statusFromStorage(storage models.Storage) ResourceStatus {
 	if status, ok := statusFromStorageState(storage.Status); ok {
 		return status
 	}
+	switch strings.ToLower(strings.TrimSpace(storage.Status)) {
+	case "disabled", "unknown":
+		// Switched off on purpose, or never read. Neither is an outage.
+		return StatusUnknown
+	}
 	if !storage.Active {
 		return StatusOffline
 	}

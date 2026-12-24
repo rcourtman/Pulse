@@ -9,7 +9,7 @@ import { protectionPolicy, protectionPosture } from '@/utils/__fixtures__/protec
 const apiFetchJSONMock = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/apiClient', () => ({ apiFetchJSON: apiFetchJSONMock }));
 
-const fleet = Array.from({ length: 401 }, (_, index) => `vm:${index}`);
+const fleet = Array.from({ length: 201 }, (_, index) => `vm:${index}`);
 const disposers: (() => void)[] = [];
 
 interface PendingBatch {
@@ -101,7 +101,7 @@ describe('protection posture batch lifetime', () => {
     expect(hook.postures()).toEqual([]);
     expect(hook.policy().freshnessWindowSeconds).toBe(0);
     finish(requests.slice(3));
-    await vi.waitFor(() => expect(hook.postures()).toHaveLength(401));
+    await vi.waitFor(() => expect(hook.postures()).toHaveLength(201));
     expect(hook.response.error).toBeNull();
   });
 
@@ -137,7 +137,7 @@ describe('protection posture batch lifetime', () => {
     expect(hook.response.error).toBe(failure);
     finish(requests.slice(3));
     await retry;
-    expect(hook.postures()).toHaveLength(401);
+    expect(hook.postures()).toHaveLength(201);
     expect(hook.response.error).toBeNull();
     expect(requests.slice(3).every((batch) => batch.signal?.aborted === false)).toBe(true);
   });
@@ -153,7 +153,7 @@ describe('protection posture batch lifetime', () => {
     expect(requests).toHaveLength(6);
     finish(requests.slice(3));
     await vi.advanceTimersByTimeAsync(0);
-    expect(hook.postures()).toHaveLength(401);
+    expect(hook.postures()).toHaveLength(201);
     expect(hook.response.loading).toBe(false);
   });
 });

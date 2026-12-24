@@ -558,6 +558,11 @@ const NEXT_SYNC_TONE_CLASS: Record<NextSyncTone, string> = {
   unknown: 'text-muted',
 };
 
+// Proxmox starts due syncs from a scheduler that runs once a minute, and Pulse
+// reads the new time on its next poll. A healthy job is therefore past its time
+// for a minute or so on every run, so it reads "due now" until this has passed.
+const NEXT_SYNC_START_GRACE_MS = 2 * 60_000;
+
 // An overdue next-sync is the one signal that catches a stalled pvesr
 // scheduler even while the last sync still reports ok, so it gets its own
 // column instead of folding into the status pill (which mirrors PVE's own
@@ -569,15 +574,19 @@ function nextSyncFor(job: ReplicationJob, now: number, unconfirmed = false): Nex
   const time = readReplicationSyncTime(job.nextSyncTime, job.nextSyncUnix);
   if (time.state === 'missing') return { text: '—', tone: 'muted', temporal: 'none' };
   if (time.state === 'invalid') return { text: 'Unknown', tone: 'unknown', temporal: 'invalid' };
-  const minutes = Math.floor((time.ms - now) / 60_000);
-  if (minutes < 0) {
-    const overdue = Math.abs(minutes);
+  const remaining = time.ms - now;
+  if (remaining < 0) {
+    if (!unconfirmed && -remaining < NEXT_SYNC_START_GRACE_MS) {
+      return { text: 'due now', tone: 'imminent', temporal: 'past' };
+    }
+    const overdue = Math.max(1, Math.floor(-remaining / 60_000));
     const age = overdue < 60 ? `${overdue}m` : `${Math.floor(overdue / 60)}h`;
     // A stale source or unread snapshot cannot tell us whether the scheduled sync ran.
     return unconfirmed
       ? { text: `${age} ago`, tone: 'normal', temporal: 'past' }
       : { text: `${age} overdue`, tone: 'overdue', temporal: 'past' };
   }
+  const minutes = Math.floor(remaining / 60_000);
   if (minutes < 60)
     return {
       text: `in ${minutes}m`,
@@ -605,7 +614,7 @@ function nextSyncCellNote(next: NextSyncPresentation, unconfirmed: boolean): str
 
 export const compactReplicationNextSyncText = (text: string, tone: NextSyncTone): string => {
   if (tone === 'overdue') return text.replace(/ overdue$/, ' late');
-  return text.replace(/^in /, '');
+  return text.replace(/^(in|due) /, '');
 };
 
 const NEXT_SYNC_DETAIL_TONE: Record<NextSyncTone, DetailValueTone | undefined> = {

@@ -284,3 +284,24 @@ func TestGetCephDF(t *testing.T) {
 		t.Fatalf("unexpected df: %+v", df)
 	}
 }
+
+// Ceph writes a "summary" string beside the daemons of every service in the
+// service map, and its daemon records carry no status (ServiceMap.cc).
+func TestGetCephStatusServiceMapSummary(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{"fsid":"fsid-rgw","health":{"status":"HEALTH_ERR"},"servicemap":{"epoch":7,"services":{"rgw":{"daemons":{"summary":"","4123":{"start_epoch":7,"gid":4123,"addr":"192.0.2.1:0/1","metadata":{"hostname":"pve1","id":"pve1"},"task_status":{}}}}}}}}`))
+	}))
+	defer server.Close()
+
+	client := &Client{baseURL: server.URL, httpClient: server.Client()}
+	status, err := client.GetCephStatus(context.Background())
+	if err != nil {
+		t.Fatalf("GetCephStatus failed: %v", err)
+	}
+	daemons := status.ServiceMap.Services["rgw"].Daemons
+	if status.Health.Status != "HEALTH_ERR" || len(daemons) != 1 ||
+		daemons["4123"] != (CephServiceDaemon{Host: "pve1", Status: "running"}) {
+		t.Fatalf("health = %q, daemons = %+v", status.Health.Status, daemons)
+	}
+}

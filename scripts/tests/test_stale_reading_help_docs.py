@@ -777,7 +777,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "`(reported stale age: <age>)` means Pulse recorded a longer gap than the latest reading suggests.",
             "disappears when its sources recover",
             "**Backup health** and **Backup jobs** add `· Poll failed` or `· Stale data`.",
-            "A green **Protected** row becomes **Protected at last read** in amber.",
+            "Protected guests from the affected source move to their own amber **Protected at last read** row.",
             "**Coverage** and **By date** rows from the affected source show **Poll failed** or **Stale data**, with the age when known.",
             "The old backups, jobs and counts are history, not proof of current protection.",
             "Rows from other sources are not changed.",

@@ -57,7 +57,7 @@ const toneForStateLabel = (label: string): StoragePoolStateTone => {
   const normalized = label.trim().toLowerCase();
   if (DANGER_STATE_LABELS.has(normalized)) return 'danger';
   if (WARNING_STATE_LABELS.has(normalized)) return 'warning';
-  return !normalized || normalized === '—' || normalized === 'unknown' ? 'unknown' : 'ok';
+  return !normalized || ['—', 'unknown', 'disabled'].includes(normalized) ? 'unknown' : 'ok';
 };
 
 // One judgement of the State cell's word: the cell's colour and the pool
@@ -142,10 +142,14 @@ export function getCompactStoragePoolProtectionLabel(record: StorageRecord): str
 }
 
 export function getStoragePoolStateLabel(record: StorageRecord): string {
+  const status = getRecordStringDetail(record, 'status');
+  const poolState = getStorageRecordZfsPool(record)?.state;
+  // A healthy pool does not make storage usable that Proxmox has offline or
+  // switched off.
+  const poolHidesOutage =
+    poolState?.toUpperCase() === 'ONLINE' && ['offline', 'disabled'].includes(status.toLowerCase());
   const raw =
-    getRecordStringDetail(record, 'arrayState') ||
-    getStorageRecordZfsPool(record)?.state ||
-    getRecordStringDetail(record, 'status');
+    getRecordStringDetail(record, 'arrayState') || (poolHidesOutage ? '' : poolState) || status;
   if (record.freshness === 'stale') {
     const explicit = raw || (record.statusLabel || '').trim();
     if (explicit) {
@@ -157,8 +161,8 @@ export function getStoragePoolStateLabel(record: StorageRecord): string {
     }
     return 'Stale';
   }
-  const status = raw || getStorageRecordStatus(record);
-  return status ? titleize(status) : '—';
+  const label = raw || getStorageRecordStatus(record);
+  return label ? titleize(label) : '—';
 }
 
 export function getStoragePoolStaleAge(
