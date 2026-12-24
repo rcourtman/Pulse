@@ -6111,6 +6111,15 @@ Agent` secondary handoff against the live setup wizard instead of relying
     `internal/hostagent/issue1595_sas_collection_test.go` and
     `TestParseSmartctlScanTargetsRealScanOutput` in
     `internal/hostagent/smartctl_discovery_test.go`.
+    The scan also globs `/dev/nvme*`, so it returns the controllers of NVMe
+    volumes attached over a network fabric, which the `/sys/block` listing
+    leaves out as virtual devices. The joined target list drops any NVMe
+    device whose kernel `transport` is `tcp`, `rdma`, `fc` or `loop`. Such a
+    volume is not a disk in this machine, and a target that returns a zeroed
+    health log would read as 0% available spare (#7379). An absent or
+    unfamiliar transport keeps the device. Regression coverage:
+    `TestCollectSMARTLocalSkipsNVMeOverFabrics` in
+    `internal/hostagent/smartctl_discovery_test.go`.
 
 ## Current State
 
