@@ -94,9 +94,15 @@ report after the gap starts a fresh run: an open memory alert needs a full
 recovery window (300 seconds by default) of healthy reports after the gap
 before it clears, and a pending sustained-for alert cannot fire on the first
 breaching report after the gap just because wall-clock time passed during the
-silence. Brief pauses shorter than the reporting lease are not treated as gaps,
-and open usage alerts keep their existing lifecycle until a confirmed
-connectivity transition.
+silence. Brief pauses shorter than the reporting lease are not treated as gaps.
+
+A machine's alerts stay open while its Pulse agent is silent, because Pulse
+cannot see whether the problem has passed. The agent's next report closes those
+that have, and removing the agent closes them all. If the agent runs on a
+Proxmox node, VM or container, Proxmox's own CPU, memory and disk readings can
+close its alerts in the meantime. An alert about a RAID rebuild or an Unraid
+parity check closes when the agent goes silent, and the message says that Pulse
+cannot tell whether it finished.
 
 The same `v6.12.0` rule applies to Docker containers when their Docker agent's
 reporting lease expires. Pulse restarts pending container CPU, memory, and

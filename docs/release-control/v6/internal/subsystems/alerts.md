@@ -1434,6 +1434,7 @@ default construction path still restores.
 47b. `internal/alerts/windowed_metric.go`
 48. `internal/alerts/node.go`
 48a. `internal/alerts/host_agent_node_links.go`
+48b. `internal/alerts/silent_host_agent.go`
 49. `internal/alerts/host.go`
 50. `internal/alerts/backup_snapshot.go`
 51. `internal/alerts/disk_health.go`
@@ -1708,7 +1709,9 @@ A resolved alert may carry a typed `AlertResolution`
 (`internal/alerts/resolution.go`) when it closed without its condition being
 observed to clear. `reading_counts_cache` closes a VM memory
 alert that rested on a reading that may count cache. `docker_host_removed`
-closes the alerts of a Docker host that was removed from Pulse. `moved_to_agent` describes a metric
+closes the alerts of a Docker host that was removed from Pulse, and
+`agent_removed` those of a removed Pulse agent. `agent_silent` closes a storage
+operation alert whose agent stopped reporting. `moved_to_agent` describes a metric
 alert whose resource's linked Pulse agent now owns the metric.
 `releaseCanonicalMetricAlert` is the disabled-threshold release extracted from
 `evaluateCanonicalMetricAlert`: a caller releasing a metric for any other
@@ -2098,8 +2101,8 @@ monitored, and retention cleanup applies as usual. Removing, disabling or
 zeroing the override, switching off the host's or all agents' alerting, and
 removing the host resolve it and drop its pending run; cleanup walks active,
 reducer-pending and intent-pending state as well as configured overrides, so
-removing an override still reaches its run. A confirmed offline host clears
-the alert with its other child alerts. A configuration save re-judges a firing
+removing an override still reaches its run. An offline host keeps the alert
+open with its other child alerts. A configuration save re-judges a firing
 sensor alert by its own override only, and interrupts a pending run when the
 save switched off its threshold, its host (directly or through an inherited
 linked-resource override), all agents or global alerting, using the host link
@@ -2169,7 +2172,8 @@ host and sensor ID. Alert evidence preserves the optional group, subgroup,
 kind, and event time alongside the evaluated numeric value.
 Collection errors map to warning only when the local definition reports
 `alertOnError`; healthy reports, removed definitions, disabled host thresholds,
-host removal, and telemetry expiry clear the same identity. Alert evaluation
+and host removal clear the same identity. An agent that stops reporting keeps
+it open. Alert evaluation
 consumes the agent-authored typed status and never executes or receives the
 local command or REST URL. `TestHostCustomSensorAlertLifecycle` and
 `TestHostCustomSensorErrorCanBeReportOnly` in
@@ -2992,8 +2996,8 @@ entry unless an explicit host or linked-resource override set it
 host's resolved `DiskTemperature` is off, `CheckHost` clears every disk
 temperature alert on the host. A disabled `DiskTempByType` entry clears only
 the alerts of disks of that type, through the disabled metric spec. The
-all-agents switch, a disabled host override, agent removal and confirmed
-agent offline clear them with the host's other disk alerts. Before this,
+all-agents switch, a disabled host override and agent removal clear them with
+the host's other disk alerts. Before this,
 nothing cleared them once the agent-level threshold was off.
 
 A config save judges an open disk temperature alert against the same
@@ -3119,7 +3123,9 @@ still-reporting linked agent lists in its SMART report is the agent's: its
 alert closes with the `moved_to_agent` resolution and `CheckHost` raises the
 agent's own. The handover happens on the next disk poll, so for that one
 interval an agent newly linked to a disk with an open PVE alert can hold its
-own alert beside it. A lapsed agent owns nothing, so the node's own readings
+own alert beside it. A lapsed agent keeps only an alert it already holds, which
+the node's own readings then judge
+(`judgeSilentHostAgentDiskTemperature`). For every other disk those readings
 keep alerting while its agent is silent. An
 excluded disk, or a policy switched off, closes the alert; a poll without a
 current reading holds it. Like the health and wearout alerts, a disk that
@@ -3616,8 +3622,7 @@ unsupported link coverage, and in-flight reports recheck current policy before
 applying their outcome. Newer reports, offline and removal invalidate older
 link updates and removals. Several linked agents contribute the union of their
 coverage; stale alert metadata alone never suppresses a node. The accepted
-short duplicate window remains restart-before-first-report and
-first-offline-before-confirmed-offline; manually linked sibling agents retain
+short duplicate window remains restart-before-first-report. Manually linked sibling agents retain
 their own alerts. Explicit host/inherited disk overrides beat `DiskFillByType`,
 as do direct filesystem overrides. A saved direct filesystem disable revokes
 summary disk ownership without a new agent report. Per-type defaults retain
@@ -3632,6 +3637,22 @@ the lowest covering agent ID wins deterministically; a sibling covering only
 another metric must not be named. Resolved consumers still receive the close.
 `internal/alerts/host_agent_node_links.go` owns ordered links and per-metric
 successor selection, without persisting stale coverage across restart.
+
+An agent that stops reporting loses its link, but its open alerts stay open and
+`internal/alerts/silent_host_agent.go` lets Proxmox judge them. While a silent
+agent holds an open CPU, memory or root filesystem alert, its linked node does
+not evaluate that metric itself. `CheckNode` applies the node's reading to the
+agent's alert instead, under the agent's thresholds, so one problem is not
+announced twice and closes once Proxmox shows it has passed. After that, the node
+alerts for itself. `CheckGuest` does the same for an agent linked to a VM or
+container, by filesystem mountpoint and across a node move, except that the
+guest keeps its own alerts as it does beside a reporting agent. A memory reading
+that may count cache can close the alert but not hold or raise it, and a
+powered-off guest closes CPU and memory alerts. A missing reading or an
+unreachable node changes nothing. A rolling average reads the Proxmox resource's
+history, because the agent's own has stopped. The agent's next report takes over
+again. `internal/alerts/host_unobserved_recovery_test.go` pins this.
+
 Deduplication keys on that link,
 never on a hostname match, so a same-named node in another instance keeps its
 alerts, an agent reporting an FQDN still dedups its node, and an operator unlink
@@ -3700,16 +3721,19 @@ unchanged. `TestHandleHostOfflineNamesSilentAgentNotHostOutage` in
 Host long-running storage-operation alerts require fresh operation evidence.
 An accepted Unraid cancellation/completion or terminal Linux RAID report
 resolves the corresponding operation alert immediately. A normal polling gap
-does not imply completion; after the monitoring-owned reporting lease expires,
-alerts must re-evaluate with only transient operation/progress fields cleared,
-retain alerts backed by static degraded/topology evidence when that last-known
-topology remains available, and progress the separate confirmed
-host-connectivity alert. Persisted operation alerts also obey the durable
+does not imply completion. After the monitoring-owned reporting lease expires,
+an alert that rests only on a rebuild or an array operation closes with the
+`agent_silent` resolution, because the operation ends by itself and nobody saw
+how (#1485). An alert with any lasting evidence stays open, whether or not the
+last-known topology is still available, and the separate confirmed
+host-connectivity alert progresses. Persisted operation alerts also obey the durable
 accepted-telemetry lease after server restart, so restart cannot make a stale
 parity or rebuild alert immortal and missing telemetry is never represented as
 healthy reporting.
 An expired reporting lease is also a gap in usage evidence. On every
-`HandleHostTelemetryExpired` pass, `interruptHostUsageMetricRuns` drops the
+`HandleHostTelemetryExpired` pass (for an agent linked to a Proxmox resource,
+only the first, since that resource's readings then drive its open alerts),
+`interruptHostUsageMetricRuns` drops the
 host agent's pending CPU, memory and `/disk:` filesystem usage runs and restarts
 their firing recovery runs through `interruptMetricRunNoLock`. It walks
 reducer-pending, active and intent-pending identities and neither opens nor
@@ -3718,8 +3742,16 @@ run. A memory alert needs its full recovery window, 300 seconds by default, of
 healthy reports after the silence before it resolves, and a pending
 sustained-for run cannot open on the first breaching report merely because the
 silence moved wall time past its delay. A pause shorter than the lease is not
-detected as a gap. Open usage alerts keep their existing lifecycle until the
-confirmed connectivity transition.
+detected as a gap. Every other open alert of the agent stays open through the
+confirmed connectivity transition too, because a silent agent is no evidence
+about its machine. That holds after a Pulse restart, when a dead agent is known
+only by its saved identity, and with offline alerts switched off. The next report
+continues an alert whose problem is still there without announcing it again and
+sends a recovery for one that has passed. `HandleHostRemoved` closes them all
+with the `agent_removed` resolution. `TestSilentAgentKeepsItsAlertsOpen`,
+`TestSilentAgentKeepsItsAlertsOpenAfterRestart` and
+`TestSilentAgentClosesOperationAlertsWithoutCallingThemRecovered` in
+`internal/alerts/host_unobserved_recovery_test.go` pin this.
 `TestHostMetricRecoveryWindowRestartsAfterReportingLeaseExpires` and
 `TestHostMetricSustainedForRunRestartsAfterReportingLeaseExpires` in
 `internal/alerts/host_telemetry_gap_test.go` pin this.

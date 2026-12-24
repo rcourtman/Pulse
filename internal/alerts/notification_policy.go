@@ -490,7 +490,7 @@ func (m *Manager) NotifyOpenAlerts() {
 	m.mu.Lock()
 	for _, alert := range m.activeAlerts {
 		if alert != nil && !alert.Acknowledged && (alert.LastNotified == nil || alert.Level == AlertLevelCritical) {
-			alert.notificationHeld = true
+			alert.NotificationHeld = true
 		}
 	}
 	m.mu.Unlock()

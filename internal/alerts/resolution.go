@@ -23,6 +23,13 @@ const (
 	// AlertResolutionDockerHostRemoved means the alert's Docker host was
 	// removed from Pulse, so nothing checks the condition any more.
 	AlertResolutionDockerHostRemoved AlertResolutionReason = "docker_host_removed"
+	// AlertResolutionAgentRemoved means the alert's Pulse agent was removed, so
+	// nothing checks the condition any more.
+	AlertResolutionAgentRemoved AlertResolutionReason = "agent_removed"
+	// AlertResolutionAgentSilent means the alert was only about a storage
+	// operation in progress, and its Pulse agent stopped reporting. The
+	// operation ends by itself, but nobody saw how.
+	AlertResolutionAgentSilent AlertResolutionReason = "agent_silent"
 )
 
 // AlertResolution records why an alert closed without its condition being
@@ -63,6 +70,10 @@ func (r *AlertResolution) Outcome() string {
 		return "closed because the reading may count cached memory"
 	case AlertResolutionDockerHostRemoved:
 		return "closed because the Docker host was removed from Pulse"
+	case AlertResolutionAgentRemoved:
+		return "closed because the Pulse agent was removed from Pulse"
+	case AlertResolutionAgentSilent:
+		return "closed because the Pulse agent stopped reporting"
 	default:
 		return ""
 	}
@@ -92,6 +103,10 @@ func (r *AlertResolution) Describe(subject string) string {
 		return subject + " closed because Proxmox's reading for this VM may count cached memory as used. Set up the QEMU guest agent in the VM to get memory alerts for it."
 	case AlertResolutionDockerHostRemoved:
 		return subject + " closed because the Docker host was removed from Pulse. This is not a recovery."
+	case AlertResolutionAgentRemoved:
+		return subject + " closed because the Pulse agent was removed from Pulse. This is not a recovery."
+	case AlertResolutionAgentSilent:
+		return subject + " closed because the Pulse agent stopped reporting, so Pulse cannot tell whether the operation finished. This is not a recovery."
 	default:
 		return ""
 	}

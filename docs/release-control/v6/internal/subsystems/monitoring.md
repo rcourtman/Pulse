@@ -4904,7 +4904,8 @@ clear transient operation/progress fields from host and canonical resource
 projections while retaining static topology/health evidence that remains in
 the live last-known host snapshot. After a server restart, durable continuity
 must still expire persisted operation alerts on the same accepted-telemetry
-lease; missing telemetry then remains visible through the separate confirmed
+lease, while the agent's other alerts stay open until it reports or is removed.
+Missing telemetry then remains visible through the separate confirmed
 connectivity lifecycle.
 After a restart, a saved agent enrollment without a report in this monitor
 generation waits only while its last accepted report remains inside that same

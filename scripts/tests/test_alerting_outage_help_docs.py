@@ -1902,7 +1902,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "restarts pending CPU, memory, and filesystem usage alert runs as well as active recovery windows without opening or resolving the alert.",
             "an open memory alert needs a full recovery window (300 seconds by default) of healthy reports after the gap before it clears",
             "a pending sustained-for alert cannot fire on the first breaching report after the gap just because wall-clock time passed during the silence.",
-            "Brief pauses shorter than the reporting lease are not treated as gaps, and open usage alerts keep their existing lifecycle until a confirmed connectivity transition.",
+            "Brief pauses shorter than the reporting lease are not treated as gaps. A machine's alerts stay open while its Pulse agent is silent, because Pulse cannot see whether the problem has passed.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, norm)

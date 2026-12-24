@@ -149,7 +149,11 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 	}
 
 	observedAt := m.policyNow()
-	windowed := m.evaluateMetricWindow(spec.ResourceID, resourceType, metricType, value, observedAt)
+	historyID, historyType := spec.ResourceID, resourceType
+	if opts != nil && opts.HistoryResourceID != "" {
+		historyID, historyType = opts.HistoryResourceID, opts.HistoryResourceType
+	}
+	windowed := m.evaluateMetricWindow(historyID, historyType, metricType, value, observedAt)
 	if !windowed.Ready {
 		m.interruptMetricRun(spec)
 		return false

@@ -128,6 +128,7 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 			Msg("CheckGuest: unsupported guest type")
 		return
 	}
+	m.judgeSilentHostAgentsOfGuest(snapshot)
 	if disableAllGuests {
 		log.Debug().Msg("checkGuest: all guest alerts disabled")
 		if cleared := m.suppressGuestAlerts(snapshot.ID); cleared {
