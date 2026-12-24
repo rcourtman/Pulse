@@ -497,17 +497,25 @@ jobs:
         run: |
           set -euo pipefail
           releases="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100")"
-          tag="$(jq -er --arg stable "${BASELINE_TAG:?}" '
-            def core: ltrimstr("v") | split("-")[0] | split(".") | map(tonumber);
+          candidates="$(jq -r '
             [.[] | select(.draft == false and .prerelease == true and .immutable == true)
-              | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-rc\\.[0-9]+$"))
-              | select((.tag_name | core) > ($stable | core))]
-            | max_by(.published_at) | .tag_name // "none"
+              | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-rc\\.[0-9]+$"))]
+            | sort_by(.published_at) | reverse | .[].tag_name
           ' <<<"$releases")"
+          # Stable is only compared against. The tag comes from the release list.
+          tag=none
+          while IFS= read -r candidate; do
+            newest="$(printf '%s\n' "${BASELINE_TAG:?}" "${candidate%-rc.*}" | sort -V | tail -n 1)"
+            if [[ "$newest" != "$BASELINE_TAG" ]]; then
+              tag="$candidate"
+              break
+            fi
+          done <<<"$candidates"
           if [[ "$tag" == none ]]; then
             echo "No published release candidate is newer than ${BASELINE_TAG}; nothing to measure." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] || { echo "No release candidate tag found." >&2; exit 1; }
 
           ref="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/$tag")"
           test "$(jq -er '.ref' <<<"$ref")" = "refs/tags/$tag"
