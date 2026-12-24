@@ -1436,11 +1436,10 @@ status, canonical summary, finding counts, and finding IDs all agree that the
 run was healthy.
 Rejected, failed, or attempted tool calls must not appear as actions taken, and
 healthy/no-finding runs must not claim that an unaccepted
-`patrol_report_finding` action occurred. Backup/PBS seed context must preserve
-the source identity behind backup observations, including PBS instance,
-datastore, and namespace when those fields are available, so model-authored
-key observations can name the affected backup source rather than saying only
-"PBS".
+`patrol_report_finding` action occurred. The seed carries backup age through the
+backup flags and the flagged guests' `Last Backup` column. PBS instance, datastore
+and namespace come from the storage tool, so a key observation that names a backup
+source must have read it there.
 
 The public Pulse Intelligence overview is a projection of those runtime
 contracts, not a second Assistant tool inventory. It must point readers at the
@@ -6377,11 +6376,10 @@ The same shared change presenter also owns the resource state, restart,
 incident, and config summary fragments used by change emission, so the AI
 timeline prompt can reuse the canonical from/to wording before it formats the
 markdown section itself.
-The Patrol-backed correlation endpoint, resource-intelligence payload, and
-seed prompt correlations now flow through the shared AI intelligence facade
-first, so the detector remains an implementation detail behind one canonical
-correlation access path instead of being routed directly by handlers or prompt
-builders.
+The Patrol-backed correlation endpoint and resource-intelligence payload flow
+through the shared AI intelligence facade first, so the detector remains an
+implementation detail behind one canonical correlation access path instead of
+being routed directly by handlers. The Patrol seed carries no correlations.
 The browser does not read the global learned-correlation list:
 `frontend-modern/src/api/ai.ts` carries no client for
 `/api/ai/intelligence/correlations`, and neither the shared AI intelligence
@@ -6492,8 +6490,8 @@ service layer only resolves the canonical resource and does not rebuild the
 section format locally.
 The canonical recent-change sentence formatting also lives in
 `internal/unifiedresources.FormatResourceChangeSummary`, so AI runtime prompt
-sections and Patrol seed context reuse the same change wording instead of
-keeping another lane-local formatter.
+sections reuse the same change wording instead of keeping another lane-local
+formatter.
 The confidence percentage wording used by the drawer's change timeline rows
 also flows through a shared frontend formatter, so the same `50%`-style
 labels stay consistent across timeline surfaces instead of being re-derived
@@ -6549,13 +6547,9 @@ card, and its `Change history` list through the shared
 `frontend-modern/src/utils/resourceChangePresentation.ts` helpers, so the
 canonical recent-change wording stays aligned instead of being rebuilt per
 surface.
-The Patrol intelligence seed context now also prefers the canonical
-unified-resource timeline before falling back to the patrol-local change
-detector, so deterministic patrol context and resource detail context share
-the same change source of truth.
-The unified intelligence summary should follow the same rule when it counts
-recent activity, so the shared AI summary and the Patrol seed context stay
-aligned with the canonical timeline.
+The Patrol seed carries no recent-change list. The unified intelligence summary
+prefers the canonical unified-resource timeline over the patrol-local change
+detector when it counts recent activity.
 The same unified intelligence summary now also surfaces a canonical policy
 posture snapshot derived from unified resources, so sensitivity, routing, and
 redaction counts stay aligned with the governed resource model that the
@@ -9513,3 +9507,17 @@ The log keeps up to 300 entries about updates apart from the 300 others.
 
 Proofs: `patrol_update_watch_test.go`, `patrol_update_machine_test.go`,
 `patrol_updates_test.go`.
+
+### What the Patrol seed leaves out (24 December 2026)
+
+Triage turns unusual readings, forecasts, failure predictions and backup age into flags,
+and the seed carries the flags. It has no section for recent changes, learned
+correlations or backup status. The writers for those sections had no caller, so they and
+the per-run lookups that fed only them are removed.
+
+- A run that needs an earlier change reads it with `pulse_knowledge`
+  `action=incidents`, for one resource at a time. Scoped runs are not offered that tool.
+- A short list of recent changes was tried on four demo problems with two small local
+  models. The answers seldom tied the change to the problem, and one model reported a
+  desktop that is switched off at night as unstable. Try it again with a larger model
+  before adding such a list.

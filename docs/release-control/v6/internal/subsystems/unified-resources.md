@@ -7329,9 +7329,9 @@ config summary fragments used by change emission, so the human-readable
 timeline values stay canonical even before they are wrapped into a full change
 summary.
 That same change-presentation helper now also owns the one-line
-`FormatResourceChangeSummary` used by AI runtime recent-change sections and
-Patrol seed context, so the change wording itself stays canonical before any
-section-specific headings are applied.
+`FormatResourceChangeSummary` used by AI runtime recent-change sections, so the
+change wording itself stays canonical before any section-specific headings are
+applied.
 The same helper also owns `FormatResourceRecentChangesContext`, so AI runtime
 callers share the canonical recent-change section heading and resource
 prefixing instead of rebuilding that wrapper locally.

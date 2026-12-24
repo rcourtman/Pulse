@@ -2217,10 +2217,6 @@ Patrol finding state must now also consume the canonical camelCase
 Frontend Patrol helpers may not keep shadow `alert_identifier` fallbacks or
 drop `expiresAt` when deciding whether queued investigation fixes still need
 operator attention.
-Patrol intelligence seed context should also prefer the canonical
-unified-resource timeline before falling back to the patrol-local change
-detector so recent-change context stays aligned with the resource timeline
-that powers the shared resource API.
 Patrol-owned intelligence summaries should keep their recent-change counts
 backed by the same canonical timeline when available instead of only counting
 Patrol-local detector history.
@@ -2252,10 +2248,9 @@ intelligence facade before reaching the detector, so the learned correlation
 surface is routed through the same canonical AI ownership boundary as recent
 changes and relationship data instead of being pulled from the detector
 directly in each caller.
-The Patrol seed context and AI runtime prompt path now also share the same
-correlation summary formatter from `internal/ai/correlation`, so learned-edge
-wording and confidence/count annotations stay canonical across the prompt
-surface instead of being rebuilt in each caller.
+The AI runtime prompt path uses the correlation summary formatter from
+`internal/ai/correlation`, so learned-edge wording and confidence/count
+annotations stay canonical instead of being rebuilt in each caller.
 The Patrol page reads the canonical intelligence summary through the governed
 AI client and store but renders no intelligence summary card: it passes that
 summary's overall health to the Patrol findings panel, while recent changes,
@@ -2396,9 +2391,8 @@ The backend Patrol and AI runtime summaries now also share
 change-kind and provenance mapping, so the same resource-model semantics
 drive both the backend summaries and the frontend presentation helpers.
 That same helper now also owns the one-line recent-change summary text used
-by the AI runtime prompt sections and Patrol seed context, so the change
-wording itself stays canonical before the surrounding section headers are
-applied.
+by the AI runtime prompt sections, so the change wording itself stays
+canonical before the surrounding section headers are applied.
 The same helper now also owns the canonical recent-change section wrapper,
 so the AI runtime prompt sections, including the Patrol intelligence context
 and Assistant handoff resource timelines, share the same heading and resource
