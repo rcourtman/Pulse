@@ -7564,6 +7564,12 @@ provision_least_privilege_user() {
         usermod -aG docker "$LEAST_PRIVILEGE_USER" 2>/dev/null || true
     fi
 
+    # A first install has no state directory yet. Without this the update
+    # quarantine creates it as root and the agent cannot save its identity.
+    if [[ ! -e "$STATE_DIR" && ! -L "$STATE_DIR" ]]; then
+        install -d -o "$LEAST_PRIVILEGE_USER" -g "$LEAST_PRIVILEGE_USER" -m 0700 "$STATE_DIR" ||
+            fail "Failed to create the agent state directory: ${STATE_DIR}" "$EXIT_GENERAL"
+    fi
     chown -R "${LEAST_PRIVILEGE_USER}:${LEAST_PRIVILEGE_USER}" "$STATE_DIR" 2>/dev/null || true
     chown root:root "${INSTALL_DIR}/${BINARY_NAME}" 2>/dev/null || true
     chmod 0755 "${INSTALL_DIR}/${BINARY_NAME}"

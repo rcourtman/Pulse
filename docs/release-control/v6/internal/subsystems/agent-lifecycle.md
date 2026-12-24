@@ -3508,7 +3508,9 @@ update, profile rollout, command reachability, or fleet-control authority.
     `connection.env`, the saved offline installer, and its SHA-256 integrity
     record live separately under the installer lifecycle directory; the
     collector-owned runtime directory must not contain executable or
-    root-trusted recovery artifacts. Generated service definitions must carry
+    root-trusted recovery artifacts. A first least-privilege install creates
+    that directory owned by the service account, mode `0700`, before anything
+    else is made inside it. Generated service definitions must carry
     the canonical runtime directory and token file through install, process
     restart, server restart, update, and re-enrollment. Explicit state wins
     over protected lifecycle recovery, which wins over discovered service state
