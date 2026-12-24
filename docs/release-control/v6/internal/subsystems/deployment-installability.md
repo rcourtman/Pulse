@@ -3267,6 +3267,11 @@ artifact-selection behaviour.
    recovery that `--update` runs, and `--proxmox-backups-from-pbs=false` is the
    way off. It is off by default. The root server installer's equivalent is
    `PULSE_AUTO_BACKUP_PERMS=false`.
+   Host-local opt-outs already on the installed service are carried through
+   `install.sh --update` and every `install.ps1` run, though neither installer
+   has an option for them: `--disable-auto-update`,
+   `--disable-docker-update-checks` and `--disable-registry-credentials`, plus
+   `--disable-ceph` and `--disable-cluster-peer-sensors` in `install.sh`.
    For command-enabled PVE agents, the generated systemd unit must keep the
    normal service hardening except for the two flags that block host-side
    `pct exec` / `lxc-attach`: `NoNewPrivileges=false` and

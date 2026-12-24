@@ -10602,6 +10602,104 @@ func agentStartupObservationExit(ok bool) int {
 	return 1
 }
 
+// An owner who switched something off in the service arguments must not have an
+// update switch it back on, and an update must not add an opt-out.
+func TestInstallSHKeepsServiceOptOutsAcrossUpdates(t *testing.T) {
+	t.Parallel()
+	optOuts := []string{
+		"--disable-auto-update",
+		"--disable-docker-update-checks",
+		"--disable-registry-credentials",
+		"--disable-ceph",
+		"--disable-cluster-peer-sensors",
+	}
+	var singleDash, off []string
+	for _, optOut := range optOuts {
+		singleDash = append(singleDash, optOut[1:]+"=true")
+		off = append(off, optOut+"=false")
+	}
+	for _, tc := range []struct {
+		name  string
+		saved []string
+		want  int
+	}{
+		{"set", optOuts, 1},
+		{"single dash with a value", singleDash, 1},
+		{"set to false", off, 0},
+		{"absent", []string{"--enable-host"}, 0},
+	} {
+		script := `
+		fail() { echo "FAIL:$1"; exit 99; }
+		set -u
+		PULSE_URL=""
+		PULSE_TOKEN=""
+		INTERVAL="30s"
+		INTERVAL_EXPLICIT="false"
+		ENABLE_HOST="true"
+		HOST_EXPLICIT="false"
+		ENABLE_DOCKER=""
+		DOCKER_EXPLICIT="false"
+		ENABLE_KUBERNETES=""
+		KUBERNETES_EXPLICIT="false"
+		KUBECONFIG_PATH=""
+		ENABLE_PROXMOX=""
+		PROXMOX_EXPLICIT="false"
+		PROXMOX_TYPE=""
+		INSECURE="false"
+		SERVER_FINGERPRINT=""
+		OBSERVERS_FILE=""
+		ENABLE_COMMANDS="false"
+		COMMAND_AUTHORITY=""
+		ENROLL="false"
+		HEALTH_ADDR=""
+		HEALTH_ADDR_SET="false"
+		AGENT_ID=""
+		HOSTNAME_OVERRIDE=""
+		REPORT_IP=""
+		STATE_DIR="/var/lib/pulse-agent"
+		CURL_CA_BUNDLE=""
+		KUBE_INCLUDE_ALL_PODS="false"
+		KUBE_INCLUDE_ALL_DEPLOYMENTS="false"
+		DISK_EXCLUDES=()
+		DISK_INCLUDES=()
+		RUNTIME_TOKEN_FILE="/var/lib/pulse-agent/token"
+` + extractInstallShellFunction(t, "strip_recovered_arg_quotes") + `
+` + extractInstallShellFunction(t, "normalize_recovered_agent_arg_key") + `
+` + extractInstallShellFunction(t, "apply_recovered_agent_arg_value") + `
+` + extractInstallShellFunction(t, "recovered_connection_state_ready") + `
+` + extractTokenRecoveryShellFunctions(t) + `
+` + extractInstallShellFunction(t, "recover_connection_state_from_arg_stream") + `
+` + extractInstallShellFunction(t, "build_exec_arg_items") + `
+` + extractInstallShellFunction(t, "join_exec_arg_items") + `
+` + extractInstallShellFunction(t, "build_exec_args") + `
+		saved_args() { cat <<'ARGS'
+/usr/local/bin/pulse-agent
+--url
+http://192.168.2.96:7655
+--token
+deadbeef
+--enable-docker
+` + strings.Join(tc.saved, "\n") + `
+ARGS
+		}
+		# The installer can read the running process and then the service file.
+		recover_connection_state_from_arg_stream < <(saved_args)
+		recover_connection_state_from_arg_stream < <(saved_args)
+		build_exec_args
+		printf 'EXEC_ARGS=%s\n' "$EXEC_ARGS"
+	`
+		out, err := exec.Command("bash", "-c", script).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: bash: %v\n%s", tc.name, err, out)
+		}
+		for _, optOut := range optOuts {
+			if got := strings.Count(string(out), optOut); got != tc.want {
+				t.Errorf("%s: updated service carries %s %d times, want %d:\n%s", tc.name, optOut, got, tc.want, out)
+			}
+		}
+	}
+}
+
 // Failure logs are a local opt-in. An update or reinstall must keep the
 // owner's choice without being told again, and --disable-failure-logs must be
 // able to take it back, or the only way off would be to edit the service file.

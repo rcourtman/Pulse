@@ -6907,6 +6907,11 @@ checks that used to work anonymously keep working, and
 keeps detection anonymous-only without reading the store or executing
 helpers.
 
+Host-local `--disable-*` options saved in the service arguments, including
+`--disable-registry-credentials` and `--disable-auto-update`, must survive an
+agent update. The installers read them from the installed service and write them
+back, so an update cannot turn credential reads or automatic updates on again.
+
 ### Docker Hub image aliases use the manifest API
 
 Docker / Podman image metadata lookup treats bare, `docker.io`,
