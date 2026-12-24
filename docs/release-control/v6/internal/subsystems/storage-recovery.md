@@ -10766,3 +10766,8 @@ their alerts and recovery data are unchanged.
 
 `internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
 container's status as unknown. The backup rule for updates and recovery data are unchanged.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+Node maintenance is live state and is not saved as an operator override, so backups
+and restores do not carry it. Storage and recovery readings are unchanged.

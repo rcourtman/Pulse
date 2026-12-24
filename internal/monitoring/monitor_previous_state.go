@@ -564,6 +564,8 @@ func previousNodeFromView(node *unifiedresources.NodeView) models.Node {
 		IsClusterMember:   node.IsClusterMember(),
 		ClusterName:       node.ClusterName(),
 		ClusterID:         node.ClusterID(),
+		HAMaintenance:     node.HAMaintenance(),
+		HAState:           node.HAState(),
 		LastSeen:          node.LastSeen(),
 		LoadAverage:       node.LoadAverage(),
 		PVEVersion:        node.PVEVersion(),

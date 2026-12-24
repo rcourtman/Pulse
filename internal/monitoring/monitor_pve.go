@@ -728,6 +728,8 @@ func (m *Monitor) pollPVENodesParallel(
 		diskSource      string
 	}
 
+	haStates := m.pollPVEClusterHAStates(ctx, instanceName, instanceCfg, client, nodes, prevInstanceNodes)
+
 	resultChan := make(chan nodePollResult, len(nodes))
 	var wg sync.WaitGroup
 
@@ -744,6 +746,10 @@ func (m *Monitor) pollPVENodesParallel(
 			defer wg.Done()
 
 			modelNode, effectiveStatus, diskSource, _ := m.pollPVENode(ctx, instanceName, instanceCfg, client, node, connectionHealthStr, prevInstanceNodes)
+			if haState, ok := haStates[strings.ToLower(strings.TrimSpace(modelNode.Name))]; ok {
+				modelNode.HAMaintenance = haState.maintenance
+				modelNode.HAState = haState.state
+			}
 
 			resultChan <- nodePollResult{
 				node:            modelNode,
@@ -763,6 +769,116 @@ func (m *Monitor) pollPVENodesParallel(
 	}
 
 	return modelNodes, nodeEffectiveStatus, nodeDiskSources
+}
+
+type clusterHAStatusGetter interface {
+	GetClusterHAStatus(context.Context) ([]proxmox.HAStatusEntry, error)
+}
+
+type pveNodeHAState struct {
+	maintenance bool
+	state       string
+}
+
+// pveHAStatusRetention bounds how long a node keeps its last-known maintenance
+// state while Proxmox HA status cannot be read. Maintenance silences the node's
+// alerts, so a lasting failure, such as a revoked permission, must not keep them
+// silent.
+const pveHAStatusRetention = 15 * time.Minute
+
+// pveHAStatusFailures records when each instance's HA status first became
+// unreadable. The zero value is ready to use.
+type pveHAStatusFailures struct {
+	mu    sync.Mutex
+	since map[string]time.Time
+}
+
+func (f *pveHAStatusFailures) clear(instance string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.since, instance)
+}
+
+// retain records a failed read and reports whether the last-known state is
+// still recent enough to trust.
+func (f *pveHAStatusFailures) retain(instance string, now time.Time) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	first, failing := f.since[instance]
+	if !failing {
+		if f.since == nil {
+			f.since = make(map[string]time.Time)
+		}
+		f.since[instance] = now
+		return true
+	}
+	return now.Sub(first) < pveHAStatusRetention
+}
+
+func (m *Monitor) pollPVEClusterHAStates(
+	ctx context.Context,
+	instanceName string,
+	instanceCfg *config.PVEInstance,
+	client PVEClientInterface,
+	nodes []proxmox.Node,
+	prevInstanceNodes []models.Node,
+) map[string]pveNodeHAState {
+	isCluster := (instanceCfg != nil && instanceCfg.IsCluster) || len(nodes) > 1
+	if !isCluster || client == nil {
+		return nil
+	}
+	getter, ok := client.(clusterHAStatusGetter)
+	if !ok {
+		return nil
+	}
+
+	haCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	entries, err := getter.GetClusterHAStatus(haCtx)
+	if err != nil {
+		if ctx.Err() == nil && !m.pveHAStatusFailures.retain(instanceName, time.Now()) {
+			log.Debug().
+				Err(err).
+				Str("instance", instanceName).
+				Msg("Proxmox cluster HA status stayed unreadable; dropping last-known HA maintenance state")
+			return nil
+		}
+		log.Debug().
+			Err(err).
+			Str("instance", instanceName).
+			Msg("Could not refresh Proxmox cluster HA status; retaining last-known HA maintenance state")
+		carried := make(map[string]pveNodeHAState, len(prevInstanceNodes))
+		for _, prev := range prevInstanceNodes {
+			if prev.HAMaintenance || prev.HAState != "" {
+				key := strings.ToLower(strings.TrimSpace(prev.Name))
+				if key != "" {
+					carried[key] = pveNodeHAState{
+						maintenance: prev.HAMaintenance,
+						state:       prev.HAState,
+					}
+				}
+			}
+		}
+		return carried
+	}
+
+	m.pveHAStatusFailures.clear(instanceName)
+	states := make(map[string]pveNodeHAState, len(nodes))
+	for _, entry := range entries {
+		if !strings.EqualFold(strings.TrimSpace(entry.Type), "lrm") {
+			continue
+		}
+		nodeName := strings.ToLower(entry.NodeName())
+		if nodeName == "" {
+			continue
+		}
+		states[nodeName] = pveNodeHAState{
+			maintenance: entry.IsLRMMaintenance(),
+			state:       entry.NormalizedLRMState(),
+		}
+	}
+	return states
 }
 
 // markPVEInstanceNodesUnreachable applies the node offline grace policy to an

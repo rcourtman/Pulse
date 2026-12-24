@@ -11935,3 +11935,13 @@ inventory. It adds no polling. Proof: `container_package_updates_test.go`.
 reports one. Each poll dropped the link that the agent's next report restored, which
 changed the parent of every guest on the node. Any other address that the agent
 does not report still counts as before. Proof: `state_host_test.go`.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+For a clustered Proxmox VE connection, each node poll also reads
+`GET /cluster/ha/status/current` and records whether each node's local resource
+manager is in maintenance mode. If that read fails, the last-known state is kept for
+at most 15 minutes from the first failure and then dropped, so a revoked permission
+cannot silence a node for good. While it is active, the node's alert intent resolves
+to maintenance. Operator overrides are read first and are never written. Proof:
+`internal/monitoring/monitor_ha_maintenance_test.go`, `pkg/proxmox/ha_status_test.go`.

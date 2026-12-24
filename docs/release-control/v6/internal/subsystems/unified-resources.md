@@ -11873,3 +11873,10 @@ both within one resource's line and in the list. A reading too old to trust does
 better. Severity still comes first, and no alert is hidden or closed by this.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+Proxmox node facets carry `haMaintenance` and `haState`. Each poll sets or clears
+both. `ProviderMaintenanceCoverageAt` turns an active flag into maintenance coverage
+for that node only: its guests do not inherit it, and no operator state is stored.
+Proof: `internal/monitoring/monitor_ha_maintenance_test.go`.

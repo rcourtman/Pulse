@@ -64,6 +64,8 @@ func resourceFromProxmoxNode(node models.Node, linkedHost *models.Host) (Resourc
 		ClusterName:                  node.ClusterName,
 		ClusterID:                    strings.TrimSpace(node.ClusterID),
 		IsClusterMember:              node.IsClusterMember,
+		HAMaintenance:                node.HAMaintenance,
+		HAState:                      node.HAState,
 		Instance:                     node.Instance,
 		HostURL:                      node.Host,
 		GuestURL:                     node.GuestURL,

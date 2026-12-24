@@ -15922,3 +15922,10 @@ manager to its Patrol service before watches start. No endpoint changed shape.
 When Proxmox reports a container's status as unknown, the update view says that Proxmox
 isn't saying whether it is running. It no longer says to start it. Only the words of `gap`
 change. Proof: `internal/api/patrol_updates_test.go`.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+Node resources add the optional fields `haMaintenance` (boolean) and `haState`
+(string), left out when unset. The Patrol operator-state projection reports a node's
+Proxmox maintenance as a maintenance window with the reason
+`Proxmox HA maintenance mode`, unless an operator window already covers the node.

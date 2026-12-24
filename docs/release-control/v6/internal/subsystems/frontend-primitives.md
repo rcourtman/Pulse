@@ -12466,3 +12466,11 @@ lists takes one row, told apart with the shared `isCephType`. Proof:
 Summary's rows look the same. Where a system has several problems, its row now shows one that
 is still happening and counts a recovering one under "and 1 more". The order is decided in
 `features/summary/summaryModel.ts`. Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+The Proxmox node table shows a **Maintenance** badge beside the node name, and under
+it on phones. The node drawer's Manage tab says that alerts are paused until
+maintenance ends in Proxmox. Both only report state and add no control. Proof:
+`features/proxmox/__tests__/ProxmoxNodesTable.test.tsx`,
+`components/Workloads/NodeDrawer.test.tsx`.

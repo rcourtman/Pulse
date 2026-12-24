@@ -13049,3 +13049,8 @@ line until the stuck process exits, so stuck processes do not pile up and the sa
 tool still works with other arguments. A stuck `nvidia-smi` is logged
 once, and GPU readings return by themselves. Proof: `internal/hostagent/sysinfo_test.go`,
 `internal/hostagent/agent_sensors_test.go`.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+The state comes from the Proxmox API, not from the Pulse agent. Agent enrolment,
+commands, updates and reports are unchanged.
