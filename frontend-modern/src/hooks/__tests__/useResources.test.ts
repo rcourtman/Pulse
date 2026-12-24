@@ -4,13 +4,15 @@
  * Note: These tests focus on the logic and type conversions rather than
  * reactive behavior, which requires a full SolidJS testing environment.
  */
-import { createRoot, onCleanup } from 'solid-js';
+import { batch, createComputed, createRoot, createSignal, onCleanup } from 'solid-js';
+import { createStore, unwrap } from 'solid-js/store';
 import { describe, expect, it, vi } from 'vitest';
 import type { Resource, ResourceStatus } from '@/types/resource';
 
 const useUnifiedResourcesMock = vi.hoisted(() =>
   vi.fn(() => ({
     resources: () => [],
+    resourceSnapshotChange: () => ({ version: 0, changedIds: null }),
     refetch: vi.fn(async () => []),
     mutate: vi.fn((next: unknown) => next),
     loading: () => false,
@@ -51,6 +53,7 @@ describe('useResources - shared copy', () => {
       onCleanup(released);
       return {
         resources: () => [],
+        resourceSnapshotChange: () => ({ version: 0, changedIds: null }),
         refetch: vi.fn(async () => []),
         mutate: vi.fn((next: unknown) => next),
         loading: () => false,
@@ -79,6 +82,49 @@ describe('useResources - shared copy', () => {
       useResources();
       useResources(undefined, { retainReadError: true });
       expect(useUnifiedResourcesMock).toHaveBeenCalledTimes(2);
+      dispose();
+    });
+  });
+});
+
+describe('useResources - snapshot', () => {
+  it('hands over plain rows, once per applied update', () => {
+    createRoot((dispose) => {
+      const [rows, setRows] = createStore([
+        createMockResource({ id: 'vm-1', name: 'before' }),
+        createMockResource({ id: 'vm-2' }),
+      ]);
+      const [change, setChange] = createSignal<{
+        version: number;
+        changedIds: ReadonlySet<string> | null;
+      }>({ version: 1, changedIds: null });
+      useUnifiedResourcesMock.mockImplementationOnce(
+        () =>
+          ({
+            resources: () => rows,
+            resourceSnapshotChange: change,
+            refetch: vi.fn(async () => []),
+            mutate: vi.fn((next: unknown) => next),
+            loading: () => false,
+            error: () => undefined,
+          }) as never,
+      );
+      // The option gives this reader a copy of its own, so the mock is used here.
+      const { snapshot } = useResources(undefined, {});
+      const seen: string[] = [];
+      createComputed(() => {
+        const [first] = snapshot();
+        expect(first).toBe(unwrap(first));
+        seen.push(first.name);
+      });
+      expect(seen).toEqual(['before']);
+
+      batch(() => {
+        setRows(0, 'name', 'after');
+        setRows(1, 'status', 'stopped');
+        setChange({ version: 2, changedIds: new Set(['vm-1', 'vm-2']) });
+      });
+      expect(seen).toEqual(['before', 'after']);
       dispose();
     });
   });

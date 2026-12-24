@@ -5043,6 +5043,16 @@ which every row already reads. The Patrol section and its requests start only wh
 the tab is opened, so opening a node costs no extra request.
 Proof: `NodeDrawer.test.tsx`.
 
+### Whole-estate models read plain rows (24 December 2026)
+
+Summary and the Map rebuild their model from every resource on each update.
+Reading those rows through the store tracked every field of every resource, so
+on a 900-item estate Summary kept a browser about 20% busy while idle. Both now
+read `useResources().snapshot()`: the store's own rows without tracking, behind
+one signal that changes once per applied update. The rows are read only and are updated in place, so a model may
+hold them only until it is next rebuilt. Rows drawn one by one keep reading
+`resources()` (`src/hooks/__tests__/useResources.test.ts`).
+
 ### Summary reads the shared rounds store (23 December 2026)
 
 `SummarySurface` uses the same rounds store as the rows and the tab bar, so it adds

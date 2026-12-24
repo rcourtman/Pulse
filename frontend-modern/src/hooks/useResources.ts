@@ -18,6 +18,7 @@
  */
 
 import { createMemo, createRoot, getOwner, onCleanup, type Accessor } from 'solid-js';
+import { unwrap } from 'solid-js/store';
 import { getGlobalWebSocketStore } from '@/stores/websocket-global';
 import { useUnifiedResources } from '@/hooks/useUnifiedResources';
 import type {
@@ -39,6 +40,14 @@ type ResourceStoreLike = Pick<ReturnType<typeof getGlobalWebSocketStore>, 'state
 interface UseResourcesReturn {
   /** All unified resources */
   resources: Accessor<Resource[]>;
+
+  /**
+   * The same rows as plain objects, for a model that reads the whole estate and
+   * is rebuilt whole. Reading it depends on one signal, which changes once per
+   * applied update, instead of on every field of every resource. Read only: the
+   * rows are the store's own, and are updated in place.
+   */
+  snapshot: Accessor<Resource[]>;
 
   /** Force a network refresh of unified resources */
   refetch: () => Promise<Resource[]>;
@@ -134,6 +143,12 @@ function createResources(
     return wsStore.state.resources ?? [];
   });
 
+  const snapshot = (): Resource[] => {
+    if (!unifiedHook) return resources();
+    unifiedHook.resourceSnapshotChange();
+    return unwrap(resources());
+  };
+
   const refetch = async (): Promise<Resource[]> => {
     if (unifiedHook) {
       return unifiedHook.refetch();
@@ -166,6 +181,7 @@ function createResources(
 
   return {
     resources,
+    snapshot,
     refetch,
     mutate,
     byType,

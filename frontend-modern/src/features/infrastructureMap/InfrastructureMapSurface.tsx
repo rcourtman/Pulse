@@ -710,7 +710,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
   const navigation = props.navigation;
   const visit = navigation?.visit();
   const saved = visit?.filters;
-  const { resources, loading, error, refetch } = useResources();
+  const { resources, snapshot, loading, error, refetch } = useResources();
   const loadError = () => error?.();
   const darkMode = useDarkMode();
   const kioskMode = useKioskMode();
@@ -815,7 +815,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
   const liveModel = createMemo(() => {
     const alerts = wsContext?.activeAlerts;
     const activeAlerts = alerts ? { ...alerts } : undefined;
-    return buildInfrastructureMapModel(resources(), { nowMs: freshnessNowMs(), activeAlerts });
+    return buildInfrastructureMapModel(snapshot(), { nowMs: freshnessNowMs(), activeAlerts });
   });
   const nextExpiryDeadlineMs = createMemo<number | undefined>(() => {
     const now = freshnessNowMs();
@@ -834,7 +834,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
         earliest = deadline;
       }
     };
-    for (const resource of resources()) {
+    for (const resource of snapshot()) {
       if (resource.network !== undefined) {
         if ((resource.network.rxBytes ?? 0) > 0) {
           considerSample(
