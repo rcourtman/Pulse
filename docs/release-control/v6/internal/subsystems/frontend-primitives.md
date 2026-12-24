@@ -12424,3 +12424,9 @@ Summary's rows, dots and bars are unchanged. `features/summary/summaryModel.ts` 
 what they say: a host goes by one name in every row, and a Ceph pool that Proxmox also
 lists takes one row, told apart with the shared `isCephType`. Proof:
 `features/summary/__tests__/summaryModel.test.ts`.
+
+### What is still wrong comes first on Summary (24 December 2026)
+
+Summary's rows look the same. Where a system has several problems, its row now shows one that
+is still happening and counts a recovering one under "and 1 more". The order is decided in
+`features/summary/summaryModel.ts`. Proof: `features/summary/__tests__/summaryModel.test.ts`.

@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "49c46cea7aeb5ef7f3613b7887d4f77907ea92b5",
+  "verified_at": "2026-12-24T12:42:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/summary/summaryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/summary/summaryModel.ts": "21a1ced4663b4246c989b33705db8f4e415f1bddba8d11ba7f23fa2ced6f571b"
+  },
+  "routes": [
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 385,
+      "height": 656,
+      "theme": "dark"
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Real systems, read-only, with one host over its memory level. Its recovering temperature alert had closed by then, so it was added back in the test tab as seen minutes before: the row says the memory is high and counts the temperature under \"and 1 more\".",
+    "Mock data, 50 nodes: 42 problems, none of them recovering, in the same order as before."
+  ],
+  "interactions": [
+    "Tapped the row and followed it to the host, then pressed Back."
+  ],
+  "browser": "A production build in Chrome on a real Android phone, driven by touch, and at desktop size in Chromium."
+}
