@@ -2846,6 +2846,10 @@ func dockerContainerLifecycleCapabilities(ct models.DockerContainer, host models
 	case "running":
 		running = true
 		capabilities = dockerContainerLifecycleCapabilitySet(runtime, "stop", "restart")
+	case "restarting":
+		// Stopping is what ends a restart loop. Starting or updating would
+		// compete with the runtime's own next attempt.
+		return dockerContainerLifecycleCapabilitySet(runtime, "stop")
 	case "created", "exited", "dead", "stopped":
 		if !featurerelease.DockerNetworkUpdate() || !ct.VPNStart.Blocked() {
 			capabilities = dockerContainerLifecycleCapabilitySet(runtime, "start")

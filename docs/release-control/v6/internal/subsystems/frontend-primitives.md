@@ -32,8 +32,9 @@ The shared run presentation renders the recorded filesystem summary and a warnin
 
 `frontend-modern/src/components/Settings/settingsNavCatalog.ts`, `settingsFeatureGates.ts`, `useAuditLogPanelState.ts`, `useAuditWebhookPanelState.ts`, and `useReportingPanelState.ts` keep `Data & Reports`, `Roles`, `Users`, `Audit Log`, and `Audit Webhooks` visible in Settings navigation on standard self-hosted Community installs so administrators can inspect calm locked previews of workplace capabilities without adding prompts to monitoring pages. Retired `Pulse Mobile` stays hidden (`hideWhenUnavailable: true`), `security-webhooks` omits lock icons on the nav rail, and commercial-hidden runtimes still hide all unavailable paid tabs. Covered by `settingsFeatureGates.test.ts`, `SettingsDiscoveryPreview.test.tsx`, `AuditLogPanel.test.tsx`, `AuditWebhooksPanel.test.tsx`, `ReportingPanel.test.tsx`, and Playwright desktop/mobile verification.
 
-Docker-focused installer completion links to Compose applications and Docker
-overview after the connected agent reports. Runtime selection stays explicit
+Docker-focused installer completion links to Docker overview first, then
+Compose applications, after the connected agent reports. Help for Docker inside
+Proxmox LXCs stays in a closed section above the first step. Runtime selection stays explicit
 when an agent can report more than one Docker host. Monitor-only onboarding
 reaches an application's first service check without command access. Action
 review wraps long image digests and Git references within the available width
@@ -1019,11 +1020,15 @@ label itself. `containerUpdateBadgeModel.unavailable.test.ts` and
 
 ### Container reviews survive replacement
 
-The row owns selection until a group plan has an action ID.
-`ContainerUpdateReviewProvider` then keeps the review in the signed-in
-shell even when Docker temporarily removes every row. Attribute outcomes
+The row owns selection until a plan has an action ID.
+`ContainerUpdateReviewProvider` then keeps every update review, single or
+group, in the signed-in shell, because the update replaces the container and
+removes its row. This holds even when Docker temporarily removes every row. Attribute outcomes
 to the agent and container captured at planning. A delayed response cannot
-reopen a closed review. Return focus to the original enabled button if
+reopen a closed review. Closing a review re-reads its action (twice if it was
+only approved, never over an outcome the dialog has since reported), so a row
+whose update is still executing shows `Review action` instead of offering the
+update again. Return focus to the original enabled button if
 it remains, otherwise to the main content. `ContainerUpdateBadge.test.tsx`
 removes the initiating row while the review is open.
 
@@ -3297,7 +3302,9 @@ network, mount, update, governed lifecycle actions, and host/runtime columns
 rather than embedding `WorkloadsSurface`. The lifecycle action column is a
 compact icon-button primitive over unified-resource capabilities and the shared
 resource-action API client; it must not grow Docker/Podman shell, SSH, or
-provider calls inside the table component. The same governed lifecycle controls
+provider calls inside the table component. It offers Stop for a container in a
+restart loop and keeps Start and Restart unavailable there. The same governed
+lifecycle controls
 may appear in the resource detail header, while the platform table and drawer
 shells remain presentation owners only: they may pass a post-success refresh
 callback to their existing resource query, but must not own execution,
@@ -11320,6 +11327,12 @@ The connected stacked-model controls retain explicit aggregate fallback tests;
 the browser fixture checks mixed and all-unknown lists in the actual summaries
 as well as both drawers, including live replacement at narrow widths.
 
+A reported percentage above used/total and no higher than 100 wins in
+`filesystemByteUsage.ts`. Agents report used/(used+available), as `df` does, and
+disk alerts fire on it, so tables and drawers must not read lower than the alert
+on a filesystem with reserved space. An aggregate the size of the only listed
+filesystem reads as that filesystem. `filesystemByteUsage.test.ts` pins this.
+
 The aggregate bar admits byte sublabels only with finite non-negative measured
 used bytes and finite positive capacity. An independently valid percentage
 remains visible beside invalid capacity without formatting NaN/Infinity bytes.
@@ -11739,6 +11752,14 @@ invalid instants. Browser proof must inspect the actual consuming record at
 desktop and narrow widths, including UTC text, keyboard/touch disclosure and
 refresh/recovery with the open record preserved. This is evidence inspection,
 not original incident recovery.
+
+### Container memory names the amount used
+
+The Docker containers table opts in to `keepUsedAmount` on the shared memory
+bar. Where the used/total pair does not fit, the bar shows the percentage with
+the amount used, and in a narrow cell a reading that would round to 0% shows
+the amount instead. Other tables keep their labels. Covered by
+`stackedMemoryBarModel.test.ts`.
 
 ### TrueNAS memory composition is inspectable without hover
 

@@ -373,6 +373,18 @@ func TestStatusFromKubernetesPod_Pending(t *testing.T) {
 	}
 }
 
+func TestStatusFromKubernetesPod_Terminating(t *testing.T) {
+	t.Parallel()
+	got := statusFromKubernetesPod(models.KubernetesPod{
+		Phase:      "Running",
+		Reason:     "Terminating",
+		Containers: []models.KubernetesPodContainer{{Ready: true, State: "running"}},
+	})
+	if got != StatusWarning {
+		t.Errorf("terminating pod should be warning, got %q", got)
+	}
+}
+
 // --- statusFromKubernetesJob ---
 
 func TestStatusFromKubernetesJob(t *testing.T) {

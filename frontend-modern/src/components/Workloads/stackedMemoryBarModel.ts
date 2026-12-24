@@ -17,6 +17,11 @@ export interface StackedMemoryBarProps {
   /** Already classified by the owning surface; never infer freshness from capacity. */
   reading?: Pick<MemoryObservationPresentation, 'state' | 'message'> | null;
   percentOnly?: number;
+  /**
+   * For small workloads measured against a whole host: keep the amount used
+   * readable where the used/total pair does not fit, instead of a bare 0%.
+   */
+  keepUsedAmount?: boolean;
   /** Formats the selected utilization in percentage points, without changing the reading. */
   formatUtilizationPercent?: (value: number) => string;
   /** Reclaimable buff/cache (available - truly free); used + cache + free ≈ total. */
@@ -58,6 +63,8 @@ interface StackedMemoryBarPresentation {
   displayLabel: string;
   displayPercentValue: number;
   displaySublabel: string;
+  /** The amount used, shown in place of a percentage that would round to 0%. */
+  amountLabel: string;
   compactLabel: boolean;
   segments: StackedMemorySegment[];
   showSublabel: boolean;
@@ -311,15 +318,18 @@ export function buildStackedMemoryBarPresentation(
   const utilizationPercent = getUtilizationPercent(props);
   const roundedLabel = formatPercent(utilizationPercent);
   const displayLabel = props.formatUtilizationPercent?.(utilizationPercent) ?? roundedLabel;
-  const displaySublabel =
+  const bytePair =
     !unavailable && props.total > 0 ? `${formatBytes(props.used)}/${formatBytes(props.total)}` : '';
   const anomalyRatio = formatAnomalyRatio(anomaly) ?? '';
   // The anomaly marker shares the label's line whenever it renders.
   const anomalyMarker = anomaly?.description && anomalyRatio ? ` ${anomalyRatio}` : '';
-  const fitsWith = (label: string) =>
+  const fitsDetail = (label: string, detail: string) =>
     containerWidth >=
-    estimateTextWidth(`${label}${anomalyMarker}`, { detail: ` (${displaySublabel})` }) +
-      LABEL_PADDING_PX;
+    estimateTextWidth(`${label}${anomalyMarker}`, { detail: ` (${detail})` }) + LABEL_PADDING_PX;
+  const keepUsedAmount = Boolean(props.keepUsedAmount) && bytePair.length > 0 && props.used > 0;
+  const displaySublabel =
+    keepUsedAmount && !fitsDetail(displayLabel, bytePair) ? formatBytes(props.used) : bytePair;
+  const fitsWith = (label: string) => fitsDetail(label, displaySublabel);
   const hasBytes = displaySublabel.length > 0;
   const fitsInline = hasBytes && fitsWith(displayLabel);
   const customLabel = displayLabel !== roundedLabel;
@@ -327,6 +337,10 @@ export function buildStackedMemoryBarPresentation(
   // second line rather than dropping it to fit the more precise percentage.
   const stackSublabel = hasBytes && !fitsInline && customLabel && fitsWith(roundedLabel);
   const showSublabel = fitsInline || stackSublabel;
+  const amountLabel =
+    keepUsedAmount && !showSublabel && displayLabel === formatPercent(0)
+      ? formatBytes(props.used, props.used >= 1024 ** 3 ? 1 : 0)
+      : '';
   const compactLabel =
     customLabel &&
     !showSublabel &&
@@ -341,6 +355,7 @@ export function buildStackedMemoryBarPresentation(
     displayLabel,
     displayPercentValue: utilizationPercent,
     displaySublabel,
+    amountLabel,
     compactLabel,
     segments: getSegments(props, utilizationPercent),
     showSublabel,

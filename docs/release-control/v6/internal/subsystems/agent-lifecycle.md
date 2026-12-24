@@ -879,6 +879,10 @@ installation, service-start diagnosis or installed recovery.
 A manual container update check counts a `local image` status as skipped,
 alongside `digest-pinned image`, rather than as a checked image with a
 registry error. No agent authority or transport changes.
+On Docker's containerd image store a RepoDigest does not prove a registry holds
+the image, so the agent reads the recorded build and pull origin instead. A
+running image that lost its tag to a newer pull is still compared, by its own
+manifest digest.
 `TestSummarizeManualUpdateCheckSkipsUncheckableImages` covers the summary.
 
 
@@ -891,6 +895,15 @@ Readback never manufactures a mutation acknowledgement or extends a canceled
 operation. Fixed, non-sensitive timeout/cancellation/unknown messages survive
 receipt sanitization. `docker_lifecycle_test.go` covers lost acknowledgement,
 health recovery, cancellation, exactly-once mutation and receipt redaction.
+
+A container in a restart loop advertises stop only. For a stop, the agent
+accepts the reviewed container ID in either the running or the restarting
+state, whatever its latest start time, because a loop changes both between the
+review and the dispatch. Start and restart still need the exact reviewed state
+and start time. A plan whose reported state changed before approval is still
+refused as drifted and needs a new review.
+`TestDockerLifecycleStopEndsRestartLoop` covers both states, a replaced
+container and the unchanged restart rule.
 
 
 ### Verified agent actions remain attached to their originating occurrence
@@ -5735,6 +5748,15 @@ original. One still `starting` at the cap is kept. Reaching the cap during an
 inspect ends the wait and does not fail the update. The cap is the per-Agent
 `healthSettleCap` seam (zero means 3 minutes), not a package global.
 
+Success also requires staying up. After the 5s check, and after health settles,
+a running replacement must pass one 15s interval without a restart. One restart
+starts the wait again, including the health wait, because some images restart
+themselves to finish an upgrade. A second restart at any point, or a replacement
+that stops, is rolled back. Restarts before the 5s check are forgiven if none
+follow. A replacement still `starting` when a
+wait ends without a restart skips the 15s interval, but
+its restarts during the wait still count.
+
 Verification: `TestDockerContainerUpdateAgentReadbackMustSupportRunningClaim`
 asserts both verification outcomes and unchanged successful execution.
 `TestDockerContainerActionExecutorDispatchesTypedUpdate` retains typed-only
@@ -8384,6 +8406,12 @@ agent truth, effective enforcement, and bounded reason separately so lifecycle
 surfaces can show desired-disabled/applied-enabled and
 desired-enabled/applied-disabled as drift or attention, and no-report cases as
 pending or unknown rather than in-sync.
+
+The Kubernetes agent keeps its report bounded. When a kind exceeds its limit it
+sends what an operator most needs to see, not the first items the API lists.
+For pods, live problems come first, then a share for failed pods, then healthy
+ones, so that leftover evicted pods cannot crowd out the rest. The agent also
+reports why a pod is stuck, such as a failing init container or no node to run on.
 
 Routine config polling is not a per-poll audit event:
 `/api/agents/agent/{id}/config` audits every failed fetch, and a successful one

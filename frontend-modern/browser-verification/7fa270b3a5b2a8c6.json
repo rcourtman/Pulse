@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "97d0617d356e86b5ef43a02964ef25cd45ccf28f",
+  "verified_at": "2026-12-24T18:31:02Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx": "1cfd2d760a757bc55122b3f13646d45df7e7b7267f8ce6b92d601851cf389c85"
+  },
+  "routes": [
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "The table as merged with main, with three containers from a live agent. At 1440 the memory column read 0% (792 KB/15.7 GB), 0% (1.21 MB/15.7 GB) and 0% (512 KB/15.7 GB).",
+    "At 390 the same column read 792 KB, 1 MB and 512 KB.",
+    "The updated container read Current and the other two still offered Update."
+  ],
+  "interactions": [
+    "Searched for one container at 1440 and one row was left.",
+    "No page errors and no sideways overflow at either width."
+  ],
+  "limits": [
+    "Light theme and Chromium only."
+  ]
+}
