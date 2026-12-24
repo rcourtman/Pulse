@@ -227,7 +227,9 @@ func retireGeneratedSystemdCredentials(username, hashedPassword string, names ..
 	if !changed {
 		return
 	}
-	if err := exec.Command("systemctl", "daemon-reload").Run(); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := exec.CommandContext(ctx, "systemctl", "daemon-reload").Run(); err != nil {
 		log.Warn().Err(err).Msg("Failed to reload systemd; run 'systemctl daemon-reload' before restarting Pulse, or the old password returns")
 	}
 }
