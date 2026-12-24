@@ -690,8 +690,8 @@ restore_selinux_contexts() {
 # server rejects the agent's token. Keeps the message in one place so both
 # health-check paths report it identically.
 warn_agent_token_rejected() {
-    log_warn "Pulse rejected this agent's API token or required reporting scope (HTTP 401/403). The saved credential cannot authenticate this agent on the server, which usually means Pulse was restored/reinstalled or upgraded (for example v5 -> v6) without carrying the token across."
-    log_warn "Re-run the full agent install command from the Pulse UI to mint a fresh token. The agent will keep reporting 401/403 until the credential is replaced."
+    log_warn "Pulse rejected this agent's token (HTTP 401/403). The token may be mistyped, deleted or expired, or Pulse may have been reinstalled, restored or upgraded without it."
+    log_warn "Create a new token in Pulse under Settings > Infrastructure > Install on a host, then run the install command it shows."
 }
 
 # Agents released before the installer lifecycle commands (every v5 agent and
@@ -922,13 +922,49 @@ uninstall_collector_registration() {
     AGENT_ID="$removed_agent_id"
 }
 
+# The server lookup only runs over loopback HTTP or verified HTTPS, so it can
+# never answer for a Pulse server on plain LAN HTTP or behind an untrusted
+# certificate. The running agent already knows whether Pulse accepts its
+# reports: ask its local listener, which never handles the token.
+# Prints accepted, rejected or unknown.
+agent_report_delivery_state() {
+    local health_url="$1"
+    local metrics=""
+    local log_lines=""
+
+    metrics=$(curl -q -sf --max-time 2 "${health_url%/readyz}/metrics" 2>/dev/null) || metrics=""
+    if printf '%s\n' "$metrics" | grep '^pulse_agent_destination_delivery_up{.*role="primary".*} 1$' >/dev/null; then
+        printf 'accepted\n'
+        return 0
+    fi
+    # Only lines since the latest start count; an older run may have used a
+    # different token.
+    if command -v journalctl >/dev/null 2>&1; then
+        log_lines=$(journalctl -u "$AGENT_NAME" -n 200 -o cat --no-pager 2>/dev/null) || log_lines=""
+    fi
+    if [[ -z "$log_lines" ]]; then
+        log_lines=$(tail -n 200 "${AGENT_LOG_FILE:-${TRUENAS_LOG_FILE:-$LOG_FILE}}" 2>/dev/null) || log_lines=""
+    fi
+    if printf '%s\n' "$log_lines" | awk '
+        /Starting Pulse Unified Agent/ { rejected = 0 }
+        /"endpoint":"[^"]*\/report"/ && /"status_code":40[13][,}]/ { rejected = 1 }
+        END { exit rejected ? 0 : 1 }'; then
+        printf 'rejected\n'
+        return 0
+    fi
+    printf 'unknown\n'
+}
+
 # verify_agent_server_registration_with_retry polls the server-side lookup for
 # a short window before declaring registration unconfirmed. The local /readyz
 # endpoint flips before the agent's first report cycle completes, so a single
 # immediate lookup routinely misses a perfectly healthy registration (#1644).
-# Return codes mirror verify_agent_server_registration.
+# Return codes mirror verify_agent_server_registration. Passing the agent's
+# local health URL also accepts the agent's own report outcome; safe-profile
+# migration leaves it out because it needs the server's proof.
 verify_agent_server_registration_with_retry() {
     local required_previous_last_seen="${1:-}"
+    local health_url="${2:-}"
     local max_attempts=10
     local interval=3
     local attempt=0
@@ -945,6 +981,12 @@ verify_agent_server_registration_with_retry() {
         # change with more polling.
         if [[ $reg_rc -eq 0 || $reg_rc -eq 2 ]]; then
             return $reg_rc
+        fi
+        if [[ -n "$health_url" ]]; then
+            case "$(agent_report_delivery_state "$health_url")" in
+                accepted) return 0 ;;
+                rejected) return 2 ;;
+            esac
         fi
         attempt=$((attempt + 1))
         if [ $attempt -lt $max_attempts ]; then
@@ -1037,7 +1079,7 @@ verify_agent_started() {
     while [ $iteration -lt $max_iterations ]; do
         # Check the readiness endpoint first — this is the definitive signal
         if curl -q -sf --max-time 2 "$health_url" >/dev/null 2>&1; then
-            verify_agent_server_registration_with_retry
+            verify_agent_server_registration_with_retry "" "$health_url"
             local reg_rc=$?
             if [[ $reg_rc -eq 0 ]]; then
                 log_info "Agent is running, healthy, and registered with Pulse."
@@ -1045,7 +1087,7 @@ verify_agent_started() {
                 warn_agent_token_rejected
                 return 2
             else
-                log_warn "Agent local health is ready, but server registration was not confirmed yet."
+                log_warn "The agent is running, but Pulse has not accepted a report from it yet. If this machine does not appear in Pulse within a few minutes, check the agent log for errors."
             fi
             return 0
         fi
@@ -3875,7 +3917,7 @@ complete_installation_flow() {
             json_event "complete" "installed" "Installation installed"
         fi
     elif [[ $verification_rc -eq 2 ]]; then
-        log_error "Pulse Agent authentication failed. The local service is running, but Pulse rejected its credential; installation is not complete. Generate a fresh scoped agent credential in Pulse and run the repair command again."
+        log_error "Pulse Agent authentication failed. The agent is running, but this machine will not appear in Pulse until it has a valid token."
         json_event "complete" "auth_rejected" "Pulse rejected the agent credential" "$EXIT_AUTH_REJECTED"
         exit "$EXIT_AUTH_REJECTED"
     else

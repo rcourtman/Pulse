@@ -173,6 +173,14 @@ health-check modes, existing authentication refusal and synthetic state
 preservation. Confined observation doubles are not native service acceptance
 or proof of the cause of a reported offline host.
 
+### Agent installer completion works for plain LAN HTTP servers
+
+`scripts/install.sh` cannot use the authenticated registration lookup when the
+Pulse URL is non-loopback HTTP or has an unverified certificate. It then takes
+the result from the installed agent's local listener and log, so a delivered
+report completes the install and a rejected token exits 18 (`auth_rejected`)
+instead of reporting success. No token is sent for this check.
+
 ### Served agent installers publish as a complete script bundle
 
 The archive and source server installers share one script-publication path.

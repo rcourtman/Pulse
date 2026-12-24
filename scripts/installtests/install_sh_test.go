@@ -8066,6 +8066,62 @@ func TestInstallSHRegistrationRetryWindowOutlastsFirstReportCycle(t *testing.T) 
 	}
 }
 
+// TestInstallSHUsesAgentReportOutcomeWhenServerLookupCannotRun covers a Pulse
+// server on plain LAN HTTP: the lookup refuses that address, so every install
+// used to wait 30 seconds, warn, and call a rejected token a success.
+func TestInstallSHUsesAgentReportOutcomeWhenServerLookupCannotRun(t *testing.T) {
+	t.Parallel()
+	functions := extractInstallShellFunction(t, "agent_report_delivery_state") + "\n" +
+		extractInstallShellFunction(t, "verify_agent_server_registration_with_retry")
+	const (
+		delivered = `pulse_agent_destination_delivery_up{destination="primary",module="host",role="primary"} 1`
+		failing   = `pulse_agent_destination_delivery_up{destination="primary",module="host",role="primary"} 0`
+		observer  = `pulse_agent_destination_delivery_up{destination="second",module="host",role="observer"} 1`
+		started   = `{"level":"info","message":"Starting Pulse Unified Agent"}`
+		rejected  = `{"level":"error","endpoint":"/api/agents/agent/report","status_code":401,"message":"rejected"}`
+		configErr = `{"level":"warn","endpoint":"/api/agents/agent/a/config","status_code":403}`
+	)
+	for _, tc := range []struct {
+		name, healthURL string
+		metrics, log    []string
+		want            string
+	}{
+		{"delivered", "http://127.0.0.1:9191/readyz", []string{delivered}, []string{rejected, started}, "rc=0"},
+		{"rejected", "http://127.0.0.1:9191/readyz", []string{failing}, []string{started, rejected}, "rc=2"},
+		{"rejection from an earlier run", "http://127.0.0.1:9191/readyz", []string{failing}, []string{rejected, started}, "rc=1"},
+		{"only an observer delivered", "http://127.0.0.1:9191/readyz", []string{failing, observer}, []string{started, configErr}, "rc=1"},
+		{"server proof required", "", []string{delivered}, []string{started, rejected}, "rc=1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			metrics := filepath.Join(dir, "metrics")
+			log := filepath.Join(dir, "agent.log")
+			for path, lines := range map[string][]string{metrics: tc.metrics, log: tc.log} {
+				if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			script := fmt.Sprintf(`set -o pipefail
+PULSE_URL=http://192.168.1.10:7655
+AGENT_NAME=pulse-agent
+AGENT_LOG_FILE=%q
+curl() { [[ "${!#}" == http://127.0.0.1:9191/metrics ]] && cat %q; }
+journalctl() { return 1; }
+sleep() { :; }
+verify_agent_server_registration() { return 1; }
+`, log, metrics) + functions + fmt.Sprintf(`
+rc=0
+verify_agent_server_registration_with_retry "" %q || rc=$?
+echo "rc=$rc"
+`, tc.healthURL)
+			out, err := exec.Command("bash", "-c", script).CombinedOutput()
+			if err != nil || strings.TrimSpace(string(out)) != tc.want {
+				t.Fatalf("got %q (%v), want %s", out, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestInstallSHRejectedCredentialPreventsSuccessfulCompletion(t *testing.T) {
 	t.Parallel()
 	completeFlow := extractInstallShellFunction(t, "complete_installation_flow")
@@ -8297,9 +8353,9 @@ func TestInstallSHWarnAgentTokenRejectedIsActionable(t *testing.T) {
 		t.Fatalf("bash: %v\n%s", err, out)
 	}
 	for _, needle := range []string{
-		"rejected this agent's API token",
-		"Re-run the full agent install command",
-		"mint a fresh token",
+		"rejected this agent's token",
+		"Create a new token in Pulse",
+		"run the install command",
 	} {
 		if !strings.Contains(string(out), needle) {
 			t.Fatalf("warn_agent_token_rejected missing %q:\n%s", needle, out)

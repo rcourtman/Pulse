@@ -574,6 +574,19 @@ file/mode preservation and trust-before-validation-before-mutation order.
 These are confined source fixtures, not original-host recovery or native
 service acceptance.
 
+### Install completion can use the agent's own report outcome
+
+The authenticated registration lookup refuses plain HTTP to anything but
+loopback and any certificate it cannot verify. For those servers it can never
+answer, so an ordinary install also reads the running agent's local listener:
+a delivered report to the primary destination counts as registered, and a
+401/403 on a report since the latest agent start counts as a rejected
+credential. The installer sends no token for this. Safe-profile migration does
+not use it and still requires the server's own proof.
+
+`TestInstallSHUsesAgentReportOutcomeWhenServerLookupCannotRun` covers delivered,
+rejected, stale, observer-only and server-proof-required cases.
+
 ### Unix installer startup failure is not successful completion
 
 Fresh and upgrade callers of `complete_installation_flow` require successful
