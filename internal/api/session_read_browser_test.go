@@ -27,7 +27,7 @@ func sessionReadBrowserEvidence(t *testing.T) {
 	const forbidden = "synthetic forbidden line after session logout"
 	GetSessionStore().CreateSession(raw, time.Hour, "fixture", "127.0.0.1", "operator")
 	t.Cleanup(func() { GetSessionStore().DeleteSession(raw) })
-	socket := openMonitoringWebSocket(t, server, raw, "session")
+	socket := openMonitoringWebSocket(t, server, hub, raw, "session")
 	logging.GetBroadcaster().Write([]byte(before))
 	req, _ := http.NewRequest(http.MethodGet, server.URL+"/api/logs/stream", nil)
 	req.AddCookie(&http.Cookie{Name: cookieNameSession, Value: raw})
