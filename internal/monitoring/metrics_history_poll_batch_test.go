@@ -16,7 +16,7 @@ func TestRecordGuestMetricBatchPreservesSeries(t *testing.T) {
 
 	history := NewMetricsHistory(1000, 24*time.Hour)
 	m := &Monitor{metricsHistory: history}
-	now := time.Now()
+	now := time.Now().Round(0) // History keeps wall time, not the monotonic reading.
 	first, second := now.Add(-2*time.Minute), now.Add(-time.Minute)
 	const guest = "test-node:101"
 	m.recordGuestMetric("vm", guest, 10, 20, 30, 40, 50, 60, 70, 80, first)
