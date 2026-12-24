@@ -17,6 +17,12 @@ test.use({
   },
 });
 
+// The shell keeps polling the routes the last test answers. A request still in
+// a handler when that test ends would otherwise fail a test that has passed.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("normal builds leave the package rule out of alert settings", async ({
   page,
 }) => {
