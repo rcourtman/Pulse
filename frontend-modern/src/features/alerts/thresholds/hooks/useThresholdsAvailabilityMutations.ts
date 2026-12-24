@@ -29,6 +29,7 @@ interface ThresholdsAvailabilityMutationResources {
   guestsFlat: () => TableResource[];
   dockerContainersFlat: () => TableResource[];
   pbsServersWithOverrides: () => TableResource[];
+  pmgServersWithOverrides?: () => TableResource[];
   storageWithOverrides: () => TableResource[];
   kubernetesClustersWithOverrides?: () => TableResource[];
   kubernetesNodesWithOverrides?: () => TableResource[];
@@ -74,7 +75,9 @@ export function useThresholdsAvailabilityMutations({
     const resource = [
       ...guestLikeResources(),
       ...resources.storageWithOverrides(),
+      ...resources.nodesWithOverrides(),
       ...resources.pbsServersWithOverrides(),
+      ...optionalResources(resources.pmgServersWithOverrides),
       ...resources.agentsWithOverrides(),
       ...resources.agentDisksWithOverrides(),
       ...optionalResources(resources.agentSensorsWithOverrides),
@@ -99,6 +102,7 @@ export function useThresholdsAvailabilityMutations({
       (resource.type !== 'guest' &&
         resource.type !== 'storage' &&
         resource.type !== 'pbs' &&
+        resource.type !== 'pmg' &&
         resource.type !== 'dockerContainer' &&
         resource.type !== 'agent' &&
         resource.type !== 'agentDisk' &&
@@ -204,6 +208,7 @@ export function useThresholdsAvailabilityMutations({
     const resource = [
       ...resources.nodesWithOverrides(),
       ...resources.pbsServersWithOverrides(),
+      ...optionalResources(resources.pmgServersWithOverrides),
       ...resources.guestsFlat(),
       ...resources.agentsWithOverrides(),
       ...resources.dockerHostsWithOverrides(),
@@ -213,6 +218,7 @@ export function useThresholdsAvailabilityMutations({
       !resource ||
       (resource.type !== 'agent' &&
         resource.type !== 'pbs' &&
+        resource.type !== 'pmg' &&
         resource.type !== 'guest' &&
         resource.type !== 'dockerHost')
     ) {

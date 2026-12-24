@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "28956da5d51a8040f1c5b688662f8b1d4b630d56",
+  "verified_at": "2026-12-24T10:21:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/alertOverridesModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsAvailabilityMutations.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsInfrastructureData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/alertOverridesModel.ts": "e63c3301e80aaa00f6d45882d625a805fd53d709b0d4fc543398291605d81a64",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsAvailabilityMutations.ts": "c47f5524506286efaad1dd3f0355c69a230e468b136fe23d9088bf376bd39979",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts": "9f6ab03f7a0873b37b85f8a1ce053686360aebf34edda1d870ff954f09d76936",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsInfrastructureData.ts": "b14fcc4e53c05fcdbaf2d892717ff463c35338dc2f4700b0e8ba35f68913cbcf",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts": "ff77900afe2d823090d685ff4cf37820bb3048119cb84af21c17f8c05d0a26b5"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Proxmox host, PBS server and mail gateway rows on defaults",
+    "The same rows with Alerts off, dimmed, marked Custom with a Revert button, and counted under Custom overrides, before and after a reload",
+    "The same rows with Offline alerts Disabled after a reload",
+    "Rows back on defaults after Revert, no horizontal overflow (390x844)"
+  ],
+  "interactions": [
+    "Switched Alerts off for a Proxmox host, a PBS server and a mail gateway, saved, reloaded, and read back the three disabled overrides from the API",
+    "Switched Alerts back on and Offline alerts off for each, saved and reloaded",
+    "Clicked Revert on each row, saved, and read back that no override was left",
+    "Repeated the steps with the card layout at 390x844"
+  ]
+}

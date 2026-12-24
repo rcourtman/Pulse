@@ -3,6 +3,7 @@ import type { RawOverrideConfig } from '@/types/alerts';
 import type { Resource } from '@/types/resource';
 import { getActionableAgentIdFromResource, isTrueNASSystemResource } from '@/utils/agentResources';
 import { isAppContainerDiscoveryResourceType } from '@/utils/discoveryTarget';
+import { pmgInstanceFromResource } from '@/utils/resourceStateAdapters';
 
 import { parseAgentSensorResourceId } from './agentSensorIdentity';
 import {
@@ -488,6 +489,13 @@ export const buildProjectedOverrides = ({
     });
   });
 
+  const pmgInstanceById = new Map(
+    allResources.flatMap((resource) => {
+      const pmg = pmgInstanceFromResource(resource);
+      return pmg ? [[pmg.id, pmg] as const] : [];
+    }),
+  );
+
   Object.entries(rawConfig).forEach(([key, thresholds]) => {
     const guestDiskIdentity = parseGuestDiskOverrideId(key);
     if (guestDiskIdentity) {
@@ -673,11 +681,26 @@ export const buildProjectedOverrides = ({
           name: pbs.name,
           type: 'pbs',
           resourceType: 'PBS',
+          disabled: thresholds.disabled || false,
           disableConnectivity: thresholds.disableConnectivity || false,
           thresholds: extractTriggerValues(thresholds),
         });
         return;
       }
+    }
+
+    const pmg = pmgInstanceById.get(key);
+    if (pmg) {
+      upsertProjectedOverride({
+        id: key,
+        name: pmg.name,
+        type: 'pmg',
+        resourceType: 'PMG',
+        disabled: thresholds.disabled || false,
+        disableConnectivity: thresholds.disableConnectivity || false,
+        thresholds: extractTriggerValues(thresholds),
+      });
+      return;
     }
 
     const node = nodeResources.find((resource) => resource.id === key);
@@ -687,6 +710,7 @@ export const buildProjectedOverrides = ({
         name: getAlertResourceDisplayLabel(node),
         type: 'agent',
         resourceType: 'Agent',
+        disabled: thresholds.disabled || false,
         disableConnectivity: thresholds.disableConnectivity || false,
         thresholds: extractTriggerValues(thresholds),
       });
