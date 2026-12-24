@@ -1098,4 +1098,76 @@ describe('VmwarePageSurface contract', () => {
       'Last vCenter reading: store-01 (no reading time reported) and vm-app-01 (no reading time reported).',
     );
   });
+
+  it('keeps tabs and inventory visible when the activity timeline request fails and lets Activity show its own error', async () => {
+    const host = makeResource({
+      id: 'esxi-01',
+      name: 'esxi-01',
+      type: 'agent',
+      vmware: { entityType: 'host', managedObjectId: 'host-1' },
+    });
+    const vm = makeResource({
+      id: 'vm-app-01',
+      name: 'app-01',
+      type: 'vm',
+      vmware: { entityType: 'vm', managedObjectId: 'vm-1', runtimeHostName: 'esxi-01' },
+    });
+    setResources([host, vm]);
+    const defaults = mockUseUnifiedResources.getMockImplementation()!;
+    mockUseUnifiedResources.mockImplementation(() => ({
+      ...defaults(),
+      facets: () => ({ byType: { agent: 1, vm: 1, storage: 1 }, incidentCount: 0 }),
+    }));
+    mockGetGlobalTimeline.mockRejectedValue(new Error('timeline unavailable'));
+
+    render(() => <VmwarePageSurface />);
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute(
+        'data-tabs',
+        'overview,storage,activity',
+      );
+    });
+    expect(mockGetGlobalTimeline).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('hosts-table')).toHaveAttribute('data-rows', '1');
+    expect(screen.queryByTestId('platform-error-state')).not.toBeInTheDocument();
+
+    cleanup();
+    mockPathname.mockReturnValue('/vmware/activity');
+    mockGetGlobalTimeline.mockReset();
+    mockGetGlobalTimeline
+      .mockRejectedValueOnce(new Error('timeline probe unavailable'))
+      .mockRejectedValueOnce(new Error('timeline unavailable'))
+      .mockResolvedValueOnce({
+        recentChanges: [
+          {
+            id: 'evt-1',
+            resourceId: 'vm-app-01',
+            resourceName: 'app-01',
+            resourceType: 'vm',
+            kind: 'activity',
+            sourceType: 'platform_event',
+            sourceAdapter: 'vmware_adapter',
+            title: 'VM powered on',
+            eventType: 'VmPoweredOnEvent',
+            state: 'success',
+            observedAt: '2026-12-24T13:58:00Z',
+          },
+        ],
+      });
+
+    render(() => <VmwarePageSurface />);
+
+    expect(await screen.findByTestId('platform-error-state')).toHaveTextContent(
+      'Could not load vSphere activity',
+    );
+    expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute('data-active', 'activity');
+    expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute(
+      'data-tabs',
+      'overview,storage,activity',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByTestId('activity-table')).toBeInTheDocument();
+  });
 });
