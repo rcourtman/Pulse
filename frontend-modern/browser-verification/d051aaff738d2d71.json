@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "base_sha": "417d0fee916592193206a0b6f731507ee207e3eb",
+  "verified_at": "2026-12-24T07:17:35Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerConfigsTable.tsx",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx",
+    "frontend-modern/src/features/docker/DockerHostDrawer.tsx",
+    "frontend-modern/src/features/docker/DockerHostNameField.tsx",
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx",
+    "frontend-modern/src/features/docker/DockerImagesTable.tsx",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx",
+    "frontend-modern/src/features/docker/DockerNetworksTable.tsx",
+    "frontend-modern/src/features/docker/DockerPageSurface.tsx",
+    "frontend-modern/src/features/docker/DockerSecretsTable.tsx",
+    "frontend-modern/src/features/docker/DockerServicesTable.tsx",
+    "frontend-modern/src/features/docker/DockerStorageUsageTable.tsx",
+    "frontend-modern/src/features/docker/DockerVolumesTable.tsx",
+    "frontend-modern/src/features/docker/dockerHostIdentity.tsx",
+    "frontend-modern/src/features/docker/dockerPageModel.ts",
+    "frontend-modern/src/utils/resourceStateAdapters.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerConfigsTable.tsx": "f7adf7b74d3d6f1bdf54bc4a3a14144f7346b108913bfca1fb0b7526af7dc82a",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx": "5d80223c7ed1994716ac6c5ff8728093ce35cee58501fa297b45dd0a1e19513d",
+    "frontend-modern/src/features/docker/DockerHostDrawer.tsx": "985f1d941bbc75ac8e59b11abf50ee83c3aa8c4cfe3133fad50a1c501e910d39",
+    "frontend-modern/src/features/docker/DockerHostNameField.tsx": "07abffc01ca044073b4c993371319964758f365e4035fadeb6824ff81975dfae",
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx": "9ce8c611213d009086a10c14febcb965476abf2d9072f0fa7937c6d3bbd9b858",
+    "frontend-modern/src/features/docker/DockerImagesTable.tsx": "d8fb08545c4c2c73a48db010516c6eccb334a853d55021c5da79b2a2453237ba",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx": "b0782e4fa76ad4b4ede81b65080c4ae87460f3b087c5b8c72ee9b3826bd9180d",
+    "frontend-modern/src/features/docker/DockerNetworksTable.tsx": "f1d197601e977bd798720a86cc6d054b33793f91372370080b37cc82a5278fd2",
+    "frontend-modern/src/features/docker/DockerPageSurface.tsx": "0688644c82052aaf37cf0cbed7c98722b86b83b008737246c1090f81894b8219",
+    "frontend-modern/src/features/docker/DockerSecretsTable.tsx": "d258297092ed168e38618ed32b3e1c13d0b3b2c592fbe227d923d962e6869134",
+    "frontend-modern/src/features/docker/DockerServicesTable.tsx": "8305ac9471292b62c0eff00b5c8fac1735bb570e831b32a999d6810e6c4073be",
+    "frontend-modern/src/features/docker/DockerStorageUsageTable.tsx": "8bce657a295f026933db070d6cc441a5643620987e7809f99de8e429fbbd8af2",
+    "frontend-modern/src/features/docker/DockerVolumesTable.tsx": "19cbb003ad8e4dd85a92ae4690176212dd308d4520e86d31174177d060aa2518",
+    "frontend-modern/src/features/docker/dockerHostIdentity.tsx": "c1015d962cb9c4c859c1e5584ff3337a88a7ccd56ec671dfd0f73dca758ba712",
+    "frontend-modern/src/features/docker/dockerPageModel.ts": "e7aab6fa2ee0030f07ef95d488bd45ddfad0c1c54e194c812c28d20748d13a85",
+    "frontend-modern/src/utils/resourceStateAdapters.ts": "02fd4d642bb0cc8dfeea6c03f329738acad7f0550ec4400056ed4d2af2f7a1a9"
+  },
+  "routes": [
+    "/docker",
+    "/docker?host=agent-a",
+    "/docker?host=ubuntu",
+    "/docker/images",
+    "/docker/storage",
+    "/docker/networks",
+    "/docker/swarm"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Real server with three reporting Docker hosts, two sharing a hostname and one that also runs the machine agent",
+    "No saved name, one saved name, and one name saved on two hosts",
+    "Saved name after a page reload and after a server restart",
+    "Saved name in host cells on Overview, Images, Storage, Networks and Swarm hosts, services, secrets and configs",
+    "Dark theme on the Manage tab",
+    "No horizontal page overflow at 390 pixels"
+  ],
+  "interactions": [
+    "Saved a name from the Manage tab and saw the open page change without a reload",
+    "Pressed Use hostname and saw the open page return to the reported name",
+    "Saved a name with the Enter key",
+    "Searched containers by saved name and by hostname",
+    "Searched images, storage, networks and Swarm tables by saved name",
+    "Opened host links by agent ID and by hostname while a name was saved"
+  ]
+}

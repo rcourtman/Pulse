@@ -36,11 +36,11 @@ import {
   dockerResourceName,
   dockerTextValue,
   type DockerNativeTableProps,
+  useDockerStorageFilter,
 } from './DockerNativeTableShared';
 import { useDockerStorageStaleBannerScope } from './dockerHostIdentity';
 import {
   applyDockerSourceFreshness,
-  filterDockerStorageResources,
   getDockerStaleNotice,
   type DockerStorageFilter,
 } from './dockerPageModel';
@@ -111,7 +111,7 @@ export const DockerVolumesTable: Component<
   const tableState = createPlatformTableFilterState({
     resources: () => props.resources,
     initialStatus: 'all' as DockerStorageFilter,
-    filter: filterDockerStorageResources,
+    filter: useDockerStorageFilter(),
     externalSearch: props.externalSearch,
     externalStatus: props.externalFilter,
   });

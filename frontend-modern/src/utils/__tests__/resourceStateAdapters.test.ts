@@ -2312,6 +2312,49 @@ describe('fast merge path for metrics-only delta patches', () => {
     expect(legacyKept.agent?.disks).toEqual(raw.agent?.disks);
   });
 
+  it('drops a cleared Docker host name, and keeps it through a facet that cannot say', () => {
+    const host = (docker: Record<string, unknown>): Resource =>
+      ({
+        id: 'agent-1',
+        type: 'docker-host',
+        name: 'ubuntu',
+        displayName: 'ubuntu',
+        platformId: 'ubuntu',
+        platformType: 'docker',
+        sourceType: 'api',
+        sources: ['docker'],
+        status: 'online',
+        lastSeen: 1,
+        docker,
+        platformData: { sources: ['docker'], docker },
+      }) as unknown as Resource;
+    const previous = [
+      host({ hostSourceId: 'host-1', hostname: 'ubuntu', customDisplayName: 'Media box' }),
+    ];
+    const names = (row: Resource) => [
+      row.docker?.customDisplayName,
+      (row.platformData as { docker?: { customDisplayName?: string } }).docker?.customDisplayName,
+    ];
+
+    const cleared = host({ hostSourceId: 'host-1', hostname: 'ubuntu' });
+    for (const [merged] of [
+      mergeCanonicalResourceSnapshot([cleared], previous),
+      mergeCanonicalResourceDeltaSnapshot([cleared], previous, new Set(['agent-1'])),
+      mergeCanonicalResourceDeltaSnapshot(
+        [cleared],
+        previous,
+        new Set(['agent-1']),
+        new Map([['agent-1', ['docker']]]),
+      ),
+    ]) {
+      expect(names(merged)).toEqual([undefined, undefined]);
+      expect(merged.docker?.hostname).toBe('ubuntu');
+    }
+
+    const [kept] = mergeCanonicalResourceSnapshot([host({ hostname: 'ubuntu' })], previous);
+    expect(names(kept)).toEqual(['Media box', 'Media box']);
+  });
+
   it('keeps explicit lock and deferral evidence on a new outcome, including false expected', () => {
     const raw = createPveGuestRaw();
     raw.proxmox = {

@@ -183,6 +183,24 @@ is worth reporting, even when memory no longer grows.
 
 ---
 
+## Name a Docker host in Pulse
+
+Two servers can report the same hostname, or one that says little. To give a
+host its own name, open the **Docker** page, open the host's row, choose
+**Manage**, type a name and select **Save name**. This needs an administrator
+account that can manage Docker.
+
+- The Docker page then uses that name in its host lists, filters and sorting.
+  Search finds the host by either name.
+- The name is kept in Pulse. It stays after agent reports and Pulse restarts,
+  and nothing changes on the host.
+- Links to the host keep working.
+- Two hosts with the same name also show something that tells them apart, such
+  as the hostname.
+- Other pages and alerts can still show the reported name.
+
+**Use hostname** removes the saved name and shows the reported one again.
+
 ## Runtime and container alert scopes
 
 In **Docker → Overview**, select **Active alerts** above the container list

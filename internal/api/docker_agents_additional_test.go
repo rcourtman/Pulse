@@ -273,6 +273,39 @@ func TestDockerAgentHandlers_HandleSetCustomDisplayName(t *testing.T) {
 	}
 }
 
+// A name given on the Docker page has to outlive the host's next report, and
+// clearing it has to bring the reported name back for good.
+func TestDockerAgentHandlers_CustomDisplayNameSurvivesReportsAndClears(t *testing.T) {
+	handler, monitor := newDockerAgentHandlers(t, nil)
+	hostID := seedDockerHost(t, monitor)
+
+	for _, step := range []struct{ body, custom string }{
+		{body: `{"displayName":"  Media box  "}`, custom: "Media box"},
+		{body: `{"displayName":""}`, custom: ""},
+	} {
+		req := httptest.NewRequest(http.MethodPut, "/api/agents/docker/runtimes/"+hostID+"/display-name", strings.NewReader(step.body))
+		rec := httptest.NewRecorder()
+		handler.HandleDockerHostActions(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200: %s", step.body, rec.Code, rec.Body.String())
+		}
+
+		for _, when := range []string{"at once", "after the next report"} {
+			if when == "after the next report" && seedDockerHost(t, monitor) != hostID {
+				t.Fatalf("%s: the next report created another host", step.body)
+			}
+			hosts := monitor.GetState().DockerHosts
+			if len(hosts) != 1 {
+				t.Fatalf("%s %s: %d hosts, want 1", step.body, when, len(hosts))
+			}
+			host := hosts[0]
+			if host.CustomDisplayName != step.custom || host.DisplayName != "Docker Host" || host.Hostname != "docker-host" {
+				t.Fatalf("%s %s: custom %q, reported %q, hostname %q", step.body, when, host.CustomDisplayName, host.DisplayName, host.Hostname)
+			}
+		}
+	}
+}
+
 func TestDockerAgentHandlers_HandleContainerUpdate_Retired(t *testing.T) {
 	handler, monitor := newDockerAgentHandlers(t, &config.Config{DataPath: t.TempDir()})
 	hostID := seedDockerHost(t, monitor)

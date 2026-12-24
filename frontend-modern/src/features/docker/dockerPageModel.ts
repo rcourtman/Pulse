@@ -911,6 +911,7 @@ export function dockerComposeMembership(docker?: Resource['docker']) {
 export function dockerResourceSearchHaystack(
   resource: Resource,
   getNotice: DockerStaleNoticeReader = getDockerStaleNotice,
+  savedHostName?: string | null,
 ): string {
   const notice = getNotice(resource);
   const docker = resource.docker;
@@ -929,6 +930,7 @@ export function dockerResourceSearchHaystack(
     resource.canonicalIdentity?.primaryId,
     ...(resource.canonicalIdentity?.aliases ?? []),
     docker?.hostname,
+    savedHostName,
     docker?.hostSourceId,
     docker?.displayName,
     docker?.runtime,
@@ -1017,6 +1019,7 @@ export function filterDockerResources(
   search: string,
   status: DockerResourceStatusFilter,
   getNotice: DockerStaleNoticeReader = getDockerStaleNotice,
+  savedHostNameFor?: (resource: Resource) => string | null,
 ): Resource[] {
   const split = splitSearchExclusions(search);
   const hasSearch = split.needle.length > 0 || split.excludes.length > 0;
@@ -1029,7 +1032,12 @@ export function filterDockerResources(
       result.push(resource);
       continue;
     }
-    if (matchesSearchTermSplit(dockerResourceSearchHaystack(resource, getNotice), split)) {
+    const haystack = dockerResourceSearchHaystack(
+      resource,
+      getNotice,
+      savedHostNameFor?.(resource),
+    );
+    if (matchesSearchTermSplit(haystack, split)) {
       result.push(resource);
     }
   }
@@ -1417,12 +1425,14 @@ export function filterDockerStorageResources(
   resources: Resource[],
   search: string,
   filter: DockerStorageFilter,
+  savedHostNameFor?: (resource: Resource) => string | null,
 ): Resource[] {
   const matchingSearch = filterDockerResources(
     resources,
     search,
     'all',
     getDockerStorageStaleNotice,
+    savedHostNameFor,
   );
   if (filter === 'all') return matchingSearch;
   return matchingSearch.filter((resource) => {
