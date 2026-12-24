@@ -43,3 +43,13 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **The Availability tab appears once you have a check.** Without one, the tab is hidden. Add your first check in **Settings → Availability checks**.
 - **Patrol's everyday checks start by themselves.** They use no AI, change nothing and send no notifications. In stable releases you see them once AI is turned on. Beta versions can show them without AI too. They stay off if you had turned Patrol off. Turn them on or off with **Everyday checks** in **Settings → Pulse Intelligence → Patrol**.
 - **CPU and critical temperature alerts wait five minutes.** Short bursts no longer open an alert. A delay you set yourself still applies.
+
+### Updating safely to v6.12.0
+
+This release makes updates safer, but the version you already run carries out the update to this one. Take a [full backup](https://github.com/rcourtman/Pulse/blob/v6.11.0/docs/MIGRATION.md#full-state-recovery) first.
+
+- **Containers with about 1 GB of memory:** an update started inside Pulse can still freeze the container. Follow the [low-memory update steps](https://github.com/rcourtman/Pulse/blob/v6.11.0/docs/AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host) instead.
+- **Pulse data inside `/opt/pulse`:** do not use **Roll back** while v6.11.0 or earlier is running. It can delete your settings and history. The usual `/etc/pulse` folder is not affected.
+- **Slow connections:** an update that takes more than about 5 minutes to download can fail, which leaves the old version running. Update once with the server installer.
+- **Docker hosts:** let the Pulse agent update before you update containers from Pulse. An older agent that stops halfway can lose the container it was updating.
+- **Agents that stay on an old version:** run the command from **Agent Doctor** once on that machine. This applies mostly to Windows and to Linux agents that use the privileged helper.

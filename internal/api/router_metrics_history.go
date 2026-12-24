@@ -322,6 +322,16 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 	historyMaxPoints := chartapi.ParseWorkloadMaxPoints(query.Get("maxPoints"))
 	startMs := start.UnixMilli()
 	endMs := end.UnixMilli()
+	// A bucket is stamped at its midpoint, and the newest one is still filling,
+	// so on a long range its time can be hours ahead of now. No reading was
+	// taken after the window ends. Seconds of lead are left alone: moving those
+	// would give a stored reading a new time on every request.
+	withinWindow := func(tsMs int64) int64 {
+		if hasCustomWindow || tsMs-endMs > time.Minute.Milliseconds() {
+			return min(tsMs, endMs)
+		}
+		return tsMs
+	}
 	strictBudgetBucketSecs := func(firstTs, lastTs, initialBucket int64) int64 {
 		b := initialBucket
 		if b < 2 {
@@ -433,13 +443,10 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 				continue
 			}
 			tsMs := time.Unix(k+(bucketSecs/2), 0).UnixMilli()
-			if hasCustomWindow {
-				if tsMs < startMs {
-					tsMs = startMs
-				} else if tsMs > endMs {
-					tsMs = endMs
-				}
+			if hasCustomWindow && tsMs < startMs {
+				tsMs = startMs
 			}
+			tsMs = withinWindow(tsMs)
 			apiPoints = append(apiPoints, metricsHistoryPoint{
 				Timestamp: tsMs,
 				Value:     b.sum / float64(b.count),
@@ -456,7 +463,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 		apiPoints := make([]metricsHistoryPoint, len(points))
 		for i, p := range points {
 			apiPoints[i] = metricsHistoryPoint{
-				Timestamp: p.Timestamp.UnixMilli(),
+				Timestamp: withinWindow(p.Timestamp.UnixMilli()),
 				Value:     p.Value,
 				Min:       p.Min,
 				Max:       p.Max,
@@ -754,6 +761,11 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 				}
 				record("host", readingSightingsLapsed(host.SourceStatus), host.AgentID(), host.ID())
 			}
+			for _, pool := range readState.StoragePools() {
+				if pool != nil {
+					record("storage", readingSightingsLapsed(pool.SourceStatus), pool.SourceID(), pool.ID())
+				}
+			}
 			// A Docker row's own readings and its containers arrive in the
 			// Docker report, so its Docker sighting decides.
 			for _, host := range readState.DockerHosts() {
@@ -889,17 +901,20 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 			}
 			points["cpu"] = monitoring.MetricPoint{Timestamp: now, Value: chartapi.ProxmoxModelCPURatioPercent(node.CPU)}
 			points["memory"] = monitoring.MetricPoint{Timestamp: now, Value: node.Memory.Usage}
-			points["disk"] = monitoring.MetricPoint{Timestamp: now, Value: node.Disk.Usage}
+			if diskPercent, ok := unifiedresources.DiskUsagePercent(node.Disk); ok {
+				points["disk"] = monitoring.MetricPoint{Timestamp: now, Value: diskPercent}
+			}
 			if temperature := models.PrimaryCPUTemperatureCelsius(node.Temperature); temperature != nil {
 				points["temperature"] = monitoring.MetricPoint{Timestamp: now, Value: *temperature}
 			}
 		case "storage":
 			storage := findStorage(resourceID)
 			if storage != nil {
-				usagePercent := float64(0)
-				if storage.Total > 0 {
-					usagePercent = (float64(storage.Used) / float64(storage.Total)) * 100
+				// No capacity (inactive or unmounted) is not 0% used.
+				if storage.Total <= 0 || rowLapsed("storage", storage.ID) {
+					return points
 				}
+				usagePercent := (float64(storage.Used) / float64(storage.Total)) * 100
 				points["disk"] = monitoring.MetricPoint{Timestamp: now, Value: usagePercent}
 				points["usage"] = monitoring.MetricPoint{Timestamp: now, Value: usagePercent}
 				points["used"] = monitoring.MetricPoint{Timestamp: now, Value: float64(storage.Used)}
@@ -908,7 +923,8 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 				return points
 			}
 			resource := findUnifiedStorage(resourceID)
-			if resource == nil {
+			if resource == nil || rowLapsed("storage", resource.ID) ||
+				(resource.Total <= 0 && resource.Percent <= 0) {
 				return points
 			}
 			usagePercent := resource.Percent
@@ -929,11 +945,9 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 			}
 			points["cpu"] = monitoring.MetricPoint{Timestamp: now, Value: host.CPUUsage}
 			points["memory"] = monitoring.MetricPoint{Timestamp: now, Value: host.Memory.Usage}
-			diskPercent := float64(0)
-			if len(host.Disks) > 0 {
-				diskPercent = host.Disks[0].Usage
+			if diskPercent, ok := unifiedresources.HostDiskUsagePercent(host.Disks); ok {
+				points["disk"] = monitoring.MetricPoint{Timestamp: now, Value: diskPercent}
 			}
-			points["disk"] = monitoring.MetricPoint{Timestamp: now, Value: diskPercent}
 		case "agent":
 			nodeID := resourceID
 			host := findHost(resourceID)
@@ -967,7 +981,9 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 			}
 			points["cpu"] = monitoring.MetricPoint{Timestamp: now, Value: chartapi.ProxmoxModelCPURatioPercent(node.CPU)}
 			points["memory"] = monitoring.MetricPoint{Timestamp: now, Value: node.Memory.Usage}
-			points["disk"] = monitoring.MetricPoint{Timestamp: now, Value: node.Disk.Usage}
+			if diskPercent, ok := unifiedresources.DiskUsagePercent(node.Disk); ok {
+				points["disk"] = monitoring.MetricPoint{Timestamp: now, Value: diskPercent}
+			}
 			if temperature := models.PrimaryCPUTemperatureCelsius(node.Temperature); temperature != nil {
 				points["temperature"] = monitoring.MetricPoint{Timestamp: now, Value: *temperature}
 			}

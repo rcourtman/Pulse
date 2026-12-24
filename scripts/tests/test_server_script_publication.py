@@ -164,6 +164,9 @@ else
     fi
 fi
 record completion
+# The archive and source fragments end before the installer's start step. The
+# complete main flows have to settle the restart themselves.
+case "$FLOW" in archive|source) PULSE_RESTART_OWED="" ;; esac
 '''
 
 

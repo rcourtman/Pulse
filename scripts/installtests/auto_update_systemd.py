@@ -107,6 +107,7 @@ install_pulse_archive "$PULSE_NATIVE_ROOT/archives/pulse-$2-linux-amd64.tar.gz" 
 # Fail after real signed replacement, not before the interesting transaction.
 case "${PULSE_NATIVE_FAULT:-}" in installer|restore) exit 23 ;; esac
 if [[ "$PULSE_WAS_ACTIVE" == true ]]; then
+    PULSE_RESTART_OWED=""  # as start_pulse does, which this stands in for
     systemctl start "$SERVICE_NAME"
 fi
 '''

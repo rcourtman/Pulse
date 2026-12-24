@@ -433,14 +433,14 @@ func TestExtractTempInput(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			result := extractTempInput(tc.input)
+			result := ExtractTempInput(tc.input)
 			if tc.isNaN {
 				if !math.IsNaN(result) {
-					t.Errorf("extractTempInput() = %v, want NaN", result)
+					t.Errorf("ExtractTempInput() = %v, want NaN", result)
 				}
 			} else {
 				if result != tc.expected {
-					t.Errorf("extractTempInput() = %v, want %v", result, tc.expected)
+					t.Errorf("ExtractTempInput() = %v, want %v", result, tc.expected)
 				}
 			}
 		})

@@ -120,7 +120,8 @@ describe('History interpretation help', () => {
     const checkText = text(check!);
     expect(checkText).toContain('shortest range that includes the stop');
     expect(checkText).toContain('Compare observation times');
-    expect(checkText).toContain('Lines can span gaps');
+    expect(checkText).toContain('The line breaks where readings stopped');
+    expect(checkText).toContain('A short stop can still be spanned');
     expect(checkText).toContain(getHistoryReadoutLabel('native', false));
     expect(checkText).toContain('can show readings the device saved while Pulse was off');
     expect(checkText).toContain(`${getHistoryReadoutLabel('mixed', false)} can mix sources`);
