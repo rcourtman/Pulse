@@ -1221,6 +1221,10 @@ That same delivery boundary also owns SMTP mailbox normalization. `From`,
 recipient, and `Reply-To` inputs must be parsed as canonical mailboxes before
 headers or SMTP envelope commands are constructed, so notification delivery
 cannot treat raw config strings as header fragments or `RCPT TO` input.
+When the server permanently refuses some recipients, the message still goes to
+the ones it accepted. An alert or recovery then settles as delivered and the
+refusal is logged, while a Test send reports the refused address. A temporary
+refusal ends the attempt before `DATA`, so its retry cannot duplicate mail.
 That same SMTP boundary also owns MIME-safe body construction. Text and HTML
 payloads must be emitted through canonical multipart writers with encoded body
 parts instead of being concatenated directly into handcrafted message bodies.
