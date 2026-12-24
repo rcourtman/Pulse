@@ -11,6 +11,9 @@ first.** Do not run Diagnostics, force guest-agent probes or repeat a backup to
 fill a report. A successful backup task or responsive console alone does not
 establish safe recovery.
 
+If you have an error message, look it up under
+[Find your error message](#find-your-error-message).
+
 - **Not sure which version is affected:** distinguish the
   [running server, reported agent and update target](TROUBLESHOOTING.md#find-the-running-server-and-agent-versions).
   A helper's selected release or an agent's target is not its running version.
@@ -107,6 +110,94 @@ establish safe recovery.
 If none fits, use [Getting Help](TROUBLESHOOTING.md#-getting-help).
 Review evidence locally before sharing it; unknown or unavailable details are
 valid, and a full configuration, journal or network export is not required.
+
+## Find your error message
+
+Look for the words on your screen or in the log. Each row says what they mean
+and where to go next. If only part of the text matches, compare the wording:
+`401` and `403`, for example, need different fixes.
+
+### Signing in and first setup
+
+| Message | What it means and what to do |
+| --- | --- |
+| `Invalid username or password` | The name or password is wrong, or an environment variable supplies a different one. See [login checks](#invalid-username-or-password-after-setup) or [I forgot my password](#i-forgot-my-password). |
+| `Account locked` or `Account is now locked for 15 minutes` | Five failed attempts lock that username or address for 15 minutes. Wait. Clearing cookies does not help. See [Cannot login](#cannot-login--401-unauthorized). |
+| `Too many requests` or `Rate limit exceeded` | Requests came too fast. It does not mean the password is wrong. Wait a minute, and stop any script or browser tab that keeps retrying. |
+| `Pulse did not send a usable reply` (`Failed to connect to server` in `v6.11.0` and earlier) | The login page loaded, but then Pulse stopped answering, or a proxy answered in its place. Check that Pulse is running: see [Connection refused](#connection-refused). |
+| `Invalid bootstrap token` or `requires the bootstrap token` | First-time setup needs the one-time token from the server. See [bootstrap token errors](#a-fresh-installs-bootstrap-token-was-missed). |
+| `CSRF origin validation failed` | Pulse blocked a change because it seemed to come from another address. Behind a proxy, the public address is probably not passed on. See [reverse proxy checks](REVERSE_PROXY.md#other-issues). |
+| OIDC or SAML error after returning from your provider | Look up the code in the [single sign-on error list](OIDC.md#-troubleshooting). |
+
+### Opening Pulse and live updates
+
+| Message | What it means and what to do |
+| --- | --- |
+| `ERR_CONNECTION_REFUSED` in the browser | Nothing is listening at that address and port. See [Connection refused](#connection-refused). |
+| `502 Bad Gateway` | Your proxy cannot reach Pulse. Check the proxy's target address and port. See [reverse proxy checks](REVERSE_PROXY.md#other-issues). |
+| `Pulse did not answer its health check` or `Pulse is not answering` | The server is stopped, still starting or unreachable from this browser. |
+| `Live updates are disconnected` | The server answers, but the live connection does not. Behind a proxy, see [live updates do not work behind a proxy](#live-updates-do-not-work-behind-a-proxy). |
+| `Live updates have stalled` or **Updates stalled** | The server cannot finish preparing dashboard data. Proxy settings do not cause this. See [dashboard delivery checks](TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled). |
+| **Stale**, **Collection error** or **Poll failed** beside a reading | Pulse is showing the last known value. See [what the status words mean](FAQ.md#no-data-showing). |
+| `encryption key not found but encrypted data exists` | Pulse stops at startup because its key file is missing. Do not delete anything. See [encryption key not found](#encryption-key-not-found). |
+
+### Connecting to Proxmox, PBS and other platforms
+
+| Message | What it means and what to do |
+| --- | --- |
+| `Connection refused` | The address answered, but nothing listens on that port. Check the port: 8006 for Proxmox VE and Mail Gateway, 8007 for PBS. See [Connection refused](#connection-refused). |
+| `Host not found` or `no such host` | The Pulse server cannot look up that name. Fix DNS on the Pulse server or in its container, or use the IP address. |
+| `No network route to host` or `Connection timed out` | A firewall, VLAN or stopped host is in the way. Test the path from the Pulse server, not from your computer. |
+| `Authentication failed` or HTTP `401` | The user name or API token is wrong, expired or deleted. Include the realm, for example `root@pam`, and the token ID as well as its secret. |
+| `Permission denied` or HTTP `403` | The login works, but the account or token lacks a permission. See [Check Permissions](#check-permissions-proxmox) and [PBS permissions](PBS.md#pbs-permissions). |
+| `TLS certificate not trusted`, `x509`, or `certificate signed by unknown authority` | Pulse does not trust that server's certificate. See [certificate validation failed](#proxmox-or-pbs-certificate-validation-failed). |
+| `TLS fingerprint changed` | The certificate differs from the one you saved. It may have been renewed. Verify it on the server before you accept it. See [renewal and saved fingerprints](#certificate-renewal-and-saved-fingerprints). |
+| `infrastructure redirects must stay on the same origin` | The saved address redirects somewhere else. See [HTTP to HTTPS redirect](#proxmox-or-pbs-rejects-an-http-to-https-redirect). |
+| `Configuration saved but failed to apply changes` | The change was saved, but monitoring has not picked it up. See [saved but not applied](#infrastructure-changes-were-saved-but-not-applied). |
+
+### Installing and running the agent
+
+| Message | What it means and what to do |
+| --- | --- |
+| `Pulse rejected this agent's API token (401 Unauthorized)` or `(403 Forbidden)` | The token was deleted, has expired or lacks the right scope. See [agent lookup returns 401 or 403](UNIFIED_AGENT.md#agent-lookup-returns-http-401-or-403). |
+| `had monitoring stopped at` and `cannot report again` | Someone removed this host in Pulse. See [a removed agent cannot report again](#a-removed-agent-cannot-report-again). |
+| `Downloaded file is not a valid` executable, or `did not provide checksum header` | The download was not the Pulse agent. See [the agent download is refused](#the-agent-download-is-refused). |
+| `Plain HTTP requires a local or private address` or `Could not run the downloaded agent` | See [agent URL and executable checks](UNIFIED_AGENT.md#agent-url-and-executable-checks). |
+| `Not enough free disk space` | See [installer disk space](UNIFIED_AGENT.md#installer-fails-with-not-enough-free-disk-space). |
+| `registration was not confirmed` or `registration failed` for Proxmox | The agent runs, but Pulse has no matching Proxmox connection yet. See [Proxmox registration did not finish](#proxmox-registration-did-not-finish). |
+| `Agent exec token refused` | Another token already belongs to this agent. See [commands enabled but blocked](UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked). |
+| `permission denied` on the Docker socket | See [permission denied (Docker)](UNIFIED_AGENT.md#permission-denied-docker). |
+| `Docker / Podman command agent is not connected` | See [command agent is not connected](DOCKER.md#command-agent-is-not-connected). |
+
+### Missing readings
+
+| What you see | What it means and what to do |
+| --- | --- |
+| A dash for a VM's disk usage | Pulse cannot read inside the guest. It is not zero. See [VMs show "-"](#vms-show---for-disk-usage). |
+| No CPU or board temperature | See [Temperature data missing](#temperature-data-missing). |
+| No SMART health or disk temperature | See [SMART data missing](#smart-data-missing). |
+| Memory near 100% in Pulse but not in the guest | Cache may be counted as used. See [guest memory](#guest-memory-is-high-but-available-memory-is-plentiful). |
+| PVE backups or PBS backups are missing | See [PVE backups not showing](UNIFIED_AGENT.md#pve-backups-not-showing-recovery) or [no PBS backups are listed](PBS.md#pbs-status-and-jobs-work-but-no-backups-are-listed). |
+
+### Notification errors
+
+| Message | What it means and what to do |
+| --- | --- |
+| `webhook URL resolves to private IP` or `localhost are not allowed` | Pulse blocks internal webhook addresses until you allow them. See [Webhooks failing](#webhooks-failing). |
+| `SMTP auth failed`, `STARTTLS failed` or `TLS dial failed` | See [Emails not sending](#emails-not-sending). |
+| `local rate limit exceeded` or `rate limit exceeded for webhook` | Pulse is slowing its own sending: by default 60 emails a minute, and 10 calls a minute for each webhook. See [notification delivery](FAQ.md#alert-notifications-not-arriving-or-showing-not-retried-or-rate-limited). |
+| `message text is empty` from Telegram | See [the Telegram fix](#telegram-test-works-but-real-alerts-say-message-text-is-empty). |
+| Test works, real alerts do not arrive | See [Test succeeds but real alerts are missing](#test-succeeds-but-real-alerts-are-missing). |
+
+### Updating Pulse
+
+| Message | What it means and what to do |
+| --- | --- |
+| **Update failed** | Pulse keeps the reason in Update History. See [Update failed](AUTO_UPDATE.md#update-failed). |
+| No update button | See [Update button not showing](AUTO_UPDATE.md#update-button-not-showing). |
+| The update stops while extracting | The server is probably short of memory. See [update stalls](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host). |
+| Pulse does not start after an update | See [Service won't restart](AUTO_UPDATE.md#service-wont-restart-after-update). |
+| `Pulse Pro runtime required` | Your licence is active, but the free build is running. See [Switching to the Pulse Pro runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime). |
 
 ## ⚡ Quick Fixes
 
@@ -242,6 +333,21 @@ If no local password has ever been set, there is nothing to reset. Follow
 token for that instance, using its actual data directory. Enter it only in the
 Pulse setup screen, not in command arguments, URLs or issue reports.
 
+- **`Invalid bootstrap token. Please check and try again.`**: the token does not
+  match this server. Read it again from the instance you are setting up and
+  copy the whole line without spaces. A token from another container or an
+  older data directory does not work.
+- **`That looks like the encrypted .bootstrap_token file contents`**: you pasted
+  the file, not the token. Run the `bootstrap-token` command for your platform
+  and paste what it prints.
+- **`Initial security setup requires the bootstrap token when accessed outside
+  localhost`**: enter the token on the setup screen first.
+- **`Too many bootstrap token validation attempts`**: wait a minute, then try
+  once more.
+- **`Bootstrap token unavailable`**: Pulse could not read its data directory.
+  Check that the directory is mounted and that the Pulse service account can
+  write to it, then restart Pulse.
+
 ### Port change didn't take effect
 
 The web UI and API listen on `FRONTEND_PORT` (default `7655`). The deprecated
@@ -312,7 +418,7 @@ Use observations from the original failure, not a new diagnostic run:
 | Pulse's page does not open | Check the [installation and service distinction](INSTALL.md#installation-did-not-reach-a-usable-server) and [connection path](#connection-refused). A healthy response from another address, proxy or earlier time does not establish this page's availability. |
 | Sign-in succeeds and the page stays on “Connecting to Pulse” | Authentication worked for that attempt; the dashboard still did not become usable. A successful `/ws` upgrade or welcome message opens the transport, but does not establish receipt of initial state. It does not identify a lock owner or prove a proxy, browser-cache or credential fault. |
 | The dashboard opens but readings stop advancing | Compare the affected resource's last visible observation with the original incident time. An open connection does not prove that collection or delivery continues. A current value, a retained value and stored History are separate evidence. On the [Map](MAP.md#read-the-map), healthy green dots switch to **not reporting** after two minutes without a new sample while keeping warnings, critical findings and powered-off states visible. Follow the [missing-data checks](FAQ.md#no-data-showing) for the affected source. |
-| Resources look **Stale** or show an offset `...m ago` age on one browser or behind a reverse proxy | Compare the same resource on another device or check whether the workstation or proxy clock is ahead or behind the Pulse server. Live metrics with an offset age point to browser or proxy clock skew rather than stopped collection. Current builds anchor relative ages and staleness checks to live Pulse server wall time using same-origin non-cached HTTP `Date` headers and WebSocket `pong` timestamps (published releases through `v6.10.0` still compare against the raw browser clock). See [stale telemetry and server-anchored clocks](UNIFIED_RESOURCES.md#stale-workload-telemetry) and [reverse-proxy clock checks](REVERSE_PROXY.md#other-issues). |
+| Resources look **Stale** or show an offset `...m ago` age on one browser or behind a reverse proxy | Compare the same resource on another device or check whether the workstation or proxy clock is ahead or behind the Pulse server. Live metrics with an offset age point to browser or proxy clock skew rather than stopped collection. Pulse `v6.11.0` and later use the server's clock for ages, so update an older server. See [stale telemetry and server-anchored clocks](UNIFIED_RESOURCES.md#stale-workload-telemetry) and [reverse-proxy clock checks](REVERSE_PROXY.md#other-issues). |
 
 Keep the failure time and timezone, running server version and exact displayed
 message when already available. If you already have browser network evidence,
@@ -343,6 +449,53 @@ build holds the slot for at least 30 seconds, and
 `action: "state_build_stall_cleared"` when the slot is released. Preserve those
 log entries before restarting and see [System Health](API.md#system-health) for
 the exact fields and size limits.
+
+### Live updates do not work behind a proxy
+
+Pulse opens, but the header stays on **Disconnected** or **Reconnecting...**. The
+Pulse log can contain one of these messages:
+
+- `WebSocket rejected - origin is private but peer is public (potential CSWSH)`
+- `WebSocket connection rejected - not from allowed local/private network`
+- `WebSocket connection rejected due to CORS`
+
+They mean that the address in your browser does not match the address the proxy
+passes to Pulse, so Pulse refuses the live connection.
+
+1. Make the proxy forward WebSocket upgrades and keep the public `Host` header.
+   Use the [configuration for your proxy](REVERSE_PROXY.md#-quick-configs).
+2. Send `X-Forwarded-Proto: https` on HTTPS routes. If the proxy changes `Host`,
+   send `X-Forwarded-Host` too.
+3. Add only the proxy's own address to `PULSE_TRUSTED_PROXY_CIDRS`. Pulse
+   ignores forwarded headers from any other address. See
+   [Before configuring the proxy](REVERSE_PROXY.md#before-configuring-the-proxy).
+
+Do not set the allowed origins to `*` to get past this. An exact entry in
+**CORS Allowed Origins** is only for a separate app at another address: see
+[CORS errors](#cors-errors).
+
+### Encryption key not found
+
+Pulse stops at startup and logs `Failed to initialize config persistence` with
+one of these messages:
+
+- `encryption key not found but encrypted data exists`
+- `existing encryption key ... is invalid; refusing to replace it`
+
+Pulse encrypts saved passwords and tokens with the `.encryption.key` file in its
+data directory (`/data` in Docker, `/etc/pulse` on systemd and LXC). The
+encrypted files are there, but the matching key is missing or damaged. This
+usually follows a move, a restore that skipped hidden files, or a volume that is
+not mounted.
+
+1. Stop Pulse and check that the correct data volume or directory is mounted.
+2. Restore `.encryption.key` from the same backup as the encrypted files. Keep
+   its owner and its private file permissions.
+3. Start Pulse and check your saved connections.
+
+In `v6.11.0` and earlier the message also offers to delete all `.enc*` files. **Do not do that while a
+backup of the key may exist.** It permanently removes the saved connections and
+credentials in those files. A new key cannot read the old files.
 
 ### Proxmox or PBS rejects an HTTP to HTTPS redirect
 
@@ -662,15 +815,20 @@ for the different results and evidence to retain.
 
 Clear the Event, user search, Outcome and Verification filters (or use
 **Clear all filters** in the empty-state message), and check the selected
-organisation first. A query error is not an empty history. **Pulse Pro runtime
-required** means an active licence is running on the public community runtime;
-use the panel's **Switch to Pulse Pro** button, which opens **Plans &
-Billing**, or **Download Pulse Pro** from `https://pulserelay.pro/download.html`
-on a deployment the Plan tab cannot switch, rather than buying another
-licence or resetting storage. Without the audit capability, reads and exports
-are gated, but Pulse still attempts to capture events persistently on all
-plans. **Console Logging Only** can also reflect unavailable persistent
-storage: inspect the bounded startup logs for audit initialisation errors.
+organisation first. A query error is not an empty history.
+
+- **Pulse Pro runtime required** means that your licence is active but the free
+  build is running. Use the panel's **Switch to Pulse Pro** button, which opens
+  **Plans & Billing**, or **Download Pulse Pro** from
+  `https://pulserelay.pro/download.html` on a deployment the Plan tab cannot
+  switch. Do not buy another licence or reset data.
+- Without the audit capability, you cannot read or export the log, but Pulse
+  still attempts to capture events persistently on all plans.
+- If Pulse cannot open its audit database, it writes events only to its own log.
+  Look in the bounded startup logs for
+  `Failed to initialize global SQLite audit logger; falling back to console logger`,
+  then check the data directory's free space and permissions.
+
 Do not change passwords or create tokens merely to populate the panel.
 
 #### Audit Log verification fails for older events
@@ -724,13 +882,11 @@ to report a disagreement.
 | Single online parity disk and five data disks | Pulse's `numProtected` counts online parity devices: **1**, not five protected data disks. That count alone does not prove complete protection or healthy disks. |
 | No matching native observation, an old reading or an unknown version | The comparison is unavailable, not a healthy result. `STARTED` alone does not establish array health. |
 
-For the healthy partially populated topology in [#1788](https://github.com/rcourtman/Pulse/issues/1788),
-seventeen empty data slots wrongly contributed to `numMissing`. The final
-correction treats `fsType=auto` as a placeholder at agent collection, server
-ingestion and storage-health assessment. **Pulse v6.5.0 contains this correction
-in the server and Unified Agent**; an earlier preview retest failed before
-this final correction. This does not establish that a current alert has the
-same cause or that the reporter's installation has recovered.
+**Pulse v6.5.0 and later** ignore empty slots that only report `fsType=auto`,
+in both the server and the Unified Agent
+([#1788](https://github.com/rcourtman/Pulse/issues/1788)). If either one is
+older, update it. The fix does not prove that a current alert has the same
+cause, or that an affected installation has recovered.
 
 If existing native status shows no missing assigned members but Pulse disagrees,
 preserve the mismatch rather than suppressing the check or changing the array.
@@ -812,7 +968,7 @@ interface; a raw network or configuration dump is not needed.
   with the [cross-installation identity checks](#monitoring-is-mixed-between-proxmox-installations),
   not an agent update or re-enrolment command.
 - Open an outdated-agent notice or
-  `/settings/infrastructure?agentDoctor=1` to open **Agent Doctor** and
+  `/settings/infrastructure/agent-doctor` to open **Agent Doctor** and
   copy the platform-specific command for each reported host. This is a manual
   handoff; Pulse does not remotely execute the command.
 - Administrators can call the read-only Agent Fleet Doctor endpoint,
@@ -843,6 +999,60 @@ interface; a raw network or configuration dump is not needed.
   (including `Interrupted` when a restart or out-of-memory stop ended the run)
   and follow [Update History](AUTO_UPDATE.md#update-history).
 
+#### A removed agent cannot report again
+
+The agent log says that the host, Docker host or Kubernetes cluster
+`had monitoring stopped at ... and cannot report again`. Someone removed it in
+Pulse, and Pulse now refuses its reports so that it does not come straight back.
+
+To bring it back, open **Settings → Infrastructure → Agent Doctor**
+(`/settings/infrastructure/agent-doctor`), select the agent and choose **Allow
+re-enrol**. It returns with its next report. If it is not listed there, generate
+a new install command under **Install on a host** and run it on that machine. An
+old token does not clear the block. For a host agent, the block also ends by
+itself 24 hours after the removal.
+
+Some versions of the message name an **Allow reconnect** button. It is the same
+control: the button is labelled **Allow re-enrol**.
+
+If you meant to remove the agent, [uninstall it](UNIFIED_AGENT.md#uninstall) on
+that machine so that it stops trying.
+
+#### The agent download is refused
+
+The installer refuses to install the file it downloaded and says one of these:
+
+- `Downloaded file is not a valid linux ELF executable.` (or `macOS executable`)
+- `Server did not provide checksum header; refusing install.`
+- `Agent binary download did not include checksum header`
+
+The file did not come from Pulse as expected. Usually the address leads to a
+login page, a proxy error page or a cache, or the proxy removes the
+`X-Checksum-Sha256` header.
+
+1. Check the server address in the command. Use the address of Pulse itself, and
+   include the port only once.
+2. If a proxy adds its own sign-in, let the `/download/` and `/install.sh` paths
+   through to Pulse without it, or use an address that reaches Pulse directly.
+3. Make the proxy pass Pulse's response headers unchanged, then run the
+   command again.
+
+Do not install a file you downloaded by hand to get past the check.
+
+#### Proxmox registration did not finish
+
+- **`Proxmox pve registration was not confirmed within ~30s. The agent keeps
+  retrying in the background.`** The agent is installed. Wait a few minutes, then
+  look for the node in **Settings → Infrastructure**. If it does not appear, read
+  the [agent log](UNIFIED_AGENT.md#collect-agent-logs-safely) and see
+  [auto-registration times out](UNIFIED_AGENT.md#proxmox-or-pbs-auto-registration-times-out-or-queues).
+- **`Proxmox pve registration failed:`** followed by `this agent's token cannot
+  create one`. Pulse has no connection for this node, and the agent's token may
+  not add one. Generate a new command under **Settings → Infrastructure →
+  Install on a host** and run it on that Proxmox host.
+
+For a Proxmox Backup Server the messages say `pbs` instead of `pve`.
+
 #### Removed Pulse server but `pulse-agent` still logs connection failures
 
 Removing the Pulse server does not remove agent services installed on monitored
@@ -866,55 +1076,19 @@ managers.
 
 #### Filter Pulse's systemd journal by severity
 
-Current systemd installs preserve Pulse's structured log level as the journal
-priority. For warnings and more important records, use this bounded Bash reader
-on the Pulse host, with an account authorised to read its journal. In Proxmox
-LXC, run it inside the Pulse container, not on the Proxmox host. Substitute the
-actual service name (`pulse-backend` on some older installs) and original
-incident's time window; no new action or request ID is needed.
+Current systemd installs keep Pulse's log level as the journal priority. To see
+only warnings and errors, take the systemd reader from
+**Inspect Notification Logs** further down and replace its `journalctl` line
+with this one:
 
 ```bash
-# systemd / Proxmox LXC — warning and higher priority
-(
-umask 077
-for tool in timeout bash head mktemp wc rm cat; do
-  command -v "$tool" >/dev/null 2>&1 || {
-    printf 'Log read unavailable: required tool %s is missing; no unbounded fallback.\n' "$tool" >&2
-    exit 1
-  }
-done
-if ! pulse_log_file=$(mktemp "${TMPDIR:-/tmp}/pulse-log.XXXXXX" 2>/dev/null); then
-  printf 'Log read unavailable: private temporary file could not be created.\n' >&2
-  exit 1
-fi
-trap 'rm -- "$pulse_log_file"' EXIT
-if timeout --signal=KILL 8s bash -o pipefail > "$pulse_log_file" 2>/dev/null <<'PULSE_LOG_READ'
 journalctl -u pulse -p warning --since '15 minutes ago' --lines 200 --no-pager 2>&1 | head -c 262145
-PULSE_LOG_READ
-then
-  if ! pulse_log_bytes=$(wc -c < "$pulse_log_file" 2>/dev/null); then
-    printf 'Log read unavailable: excerpt size could not be checked.\n' >&2
-    exit 1
-  fi
-  if [ "$pulse_log_bytes" -gt 262144 ]; then
-    printf 'Log read unavailable: excerpt exceeds 256 KiB; no partial excerpt shown.\n' >&2
-    exit 1
-  fi
-  cat -- "$pulse_log_file"
-else
-  pulse_log_status=$?
-  printf 'Log read unavailable (exit %s); no partial excerpt shown.\n' "$pulse_log_status" >&2
-  exit "$pulse_log_status"
-fi
-)
 ```
 
-This requires **GNU `timeout`** and the listed local utilities, reads at most
-200 records from the last 15 minutes, and limits the excerpt to **256 KiB**.
-The eight-second hard deadline covers the reader and byte limiter together.
-A failed, oversized or timed-out read is unavailable, not an empty warning
-search; no partial excerpt is shown. Stop if a utility or journal access is unavailable; do not
-use an unbounded substitute. These local excerpts are **not sanitised**; follow
+Keep the rest of that script: it sets the time and size limits. In Proxmox LXC,
+run it inside the Pulse container, not on the Proxmox host. Use the actual
+service name (`pulse-backend` on some older installs) and the time of the
+original incident. The output is **not sanitised**. Follow
 [log-sharing precautions](#inspect-notification-logs) before sharing any line.
 
 The stored message remains JSON (`"level":"warn"`, for example), while
@@ -1081,7 +1255,7 @@ row is not proof that Proxmox deleted the job.
 | Observation in Pulse | What to compare | What it does not establish |
 | --- | --- | --- |
 | **Pending**, with current sync times | The same job's outcome, failures and error in Proxmox. Pulse can retain sync times without a usable outcome for its Healthy/Pending classification. | Pending alone does not prove a job is waiting or failed. A recent time, zero displayed failures or no displayed error alone does not prove success. |
-| Old sync times or an overdue next sync | The same job's existing native last/next sync and outcome. Record whether actual sync times advance during ordinary polling. | A changing “ago” or “overdue” label reflects advancing server-anchored time, not evidence of a new poll. Relative ages and schedule countdowns anchor to live Pulse server wall time (from same-origin non-cached HTTP `Date` headers and WebSocket `pong` timestamps, never snapshot `lastUpdate`, with a 2.5 s engage and 1.5 s release deadband so synced browsers stay at 0 ms offset), so workstation clock skew does not turn live syncs falsely overdue. A Healthy pill does not establish current inventory or a running scheduler. |
+| Old sync times or an overdue next sync | The same job's existing native last/next sync and outcome. Record whether actual sync times advance during ordinary polling. | A changing “ago” or “overdue” label reflects advancing server-anchored time, not evidence of a new poll. Ages and countdowns follow the Pulse server's clock, so a wrong clock on your computer does not make a sync look overdue. A Healthy pill does not establish current inventory or a running scheduler. |
 | Empty inventory, missing tab or load error | Whether the expected jobs still exist in Proxmox, which Pulse connection owns them, and any displayed read error. | Missing or failed collection is unknown, not an empty healthy result. Correcting a status pill does not establish lifecycle or polling recovery. |
 
 For one affected job, expand its row using the control beside **Guest**;
@@ -1178,6 +1352,24 @@ prove thaw; a frozen or unresponsive guest needs the separate
   restrictions merely to fill a temperature row. Retain output privately and
   follow the [platform-specific guide](TEMPERATURE_MONITORING.md) for any needed
   setup change during a maintenance window.
+
+#### SMART data missing
+
+Disk health and temperature come from `smartctl` on the machine that holds the
+disks. Check there, not in the Pulse container:
+
+- `smartmontools` is installed, and the agent runs as `root` or has permission to
+  run `smartctl`. Without `smartctl` the agent skips disk health and reports
+  everything else.
+- On a NAS, `smartctl` may be outside the service's normal path. Set
+  `PULSE_SMARTCTL_PATH` to its full path and restart the agent.
+- **Standby** is not a fault. Pulse does not wake a sleeping disk, so health and
+  temperature return when the disk is next in use.
+- The disk is not excluded with `--disk-exclude` or `PULSE_DISK_EXCLUDE`.
+- A virtual disk inside a VM usually has no SMART data. Install the agent on the
+  physical host instead.
+
+See [S.M.A.R.T. disk health](UNIFIED_AGENT.md#smart-disk-health).
 
 #### Container CPU differs from Docker or Podman stats
 
@@ -1653,23 +1845,10 @@ alert was generated, routed or delivered to the intended recipient.
 
 - Open **Alerts → Notifications**. If **Notifications are paused** is shown,
   configured destinations and a successful test do not enable real delivery.
-  Turn delivery on there only when you intend to send alerts. The
-  **Notifications** tab and destination links (**Review delivery activity**,
-  **Set up where alerts go**, **Manage destinations**) require an
-  organization-manager or instance-administrator browser session (or an API
-  token with `settings:read`) and are hidden in read-only sessions. The
-  **Thresholds** and **Schedule** tabs, **Send notifications**, **Turn on
-  delivery**, and **Clear All History** follow alert-policy write authority
-  (`settingsCapabilities.alertPolicyWrite`: instance administrators,
-  organization owners/admins, browser/proxy users holding an explicit RBAC
-  `write` grant on `alerts` such as the built-in `operator` role, or API tokens
-  with `monitoring:write`, plus `settings:read` for scoped API tokens on
-  configuration tabs) and are hidden in read-only sessions. Non-admin RBAC
-  alert operators save threshold and schedule edits via
-  `PUT /api/alerts/config` without accessing `/api/notifications/*`, while
-  existing escalation targets are preserved on **Schedule**. Viewers without
-  notification-health access skip `GET /api/notifications/health` checks so
-  they do not see a false `Notification delivery status is unavailable` banner.
+  Turn delivery on there only when you intend to send alerts. If you cannot see
+  the **Notifications** tab, your account may not change notification settings:
+  ask an administrator with notification settings access to review delivery
+  activity. See [who can change alert settings](ALERTING.md#read-delivery-health-and-status-banners).
 - Check the affected alert, the destination's **Enabled** state and
   [minimum severity and tag filters](CONFIGURATION.md#destination-severity-and-tag-routing).
   Both must match: an empty tag filter does not bypass minimum severity, and
@@ -1712,29 +1891,15 @@ alert was generated, routed or delivered to the intended recipient.
 Pulse shows a delivery warning for failed or dead-lettered notifications in its
 persistent queue, not for every recoverable retry. Authentication,
 configuration, rejected, and TLS failures stop automatic retries as soon as they
-are classified, even with attempts left. On **Alerts → Notifications**,
-non-retryable causes (**Authentication failure**, **Configuration problem**,
-**Rejected by destination**, and **TLS failure**) carry a **Not retried** tag
-next to their count in **Failure causes (last 7 days)** and on failed rows in
-**Recent delivery activity**, where you can select a cause or use the **Cause
-(recent list)** filter chips to isolate matching attempts. When a cause is
-selected while the degraded-delivery banner is absent, **Recent delivery
-activity** shows that cause's troubleshooting guidance directly beneath the
-cause chips. When attempts span multiple destinations (outside **Held &
-deferred**), a **Destination:** filter bar (**All destinations** plus
-per-destination chips, grouping deleted webhooks under **Removed webhook**)
-narrows the list to one destination alongside the status and cause filters. When
-saved destination settings have loaded, rows for turned-off destinations show a
-**Disabled** badge, rows for deleted webhooks show a **Removed** badge, and
-failing or retrying rows for existing destinations include **Open settings** to
-jump straight to that Email, Apprise, or webhook card. If destination settings
-failed to load, Pulse omits those **Disabled**/**Removed** badges and **Open
-settings** links rather than mislabelling destinations or jumping to hidden
-editors. A terminal failure can therefore appear without exhausting the retry
-budget, and waiting alone will not resend it. See
+are classified, even with attempts left. They carry a **Not retried** tag next
+to their count in **Failure causes (last 7 days)**. A terminal failure can
+therefore appear without exhausting the retry budget, and waiting alone will not
+resend it. Select a cause to filter **Recent delivery activity**. Failed rows
+for existing destinations include **Open settings**. **Disabled** and
+**Removed** badges mark destinations that are turned off or deleted. See
 [Alerting delivery health](ALERTING.md#read-delivery-health-and-status-banners)
-and [webhook retry behaviour](WEBHOOKS.md#-delivery-contract) for HTTP exceptions,
-transient failures and the normal queued attempt limit.
+and [webhook retry behaviour](WEBHOOKS.md#-delivery-contract) for transient
+failures and the normal queued attempt limit.
 
 **Recent delivery activity** masks recognised credentials in URLs, **not all
 private information**. Older records and other error sources can still include
@@ -1826,6 +1991,16 @@ require an app password). Keep passwords in the settings form, not a diagnostic
 command or report. If the delivery error is insufficient, inspect
 [bounded notification logs](#inspect-notification-logs) locally.
 
+- **`SMTP auth failed`**: the user name or password was refused. Many providers
+  need an app password instead of your normal one.
+- **`STARTTLS failed`, `TLS dial failed` or `first record does not look like a
+  TLS handshake`**: the security mode and port do not match. Use **STARTTLS**
+  with port 587, or **TLS/SSL** with port 465.
+- **`TCP dial failed`**: Pulse cannot reach the mail server. Check the host name,
+  the port and whether your provider blocks outgoing mail.
+- **`RCPT TO failed`**: the mail server refused a recipient. Check the address
+  and whether the server lets this sender relay.
+
 Starting in `v6.12.0`, Pulse introduces itself in `EHLO` with a valid ASCII
 FQDN (preferring the host's FQDN, then the configured **From** address domain,
 then `pulse.local`), emits a unique RFC 5322 `Message-ID` on the **From**
@@ -1841,9 +2016,18 @@ hostname is not an FQDN.
 
 Follow [retained-failure recovery](#recover-retained-delivery-failures) first.
 Use the failure class and HTTP status to check the provider's endpoint and
-payload requirements. Verify reachability from the Pulse server. For an intended
-private destination, review **Settings → System → Network → Webhook Security**
-and do not broadly weaken network or TLS controls just to make a test pass.
+payload requirements. Verify reachability from the Pulse server.
+
+- **`webhook URL resolves to private IP`** or **`webhook URLs pointing to localhost are not allowed`**: Pulse
+  blocks internal addresses so that a webhook cannot reach your private services
+  by mistake. If the receiver is yours, add only its address to **Allowed
+  Private IP Ranges for Webhooks** under **Settings → System → Network →
+  Webhook Security**. Do not broadly weaken network or TLS controls just to make
+  a test pass.
+- **`webhook URLs pointing to cloud metadata services are not allowed`** (or
+  `link-local addresses`): these stay blocked whatever the list contains.
+- **`failed to resolve webhook hostname`**: the Pulse server cannot look up that
+  name. Fix DNS on the server or in its container.
 
 Starting in `v6.12.0`, Pulse automatically fits **Discord**, **Pushover**,
 **Slack**, **PagerDuty**, and **ntfy** payloads to provider limits before
@@ -2059,8 +2243,8 @@ the post. Do not paste it again to identify it or test whether it still works.
 
 - **Revoke access at its source.** Use a trusted administrator session to revoke
   the affected credential with its issuer. Manage Pulse API tokens in
-  **Settings → API Access**; Proxmox/PBS tokens and notification-provider secrets
-  need revocation at their respective providers. Removing a Pulse connection or
+  **Settings → Security → API Access**. Proxmox/PBS tokens and notification-provider
+  secrets need revocation at their respective providers. Removing a Pulse connection or
   stopping an agent is not credential revocation. A session cookie needs the
   authentication system's session-revocation procedure; clearing local browser
   cookies is not server-side revocation. Check the issuer's confirmation, not

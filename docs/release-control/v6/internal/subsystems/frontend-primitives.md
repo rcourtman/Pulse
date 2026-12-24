@@ -6712,7 +6712,8 @@ already be clear (the refresh test models that removal blur). A chart
 draws alert triggers only from the resource's own alerts
 (`getOwnAlertsForUnifiedResource`): a Docker host's Needs attention lists its
 containers' alerts, but a container's memory trigger never lands on the host's
-memory chart. Any
+memory chart. A status filter chip counts the verdict its rows show, so a Docker
+container whose dot is red or amber is never counted as Healthy. Any
 warning- or danger-toned detail row
 is lifted into a "Worth checking" section in front, whichever section owns it,
 so demotion never hides a reason a reading cannot be trusted. Guest
@@ -7385,6 +7386,11 @@ host identity only for Off, Suspended, or Unknown; powered-on hosts retain only
 the canonical health dot there. Tablet and desktop widths keep the full Power
 column, and the mobile exception badge must not replace or recolor the health
 indicator.
+A platform table column that exists only while some row needs it must not come
+and go with live updates. Once an update has shown it, it stays until the
+operator changes a filter or the layout changes; the Docker containers table's
+State, Restarts and Uptime columns follow this. Proof:
+`features/docker/__tests__/DockerContainersTable.sort.test.tsx`.
 Canonical Linux memory usage-unavailable is a first-class metric fallback,
 not a numeric zero. Shared workload bars, platform tables, drawers, and live
 history labels must render `N/A` (while retaining known capacity where useful)
@@ -9107,6 +9113,13 @@ allowed domains and allowed emails separate from group-name parsing.
 `ssoProvidersModel.test.ts` and `SSOProvidersPanel.test.tsx` pin this round
 trip, and browser verification must inspect the saved mapping in the desktop
 and narrow edit dialog.
+Each enabled provider card warns when no group is mapped to `admin`, or when an
+OIDC provider maps one but has a blank Groups Claim and so reads no groups.
+`getSSOAdminAccessNotice` owns that wording. It must say that another role can
+still grant administrator access, and its action opens the provider and focuses
+the field to fill in. The warning is display only: it must not change a
+mapping, a default role or who can sign in. A blank SAML groups attribute is
+not reported, because the provider list may omit it.
 `frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx` must keep
 page-shell titles, descriptions, and lead panel framing aligned instead of
 letting navigation/header labels drift away from the actual settings surface.

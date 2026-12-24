@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { apiErrorFromResponse } from '@/utils/apiClient';
 import { STORAGE_KEYS } from '@/utils/localStorage';
 
 const mockGetVersion = vi.fn();
@@ -171,7 +172,9 @@ describe('updateStore', () => {
   it('retries transient update-check failures before succeeding', async () => {
     mockGetVersion.mockResolvedValue(baseVersionInfo);
     mockCheckForUpdates
-      .mockRejectedValueOnce(new Error('Request failed with status 503'))
+      .mockRejectedValueOnce(
+        await apiErrorFromResponse(new Response('x'.repeat(500), { status: 503 })),
+      )
       .mockResolvedValueOnce(baseUpdateInfo);
 
     const updateStore = await loadUpdateStore();

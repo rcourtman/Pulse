@@ -115,7 +115,7 @@ class AutoUpdateChannelsAndProDocsTests(unittest.TestCase):
             "**Collection error** or **Poll failed**",
             "**Stale** or **Stale data**",
             "Server updates do not update the agent.",
-            "Docker hosts whose agent runs this release",
+            "Docker hosts with a current agent",
             "two-minute per-cycle budget (at most 60 seconds per lookup)",
             "partial container list",
             "`resource_and_descendants` maintenance window",

@@ -13,11 +13,17 @@ Pulse uses a split-configuration model to ensure security and flexibility.
 | `email.enc` | SMTP settings | 🔒 **Encrypted** |
 | `webhooks.enc` | Webhook URLs + headers | 🔒 **Encrypted** |
 | `apprise.enc` | Apprise notification config | 🔒 **Encrypted** |
+| `deadman.enc` | Outage watchdog settings, including the ping URL | 🔒 **Encrypted** |
+| `truenas.enc` | TrueNAS connections and credentials | 🔒 **Encrypted** |
+| `vmware.enc` | VMware vCenter connections and credentials | 🔒 **Encrypted** |
+| `availability_targets.enc` | Availability check targets | 🔒 **Encrypted** |
+| `relay.enc` | Pulse Mobile relay settings | 🔒 **Encrypted** |
 | `oidc.enc` | OIDC provider config | 🔒 **Encrypted** |
 | `sso.enc` | SAML/SSO provider config | 🔒 **Encrypted** |
 | `api_tokens.json` | API token records (hashed) | 🔒 **Sensitive** |
 | `ai.enc` | AI settings and credentials | 🔒 **Encrypted** |
 | `ai_patrol_apps.enc` | Addresses and credentials of the apps Patrol watches | 🔒 **Encrypted** |
+| `ai_patrol_objectives.enc` | Instructions you gave Patrol | 🔒 **Encrypted** |
 | `ai_patrol_updates.enc` | Schedules on which Patrol installs updates | 🔒 **Encrypted** |
 | `ai_patrol_containers.enc` | Names and hosts of the Docker containers Patrol instructions refer to | 🔒 **Encrypted** |
 | `ai_findings.json` | AI Patrol findings, evidence and user notes | 🔒 **Sensitive** |
@@ -25,6 +31,7 @@ Pulse uses a split-configuration model to ensure security and flexibility.
 | `ai_usage_history.json` | AI usage history | 📝 Standard |
 | `ai_chat_sessions.json` | Legacy conversations, usernames and tool inputs/results | 🔒 **Sensitive** |
 | `license.enc` | Relay/Pro/legacy Pro+/Cloud license key | 🔒 **Encrypted** |
+| `activation.enc` | Licence activation state for this instance | 🔒 **Encrypted** |
 | `report_schedules.json` | Scheduled report definitions, recipients, and last-run metadata | 🔒 **Sensitive** (encrypted when data-dir encryption is enabled) |
 | `host_metadata.json` | Private host notes, URLs, tags and AI command overrides | 🔒 **Sensitive** |
 | `docker_metadata.json` | Docker metadata cache | 📝 Standard |
@@ -38,6 +45,11 @@ Pulse uses a split-configuration model to ensure security and flexibility.
 | `sessions.json` | Persistent sessions (includes OIDC refresh tokens) | 🔒 **Sensitive** |
 | `update-history.jsonl` | Update history log (in-app updates) | 📝 Standard |
 | `metrics.db` | Persistent metrics history (SQLite) | 📝 Standard |
+| `alerts/events.db` | Alert event history | 🔒 **Sensitive** |
+| `notifications/notification_queue.db` | Queued, retained and recent deliveries, with the destination settings saved for each one | 🔒 **Sensitive** |
+| `recovery/recovery.db` | Backup and snapshot history | 🔒 **Sensitive** |
+| `resources/unified_resources.db` | Resource inventory, identity and change history | 🔒 **Sensitive** |
+| `rbac/rbac.db` | Roles and user role assignments | 🔒 **Sensitive** |
 | `audit/audit.db` | Default audit database; capture on all plans, licensed query/export | 🔒 **Sensitive** |
 | `baselines.json` | AI baseline data for anomaly detection | 📝 Standard |
 | `ai_correlations.json` | AI correlation analysis cache | 📝 Standard |
@@ -253,10 +265,8 @@ Controls runtime behavior like logging, polling intervals, and UI preferences. L
 ```json
 {
   "pvePollingInterval": 10,       // Seconds
-  "backendPort": 3000,            // Legacy (unused)
-  "frontendPort": 7655,           // Legacy (ignored; use FRONTEND_PORT)
   "logLevel": "info",             // debug, info, warn, error
-  "autoUpdateEnabled": false,     // Enable auto-update checks
+  "autoUpdateEnabled": false,     // Install updates without asking
   "adaptivePollingEnabled": false, // Smart polling for large clusters
   "allowedOrigins": "",           // CORS: empty or comma-separated exact origins
   "allowEmbedding": false,        // Allow iframe embedding
@@ -290,7 +300,7 @@ Numeric intervals are **seconds** unless noted otherwise.
 | `allowedEmbedOrigins` | Comma-separated `frame-ancestors` allowlist |
 | `webhookAllowedPrivateCIDRs` | Allowlist for private webhook targets |
 | `updateChannel` | Update channel (`stable` or `rc`) |
-| `autoUpdateEnabled` | Allow unattended automatic updates from the systemd update timer (`stable` channel only) |
+| `autoUpdateEnabled` | Allow unattended automatic updates. See [Update Settings](#update-settings-systemjson) for the consent each channel needs. |
 | `publicURL` | Public URL used in links/notifications |
 | `hideLocalLogin` | Hide username/password login form |
 | `temperatureMonitoringEnabled` | Enable temperature monitoring (where supported) |
@@ -306,8 +316,8 @@ Numeric intervals are **seconds** unless noted otherwise.
 | `metricsRetentionHourlyDays` | Hourly metrics retention (days) |
 | `metricsRetentionDailyDays` | Daily metrics retention (days) |
 | `disableDockerUpdateActions` | Hide Docker update actions in UI |
-| `backendPort` | Legacy (unused) |
-| `frontendPort` | Legacy (ignored; use `FRONTEND_PORT`) |
+| `enableProxmoxGuestDockerInventory` | Collect a minimal Docker inventory from Proxmox LXC containers |
+| `telemetryEnabled` | Outbound usage telemetry ([details](PRIVACY.md)) |
 
 `discoveryConfig` supports:
 - `environmentOverride`, `subnetAllowlist`, `subnetBlocklist`
@@ -322,6 +332,7 @@ Environment variables take precedence over `system.json`.
 | `FRONTEND_PORT` | Public listening port (web UI, API, and agent ingest) | `7655` |
 | `PORT` | **Deprecated** legacy alias for `FRONTEND_PORT`, honored only when `FRONTEND_PORT` is unset. Logs a deprecation warning at startup; switch to `FRONTEND_PORT`. | *(unset)* |
 | `PULSE_AGENT_INGEST_PORT` | Optional dedicated port for the complete agent control plane: reports/config (`/api/agents/*`), command admission (`/api/agent/ws`), version checks, and bootstrap downloads. The web UI and management API stay isolated. `0` = disabled (single port). See [Split-Port Agent Ingest](#split-port-agent-ingest-network-isolation). | `0` |
+| `BIND_ADDRESS` | Address the web, API and agent ports listen on. Set `127.0.0.1` to accept connections from this host only, for example behind a local reverse proxy | `0.0.0.0` |
 | `HTTP_REDIRECT_PORT` | Optional plain-HTTP port that redirects to HTTPS on `FRONTEND_PORT`. Requires `HTTPS_ENABLED=true` with `TLS_CERT_FILE` and `TLS_KEY_FILE`. Must differ from `FRONTEND_PORT`. `0` = disabled. | `0` |
 | `LOG_LEVEL` | Log verbosity (see below) | `info` |
 | `LOG_FORMAT` | Log output format (`auto`, `json`, `console`) | `auto` |
@@ -407,7 +418,7 @@ When enabled:
 
 - The dedicated port serves only the agent-owned routes required for a complete lifecycle: `/api/agents/*`, `/api/agent/ws`, `/api/agent/version`, `/api/server/info`, `/install.sh`, `/install.ps1`, and `/download/pulse-agent`. Every other path, including the web UI, login, and management APIs, returns `404`. A host that can reach the agent port cannot pivot to the management interface.
 - The main `FRONTEND_PORT` listener is unchanged and still serves everything (including agent ingest), so existing single-port installs keep working. The dedicated listener is purely additive.
-- The value is validated at startup: it must be between 1 and 65535 and must differ from `FRONTEND_PORT` and the HTTP redirect port. An invalid value is rejected.
+- The value must be a port between 1 and 65535. Pulse ignores anything else with a startup warning, so the dedicated port stays closed. If the value matches `FRONTEND_PORT` or `HTTP_REDIRECT_PORT`, Pulse refuses to start.
 
 Expose only `PULSE_AGENT_INGEST_PORT` to your monitored hosts and keep `FRONTEND_PORT` on a private network or behind your firewall/VPN. Point agents at the dedicated port by setting `PULSE_AGENT_CONNECT_URL` to that port's public address, so generated agent install commands send check-ins there:
 
@@ -507,6 +518,9 @@ When `allowEmbedding` is `false`, Pulse sends `X-Frame-Options: DENY` and `frame
 | `GUEST_METADATA_REFRESH_JITTER` | Jitter for guest metadata refresh | `45s` |
 | `GUEST_METADATA_RETRY_BACKOFF` | Retry backoff for guest metadata | `30s` |
 | `GUEST_METADATA_MAX_CONCURRENT` | Max concurrent guest metadata fetches | `4` |
+| `GUEST_AGENT_FSINFO_TIMEOUT` | Timeout for one QEMU Guest Agent filesystem read. Raise it if VM disk usage is missing on slow guests | `15s` |
+| `GUEST_AGENT_NETWORK_TIMEOUT`, `GUEST_AGENT_OSINFO_TIMEOUT`, `GUEST_AGENT_VERSION_TIMEOUT` | Timeouts for the guest agent's network, OS and version reads | `10s` each |
+| `GUEST_AGENT_RETRIES` | Retries after a guest agent read times out (`0` = none) | `1` |
 | `DNS_CACHE_TIMEOUT` | Cache TTL for DNS lookups | `5m` |
 | `MAX_POLL_TIMEOUT` | Maximum time per polling cycle | `3m` |
 | `PULSE_DISABLE_DOCKER_UPDATE_ACTIONS` | Hide Docker update buttons (read-only mode) | `false` |
@@ -551,16 +565,6 @@ that were active before the pause**; do not guess unknown pre-pause states.
 **Pulse monitoring and alerts are unavailable while stopped**: arrange
 independent outage coverage. This precaution does not establish a fixed
 monitoring defect.
-
-### Logging Overrides
-
-| Variable | Description | Default |
-| ---------- | ------------- | --------- |
-| `LOG_FILE` | Log file path (empty = stderr only) | *(unset)* |
-| `LOG_MAX_SIZE` | Log file max size (MB) | `100` |
-| `LOG_MAX_AGE` | Log file retention (positive days; zero or negative values are ignored with a startup warning and the default applies) | `30` |
-| `LOG_COMPRESS` | Compress rotated logs | `true` |
-
 
 ### Update Settings (system.json)
 
@@ -1305,7 +1309,7 @@ To redirect plain-HTTP requests to HTTPS, set `HTTP_REDIRECT_PORT` to a port oth
 ## 🔑 API Tokens
 
 API tokens provide scoped, revocable access to Pulse. Manage them in
-**Settings → API Access**, in the **Security** group. An account without token
+**Settings → Security → API Access**. An account without token
 management permission can review the inventory but cannot create or revoke tokens.
 
 The token shown during first-run setup is the primary automation API token for
@@ -1377,6 +1381,11 @@ verification enabled and do not share verbose or trace output.
 | `settings:write` | Modify configuration, manage tokens and trigger updates |
 | `audit:read` | Read audit events, verification results, summaries, and exports |
 
+The API also accepts `actions:plan`, `actions:approve` and `actions:execute`,
+for a token that may plan, approve or run actions without the rest of
+`ai:execute`. The UI does not list them. Set them when you
+[create a token through the API](API.md#create-api-token).
+
 ### Presets
 
 Use **New token**, enter a name under **Create token**, select a **Quick preset**
@@ -1411,7 +1420,7 @@ For a wall monitor, create a dedicated **Kiosk / Monitoring** token with only
 `monitoring:read`. Never use **Full access**, a settings token or your
 administrator's logged-in browser profile on an unattended display.
 
-1. Open Pulse at its trusted **HTTPS** address and go to **Settings → API Access**.
+1. Open Pulse at its trusted **HTTPS** address and go to **Settings → Security → API Access**.
 2. Use **New token**, name the display, select **Kiosk / Monitoring** and
    choose **Generate**. Store the secret privately.
 3. After closing the token-reveal dialog, the **Magic Kiosk Link** offers
@@ -1454,8 +1463,8 @@ Pulse v6 supports first-class TrueNAS SCALE and CORE monitoring.
 ### Creating a TrueNAS API Key
 
 On your TrueNAS system:
-1. Navigate to the TrueNAS UI → **Settings → API Keys**.
-2. Click **Add** and create a new read-only key.
+1. Navigate to **Settings → API Keys** (SCALE) or **System → API Keys** (CORE).
+2. Click **Add** and create a new key. The key has the permissions of the user that owns it, so use an account with read access only unless Pulse should also control apps. See [TrueNAS](TRUENAS.md) for the access Pulse needs.
 3. Copy the key value and paste it into Pulse.
 
 ### What Gets Monitored
@@ -1494,13 +1503,13 @@ been repaired.
 
 ## Relay
 
-The relay protocol provides end-to-end encrypted remote access foundations for Pulse mobile connectivity.
-
-> Supported Pulse Mobile clients pair here using the generated QR code or deep link once relay is enabled for this instance.
+Relay is the end-to-end encrypted connection between this server and paired
+Pulse Mobile devices. It does not provide remote access to the web UI. Pulse
+Mobile is being retired on 31 March 2027. See [Relay](RELAY.md).
 
 ### Configuration
 
-1. Go to **Settings → Pulse Mobile**.
+1. Go to **Settings → Security → Pulse Mobile**.
 2. Turn on **Allow Pulse Mobile connections**.
 3. Use the **QR Code** or **Deep Link** to pair a supported Pulse Mobile client.
 
@@ -1516,7 +1525,7 @@ going through the UI, two environment variables override the persisted
 | `PULSE_RELAY_SERVER` | Override relay server URL. Must be a valid `ws://` or `wss://` URL with no userinfo, query, or fragment. Invalid values are logged and ignored. | `wss://relay.pulserelay.pro/ws/instance` |
 
 Precedence: env vars beat the file. If you set `PULSE_RELAY_ENABLED=true`,
-saving the relay settings in **Settings → Pulse Mobile** will then persist the
+saving the relay settings in **Settings → Security → Pulse Mobile** will then persist the
 env-effective state to disk, so removing the env var later does not
 automatically revert relay back to its previous file-stored state — clear
 relay in the UI as well if you want to fully disable it.

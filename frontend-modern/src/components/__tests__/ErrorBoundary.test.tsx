@@ -83,11 +83,11 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>
     ));
 
-    expect(screen.getByText('Something went wrong')).toBeInTheDocument();
-    expect(screen.getByText('An unexpected error occurred')).toBeInTheDocument();
+    expect(screen.getByText("Pulse couldn't show this page")).toBeInTheDocument();
+    expect(screen.getByText('An unexpected error stopped it from displaying')).toBeInTheDocument();
     expect(screen.getByText('Try Again')).toBeInTheDocument();
     expect(screen.getByText('Reload Page')).toBeInTheDocument();
-    expect(screen.getByText(/Technical details are suppressed/)).toBeInTheDocument();
+    expect(screen.getByText(/developer console/)).toBeInTheDocument();
   });
 
   /* ---------- Logs error via logError ---------- */
@@ -143,7 +143,7 @@ describe('ErrorBoundary', () => {
     expect(screen.getByText('Custom: kaboom')).toBeInTheDocument();
     expect(screen.getByText('Custom Reset')).toBeInTheDocument();
     // Default fallback should NOT appear
-    expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument();
+    expect(screen.queryByText("Pulse couldn't show this page")).not.toBeInTheDocument();
   });
 
   /* ---------- Custom fallback reset actually recovers ---------- */
@@ -222,13 +222,13 @@ describe('ErrorBoundary', () => {
     ));
 
     // Should be showing default error fallback
-    expect(screen.getByText('Something went wrong')).toBeInTheDocument();
+    expect(screen.getByText("Pulse couldn't show this page")).toBeInTheDocument();
     expect(screen.queryByTestId('recovered')).not.toBeInTheDocument();
 
     // Click "Try Again" — should recover
     fireEvent.click(screen.getByText('Try Again'));
     expect(screen.getByTestId('recovered')).toBeInTheDocument();
-    expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument();
+    expect(screen.queryByText("Pulse couldn't show this page")).not.toBeInTheDocument();
   });
 
   /* ---------- Combined onError + custom fallback ---------- */
@@ -272,7 +272,7 @@ describe('ErrorBoundary', () => {
       ));
     }).not.toThrow();
 
-    expect(screen.getByText('Something went wrong')).toBeInTheDocument();
+    expect(screen.getByText("Pulse couldn't show this page")).toBeInTheDocument();
   });
 });
 
@@ -305,9 +305,9 @@ describe('ComponentErrorBoundary', () => {
     expect(screen.getByTestId('good-child')).toBeInTheDocument();
   });
 
-  /* ---------- Shows component name in error UI ---------- */
+  /* ---------- Plain heading instead of component name ---------- */
 
-  it('displays the component name in the error fallback', async () => {
+  it('says which kind of content failed without the internal component name', async () => {
     const { ComponentErrorBoundary } = await importComponent();
 
     render(() => (
@@ -316,12 +316,13 @@ describe('ComponentErrorBoundary', () => {
       </ComponentErrorBoundary>
     ));
 
-    expect(screen.getByText('Error in Dashboard')).toBeInTheDocument();
+    expect(screen.getByText("This part of the page couldn't be shown")).toBeInTheDocument();
+    expect(screen.queryByText(/Dashboard/)).not.toBeInTheDocument();
   });
 
-  /* ---------- Shows error message ---------- */
+  /* ---------- Keeps raw error out of the UI ---------- */
 
-  it('displays the error message in the fallback', async () => {
+  it('keeps the raw error out of the fallback and says where to find it', async () => {
     const { ComponentErrorBoundary } = await importComponent();
 
     render(() => (
@@ -330,7 +331,8 @@ describe('ComponentErrorBoundary', () => {
       </ComponentErrorBoundary>
     ));
 
-    expect(screen.getByText('socket timeout')).toBeInTheDocument();
+    expect(screen.queryByText(/socket timeout/)).not.toBeInTheDocument();
+    expect(screen.getByText(/developer console/)).toBeInTheDocument();
   });
 
   /* ---------- Has Retry button ---------- */
@@ -378,13 +380,13 @@ describe('ComponentErrorBoundary', () => {
     ));
 
     // Should be showing compact error fallback
-    expect(screen.getByText('Error in RecoverWidget')).toBeInTheDocument();
+    expect(screen.getByText("This part of the page couldn't be shown")).toBeInTheDocument();
     expect(screen.queryByTestId('recovered')).not.toBeInTheDocument();
 
     // Click "Retry" — should recover
     fireEvent.click(screen.getByText('Retry'));
     expect(screen.getByTestId('recovered')).toBeInTheDocument();
-    expect(screen.queryByText('Error in RecoverWidget')).not.toBeInTheDocument();
+    expect(screen.queryByText("This part of the page couldn't be shown")).not.toBeInTheDocument();
   });
 
   /* ---------- Does not show default full-page fallback ---------- */
@@ -399,12 +401,12 @@ describe('ComponentErrorBoundary', () => {
     ));
 
     // Should NOT show the full-page default fallback elements
-    expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument();
+    expect(screen.queryByText("Pulse couldn't show this page")).not.toBeInTheDocument();
     expect(screen.queryByText('Reload Page')).not.toBeInTheDocument();
     expect(screen.queryByText('Try Again')).not.toBeInTheDocument();
 
     // Should show the compact inline fallback
-    expect(screen.getByText('Error in Sidebar')).toBeInTheDocument();
+    expect(screen.getByText("This part of the page couldn't be shown")).toBeInTheDocument();
     expect(screen.getByText('Retry')).toBeInTheDocument();
   });
 });

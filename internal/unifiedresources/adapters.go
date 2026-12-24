@@ -2903,7 +2903,7 @@ func dockerContainerUpdateCapability(runtime string, running bool) ResourceCapab
 	if runtime == "podman" {
 		displayRuntime = "Podman"
 	}
-	description := fmt.Sprintf("Update this %s container to its latest image through its reporting Pulse agent, with automatic backup and rollback.", displayRuntime)
+	description := fmt.Sprintf("Update this %s container to its latest image through its reporting Pulse agent. It stops while it is replaced. If the replacement fails its first checks, Pulse tries to put the old container back. Data in its volumes is not backed up.", displayRuntime)
 	if !running {
 		description = fmt.Sprintf("Update this stopped %s container to its latest image through its reporting Pulse agent. The container stays stopped: an update does not start it or check that the new image runs.", displayRuntime)
 	}

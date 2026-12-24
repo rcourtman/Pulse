@@ -686,7 +686,7 @@ func (m *Monitor) pollAvailabilityTarget(ctx context.Context, target config.Avai
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return
 	}
-	latency := time.Since(start)
+	latency := result.ResponseTime(time.Since(start))
 	checkedAt := time.Now().UTC()
 
 	// Serialize publication with RefreshAvailabilityTargets so a local probe

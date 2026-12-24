@@ -539,24 +539,45 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
     }
     return kinds.size > 1;
   });
-  const showRestartColumn = createMemo(() =>
-    scopedRows().some(
-      (resource) =>
-        typeof resource.docker?.restartCount === 'number' && resource.docker.restartCount > 0,
-    ),
+  // Live updates may add one of these columns but not take it away again: a
+  // container that starts, fails a check and recovers would otherwise shift
+  // every column twice. Changing a filter or the layout decides afresh.
+  const columnView = createMemo(() =>
+    JSON.stringify([
+      searchFilter(),
+      statusFilter(),
+      hostFilter(),
+      activeAlertsOnly(),
+      flagRestartsInState(),
+    ]),
+  );
+  const createHeldColumn = (needed: (resource: Resource) => boolean) => {
+    const held = createMemo<{ view: string; shown: boolean }>(
+      (previous) => {
+        const view = columnView();
+        return {
+          view,
+          shown: scopedRows().some(needed) || (previous.view === view && previous.shown),
+        };
+      },
+      { view: '', shown: false },
+    );
+    return () => held().shown;
+  };
+  const showRestartColumn = createHeldColumn(
+    (resource) =>
+      typeof resource.docker?.restartCount === 'number' && resource.docker.restartCount > 0,
   );
   // Keep a passing health check visible even when an alert or a filter
   // leaves only healthy containers in the table.
-  const showStateColumn = createMemo(() =>
-    scopedRows().some(
-      (resource) =>
-        stateFor(resource).tone !== null ||
-        (alertsByContainer().has(resource.id) &&
-          getDockerContainerHealthCheckPresentation(resource)),
-    ),
+  const showStateColumn = createHeldColumn(
+    (resource) =>
+      stateFor(resource).tone !== null ||
+      (alertsByContainer().has(resource.id) &&
+        Boolean(getDockerContainerHealthCheckPresentation(resource))),
   );
-  const showUptimeColumn = createMemo(() =>
-    scopedRows().some((resource) => getDockerContainerUptimeSeconds(resource) !== undefined),
+  const showUptimeColumn = createHeldColumn(
+    (resource) => getDockerContainerUptimeSeconds(resource) !== undefined,
   );
   const visibleColumns = createMemo(() =>
     getDockerContainerVisibleColumnsForLayout(

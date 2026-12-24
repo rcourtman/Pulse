@@ -1,14 +1,14 @@
 # Pulse Cloud (Hosted)
 
-> **Availability:** Pulse Cloud is not generally available. Ordinary self-hosted Pulse remains the primary installation path, and MSP and Enterprise access are explicit commercial paths rather than defaults in self-hosted setup.
+> **Availability:** Pulse Cloud is open to managed service providers (MSPs), with a [14-day free trial](https://cloud.pulserelay.pro/cloud/msp/signup). It is not generally available for individual installations. To monitor your own systems, [install Pulse yourself](INSTALL.md).
 
-Pulse Cloud is the hosted version of Pulse. It is a fully managed monitoring instance that runs in the cloud so you don't have to self-host.
+Pulse Cloud is the hosted version of Pulse. Pulse runs the server for you, and each client gets a separate Pulse workspace.
 
-Pulse Cloud is for hosted Pulse environments. Individual single-tenant Pulse Cloud is not generally available. For managed service providers, **Pulse Cloud hosted MSP** is live with a 14-day free trial at [cloud.pulserelay.pro/cloud/msp/signup](https://cloud.pulserelay.pro/cloud/msp/signup) and provider portal at [cloud.pulserelay.pro/portal](https://cloud.pulserelay.pro/portal) alongside the self-hosted provider-hosted MSP control plane (see [MSP.md](MSP.md)). Both MSP options run one isolated Pulse runtime per client workspace, capped at Scale (40 client workspaces) with no larger MSP plan today.
+MSPs sign in at the [provider portal](https://cloud.pulserelay.pro/portal). Plans are capped at Scale (40 client workspaces), with no larger MSP plan today. You can also run the MSP control plane on your own server, with the same one Pulse runtime per client workspace. See [MSP.md](MSP.md).
 
 ## How It Works
 
-1. **Sign up** at the Pulse Cloud portal.
+1. **Sign up** for the [hosted MSP trial](https://cloud.pulserelay.pro/cloud/msp/signup).
 2. **Connect your agents** — install the Pulse agent on your infrastructure pointing to your cloud URL.
 3. **Monitor:** access your dashboard from any browser on desktop or phone.
 

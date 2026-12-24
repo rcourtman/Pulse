@@ -40,11 +40,15 @@ import {
   isSingleKubernetesCluster,
 } from './kubernetesPageModel';
 
-const ROUTINE_METADATA_ONLY_COLLAPSE_THRESHOLD = 6;
+const ROUTINE_CONFIG_COLLAPSE_THRESHOLD = 6;
 
-const isRoutineMetadataOnlyConfig = (resource: Resource): boolean =>
-  (resource.type === 'k8s-configmap' || resource.type === 'k8s-secret') &&
-  resource.kubernetes?.metadataOnly === true &&
+// Every cluster ships with well over a hundred service accounts, roles and
+// bindings of its own. Like ConfigMaps and Secrets listed by name alone, they
+// are a reference to look up, not something to read through.
+const isRoutineConfig = (resource: Resource): boolean =>
+  (matchesKubernetesConfigCategory(resource, 'access') ||
+    ((resource.type === 'k8s-configmap' || resource.type === 'k8s-secret') &&
+      resource.kubernetes?.metadataOnly === true)) &&
   getSimpleStatusIndicator(resource.status).variant === 'success';
 
 const KUBERNETES_CONFIG_TABLE_CATEGORY_OPTIONS: PlatformTableFilterOption<KubernetesConfigCategoryFilter>[] =
@@ -327,11 +331,11 @@ export const KubernetesConfigTable: Component<{
   showToolbar?: boolean;
   externalSearch?: () => string;
   externalStatus?: () => KubernetesResourceStatusFilter;
-  showRoutineMetadataOnly?: boolean;
+  showRoutineConfig?: boolean;
 }> = (props) => {
   const singleCluster = createMemo(() => isSingleKubernetesCluster(props.resources));
   const [categoryFilter, setCategoryFilter] = createSignal<KubernetesConfigCategoryFilter>('all');
-  const [showAllMetadataOnly, setShowAllMetadataOnly] = createSignal(false);
+  const [showRoutine, setShowRoutine] = createSignal(false);
   const tableState = createPlatformTableFilterState({
     resources: () => props.resources,
     initialStatus: 'all' as KubernetesResourceStatusFilter,
@@ -353,38 +357,38 @@ export const KubernetesConfigTable: Component<{
     setCategoryFilter('all');
     tableState.resetFilters();
   };
-  const routineMetadataOnlySummary = createMemo(() => {
-    const routine = tableState.filtered().filter(isRoutineMetadataOnlyConfig);
-    let configMaps = 0;
-    let secrets = 0;
-    const namespaces = new Set<string>();
-    for (const item of routine) {
-      if (item.type === 'k8s-configmap') configMaps += 1;
-      else if (item.type === 'k8s-secret') secrets += 1;
-      const ns = asTrimmedString(item.kubernetes?.namespace);
-      if (ns) namespaces.add(ns);
-    }
+  const routineSummary = createMemo(() => {
+    const routine = tableState.filtered().filter(isRoutineConfig);
+    const configMaps = routine.filter((item) => item.type === 'k8s-configmap').length;
+    const secrets = routine.filter((item) => item.type === 'k8s-secret').length;
+    const access = routine.length - configMaps - secrets;
     return {
       total: routine.length,
-      configMaps,
-      secrets,
-      namespaceCount: namespaces.size,
+      breakdown: [
+        configMaps > 0 ? plural(configMaps, 'ConfigMap') : undefined,
+        secrets > 0 ? plural(secrets, 'Secret') : undefined,
+        access > 0
+          ? plural(access, 'account, role or binding', 'accounts, roles and bindings')
+          : undefined,
+      ]
+        .filter(Boolean)
+        .join(', '),
     };
   });
-  const shouldCollapseRoutineMetadataOnly = createMemo(() => {
-    if (props.showRoutineMetadataOnly) return false;
-    if (showAllMetadataOnly()) return false;
+  // A search or a category filter asks for these rows by name, so they stay.
+  const canCollapseRoutine = createMemo(() => {
+    if (props.showRoutineConfig) return false;
     if (tableState.search().trim().length > 0) return false;
-    if (props.showToolbar !== false && categoryFilter() === 'config') return false;
-    const summary = routineMetadataOnlySummary();
-    if (summary.total < ROUTINE_METADATA_ONLY_COLLAPSE_THRESHOLD) return false;
-    return tableState.filtered().length > summary.total;
+    if (props.showToolbar !== false && categoryFilter() !== 'all') return false;
+    const { total } = routineSummary();
+    return total >= ROUTINE_CONFIG_COLLAPSE_THRESHOLD && tableState.filtered().length > total;
   });
-  const visibleRows = createMemo(() => {
-    const filtered = tableState.filtered();
-    if (!shouldCollapseRoutineMetadataOnly()) return filtered;
-    return filtered.filter((resource) => !isRoutineMetadataOnlyConfig(resource));
-  });
+  const isRoutineCollapsed = () => canCollapseRoutine() && !showRoutine();
+  const visibleRows = createMemo(() =>
+    isRoutineCollapsed()
+      ? tableState.filtered().filter((resource) => !isRoutineConfig(resource))
+      : tableState.filtered(),
+  );
   const drawer = createKubernetesDetailState('kubernetes-config-drawer');
   const resolveResourceLabel = createPlatformResourceLabelResolver(() => props.resources);
   const sort = createPlatformTableSortState({
@@ -436,40 +440,21 @@ export const KubernetesConfigTable: Component<{
             />
           }
         >
-          <Show
-            when={routineMetadataOnlySummary().total >= ROUTINE_METADATA_ONLY_COLLAPSE_THRESHOLD}
-          >
+          <Show when={canCollapseRoutine()}>
             <div
               class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-alt/70 px-3 py-2 text-xs text-muted"
-              data-k8s-metadata-only-summary
+              data-k8s-routine-config-summary
             >
               <span>
-                {shouldCollapseRoutineMetadataOnly() ? 'Hiding' : 'Showing'}{' '}
-                <strong class="font-medium text-base-content">
-                  {routineMetadataOnlySummary().total} metadata-only
-                </strong>{' '}
-                objects ({routineMetadataOnlySummary().configMaps} ConfigMaps,{' '}
-                {routineMetadataOnlySummary().secrets} Secrets
-                <Show when={routineMetadataOnlySummary().namespaceCount > 0}>
-                  {' '}
-                  across {routineMetadataOnlySummary().namespaceCount}{' '}
-                  {routineMetadataOnlySummary().namespaceCount === 1 ? 'namespace' : 'namespaces'}
-                </Show>
-                ) with payload collection omitted.
+                {isRoutineCollapsed() ? 'Hiding' : 'Showing'} {routineSummary().breakdown}.
               </span>
-              <Show
-                when={!props.showRoutineMetadataOnly && tableState.search().trim().length === 0}
+              <button
+                type="button"
+                class="inline-flex min-h-11 shrink-0 items-center rounded-sm px-1.5 py-0.5 font-medium text-blue-700 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 dark:text-blue-300"
+                onClick={() => setShowRoutine((current) => !current)}
               >
-                <button
-                  type="button"
-                  class="inline-flex min-h-11 shrink-0 items-center rounded-sm px-1.5 py-0.5 font-medium text-blue-700 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 dark:text-blue-300"
-                  onClick={() => setShowAllMetadataOnly((current) => !current)}
-                >
-                  {shouldCollapseRoutineMetadataOnly()
-                    ? `Show all ${routineMetadataOnlySummary().total}`
-                    : 'Hide routine metadata-only'}
-                </button>
-              </Show>
+                {isRoutineCollapsed() ? `Show all ${routineSummary().total}` : 'Hide them'}
+              </button>
             </div>
           </Show>
           <PlatformTableShell

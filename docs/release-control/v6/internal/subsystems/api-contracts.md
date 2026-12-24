@@ -3871,7 +3871,10 @@ payload shape change when the portal presents compact client rows.
     `backupsFromPBS` boolean for `type:"pve"` only and answers 400 for any other
     type before it mints a token; it appends `--proxmox-backups-from-pbs` to the
     command, and an absent or false value leaves the command unchanged. The
-    Proxmox VE dialog sends that field and `backupPerms` from one choice. PBS
+    Proxmox VE dialog sends that field and `backupPerms` from one choice.
+    Manual Token Setup shows the same choice but sends neither field: it only
+    hides the `/storage` command from the copied steps. The dialog finds
+    connected PBS servers in the node list it already loads, not a new request. PBS
     scripts must grant `Audit` to both `pulse-monitor@pbs` and the
     concrete token id. Browser/runtime setup callers must not fork this into
     token-shared, token-unprivileged, or user-only ACL variants. For PVE,
@@ -13524,6 +13527,10 @@ The Docker update step codes (`image_pull_failed`, `container_stop_failed`,
 `target_changed`. They fill existing counters, so the outbound schema and its
 field set do not change; before them a current agent's failed pull counted as
 `uncoded`, which read as agent rollout lag.
+`docker_unnamed_volume` and `docker_removed_on_stop` refuse an update because
+of how the container was set up. They count as `target_changed`, as they did
+under `target_precondition_failed`, and their reason says what to do instead of
+asking for a new plan.
 
 Schema v10 adds `pulse_intelligence_patrol_blocked_cause`: the fixed machine
 cause code (for example `provider_not_configured`) exported only while an
