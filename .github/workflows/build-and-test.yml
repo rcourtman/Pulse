@@ -837,10 +837,12 @@ jobs:
 
   # Preserve the required check name; a failed/cancelled/skipped unit suite or a
   # failed audit/build/runtime check must never produce a green Frontend.
+  # Override implicit success() with !cancelled() so active runs still fail
+  # closed while cancelled runs do not queue zombie verdict runners.
   frontend:
     name: Frontend
     needs: [changes, frontend-build, frontend-checks, frontend-unit, triage-helper, help-proof]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -848,7 +850,7 @@ jobs:
       # the issue-event tests. Without this verdict a failed triage check is
       # advisory, and published main then skips issue label sync.
       - name: Require applicable triage proof
-        if: always()
+        if: ${{ !cancelled() }}
         env:
           TRIAGE_REQUIRED: ${{ needs.changes.outputs.triage_helper }}
           TRIAGE_RESULT: ${{ needs.triage-helper.result }}
@@ -1317,7 +1319,7 @@ jobs:
   backend-api-verdict:
     name: Backend tests (api)
     needs: [changes, test-compile, backend-api]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -1459,7 +1461,7 @@ jobs:
     # production frontend. Require that stronger proof rather than starting
     # another runner checkout/compiler/cache cycle to build a placeholder UI.
     needs: [changes, script-smoke, frontend-checks]
-    if: always() && needs.changes.outputs.code == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -1788,7 +1790,7 @@ jobs:
   benchmarks-verdict:
     name: Benchmarks
     needs: [changes, benchmarks]
-    if: always() && needs.changes.outputs.code == 'true' && needs.changes.outputs.component_only != 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.code == 'true' && needs.changes.outputs.component_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
