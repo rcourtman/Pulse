@@ -2100,7 +2100,8 @@ remain in `scripts/tests/test-ci-benchmarks.sh`.
 Paired pull-request runs sample only the packages whose in-module dependency
 closure the change reaches, recorded as `selection=` and `packages=` in the
 metadata. Module files, unclean or non-Git trees and an unreadable package
-graph select every package; unpaired branch runs select every package.
+graph select every package; unpaired branch runs select every package and take one
+sample per benchmark, which proves that it runs and is never compared.
 An empty selection leaves nothing to compare and is not a passed comparison of
 skipped packages. The comparison step ends successfully on that declaration
 alone: an affected selection, an empty package list and two empty timing files.
@@ -2130,6 +2131,18 @@ provenance. The native workflow contract checks artifact separation and retains
 the budget/deadline ordering. These controls establish collection boundaries,
 not a hosted speedup, less total compute, release acceptance or resolution of
 an earlier incomplete performance observation.
+
+A pull request's comparison fails on a row only when two independent sets flag it.
+When a complete first comparison flags rows, the comparison step measures the
+flagged top-level benchmarks again on the same runner, with a full set of paired
+rounds and both trees relinked in five function orders, and applies the same
+threshold, p-value and sample rules. The second set spends what the first left of
+the one wall-clock budget. Incomplete first evidence is final, and a second set
+that cannot complete or does not measure every flagged row fails. A clean first
+comparison runs nothing more. Both sets are uploaded. `test-ci-benchmarks.sh`
+covers collection and verdicts, `test_benchmark_workflow_contract.py` runs the
+step's real command, and `TestPairedBenchmarksStopInsideTheirBudget` checks that
+the budget is shared.
 
 ### Public Helm exact-package receipt
 

@@ -43,20 +43,28 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
         self.assertEqual(pair["if"], "github.event_name == 'pull_request'")
         self.assertEqual(single["if"], "github.event_name != 'pull_request'")
         for step in [pair, single]:
-            self.assertEqual(step["env"]["PULSE_BENCH_SAMPLE_COUNT"], "10")
             self.assertEqual(step["run"], "bash scripts/run-ci-benchmarks.sh")
             self.assertFalse(step.get("continue-on-error", False))
+        # Only the pair is compared. Branch runs just prove each benchmark runs.
+        self.assertEqual(pair["env"]["PULSE_BENCH_SAMPLE_COUNT"], "10")
+        self.assertEqual(single["env"], {"PULSE_BENCH_SAMPLE_COUNT": "1"})
         self.assertEqual(pair["env"]["PULSE_BENCH_BUDGET_SECONDS"], "1680")
         compare = steps["Compare benchmarks against baseline"]["run"]
         self.assertEqual(steps["Compare benchmarks against baseline"]["if"], "github.event_name == 'pull_request'")
         self.assertIn("benchstat bench-baseline.txt bench-results.txt", compare)
-        self.assertIn("bash scripts/check-bench-regression.sh bench-comparison.txt", compare)
+        self.assertIn("bash scripts/check-bench-regression.sh --flagged bench-flagged.txt bench-comparison.txt", compare)
+        self.assertIn("bash scripts/check-bench-regression.sh --confirm bench-flagged.txt bench-confirm-comparison.txt", compare)
+        # The second set reuses the first set's trees, sample count and budget.
+        for name in ("PULSE_BENCH_BASELINE_DIR", "PULSE_BENCH_SAMPLE_COUNT", "PULSE_BENCH_BUDGET_SECONDS"):
+            self.assertEqual(steps["Compare benchmarks against baseline"]["env"][name], pair["env"][name])
         self.assertFalse(steps["Compare benchmarks against baseline"].get("continue-on-error", False))
         upload = steps["Upload benchmark evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["name"], "bench-results-${{ matrix.shard }}")
         self.assertEqual(set(upload["with"]["path"].split()), {
             "bench-baseline.txt", "bench-results.txt", "bench-comparison.txt", "bench-metadata.txt",
+            "bench-flagged.txt", "bench-confirm-baseline.txt", "bench-confirm-results.txt",
+            "bench-confirm-comparison.txt", "bench-confirm-metadata.txt",
         })
         verdict = jobs["benchmarks-verdict"]
         self.assertEqual(verdict["name"], "Benchmarks")
@@ -265,8 +273,12 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
                 if result != "success":
                     self.assertIn("incomplete:", process.stdout)
 
-    def run_compare(self, metadata, results="", table=""):
-        """Run the step's real command with a stand-in for benchstat's table."""
+    def run_compare(self, metadata, results="", table="", confirm=None):
+        """Run the step's real command with a stand-in for benchstat's tables.
+
+        The second set's collector writes nothing but a marker: confirm is the
+        table benchstat then prints, or None when that collection fails.
+        """
         steps = {step["name"]: step for step in self.workflow["jobs"]["benchmarks"]["steps"]}
         command = steps["Compare benchmarks against baseline"]["run"]
         with tempfile.TemporaryDirectory() as directory:
@@ -279,7 +291,16 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
                 (work / "bench-metadata.txt").write_text(metadata, encoding="utf-8")
             (work / "table.txt").write_text(table, encoding="utf-8")
             benchstat = work / "benchstat"
-            benchstat.write_text("#!/bin/sh\ncat table.txt\n", encoding="utf-8")
+            benchstat.write_text(
+                '#!/bin/sh\n[ "$1" = bench-confirm-baseline.txt ] && exec cat confirm.txt\ncat table.txt\n',
+                encoding="utf-8",
+            )
+            (work / "confirm.txt").write_text(confirm or "", encoding="utf-8")
+            (work / "scripts" / "run-ci-benchmarks.sh").write_text(
+                'echo "second set: $(cut -f2,3 "$PULSE_BENCH_CONFIRM_ROWS" | tr "\\t\\n" " ,")"\n'
+                f"exit {1 if confirm is None else 0}\n",
+                encoding="utf-8",
+            )
             benchstat.chmod(0o755)
             process = subprocess.run(
                 ["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", command],
@@ -323,12 +344,37 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
         )
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
         self.assertIn("No significant benchmark regressions", process.stdout)
+        self.assertNotIn("second set:", process.stdout)
+
+    def test_a_flagged_row_fails_only_when_a_complete_second_set_agrees(self) -> None:
+        metadata = "selection=affected\npackages=./internal/api/\n"
+        samples = "BenchmarkExample-4 1 100 ns/op\n"
+        header = "pkg: example.test/internal/api\n          │ sec/op │ sec/op vs base │\n"
+        slow = header + "Example-4  100.0n ± 1%  111.0n ± 1%  +11.00% (p=0.001 n=10)\n"
+        for name, confirm, expected, text in [
+            ("both sets", slow, 1, "in both independent sets"),
+            ("noise", header + "Example-4  100.0n ± 1%  101.0n ± 1%  ~ (p=0.300 n=10)\n", 0, "not confirmed"),
+            ("collection failed", None, 1, "BENCHMARKS FLAGGED BY THE FIRST SET"),
+            ("empty", "", 1, "BENCHMARK EVIDENCE INSUFFICIENT"),
+            ("row lost", header + "Other-4  100.0n ± 1%  101.0n ± 1%  ~ (p=0.300 n=10)\n", 1, "missing from the confirmation"),
+        ]:
+            with self.subTest(name):
+                process, comparison = self.run_compare(metadata, results=samples, table=slow, confirm=confirm)
+                self.assertEqual(process.returncode, expected, process.stdout + process.stderr)
+                self.assertIn("second set: sec/op Example-4", process.stdout)
+                self.assertIn(text, process.stdout)
+                self.assertEqual(comparison, slow)
+
+    def test_incomplete_first_evidence_is_final(self) -> None:
         process, _ = self.run_compare(
-            metadata, results=samples,
-            table="Example-4  100.0n ± 1%  111.0n ± 1%  +11.00% (p=0.001 n=10)\n",
+            "selection=affected\npackages=./internal/api/\n",
+            results="BenchmarkExample-4 1 100 ns/op\n",
+            table="Example-4  100.0n ± 1%  111.0n ± 1%  +11.00% (p=0.001 n=10)\nLost-4  100.0n ± 1%\n",
+            confirm="Example-4  100.0n ± 1%  101.0n ± 1%  ~ (p=0.300 n=10)\n",
         )
         self.assertEqual(process.returncode, 1, process.stdout + process.stderr)
-        self.assertIn("BENCHMARK REGRESSION DETECTED", process.stdout)
+        self.assertIn("BENCHMARK EVIDENCE INSUFFICIENT", process.stdout)
+        self.assertNotIn("second set:", process.stdout)
 
     def test_undefined_percentage_with_complete_measurements_respects_metric_direction(self) -> None:
         metadata = "selection=affected\npackages=./internal/api/\n"
@@ -344,7 +390,7 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
                 self.assertEqual(comparison, table)
                 self.assertNotIn("BENCHMARK EVIDENCE INSUFFICIENT", process.stdout)
                 if expected:
-                    self.assertIn("BENCHMARK REGRESSION DETECTED", process.stdout)
+                    self.assertIn("BENCHMARKS FLAGGED BY THE FIRST SET", process.stdout)
                     self.assertIn(f"[{unit}] {row} (zero baseline; percent change undefined)", process.stdout)
                 else:
                     self.assertIn("No significant benchmark regressions", process.stdout)
