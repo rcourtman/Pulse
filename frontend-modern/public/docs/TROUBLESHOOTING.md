@@ -1388,8 +1388,11 @@ From `v6.12.0`, Pulse can read disks from the agent alone:
 
 Nodes without an agent then show no physical disks. On earlier versions, choose a
 longer time under **Poll every**. That makes the scans less frequent but does not
-stop them. If a drive still wakes, another program on that machine may be reading
-it.
+stop them.
+
+**Run Diagnostics** also asks Proxmox for the disk list, whatever these settings
+say, so running it can wake drives. If a drive wakes at other times, another
+program on that machine may be reading it.
 
 #### Container CPU differs from Docker or Podman stats
 
