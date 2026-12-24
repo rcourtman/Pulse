@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "76817d69928cc65e515f7d173f8b030b3cf847ff",
+  "verified_at": "2026-12-24T01:37:56Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/TrueNASCredentialSlot.tsx",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/VMwareCredentialSlot.tsx",
+    "frontend-modern/src/components/Settings/SSOProvidersPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/TrueNASCredentialSlot.tsx": "88280689a7a4ed361d5578bff0e096bdfc77472bb6868417523faa2944d84376",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/VMwareCredentialSlot.tsx": "3c44bfa099ee25f5750e2e51d8f9608f003a312b6cbb0ec2f20c642c3e874a6d",
+    "frontend-modern/src/components/Settings/SSOProvidersPanel.tsx": "e77dbe6753321434b5a7ea2a2bc741e78f38c8b07b3f0803d77e23287e3b811f"
+  },
+  "routes": [
+    "/settings/infrastructure",
+    "/settings/security-sso"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 960,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Paired production builds before (76817d6992) and after this change, with a saved TrueNAS and a saved VMware connection and a saved OIDC provider, at 1280x960 light and 390x844 dark. No horizontal overflow.",
+    "BEFORE: leaving either editor with Cancel, the close button or Escape read /api/connections again, as a save does. On the narrow viewport the TrueNAS row also moved after Cancel.",
+    "AFTER: Cancel, the close button and Escape close either editor with no new /api/connections read and no write. A save still writes once, reads the list once and closes the editor.",
+    "The OIDC Client Secret input had no autocomplete or spellcheck attribute before. It now has autocomplete=new-password and spellcheck=false, and looks the same.",
+    "Reviewed the before and after captures of both editors, the list after Cancel and the OIDC dialog at both sizes."
+  ],
+  "interactions": [
+    "Served both builds in headless Chromium through pulse-worker-browser with synthetic REST fixtures.",
+    "In each editor changed the name, then left with Cancel, the close button, Escape or Update connection, and counted /api/connections reads and connection writes.",
+    "Confirmed keyboard focus returned to the Manage button of the same connection after every exit.",
+    "Opened Edit provider on the OIDC provider and read the Client Secret attributes."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium via pulse-worker-browser"
+}

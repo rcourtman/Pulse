@@ -1439,6 +1439,71 @@ describe('InfrastructureWorkspace', () => {
     },
   );
 
+  it.each([
+    ['truenas', 'Cancel'],
+    ['truenas', 'Close edit infrastructure dialog'],
+    ['truenas', 'Escape'],
+    ['truenas', 'Update connection'],
+    ['vmware', 'Cancel'],
+    ['vmware', 'Close edit infrastructure dialog'],
+    ['vmware', 'Escape'],
+    ['vmware', 'Update connection'],
+  ] as const)(
+    'reloads connections after leaving the real %s editor with %s only when it saved',
+    async (type, action) => {
+      savedCredentialSlotMounts.useRealSlots = true;
+      const api = type === 'truenas' ? TrueNASAPI : VMwareAPI;
+      const saved = {
+        id: 'source-1',
+        name: 'Saved source',
+        host: 'source.example.invalid',
+        username: 'monitor',
+        apiKey: '********',
+        password: '********',
+        useHttps: true,
+        insecureSkipVerify: false,
+        enabled: true,
+        monitorVms: true,
+        monitorHosts: true,
+        monitorDatastores: true,
+        monitorDatasets: true,
+        monitorPools: true,
+        monitorReplication: true,
+      };
+      vi.spyOn(api, 'listConnections').mockImplementation(async () => [{ ...saved }]);
+      const update = vi.spyOn(api, 'updateConnection').mockResolvedValue({ ...saved } as never);
+      connectionState.connections = [
+        connectionFixture({ id: `${type}:source-1`, type, name: 'Saved source' }),
+      ];
+      let state!:
+        | ReturnType<typeof useTrueNASSettingsPanelState>
+        | ReturnType<typeof useVMwareSettingsPanelState>;
+      render(() => {
+        state = type === 'truenas' ? useTrueNASSettingsPanelState() : useVMwareSettingsPanelState();
+        return (
+          <InfrastructureWorkspace
+            {...baseProps()}
+            {...{ [type === 'truenas' ? 'trueNASSettings' : 'vmwareSettings']: state }}
+          />
+        );
+      });
+      await waitFor(() => expect(state.connections()).toHaveLength(1));
+      fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
+      const dialog = screen.getByRole('dialog');
+      fireEvent.input(within(dialog).getByRole('textbox', { name: 'Name' }), {
+        target: { value: 'Renamed source' },
+      });
+      ledgerReadState.reload.mockClear();
+      if (action === 'Escape') fireEvent.keyDown(document, { key: 'Escape' });
+      else fireEvent.click(within(dialog).getByRole('button', { name: action }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(state.dialogOpen()).toBe(false);
+      const saves = action === 'Update connection' ? 1 : 0;
+      expect(update).toHaveBeenCalledTimes(saves);
+      expect(ledgerReadState.reload).toHaveBeenCalledTimes(saves);
+    },
+  );
+
   it('shows only what the TrueNAS draft probe verified beside the unchanged actions', async () => {
     savedCredentialSlotMounts.useRealSlots = true;
     const saved = {
