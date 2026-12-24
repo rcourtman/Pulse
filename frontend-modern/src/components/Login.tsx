@@ -295,10 +295,15 @@ export const Login: Component<LoginProps> = (props) => {
         // Preserve the entered username so the user can retry the password directly.
         setPassword('');
       } else {
-        setError(data.message || 'Server error. Please try again.');
+        setError(
+          data.message ||
+            'Pulse could not complete this sign-in. Try again. If it keeps failing, check the Pulse server logs.',
+        );
       }
     } catch (_err) {
-      setError('Failed to connect to server');
+      setError(
+        'Pulse did not send a usable reply. Check that Pulse is running and that this browser can reach it, then try again.',
+      );
     } finally {
       setLoading(false);
     }

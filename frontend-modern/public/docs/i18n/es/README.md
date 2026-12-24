@@ -31,7 +31,7 @@ Pushover y abre Pulse en el navegador de tu teléfono.
 
 Los assets de GitHub Releases y la imagen pública de Docker `rcourtman/pulse`
 son builds Community. Activa tu licencia en
-**Settings → System → Plans & Billing** (**Plan** → **License recovery**) para desbloquear funciones Pro, Business o MSP.
+**Settings → System → Plans & Billing** (**Plan** → **Enter a license key**) para desbloquear funciones Pro, Business o MSP.
 
 Estos builds Community no incluyen los hooks privados de runtime de Pulse Pro
 para Audit Log, Audit Webhooks, RBAC y governed remediation. Tras activar la
@@ -53,7 +53,7 @@ activation key `ppk_live_` y no funcionará en esa página de descarga.
 ## Inicio rápido: Proxmox LXC
 
 Si usas Proxmox VE, el instalador LXC oficial es el camino más nativo de Pulse.
-Instala el servidor Pulse. Ejecuta este bloque en tu host Proxmox: verifica el
+Instala el servidor Pulse. Ejecuta este bloque como root en la shell de tu host Proxmox: verifica el
 instalador firmado y solo entonces lo ejecuta:
 
 ```bash
@@ -86,11 +86,12 @@ docker run -d \
   --name pulse \
   -p 7655:7655 \
   -v pulse_data:/data \
+  -e PULSE_DEPLOYMENT_METHOD=docker_run \
   --restart unless-stopped \
   rcourtman/pulse:v6.11.0
 ```
 
-Después abre Pulse en `http://<your-ip>:7655`.
+Continúa con el [primer inicio de sesión](#primer-inicio-de-sesión).
 
 Con Docker Compose, el mismo archivo puede servir para imágenes Community y
 Pro privadas si usa la variable `PULSE_IMAGE`:
@@ -105,6 +106,8 @@ services:
       - "7655:7655"
     volumes:
       - pulse_data:/data
+    environment:
+      - PULSE_DEPLOYMENT_METHOD=docker_compose
 
 volumes:
   pulse_data:
@@ -129,15 +132,30 @@ crear la cuenta administradora.
 | Docker | `docker exec pulse /app/pulse bootstrap-token` |
 | Kubernetes | `kubectl exec -it <pod> -- /app/pulse bootstrap-token` |
 | Systemd | `sudo pulse bootstrap-token` |
+| Proxmox LXC (en el host Proxmox) | `pct exec <ctid> -- /usr/local/bin/pulse bootstrap-token` |
+
+Si Pulse está instalado en el namespace `pulse` de Kubernetes, añade `-n pulse`
+después de `kubectl`. `kubectl -n pulse get pods` muestra el nombre del pod. En
+interfaces de Docker como Unraid, Portainer o TrueNAS, abre la consola del
+contenedor de Pulse y ejecuta `/app/pulse bootstrap-token`.
 
 Pega la cadena de token que imprime el comando. No pegues directamente el
 contenido del archivo `.bootstrap_token`. En v6 ese archivo puede contener un
 snapshot JSON cifrado en vez del token utilizable para la configuración.
 
-1. Abre `http://<your-ip>:7655`.
-2. Pega el **Bootstrap Token**.
-3. Completa el asistente **Quick Security Setup**.
-4. Abre **Settings → Infrastructure → Install on a host** si quieres instalar
+1. Abre `http://<your-ip>:7655`. Con Proxmox LXC, usa la dirección del
+   contenedor, no la del host Proxmox. Para Kubernetes sin ingress, consulta
+   [Installation Guide](../../INSTALL.md#step-2-create-admin-account).
+2. Pega el **Bootstrap Token** y confírmalo.
+3. Crea la cuenta administradora: deja que Pulse genere una contraseña o elige
+   una de al menos 12 caracteres.
+4. Guarda el usuario, la contraseña y el token de API de administrador. Pulse
+   solo los muestra una vez. El token da acceso completo de administrador: no lo
+   uses para los agentes.
+5. Conecta tu primer sistema en **Settings → Infrastructure**.
+6. En **Alerts**, configura un destino y activa el envío. **Una instalación nueva
+   no envía ninguna notificación hasta entonces.**
+7. Abre **Settings → Infrastructure → Install on a host** si quieres instalar
    el unified agent en hosts.
 
 Para Proxmox, empieza con monitoreo API-only si el inventario, estado de nodo,

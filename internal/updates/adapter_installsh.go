@@ -82,7 +82,7 @@ func (u *DockerUpdater) PrepareUpdate(ctx context.Context, request UpdateRequest
 		return &UpdatePlan{
 			CanAutoUpdate: false,
 			Instructions: []string{
-				fmt.Sprintf("Update to Pulse Pro %s with the digest-pinned Docker commands shown in Settings → Updates (fetched from your license server).", request.Version),
+				fmt.Sprintf("Update to Pulse Pro %s with the digest-pinned Docker commands shown in Settings → System → Updates (fetched from your license server).", request.Version),
 			},
 			RequiresRoot:    false,
 			RollbackSupport: true,

@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	containertypes "github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/image"
@@ -352,6 +353,52 @@ func TestUpdateRechecksBeforeStopping(t *testing.T) {
 			result := agent.updateContainerWithProgress(context.Background(), "container1", nil)
 			if !pulled || stops != 0 || result.Success || result.BackupCreated || result.RollbackAttempted || result.ReasonCode != tc.reason {
 				t.Fatalf("stops=%d result=%+v, want %s without mutation", stops, result, tc.reason)
+			}
+		})
+	}
+}
+
+// A container's own stop timeout is the time its process needs to finish
+// writing. Stopping it sooner kills a database in the middle of a flush.
+func TestUpdateGivesTheContainerItsOwnStopTimeout(t *testing.T) {
+	seconds := func(v int) *int { return &v }
+	for name, tc := range map[string]struct {
+		configured *int
+		want       int
+	}{
+		"not set":               {nil, 30},
+		"shorter than default":  {seconds(5), 30},
+		"longer than default":   {seconds(180), 180},
+		"unlimited is capped":   {seconds(-1), 300},
+		"an hour is capped too": {seconds(3600), 300},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inspect := baseInspect()
+			inspect.Config.StopTimeout = tc.configured
+			var got int
+			var callTime time.Duration
+			agent := &Agent{logger: zerolog.Nop(), docker: &fakeDockerClient{
+				containerListFunc: emptyContainerList,
+				containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
+					return inspect, nil
+				},
+				imageInspectWithRawFn: updateTestImage,
+				imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
+					return io.NopCloser(strings.NewReader("{}")), nil
+				},
+				containerStopFn: func(ctx context.Context, _ string, opts dockerContainerStopOptions) error {
+					got = *opts.Timeout
+					deadline, _ := ctx.Deadline()
+					callTime = time.Until(deadline)
+					return errors.New("end of test")
+				},
+			}}
+			agent.updateContainerWithProgress(context.Background(), "container1", nil)
+			if got != tc.want {
+				t.Fatalf("stopped with a %ds timeout, want %ds", got, tc.want)
+			}
+			if callTime <= time.Duration(tc.want)*time.Second {
+				t.Fatalf("the stop call gives up after %s, before the container's %ds", callTime, tc.want)
 			}
 		})
 	}

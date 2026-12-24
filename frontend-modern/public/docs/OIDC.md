@@ -114,7 +114,8 @@ it has no effect on providers created through the UI or the SSO provider API.
 See [CONFIGURATION.md](CONFIGURATION.md).
 
 **How it works:**
-- On each login, Pulse reads the user's groups from the configured groups claim.
+- On each login, Pulse reads the user's groups from the configured groups claim. If **Groups Claim** is blank, Pulse reads no groups and no mapping applies.
+- **Settings → Security → Single Sign-On** warns on each enabled provider that has no group mapped to `admin`.
 - For each group that matches a mapping, the corresponding role is assigned.
 - Multiple groups can map to multiple roles (user gets all matching roles).
 - Role assignments are updated on every login to reflect current group membership.

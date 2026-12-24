@@ -238,6 +238,41 @@ describe('Backup health unrated counts', () => {
     expect(screen.getByRole('button', { name: '1 no successful backup' })).toBe(exception);
   });
 
+  it('keeps current protected guests green when only some readings are old', () => {
+    const [retained, setRetained] = createSignal(1);
+    const view = render(() => (
+      <ProxmoxBackupsCoverageStrip
+        title="Backup health"
+        verdict={verdict(
+          row('first', 'protected'),
+          row('second', 'protected'),
+          row('third', 'protected'),
+          row('fourth', 'protected'),
+        )}
+        staleNotice="pve-1 stopped reporting"
+        retainedProtected={retained()}
+      />
+    ));
+    const current = () => view.container.querySelector('[data-backup-protected-row]');
+    const old = () => view.container.querySelector('[data-backup-retained-row]');
+    expect(current()).toHaveTextContent(/^Protected375%$/);
+    expect(old()).toHaveTextContent(/^Protected at last read125%$/);
+    // The header total is unchanged and still not reassuringly green.
+    expect(view.container.querySelector('[data-backup-verdict]')).toHaveAttribute(
+      'data-backup-verdict',
+      'attention',
+    );
+
+    // A quiet source that holds no protected guest leaves the whole count current.
+    setRetained(0);
+    expect(current()).toHaveTextContent(/^Protected4100%$/);
+    expect(old()).toBeNull();
+
+    setRetained(4);
+    expect(current()).toHaveTextContent(/^Protected at last read4100%$/);
+    expect(old()).toBeNull();
+  });
+
   it('shows excluded count beside a green protected verdict without qualifying it as rated-only', () => {
     const view = render(() => (
       <ProxmoxBackupsCoverageStrip

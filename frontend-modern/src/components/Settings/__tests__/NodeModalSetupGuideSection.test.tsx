@@ -112,6 +112,20 @@ describe('NodeModalSetupGuideSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^Host Telemetry Agent$/i }));
     expect(screen.getByRole('checkbox', { name })).toBeChecked();
+    expect(screen.queryByText(/Pulse reads backups from/)).not.toBeInTheDocument();
+  });
+
+  it('drops the storage admin command from manual setup once PBS supplies backups', () => {
+    renderSetupGuide('pve');
+    fireEvent.click(screen.getByRole('button', { name: /^Manual Token Setup$/i }));
+    expect(screen.getAllByText(/PVEDatastoreAdmin/).length).toBeGreaterThan(1);
+
+    const choice = screen.getByRole('checkbox', {
+      name: 'Pulse reads my backups from a PBS connection',
+    });
+    fireEvent.click(choice);
+    expect(screen.queryByText(/-role PVEDatastoreAdmin/)).not.toBeInTheDocument();
+    expect(choice).toHaveAccessibleDescription(/Leaves out PVEDatastoreAdmin/);
   });
 
   it('does not offer the PVE storage choice for PBS', () => {

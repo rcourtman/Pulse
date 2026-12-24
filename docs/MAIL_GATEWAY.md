@@ -21,12 +21,12 @@ queues. Pulse's own alert email uses a separate SMTP destination in
    **Proxmox → Mail Gateway** (`/proxmox/mail`). A successful connection test
    does not establish that queues, quarantine and every cluster node were read.
 
-The current PMG credential form uses password authentication, not the PVE/PBS
-API-token setup. Do not follow a PVE/PBS token or privilege-separation recipe
-for PMG, or switch to `root@pam` merely to make a read succeed. An older setup
-hint that refers to PMG API-token fields does not change this form's contract.
-Use the PMG version's own account-management tools for the service account;
-do not grant mail-management or administrator privileges just to fill a panel.
+Pulse connects to PMG with a username and password, not the PVE/PBS API-token
+setup. The connection form offers no token fields for PMG, so ignore any setup
+hint that tells you to create a PMG API token. Do not
+switch to `root@pam` merely to make a read succeed. Use the PMG version's own
+account-management tools for the service account. Do not grant mail-management or
+administrator privileges just to fill a panel.
 
 ### Discovery is optional
 
@@ -147,80 +147,39 @@ An independent availability check (such as an HTTPS or port check) can keep
 passing while the PMG poll stops or lags. A passing availability check does not
 make mail, queue or quarantine counts current.
 
-When the PMG poll is stale, encounters a collection error (such as `error`,
-`failed` or `unauthorized`), or falls behind backend health staleness,
-**Proxmox → Mail Gateway** (`/proxmox/mail`) shows a filter-aware warning banner
-above the table whenever any displayed gateway has stale PMG readings, hiding
-automatically when active status or search filters narrow to current-only
-gateways or when live readings recover. Explicit poll failures and silent polls
-get separate banners, because they call for different checks:
+**Proxmox → Mail Gateway** (`/proxmox/mail`) then shows a banner above the table:
 
-- **Some Mail Gateway collections failed.** `Affected uptime, mail-flow,
-  quarantine, and queue figures may be missing or out of date. Check the
-  affected Mail Gateway connections in Settings.` appears when Pulse could not
-  connect to the gateway, the PMG poll reported `error`, `failed` or
-  `unauthorized`, or it returned an error before reporting any status.
-  Start with the connection's credentials and reachability in Settings.
-- **Some Mail Gateway readings are stale.** `Affected uptime, mail-flow,
-  quarantine, and queue figures reflect the last successful Mail Gateway poll,
-  not current conditions.` appears when a displayed gateway's PMG poll went
-  quiet or fell behind backend health staleness without reporting a failure.
+| Banner | What it means | What to do |
+| --- | --- | --- |
+| **Some Mail Gateway collections failed.** | Pulse could not connect, or the last poll returned an error. Figures may be missing or out of date. | Check the connection's credentials and address in **Settings → Infrastructure**. |
+| **Some Mail Gateway readings are stale.** | Readings stopped arriving without a reported error. Figures are from the last good poll, not current conditions. | Check that the connection is not paused and that Pulse can reach the gateway. |
 
-Both banners can appear together, and each hides on its own once no displayed
-gateway still matches it.
-Each banner also names up to three affected gateways, longest silence first (ranking gateways that have never delivered a reading since startup first), with the age of each
-gateway's own last Mail Gateway reading (`Last Mail Gateway reading: ...`,
-falling back to `(no report for <age>)` when only backend health staleness age
-is available, counting any remaining gateways as `more gateway` /
-`more gateways`, ignoring linked-agent timestamps, and ticking live without
-re-announcing the status region). When two displayed gateways share a name, each
-is followed by its PMG host, such as `mx (mx.east.example)`. Initial pending
-discovery with no error and unrelated non-PMG source stalls stay quiet.
+Both banners can appear together. Each names up to three affected gateways after
+`Last Mail Gateway reading:`: gateways Pulse has never read first, then the longest
+silence. The time is the gateway's own
+last reading, not a linked agent's. Gateways with the same name are followed by
+their PMG host, such as `mx (mx.east.example)`. The banner covers only the rows on
+screen. A new connection waiting for its first poll shows no banner.
 
-When the connection fails, the row shows **Poll failed** and the banner says
-**no reading time reported**. The failed attempt is not a successful reading.
-Expand the row to see **This poll did not return readings** and any reported
-error. For other stale or failed readings, the table keeps the retained mail,
-quarantine and node queue counts visible when available, labels the row
-**Readings stale** (adding
-the last-report age as **Readings stale · `<age>`** when known, ticking live in
-lockstep with the top banner from the gateway's own last Mail Gateway reading
-while ignoring linked-agent timestamps and unset timestamps), and takes the
-gateway out of **Healthy** into **Attention** in the status filter. Searching for
-`readings stale`, `stale data`, `poll failed`, or text from the collection error matches
-affected gateways:
+In the table:
 
-- **Offline and critical alerts stay visible:** An explicitly **Offline**
-  gateway remains under **Offline**, and open critical alerts keep their alert
-  indicator alongside the reading warning. Non-healthy state text beneath the
-  instance name also stays visible alongside **Readings stale** or **Poll failed**.
-- **Row details separate quiet polls from PMG faults:** For other stale or
-  failed readings, expanding the row shows
-  **Readings stale. Showing the last poll.** together with the collection-error
-  or report-age detail (such as `PMG collection error: ...`,
-  `PMG API authentication failed`, `PMG collection failed` or `No PMG report
-  for <age>`), ticking live in lockstep with the top banner without
-  re-announcing the notice to screen readers, alongside any actual PMG-reported
-  degradation reason (such as unhealthy cluster nodes, queue backlog or
-  non-healthy connection health), without attributing a quiet poll to PMG
-  itself. Inside a stale gateway drawer, cluster
-  nodes that were last reported online are demoted from green **Online** to
-  neutral **Last reported online** so stale cluster nodes do not read as
-  currently green.
-- **Recovery updates live:** When a fresh PMG poll arrives, the view updates
-  the counts, clears **Readings stale** or **Poll failed**, and restores
-  **Healthy** (when no offline state or open alert remains) without reloading or
-  restarting Pulse.
-- **Server-anchored staleness clocks:** Starting in `v6.11.0` (including `v6.11.0-rc.3`), the live-ticking
-  banner (`Last Mail Gateway reading: ...`), row **Readings stale · `<age>`**
-  badge, and expanded drawer notice anchor their relative ages to Pulse server
-  wall time (`useRelativeTimeNow()` / `getServerNow()`) derived from
-  same-origin non-cached HTTP `Date` headers and live WebSocket `pong`
-  timestamps (never snapshot `lastUpdate`), with a 2.5 s engage / 1.5 s release
-  deadband (keeping NTP-synced browsers at 0 ms offset) and a 10 s RTT guard.
-  Workstation clock skew (such as a 1-hour DST offset) does not shift displayed
-  Mail Gateway silence ages. Published releases through `v6.10.0` do not yet
-  include this anchoring.
+- **Readings stale**, with an age when known, means the mail, quarantine and queue
+  counts shown are old. The gateway moves out of **Healthy** into **Attention**.
+- **Poll failed** means the connection attempt failed. If the banner says **no
+  reading time reported**, Pulse has no earlier reading. The failed attempt is not
+  a successful reading.
+- **Offline** gateways stay under **Offline**, and open critical alerts stay visible
+  beside the reading warning.
+- Expand the row for the reason, such as `PMG collection error: ...`,
+  `PMG API authentication failed` or `PMG collection failed`. Cluster nodes in a
+  stale gateway read **Last reported online** instead of **Online**.
+- To list affected gateways, search for `readings stale` or `poll failed`.
+
+The labels clear by themselves when a fresh poll arrives. You do not need to reload
+the page or restart Pulse.
+
+Ages are measured against the Pulse server's clock, so a wrong clock on your
+computer does not change them. Releases up to v6.10.0 used the browser's clock.
 
 Older published releases may not display **Readings stale** when another source
 keeps the gateway online. On those builds, compare the reading time and PMG's

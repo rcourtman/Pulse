@@ -163,7 +163,7 @@ operational surfaces:
 | `/availability/*` | Availability | Website, service, device, and TLS certificate checks |
 | `/alerts/*` | Alerts | Alert rules, active alerts, history |
 | `/actions/*` | Actions | Governed action proposals, approvals, delivery, and audit state |
-| `/patrol/*` | Patrol | Attention queue, findings, investigations, and run history |
+| `/patrol/*` | Patrol | What needs you, what Patrol checks, your instructions, findings, investigations, and run history |
 | `/settings/*` | Settings | Infrastructure, security, notifications, plans, and Intelligence |
 
 The retired aggregate `/workloads`, `/storage`, and `/recovery` top-level
@@ -211,4 +211,4 @@ Pulse is distributed as:
 2. **Single Binary**: The frontend is compiled into the Go binary using `go:embed` (`internal/api/frontend_embed.go`), enabling single-file deployment.
 3. **Kubernetes Helm Chart**: For cluster deployments with configurable replicas and persistence.
 4. **Systemd Service**: For bare-metal or VM installations with `.env`-based configuration and `SIGHUP` reload support.
-5. **Proxmox LXC Helper Script**: One-line install inside a Proxmox helper-scripts container.
+5. **Proxmox LXC**: The server installer creates an LXC container when you run it on a Proxmox VE host. See the [installation guide](docs/INSTALL.md).

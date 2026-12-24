@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "c3fb90947770a7e0cfe06f3f3648787e2e661c74",
+  "verified_at": "2026-12-24T10:23:26Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/storageBackups/rowPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storageAdapters.ts",
+    "frontend-modern/src/types/resource.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/storageBackups/rowPresentation.ts": "9ff19cfb4a19d5608366c9735bc6327c4e91a57d241a1b233a2a8d006b3e8f9c",
+    "frontend-modern/src/features/storageBackups/storageAdapters.ts": "5147fdc214e6fb1d04c141db46c03327f4e6b88d2e0cc5b9b0a0f921f4d6f6b1",
+    "frontend-modern/src/types/resource.ts": "b2635ca31ad65276d77178b8f319350b889cd982f8af0f35b3b889035d6166ad"
+  },
+  "routes": [
+    "/proxmox/storage?q=branch-shared-fabric",
+    "/proxmox/storage?q=branch-a-service-pool",
+    "/proxmox/storage?q=branch-c-service-pool",
+    "/proxmox/storage?q=branch-d-service-pool"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "API response altered in the browser, shared NFS storage enabled false and status unknown: State reads Disabled in plain text, usage n/a",
+    "Same alteration on storage with an ONLINE ZFS pool: State reads Disabled, not Online",
+    "ZFS storage with status offline and an ONLINE pool: State reads Offline in red and the drawer lists it under Worth checking",
+    "Unaltered ZFS storage: State still reads Online"
+  ],
+  "interactions": [
+    "Load the Storage page with a search in the URL",
+    "Open each row drawer and close it again by clicking the row"
+  ]
+}

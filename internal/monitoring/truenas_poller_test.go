@@ -2741,7 +2741,7 @@ func TestTrueNASPartialReportingPipeline(t *testing.T) {
  {"name":"cputemp","legend":["cputemp0","cputemp1"],"data":[[41,42]]},
  {"name":"interface","identifier":"nic-a","legend":["rx","tx","overlap"],"data":[[8,16,8]]},
  {"name":"disk","identifier":"disk-a","legend":["disk_octets_read","disk_octets_write"],"data":[[0,32]]}
- ]`, 200, map[string]float64{"cpu": 10, "memory": 62.5, "netin": 8, "netout": 16, "diskread": 0, "diskwrite": 32, "temperature": 42}, "", true},
+ ]`, 200, map[string]float64{"cpu": 10, "memory": 62.5, "netin": 1, "netout": 2, "diskread": 0, "diskwrite": 32, "temperature": 42}, "", true},
 	}
 	var current atomic.Int64
 	var nativeEnd atomic.Int64

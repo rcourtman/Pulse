@@ -247,7 +247,7 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
 
         for doc_token in (
             "### Reading action outcomes and pending receipts",
-            "**Recorded outcome** and a plain-spoken summary banner above **Action plan**",
+            "**Recorded outcome** above **Action plan**",
             "Action completed and was verified.",
             "Action stopped before making changes.",
             "Action failed, and Pulse confirmed the previous state was restored.",
@@ -259,7 +259,7 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             "`receipt_pending`",
             "polls `GET /api/actions/{id}` every 4 seconds",
             "never dispatches the action a second time",
-            "waiting note inside the pending banner rather than a contradictory red execution error",
+            "wait for the recorded outcome and don't send the action again",
         ):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
@@ -354,14 +354,8 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
                 self.assertIn(token, source_text)
 
         for doc_token in (
-            "Loading open actions…",
-            "Loading action history…",
-            "last-updated age ticks live while the page is open",
-            "shows the full timestamp on hover",
-            "omitted rather than shown as a zero time",
-            "tick live while open",
-            "keyboard-focusable",
-            "hover, keyboard focus, tap, `Enter`, or `Space` (dismissible with `Escape` or blur) without expanding the parent table row",
+            "in the badge tells you how old it is",
+            "have no registry tag to check, so they are not errors",
         ):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
@@ -402,15 +396,12 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
 
         for doc_token in (
             "## Alert incident timelines, snooze, and history",
-            "**Refresh** (`Refresh timeline`)",
-            "**All** and **None** quick filters",
-            "inline **Retry** control",
             "6 most recent matching events",
-            "**Show all `<n>` events** and **Show last 6 events**",
-            "calculated local expiry time beside each duration preset",
-            "**Resume** returns to **Snooze** automatically once the snooze expires",
+            "**Show all `<n>` events** opens the rest",
+            "calculated local expiry time",
             "**Clear All History**",
-            "**Confirm Clear All History** / **Cancel**",
+            "deletes every past alert record for good",
+            "**Confirm Clear All History**",
         ):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
@@ -455,16 +446,20 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             "**External watchdog** card",
             "`***REDACTED***`",
             "`GET /api/alerts/deadman/status` every 30 seconds",
-            "**Not configured**, **Starting**, **Heartbeat healthy**, **Delivery failing**, **Monitoring stalled**, **Configuration invalid**, or **Configuration unavailable**",
+            "| **Not configured** |",
+            "| **Starting** |",
+            "| **Heartbeat healthy** |",
+            "| **Delivery failing** |",
+            "| **Monitoring stalled** |",
+            "| **Configuration invalid**, **Configuration unavailable** |",
             "**Status unavailable**",
             "**Last known status**",
             "**Status read overdue**",
             "**No recent heartbeat**",
-            "**Last success** and **Monitor progress**",
+            "The last success is older than the grace period. Don't treat it as healthy.",
             "**Consecutive failures**",
             "**Last interruption**",
-            "`Xh Ym` or `Xd Yh`",
-            "**clean restart** (`Stopped:`) from **unexpected stop** (`Last known progress:`)",
+            "tells a **clean restart** from an **unexpected stop**",
         ):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
@@ -528,14 +523,14 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
 
         for doc_token in (
             "## Alert intent policies and bulk threshold editing",
-            "**Alert delays and exceptions** card",
-            "**Configure policies** / **Hide policies**",
+            "open **Alert delays and exceptions**",
+            "**Configure policies**",
             "`Using the built-in delays`",
             "`2,592,000` seconds",
             "**Preview current policy**",
             "**Would activate alert**, **Waiting before alerting**, **Held back as expected**, or **Condition clear**",
             "**Remove override**",
-            "**Confirm remove** / **Cancel**",
+            "**Remove override** asks you to confirm",
             "**Bulk Edit Settings**",
             "`Disk Temp °C`",
             "`0.01`–`10000`",
@@ -597,13 +592,7 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
         )
 
         for doc_token in (
-            "omit\n  unset or zero-time (`0001-01-01T00:00:00Z`) `closedAt` timestamps",
-            "**Alert History durations, Alert frequency chart, and empty-state recovery:**",
-            "tick their\n  duration live from the shared clock",
-            "The **Alert frequency** chart",
-            "`Escape` or blur",
-            "0-alert quiet\n  periods",
-            "**Filtered Range** chip",
+            "select a bar in the **Alert frequency**",
             "**Show all periods** and **Clear filters**",
         ):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
@@ -687,13 +676,12 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             "`Could not load investigation history.`",
             "`Could not load the proposed action.`",
             "`Could not load tool calls.`",
-            "**Re-investigate** reappears automatically once its 60-second cooldown elapses without reloading the page",
-            "**Confirm delete** / **Cancel**",
-            "`metrics.db` persistence writes stay stalled for 3 minutes (bounded 45-second write transactions, accompanied independently by the in-app `metrics-persistence` warning alert evaluated every 30 seconds).",
+            "mean that the read failed, not that there was no investigation, action or tool call",
+            "**Re-investigate** again after 60 seconds",
+            "`metrics.db` persistence writes stay stalled for 3 minutes",
             "[Metrics History](METRICS_HISTORY.md)",
             "[Detect when Pulse cannot alert](AVAILABILITY.md#detect-when-pulse-cannot-alert)",
-            "**Filter recovery and empty states:**",
-            "**Reset filters** button in both the page-level filtered empty state and individual desktop or mobile card sections",
+            "a filter that matches nothing hides every row. Select **Reset filters**",
         ):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
@@ -840,15 +828,14 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
                 self.assertIn(marker, content)
 
         for doc_token in (
-            "**Configuration tabs, delivery health, and queue recovery access:**",
-            "The **Notifications** tab and destination links (**Review delivery activity**, **Set up where alerts go**, **Manage destinations**) require an organization-manager or instance-administrator browser session (or an API token with `settings:read` or `*`) and are hidden in read-only sessions",
+            "**Who can change what:**",
+            "the **Notifications** tab and destination links require an organization-manager or instance-administrator browser session (or an API token with `settings:read` or `*`) and are hidden in read-only sessions",
             "The **Thresholds** and **Schedule** tabs, **Send notifications**, **Turn on delivery**, and **Clear All History** follow alert-policy write authority (`settingsCapabilities.alertPolicyWrite`)",
-            "non-admin RBAC alert operators edit thresholds and schedules through `PUT /api/alerts/config` without reading `/api/notifications/*` while existing escalation targets remain preserved",
-            "**Alerts → Overview** skips `GET /api/notifications/health` probes for sessions without notification-health access",
-            "queue-level **Retry retained deliveries** and **Dismiss retained failures** controls require an instance administrator (or an API token with `settings:write` or `*`) rather than an organization-scoped manager",
+            "non-admin RBAC alert operators edit thresholds and schedules through `PUT /api/alerts/config` without reading `/api/notifications/*`",
+            "Queue-level **Retry retained deliveries** and **Dismiss retained failures** controls require an instance administrator (or an API token with `settings:write` or `*`) rather than an organization-scoped manager",
             "In **Alerts → Actions** (`/actions`), browser sessions without action approval access",
             "**Action review requires approval access**",
-            "Patrol watch-only autonomy checks (`/api/ai/patrol/autonomy`) additionally require administrator `settings:write` authority",
+            "| Change Patrol's settings or mode, test a provider, or use **Check Patrol model** | An instance administrator with `settings:read` and `settings:write` |",
         ):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
@@ -920,22 +907,18 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
                 self.assertIn(marker, content)
 
         for doc_token in (
-            "Across **Patrol** (`/patrol`, `/patrol/protection`, and `/patrol/activity`)",
-            "`settingsCapabilities.pulseIntelligenceRead`",
+            "A control you may not use is hidden, and existing findings, notes and objectives stay readable",
+            "| Read AI settings (`/api/settings/ai`) | `settings:read` and permission to read settings |",
             "**Check Patrol model**",
-            "`settingsCapabilities.patrolRun`",
-            "Triaging Patrol findings",
-            "replaced by a direct **Copy summary** button",
-            "Adding or editing finding notes (**Add Note**, **Edit note**, and the optional dismissal note field)",
-            "**Investigate**, **Re-investigate**",
-            "creating, editing, or deleting Patrol objectives (`/api/ai/patrol/objectives`)",
-            "Creating (**Create rule from this**) or removing manual Patrol suppression rules (`POST /api/ai/patrol/suppressions`, `DELETE /api/ai/patrol/suppressions/{id}`)",
-            "the review button shows **View action** instead of **Review and approve** or **Review and run**",
-            "the install-command link in Patrol's commands-off diagnosis notice",
-            "shared platform health notices (outdated agent and outdated sensor setup)",
-            "In a resource's **Manage** tab (`PUT`/`DELETE /api/resources/{id}/operator-state`), browser and proxy sessions require `settingsCapabilities.actionApprove`",
-            "**Lifecycle**, **Never auto-remediate**, or **Automatic action limits**, or to use **Clear all overrides**",
-            "can still update monitoring mode, priority, notes, and maintenance windows cleanly",
+            "| Start an AI check (`POST /api/ai/patrol/run`) | An instance administrator with `ai:execute` |",
+            "| Acknowledge, resolve, snooze, dismiss without a note, or reopen a finding | `ai:execute` for API tokens.",
+            "**Copy summary** replaces **Finding options**",
+            "| Add or edit a finding note, dismiss with a note, use **Investigate** or **Re-investigate**, or change Patrol objectives (`/api/ai/patrol/objectives`) | Permission to run actions, plus `ai:execute` for API tokens |",
+            "| Create (**Create rule from this**) or remove a suppression rule (`POST /api/ai/patrol/suppressions`, `DELETE /api/ai/patrol/suppressions/{id}`) | An instance administrator or organization manager with `ai:execute` |",
+            "**View action** replaces **Review and approve** or **Review and run**",
+            "(`PUT`/`DELETE /api/resources/{id}/operator-state`) | Action approval access as well as monitoring write access. API tokens need `monitoring:write` or `*`.",
+            "**Lifecycle**, **Never auto-remediate**, or **Automatic action limits**, or use **Clear all overrides**",
+            "can still update monitoring mode, priority, notes, and maintenance windows",
         ):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)

@@ -512,14 +512,14 @@ class UpgradeV6DocsTest(unittest.TestCase):
         checklist = prose(section('Post-Upgrade Checklist', '##'))
 
         for phrase in (
-            'active `resource_and_descendants` maintenance windows on current builds publish missing Proxmox VE/PBS poll resources before alert evaluation and resolve unpublished Docker container ancestry across host continuity and linked Proxmox VMs or nodes so startup alerts stay suppressed.',
+            'an active `resource_and_descendants` maintenance window keeps startup alerts suppressed for the Proxmox VE, PBS and Docker resources it covers.',
         ):
             with self.subTest(before_phrase=phrase):
                 self.assertIn(phrase, before)
 
         for phrase in (
             'Check for explicit **Collection error** or **Poll failed** badges across Proxmox, TrueNAS, vSphere, Docker, and Kubernetes (including TrueNAS **Health Alerts** and VMware/vSphere **Health Signals** tables) rather than assuming quiet staleness.',
-            'If `/api/auto-register` requests pile up after an upgrade on a fleet whose short hostnames do not resolve on the Pulse host, current builds resolve configured hostnames in bounded parallel lookups outside the registration lock (2-second timeout per lookup, dropping cancelled waiters), while on `v6.10.0` adding those hostnames to DNS or `/etc/hosts` prevents the queue from backing up.',
+            'On `v6.10.0`, `/api/auto-register` requests can queue behind failed lookups: add those hostnames to DNS or `/etc/hosts`. Later versions limit each lookup to 2 seconds and do not hold up other agents.',
         ):
             with self.subTest(checklist_phrase=phrase):
                 self.assertIn(phrase, checklist)

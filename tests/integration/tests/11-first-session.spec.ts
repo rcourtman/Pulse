@@ -463,7 +463,7 @@ test.describe.serial("First-session experience", () => {
     // content. Scope assertions to main content, not the settings sidebar.
     const licenseContent = page
       .getByRole("main")
-      .getByText(/Current plan|License recovery/i)
+      .getByText(/Current plan|Enter a license key/i)
       .first();
     await expect(
       licenseContent,

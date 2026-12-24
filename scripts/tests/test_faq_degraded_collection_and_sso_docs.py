@@ -24,12 +24,11 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
             .split("\n### ", 1)[0]
         )
         for phrase in (
-            "**Collection error** on affected ESXi host rows when vCenter collection fails",
-            "vSphere host, datastore, network, and VM search indexes stale labels and recorded vCenter collection-error messages",
             "**Some vSphere collections failed**",
             "**Some vSphere collection sources are degraded**",
-            "`New alarms may be missing, and older alarms may still be listed. Check collection status for your vCenter connections in Settings.`",
-            "an empty Health list is qualified rather than claiming no active issues",
+            "New alarms may be missing, and older alarms may still be listed.",
+            "While a banner is shown, an empty Health list does not mean that there are no active issues.",
+            "**Collection error** or **Poll failed**: Pulse tried and got an error",
         ):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, faq)
@@ -60,9 +59,9 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
             .split("\n### ", 1)[0]
         )
         for phrase in (
-            "**Collection error** / **Collection degraded**",
             "**Some Kubernetes collection sources are degraded**",
-            "`Readiness and alerts may reflect an older report because Pulse could not refresh Kubernetes data. Check the Pulse agent and cluster API connection.`",
+            "**Collection degraded** in Kubernetes: part of the collection is failing.",
+            "Check that the Pulse agent is running and can reach the cluster API.",
         ):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, faq)
@@ -88,16 +87,13 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
             .split("\n### ", 1)[0]
         )
         for phrase in (
-            "Docker **Active Alerts** rows from a Docker source reporting an explicit `error`, `failed`, or `unauthorized` collection failure likewise read **Collection error**",
             "**Some Compose application collections failed.**",
             "**Some Docker Swarm collections failed.**",
             "**Some Docker image collections failed.**",
             "**Some Docker storage collections failed.**",
             "**Some Docker network collections failed.**",
-            "`Collection error · <age>`",
-            "`Last Docker reading:`",
-            "`Last Docker report: <age> ago`",
-            "On narrow phone viewports, the inline **Stale data** or **Collection error** cue stacks below the row name",
+            "**Collection error** or **Poll failed**: Pulse tried and got an error",
+            "Check the agent on that Docker host.",
         ):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, faq)
@@ -146,10 +142,8 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
 
         for phrase in (
             "**TrueNAS collection failed**",
-            "`Health alerts may be missing or out of date. Check the affected TrueNAS connections in Settings, even if the Pulse agent is online.`",
-            "affected **Systems** and **Health Alerts** rows show **Collection error**",
-            "**How to check TrueNAS polling**",
             "[Stale TrueNAS data](TRUENAS.md#stale-truenas-data)",
+            "An online Pulse agent does not confirm that TrueNAS itself is still updating, so health alerts may be missing or out of date.",
         ):
             with self.subTest(section="No data showing?", phrase=phrase):
                 self.assertIn(phrase, no_data_section)
@@ -295,13 +289,14 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
             faq_text.split("### No data showing?\n", 1)[1].split("\n### ", 1)[0]
         )
         for phrase in (
-            "**TrueNAS → Storage** marks failed-collection rows **Collection error**, while **Storage → Physical Disks** uses **Poll failed** (`Poll failed · <age>` when the last reading age is known) and leads expanded disk drawers with **Poll failed.**.",
+            "Figures on those rows are from the last successful poll, not current.",
         ):
             with self.subTest(section="Does Pulse monitor TrueNAS?", phrase=phrase):
                 self.assertIn(phrase, truenas_section)
 
         for phrase in (
-            "Affected **TrueNAS → Storage** rows mark failed collections **Collection error**, while **Storage → Physical Disks** marks failed polls **Poll failed** (`Poll failed · <age>` when the last reading age is known), leads expanded disk drawers with **Poll failed.** and any reported poll error, and matches `poll failed` and `collection failed` in disk search.",
+            "**Collection error** or **Poll failed**: Pulse tried and got an error",
+            "**Some physical disk collections failed.**",
         ):
             with self.subTest(section="No data showing?", phrase=phrase):
                 self.assertIn(phrase, no_data_section)
@@ -331,18 +326,16 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
             .split("\n### ", 1)[0]
         )
         for phrase in (
-            "**Infrastructure Map** (`/map`)",
             "**Some map collections failed.**",
             "**Some map collections failed and other readings are stale.**",
             "**Some map readings are stale.**",
             "**Map readings are stale.**",
             "**Map readings are stale and some collections failed.**",
-            "`Shown status and metrics reflect the last received report, not current conditions.`",
             "**POLL ERR**",
             "**Collection error**",
-            "**Critical & warning**",
-            "**Hide names**",
             "[Read the map](MAP.md#read-the-map)",
+            "When Pulse loses contact with a source, it keeps the last values it received on screen and marks them. They are last known, not current.",
+            "Filters can hide a banner without fixing the cause",
         ):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, no_data_section)

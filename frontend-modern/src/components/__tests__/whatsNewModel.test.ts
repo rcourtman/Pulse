@@ -549,6 +549,10 @@ describe('authored release notification packets', () => {
         'Settings > Infrastructure',
         'PULSE_ENABLE_APT_UPDATE_CHECKS=true',
         'restart the agent',
+        'Actions is now inside Alerts',
+        'The Availability tab appears once you have a check',
+        'everyday checks start by themselves if you use AI',
+        'CPU and critical temperature alerts wait five minutes',
       ],
     },
     {

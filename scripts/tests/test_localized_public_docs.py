@@ -34,7 +34,7 @@ MACHINE_FACING_STRINGS = (
     "sudo pulse bootstrap-token",
     "Settings → Infrastructure → Install on a host",
     "Settings → System → Plans & Billing",
-    "License recovery",
+    "Enter a license key",
     "ppk_live_",
     "http://<your-ip>:7655",
     "/install.sh",

@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "3d199bb7d267db51a5dc2c91469506360b7604bb",
+  "verified_at": "2026-12-24T10:45:09Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/summary/summaryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/summary/summaryModel.ts": "47d18e628e67880e74d37219cf887aed58d132a371c1eed30145808e6fc4df0f"
+  },
+  "routes": [
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720,
+      "theme": "dark"
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "theme": "light"
+    },
+    {
+      "width": 385,
+      "height": 656,
+      "theme": "dark"
+    },
+    {
+      "width": 385,
+      "height": 656,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Mock data with Swarm services: every problem names its host as the host list does.",
+    "Mock data, 50 nodes with several Ceph clusters: each Ceph pool is listed once under Fullest storage and once under what needs you.",
+    "Nothing scrolls sideways in any view."
+  ],
+  "interactions": [
+    "Opened the full list of what needs you and read every row for a second name or a repeat."
+  ],
+  "browser": "A production build on private mock Pulse servers in Chromium. Not checked on a real phone."
+}

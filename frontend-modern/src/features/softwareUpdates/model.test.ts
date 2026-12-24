@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Resource } from '@/types/resource';
 import type { HostPackageUpdateStatus } from '@/types/api';
-import { getFeatureStage } from '@/utils/featureReleases';
 import {
   bucketFor,
   groupUpdates,
@@ -89,7 +88,6 @@ describe('Software update evidence', () => {
     expect(matchesUpdate(image, 'stable')).toBeTruthy();
   });
 
-  it('stays in development', () => expect(getFeatureStage('softwareUpdates')).toBe('build'));
   it.each([
     ['lists-missing', 'No local package lists found'],
     ['refresh-unknown', 'Package lists found, refresh time unknown'],
