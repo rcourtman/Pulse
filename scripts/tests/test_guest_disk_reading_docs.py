@@ -212,19 +212,11 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
     def test_workload_live_ticking_stale_ages_match_workloads_source(self):
         text = self.section()
         for phrase in (
-            "that provider's own `lastSeen` timestamp",
-            "ignoring unset or pre-2000 zero timestamps",
-            "live-ticking `Stale · <age>` cue",
-            "`Collection error · <age>`",
-            "`Collection error` when no age is available",
-            "`error`, `failed`, or `unauthorized` status or an error before a status is established",
-            "explicit `stale` status keeps quiet staleness even if an older error lingers",
-            "healthy rows stay unsubscribed from the clock",
-            "**Readings are stale** warning notice whose silence age ticks live without re-announcing the status region (`aria-live=\"off\"`)",
-            "`Last value received <age> ago.`",
-            "`Last value received before collection failed.`",
-            "`Last value received before polling stopped.`",
-            "keeping active linked-agent disk readings separate",
+            "Readings stopped arriving. The values are the last ones received.",
+            "`Stale · <age>`, **Stale data** or **Readings are stale**",
+            "**Collection error** | The last attempt to read the guest failed.",
+            "The labels clear by themselves when readings resume.",
+            "Disk readings from a linked Pulse Agent stay current even when the Proxmox reading is stale.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
