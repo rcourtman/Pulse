@@ -2,6 +2,7 @@ package unifiedresources
 
 import (
 	"testing"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
@@ -357,6 +358,36 @@ func TestStatusFromKubernetesPod_Pending(t *testing.T) {
 	got := statusFromKubernetesPod(models.KubernetesPod{Phase: "pending"})
 	if got != StatusWarning {
 		t.Errorf("pending pod should be warning, got %q", got)
+	}
+}
+
+// --- statusFromKubernetesJob ---
+
+func TestStatusFromKubernetesJob(t *testing.T) {
+	t.Parallel()
+	done := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name string
+		job  models.KubernetesJob
+		want ResourceStatus
+	}{
+		{"completed after a retry", models.KubernetesJob{Failed: 1, Succeeded: 1, CompletionTime: &done}, StatusOnline},
+		{"working", models.KubernetesJob{Active: 1}, StatusOnline},
+		{"retrying", models.KubernetesJob{Active: 1, Failed: 1}, StatusWarning},
+		{"gave up", models.KubernetesJob{Failed: 2}, StatusOffline},
+		{"suspended", models.KubernetesJob{}, StatusUnknown},
+	}
+	for _, tt := range tests {
+		if got := statusFromKubernetesJob(tt.job); got != tt.want {
+			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestStatusFromKubernetesCronJob_SuspendedIsNotAProblem(t *testing.T) {
+	t.Parallel()
+	if got := statusFromKubernetesCronJob(models.KubernetesCronJob{Suspend: true}); got != StatusUnknown {
+		t.Errorf("suspended CronJob should be unknown, got %q", got)
 	}
 }
 
