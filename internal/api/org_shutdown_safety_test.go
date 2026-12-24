@@ -165,3 +165,56 @@ func TestOrgDeleteLateLicenseReadDoesNotProvisionTenant(t *testing.T) {
 		t.Fatal("late license read recreated a deleted tenant")
 	}
 }
+
+// A request that was already running when its organization was deleted must not
+// open the resource store again. Doing so put files back while the directory
+// was being removed, which failed the deletion, or right after it, which
+// brought the organization back.
+func TestOrgDeleteLateResourceReadDoesNotProvisionTenant(t *testing.T) {
+	t.Setenv("PULSE_DEV", "true")
+	previous := IsMultiTenantEnabled()
+	SetMultiTenantEnabled(true)
+	t.Cleanup(func() { SetMultiTenantEnabled(previous) })
+
+	dir := t.TempDir()
+	store := config.NewMultiTenantPersistence(dir)
+	if err := store.SaveOrganization(&models.Organization{ID: "acme", OwnerUserID: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	mtm := monitoring.NewMultiTenantMonitor(&config.Config{DataPath: dir}, store, nil)
+	t.Cleanup(mtm.Stop)
+	resources := NewResourceHandlers(&config.Config{DataPath: dir})
+	resources.SetTenantStorageGate(mtm.AcceptsTenantStorage)
+	t.Cleanup(func() { _ = resources.CloseStores() })
+	if _, err := resources.getStore("acme"); err != nil {
+		t.Fatalf("open the store of a live organization: %v", err)
+	}
+
+	h := NewOrgHandlers(store, mtm)
+	h.stopTenantServices = func(_ context.Context, orgID string) error {
+		if err := resources.CloseTenantStore(orgID); err != nil {
+			return err
+		}
+		if _, err := resources.getStore(orgID); err == nil {
+			t.Error("a late read reopened the store during deletion")
+		}
+		return nil
+	}
+	req := withUser(httptest.NewRequest(http.MethodDelete, "/api/orgs/acme", nil), "alice")
+	req.SetPathValue("id", "acme")
+	rec := httptest.NewRecorder()
+	h.HandleDeleteOrg(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("delete returned %d: %s", rec.Code, rec.Body.String())
+	}
+	if _, err := resources.getStore("acme"); err == nil || store.OrgExists("acme") {
+		t.Fatalf("a late read brought the organization back, err = %v", err)
+	}
+
+	if err := store.SaveOrganization(&models.Organization{ID: "acme", OwnerUserID: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resources.getStore("acme"); err != nil {
+		t.Fatalf("open the store of a new organization under the same ID: %v", err)
+	}
+}

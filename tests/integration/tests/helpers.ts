@@ -1817,7 +1817,11 @@ export async function deleteOrgs(page: Page, orgIds: readonly string[]): Promise
     }
   }
   if (failures.length) {
-    throw new AggregateError(failures, "Organization fixture cleanup failed");
+    // The report prints only this message, not the errors gathered inside it.
+    throw new AggregateError(
+      failures,
+      `Organization fixture cleanup failed: ${failures.map(String).join("; ")}`,
+    );
   }
 }
 
