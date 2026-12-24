@@ -32,6 +32,22 @@ test.describe("Journey: update Pulse from Settings", () => {
     return page.getByRole("dialog", { name: "Updating Pulse" });
   };
 
+  const openUpdates = async (page: Page) => {
+    // The page puts the saved preferences in place once they arrive, over
+    // anything chosen before that.
+    const preferences = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/api/system/settings",
+    );
+    await page.goto("/settings/system-updates");
+    await (await preferences).finished();
+  };
+
+  const choosePreviewReleases = async (page: Page) => {
+    await page.getByRole("button", { name: /^Preview/ }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
+    await expect(page.getByText("Settings saved successfully.")).toBeVisible();
+  };
+
   test("refuses a release it cannot trust, then installs the genuine one", async ({
     browser,
   }) => {
@@ -46,7 +62,10 @@ test.describe("Journey: update Pulse from Settings", () => {
       expect(await runningVersion(page)).toBe(version);
 
       pulse.signRelease("untrusted");
-      await page.goto("/settings/system-updates");
+      await openUpdates(page);
+      // A new install follows stable releases, so a beta is only offered the
+      // next beta once Preview is chosen.
+      if (version.includes("-")) await choosePreviewReleases(page);
       await page.getByRole("button", { name: "Check Now" }).click();
       const refused = await startUpdate(page);
       await expect(refused).toContainText("Update Failed", { timeout: 60_000 });
