@@ -44,6 +44,25 @@ describe('SetupWizard', () => {
     cleanup();
   });
 
+  it('opens each step at its top instead of where the last one was left', () => {
+    const scrollIntoView = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      render(() => <SetupWizard onComplete={vi.fn()} />);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Welcome next' }));
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByRole('main'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Security complete' }));
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('routes first-run setup through the completion handoff before infrastructure install', () => {
     const onComplete = vi.fn();
 

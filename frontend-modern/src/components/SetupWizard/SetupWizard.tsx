@@ -1,4 +1,4 @@
-import { Component, createMemo, createSignal, Show } from 'solid-js';
+import { Component, createEffect, createMemo, createSignal, on, Show } from 'solid-js';
 import { t } from '@/i18n';
 import { WelcomeStep } from './steps/WelcomeStep';
 import { SecurityStep } from './steps/SecurityStep';
@@ -48,6 +48,11 @@ export const SetupWizard: Component<SetupWizardProps> = (props) => {
     }
   };
 
+  // Every step reuses the same scroll area, so a step opened from a button at
+  // the foot of the last one would start scrolled past its own title.
+  let root: HTMLDivElement | undefined;
+  createEffect(on(currentStep, () => root?.scrollIntoView?.({ block: 'start' }), { defer: true }));
+
   const updateState = (updates: Partial<WizardState>) => {
     setWizardState((prev) => ({ ...prev, ...updates }));
   };
@@ -67,7 +72,12 @@ export const SetupWizard: Component<SetupWizardProps> = (props) => {
   ]);
 
   return (
-    <div class="min-h-screen flex flex-col" role="main" aria-label={t('setup.wizard.ariaLabel')}>
+    <div
+      ref={root}
+      class="min-h-screen flex flex-col"
+      role="main"
+      aria-label={t('setup.wizard.ariaLabel')}
+    >
       {/* Background decoration */}
       <div class="fixed inset-0 overflow-hidden pointer-events-none" aria-hidden="true"></div>
 

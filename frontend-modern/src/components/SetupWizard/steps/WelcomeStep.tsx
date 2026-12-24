@@ -1,4 +1,4 @@
-import { Component, createSignal, onCleanup, For, Show } from 'solid-js';
+import { Component, createSignal, onCleanup, onMount, For, Show } from 'solid-js';
 import { t } from '@/i18n';
 import { showError, showSuccess } from '@/utils/toast';
 import { apiFetch } from '@/utils/apiClient';
@@ -21,6 +21,10 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
   const [copiedCommand, setCopiedCommand] = createSignal<string | null>(null);
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   let unlockInFlight = false;
+
+  // Ready for a paste, but the page still opens on the steps above the field.
+  let tokenInput: HTMLInputElement | undefined;
+  onMount(() => tokenInput?.focus({ preventScroll: true }));
 
   onCleanup(() => {
     if (copiedTimer) clearTimeout(copiedTimer);
@@ -207,6 +211,7 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
 
           <div class="space-y-3">
             <input
+              ref={tokenInput}
               type="text"
               value={props.bootstrapToken}
               onInput={(e) => {
@@ -215,7 +220,6 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
               onKeyDown={(e) => e.key === 'Enter' && void handleUnlock()}
               class="w-full px-5 py-3.5 bg-surface border border-border rounded-md text-base-content placeholder-slate-400 focus:outline-hidden focus:ring-0 focus:border-blue-500 transition-colors font-mono"
               placeholder={t('setup.welcome.placeholder.bootstrapToken')}
-              autofocus
             />
 
             <p class="text-xs text-muted">{t('setup.welcome.tokenHelp.afterVerify')}</p>
