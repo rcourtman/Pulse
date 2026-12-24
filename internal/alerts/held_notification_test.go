@@ -162,3 +162,54 @@ func TestSnoozedAlertKeepsItsNotificationState(t *testing.T) {
 		}
 	})
 }
+
+// Polls keep retrying a usage alert that cannot be sent yet. Those retries must
+// not count as sent, or the alert is refused for up to an hour once it can be.
+func TestUsageAlertIsSentAsSoonAsDeliveryIsPossible(t *testing.T) {
+	setup := func(t *testing.T, state ActivationState) *steadyAlertRig {
+		rig := newSteadyAlertRig(t, state, 5)
+		cfg := rig.m.GetConfig()
+		cfg.TimeThresholds = map[string]int{"storage": 0}
+		rig.m.UpdateConfig(cfg)
+		return rig
+	}
+
+	t.Run("notifications were paused", func(t *testing.T) {
+		rig := setup(t, ActivationSnoozed)
+		for range 20 {
+			rig.poll(90)
+		}
+		cfg := rig.m.GetConfig()
+		cfg.ActivationState = ActivationActive
+		rig.m.UpdateConfig(cfg)
+		rig.poll(90)
+		rig.drain()
+		if got := rig.delivered.Load(); got != 1 {
+			t.Fatalf("notifications after resuming = %d, want 1", got)
+		}
+	})
+
+	t.Run("alert was snoozed", func(t *testing.T) {
+		rig := setup(t, ActivationActive)
+		rig.poll(90)
+		id := rig.activeAlertID()
+		if err := rig.m.SnoozeAlert(id, "me", time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		for range 20 {
+			rig.ageLastNotification(6)
+			rig.poll(90)
+		}
+		if rig.m.GetActiveAlerts()[0].LastNotified == nil {
+			t.Error("snoozing forgot that the alert had been sent")
+		}
+		if err := rig.m.UnsnoozeAlert(id, "me"); err != nil {
+			t.Fatal(err)
+		}
+		rig.poll(99) // now critical
+		rig.drain()
+		if got := rig.delivered.Load(); got != 2 {
+			t.Fatalf("notifications = %d, want the first and the critical one", got)
+		}
+	})
+}

@@ -1228,6 +1228,19 @@ func (m *Manager) allowNotificationByRateLimit(trackingKey string, alert *Alert,
 	return false
 }
 
+// dispatchRateLimitedNoLock dispatches an alert that just took an hourly slot
+// and gives the slot back when nothing was sent. Metric alerts are retried on
+// every poll, so while notifications are paused they would otherwise use up the
+// hour and stay quiet after delivery is turned back on.
+func (m *Manager) dispatchRateLimitedNoLock(trackingKey string, alert *Alert, diagnostics *notificationPolicyDiagnostics) {
+	if m.dispatchAlertLocked(alert, true, diagnostics) {
+		return
+	}
+	if used := m.alertRateLimit[trackingKey]; len(used) > 0 {
+		m.alertRateLimit[trackingKey] = used[:len(used)-1]
+	}
+}
+
 func alertIDForLog(alert *Alert) string {
 	if alert == nil {
 		return ""

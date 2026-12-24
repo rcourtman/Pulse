@@ -3263,6 +3263,9 @@ A new firing or a rise to critical during a snooze waits the same way. Ordinary
 reminders are not attempted while a metric alert is snoozed, so polling neither
 uses up its hourly limit nor clears `LastNotified`, which a recovery needs.
 `TestSnoozedAlertKeepsItsNotificationState` covers the snooze.
+A metric notification that is refused gives its hourly slot back, so polling while
+notifications are paused does not delay the alert after they are resumed.
+`TestUsageAlertIsSentAsSoonAsDeliveryIsPossible` covers it.
 `TestOutageThatOutlastsFlappingPauseIsAnnounced` and
 `TestOutageHeldByHourlyLimitIsAnnouncedWhenTheHourPasses` in
 `internal/alerts/held_notification_test.go` drive real storage outages.
