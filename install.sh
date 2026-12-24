@@ -6422,6 +6422,21 @@ cleanup_local_sensor_proxy() {
 }
 
 
+# Ask before deleting data when a person is at the terminal. Runs without one
+# (cron, automation, redirected input and output) proceed as they always have.
+confirm_data_deletion() {
+    local question="$1" answer=""
+    { [[ -t 0 ]] || [[ -t 1 ]]; } || return 0
+    { exec 3<>/dev/tty; } 2>/dev/null || return 0
+    printf '%s\nThis cannot be undone. Continue? [y/N]: ' "$question" >&3
+    IFS= read -r answer <&3 || answer=""
+    exec 3>&-
+    if [[ ! "$answer" =~ ^[Yy]([Ee][Ss])?$ ]]; then
+        print_info "Cancelled. Nothing was changed."
+        exit 0
+    fi
+}
+
 # Uninstall function
 uninstall_pulse() {
     check_root
@@ -6432,6 +6447,8 @@ uninstall_pulse() {
     # Detect service name
     local service_name
     service_name=$(detect_service_name) || return 1
+
+    confirm_data_deletion "This removes Pulse, its pulse user account, and everything in $CONFIG_DIR: settings, logins, credentials and history."
     
     if ! quiesce_pulse_for_removal "$service_name"; then
         print_error "Pulse removal is incomplete; no files have been removed. Previously stopped units are not automatically restarted."
@@ -6501,7 +6518,8 @@ confirm_pulse_reset_unit_stopped() {
     fi
 }
 
-# Reset function: the caller's existing --reset intent is unchanged.
+# Reset function: deletes the non-hidden files in CONFIG_DIR and keeps the
+# installation.
 reset_pulse() {
     check_root
     print_header
@@ -6510,6 +6528,9 @@ reset_pulse() {
 
     local service_name unit i prior_enabled
     service_name=$(detect_service_name) || return 1
+
+    confirm_data_deletion "This deletes the settings, connections, API tokens and history in $CONFIG_DIR. Pulse stays installed. Hidden files such as .env, which holds the admin login, are kept."
+
     service_name="${service_name%.service}.service"
     local units=("$UPDATE_TIMER_UNIT") roles=(timer)
     # Historical default aliases share the same configuration. Custom instances
