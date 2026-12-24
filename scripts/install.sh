@@ -7336,6 +7336,14 @@ if [[ "$UNINSTALL" == "true" ]]; then
             fail "TrueNAS SCALE boot-task retirement was not confirmed; local recovery was retained. A preceding task disable/delete or server removal may have succeeded. Reconcile middleware and stopped service state before retrying; no automatic restart was attempted." "$EXIT_GENERAL"
     fi
 
+    # Launchd (macOS). Unload before the agent is killed: launchd restarts a
+    # killed agent, which then writes its state directory back after removal.
+    if [[ "$(uname -s)" == "Darwin" ]]; then
+        PLIST="/Library/LaunchDaemons/com.pulse.agent.plist"
+        launchctl unload "$PLIST" 2>/dev/null || true
+        rm -f "$PLIST"
+    fi
+
     if [[ -n "$uninstall_nas_platform" ]]; then
         teardown_nas_agent_boot_owner "$uninstall_nas_platform" ||
             fail "NAS boot retirement or final quiescence was not confirmed; local recovery was retained even if server removal succeeded. Reconcile boot/process state and any .pulse-removal directory before retrying; no automatic restart was attempted." "$EXIT_GENERAL"
@@ -7382,15 +7390,6 @@ if [[ "$UNINSTALL" == "true" ]]; then
 
     # Remove log files
     rm -f /var/log/pulse-agent.log
-
-    # Launchd (macOS)
-    if [[ "$(uname -s)" == "Darwin" ]]; then
-        # Unified agent
-        PLIST="/Library/LaunchDaemons/com.pulse.agent.plist"
-        launchctl unload "$PLIST" 2>/dev/null || true
-        rm -f "$PLIST"
-        
-    fi
 
     # Synology DSM (handles both DSM 7+ systemd and DSM 6.x upstart)
     if [[ -d /usr/syno ]]; then

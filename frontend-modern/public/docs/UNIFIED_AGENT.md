@@ -2071,8 +2071,8 @@ monitoring with commands disabled remains an alternative to host-side discovery.
 # Linux
 systemctl status pulse-agent
 
-# macOS
-launchctl list | grep pulse
+# macOS (without sudo the agent is not listed)
+sudo launchctl list | grep pulse
 ```
 
 ### Docker Swarm Not Detected
