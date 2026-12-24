@@ -11873,3 +11873,30 @@ both within one resource's line and in the list. A reading too old to trust does
 better. Severity still comes first, and no alert is hidden or closed by this.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Summary puts the worst first and shows systems as cards (24 December 2026)
+
+This replaces the one-line hosts of "Summary is one screen". Resource identity, parents and
+health verdicts are unchanged.
+
+- **Order.** Within one severity, and after "is it still happening", something that does not
+  work comes before something that puts data or room at risk, and that before something under
+  strain. Only then does the newest come first. The kind is read from the alert's type and the
+  finding's category, never from its wording.
+- **Left stopped.** A container that exited with code 0 and has been down for a day is upkeep.
+  Until then it is listed, because a service that went down with its host looks the same.
+- **Parts.** A busy machine no longer stands for its marked parts, and nothing but a disk says
+  that disk is failing. A worn disk is therefore listed beside its hot machine.
+- **Colour.** A reading is coloured only while an alert is open on that reading. A disk alert
+  colours the row only when it is about the disk the row shows.
+- **Disks.** Fullest storage includes a machine's own disks, except where a listed pool is the
+  same disk or the machine is Unraid or TrueNAS. One line counts the physical disks that report
+  their health. A disk that sleeps while its alert is open counts as read and not healthy.
+- **Cards.** Each system has its name, platform, temperature, three readings and the Map's tile
+  for each app that runs on it. Whatever is wrong has the first tiles and is marked there.
+  `SummaryGuest.icon` is the Map catalogue's key, and `SummaryHost.kind` the Map's platform.
+  Everything on a system still opens underneath it. Systems with no reading come last.
+- **The other half.** The headline is followed by how many of the running guests and apps are
+  well. With three rows or fewer to list, the systems take the width of the page.
+
+Proof: `summaryModel.test.ts`, `SummarySurface.test.tsx`, `101-summary.spec.ts`.
