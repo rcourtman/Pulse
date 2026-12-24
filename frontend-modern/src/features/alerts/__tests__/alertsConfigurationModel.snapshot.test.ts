@@ -1315,8 +1315,6 @@ describe('buildAlertsConfigurationPayload — additional branches', () => {
     const { alertConfig } = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
     expect(alertConfig?.schedule?.grouping).toEqual({
@@ -1334,8 +1332,6 @@ describe('buildAlertsConfigurationPayload — additional branches', () => {
     const { alertConfig } = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
     // window >= 0 is true so groupingWindowSeconds = 0*60 = 0,
@@ -1355,47 +1351,24 @@ describe('buildAlertsConfigurationPayload — additional branches', () => {
     const { alertConfig } = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
     expect(alertConfig?.schedule?.cooldown).toBe(0);
   });
 
-  it('defaults enabled to true and activation fields to undefined when config is null', () => {
-    const snapshot = createDefaultAlertsConfigurationSnapshot();
-
+  it('leaves alerting on or off and notification delivery to their own controls', () => {
     const { alertConfig } = buildAlertsConfigurationPayload({
-      snapshot,
+      snapshot: createDefaultAlertsConfigurationSnapshot(),
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
-    expect(alertConfig?.enabled).toBe(true);
-    expect(alertConfig?.activationState).toBeUndefined();
-    expect(alertConfig?.activationTime).toBeUndefined();
-    expect(alertConfig?.observationWindowHours).toBeUndefined();
-  });
-
-  it('passes through activation fields when config and state are provided', () => {
-    const snapshot = createDefaultAlertsConfigurationSnapshot();
-
-    const { alertConfig } = buildAlertsConfigurationPayload({
-      snapshot,
-      rawOverridesConfig: {},
-      alertsActivationState: 'pending_review',
-      alertsActivationConfig: {
-        enabled: false,
-        activationTime: '2026-01-15T08:00:00Z',
-        observationWindowHours: 48,
-      },
-    });
-
-    expect(alertConfig?.enabled).toBe(false);
-    expect(alertConfig?.activationState).toBe('pending_review');
-    expect(alertConfig?.activationTime).toBe('2026-01-15T08:00:00Z');
-    expect(alertConfig?.observationWindowHours).toBe(48);
+    // The server keeps what a save leaves out. Sending this page's copy put
+    // delivery back to what it was when the page was opened.
+    expect(alertConfig).toBeDefined();
+    expect(alertConfig).not.toHaveProperty('enabled');
+    expect(alertConfig).not.toHaveProperty('activationState');
+    expect(alertConfig).not.toHaveProperty('activationTime');
+    expect(alertConfig).not.toHaveProperty('observationWindowHours');
   });
 
   it('round-trips the persisted identity schema marker', () => {
@@ -1404,8 +1377,6 @@ describe('buildAlertsConfigurationPayload — additional branches', () => {
     const { alertConfig } = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
     expect(alertConfig?.identitySchemaVersion).toBe(1);
@@ -1426,8 +1397,6 @@ describe('buildAlertsConfigurationPayload — additional branches', () => {
     const { alertConfig } = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
     expect(alertConfig?.backupDefaults?.freshHours).toBe(24);
@@ -1493,8 +1462,6 @@ describe('dockerDefaults.updateAlertDelayHours', () => {
       const { alertConfig } = buildAlertsConfigurationPayload({
         snapshot,
         rawOverridesConfig: {},
-        alertsActivationState: null,
-        alertsActivationConfig: null,
       });
 
       expect(alertConfig?.dockerDefaults?.updateAlertDelayHours).toBe(value);
@@ -1508,8 +1475,6 @@ describe('dockerDefaults.updateAlertDelayHours', () => {
     const { alertConfig } = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
     expect(alertConfig?.dockerDefaults?.updateAlertDelayHours).toBe(24);
@@ -1521,8 +1486,6 @@ describe('dockerDefaults.updateAlertDelayHours', () => {
     const { alertConfig } = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
     expect(alertConfig?.dockerDefaults?.updateAlertDelayHours).toBe(24);
@@ -1536,8 +1499,6 @@ describe('TrueNAS disk temperature round trip', () => {
     return buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     }).alertConfig;
   };
 

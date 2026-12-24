@@ -125,11 +125,13 @@ const updateActivationState = (state: ActivationStateType) =>
     if (!current) {
       throw new Error('Alert configuration is unavailable');
     }
-    const updated: AlertConfig = { ...current, activationState: state };
-    const result = await AlertsAPI.updateConfig(updated, options);
+    // Send only the state. This store's config can be days old, and the server
+    // keeps every setting the update leaves out, so resending the rest put
+    // back thresholds changed since in another tab or browser.
+    const result = await AlertsAPI.updateConfig({ activationState: state }, options);
     if (!ownsWrite() || !result.success) return false;
     batch(() => {
-      setConfig(updated);
+      setConfig({ ...current, activationState: state });
       applyActivationState(state);
     });
     return true;

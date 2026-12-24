@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "5198ca3cee4adef1e5de3f1fc1f02475491073e4",
+  "verified_at": "2026-12-24T09:58:55Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/alerts.ts",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts",
+    "frontend-modern/src/pages/Alerts.tsx",
+    "frontend-modern/src/stores/alertsActivation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/alerts.ts": "7c459e3d1af03ed1373925afe3724710c262b50e1da104599bade29548c78cd6",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts": "6c410d2c7718fc32d942a8b46bcd70a5eb96847be713387544e9715e9288c03f",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "b72b06427e05f28b7359d54f09f84872c77906dd468e89e7aa879f4164601aa0",
+    "frontend-modern/src/pages/Alerts.tsx": "63893d3d44388def94ddc315e3277fa4f363cb4b51dc050d13eef7a19955c709",
+    "frontend-modern/src/stores/alertsActivation.ts": "890c3ab25684c406fb442e87e12b849a663e4e51de3eeed8f54acb719c8cd0b3"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Notifications paused banner and Send notifications switch off (1440x900)",
+    "Delivery turned on, paused banner gone (1440x900)",
+    "Schedule page with unsaved change, opened before delivery was turned on elsewhere, no horizontal overflow (390x844)"
+  ],
+  "interactions": [
+    "Opened Schedule in one browser session while delivery was paused, turned delivery on in a second session, changed max alerts per hour to 8 and saved in the first, and read back from the API that delivery stayed active and the limit was 8",
+    "Turned Send notifications off in the second session, whose cached config still had the old limit, and read back that delivery was paused and the limit was still 8"
+  ]
+}
