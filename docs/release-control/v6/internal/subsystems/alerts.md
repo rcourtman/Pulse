@@ -3251,6 +3251,16 @@ controls in `internal/alerts/flapping_threshold_test.go` exercise both sweeps,
 drained and retained windows, dispatch callbacks and delivery diagnosis. These
 modeled-time controls are not installed notification-destination acceptance.
 
+### A deleted Proxmox guest takes its alerts with it (24 December 2026)
+
+After each published guest inventory `RetireRemovedGuestAlerts` retires the guest alerts of
+that Proxmox instance whose VMID is no longer in it, as `resource-removed` and without a
+recovery message. The published inventory already keeps guests on nodes the poll could not
+read, so an outage retires nothing. Backup and snapshot alerts follow their own
+inventories and are not touched.
+
+Proof: `internal/monitoring/removed_guest_alert_test.go`.
+
 ### Default thresholds keep a positive trigger's clear below it
 
 PBS, node temperature, agent, Kubernetes, TrueNAS and vSphere global defaults

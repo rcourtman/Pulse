@@ -82,6 +82,7 @@ func (m *Monitor) publishPVEGuests(ctx context.Context, instance string, vms []m
 	if owner == nil {
 		m.migratePVEGuestMetadata(instance, vms, containers)
 		m.state.UpdateGuestsForInstance(instance, vms, containers)
+		m.retireRemovedPVEGuestAlerts(instance, vms, containers)
 		return
 	}
 	// Retirement/client/runtime changes take the writer side and therefore
@@ -114,6 +115,23 @@ func (m *Monitor) publishPVEGuests(ctx context.Context, instance string, vms []m
 	for _, effect := range effects {
 		effect()
 	}
+	m.retireRemovedPVEGuestAlerts(instance, vms, containers)
+}
+
+// The published inventory already keeps guests this cycle could not read, so a
+// guest missing from it was deleted or turned into a template.
+func (m *Monitor) retireRemovedPVEGuestAlerts(instance string, vms []models.VM, containers []models.Container) {
+	if m.alertManager == nil {
+		return
+	}
+	present := make(map[int]struct{}, len(vms)+len(containers))
+	for i := range vms {
+		present[vms[i].VMID] = struct{}{}
+	}
+	for i := range containers {
+		present[containers[i].VMID] = struct{}{}
+	}
+	m.alertManager.RetireRemovedGuestAlerts(instance, present)
 }
 
 func (m *Monitor) migratePVEGuestMetadata(instance string, vms []models.VM, containers []models.Container) {

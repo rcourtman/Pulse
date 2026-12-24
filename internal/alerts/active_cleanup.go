@@ -406,6 +406,36 @@ func (m *Manager) cleanupAlertsForNodes(existingNodes map[string]bool, captureDe
 	return result
 }
 
+// RetireRemovedGuestAlerts drops the alerts of guests that are no longer in a
+// Proxmox instance's inventory. Nothing checks a deleted guest again, so its
+// alert would otherwise stay open and keep escalating. The guest did not
+// recover, so no recovery is sent. Backup and snapshot alerts follow their own
+// inventories, which outlive the guest.
+func (m *Manager) RetireRemovedGuestAlerts(instance string, presentVMIDs map[int]struct{}) {
+	var eventLogs notificationPolicyDiagnostics
+	retired := false
+	m.mu.Lock()
+	for storageKey, alert := range m.activeAlerts {
+		if alert == nil || shouldPreserveAlertOutsideNodeCleanup(effectiveAlertID(alert, storageKey), alert) ||
+			alert.Type == "snapshot-age" || !isGuestAlertResourceType(alertMetadataResourceType(alert)) {
+			continue
+		}
+		guest, ok := parseGuestAlertIdentity(alert.ResourceID)
+		if !ok || guest.instance != instance {
+			continue
+		}
+		if _, present := presentVMIDs[guest.vmid]; !present {
+			m.retireActiveAlertNoLock(storageKey, "resource-removed", &eventLogs)
+			retired = true
+		}
+	}
+	m.mu.Unlock()
+	eventLogs.emit()
+	if retired {
+		m.saveActiveAlertsAsync("guest removed")
+	}
+}
+
 // ClearActiveAlerts removes all active and pending alerts, resetting the manager state.
 func (m *Manager) ClearActiveAlerts() {
 	var eventLogs notificationPolicyDiagnostics
