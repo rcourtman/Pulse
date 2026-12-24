@@ -11924,3 +11924,16 @@ health verdicts are unchanged.
   well. With three rows or fewer to list, the systems take the width of the page.
 
 Proof: `summaryModel.test.ts`, `SummarySurface.test.tsx`, `101-summary.spec.ts`.
+
+### Summary says what "degraded" means (24 December 2026)
+
+Some sources mark a resource `degraded` and give no reason, and Summary then only said
+"Degraded status". `features/summary/degradedWords.ts` reads what the resource itself
+reports: a pod's or a workload's status in the words of the Kubernetes page, a node that
+takes no new pods, the state of a paused VM, and how many places a check answers from. An
+owner with nothing of its own to say, such as a Kubernetes cluster, names its marked parts,
+which still get no line of
+their own unless a disk says what is wrong with it. Verdicts, their order and what is listed do not change,
+and nothing is guessed: with no better words the line stays as it was.
+
+Proof: `features/summary/__tests__/summaryModel.test.ts`.
