@@ -2649,3 +2649,13 @@ Verified by `TestFitTeamsPayloadSanitizesURLsSummaryAndByteLimit`, `TestFitTeams
 Email and webhook text names the `requested-*` alert types by what they are about and
 gives limits the unit of the matching metric. Delivery, grouping and templates are
 unchanged. Proof: `internal/notifications/email_template_test.go`.
+
+### Queue files are owner-only and monitored names stay plain in chat (24 December 2026)
+
+`notification_queue.db` and its `-wal` and `-shm` files are set to mode 0600 before SQLite
+opens them, because rows hold the destination settings used for a send. A volume that cannot
+store modes logs a warning and still delivers. The built-in Slack, Discord, Mattermost and
+Teams templates pass monitored names and messages through `slackText` or `chatText`, so a name
+cannot mention a channel or show a disguised link. Mentions the user configured, Pulse's own
+link and custom templates are unchanged. Proof: `queue_files_test.go` and `chat_text_test.go`
+in `internal/notifications/`.

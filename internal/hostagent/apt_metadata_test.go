@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
@@ -137,14 +138,24 @@ func TestAPTMetadataCannotConfirmAbsence(t *testing.T) {
 	}
 }
 
-func TestAPTMetadataRejectsUntrustedPackageIdentity(t *testing.T) {
+func TestAPTMetadataRequiresMatchingPreviewIdentityAndConsent(t *testing.T) {
 	previous := agentidentity.ReleaseIdentity
 	t.Cleanup(func() { agentidentity.ReleaseIdentity = previous })
-	for _, stamp := range []string{"broken", "[[pulse-agent-release:v1:v6.11.0-beta.1]]", "[[pulse-agent-release:v1:v6.11.0-rc.1]]"} {
-		agentidentity.ReleaseIdentity = stamp
-		for _, v := range []string{"dev", "v6.11.0-beta.1", "v6.11.0-rc.1"} {
-			if allowAPTMetadata(v, true) || allowAPTMetadata(v, false) || DevelopmentPackageInspection(v) {
-				t.Fatalf("held feature or kernel inspection enabled for %s", v)
+	for _, tc := range []struct {
+		stamp   string
+		allowed string
+	}{
+		{"broken", ""},
+		{"[[pulse-agent-release:v1:v6.12.0-alpha.1]]", "v6.12.0-alpha.1"},
+		{"[[pulse-agent-release:v1:v6.12.0-beta.1]]", "v6.12.0-beta.1"},
+		{"[[pulse-agent-release:v1:v6.12.0-rc.1]]", ""},
+		{"[[pulse-agent-release:v1:v6.12.0]]", ""},
+	} {
+		agentidentity.ReleaseIdentity = tc.stamp
+		for _, v := range []string{"dev", "v6.12.0-alpha.1", "v6.12.0-beta.1", "v6.12.0-rc.1", "v6.12.0"} {
+			want := v == tc.allowed && runtime.GOOS == "linux" && featurerelease.SoftwareUpdates()
+			if allowAPTMetadata(v, true) != want || allowAPTMetadata(v, false) || DevelopmentPackageInspection(v) {
+				t.Fatalf("wrong package or kernel inspection policy for %s with %s", v, tc.stamp)
 			}
 		}
 	}

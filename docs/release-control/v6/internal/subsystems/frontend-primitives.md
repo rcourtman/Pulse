@@ -12417,3 +12417,10 @@ card, badges and actions, with no new primitive. Proof:
 `features/summary/summaryModel.ts` takes a `requested-*` alert as word of the same Patrol
 check as Pulse's own alert of that kind, so Summary says the problem once. The row, its
 dot and its link do not change. Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### One name and one entry for each thing on Summary (24 December 2026)
+
+Summary's rows, dots and bars are unchanged. `features/summary/summaryModel.ts` decides
+what they say: a host goes by one name in every row, and a Ceph pool that Proxmox also
+lists takes one row, told apart with the shared `isCephType`. Proof:
+`features/summary/__tests__/summaryModel.test.ts`.
