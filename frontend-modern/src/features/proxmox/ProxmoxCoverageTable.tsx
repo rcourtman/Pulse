@@ -35,6 +35,7 @@ import {
   PlatformDetailTableBody,
   PlatformDetailTableHeader,
   PlatformTableEmptyState,
+  PlatformTableLoadingState,
   PlatformTableShell,
 } from '@/features/platformPage/sharedPlatformPage';
 import {
@@ -645,6 +646,8 @@ export function ProxmoxCoverageTable(props: {
   // that leaves one of two namesakes must not change how that row is named.
   identityRows?: readonly WorkloadCoverageRow[];
   hasAnyRows: boolean;
+  /** The first assessment is still loading, so a protection filter cannot match yet. */
+  protectionFilterPending?: boolean;
   emptyIcon: JSX.Element;
   emptyTitle: string;
   emptyDescription: string;
@@ -757,24 +760,36 @@ export function ProxmoxCoverageTable(props: {
     <Show
       when={props.rows.length > 0}
       fallback={
-        <PlatformTableEmptyState
-          icon={props.emptyIcon}
-          title={
-            !props.hasAnyRows ? props.emptyTitle : 'No workload coverage rows match current filters'
+        <Show
+          when={!props.protectionFilterPending}
+          fallback={
+            <PlatformTableLoadingState
+              title="Checking backups"
+              description="Matching guests appear here when the check finishes."
+            />
           }
-          description={
-            !props.hasAnyRows
-              ? props.emptyDescription
-              : 'Adjust the search or filters to see more workloads.'
-          }
-          actions={
-            props.hasAnyRows && props.onResetFilters ? (
-              <Button variant="secondary" size="sm" onClick={props.onResetFilters}>
-                Reset filters
-              </Button>
-            ) : undefined
-          }
-        />
+        >
+          <PlatformTableEmptyState
+            icon={props.emptyIcon}
+            title={
+              !props.hasAnyRows
+                ? props.emptyTitle
+                : 'No workload coverage rows match current filters'
+            }
+            description={
+              !props.hasAnyRows
+                ? props.emptyDescription
+                : 'Adjust the search or filters to see more workloads.'
+            }
+            actions={
+              props.hasAnyRows && props.onResetFilters ? (
+                <Button variant="secondary" size="sm" onClick={props.onResetFilters}>
+                  Reset filters
+                </Button>
+              ) : undefined
+            }
+          />
+        </Show>
       }
     >
       <div

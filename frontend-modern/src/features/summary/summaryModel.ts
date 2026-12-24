@@ -19,6 +19,7 @@ import {
   isPressingPatrolCheck,
 } from '@/features/patrol/patrolRoundsPresentation';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
+import { isCephType } from '@/features/storageBackups/storageDomain';
 import {
   describeStorageAlertHeadline,
   getStorageAlertForecastDaysToFull,
@@ -29,6 +30,7 @@ import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { getAlertsForUnifiedResource, getUnifiedResourceAlertResourceIds } from '@/utils/alerts';
 import { isAlertMirroredFinding } from '@/utils/findingAlertIdentity';
+import { getPreferredResourceHostname } from '@/utils/resourceIdentity';
 
 // Summary answers "Is everything OK? If not, what needs me?" from what the app
 // already holds. It judges nothing itself: health is the server's verdict as
@@ -49,6 +51,8 @@ export interface SummaryNeed {
   text: string;
   /** The rest of its problems, worst first. */
   others: string[];
+  /** Already back under its alert level, and open only until it stays there. */
+  easing?: boolean;
   sinceMs?: number;
   href: string;
 }
@@ -218,6 +222,12 @@ const checksOfAlert = (alertType: string): readonly string[] => {
   return ['running', 'health'];
 };
 
+/** Better already, going by a reading recent enough to trust. */
+const isEasing = (alert: Alert, nowMs: number): boolean => {
+  const reading = getMetricAlertPresentation(alert, nowMs);
+  return Boolean(reading && !reading.stale && reading.phase !== 'breaching');
+};
+
 const alertText = (alert: Alert, nowMs: number): string =>
   getMetricAlertPresentation(alert, nowMs)?.summary || clean(alert.summary) || clean(alert.message);
 
@@ -266,6 +276,32 @@ const noteFor = (
   return undefined;
 };
 
+/**
+ * Ceph reports each pool, and Proxmox the storage that mounts it. The Storage
+ * page shows the two as one, and so does this: by the pool's id, its storage.
+ */
+const mountedCephPools = (
+  map: InfrastructureMapModel,
+  byId: ReadonlyMap<string, Resource>,
+): Map<string, Resource> => {
+  const isCephsOwn = (resource: Resource): boolean =>
+    resource.storage?.type === 'ceph' && resource.proxmox?.nodeName === 'cluster';
+  const mounts = new Map<string, Resource>();
+  for (const block of map.blocks) {
+    const held = (block.kind === 'group' ? block.group.pools : block.host.pools)
+      .flatMap((pool) => byId.get(pool.id) ?? [])
+      .filter((resource) => isCephType(resource.storage?.type));
+    for (const pool of held.filter(isCephsOwn)) {
+      const mount = held.find(
+        (other) =>
+          !isCephsOwn(other) && (other.name === pool.name || other.storage?.pool === pool.name),
+      );
+      if (mount) mounts.set(pool.id, mount);
+    }
+  }
+  return mounts;
+};
+
 export function buildSummaryModel(input: SummaryInput): SummaryModel {
   const { resources, map, nowMs } = input;
   const byId = new Map(resources.map((resource) => [resource.id, resource] as const));
@@ -283,11 +319,29 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
         : [],
     ),
   );
+  // Some alerts only report a hostname, which is not always what the host is
+  // called here. A hostname two hosts share stands for neither.
+  const nameByHostname = new Map<string, string>();
+  for (const host of mapHosts) {
+    const resource = byId.get(host.id);
+    const hostname = resource && getPreferredResourceHostname(resource)?.toLowerCase();
+    if (!hostname) continue;
+    const known = nameByHostname.get(hostname);
+    nameByHostname.set(hostname, known === undefined || known === host.name ? host.name : '');
+  }
+  const nameOfHost = (reported: string): string =>
+    nameByHostname.get(reported.toLowerCase()) || reported;
+  const mounts = mountedCephPools(map, byId);
   /** By the name its place has everywhere else on the page. A host is not on anything. */
   const placeOf = (owner: Resource | undefined, reported: string): string =>
     owner && hostNames.has(owner.id)
       ? ''
-      : clusterOfPool.get(owner?.id ?? '') || hostNames.get(owner?.parentId ?? '') || reported;
+      : clusterOfPool.get(owner?.id ?? '') ||
+        hostNames.get(owner?.parentId ?? '') ||
+        nameOfHost(reported);
+  /** Only a host goes by its host's name: a guest can share its hostname. */
+  const subjectName = (owner: Resource | undefined, reported: string): string =>
+    !owner || hostNames.has(owner.id) ? nameOfHost(reported) : reported;
 
   const ownerName = (resource: Resource): string | undefined => {
     const parent = resource.parentId ? byId.get(resource.parentId) : undefined;
@@ -310,7 +364,10 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   };
 
   // ---- What needs you ----
-  type Problem = Omit<SummaryNeed, 'id' | 'others'>;
+  type Problem = Omit<SummaryNeed, 'id' | 'others'> & {
+    /** Set where two entries for one thing can each raise the same alert. */
+    kind?: string;
+  };
   const problems = new Map<string, Problem[]>();
   const add = (thing: string, problem: Problem) => {
     const known = problems.get(thing);
@@ -322,7 +379,8 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   // ZFS pool or its device names the storage it belongs to first.
   const ownerById = new Map<string, Resource>();
   for (const resource of resources) {
-    for (const id of getUnifiedResourceAlertResourceIds(resource)) ownerById.set(id, resource);
+    const owner = mounts.get(resource.id) ?? resource;
+    for (const id of getUnifiedResourceAlertResourceIds(resource)) ownerById.set(id, owner);
   }
   const ownerOf = (id: string): Resource | undefined =>
     ownerById.get(id) ?? ownerById.get(id.split('/zfs-pool:')[0]);
@@ -338,6 +396,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     said.set(thing, new Set([...(said.get(thing) ?? []), ...checks]));
   };
 
+  const isMount = new Set([...mounts.values()].map((resource) => resource.id));
   const explained = new Set<string>();
   // An alert about one disk of a machine names the disk, which Pulse does not
   // list. The machine is marked for it all the same.
@@ -349,14 +408,15 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     const machine = owner ? undefined : machineOf(alert);
     say((owner ?? machine)?.id, checksOfAlert(alert.type));
     if (alert.acknowledged) continue;
-    const subject =
+    const reported =
       withoutAgentSuffix(clean(alert.resourceName)) || (owner ? resourceName(owner) : 'Pulse');
+    const subject = subjectName(owner, reported);
     const where = placeOf(owner, clean(alert.nodeDisplayName) || clean(alert.node));
     const id = owner?.id ?? (clean(alert.resourceId) || alert.id);
     const line = {
       // A connection's address is not a place anyone would recognise.
       ...(where && !alreadyNames(subject, where) && !where.includes('://') ? { where } : {}),
-      text: withoutSubject(alertText(alert, nowMs), subject) || 'Needs attention',
+      text: withoutSubject(alertText(alert, nowMs), reported) || 'Needs attention',
       href: hrefFor(owner ?? machine) ?? '/alerts',
     };
     if (isWaitingUpdate(alert)) {
@@ -368,6 +428,8 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       tone: alertTone(alert.level),
       subject,
       ...line,
+      ...(isMount.has(id) ? { kind: alert.type } : {}),
+      ...(isEasing(alert, nowMs) ? { easing: true } : {}),
       sinceMs: epoch(alert.startTime),
     });
   }
@@ -375,20 +437,22 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   let minorFindings = 0;
   for (const finding of input.findings) {
     if (finding.status !== 'active' || isAlertMirroredFinding(finding)) continue;
-    const owner = byId.get(finding.resourceId) ?? ownerOf(finding.resourceId);
+    const owner =
+      mounts.get(finding.resourceId) ?? byId.get(finding.resourceId) ?? ownerOf(finding.resourceId);
     if (finding.severity !== 'critical' && finding.severity !== 'warning') {
       minorFindings += 1;
       continue;
     }
     if (owner) explained.add(owner.id);
     say(owner?.id ?? finding.resourceId, patrolChecksOfFinding(finding.category));
-    const subject = clean(finding.resourceName) || (owner ? resourceName(owner) : 'Pulse');
+    const reported = clean(finding.resourceName) || (owner ? resourceName(owner) : 'Pulse');
+    const subject = subjectName(owner, reported);
     const where = placeOf(owner, clean(finding.node));
     add(owner?.id ?? (clean(finding.resourceId) || finding.id), {
       tone: finding.severity,
       subject,
       ...(where && !alreadyNames(subject, where) ? { where } : {}),
-      text: withoutSubject(clean(finding.title), subject),
+      text: withoutSubject(clean(finding.title), reported),
       sinceMs: epoch(finding.detectedAt),
       href: PATROL_PATH,
     });
@@ -399,14 +463,15 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   // on the thing it is part of or on one of its parts, gets no second line
   // unless it is worse. A Swarm task is its service's problem, and a failing
   // check is listed as the check.
-  const marked = resources.flatMap((resource) => {
+  const marked = resources.flatMap((source) => {
+    const resource = mounts.get(source.id) ?? source;
     if (resource.type === 'docker-task' || explained.has(resource.id)) return [];
-    const tone = toneOf(resolveMapHealth(resource, Boolean(map.liveSamplesExpired)));
+    const tone = toneOf(resolveMapHealth(source, Boolean(map.liveSamplesExpired)));
     if (tone !== 'critical' && tone !== 'warning') return [];
-    const codes = (resource.health?.reasons ?? []).map((reason) => reason.code);
+    const codes = (source.health?.reasons ?? []).map((reason) => reason.code);
     if (codes.some((code) => code.endsWith('_alert'))) return [];
     if (hasFailingCheck(resource)) return [];
-    return [{ resource, tone }];
+    return [{ resource, source, tone }];
   });
   // What has a line of its own, and what only owns something that has one. The
   // second says nothing about the owner's other parts, so it never hides them.
@@ -433,7 +498,8 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     ) <= TONE_RANK[tone];
   // Owners before their parts, so a part finds its owner already listed.
   const isPart = (resource: Resource) => Number(Boolean(resource.parentId));
-  for (const { resource, tone } of marked.sort((a, b) => isPart(a.resource) - isPart(b.resource))) {
+  marked.sort((a, b) => isPart(a.resource) - isPart(b.resource));
+  for (const { resource, source, tone } of marked) {
     say(resource.id, ['running', 'health', 'disk']);
     if (covered(resource, tone)) continue;
     const where = placeOf(resource, ownerName(resource) ?? '');
@@ -442,7 +508,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       subject: resourceName(resource),
       ...(where ? { where } : {}),
       text: withoutSubject(
-        unreadText(resource) ?? describeResourceAttention(resource)[0] ?? 'Needs attention',
+        unreadText(resource) ?? describeResourceAttention(source)[0] ?? 'Needs attention',
         resourceName(resource),
       ),
       href: hrefFor(resource) ?? '/alerts',
@@ -465,7 +531,11 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     );
   };
   const upkeep: SummaryUpkeep[] = [];
-  for (const group of groupPatrolRoundIssues(input.rounds, alreadySaid)) {
+  const roundsOnce = input.rounds && {
+    ...input.rounds,
+    resources: (input.rounds.resources ?? []).filter((round) => !mounts.has(round.resource_id)),
+  };
+  for (const group of groupPatrolRoundIssues(roundsOnce, alreadySaid)) {
     const things = group.issues.map(({ resourceId, name, check }): SummaryUpkeepThing => {
       const resource = byId.get(resourceId);
       const where = resource && placeOf(resource, ownerName(resource) ?? '');
@@ -501,14 +571,18 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     });
   }
 
+  // What is still wrong comes before what is getting better by itself.
   const byUrgency = (a: Problem, b: Problem): number =>
-    TONE_RANK[a.tone] - TONE_RANK[b.tone] || (b.sinceMs ?? 0) - (a.sinceMs ?? 0);
+    TONE_RANK[a.tone] - TONE_RANK[b.tone] ||
+    Number(a.easing ?? false) - Number(b.easing ?? false) ||
+    (b.sinceMs ?? 0) - (a.sinceMs ?? 0);
   const needs: SummaryNeed[] = [...problems].map(([id, list]) => {
-    const [first, ...rest] = list.sort(byUrgency);
+    const [{ kind, ...first }, ...rest] = list.sort(byUrgency);
+    const more = rest.filter((problem) => !kind || problem.kind !== kind);
     return {
       id,
       ...first,
-      others: [...new Set(rest.map((problem) => problem.text))].filter(
+      others: [...new Set(more.map((problem) => problem.text))].filter(
         (text) => text !== first.text,
       ),
     };
@@ -644,6 +718,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   const pools: SummaryPool[] = [];
   const checks = { total: 0, answering: 0 };
   const addPool = (pool: MapPool, where: string | undefined) => {
+    if (mounts.has(pool.id)) return;
     const resource = byId.get(pool.id);
     const alerts = resource ? getAlertsForUnifiedResource(resource, activeAlerts, true) : [];
     const forecast = alerts.find((alert) => getStorageAlertForecastDaysToFull(alert) !== null);

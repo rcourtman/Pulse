@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "01ff6a3f6c6ff7f424bb652feddc05d4478a186c",
+  "verified_at": "2026-12-24T10:22:22Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/stackedDiskBarModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/stackedDiskBarModel.ts": "e3bdd2741785f666d7e0b4a81c6a06a200b999a8623d0109db6ea8b3992ff97b"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "fullest filesystem differs from root and is named",
+    "fullest filesystem matches root and is not repeated",
+    "phone width shows the fullest percentage alone"
+  ],
+  "interactions": [
+    "hover a node row",
+    "expand a node",
+    "sort nodes by disk"
+  ]
+}

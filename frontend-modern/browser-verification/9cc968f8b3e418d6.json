@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "0c96bbbcbc570da0bb3aafe8f5261adf0bc59c53",
+  "verified_at": "2026-12-24T13:24:57Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx": "664509173a5c64eb8d0e8d55e4bc1af2b28c76e8ff2d7f1e61baef1192180177"
+  },
+  "routes": [
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production builds of the base and of this change with the same stubbed data: two Docker hosts and ten containers, all running, then one starting its health check, all running, one restarted, all running, all stopped, all running. Each step was a WebSocket update plus a refetch.",
+    "Base at 1440: State, Restarts or both came and went with each step, and Uptime went while all were stopped, so the other columns moved each time. Base at 390: State came and went.",
+    "This change: State and Restarts each appeared once and stayed, and Uptime stayed. The first appearance still moves the other columns once.",
+    "Stubbed evidence only: no real Pulse server or Docker host was used."
+  ],
+  "interactions": [
+    "No clicks were made in the browser. A unit test covers a search change dropping a column that is no longer needed."
+  ]
+}

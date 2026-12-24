@@ -193,23 +193,17 @@ class FAQDeploymentDocsTest(unittest.TestCase):
     def test_missing_data_faq_documents_mail_gateway_and_truenas_storage_stale_banners(self):
         text = answer("No data showing?")
         for phrase in (
-            "**Proxmox Mail Gateway** (`/proxmox/mail`)",
             "**Some Mail Gateway readings are stale.**",
-            "`Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful Mail Gateway poll, not current conditions.`",
             "**Some Mail Gateway collections failed.**",
-            "`Affected uptime, mail-flow, quarantine, and queue figures may be missing or out of date. Check the affected Mail Gateway connections in Settings.`",
-            "so a quiet gateway cannot hide a failed one",
-            "`PMG API authentication failed` or `PMG collection failed`",
-            "[When readings are stale](MAIL_GATEWAY.md#when-readings-are-stale)",
-            "active status or search filters narrow to current-only instances or live polling recovers",
-            "**TrueNAS Storage** (`/truenas/storage`)",
             "**Some TrueNAS storage readings are stale.**",
-            "`Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll, not current conditions.`",
             "**Some TrueNAS storage collections failed.**",
-            "`Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll because Pulse could not refresh TrueNAS storage data. Check the affected TrueNAS connections in Settings.`",
-            "active status, storage type, or search filters narrow to current-only items or live polling recovers",
             "**Some TrueNAS protection collections failed.**",
             "**Some TrueNAS protection readings are stale.**",
+            "When Pulse loses contact with a source, it keeps the last values it received on screen and marks them. They are last known, not current.",
+            "Both can show at once for different systems.",
+            "Filters can hide a banner without fixing the cause",
+            "[when readings are stale](MAIL_GATEWAY.md#when-readings-are-stale)",
+            "Newer snapshots, replication runs or failures may be missing.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)

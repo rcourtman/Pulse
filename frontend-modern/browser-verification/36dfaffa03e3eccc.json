@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "890fab2066c50d87125cc5588708fad6b95c5f9e",
+  "verified_at": "2026-12-24T11:21:12Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/availabilityHistory.ts",
+    "frontend-modern/src/utils/k8sNamespacePresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/availabilityHistory.ts": "a534d3f8daca3998ad2dace24a6cf5773efaa48ed3926bc27c1fc021a2aae098",
+    "frontend-modern/src/utils/k8sNamespacePresentation.ts": "12ba37bb3d77cf26e2f00ea1e8cdb3ede158d8a662f05fba21a7bcfe2973820d"
+  },
+  "routes": [
+    "/kubernetes/overview",
+    "/availability"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Namespaces panel of a cluster with its request made to fail: it read \"Failed to load namespaces\", then the reason and \"Close these details and open them again to retry.\"",
+    "Availability Fleet view on demo data: the two checks whose history holds revision 2 read \"1 revision\". The other nine showed no revision label."
+  ],
+  "interactions": [
+    "At 1440, let the request succeed, closed the cluster details and opened them again: the namespaces loaded.",
+    "Switched from Table to Fleet at both widths. No page errors and no sideways overflow."
+  ],
+  "limits": [
+    "The failed request was simulated in the browser.",
+    "Light theme and Chromium only."
+  ]
+}

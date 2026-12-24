@@ -788,7 +788,7 @@ jobs:
       - test-images
       - e2e
       - agent-registration
-    if: always()
+    if: ${{ !cancelled() }}
     steps:
       # The e2e shards fail only on stable-tier failures: the probation tier
       # runs behind continue-on-error inside each shard, so its failures are

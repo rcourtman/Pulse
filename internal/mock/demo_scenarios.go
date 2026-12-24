@@ -1347,9 +1347,6 @@ func applyDemoStorageScenario(state *models.StateSnapshot, now time.Time) {
 			storage.Status = "offline"
 			storage.Enabled = false
 			storage.Active = false
-			storage.Used = 0
-			storage.Free = storage.Total
-			storage.Usage = 0
 			if !now.IsZero() {
 				storage.LastSeen = now.Add(-10 * time.Minute)
 			}

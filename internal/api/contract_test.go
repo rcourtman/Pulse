@@ -20129,14 +20129,14 @@ func TestContract_AgentSubstrateDocReflectsCurrentMCPOnboarding(t *testing.T) {
 	doc := string(source)
 	normalized := strings.Join(strings.Fields(doc), " ")
 	for _, required := range []string{
-		"Settings, then API Access, then Agent integrations",
+		"Settings, then Pulse Intelligence, then External agents",
 		"lists the declared capabilities by category",
 		"surface contract and affordance badges",
 		"method, path, scope, and stable error codes",
 		"client-ready `pulse-mcp` configuration snippets",
 		"OpenCode's native `opencode.json` shape",
 		"`mcpServers` shape used by Claude-style clients",
-		"API tokens are minted on the same tab",
+		"To start read-only, create a token there with only `monitoring:read` instead.",
 		"`cmd/pulse-mcp`",
 		"projects each manifest capability into one MCP tool",
 		"`--emit-notifications`",
@@ -21373,6 +21373,23 @@ func TestContract_ActionPreflightRefusalProjectsStableReadiness(t *testing.T) {
 	}
 	if strings.Contains(strings.ToLower(readiness.Reason), "apt-get") || strings.Contains(strings.ToLower(readiness.Reason), "dpkg") {
 		t.Fatalf("readiness leaked agent command detail: %q", readiness.Reason)
+	}
+}
+
+// Neither setup clears by planning the update again, so the reason has to say
+// what to do instead of asking for a fresh plan.
+func TestContract_DockerUpdateSetupRefusalsSayWhatToDo(t *testing.T) {
+	for code, want := range map[string]string{
+		agentexec.ActionRefusalDockerUnnamedVolume: "volume without a name",
+		agentexec.ActionRefusalDockerRemovedOnStop: "deleted when it stops",
+	} {
+		readiness := actionPreflightReadiness("update", &agentexec.ActionPreflightResultPayload{ReasonCode: code}, nil)
+		if readiness.Available || readiness.ReasonCode != code || !strings.Contains(readiness.Reason, want) {
+			t.Errorf("%s readiness = %+v, want a reason naming the %q", code, readiness, want)
+		}
+		if strings.Contains(readiness.Reason, "Refresh the plan") {
+			t.Errorf("%s reason asks for a new plan, which cannot help: %q", code, readiness.Reason)
+		}
 	}
 }
 

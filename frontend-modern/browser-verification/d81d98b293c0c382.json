@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "32de7ed7b3a1def85f7f5df238a782db35e823dd",
+  "verified_at": "2026-12-24T10:18:43Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/hooks/useProtectionPostures.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/hooks/useProtectionPostures.ts": "2ca78511a58445ef3ca5bce520f9c101a1411a04f480bf9027f9d2402f76ee1e"
+  },
+  "routes": [
+    "/proxmox/backups/coverage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "Mock backend with 929 guests behind a small local proxy that answers 414 to any request line over 8192 bytes, the default limit in nginx. The proxy is a stand-in; no real nginx was run.",
+    "Before: main through that proxy got 414 for the two 9053-byte protection requests and showed 0 of 929 rated workloads protected, Status unknown 929, still so after 60 s.",
+    "After: this change through the same proxy shows 457 of 929 rated workloads protected with every group filled in, the same counts main shows without a proxy, at both widths."
+  ],
+  "interactions": [
+    "Sign in, open the Backups page directly through the proxy and read Backup health after 25 s, at both widths; for main also after 60 s to cover the 30 s refresh."
+  ]
+}

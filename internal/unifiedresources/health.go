@@ -155,7 +155,7 @@ func evaluateResourceHealthPtr(resource *Resource, alerts []ResourceHealthAlert,
 	if health.Verdict != HealthStale && health.Verdict != HealthOK && resourceHasStaleSourcePtr(resource) {
 		health.Reasons = append(health.Reasons, ResourceHealthReason{
 			Code:   "telemetry_stale",
-			Detail: formatHealthAge(now.Sub(resource.LastSeen)),
+			Detail: formatHealthAge(resourceStaleAge(resource, now)),
 		})
 	}
 	if backupAge, stale := staleResourceBackupPtr(resource, now); stale {
@@ -194,7 +194,7 @@ func evaluateResourceHealthVerdictPtr(resource *Resource, alerts []ResourceHealt
 	}
 
 	if resourceHasStaleSourcePtr(resource) {
-		return healthWithReason(HealthStale, "telemetry_stale", formatHealthAge(now.Sub(resource.LastSeen)))
+		return healthWithReason(HealthStale, "telemetry_stale", formatHealthAge(resourceStaleAge(resource, now)))
 	}
 	if resourceHasUnknownSourcePtr(resource) && resource.LastSeen.IsZero() {
 		return healthWithReason(HealthUnknown, "telemetry_missing", "")
@@ -440,6 +440,35 @@ func resourceHasStaleSourcePtr(resource *Resource) bool {
 		}
 	}
 	return false
+}
+
+// resourceStaleAge returns the age of the oldest stale source on the resource.
+// Multi-source resources (such as a host where Docker still reports while the
+// host agent has stopped) keep a fresh top-level LastSeen from the active
+// source, so using resource.LastSeen would misreport stale telemetry as 0m.
+func resourceStaleAge(resource *Resource, now time.Time) time.Duration {
+	var oldest time.Time
+	for _, source := range resource.SourceStatus {
+		if !strings.EqualFold(strings.TrimSpace(source.Status), "stale") {
+			continue
+		}
+		if source.LastSeen.IsZero() {
+			continue
+		}
+		if oldest.IsZero() || source.LastSeen.Before(oldest) {
+			oldest = source.LastSeen
+		}
+	}
+	if !oldest.IsZero() {
+		return now.Sub(oldest)
+	}
+	if resource.Agent != nil && resource.Agent.Stale && resource.Agent.LastReportAt != nil && !resource.Agent.LastReportAt.IsZero() {
+		return now.Sub(*resource.Agent.LastReportAt)
+	}
+	if !resource.LastSeen.IsZero() {
+		return now.Sub(resource.LastSeen)
+	}
+	return 0
 }
 
 func resourceHasUnknownSourcePtr(resource *Resource) bool {

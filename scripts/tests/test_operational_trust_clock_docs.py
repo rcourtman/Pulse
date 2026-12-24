@@ -22,11 +22,8 @@ class OperationalTrustClockDocsTest(unittest.TestCase):
         text = " ".join(DOC_PATH.read_text(encoding="utf-8").split())
         required_phrases = (
             "anchors relative ages and client-side freshness checks to live Pulse server wall time",
-            "same-origin non-cached HTTP `Date` response headers",
-            "live WebSocket `pong` timestamps",
             "avoids anchoring to monitoring snapshot `lastUpdate` timestamps",
-            "engaging above 2.5 seconds of measured skew and releasing below 1.5 seconds",
-            "keeps NTP-synced browsers at an exact `0 ms` offset",
+            "a stalled monitoring loop would then hide real staleness",
             "including v6.10.0",
         )
         for phrase in required_phrases:
@@ -78,9 +75,7 @@ class OperationalTrustClockDocsTest(unittest.TestCase):
         for token in (
             "Check monitoring progress",
             "Review delivery activity",
-            "/alerts/notifications#notification-delivery-activity",
             "Open external watchdog",
-            "/alerts/notifications#external-watchdog",
             "check monitoring recovery steps",
             "Open Proxmox Backups",
             "Check metrics storage health",

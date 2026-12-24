@@ -2,7 +2,7 @@
 
 ## Highlights
 
-- Package update checks are optional. You choose which Linux machines report available updates. Checks never install packages.
+- **New in Preview: Software updates.** See pending package updates and container image changes in one place. Package update checks are optional: you turn them on or off for each Linux machine with one command. Checks never install packages.
 
 ## Breaking changes
 
@@ -10,6 +10,28 @@ Earlier Linux agents checked for pending APT updates automatically. **Upgrading 
 
 ## Upgrade notes
 
-Open **Settings > Infrastructure > Package update checks (APT)** to review each agent. To resume reporting, set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` in the agent's service environment on that machine and restart the agent. Set it to `false` and restart to stop checks.
+Open **Settings > Infrastructure > Package update checks (APT)** to review each agent. To turn checks on or off for a machine, copy the command shown there and run it on that machine. To make the change by hand, set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` or `PULSE_ENABLE_APT_UPDATE_CHECKS=false` in the agent's service environment and restart the agent.
 
 The agent uses local package lists, sends results to Pulse and any configured observers, and does not install updates. Remote commands can stay off. See [the agent guide](../UNIFIED_AGENT.md) for systemd instructions and the data included in each report.
+
+### Readings and alerts that may change
+
+Most of these come from corrected readings in v6.12.0, so a change right after the update does not usually mean something new has gone wrong. Pulse does not rewrite stored history, so some charts show a step at the update.
+
+- **Docker memory may read higher, and new memory alerts may appear.** On hosts that use cgroup v1, which includes older Linux versions and some NAS systems, Pulse left out shared memory. A container at 89% of its limit could read 1%. The new reading is the correct one, so a new alert means the container really is close to its limit. Raise the limit, or change the threshold in **Alerts → Thresholds**. This starts once the agent on that host has updated.
+- **Restart loop alerts may appear for containers that never raised one.** Pulse missed a loop that began after someone restarted the container by hand.
+- **TrueNAS memory, network and disk readings may jump.** On SCALE 23.10 to 24.10, memory read about 100% used, network traffic read 125 times too low and disk activity was empty. On CORE and SCALE 22, network traffic read 8 times too high.
+- **More Proxmox backups may show as failed.** Pulse showed some failed backups as unknown, for example when Proxmox could not get a lock.
+- **A failed push sync job on Proxmox Backup Server now raises an alert.** Pulse did not see these jobs before. If one is already failing, the alert appears after the update and your second copy may be out of date.
+- **LVM and btrfs storage no longer shows the health of an unrelated ZFS pool.** Storage switched off in Proxmox shows **Disabled**, not **Offline**.
+- **Ceph health may appear for the first time.** Pulse could not read some Ceph clusters that run an object gateway or RBD mirror.
+- **Pulse no longer reads SMART health from NVMe volumes attached over a network.** Check their health on the storage server that provides them. This starts once the agent on that Linux machine has updated.
+- **Port checks show faster response times.** Earlier times included about 250 ms of Pulse's own waiting.
+- **Some alerts are worded differently.** For containers, "exited with code 137" replaces "is Exited (137) 4 minutes ago". TrueNAS alerts no longer contain HTML tags. Update any filter or automation that matches the old text.
+
+### What moved in v6.12.0
+
+- **Actions is now inside Alerts.** Open **Alerts → Actions** to review approvals and past results. The Alerts tab counts waiting approvals in blue. Existing `/actions` links still work.
+- **The Availability tab appears once you have a check.** Without one, the tab is hidden. Add your first check in **Settings → Availability checks**.
+- **Patrol's everyday checks start by themselves if you use AI.** They use no AI, change nothing and send no notifications. They stay off if you had turned Patrol off. Turn them on or off with **Everyday checks** in **Settings → Pulse Intelligence → Patrol**.
+- **CPU and critical temperature alerts wait five minutes.** Short bursts no longer open an alert. A delay you set yourself still applies.

@@ -16,10 +16,15 @@ export function PreviewTag(props: { title?: string }) {
   );
 }
 
-/** Beside a feature's page title. Draws nothing unless the feature is in preview. */
+/**
+ * Beside a feature's page title. Draws nothing unless the feature is in preview
+ * and this build shows it, because a page can exist without the feature.
+ */
 export function FeaturePreviewTag(props: { feature: FeatureId }) {
   return (
-    <Show when={isFeatureInPreview(props.feature)}>
+    <Show
+      when={isFeatureInPreview(props.feature) && getFeatureAvailability(props.feature) === 'on'}
+    >
       <PreviewTag title="New in Preview builds. It can change before it is released." />
     </Show>
   );

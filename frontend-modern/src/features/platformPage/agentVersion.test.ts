@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Resource } from '@/types/resource';
 import {
+  agentUpdatesItself,
   collectOutdatedAgentHosts,
   compareAgentVersions,
   formatAgentVersionDisplay,
@@ -182,5 +183,46 @@ describe('collectOutdatedAgentHosts', () => {
     ];
     expect(collectOutdatedAgentHosts(hosts, '')).toEqual([]);
     expect(collectOutdatedAgentHosts(hosts, 'dev')).toEqual([]);
+  });
+});
+
+describe('agentUpdatesItself', () => {
+  const now = Date.parse('2026-12-24T10:00:00Z');
+  const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  type AgentUpdate = NonNullable<NonNullable<Resource['agent']>['agentUpdate']>;
+  const host = (agentUpdate?: Partial<AgentUpdate>, reported = now) =>
+    ({
+      id: 'node',
+      name: 'node',
+      agent: {
+        agentVersion: 'v6.11.0',
+        agentUpdate: agentUpdate && {
+          state: 'idle',
+          autoUpdate: true,
+          lastCheckedAt: new Date(reported).toISOString(),
+          ...agentUpdate,
+        },
+      },
+    }) as unknown as Resource;
+
+  it.each<[string, Partial<AgentUpdate> | undefined, boolean]>([
+    ['looked for updates within the hour', { lastCheckedAt: ago(55) }, true],
+    ['is looking now', { state: 'checking', lastCheckedAt: ago(60) }, true],
+    ['is updating now', { state: 'updating', lastAttemptAt: ago(1) }, true],
+    ['has been updating for too long', { state: 'updating', lastAttemptAt: ago(11) }, false],
+    ['stopped looking', { lastCheckedAt: ago(121) }, false],
+    ['never said when it looked', { lastCheckedAt: undefined }, false],
+    ['failed to update', { state: 'error', lastError: 'disk full' }, false],
+    ['has updates turned off', { state: 'disabled', autoUpdate: false }, false],
+    ['is too old to say', undefined, false],
+  ])('an agent that %s', (_, update, expected) => {
+    expect(agentUpdatesItself(host(update), now)).toBe(expected);
+  });
+
+  it('leaves such an agent out of the update notice', () => {
+    expect(collectOutdatedAgentHosts([host({}, Date.now())], 'v6.12.0')).toEqual([]);
+    expect(
+      collectOutdatedAgentHosts([host({ state: 'error' }, Date.now())], 'v6.12.0'),
+    ).toHaveLength(1);
   });
 });

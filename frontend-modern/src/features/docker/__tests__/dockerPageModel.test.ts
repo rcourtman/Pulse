@@ -911,6 +911,33 @@ describe('dockerPageModel', () => {
     });
   });
 
+  // The Healthy chip counted a container whose own row read "Unhealthy".
+  it('counts a running container as healthy only when its dot is green', () => {
+    const running = (id: string, docker: Resource['docker']): Resource =>
+      makeResource({
+        id,
+        type: 'app-container',
+        status: 'running',
+        docker: { containerState: 'running', ...docker },
+      });
+    const rows = [
+      running('plain', {}),
+      running('passing', { health: 'healthy' }),
+      running('unhealthy', { health: 'unhealthy' }),
+      running('starting', { health: 'starting' }),
+      running('restarts', { restartCount: 14 }),
+    ];
+    expect(filterDockerResources(rows, '', 'online').map((r) => r.id)).toEqual([
+      'plain',
+      'passing',
+    ]);
+    expect(filterDockerResources(rows, '', 'degraded').map((r) => r.id)).toEqual([
+      'unhealthy',
+      'starting',
+      'restarts',
+    ]);
+  });
+
   // The service inside a running container stopped answering its
   // availability check: the Degraded chip counts it, as its row dot says.
   describe('a running container that is not responding', () => {

@@ -45,7 +45,7 @@ async function readEntitlements(page: Page): Promise<EntitlementPayload> {
 }
 
 function licenseRecovery(page: Page) {
-  return page.locator("details").filter({ hasText: "Manual key recovery" });
+  return page.locator("details").filter({ hasText: "Paste or clear a license key" });
 }
 
 test.describe.serial("V6 license activation flow", () => {
@@ -91,7 +91,7 @@ test.describe.serial("V6 license activation flow", () => {
       timeout: 30_000,
     });
     await expect(
-      page.getByRole("heading", { name: "License recovery" }),
+      page.getByRole("heading", { name: "Enter a license key" }),
     ).toBeVisible();
 
     // ?details=recovery opens the manual key disclosure without a click.

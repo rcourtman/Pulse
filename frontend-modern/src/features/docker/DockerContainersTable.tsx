@@ -428,7 +428,8 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
   // Host scope filter, URL-backed so it is shareable and captured by saved
   // views. Distinct hosts are derived from the current resource set; the facet
   // only appears once more than one host is present (a single-host fleet has
-  // nothing to scope by).
+  // nothing to scope by), and stays while a host is selected so it can be seen
+  // and removed.
   const hostFilter = () => {
     const host = searchParams[DOCKER_QUERY_PARAMS.host];
     return typeof host === 'string' ? host : '';
@@ -445,20 +446,17 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
       .map(([value, label]) => ({ value, label }))
       .sort((a, b) => a.label.localeCompare(b.label));
   });
-  const scopeFilters = createMemo<FilterDef[]>(() => {
-    if (hostOptions().length <= 1) return [];
-    return [
-      {
-        id: 'host',
-        label: 'Host',
-        group: 'scope',
-        options: () => [{ value: '', label: 'All hosts' }, ...hostOptions()],
-        value: hostFilter,
-        setValue: setHostFilter,
-        defaultValue: '',
-      },
-    ];
-  });
+  const hostScopeFilter: FilterDef = {
+    id: 'host',
+    label: 'Host',
+    group: 'scope',
+    options: () => [{ value: '', label: 'All hosts' }, ...hostOptions()],
+    value: hostFilter,
+    setValue: setHostFilter,
+    defaultValue: '',
+  };
+  const scopeFilters = () =>
+    hostOptions().length > 1 || hostFilter() !== '' ? [hostScopeFilter] : [];
   const applyScope = (rows: Resource[]) => {
     const host = hostFilter();
     const alerted = activeAlertsOnly();
@@ -539,24 +537,45 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
     }
     return kinds.size > 1;
   });
-  const showRestartColumn = createMemo(() =>
-    scopedRows().some(
-      (resource) =>
-        typeof resource.docker?.restartCount === 'number' && resource.docker.restartCount > 0,
-    ),
+  // Live updates may add one of these columns but not take it away again: a
+  // container that starts, fails a check and recovers would otherwise shift
+  // every column twice. Changing a filter or the layout decides afresh.
+  const columnView = createMemo(() =>
+    JSON.stringify([
+      searchFilter(),
+      statusFilter(),
+      hostFilter(),
+      activeAlertsOnly(),
+      flagRestartsInState(),
+    ]),
+  );
+  const createHeldColumn = (needed: (resource: Resource) => boolean) => {
+    const held = createMemo<{ view: string; shown: boolean }>(
+      (previous) => {
+        const view = columnView();
+        return {
+          view,
+          shown: scopedRows().some(needed) || (previous.view === view && previous.shown),
+        };
+      },
+      { view: '', shown: false },
+    );
+    return () => held().shown;
+  };
+  const showRestartColumn = createHeldColumn(
+    (resource) =>
+      typeof resource.docker?.restartCount === 'number' && resource.docker.restartCount > 0,
   );
   // Keep a passing health check visible even when an alert or a filter
   // leaves only healthy containers in the table.
-  const showStateColumn = createMemo(() =>
-    scopedRows().some(
-      (resource) =>
-        stateFor(resource).tone !== null ||
-        (alertsByContainer().has(resource.id) &&
-          getDockerContainerHealthCheckPresentation(resource)),
-    ),
+  const showStateColumn = createHeldColumn(
+    (resource) =>
+      stateFor(resource).tone !== null ||
+      (alertsByContainer().has(resource.id) &&
+        Boolean(getDockerContainerHealthCheckPresentation(resource))),
   );
-  const showUptimeColumn = createMemo(() =>
-    scopedRows().some((resource) => getDockerContainerUptimeSeconds(resource) !== undefined),
+  const showUptimeColumn = createHeldColumn(
+    (resource) => getDockerContainerUptimeSeconds(resource) !== undefined,
   );
   const visibleColumns = createMemo(() =>
     getDockerContainerVisibleColumnsForLayout(
