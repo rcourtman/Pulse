@@ -11822,3 +11822,16 @@ Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.
 finds any other alert's, by the resource's own ids. The alert then stands for that
 resource's Patrol check of the same kind, and one about an app stands for none. Proof:
 `features/summary/__tests__/summaryModel.test.ts`.
+
+### Agents that update themselves are not reported as outdated (24 December 2026)
+
+A server update leaves every agent older until it has updated itself, usually within
+minutes. `agentUpdatesItself` (`features/platformPage/agentVersion.ts`) reads the agent
+facet's `agentUpdate`, now typed on `ResourceAgentMeta`, and `collectOutdatedAgentHosts`
+leaves such an agent out of the platform notices and the Machines marker. An agent is
+still named when its updates are off or failed, when it last looked over two hours ago,
+when an update has run for ten minutes, and when it reports none of this. Settings and
+Agent Doctor are unchanged. Proof: `features/platformPage/agentVersion.test.ts`.
+
+The Machines table explains **Last seen** in its heading's tooltip instead of a line above
+the table. Proof: `AgentsMachinesTable.test.tsx`.

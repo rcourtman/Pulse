@@ -12417,3 +12417,10 @@ card, badges and actions, with no new primitive. Proof:
 `features/summary/summaryModel.ts` takes a `requested-*` alert as word of the same Patrol
 check as Pulse's own alert of that kind, so Summary says the problem once. The row, its
 dot and its link do not change. Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Quieter pages after an update (24 December 2026)
+
+`PatrolWatchStrip.tsx` can hold a second line that introduces the everyday checks once,
+with the shared `Button`. It stacks on a phone. The sortable **Last seen** heading in
+`AgentsMachinesTable.tsx` carries its explanation as a `title`. No primitive changed.
+Proof: `PatrolWatchStrip.test.tsx` and `AgentsMachinesTable.test.tsx`.

@@ -9333,6 +9333,10 @@ turned off separately.
 - The last round, what was accepted and a log of at most 300 entries are stored in
   `ai_patrol_rounds.enc`. Update schedules write what they installed to the same
   log.
+- The rounds start on. The first time there is no `ai_patrol_rounds.enc`, they start off
+  where AI is on and Patrol is turned off (`patrolWasTurnedOff`), because Patrol is on by
+  default and a person chose that. The file keeps the choice, so a later change to the AI
+  settings doesn't turn them on. Update schedules and instructions run either way.
 
 Proof: `internal/ai/patrol_rounds_test.go`.
 
