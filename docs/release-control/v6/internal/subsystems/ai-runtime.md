@@ -9438,7 +9438,8 @@ it does for a gap without a `fix`. An emergency stop or a missing backup is reco
 at once. `due` is true while the window is open and tries are left. Each skipped
 update is logged once per window with its reason. Until a machine has reported after
 an update, the round doesn't count the old report's security updates and looks again
-within a minute. Proof: `patrol_updates_test.go`.
+within a minute. Patrol makes a round as soon as an update ends, so the last round is
+never from before it. Proof: `patrol_updates_test.go`.
 
 ### The rounds reply counts what Patrol was given to do (23 December 2026)
 
