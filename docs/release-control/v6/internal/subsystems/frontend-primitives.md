@@ -32,8 +32,9 @@ The shared run presentation renders the recorded filesystem summary and a warnin
 
 `frontend-modern/src/components/Settings/settingsNavCatalog.ts`, `settingsFeatureGates.ts`, `useAuditLogPanelState.ts`, `useAuditWebhookPanelState.ts`, and `useReportingPanelState.ts` keep `Data & Reports`, `Roles`, `Users`, `Audit Log`, and `Audit Webhooks` visible in Settings navigation on standard self-hosted Community installs so administrators can inspect calm locked previews of workplace capabilities without adding prompts to monitoring pages. Retired `Pulse Mobile` stays hidden (`hideWhenUnavailable: true`), `security-webhooks` omits lock icons on the nav rail, and commercial-hidden runtimes still hide all unavailable paid tabs. Covered by `settingsFeatureGates.test.ts`, `SettingsDiscoveryPreview.test.tsx`, `AuditLogPanel.test.tsx`, `AuditWebhooksPanel.test.tsx`, `ReportingPanel.test.tsx`, and Playwright desktop/mobile verification.
 
-Docker-focused installer completion links to Compose applications and Docker
-overview after the connected agent reports. Runtime selection stays explicit
+Docker-focused installer completion links to Docker overview first, then
+Compose applications, after the connected agent reports. Help for Docker inside
+Proxmox LXCs stays in a closed section above the first step. Runtime selection stays explicit
 when an agent can report more than one Docker host. Monitor-only onboarding
 reaches an application's first service check without command access. Action
 review wraps long image digests and Git references within the available width
@@ -11716,6 +11717,14 @@ invalid instants. Browser proof must inspect the actual consuming record at
 desktop and narrow widths, including UTC text, keyboard/touch disclosure and
 refresh/recovery with the open record preserved. This is evidence inspection,
 not original incident recovery.
+
+### Container memory names the amount used
+
+The Docker containers table opts in to `keepUsedAmount` on the shared memory
+bar. Where the used/total pair does not fit, the bar shows the percentage with
+the amount used, and in a narrow cell a reading that would round to 0% shows
+the amount instead. Other tables keep their labels. Covered by
+`stackedMemoryBarModel.test.ts`.
 
 ### TrueNAS memory composition is inspectable without hover
 

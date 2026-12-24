@@ -276,6 +276,29 @@ describe('buildStackedMemoryBarPresentation', () => {
     expect(critical.tooltipRows[0].labelClass).toBe('text-red-700 dark:text-red-400');
   });
 
+  it('keeps the amount a small container uses readable instead of showing 0%', () => {
+    const small = { used: 6 * 1024 ** 2, total: 16 * 1024 ** 3, keepUsedAmount: true };
+
+    const wide = buildStackedMemoryBarPresentation(small, 200);
+    expect(wide).toMatchObject({ showSublabel: true, displaySublabel: '6.00 MB/16.0 GB' });
+    expect(wide.amountLabel).toBe('');
+
+    const table = buildStackedMemoryBarPresentation(small, 88);
+    expect(table).toMatchObject({ showSublabel: true, displaySublabel: '6.00 MB' });
+
+    const phone = buildStackedMemoryBarPresentation(small, 45);
+    expect(phone).toMatchObject({ showSublabel: false, amountLabel: '6 MB' });
+
+    const bigHost = { used: 1.5 * 1024 ** 3, total: 512 * 1024 ** 3, keepUsedAmount: true };
+    expect(buildStackedMemoryBarPresentation(bigHost, 45).amountLabel).toBe('1.5 GB');
+
+    const nearLimit = { used: 60 * 1024 ** 2, total: 64 * 1024 ** 2, keepUsedAmount: true };
+    expect(buildStackedMemoryBarPresentation(nearLimit, 45).amountLabel).toBe('');
+
+    const { keepUsedAmount: _, ...ordinary } = small;
+    expect(buildStackedMemoryBarPresentation(ordinary, 88).showSublabel).toBe(false);
+  });
+
   it('matches the pre-cache layout when no cache is reported', () => {
     const presentation = buildStackedMemoryBarPresentation({ used: 4 * GiB, total: 16 * GiB }, 400);
 
