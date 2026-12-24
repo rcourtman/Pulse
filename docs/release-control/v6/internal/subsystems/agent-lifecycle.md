@@ -12991,7 +12991,8 @@ container's status as unknown. What the node's agent checks and installs is unch
 
 A process stuck in the kernel can outlive SIGKILL, so waiting for it could block the
 report loop for good. `defaultCollector` in `internal/hostagent/sysinfo.go` stops
-waiting four seconds after a command's context ends. It skips that binary until the
-stuck process exits, so stuck processes do not pile up. A stuck `nvidia-smi` is logged
+waiting four seconds after a command's context ends. It skips that exact command
+line until the stuck process exits, so stuck processes do not pile up and the same
+tool still works with other arguments. A stuck `nvidia-smi` is logged
 once, and GPU readings return by themselves. Proof: `internal/hostagent/sysinfo_test.go`,
 `internal/hostagent/agent_sensors_test.go`.

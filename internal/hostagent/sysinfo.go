@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -261,28 +262,34 @@ func (c *defaultCollector) commandCancelGrace() time.Duration {
 	return defaultCommandCancelReapGrace
 }
 
-func (c *defaultCollector) isCommandWedged(name string) bool {
-	c.wedgedMu.Lock()
-	defer c.wedgedMu.Unlock()
-	return c.wedgedCommands[name] > 0
+// commandInvocationKey identifies one exact command line. Arguments are part of
+// the key so that one stuck ssh read does not stop reads from other hosts.
+func commandInvocationKey(name string, arg ...string) string {
+	return strings.Join(append([]string{name}, arg...), "\x00")
 }
 
-func (c *defaultCollector) incrementWedgedLocked(name string) {
+func (c *defaultCollector) isCommandWedged(key string) bool {
+	c.wedgedMu.Lock()
+	defer c.wedgedMu.Unlock()
+	return c.wedgedCommands[key] > 0
+}
+
+func (c *defaultCollector) incrementWedgedLocked(key string) {
 	if c.wedgedCommands == nil {
 		c.wedgedCommands = make(map[string]int)
 	}
-	c.wedgedCommands[name]++
+	c.wedgedCommands[key]++
 }
 
-func (c *defaultCollector) decrementWedgedLocked(name string) {
+func (c *defaultCollector) decrementWedgedLocked(key string) {
 	if c.wedgedCommands == nil {
 		return
 	}
-	if c.wedgedCommands[name] <= 1 {
-		delete(c.wedgedCommands, name)
+	if c.wedgedCommands[key] <= 1 {
+		delete(c.wedgedCommands, key)
 		return
 	}
-	c.wedgedCommands[name]--
+	c.wedgedCommands[key]--
 }
 
 func (c *defaultCollector) runCommandCombinedOutput(
@@ -291,7 +298,8 @@ func (c *defaultCollector) runCommandCombinedOutput(
 	name string,
 	arg ...string,
 ) error {
-	if c.isCommandWedged(name) {
+	key := commandInvocationKey(name, arg...)
+	if c.isCommandWedged(key) {
 		return fmt.Errorf("%w: %s", errCommandWedged, name)
 	}
 
@@ -304,7 +312,13 @@ func (c *defaultCollector) runCommandCombinedOutput(
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	return c.waitCommandWithGrace(ctx, name, grace, cmd.Wait)
+	err := c.waitCommandWithGrace(ctx, key, name, grace, cmd.Wait)
+	if errors.Is(err, exec.ErrWaitDelay) {
+		// The command itself succeeded; only a child it left behind still held
+		// the output open.
+		return nil
+	}
+	return err
 }
 
 // waitCommandWithGrace prevents an un-reapable child process (such as a process
@@ -312,6 +326,7 @@ func (c *defaultCollector) runCommandCombinedOutput(
 // driver Oops) from blocking the host report loop forever in waitid after SIGKILL.
 func (c *defaultCollector) waitCommandWithGrace(
 	ctx context.Context,
+	key string,
 	name string,
 	grace time.Duration,
 	waitFn func() error,
@@ -328,7 +343,7 @@ func (c *defaultCollector) waitCommandWithGrace(
 		c.wedgedMu.Lock()
 		state.finished = true
 		if state.abandoned {
-			c.decrementWedgedLocked(name)
+			c.decrementWedgedLocked(key)
 		}
 		c.wedgedMu.Unlock()
 		waitCh <- err
@@ -352,7 +367,7 @@ func (c *defaultCollector) waitCommandWithGrace(
 				return <-waitCh
 			}
 			state.abandoned = true
-			c.incrementWedgedLocked(name)
+			c.incrementWedgedLocked(key)
 			c.wedgedMu.Unlock()
 			return fmt.Errorf("%w: command %s did not exit within %v after cancellation: %w", errCommandWaitAbandoned, name, 2*grace, ctx.Err())
 		}
