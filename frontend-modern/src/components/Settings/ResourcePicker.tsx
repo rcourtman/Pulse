@@ -264,7 +264,7 @@ export function ResourcePicker(props: ResourcePickerProps) {
                 </div>
               }
             >
-              <div class="max-h-[300px] overflow-y-auto">
+              <div class="max-h-56 overflow-y-auto sm:max-h-[300px]">
                 <PlatformWindowedList
                   items={filteredResources}
                   estimatedItemHeight={56}

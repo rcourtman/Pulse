@@ -1504,7 +1504,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
           >
             <div class="flex h-full min-h-0 flex-col">
               <div class="flex items-start justify-between gap-4 border-b border-border bg-surface-alt px-4 py-4 sm:px-6">
-                <div class="space-y-1">
+                <div class="min-w-0 space-y-1 wrap-anywhere">
                   <h2 id={ADD_DIALOG_TITLE_ID} class="text-base font-semibold text-base-content">
                     {addDialogTitle()}
                   </h2>
@@ -1579,7 +1579,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
               >
                 <div class="flex h-full min-h-0 flex-col">
                   <div class="flex items-start justify-between gap-4 border-b border-border bg-surface-alt px-4 py-4 sm:px-6">
-                    <div class="space-y-1">
+                    <div class="min-w-0 space-y-1 wrap-anywhere">
                       <h2
                         id={EDIT_DIALOG_TITLE_ID}
                         class="text-base font-semibold text-base-content"

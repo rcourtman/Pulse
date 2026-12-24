@@ -147,6 +147,14 @@ describe('AvailabilitySettingsPanel', () => {
     );
   });
 
+  it('wraps a long address in the Manage dialog so Close stays on screen', async () => {
+    render(() => <AvailabilitySettingsPanel />);
+
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Manage' }))[0]);
+    const close = await screen.findByRole('button', { name: 'Close availability check dialog' });
+    expect(close.previousElementSibling).toHaveClass('min-w-0', 'wrap-anywhere');
+  });
+
   it('attributes probe-reported checks to the agent host that ran them', async () => {
     resourceMocks.resources = [
       {
