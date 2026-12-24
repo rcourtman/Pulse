@@ -1103,6 +1103,18 @@ The agent fails that cycle and ingestion keeps the previous snapshot.
 `registry_check_budget_test.go` pins the deferral, convergence and
 incomplete-cycle paths.
 
+### Docker registry observation respects the agent proxy environment
+
+Scheduled and explicit image update checks share the registry transport.
+Manifest lookups and registry authentication requests use Go's
+`HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` handling. With no proxy configured,
+registry lookups go directly to the endpoint. A failed proxied lookup follows
+the existing registry error and cache rules.
+
+`TestRegistryCheckerUsesEnvironmentProxy` exercises HTTP, HTTPS and
+`NO_PROXY` in a fresh process to avoid Go's cached proxy environment affecting
+the result.
+
 ### Accepted storage listings survive a later child-budget timeout
 
 PVE storage polling commits listings accepted before a later node, content,
