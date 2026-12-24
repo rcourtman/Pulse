@@ -138,5 +138,11 @@ export const SelfHostedCommercialRecoverySection: Component<
         </div>
       </div>
     </details>
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+      <ExternalTextLink href={SELF_HOSTED_RECOVERY_PRESENTATION.lostKeyUrl} variant="compactAction">
+        {SELF_HOSTED_RECOVERY_PRESENTATION.lostKeyLabel}
+      </ExternalTextLink>
+      <span>{SELF_HOSTED_RECOVERY_PRESENTATION.lostKeyDescription}</span>
+    </div>
   </CommercialSection>
 );

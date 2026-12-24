@@ -728,10 +728,10 @@ test.describe("Self-hosted upgrade return flow", () => {
     await expect(
       page.getByText("Plan needs attention", { exact: true }),
     ).toBeVisible();
-    const recoveryLink = page.getByRole("link", { name: "Open recovery" });
+    const recoveryLink = page.getByRole("link", { name: "Enter a license key" });
     await expect(recoveryLink).toHaveAttribute("href", RECOVERY_BILLING_HREF);
     await expect(
-      page.getByText("Manual key recovery", { exact: true }),
+      page.getByText("Paste or clear a license key", { exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole("textbox", { name: /license key/i }),

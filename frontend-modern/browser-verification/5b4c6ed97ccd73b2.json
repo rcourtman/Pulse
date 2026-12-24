@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "5198ca3cee4adef1e5de3f1fc1f02475491073e4",
+  "verified_at": "2026-12-24T10:25:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/content/help/ai.ts",
+    "frontend-modern/src/content/help/alerts.ts",
+    "frontend-modern/src/content/help/updates.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/content/help/ai.ts": "64cc9b56ed31e1c22d864aba5788a2af82117be4108dc6a859e307d2c409912c",
+    "frontend-modern/src/content/help/alerts.ts": "59164b5430cbf427bc349943c0a5bd75a0a482da700262d0947a69444fb51038",
+    "frontend-modern/src/content/help/updates.ts": "7ccf292cb00a3889ab864f82b5f3a0a384d1c24fb352bca7c75e5d07c1fa25b9"
+  },
+  "routes": [
+    "/settings/pulse-intelligence/provider",
+    "/alerts/thresholds/proxmox",
+    "/settings/system-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Vite dev server with synthetic API and WebSocket data, light theme",
+    "OpenAI custom address, Ollama address and Ollama keep-alive help open",
+    "Alert delay help open in Global Defaults with one node and one VM",
+    "Update channel help open (unchanged text, file changed by removing unused entries)",
+    "No horizontal page overflow at either width",
+    "Not opened in the browser: the Proxmox update-access help, whose text is unchanged"
+  ],
+  "interactions": [
+    "Expanded the OpenAI and Ollama provider panels and opened each help popover",
+    "Expanded Virtualization Hosts, showed the alert delay row and opened its help",
+    "Opened the update channel help",
+    "Read the full text of each popover and inspected captures of the provider and alert delay help"
+  ]
+}

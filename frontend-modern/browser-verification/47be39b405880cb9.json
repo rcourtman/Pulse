@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "2ca38d79eb25a4a186c5e20b9c63a7673306380b",
+  "verified_at": "2026-12-24T10:48:17Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapCatalogue.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapCatalogue.ts": "c0857643eb14ea8b0aa68239b95e2b9d73f16540ef1a28103d84c426a36a294c"
+  },
+  "routes": [
+    "/map (By role view)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Real Docker host running the redis_exporter and gitlab-runner images and a container named apps-tailscale-exporter. Before the change they were labelled Redis under Databases, GitLab under Development and Tailscale VPN under Ways in",
+    "After the change all three are in Other with no app label, Ways in counts 9 where it counted 10 and Databases 7 where it counted 8, and the real Redis and Nginx containers keep their labels",
+    "No horizontal page overflow at 390 pixels"
+  ],
+  "interactions": [
+    "Opened the map, switched to By role and read the tile labels at both sizes"
+  ]
+}

@@ -118,23 +118,44 @@ export const hasFailedAttachedAvailabilityCheck = (source: {
   });
 };
 
+/**
+ * The HTTP error status a failed check was answered with. The error text also
+ * carries the address, so a bare number is not enough: a refused connection to
+ * port 443 or 554 is not an HTTP 443.
+ */
+export const getAvailabilityHttpErrorStatus = (error?: string | null): string | null =>
+  (error ?? '').match(/\b(?:http|status|returned) ([45]\d{2})\b/i)?.[1] ?? null;
+
+export const isAvailabilityTimeoutError = (error?: string | null): boolean =>
+  /timed?[ -]?out|deadline exceeded/i.test(error ?? '');
+
+/**
+ * True for a check that has no result to show: it is new, or was just resumed.
+ * Its `available: false` is only the zero value, not an outage.
+ */
+export const isAvailabilityCheckUnobserved = (
+  availability?: Pick<
+    ResourceAvailabilityMeta,
+    'lastChecked' | 'lastError' | 'consecutiveFailures' | 'probeOutcome' | 'aggregateState'
+  > | null,
+): boolean =>
+  Boolean(availability) &&
+  !availability?.lastChecked &&
+  !availability?.lastError &&
+  !availability?.probeOutcome &&
+  !availability?.aggregateState &&
+  !(availability?.consecutiveFailures ?? 0);
+
 const getAvailabilityProbeFailureLabel = (availability: ResourceAvailabilityMeta): string => {
-  const lastError = (availability.lastError ?? '').trim();
-  const normalizedError = lastError.toLowerCase();
-  if (normalizedError.includes('timed out') || normalizedError.includes('timeout')) {
-    return 'timed out';
-  }
-  const httpStatus = lastError.match(/\b([45]\d{2})\b/);
-  if (httpStatus) {
-    return httpStatus[1];
-  }
-  return 'failed';
+  if (isAvailabilityTimeoutError(availability.lastError)) return 'timed out';
+  return getAvailabilityHttpErrorStatus(availability.lastError) ?? 'failed';
 };
 
 const getAvailabilityProbeResultLabel = (
   resource: Pick<Resource, 'status'>,
   availability: ResourceAvailabilityMeta,
 ): string => {
+  if (availability.enabled === false) return 'paused';
   const protocol = normalizeAvailabilityProtocol(availability.protocol);
   const latency = availability.latencyMillis;
   const normalizedStatus = (resource.status ?? '').trim().toLowerCase();
@@ -150,6 +171,9 @@ const getAvailabilityProbeResultLabel = (
     return 'ok';
   }
   if (availability.probeOutcome === 'indeterminate') return 'open or filtered';
+  if (availability.available === false && isAvailabilityCheckUnobserved(availability)) {
+    return 'not checked';
+  }
   if (availability.available === false || ['offline', 'degraded'].includes(normalizedStatus)) {
     return getAvailabilityProbeFailureLabel(availability);
   }
@@ -168,6 +192,12 @@ const getAvailabilityProbeToneClassName = (
   freshnessLabel: AvailabilityProbePresentation['freshnessLabel'],
 ): string => {
   const normalizedStatus = (resource.status ?? '').trim().toLowerCase();
+  if (
+    availability.enabled === false ||
+    (availability.available === false && isAvailabilityCheckUnobserved(availability))
+  ) {
+    return AVAILABILITY_PROBE_UNKNOWN_CLASS;
+  }
   if (availability.probeOutcome === 'indeterminate') {
     return AVAILABILITY_PROBE_WARNING_CLASS;
   }

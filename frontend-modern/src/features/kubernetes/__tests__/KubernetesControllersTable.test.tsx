@@ -60,6 +60,28 @@ const absoluteTime = (timestamp: string): string =>
   formatPlatformTableDateTimeValue(timestamp, { dateTimeFormat: { year: 'numeric' } });
 
 describe('KubernetesControllersTable', () => {
+  it('shows 0, not a dash, for a ReplicaSet with no ready pods', () => {
+    render(() => (
+      <KubernetesControllersTable
+        resources={[
+          // The API leaves zero counts out.
+          makeResource({
+            id: 'broken',
+            type: 'k8s-replicaset',
+            kubernetes: { desiredReplicas: 2 },
+          }),
+        ]}
+        emptyIcon={<span />}
+        emptyTitle="No controllers"
+        emptyDescription="No controllers"
+        showToolbar={false}
+      />
+    ));
+    const cells = within(screen.getByText('broken').closest('tr')!).getAllByRole('cell');
+    // Target, current, ready, available.
+    expect(cells.slice(3, 7).map((cell) => cell.textContent)).toEqual(['2 pods', '—', '0', '0']);
+  });
+
   it('renders native controller fields for ReplicaSet, StatefulSet, DaemonSet, Job, and CronJob rows', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-05-24T13:31:00Z'));

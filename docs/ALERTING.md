@@ -44,7 +44,7 @@ to make a test alert fire.
 
 ### Ask for one alert in your own words
 
-With [AI turned on](AI.md), you can also write what you want to hear about one VM,
+From `v6.12.0`, with [AI turned on](AI.md), you can also write what you want to hear about one VM,
 container or machine, for example “tell me if it stops” or “tell me if the disk
 goes over 90%”. Open it and choose the **Patrol** tab. Pulse makes these checks
 itself, without your AI provider. It works for what Pi-hole, Radarr, Sonarr and
@@ -324,12 +324,9 @@ admins receive HTTP `403` and should configure Apprise through an HTTP API
 server instead).
 
 Email delivery enforces a local SMTP send rate limit defaulting to **60 emails
-per minute** when unset. When a burst fills that per-minute window, Pulse stops
-immediately in the transport layer with `rate_limited` and hands the queue the
-one-minute window reset (rounded up to a whole second) as the retry delay, so
-bursts wait for the window to reopen instead of burning retry attempts inside
-the same minute (published releases through v6.10.0 do not yet include this
-window-reset deferral). Pulse negotiates `AUTH PLAIN` and falls back to
+per minute** when unset. When a burst fills that minute, the delivery stops with
+`rate_limited` and the queue sends it again when the next minute starts,
+rather than spending its retries within the same minute. Pulse negotiates `AUTH PLAIN` and falls back to
 `AUTH LOGIN` for mail servers (such as Microsoft 365) that advertise only
 `LOGIN`. Starting in `v6.12.0`, Pulse also sends a valid ASCII FQDN in `EHLO`
 (the host's FQDN, the configured **From** address domain, or `pulse.local`
@@ -436,7 +433,7 @@ read notification health (API tokens without `settings:read` or
 `settings:write`, and browser users who are neither an instance administrator
 nor an organization owner or admin) skip the delivery-health check instead of
 showing a false **Notification delivery status is unavailable** warning. They
-still see the paused banner and any **Pulse notification delivery** alerts.
+still see the paused banner and any **Notification Delivery** alerts.
 Configuration links (**Review delivery activity**, **Set up where alerts go**,
 and **Manage destinations**) and the **Notifications** tab require a writable
 session with `settings:read` and, for browser sessions, instance-administrator
@@ -465,7 +462,7 @@ through `PUT /api/alerts/config` without reading or writing
 capability, Pulse shows an inline notice that distinguishes a read-only session
 from one missing `monitoring:write`. Saved thresholds, **Alert Delay (s)**
 disclosure panels, overrides, notes, and schedule settings stay readable while
-inputs, tag filters, **Reset defaults**, bulk-edit controls, row
+inputs, tag filters, **Reset to factory defaults**, bulk-edit controls, row
 Edit/Timer/Revert actions, pair-validation quick-fix buttons, and schedule
 controls are disabled or hidden. When **Review delivery
 activity** is unavailable, the delivery summary asks you to contact an
@@ -661,20 +658,13 @@ policy fails from an active alert card, the popover shows an inline error with
 Snooze preset expiries, **Alerts → History** time ranges, active-row durations,
 frequency-chart windows, held delivery-activity lookbacks (7 days), and alert
 observation-window checks all measure time against the Pulse server's wall
-clock rather than raw browser time, using same-origin non-cached HTTP `Date`
-headers and live WebSocket `pong` timestamps (never snapshot `lastUpdate`).
-Pulse ignores offsets inside a 2.5 s engage / 1.5 s release deadband and skips
-samples whose round-trip time exceeds 10 s, so a skewed workstation clock (for
-example, a one-hour DST offset) cannot submit an already-expired snooze or drop
-recent incidents from **Alerts → History**. Resource maintenance-window defaults
-under **Operator overrides**, optimistic acknowledgement timestamps, and
-External watchdog heartbeat freshness (`No recent heartbeat`) also use server
-wall time so a skewed browser clock cannot pre-fill an already-expired
-maintenance window, while External watchdog status-read age
-(`Status read overdue`) measures elapsed time on the local clock so a skewed
-browser clock neither locks a healthy watchdog on `Status read overdue` nor
-hides a genuinely stalled status read. Published releases through v6.10.0
-do not yet include this server-clock anchoring.
+clock rather than raw browser time. Maintenance-window defaults under
+**Operator overrides**, acknowledgement times and External watchdog heartbeat
+freshness (`No recent heartbeat`) do too. A wrong clock on your computer
+therefore cannot submit an already-expired snooze or maintenance window, or drop
+recent incidents from **Alerts → History**. Only the External watchdog's
+`Status read overdue` uses the local clock, because it measures time since your
+browser last read the status.
 
 Quiet hours are also delivery controls. Non-critical notifications are held;
 critical notifications remain eligible unless you explicitly suppress their

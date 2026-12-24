@@ -60,8 +60,7 @@ class WebSocketAndProxmoxServerClockDocsTest(unittest.TestCase):
 
         agent_doc = normalized(AGENT_DOC)
         for phrase in (
-            "Live WebSocket `node_auto_registered` registration confirmation notifications in the web UI also compare server timestamps against live server-anchored wall time and the server-offset-adjusted session open time",
-            "does not silently drop live auto-registration toasts",
+            "Registration notices in the web UI also use the Pulse server's clock, so a wrong clock on your computer does not hide them.",
         ):
             with self.subTest(doc="UNIFIED_AGENT.md", phrase=phrase):
                 self.assertIn(phrase, agent_doc)
@@ -72,7 +71,7 @@ class WebSocketAndProxmoxServerClockDocsTest(unittest.TestCase):
 
         unified_doc = normalized(UNIFIED_DOC)
         self.assertIn(
-            "Proxmox node detail fallback `lastSeen` timestamps (when a resource omits `lastSeen`) and missing WebSocket state `lastUpdate` fallbacks also anchor to live server wall time rather than raw browser clock time.",
+            "use the Pulse server's clock. A wrong clock on the computer you are viewing from cannot mark live resources as stale or change the reported silence age. The same clock is used when a Proxmox node reports no last-seen time.",
             unified_doc,
         )
 

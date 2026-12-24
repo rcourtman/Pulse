@@ -3220,6 +3220,14 @@ Proofs: `frontend-modern/src/features/patrol/__tests__/patrolRounds.test.tsx`,
 `frontend-modern/src/utils/__tests__/patrolPagePresentation.test.ts` and
 `frontend-modern/src/__tests__/AppLayout.test.tsx`.
 
+### The everyday checks introduce themselves (24 December 2026)
+
+The rounds start by themselves after an update, so `PatrolWatchStrip.tsx` says once in
+each browser what they are, with **Got it** and, for those who may change it, **Turn off**,
+the same switch as **Everyday checks** in settings. It is not shown in read-only mode or
+where Patrol only follows an instruction. Turning the checks off removes the marks and
+strips that came from them. Proof: `PatrolWatchStrip.test.tsx`.
+
 ### Patrol without AI waits for its release (23 December 2026)
 
 Showing Patrol where AI is off is a new idea for users, so it has a release

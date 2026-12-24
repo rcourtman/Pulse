@@ -230,7 +230,7 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
 
     def test_snapshot_and_install_help_qualify_scope_without_claiming_future_support(self):
         scope = " ".join(section("AUTO_UPDATE", "What an update snapshot contains", "###").split())
-        for phrase in ("published **v6.4.5** and **v6.4.6-rc.1**", "limited installation snapshot",
+        for phrase in ("Snapshot scope is version-specific", "limited installation snapshot",
                        "backup made by another updater version", "completeness, consistency",
                        "not permission to rewind live runtime stores"):
             self.assertIn(phrase, scope)
@@ -619,7 +619,7 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
             "pre-install self-test",
             "`tmpfs`",
             "`In progress`",
-            "df -hT / /tmp /var/lib/pulse",
+            "df -hT / /tmp /etc/pulse",
             "sudo systemctl stop pulse",
             "(#proxmoxve-lxc-manual)",
             "(#systemd-service-manual)",
@@ -727,7 +727,7 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
             "`In progress`",
             "does not prove an updater is still running",
             "systemctl is-active pulse",
-            "df -hT / /tmp /var/lib/pulse",
+            "df -hT / /tmp /etc/pulse",
             f"]({anchor})",
         ):
             with self.subTest(section="failed", phrase=phrase):
@@ -751,7 +751,7 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
             "**No progress reported for a while**",
             "two minutes",
             "**Reload to check**",
-            "df -hT / /tmp /var/lib/pulse",
+            "df -hT / /tmp /etc/pulse",
             "`tmpfs`",
             "`In progress`",
             "does not prove an updater is still running",

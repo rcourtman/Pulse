@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "378c5167587eda7c71f1d4ca482edaf78a105932",
+  "verified_at": "2026-12-24T10:09:12Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolUpdateGap.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolUpdateGap.tsx": "80ebd6a4c849d0b611ee6e80925f02c832aa54ceae10c791bda145dca7566219",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "c9d66fe3dbfe07876b3afa2d14bc6040e7f9beee5e707cd0aa644c27fae89ca6"
+  },
+  "routes": [
+    "/patrol/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build with mocked API data: one Debian machine whose update checks are off, light at 1440 and dark at 390",
+    "The setup dialog shows only the package check steps, with nothing about development agents, kernels, container images or a list refresh",
+    "With an update schedule set, the dialog is still open after the panel's 15 second refresh",
+    "No sideways page overflow and no page errors"
+  ],
+  "interactions": [
+    "Opened Turn on update checks and expanded what the agent shares and how to turn checks on",
+    "Closed the dialog with Escape and with its Close button, and focus returned to Turn on update checks both times",
+    "Left the dialog open for 17 seconds with a schedule set, then closed it with Escape and focus returned to the button"
+  ]
+}

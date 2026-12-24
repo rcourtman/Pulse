@@ -59,6 +59,41 @@ type CephServiceDefinition struct {
 	Daemons map[string]CephServiceDaemon `json:"daemons"`
 }
 
+// UnmarshalJSON keeps the daemon records only. Ceph writes a "summary" string
+// into the same object, which is not a daemon and must not fail the whole
+// status read. Its daemon records name their host under metadata and carry no
+// status: Ceph lists a daemon while it is checking in and drops the record
+// once it stops, so a listed daemon without a status is running.
+func (d *CephServiceDefinition) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Daemons map[string]json.RawMessage `json:"daemons"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	d.Daemons = make(map[string]CephServiceDaemon, len(raw.Daemons))
+	for name, entry := range raw.Daemons {
+		if name == "summary" {
+			continue
+		}
+		var daemon struct {
+			CephServiceDaemon
+			Metadata struct {
+				Hostname string `json:"hostname"`
+			} `json:"metadata"`
+		}
+		daemon.Status = "running"
+		if err := json.Unmarshal(entry, &daemon); err != nil {
+			return err
+		}
+		if daemon.Host == "" {
+			daemon.Host = daemon.Metadata.Hostname
+		}
+		d.Daemons[name] = daemon.CephServiceDaemon
+	}
+	return nil
+}
+
 // CephServiceDaemon represents the status of an individual Ceph daemon.
 type CephServiceDaemon struct {
 	Host   string `json:"hostname"`

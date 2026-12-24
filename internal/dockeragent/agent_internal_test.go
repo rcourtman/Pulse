@@ -2,6 +2,7 @@ package dockeragent
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -525,6 +526,35 @@ func TestCalculateMemoryUsage(t *testing.T) {
 				},
 			},
 			wantUsage:   700000, // 1000000 - 300000
+			wantLimit:   4000000,
+			wantPercent: 17.5,
+		},
+		{
+			// Read from a cgroup v1 daemon for a container holding 28 MiB in
+			// /dev/shm under a 32 MiB limit; `docker stats` showed 88.65%.
+			name: "cgroup v1 counts shared memory as used",
+			stats: containertypes.StatsResponse{
+				MemoryStats: containertypes.MemoryStats{
+					Usage: 29745152,
+					Limit: 33554432,
+					Stats: map[string]uint64{"cache": 29360128, "inactive_file": 0, "total_cache": 29360128, "total_inactive_file": 0},
+				},
+			},
+			wantUsage:   29745152,
+			wantLimit:   33554432,
+			wantPercent: 88.6474609375,
+		},
+		{
+			// Docker's own reading includes child cgroups on cgroup v1.
+			name: "cgroup v1 drops reclaimable file cache of child cgroups",
+			stats: containertypes.StatsResponse{
+				MemoryStats: containertypes.MemoryStats{
+					Usage: 1000000,
+					Limit: 4000000,
+					Stats: map[string]uint64{"cache": 500000, "inactive_file": 100000, "total_inactive_file": 300000},
+				},
+			},
+			wantUsage:   700000,
 			wantLimit:   4000000,
 			wantPercent: 17.5,
 		},
@@ -1837,6 +1867,36 @@ func TestBuildReportForwardsExplicitDiskIncludesAndExcludes(t *testing.T) {
 	}
 	if got := strings.Join(gotInclude, ","); got != "/mnt/containers" {
 		t.Fatalf("disk includes = %q, want /mnt/containers", got)
+	}
+}
+
+func TestBuildReportNamesHostAfterHostnameOverride(t *testing.T) {
+	swap(t, &hostmetricsCollectWithDiskFilters, func(context.Context, []string, []string) (hostmetrics.Snapshot, error) {
+		return hostmetrics.Snapshot{}, nil
+	})
+	for _, tt := range []struct{ name, override, want string }{
+		{name: "override", override: "site-a-docker", want: "site-a-docker"},
+		{name: "no override", want: "daemon-host"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			agent := &Agent{
+				cfg:      Config{AgentID: "docker-agent-1", Interval: 30 * time.Second, HostnameOverride: tt.override},
+				hostName: cmp.Or(tt.override, "os-host"),
+				docker: &fakeDockerClient{
+					infoFunc: func(context.Context) (systemtypes.Info, error) {
+						return systemtypes.Info{ID: "daemon", Name: "daemon-host", ServerVersion: "24.0.0"}, nil
+					},
+				},
+				logger: zerolog.Nop(),
+			}
+			report, err := agent.buildReport(context.Background())
+			if err != nil {
+				t.Fatalf("buildReport() failed: %v", err)
+			}
+			if report.Host.Name != tt.want {
+				t.Fatalf("host name = %q, want %q", report.Host.Name, tt.want)
+			}
+		})
 	}
 }
 
