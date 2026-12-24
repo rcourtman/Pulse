@@ -547,6 +547,15 @@ checks all non-success outcomes through the real point/observation builder.
 The ordinary PBS writer lifecycle checks the same explanation alongside live
 and durable artifact outcomes and feeds desktop/narrow Backups pixel proof.
 
+### A successful inventory read does not hide a failed last backup
+
+Needs attention with reason `source-failed` follows the newest finished backup
+job or artifact from any source, never the inventory read's own result. A job
+that failed after the last good backup sets it; a later success or warning
+clears it. Snapshots and running or unclear attempts do neither, and a failed
+copy with the same backup time as a good backup stays the datastore's problem.
+`jobState` keeps its Reported outcome meaning above.
+
 ### One unread storage does not withdraw backups Pulse did read
 
 A partial PVE or PBS collection still confirms the points it re-read. Collectors
@@ -558,7 +567,9 @@ keeps its older evidence and may have been pruned since, so it never supports
 protection; neither does store-backfilled migration evidence, nor anything
 under denied, unavailable or unknown history. The posture is then Protected with
 partial coverage, and the cross-scope rule matches the unread-source rule: a
-supported current backup is not withdrawn because another source is partial.
+supported current backup is not withdrawn because another source is partial or
+could not be read at all: a failed inventory read never counts as a failed
+backup.
 PBS snapshot-cache reuse within its 10-minute TTL counts as a read of that
 group, exactly as complete collections already treat it.
 
