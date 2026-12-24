@@ -11667,7 +11667,7 @@ Proof: `ProxmoxNodesTable.test.tsx`.
 ### Summary page (23 December 2026)
 
 `frontend-modern/src/features/summary/` is one read-only page, `/summary`, that
-says what needs the operator and lists every host, pool and check. It is at
+says what needs the operator and how each host stands. It is at
 release stage `build`, so no shipped build shows it. It computes no status of
 its own: verdicts come from `health`, hosts and their guests from the map's
 model, alert wording from the Alerts page's helpers, and the backup sentence
@@ -11681,8 +11681,8 @@ from `summarizeProtection`, which the Backups page's counts also use.
 - A thing's own row is never healthier than what the list says about it, which
   can include a Patrol finding the server's verdict does not know of.
 - Acknowledged alerts and minor findings are counted, never listed.
-- A guest with a problem never folds away. A guest that is not running shows
-  `Off`, not a reading of zero.
+- A guest with a problem is in the list and counted on its host's line. A guest
+  that is not running shows `Off`, not a reading of zero.
 - A row opens the page that already exists for the thing. The page has no
   settings, charts or actions.
 - `utils/startPage.ts` keeps one browser's choice to open `/` here. Without a
@@ -11765,6 +11765,25 @@ Proof: `summaryModel.test.ts`.
 that an agent raises its own storage's alerts on, as `ResolveActiveAlertOwner` does
 on the server. An Unraid array now shows its own alert, and Summary says once that it
 has no parity. Proof: `utils/__tests__/alerts.test.ts`, `summaryModel.test.ts`.
+
+### Summary is one screen (24 December 2026)
+
+Each host is one line with its temperature, CPU, memory and disk. What runs on it
+folds behind that line, and starts open only where every guest fits. Backups,
+checks, alert delivery, connections and Patrol are one line each, and storage is the
+fullest few pools. The page lists a problem once, under what needs you. Host lines
+only count theirs.
+
+- A Docker host whose map entry has `insideGuestId` is the guest it runs in. Its
+  containers join the host that guest is on, and it gets no line of its own.
+- An alert about a part that has no resource, such as one disk of a machine, marks
+  the machine that raised it.
+- A host that stopped reporting is a connection that does not work.
+- A thing is on its host by the name that host has on the page, and shared storage is
+  on its cluster. With only one host, that is left out.
+
+Resource identity, parents and health verdicts are unchanged.
+Proof: `summaryModel.test.ts`, `SummarySurface.test.tsx`.
 
 ### Summary keeps your place (23 December 2026)
 

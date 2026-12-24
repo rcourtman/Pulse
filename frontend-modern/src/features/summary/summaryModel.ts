@@ -23,7 +23,7 @@ import {
   describeStorageAlertHeadline,
   getStorageAlertForecastDaysToFull,
 } from '@/features/storageBackups/storageRowAlertPresentation';
-import { ACTIONS_PATH, AVAILABILITY_PATH, PATROL_PATH } from '@/routing/resourceLinks';
+import { ACTIONS_PATH, PATROL_PATH } from '@/routing/resourceLinks';
 import type { UnifiedFinding } from '@/stores/aiIntelligence';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
@@ -81,20 +81,21 @@ export interface SummaryGuest {
   cpu?: number;
   memory?: number;
   disk?: number;
+  /** The guest a container runs in. */
+  where?: string;
   href: string | null;
 }
 
 export interface SummaryHost extends SummaryGuest {
+  /** What kind of host it is, such as "Proxmox". */
+  platform: string;
   temperatureC?: number;
+  /** Everything that runs on it, with the containers inside its own guests. */
   guests: SummaryGuest[];
   /** "9 guests, 1 off", or empty when nothing runs on it. */
   contents: string;
-}
-
-export interface SummaryGroup {
-  id: MapPlatform;
-  label: string;
-  hosts: SummaryHost[];
+  /** How many of those have something wrong. */
+  troubled: number;
 }
 
 export interface SummaryPool {
@@ -106,15 +107,6 @@ export interface SummaryPool {
   /** When it fills, or what is wrong with it. */
   note?: string;
   href: string | null;
-}
-
-export interface SummaryCheck {
-  id: string;
-  name: string;
-  tone: SummaryTone;
-  latencyMs?: number;
-  note?: string;
-  href: string;
 }
 
 interface SummaryUnread {
@@ -132,15 +124,13 @@ export interface SummaryModel {
   patrol?: { checked: number; atMs?: number };
   acknowledgedAlerts: number;
   minorFindings: number;
-  groups: SummaryGroup[];
-  hostCount: number;
+  /** By platform, then by name, so a host stays where you last saw it. */
+  hosts: SummaryHost[];
   guestCount: number;
-  /** Fullest first, with anything unhealthy ahead of that. */
+  /** Fullest first. One with something wrong is also in the list above. */
   pools: SummaryPool[];
-  /** How many of those, from the first, have something to say. */
-  poolsMarked: number;
-  checks: SummaryCheck[];
-  checksDown: number;
+  /** Checks that are not paused, and how many of them answer. */
+  checks: { total: number; answering: number };
   /** Systems Pulse is configured to read and currently cannot. */
   unread: SummaryUnread[];
   /** Newest reading across the estate. */
@@ -166,9 +156,9 @@ const GROUPS: ReadonlyArray<readonly [MapPlatform, string]> = [
   ['docker', 'Docker'],
   ['unraid', 'Unraid'],
   ['truenas', 'TrueNAS'],
-  ['backup', 'Backup servers'],
-  ['mail', 'Mail gateways'],
-  ['machine', 'Machines'],
+  ['backup', 'Backup server'],
+  ['mail', 'Mail gateway'],
+  ['machine', 'Machine'],
 ];
 
 const TONE_RANK: Record<SummaryTone, number> = { critical: 0, warning: 1, quiet: 2, off: 3, ok: 4 };
@@ -193,6 +183,9 @@ const toneOf = (health: MapHealth): SummaryTone => {
 
 export const isSummaryProblem = (tone: SummaryTone): boolean =>
   tone === 'critical' || tone === 'warning';
+
+/** An agent's alerts name its host this way. Nobody else calls it that. */
+const withoutAgentSuffix = (name: string): string => name.replace(/ \(Host Agent\)$/, '');
 
 const plural = (count: number, one: string, many: string): string =>
   `${count.toLocaleString()} ${count === 1 ? one : many}`;
@@ -275,6 +268,24 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   const byId = new Map(resources.map((resource) => [resource.id, resource] as const));
   const activeAlerts = Object.fromEntries(input.alerts.map((alert) => [alert.id, alert] as const));
 
+  const mapHosts = map.blocks.flatMap((block) =>
+    block.kind === 'group' ? block.group.hosts : [block.host],
+  );
+  const hostNames = new Map(mapHosts.map((host) => [host.id, host.name] as const));
+  // Storage a whole cluster shares is on the cluster, by the name it goes by.
+  const clusterOfPool = new Map(
+    map.blocks.flatMap((block) =>
+      block.kind === 'group'
+        ? block.group.pools.map((pool) => [pool.id, block.group.name] as const)
+        : [],
+    ),
+  );
+  /** By the name its place has everywhere else on the page. A host is not on anything. */
+  const placeOf = (owner: Resource | undefined, reported: string): string =>
+    owner && hostNames.has(owner.id)
+      ? ''
+      : clusterOfPool.get(owner?.id ?? '') || hostNames.get(owner?.parentId ?? '') || reported;
+
   const ownerName = (resource: Resource): string | undefined => {
     const parent = resource.parentId ? byId.get(resource.parentId) : undefined;
     return parent ? resourceName(parent) : clean(resource.parentName) || undefined;
@@ -325,25 +336,31 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   };
 
   const explained = new Set<string>();
+  // An alert about one disk of a machine names the disk, which Pulse does not
+  // list. The machine is marked for it all the same.
+  const machineOfNeed = new Map<string, string>();
   const updates: SummaryUpkeepThing[] = [];
   for (const alert of input.alerts) {
     const owner = ownerOf(clean(alert.resourceId));
     if (owner) explained.add(owner.id);
-    say((owner ?? machineOf(alert))?.id, checksOfAlert(alert.type));
+    const machine = owner ? undefined : machineOf(alert);
+    say((owner ?? machine)?.id, checksOfAlert(alert.type));
     if (alert.acknowledged) continue;
-    const subject = clean(alert.resourceName) || (owner ? resourceName(owner) : 'Pulse');
-    const where = clean(alert.nodeDisplayName) || clean(alert.node);
+    const subject =
+      withoutAgentSuffix(clean(alert.resourceName)) || (owner ? resourceName(owner) : 'Pulse');
+    const where = placeOf(owner, clean(alert.nodeDisplayName) || clean(alert.node));
     const id = owner?.id ?? (clean(alert.resourceId) || alert.id);
     const line = {
       // A connection's address is not a place anyone would recognise.
       ...(where && !alreadyNames(subject, where) && !where.includes('://') ? { where } : {}),
-      text: withoutSubject(alertText(alert, nowMs), subject),
-      href: hrefFor(owner ?? machineOf(alert)) ?? '/alerts',
+      text: withoutSubject(alertText(alert, nowMs), subject) || 'Needs attention',
+      href: hrefFor(owner ?? machine) ?? '/alerts',
     };
     if (isWaitingUpdate(alert)) {
       updates.push({ id, name: subject, ...line });
       continue;
     }
+    if (machine) machineOfNeed.set(id, machine.id);
     add(id, {
       tone: alertTone(alert.level),
       subject,
@@ -363,7 +380,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     if (owner) explained.add(owner.id);
     say(owner?.id ?? finding.resourceId, patrolChecksOfFinding(finding.category));
     const subject = clean(finding.resourceName) || (owner ? resourceName(owner) : 'Pulse');
-    const where = clean(finding.node);
+    const where = placeOf(owner, clean(finding.node));
     add(owner?.id ?? (clean(finding.resourceId) || finding.id), {
       tone: finding.severity,
       subject,
@@ -416,7 +433,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   for (const { resource, tone } of marked.sort((a, b) => isPart(a.resource) - isPart(b.resource))) {
     say(resource.id, ['running', 'health', 'disk']);
     if (covered(resource, tone)) continue;
-    const where = ownerName(resource);
+    const where = placeOf(resource, ownerName(resource) ?? '');
     add(resource.id, {
       tone,
       subject: resourceName(resource),
@@ -448,7 +465,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   for (const group of groupPatrolRoundIssues(input.rounds, alreadySaid)) {
     const things = group.issues.map(({ resourceId, name, check }): SummaryUpkeepThing => {
       const resource = byId.get(resourceId);
-      const where = resource && ownerName(resource);
+      const where = resource && placeOf(resource, ownerName(resource) ?? '');
       return {
         id: resourceId,
         name,
@@ -506,7 +523,13 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   needs.sort(
     (a, b) => byUrgency(a, b) || a.subject.localeCompare(b.subject) || a.id.localeCompare(b.id),
   );
-  const needById = new Map(needs.map((need) => [need.id, need] as const));
+  // Worst first, so a machine takes its worst part's line unless it has its own.
+  const needById = new Map<string, SummaryNeed>();
+  for (const need of [...needs].reverse()) {
+    const machine = machineOfNeed.get(need.id);
+    if (machine) needById.set(machine, need);
+  }
+  for (const need of needs) needById.set(need.id, need);
   // Patrol can know of a problem the health verdict does not. A thing never
   // looks better in its own row than in the list above it.
   const toneOfThing = (id: string, health: MapHealth): SummaryTone => {
@@ -542,19 +565,47 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       href: hrefFor(byId.get(item.id)),
     };
   };
-  const toHost = (host: MapHost): SummaryHost => {
+  const itemsOf = (host: MapHost): MapItem[] => host.sections.flatMap((section) => section.items);
+  // A guest that runs Docker is one machine. The Map draws it once, and so does
+  // this: its containers join the host the guest is on.
+  const placed = new Set(mapHosts.flatMap(itemsOf).map((item) => item.id));
+  const dockerIn = new Map<string, MapHost>();
+  for (const host of mapHosts) {
+    if (host.insideGuestId && placed.has(host.insideGuestId)) {
+      dockerIn.set(host.insideGuestId, host);
+    }
+  }
+  const withDocker = (guest: SummaryGuest): SummaryGuest[] => {
+    const docker = dockerIn.get(guest.id);
+    if (!docker) return [guest];
+    const tone = toneOfThing(docker.id, docker.health);
+    const containers = itemsOf(docker).map((item) => ({ ...toGuest(item), where: guest.name }));
+    // Docker marked only for one of its containers says so in that one's row.
+    const own = needById.has(docker.id) || !containers.some((one) => isSummaryProblem(one.tone));
+    return own && isSummaryProblem(tone) && TONE_RANK[tone] < TONE_RANK[guest.tone]
+      ? [
+          { ...guest, tone, note: noteFor(tone, needById.get(docker.id), docker.attentionReasons) },
+          ...containers,
+        ]
+      : [guest, ...containers];
+  };
+  const toHost = (host: MapHost, platform: string): SummaryHost => {
     const tone = toneOfThing(host.id, host.health);
     const hostOff = isOff(host.id, tone);
-    const guests = host.sections
-      .flatMap((section) => section.items)
-      .map(toGuest)
+    // What needs you first, then what runs, by name. A guest's containers stay
+    // with it.
+    const troubled = (row: SummaryGuest[]) => row.some((one) => isSummaryProblem(one.tone));
+    const guests = itemsOf(host)
+      .map((item) => withDocker(toGuest(item)))
       .sort(
         (a, b) =>
-          Number(isSummaryProblem(b.tone)) - Number(isSummaryProblem(a.tone)) ||
-          Number(a.off) - Number(b.off) ||
-          a.name.localeCompare(b.name, undefined, { numeric: true }),
-      );
+          Number(troubled(b)) - Number(troubled(a)) ||
+          Number(a[0].off) - Number(b[0].off) ||
+          a[0].name.localeCompare(b[0].name, undefined, { numeric: true }),
+      )
+      .flat();
     const off = guests.filter((guest) => guest.off).length;
+    const inside = guests.filter((guest) => guest.where).length;
     const [one, many] =
       host.platform === 'docker'
         ? ['container', 'containers']
@@ -573,18 +624,22 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
           ? undefined
           : noteFor(tone, needById.get(host.id), host.attentionReasons),
       ...readings(host.id, hostOff, host),
+      platform,
       temperatureC: hostOff ? undefined : host.temperatureC,
       href: hrefFor(byId.get(host.id)),
       guests,
       contents: guests.length
-        ? `${plural(guests.length, one, many)}${off ? `, ${off.toLocaleString()} off` : ''}`
+        ? `${plural(guests.length - inside, one, many)}${
+            inside ? ` and ${plural(inside, 'container', 'containers')}` : ''
+          }${off ? `, ${off.toLocaleString()} off` : ''}`
         : '',
+      troubled: guests.filter((guest) => isSummaryProblem(guest.tone)).length,
     };
   };
 
-  const byPlatform = new Map<MapPlatform, SummaryHost[]>();
+  const byPlatform = new Map<MapPlatform, MapHost[]>();
   const pools: SummaryPool[] = [];
-  const checks: SummaryCheck[] = [];
+  const checks = { total: 0, answering: 0 };
   const addPool = (pool: MapPool, where: string | undefined) => {
     const resource = byId.get(pool.id);
     const alerts = resource ? getAlertsForUnifiedResource(resource, activeAlerts, true) : [];
@@ -617,73 +672,62 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     for (const host of block.kind === 'group' ? block.group.hosts : [block.host]) {
       for (const pool of host.pools) addPool(pool, host.isResource ? host.name : undefined);
       if (host.platform === 'checks') {
-        for (const item of host.sections.flatMap((section) => section.items)) {
+        for (const item of itemsOf(host)) {
           const tone = toneOfThing(item.id, item.health);
-          checks.push({
-            id: item.id,
-            name: item.name,
-            tone,
-            latencyMs: isSummaryProblem(tone) ? undefined : item.latencyMs,
-            note: noteFor(tone, needById.get(item.id), item.attentionReasons),
-            href: hrefFor(byId.get(item.id)) ?? AVAILABILITY_PATH,
-          });
+          if (tone === 'off') continue;
+          checks.total += 1;
+          if (tone === 'ok') checks.answering += 1;
         }
         continue;
       }
-      if (!host.isResource) continue;
-      const list = byPlatform.get(host.platform) ?? [];
-      list.push(toHost(host));
-      byPlatform.set(host.platform, list);
+      if (!host.isResource || dockerIn.get(host.insideGuestId ?? '') === host) continue;
+      byPlatform.set(host.platform, [...(byPlatform.get(host.platform) ?? []), host]);
     }
   }
   pools.sort(
-    (a, b) =>
-      Number(isSummaryProblem(b.tone) || Boolean(b.note)) -
-        Number(isSummaryProblem(a.tone) || Boolean(a.note)) ||
-      TONE_RANK[a.tone] - TONE_RANK[b.tone] ||
-      (b.usedPercent ?? -1) - (a.usedPercent ?? -1) ||
-      a.name.localeCompare(b.name),
+    (a, b) => (b.usedPercent ?? -1) - (a.usedPercent ?? -1) || a.name.localeCompare(b.name),
   );
-  checks.sort((a, b) => TONE_RANK[a.tone] - TONE_RANK[b.tone] || a.name.localeCompare(b.name));
+
+  const hosts = GROUPS.flatMap(([id, label]) =>
+    (byPlatform.get(id) ?? [])
+      .map((host) => toHost(host, label))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
+  );
 
   // Only systems Pulse reads directly. A guest whose host is unreadable is
   // that same fault, not another one.
-  const unread: SummaryUnread[] = [];
-  for (const host of [...byPlatform.values()].flat()) {
+  const unread = hosts.flatMap((host): SummaryUnread[] => {
     const text = unreadText(byId.get(host.id));
-    if (!text && host.tone !== 'quiet') continue;
-    unread.push({
-      id: host.id,
-      name: host.name,
-      text: text ?? 'No recent reading',
-      href: host.href,
-    });
-  }
-
-  const groups = GROUPS.flatMap(([id, label]) => {
-    // By name, so a host stays where you last saw it.
-    const hosts = byPlatform
-      .get(id)
-      ?.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    return hosts ? [{ id, label, hosts }] : [];
+    const silent = host.off && isSummaryProblem(host.tone);
+    if (!text && !silent && host.tone !== 'quiet') return [];
+    return [
+      {
+        id: host.id,
+        name: host.name,
+        text: text ?? (silent ? 'Not reporting' : 'No recent reading'),
+        href: host.href,
+      },
+    ];
   });
-  const hosts = groups.flatMap((group) => group.hosts);
+
+  // With one host, "on" that host is the same words on every line.
+  const onlyHost = hosts.length === 1 ? hosts[0].name : undefined;
+  const withoutOnlyHost = <T extends { where?: string }>(row: T): T =>
+    row.where === onlyHost ? { ...row, where: undefined } : row;
+
   const { rounds } = input;
   return {
-    needs,
-    upkeep,
+    needs: needs.map(withoutOnlyHost),
+    upkeep: upkeep.map((job) => ({ ...job, things: job.things.map(withoutOnlyHost) })),
     ...(rounds?.enabled && rounds.completed_at && rounds.total > 0
       ? { patrol: { checked: rounds.total, atMs: epoch(rounds.completed_at) } }
       : {}),
     acknowledgedAlerts: input.alerts.filter((alert) => alert.acknowledged).length,
     minorFindings,
-    groups,
-    hostCount: hosts.length,
+    hosts,
     guestCount: hosts.reduce((sum, host) => sum + host.guests.length, 0),
-    pools,
-    poolsMarked: pools.filter((pool) => isSummaryProblem(pool.tone) || pool.note).length,
+    pools: pools.map(withoutOnlyHost),
     checks,
-    checksDown: checks.filter((check) => isSummaryProblem(check.tone)).length,
     unread,
     latestSampleAtMs: map.latestSampleAtMs,
     samplesExpired: Boolean(map.liveSamplesExpired),
@@ -695,13 +739,10 @@ export const EMPTY_SUMMARY: SummaryModel = {
   upkeep: [],
   acknowledgedAlerts: 0,
   minorFindings: 0,
-  groups: [],
-  hostCount: 0,
+  hosts: [],
   guestCount: 0,
   pools: [],
-  poolsMarked: 0,
-  checks: [],
-  checksDown: 0,
+  checks: { total: 0, answering: 0 },
   unread: [],
   samplesExpired: false,
 };
@@ -716,25 +757,25 @@ export function summaryHeadline(model: SummaryModel): string {
   return model.needs.length === 1 ? '1 thing needs you' : `${model.needs.length} things need you`;
 }
 
-/** Where alerts go, in one sentence, or null while Pulse has not said. */
+/** Where alerts go, in a few words, or null while Pulse has not said. */
 export function describeAlertDelivery(
   health: NotificationHealth | null,
   phonePushes: PhonePushes,
 ): { text: string; tone: SummaryTone } | null {
   if (!health) return null;
   if (health.queue.status === 'degraded') {
-    return { text: 'Some alert notifications are failing to send', tone: 'warning' };
+    return { text: 'Some are failing to send', tone: 'warning' };
   }
   const destinations = health.destinations;
   if (!destinations?.available) return null;
   if (destinations.enabledCount === 0) {
     if (phonePushes === 'unknown') return null;
     return phonePushes === 'on'
-      ? { text: 'Alerts are sent to Pulse Mobile only', tone: 'ok' }
-      : { text: 'Alerts are not sent anywhere', tone: 'warning' };
+      ? { text: 'Sent to Pulse Mobile only', tone: 'ok' }
+      : { text: 'Not sent anywhere', tone: 'warning' };
   }
   return {
-    text: `Alerts are sent to ${plural(destinations.enabledCount, 'destination', 'destinations')}`,
+    text: `Sent to ${plural(destinations.enabledCount, 'destination', 'destinations')}`,
     tone: 'ok',
   };
 }

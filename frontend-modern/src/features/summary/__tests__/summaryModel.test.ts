@@ -83,6 +83,12 @@ const estate = (): Resource[] => [
   }),
 ];
 
+/** Where something is only gets said when there is more than one place to be. */
+const twoHosts = (): Resource[] => [
+  ...estate(),
+  resource({ id: 'node-2', type: 'agent', name: 'pve-2' }),
+];
+
 const build = (
   resources: Resource[],
   extra: {
@@ -136,7 +142,7 @@ const OLD_SYSTEM = 'Debian 10 no longer gets free security fixes.';
 
 describe("Patrol's upkeep", () => {
   it('goes below what is broken, one line for each kind of job', () => {
-    const model = build(estate(), {
+    const model = build(twoHosts(), {
       alerts: [alert({ id: 'a', resourceId: 'node-1' })],
       rounds: round({
         'vm-1': [
@@ -165,7 +171,7 @@ describe("Patrol's upkeep", () => {
     const model = build(estate(), { rounds: round({ 'vm-1': [['os_support', OLD_SYSTEM]] }) });
     expect(model.needs).toEqual([]);
     expect(summaryHeadline(model)).toBe('Nothing urgent needs you');
-    const [host] = model.groups[0].hosts;
+    const [host] = model.hosts;
     expect(host.guests.find((guest) => guest.id === 'vm-1')?.tone).toBe('ok');
   });
 
@@ -271,9 +277,16 @@ describe('buildSummaryModel', () => {
   it('says nothing needs you, and still lists every host with what runs on it', () => {
     const model = build(estate());
     expect(summaryHeadline(model)).toBe('Nothing needs you');
-    expect(model.groups.map((group) => group.label)).toEqual(['Proxmox']);
-    const [host] = model.groups[0].hosts;
-    expect(host).toMatchObject({ name: 'pve-1', tone: 'ok', cpu: 12, memory: 50, disk: 40 });
+    const [host] = model.hosts;
+    expect(host).toMatchObject({
+      name: 'pve-1',
+      platform: 'Proxmox',
+      tone: 'ok',
+      troubled: 0,
+      cpu: 12,
+      memory: 50,
+      disk: 40,
+    });
     expect(host.contents).toBe('2 guests, 1 off');
     expect(host.guests.map((guest) => [guest.name, guest.tone])).toEqual([
       ['mail', 'ok'],
@@ -314,7 +327,7 @@ describe('buildSummaryModel', () => {
       ['vm-1', 'critical'],
       ['node-1', 'warning'],
     ]);
-    const [host] = model.groups[0].hosts;
+    const [host] = model.hosts;
     expect(host).toMatchObject({ tone: 'warning', note: 'Backups have stopped' });
     expect(host.guests[0]).toMatchObject({ id: 'vm-1', tone: 'critical', note: 'Disk is failing' });
   });
@@ -341,7 +354,7 @@ describe('buildSummaryModel', () => {
   });
 
   it('lists a marked resource that nothing else explains, so the headline cannot contradict it', () => {
-    const rows = estate();
+    const rows = twoHosts();
     rows[1] = resource({
       ...rows[1],
       health: { verdict: 'critical', reasons: [{ code: 'offline' }] },
@@ -372,7 +385,7 @@ describe('buildSummaryModel', () => {
 
   it('says where a thing is only when its name does not already say it', () => {
     const at = (resourceName: string, node: string) =>
-      build(estate(), {
+      build(twoHosts(), {
         alerts: [alert({ id: 'a', resourceId: 'elsewhere', resourceName, node })],
       }).needs[0].where;
     expect(at('Tower (sdf)', 'Tower')).toBeUndefined();
@@ -522,7 +535,7 @@ describe('buildSummaryModel', () => {
     expect(summaryHeadline(model)).toBe('Nothing needs you in what Pulse can read');
   });
 
-  it('puts failing checks first and names the healthy ones by how fast they answer', () => {
+  it('counts the checks that answer, and lists one that does not as what needs you', () => {
     const check = (id: string, name: string, up: boolean): Resource =>
       resource({
         id,
@@ -542,14 +555,13 @@ describe('buildSummaryModel', () => {
     const model = build([...rows, check('c-1', 'alpha', true), check('c-2', 'beta', false)]);
     // The guest the check is on is marked for the same failure.
     expect(model.needs.map((need) => need.subject)).toEqual(['beta']);
-    expect(model.groups[0].hosts[0].guests.find((guest) => guest.id === 'vm-1')?.note).toBe(
+    expect(model.hosts[0].guests.find((guest) => guest.id === 'vm-1')?.note).toBe(
       'Its check is failing',
     );
-    expect(model.checks.map((item) => item.name)).toEqual(['beta', 'alpha']);
-    expect(model.checksDown).toBe(1);
+    expect(model.checks).toEqual({ total: 2, answering: 1 });
   });
 
-  it('lists the fullest storage first and says when it fills if the trend is known', () => {
+  it('lists the fullest storage first, whatever is wrong with the rest', () => {
     const pool = (id: string, used: number): Resource =>
       resource({
         id,
@@ -569,10 +581,116 @@ describe('buildSummaryModel', () => {
       ],
     });
     expect(model.pools.map((item) => [item.name, item.note])).toEqual([
-      ['fast', 'Full in ~6 days'],
       ['tank', undefined],
+      ['fast', 'Full in ~6 days'],
       ['local', undefined],
     ]);
+    expect(model.needs.map((need) => need.id)).toEqual(['fast']);
+  });
+
+  type Named = Partial<Resource> & Pick<Resource, 'id' | 'type' | 'name'>;
+
+  it('lists a guest that runs Docker once, with its containers on the same host', () => {
+    const rows = estate();
+    rows[1] = resource({
+      ...rows[1],
+      type: 'system-container',
+      proxmox: { sourceId: 'lab:pve-1:101' },
+    } as unknown as Named);
+    const docker = resource({
+      id: 'docker-1',
+      type: 'docker-host',
+      name: 'mail',
+      platformType: 'docker',
+      docker: { hostSourceId: 'proxmox-lxc-docker:lab:pve-1:101' },
+    } as unknown as Named);
+    const container = resource({
+      id: 'web-1',
+      type: 'app-container',
+      name: 'web',
+      parentId: 'docker-1',
+      platformType: 'docker',
+    });
+    const model = build([...rows, docker, container], {
+      alerts: [alert({ id: 'a-1', resourceId: 'web-1' })],
+    });
+    expect(model.hosts.map((host) => host.name)).toEqual(['pve-1']);
+    expect(model.hosts[0]).toMatchObject({
+      contents: '2 guests and 1 container, 1 off',
+      troubled: 1,
+    });
+    expect(model.hosts[0].guests.map((guest) => [guest.name, guest.where])).toEqual([
+      ['mail', undefined],
+      ['web', 'mail'],
+      ['spare', undefined],
+    ]);
+
+    // Without the guest there is nowhere to put it, so it stays a host.
+    const alone = build([docker, container]);
+    expect(alone.hosts.map((host) => host.platform)).toEqual(['Docker']);
+  });
+
+  it('calls a host the same in the list and in its own row', () => {
+    const rows = twoHosts();
+    rows[0] = resource({ ...rows[0], displayName: 'Attic' });
+    const model = build(rows, {
+      alerts: [
+        alert({ id: 'a-1', resourceId: 'vm-1', node: 'pve-1.lan' }),
+        alert({ id: 'a-2', resourceId: 'node-1', resourceName: 'Attic', node: 'pve-1' }),
+      ],
+      findings: [finding({ id: 'f-1', resourceId: 'vm-2', node: 'pve-1' })],
+    });
+    expect(model.hosts[0].name).toBe('Attic');
+    const places = Object.fromEntries(model.needs.map((need) => [need.id, need.where]));
+    expect(places).toEqual({ 'vm-1': 'Attic', 'vm-2': 'Attic', 'node-1': undefined });
+  });
+
+  it('does not repeat where things are when there is only one host', () => {
+    const model = build(estate(), {
+      alerts: [alert({ id: 'a-1', resourceId: 'vm-1', node: 'pve-1' })],
+    });
+    expect(model.hosts).toHaveLength(1);
+    expect(model.needs.map((need) => need.where)).toEqual([undefined]);
+    expect(model.pools.map((pool) => pool.where).filter(Boolean)).toEqual([]);
+  });
+
+  it('never lists a problem without a word on what it is', () => {
+    const model = build(estate(), {
+      alerts: [alert({ id: 'a-1', resourceId: 'vm-1', message: '' })],
+    });
+    expect(model.needs[0].text).not.toBe('');
+  });
+
+  it('marks a machine for an alert about a part of it that Pulse does not list', () => {
+    const mac = resource({
+      id: 'agent-9',
+      type: 'agent',
+      name: 'studio',
+      platformType: 'agent',
+      agent: { agentId: 'studio-id' },
+    } as unknown as Named);
+    const model = build([mac], {
+      alerts: [
+        alert({
+          id: 'a-1',
+          type: 'disk',
+          resourceId: 'agent:studio-id/disk:root',
+          resourceName: 'studio (/)',
+          message: 'Disk 96%',
+        }),
+      ],
+    });
+    expect(model.needs).toHaveLength(1);
+    expect(model.hosts[0]).toMatchObject({ name: 'studio', tone: 'warning' });
+  });
+
+  it('does not say every connection works beside a host that stopped reporting', () => {
+    const rows = estate();
+    rows[0] = resource({ ...rows[0], status: 'offline' });
+    const model = build(rows, {
+      alerts: [alert({ id: 'a-1', type: 'offline', level: 'critical', resourceId: 'node-1' })],
+    });
+    expect(model.unread).toMatchObject([{ name: 'pve-1', text: 'Not reporting' }]);
   });
 });
 
@@ -588,16 +706,16 @@ describe('describeAlertDelivery', () => {
     expect(describeAlertDelivery(null, 'off')).toBeNull();
     expect(describeAlertDelivery(health('healthy'), 'off')).toBeNull();
     expect(describeAlertDelivery(two, 'unknown')).toEqual({
-      text: 'Alerts are sent to 2 destinations',
+      text: 'Sent to 2 destinations',
       tone: 'ok',
     });
     expect(describeAlertDelivery(none, 'off')).toEqual({
-      text: 'Alerts are not sent anywhere',
+      text: 'Not sent anywhere',
       tone: 'warning',
     });
     // Pulse Mobile is a destination too, and not knowing is not the same as none.
     expect(describeAlertDelivery(none, 'on')).toEqual({
-      text: 'Alerts are sent to Pulse Mobile only',
+      text: 'Sent to Pulse Mobile only',
       tone: 'ok',
     });
     expect(describeAlertDelivery(none, 'unknown')).toBeNull();
