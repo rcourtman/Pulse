@@ -4869,6 +4869,11 @@ those checks without them. Administrator sessions keep the complete read.
    server response turns it on or off. `scripts/install.sh` writes it into the
    service arguments, and an update that does not name it keeps what is
    installed (`PROXMOX_BACKUPS_EXPLICIT`).
+   The Proxmox VE dialog offers the same choice in Connect via API, Host
+   Telemetry Agent and Manual Token Setup, off by default in each. When a
+   connected PBS server supplies backups, the dialog names it beside the choice
+   but must not tick the box. In manual setup, ticking it hides the `/storage`
+   grant command.
    Runtime startup must preserve the token-optional path for already-installed
    non-enrollment agents; only enrollment mode may fail CLI configuration
    loading solely because no API token was supplied.
@@ -6110,6 +6115,15 @@ Agent` secondary handoff against the live setup wizard instead of relying
     `TestScanReportedSCSITypeStillProbesSATADisksAsSAT` in
     `internal/hostagent/issue1595_sas_collection_test.go` and
     `TestParseSmartctlScanTargetsRealScanOutput` in
+    `internal/hostagent/smartctl_discovery_test.go`.
+    The scan also globs `/dev/nvme*`, so it returns the controllers of NVMe
+    volumes attached over a network fabric, which the `/sys/block` listing
+    leaves out as virtual devices. The joined target list drops any NVMe
+    device whose kernel `transport` is `tcp`, `rdma`, `fc` or `loop`. Such a
+    volume is not a disk in this machine, and a target that returns a zeroed
+    health log would read as 0% available spare (#7379). An absent or
+    unfamiliar transport keeps the device. Regression coverage:
+    `TestCollectSMARTLocalSkipsNVMeOverFabrics` in
     `internal/hostagent/smartctl_discovery_test.go`.
 
 ## Current State
@@ -12991,3 +13005,13 @@ registration, commands, updates and reporting are unchanged.
 
 `internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
 container's status as unknown. What the node's agent checks and installs is unchanged.
+
+### A stuck command cannot stop host reports (24 December 2026)
+
+A process stuck in the kernel can outlive SIGKILL, so waiting for it could block the
+report loop for good. `defaultCollector` in `internal/hostagent/sysinfo.go` stops
+waiting four seconds after a command's context ends. It skips that exact command
+line until the stuck process exits, so stuck processes do not pile up and the same
+tool still works with other arguments. A stuck `nvidia-smi` is logged
+once, and GPU readings return by themselves. Proof: `internal/hostagent/sysinfo_test.go`,
+`internal/hostagent/agent_sensors_test.go`.

@@ -109,7 +109,7 @@ class AIRuntimeDocsPolicyTest(unittest.TestCase):
         self.assertNotIn("sibling surfaces", normalized_content)
         # The Patrol summary card and its supporting-context section are gone,
         # so the docs point at where check history actually lives.
-        self.assertIn("Activity > Finding options and history", normalized_content)
+        self.assertIn("**Patrol → Activity**. Expand **Everything Patrol found** and choose **History**", normalized_content)
         self.assertNotIn("legacy operational score remain", normalized_content)
         self.assertNotIn("collapsed supporting-context section", normalized_content)
         self.assertIn("- **Anthropic** (API key)", content)
@@ -297,7 +297,7 @@ class AIRuntimeDocsPolicyTest(unittest.TestCase):
         self.assertIn("Patrol mode is configured on the **Patrol** page.", control_doc)
         self.assertIn("## Patrol Modes", control_doc)
         self.assertIn("Patrol mode sets how far Pulse can go", control_doc)
-        self.assertIn("**UI:** Patrol → Patrol mode", control_doc)
+        self.assertIn("**UI:** **Patrol → Overview → Mode and automation**", control_doc)
         self.assertIn(
             "The API retains `autonomy_level` for compatibility:",
             " ".join(control_doc.split()),

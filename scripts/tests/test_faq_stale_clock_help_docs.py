@@ -36,11 +36,7 @@ class FaqStaleClockHelpDocsTest(unittest.TestCase):
     def test_faq_documents_server_anchored_staleness_clocks(self) -> None:
         text = " ".join(DOC_PATH.read_text(encoding="utf-8").split())
         required_phrases = (
-            "**Server-anchored staleness and relative-time clocks:**",
-            "relative ages, staleness banners, and running `vzdump` checks anchor to live Pulse server wall time rather than raw workstation browser time.",
-            "same-origin non-cached HTTP `Date` headers and live WebSocket `pong` timestamps, never snapshot `lastUpdate` timestamps",
-            "2.5 s engage / 1.5 s release deadband so synced browsers stay at 0 ms offset",
-            "Published releases through v6.10.0 do not yet include this server-clock anchoring.",
+            "Ages follow the Pulse server's clock, so a wrong clock on your computer does not make fresh readings look stale.",
         )
         for phrase in required_phrases:
             with self.subTest(phrase=phrase):

@@ -102,7 +102,7 @@ For generic webhooks, use Go templates to format the JSON payload.
 - **Pushover**: choose **Pushover** in the service picker rather than **Generic** so Pulse applies its Pushover payload-fitting protections. Add `token` and `user` custom fields (required). Legacy `app_token` and `user_token` inputs are migrated automatically. Optional `priority` (`-2` to `2`), `sound`, and `device` custom fields override the level-based defaults. Emergency `priority` (`2`) alerts also accept optional `retry` (minimum 30 seconds) and `expire` (up to 10,800 seconds) custom fields. See [Pushover payload limits and emergency priority](#pushover-payload-limits-and-emergency-priority).
 - **Gotify**: create an application in Gotify and include its application token in the URL query string (`https://{your-gotify-server}/message?token={your-app-token}`). Built-in Gotify sends Markdown JSON with priority `10` for critical, `5` for warning, and `2` for info or resolved alerts. If your Gotify server runs on a private network, allowlist its address or range under **Settings → System → Network → Webhook Security** and enter the final `https://` URL directly rather than relying on an `http://` redirect.
 - **ntfy**: choose **ntfy** in the service picker before entering the topic URL. Leave the service as Generic only when you want to send a custom JSON payload. Built-in ntfy sends a plain-text body with automatic `Title`, `Priority`, and `Tags` headers. For protected or self-hosted topics, add an `Authorization` custom header (`Bearer ...` or `Basic ...`). See [ntfy headers, priorities, and tags](#ntfy-headers-priorities-and-tags).
-- **Mattermost**: uses an incoming webhook URL (`https://{your-mattermost-server}/hooks/{webhook_id}`) with Markdown formatting and optional mentions such as `@channel`, `@all`, or `@username`.
+- **Mattermost**: uses an incoming webhook URL (`https://{your-mattermost-server}/hooks/{webhook_id}`) with Markdown formatting. The **Mention** field (`@channel`, `@all`, or `@username`) is added to recovery messages only, not to firing alerts.
 - **HaloPSA** (`halopsa`): sends alert and resolved JSON ticket payloads with `summary`, `details`, `priority_id` (`1` for critical, `2` for warning, `3` otherwise), `pulse_alert_id`, `pulse_message_key`, and (from a client workspace) `client_id` and `client_name`. Add an `Authorization` custom header (`Bearer ...`) or your runbook secret header.
 - **ConnectWise PSA** (`connectwise`): sends alert and resolved JSON ticket payloads with `summary`, `initialDescription`, `severity`, `impact`, `priority.name`, `pulse_alert_id`, `pulse_message_key`, and (from a client workspace) `company.name` and `tenant_id`. Add `Authorization` (`Basic base64(company+publicKey:privateKey)`) and `clientId` custom headers.
 
@@ -395,6 +395,17 @@ Pulse offers two built-in Microsoft Teams presets in the service picker:
   `2DC72D` (recovery), renders optional `{{.Mention}}` in `text`, shows
   `{{.ValueFormatted}}` and `{{.ThresholdFormatted}}` values, and includes an
   `OpenUri` **View in Pulse** button on firing alerts.
+
+### Teams, Mattermost and Gotify limits
+
+Starting in `v6.12.0`, Pulse fits these messages to the receiver's limits
+before sending, when the matching service is selected:
+
+- **Teams** (both presets): the payload stays within 28 KB. Long text is
+  shortened first. **View in Pulse** buttons without a valid HTTP(S) link are
+  left out.
+- **Mattermost**: message text is shortened to 16,383 characters.
+- **Gotify**: a blank message is replaced by the title, or by `Pulse Alert`.
 
 ## 📦 Delivery Contract
 
@@ -764,7 +775,7 @@ data to clear the gate.
    The alert-webhook private-network setting does not relax this audit
    restriction. Do not bypass it by changing DNS, TLS verification or network
    isolation. A private-only SIEM needs a separately secured, authorised
-   ingress design, not the `.local` URL previously shown here.
+   ingress design.
 3. Saving the URL is configuration acceptance, not a delivery test. Check the
    receiver against an already-recorded event during normal operation. Do not
    create failed logins, change roles or trigger an alert just to test delivery.

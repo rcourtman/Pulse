@@ -155,6 +155,10 @@ const sanitizeAPIErrorDetails = (value: unknown): APIErrorDetails | undefined =>
   return Object.keys(details).length > 0 ? details : undefined;
 };
 
+// Keep "status <code>" in the text: the update store reads it to decide on a retry.
+const unconfirmedRequestMessage = (status: number): string =>
+  `Pulse did not confirm this request (status ${status}). If you were making a change, check whether it was applied before you try again.`;
+
 async function createAPIErrorFromResponse(
   response: Response,
   fallbackMessage?: string,
@@ -214,11 +218,11 @@ async function createAPIErrorFromResponse(
       bodyMessage = text.trim();
     }
 
-    errorMessage = bodyMessage || errorMessage || `Request failed with status ${response.status}`;
+    errorMessage = bodyMessage || errorMessage || unconfirmedRequestMessage(response.status);
   }
 
   const err = new Error(
-    errorMessage || `Request failed with status ${response.status}`,
+    errorMessage || unconfirmedRequestMessage(response.status),
   ) as APIErrorShape;
   err.status = response.status;
   if (errorCode) {

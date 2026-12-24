@@ -17,6 +17,7 @@ export const alertsHelpContent: HelpContent[] = [
       'that has no delay of its own. VMs, containers and Docker containers share one ' +
       'delay. An empty field uses the delay shown in grey. Unless you change it, that is ' +
       '300 (5 minutes) for CPU, memory and temperature, and 5 for everything else.\n\n' +
+      'The CPU reading is a 5-minute average unless you change CPU averaging on this page.\n\n' +
       'An open CPU, memory or temperature alert clears only after the reading has ' +
       'stayed at or below its clear value for the same delay. Memory at the critical ' +
       'level (10 above the trigger) alerts without waiting.',
@@ -25,20 +26,6 @@ export const alertsHelpContent: HelpContent[] = [
       '0 - alert on the first reading above the trigger',
     ],
     docUrl: ALERT_DELAY_DOC_URL,
-    addedInVersion: 'v4.0.0',
-  },
-  {
-    id: 'alerts.thresholds.hysteresis',
-    title: 'Trigger & Clear Thresholds',
-    description:
-      'Hysteresis prevents alert flapping when metrics hover near a threshold.\n\n' +
-      'The "trigger" threshold fires the alert (e.g., CPU > 90%).\n' +
-      'The "clear" threshold resolves it (e.g., CPU < 85%).\n\n' +
-      'This gap prevents rapid on/off cycling when values oscillate around the threshold.',
-    examples: [
-      'Trigger: 90%, Clear: 85% - 5% gap prevents flapping',
-      'Trigger: 95%, Clear: 90% - Tighter gap, more responsive',
-    ],
     addedInVersion: 'v4.0.0',
   },
 ];

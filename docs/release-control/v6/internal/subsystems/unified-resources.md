@@ -9358,7 +9358,8 @@ top reason is unchanged while surfaces can still tell that a resource stopped
 reporting. That reason, alone under a `stale` verdict or trailing another, is
 the only staleness signal platform tables read, through
 `features/platformPage/resourceStaleness.ts`; tables never derive staleness
-from `lastSeen` themselves. A stale Docker host dims its CPU, memory and
+from `lastSeen` themselves. The age is that of the oldest stale source, not of the
+resource, whose `lastSeen` a sibling source such as Docker can keep fresh. A stale Docker host dims its CPU, memory and
 disk cells and shows the age under Uptime ("No report for 1h" on hover and
 for assistive tech), and its container group header says the same. In
 grouped-by-host mode the containers table drops the Host and Engine
@@ -9404,7 +9405,10 @@ health check, Exited (139) for a crash, Restarting, and muted Exited or Paused
 for a container stopped on purpose, with the full sentence on hover. A health
 status only counts for a running container, because Docker keeps the last one
 on a stopped container (#1724). The State column appears when any row in view
-has one of those states, including an unhealthy running container. A narrow
+has one of those states, including an unhealthy running container. State,
+Restarts and Uptime appear when a live update first needs them and then stay
+until a filter or the layout changes, so a container that restarts and
+recovers cannot shift the other columns out and back. A narrow
 table (under 360 pixels, most phones) has no State column: beside the shared
 40 percent name it cut "Unhealthy" to "Unhe…", so the same words read under
 the container name on every row, and a saved State sort waits for a layout
@@ -11823,6 +11827,19 @@ finds any other alert's, by the resource's own ids. The alert then stands for th
 resource's Patrol check of the same kind, and one about an app stands for none. Proof:
 `features/summary/__tests__/summaryModel.test.ts`.
 
+### Agents that update themselves are not reported as outdated (24 December 2026)
+
+A server update leaves every agent older until it has updated itself, usually within
+minutes. `agentUpdatesItself` (`features/platformPage/agentVersion.ts`) reads the agent
+facet's `agentUpdate`, now typed on `ResourceAgentMeta`, and `collectOutdatedAgentHosts`
+leaves such an agent out of the platform notices and the Machines marker. An agent is
+still named when its updates are off or failed, when it last looked over two hours ago,
+when an update has run for ten minutes, and when it reports none of this. Settings and
+Agent Doctor are unchanged. Proof: `features/platformPage/agentVersion.test.ts`.
+
+The Machines table explains **Last seen** in its heading's tooltip instead of a line above
+the table. Proof: `AgentsMachinesTable.test.tsx`.
+
 ### One name and one entry for each thing on Summary (24 December 2026)
 
 `features/summary/summaryModel.ts` reads two identities it used to miss. Resources, their
@@ -11836,5 +11853,15 @@ ids and their parents are unchanged.
   the storage stands for both. The two are matched within one cluster on the Map, because
   they can carry different connection names. The pool's health and alerts count for the
   storage.
+
+Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### What is still wrong comes first on Summary (24 December 2026)
+
+`features/summary/summaryModel.ts` orders problems of the same severity by whether they are
+still happening. An open alert whose live reading is back under its level, which
+`getMetricAlertPresentation` calls `latched` or `recovering`, comes after one still above it,
+both within one resource's line and in the list. A reading too old to trust does not count as
+better. Severity still comes first, and no alert is hidden or closed by this.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.

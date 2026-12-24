@@ -25,7 +25,7 @@ Docker and Kubernetes do not publish `9091` unless you explicitly expose it.
 
 Pulse uses a split config model:
 
-- **Local auth and secrets**: `.env` (managed by Quick Security Setup or environment overrides, not shown in the UI)
+- **Local auth and secrets**: `.env` (written by first-time setup or set through environment overrides, not shown in the UI)
 - **Encryption key**: `.encryption.key` (required to decrypt `.enc` files)
 - **Audit signing key**: `audit/.audit-signing.key` (default store, encrypted; preserve with its matching encryption key and history)
 - **System settings**: `system.json` (editable in the UI unless locked by env)
@@ -138,11 +138,14 @@ backup path alone does not establish that all active data was copied or that
 recovery succeeded.
 
 On a memory-constrained Proxmox LXC (for example, 1 GiB RAM), check
-`df -hT / /tmp /var/lib/pulse` before starting an in-app update. If
-`GET /api/updates/plan` cannot be loaded, the update banner shows **Update
+`df -hT / /tmp /etc/pulse` before starting an in-app update.
+
+If `GET /api/updates/plan` cannot be loaded, the update banner shows **Update
 check incomplete** and **Could not load update instructions or upgrade checks**
 with an inline **Retry** button so you can re-fetch readiness checks without
-reloading the page. Before an in-app update starts, the confirmation window
+reloading the page.
+
+Before an in-app update starts, the confirmation window
 notes that hosts with about 1 GiB of memory can stall because Pulse keeps
 running while it is extracted, and if no progress is reported for two minutes
 the progress window shows **No progress reported for a while** with the last
@@ -150,15 +153,21 @@ reported step, percentage, and local time alongside a live elapsed age,
 **Reload to check** (reloading the page does not stop the update), and a link
 to the
 [low-memory update steps](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
-when extraction stalls. Closing the progress modal while an update is still
+when extraction stalls.
+
+Closing the progress modal while an update is still
 running hides the window without stopping the server-side update, and when an
 update fails, **Reload Page** and **Close** stay available, with **View History** for
 administrators who can open update settings
-([details](AUTO_UPDATE.md#progress-tracking)). The in-app updater stages and
+([details](AUTO_UPDATE.md#progress-tracking)).
+
+The in-app updater stages and
 unpacks the archive on disk rather than in a `/tmp` that is a `tmpfs` backed by
 host RAM, unless no disk location has room. An update started from an earlier
 Pulse version can still pick that `/tmp` and unpack the archive into container
-RAM alongside the running Pulse process. If an update stalls after checksum verification or shows an `In progress` row in
+RAM alongside the running Pulse process.
+
+If an update stalls after checksum verification or shows an `In progress` row in
 Update History while stalled, that row does not prove an updater is still
 running, and once Pulse starts again the interrupted attempt is listed as
 `Failed` because Pulse stopped before it finished. Do not retry from the UI:

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "3bd472c5acb136bc332c60f5670efd8b6a030ab5",
+  "verified_at": "2026-12-24T10:53:26Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/apiTokenPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/apiTokenPresentation.ts": "c6fbce59aa76db97d98d8b9d7736b4390d4ee519e4e674c2e41320d9d5a98ec2"
+  },
+  "routes": [
+    "/settings/security/api",
+    "/settings/system-recovery"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Vite dev server with synthetic API and WebSocket data, light theme",
+    "New token dialog open with its note",
+    "Restore refused with 403 and the API token dialog open",
+    "No horizontal page overflow at either width"
+  ],
+  "interactions": [
+    "Chose the Kiosk / Monitoring preset, generated a synthetic token and read the note",
+    "Opened Restore Backup, chose a synthetic file, submitted it and read the API token dialog"
+  ]
+}

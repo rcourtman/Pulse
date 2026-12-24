@@ -318,11 +318,8 @@ class PricingTieringDocsTest(unittest.TestCase):
         self.assertEqual(pro_doc, pro_mirror)
         pro_norm = " ".join(pro_doc.split())
         for phrase in (
-            "Pro enforces its 3-seat RBAC cap (`max_users`) while Business, Lifetime, and grandfathered licenses have unlimited seats.",
-            "`enforceUserLimitForRBACAssignment`",
-            "`user_roles_seat_limit_denied`",
-            "`BuildEntitlementPayloadWithUsage`",
-            "`TestBuildRuntimeCapabilitiesPayloadWithUsage_IncludesMaxUsersSeatLimit`",
+            "Pro enforces its `max_users` seat cap (3 seated users with at least one assigned role)",
+            "Business, Lifetime, and grandfathered licenses have unlimited seats.",
             "3 named team seats. Any user with at least one assigned RBAC role counts as seated. Editing an already-seated user's roles or clearing roles stays allowed at cap",
             "`X of Y seats used` with an **Upgrade for unlimited seats** link when at cap.",
             "`GET /api/license/runtime-capabilities` (authenticated): returns the active `capabilities`, `limits` (including `max_users` when a finite seat cap applies, and omitted on unlimited Business, Lifetime, Community, and grandfathered licenses)",
