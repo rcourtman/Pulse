@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
@@ -188,6 +189,7 @@ type QueuedNotification struct {
 
 // NotificationQueue manages persistent notification delivery with retries and DLQ
 type NotificationQueue struct {
+	pendingFiringSeq        atomic.Int64 // numbers copies of grouped alerts, see pending_firing_store.go
 	mu                      sync.RWMutex
 	rehearsalAdmissionMu    sync.Mutex // Serializes producer creation/finish without holding the queue policy lock.
 	deliveryGateMu          sync.Mutex
@@ -481,12 +483,15 @@ func (nq *NotificationQueue) initSchema() error {
 
 	CREATE INDEX IF NOT EXISTS idx_delivery_receipts_delivered_at
 		ON notification_delivery_receipts(delivered_at);
-	`
+	` + pendingFiringSchema
 
 	if _, err := nq.db.Exec(schema); err != nil {
 		return err
 	}
 
+	if err := nq.loadPendingFiringSeq(); err != nil {
+		return err
+	}
 	if err := nq.migrateDeliveryReceipts(); err != nil {
 		return err
 	}
