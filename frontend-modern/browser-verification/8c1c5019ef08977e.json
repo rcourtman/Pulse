@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "base_sha": "c091243e9f137db86ce21377b063055094588a26",
+  "verified_at": "2026-12-24T01:42:25Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/summary/summaryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/summary/summaryModel.ts": "da05b22cb1ec604128e16427a3fd73fb978ed0685a806acd837fea476885c5bd"
+  },
+  "routes": [
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "width": 390,
+      "height": 1100
+    }
+  ],
+  "states": [
+    "Two requested disk alerts, each with one line under what needs you",
+    "No horizontal overflow, page errors or console errors"
+  ],
+  "interactions": [
+    "Opened the full list of what needs you after both disk limits tripped"
+  ]
+}

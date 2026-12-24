@@ -12394,3 +12394,9 @@ Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.
 card, badges and actions, with no new primitive. Proof:
 `features/alerts/__tests__/helpers.test.ts` and
 `features/alerts/__tests__/deliveryDiagnosisPresentation.test.ts`.
+
+### A requested alert on Summary (24 December 2026)
+
+`features/summary/summaryModel.ts` takes a `requested-*` alert as word of the same Patrol
+check as Pulse's own alert of that kind, so Summary says the problem once. The row, its
+dot and its link do not change. Proof: `features/summary/__tests__/summaryModel.test.ts`.

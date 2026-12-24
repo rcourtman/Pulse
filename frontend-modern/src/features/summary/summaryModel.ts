@@ -207,9 +207,12 @@ const isWaitingUpdate = (alert: Alert): boolean =>
   alert.type === 'docker-container-update' && alert.level !== 'critical';
 
 /** Patrol's checks that an alert of this type already speaks for. */
-const checksOfAlert = (type: string): readonly string[] => {
-  if (LOAD_ALERTS.test(type)) return [];
-  if (/^(disk|usage|forecast)$/.test(type)) return ['disk'];
+const checksOfAlert = (alertType: string): readonly string[] => {
+  // An alert somebody asked Patrol for speaks for the same check as Pulse's own.
+  const type = alertType.replace(/^requested-/, '');
+  // What an app does says nothing about whether the machine under it runs.
+  if (LOAD_ALERTS.test(type) || alertType === 'requested-app') return [];
+  if (/^(disk|disk-forecast|usage|forecast)$/.test(type)) return ['disk'];
   if (type === 'backup-age') return ['backup'];
   if (type === 'docker-container-update') return ['image'];
   return ['running', 'health'];
