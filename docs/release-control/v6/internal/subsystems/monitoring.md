@@ -10342,6 +10342,15 @@ was unavailable during restore. The resolution survives a subsequent restart
 and preserves unaffected alerts. This ordering is pinned by
 `internal/monitoring/monitor_alert_restore_test.go`.
 
+Pollers that evaluate alerts must publish the resources they are about to
+judge first. Until a resource is in the published registry its native ID does
+not resolve, so a maintenance window set on it cannot apply. Node, PBS, PMG,
+PVE storage, PBS datastore and Ceph pool checks publish only when one of their
+sources does not resolve yet, so later polls do not rebuild the registry.
+`internal/monitoring/monitor_maintenance_first_poll_test.go`
+(`TestFirstPollAfterRestartHonorsMaintenanceWindows`) pins the first poll after
+a restart for PMG, storage, PBS datastores and Ceph pools.
+
 `internal/maintenancesentinel/` is monitoring-owned post-maintenance assurance.
 Its bounded sweep derives every concrete one-shot or recurring occurrence that
 ended in the seven-day lookback, de-duplicates on canonical resource plus exact
