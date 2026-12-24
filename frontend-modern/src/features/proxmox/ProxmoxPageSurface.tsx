@@ -368,6 +368,13 @@ export function ProxmoxPageSurface() {
   const hasPageContent = createMemo(
     () => model().resources.length > 0 || emptyBackupInspection() !== undefined,
   );
+  // The small PBS read usually lands before the guest list. Until the guests
+  // are read, every backup would show as unmatched and nothing as protected.
+  const awaitingBackupGuests = () =>
+    activeTab() === 'backups' &&
+    overviewResources.loading() &&
+    !overviewResources.error() &&
+    !overviewResources.hasSnapshot();
   const resourceErrorDescription = () => {
     const accessError =
       activeTab() === 'backups'
@@ -436,7 +443,7 @@ export function ProxmoxPageSurface() {
       <PlatformSectionTabs tabs={visibleTabs()} active={activeTab()} ariaLabel="Proxmox sections" />
 
       <Show
-        when={!loading() || hasPageContent()}
+        when={!awaitingBackupGuests() && (!loading() || hasPageContent())}
         fallback={
           <PlatformTableLoadingState
             title="Loading Proxmox resources"

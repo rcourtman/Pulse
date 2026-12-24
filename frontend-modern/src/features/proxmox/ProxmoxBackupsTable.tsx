@@ -94,7 +94,11 @@ import {
 import { getProxmoxBackupSourcePresentation } from './proxmoxBackupSourcePresentation';
 import { ProxmoxBackupsCoverageStrip } from './ProxmoxBackupsCoverageStrip';
 import { buildCoverageExclusionAlertConfig } from './proxmoxBackupCoverageExclusion';
-import { backupExceptionGroupKey, buildBackupVerdict } from './proxmoxBackupVerdict';
+import {
+  backupExceptionGroupKey,
+  backupExceptionGroupLabel,
+  buildBackupVerdict,
+} from './proxmoxBackupVerdict';
 import {
   collectUnreadBackupSources,
   describeUnreadBackupSources,
@@ -832,6 +836,9 @@ export const ProxmoxBackupsTable: Component<{
       ? { ...verdict, headline: 'Guest protection not assessed' }
       : verdict;
   });
+  // A protection filter has nothing to match until the first assessment lands.
+  const protectionFilterPending = (): boolean =>
+    backupVerdict().checking > 0 && (coverageFilter() !== 'all' || exceptionFilter() !== null);
   const datastoreJobFailures = createMemo(() => collectDatastoreJobFailures(props.servers ?? []));
   const view = (): BackupView => routeView() ?? legacyQueryView() ?? PROXMOX_BACKUPS_DEFAULT_VIEW;
 
@@ -1081,9 +1088,10 @@ export const ProxmoxBackupsTable: Component<{
         defaultValue: 'all',
       });
       if (activeException) {
-        const exceptionLabel =
-          backupVerdict().exceptions.find((group) => group.key === activeException)?.label ??
-          activeException;
+        const exceptionLabel = backupExceptionGroupLabel(
+          activeException,
+          protectionPostures.policy(),
+        );
         filters.push({
           id: 'reason',
           label: 'Backup health',
@@ -1626,6 +1634,7 @@ export const ProxmoxBackupsTable: Component<{
               rows={liveCoverageRows()}
               identityRows={recoveryModel().coverageRows}
               hasAnyRows={liveTotalCount() > 0}
+              protectionFilterPending={protectionFilterPending()}
               emptyIcon={props.emptyIcon}
               emptyTitle={
                 workloadInventoryUnavailable()

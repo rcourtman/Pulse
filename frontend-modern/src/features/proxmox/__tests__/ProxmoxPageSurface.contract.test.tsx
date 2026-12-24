@@ -857,6 +857,44 @@ describe('ProxmoxPageSurface contract', () => {
     );
   });
 
+  it('waits for the guest list before judging backups when the backup servers arrive first', () => {
+    mockPathname.mockReturnValue('/proxmox/backups');
+    const guest = makeResource({ id: 'vm-100', type: 'vm', proxmox: { vmid: 100 } });
+    const server = makeResource({
+      id: 'pbs-1',
+      type: 'pbs',
+      platformType: 'proxmox-pbs',
+      sources: ['pbs'],
+    });
+    const [guestsRead, setGuestsRead] = createSignal(false);
+    mockUseUnifiedResources.mockImplementation(({ cacheKey }: { cacheKey: string }) =>
+      cacheKey === 'proxmox-overview'
+        ? {
+            resources: () => (guestsRead() ? [guest] : []),
+            hasSnapshot: guestsRead,
+            loading: () => !guestsRead(),
+            error: () => undefined,
+            refetch: vi.fn(),
+          }
+        : {
+            resources: () => (cacheKey === 'proxmox-backups-shell' ? [server] : []),
+            hasSnapshot: () => true,
+            loading: () => false,
+            error: () => undefined,
+            refetch: vi.fn(),
+          },
+    );
+    renderSurface();
+
+    // Without the guests every listed backup would read as unmatched.
+    expect(screen.getByTestId('platform-table-loading-state')).toBeInTheDocument();
+    expect(screen.queryByTestId('backups-table')).not.toBeInTheDocument();
+
+    setGuestsRead(true);
+    expect(screen.getByTestId('backups-table')).toBeInTheDocument();
+    expect(mockBackupsTableProps.mock.lastCall?.[0].workloads).toEqual([guest]);
+  });
+
   it.each(['workloads', 'servers'] as const)(
     'keeps the readable Backups snapshot mounted when the %s read fails',
     (scope) => {

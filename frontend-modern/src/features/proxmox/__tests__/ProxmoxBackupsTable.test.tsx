@@ -4140,6 +4140,33 @@ describe('Coverage provider-outcome-meaning through parsed API reads', () => {
 });
 
 describe('ProxmoxBackupsTable empty-state filter recovery', () => {
+  it('says it is still checking, not that nothing matches, when a filtered link opens early', async () => {
+    mockBackupAPIs('attention');
+    const postures = deferred<ProtectionPosturesResponse>();
+    apiFetchJSONMock.mockReturnValue(postures.promise);
+    window.history.replaceState({}, '', '/proxmox/backups/coverage?reason=stale');
+    renderInRouter(() => (
+      <ProxmoxBackupsTable
+        emptyIcon={<span />}
+        workloads={[workloadResource]}
+        servers={[pbsServerResource]}
+      />
+    ));
+
+    expect(await screen.findByText('Checking backups')).toBeVisible();
+    expect(screen.queryByText(/match current filters/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reset filters' })).not.toBeInTheDocument();
+    // The filter chip names the reason in words before any group has loaded.
+    expect(screen.getByText('Backup overdue')).toBeInTheDocument();
+
+    postures.resolve({
+      data: [{ ...protectionPosture(workloadResource.id), state: 'attention', reason: 'stale' }],
+      policy: protectionPolicy,
+    });
+    expect(await screen.findByText('pbs-docker')).toBeVisible();
+    expect(screen.queryByText('Checking backups')).not.toBeInTheDocument();
+  });
+
   it('offers Reset filters in Coverage and Show all days / Reset filters in By date zero-match states', async () => {
     mockBackupAPIs();
     window.history.replaceState({}, '', '/proxmox/backups/coverage');

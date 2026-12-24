@@ -66,6 +66,15 @@ const STATE_FALLBACK_LABEL: Record<BackupExceptionTone, string> = {
   unknown: 'Status unknown',
 };
 
+const isExceptionTone = (key: string): key is BackupExceptionTone =>
+  key === 'attention' || key === 'unprotected' || key === 'unknown';
+
+/** A group's name even when no guest is in it, so a filter for it stays readable. */
+export const backupExceptionGroupLabel = (
+  key: string,
+  policy: ProtectionPosturePolicy | null,
+): string => reasonLabel(key, policy) ?? (isExceptionTone(key) ? STATE_FALLBACK_LABEL[key] : key);
+
 // The task result and the currently listed restore points can both differ
 // from the workload-wide assessment. Older assessments may supply only prose.
 export const unprotectedBackupReason = (row: WorkloadCoverageRow): string | null => {
@@ -140,7 +149,7 @@ export function buildBackupVerdict(
     if (!group) {
       group = {
         key,
-        label: reasonLabel(key, policy) ?? STATE_FALLBACK_LABEL[tone],
+        label: backupExceptionGroupLabel(key, policy),
         tone,
         rows: [],
       };
