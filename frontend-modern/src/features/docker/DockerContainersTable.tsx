@@ -428,7 +428,8 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
   // Host scope filter, URL-backed so it is shareable and captured by saved
   // views. Distinct hosts are derived from the current resource set; the facet
   // only appears once more than one host is present (a single-host fleet has
-  // nothing to scope by).
+  // nothing to scope by), and stays while a host is selected so it can be seen
+  // and removed.
   const hostFilter = () => {
     const host = searchParams[DOCKER_QUERY_PARAMS.host];
     return typeof host === 'string' ? host : '';
@@ -445,20 +446,17 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
       .map(([value, label]) => ({ value, label }))
       .sort((a, b) => a.label.localeCompare(b.label));
   });
-  const scopeFilters = createMemo<FilterDef[]>(() => {
-    if (hostOptions().length <= 1) return [];
-    return [
-      {
-        id: 'host',
-        label: 'Host',
-        group: 'scope',
-        options: () => [{ value: '', label: 'All hosts' }, ...hostOptions()],
-        value: hostFilter,
-        setValue: setHostFilter,
-        defaultValue: '',
-      },
-    ];
-  });
+  const hostScopeFilter: FilterDef = {
+    id: 'host',
+    label: 'Host',
+    group: 'scope',
+    options: () => [{ value: '', label: 'All hosts' }, ...hostOptions()],
+    value: hostFilter,
+    setValue: setHostFilter,
+    defaultValue: '',
+  };
+  const scopeFilters = () =>
+    hostOptions().length > 1 || hostFilter() !== '' ? [hostScopeFilter] : [];
   const applyScope = (rows: Resource[]) => {
     const host = hostFilter();
     const alerted = activeAlertsOnly();

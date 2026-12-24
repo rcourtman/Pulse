@@ -7706,6 +7706,10 @@ not need a feature-owned reset. Route-owned or multi-facet platform surfaces
 may supply one composite reset, which the toolbar delegates exactly once;
 otherwise the shared `FilterBar` fallback clears its search and inline status
 catalog without forcing every platform table to repeat reset plumbing.
+Its `filters` list is live: a scope filter is offered as soon as the inventory
+gives it a second choice, and stays while a value is set so that value can be
+seen and removed. Pages keep one `FilterDef` object per filter, because chips
+are keyed by it and a new object closes an open value list.
 The compact Add filter variant is the shared `FilterBar` default: the visible
 uppercase field label and labelled-field shell stay hidden while the native
 select retains its accessible `Filter` name. Platform table toolbars and other
