@@ -838,6 +838,18 @@ func hostOwnsAlert(alert *Alert, hostID string) bool {
 		(alert.ResourceID == resourceID && (alert.Type == "cpu" || alert.Type == "memory" || alert.Type == HostOfflineAlertType))
 }
 
+// HasOpenHostAlerts reports whether an alert an agent raised is still open.
+func (m *Manager) HasOpenHostAlerts(hostID string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, alert := range m.activeAlerts {
+		if alert != nil && hostOwnsAlert(alert, hostID) {
+			return true
+		}
+	}
+	return false
+}
+
 // closeHostAlerts closes every alert an agent raised. The resolution says why
 // that was not a recovery.
 func (m *Manager) closeHostAlerts(hostID string, resolution *AlertResolution, matches func(*Alert) bool) {

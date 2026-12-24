@@ -2397,13 +2397,25 @@ func (m *Monitor) recentStandaloneHostContinuityEntries() []config.HostContinuit
 	return m.hostContinuityStore.RecentEntries(m.hostContinuitySince(time.Now().UTC()))
 }
 
+// hostContinuityEntriesForAlerts adds to the recent entries the older ones that
+// still have an open alert, so a restart does not forget why it is open.
+func (m *Monitor) hostContinuityEntriesForAlerts() []config.HostContinuityEntry {
+	if m == nil || m.hostContinuityStore == nil || mock.IsMockEnabled() {
+		return nil
+	}
+	since := m.hostContinuitySince(time.Now().UTC())
+	return slices.DeleteFunc(m.hostContinuityStore.RecentEntries(time.Time{}), func(entry config.HostContinuityEntry) bool {
+		return entry.LastSeen.Before(since) && (m.alertManager == nil || !m.alertManager.HasOpenHostAlerts(entry.HostID))
+	})
+}
+
 // expectSilentHostAgents tells the alert manager which agents have not reported
 // since Pulse started. It runs before the first Proxmox poll.
 func (m *Monitor) expectSilentHostAgents() {
 	if m.alertManager == nil {
 		return
 	}
-	for _, entry := range m.recentStandaloneHostContinuityEntries() {
+	for _, entry := range m.hostContinuityEntriesForAlerts() {
 		m.alertManager.ExpectSilentHostAgent(hostFromContinuityEntry(entry))
 	}
 }
@@ -6284,7 +6296,7 @@ func (m *Monitor) evaluateHostAgents(now time.Time) {
 	// not. Continuity entries provide the durable receipt timestamp needed to
 	// expire those alerts after the same reporting lease, even if the agent
 	// never reconnects.
-	for _, entry := range m.recentStandaloneHostContinuityEntries() {
+	for _, entry := range m.hostContinuityEntriesForAlerts() {
 		if _, live := liveHostIDs[entry.HostID]; live {
 			continue
 		}

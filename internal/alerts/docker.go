@@ -814,15 +814,15 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 	instanceName := dockerInstanceName(host)
 	nodeName := strings.TrimSpace(host.Hostname)
 
-	var disabled, disableConnectivity bool
+	var disableConnectivity bool
 	m.mu.RLock()
 	if override, exists := m.lookupDockerHostOverrideNoLock(host.ID, resourceID); exists {
-		disabled = override.Disabled
 		disableConnectivity = override.DisableConnectivity || override.Disabled
 	}
 	m.mu.RUnlock()
 
-	if !disableAllDockerHosts && !disabled {
+	// The host's own override doesn't cover its containers.
+	if !disableAllDockerHosts {
 		m.holdAlerts(func(alert *Alert) bool { return dockerHostOwnsResourceAlert(alert, host, resourceID+"/") })
 	}
 

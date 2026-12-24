@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -25,10 +26,12 @@ func TestAlertsOfSilentHostsOutliveTheStaleCleanup(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			m, sent := dockerHostWentOffline(t)
 			defer m.Stop()
-			sent.drain(m)
 			config := m.GetConfig()
 			config.MaxAlertAgeDays = 1
+			// The host's own switch doesn't cover its containers.
+			config.Overrides["vm"] = ThresholdConfig{Disabled: true}
 			m.UpdateConfig(config)
+			settled(sent) // closes the host's own alert
 			offline := brokenDockerHost()
 			offline.Status = "offline"
 			for range 30 {
@@ -37,7 +40,7 @@ func TestAlertsOfSilentHostsOutliveTheStaleCleanup(t *testing.T) {
 				m.cleanupStaleMaps()
 				m.Cleanup(24 * time.Hour)
 			}
-			if _, resolved := settled(sent); len(resolved) != 0 || len(m.GetActiveAlerts()) != 4 {
+			if _, resolved := settled(sent); len(resolved) != 0 || len(m.GetActiveAlerts()) != 3 {
 				t.Fatalf("a host silent for 30 hours closed %q, still open: %q", alertTypes(resolved), alertTypes(m.GetActiveAlerts()))
 			}
 			// It returns while a container is between two tries.
@@ -46,7 +49,7 @@ func TestAlertsOfSilentHostsOutliveTheStaleCleanup(t *testing.T) {
 			m.CheckDockerHost(back)
 			m.cleanupStaleMaps()
 			fired, resolved := settled(sent)
-			if len(fired) != 0 || alertTypes(resolved) != "docker-host-offline" {
+			if len(fired)+len(resolved) != 0 {
 				t.Fatalf("when the host returned: fired %q, resolved %q", alertTypes(fired), alertTypes(resolved))
 			}
 		})
@@ -210,5 +213,62 @@ func TestMemoryKillAlertClosesWhenTheContainerStopsForAnotherReason(t *testing.T
 	m.CheckDockerHost(loopingContainer("exited", 3, 0, false))
 	if _, resolved := sent.drain(m); alertTypes(resolved) != "docker-container-oom-kill" {
 		t.Fatalf("resolved %q, want the memory kill", alertTypes(resolved))
+	}
+}
+
+// A container can spend days between two tries at every report. Its alerts were
+// looked at each time, so the cleanup may not close them.
+func TestAlertsOfAContainerSeenOnlyBetweenTriesStayOpen(t *testing.T) {
+	t.Parallel()
+	unhealthy := func(state, health string, uptime int64) models.DockerHost {
+		host := loopingContainer(state, 1, uptime, false)
+		host.Containers[0].Health = health
+		return host
+	}
+	for name, test := range map[string]struct {
+		alertType string
+		open      []models.DockerHost
+		between   func(report int) models.DockerHost
+	}{
+		"stopped": {"docker-container-state",
+			[]models.DockerHost{loopingContainer("exited", 1, 0, false), loopingContainer("exited", 1, 0, false)},
+			func(int) models.DockerHost { return loopingContainer("running", 1, 5, false) }},
+		"unhealthy, restarting": {"docker-container-health",
+			[]models.DockerHost{unhealthy("running", "unhealthy", 7200), unhealthy("running", "unhealthy", 7200)},
+			func(int) models.DockerHost { return unhealthy("restarting", "", 0) }},
+		"unhealthy, starting": {"docker-container-health",
+			[]models.DockerHost{unhealthy("running", "unhealthy", 7200), unhealthy("running", "unhealthy", 7200)},
+			func(int) models.DockerHost { return unhealthy("running", "starting", 5) }},
+		"restart loop": {"docker-container-restart-loop",
+			[]models.DockerHost{loopingContainer("running", 0, 5, false), loopingContainer("running", 9, 5, false)},
+			func(report int) models.DockerHost { return loopingContainer("running", 10+report, 5, false) }},
+		"killed for memory": {"docker-container-oom-kill",
+			[]models.DockerHost{loopingContainer("exited", 1, 0, true)},
+			func(int) models.DockerHost { return loopingContainer("running", 1, 5, false) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				m, sent := newDockerMessageManager(t)
+				defer m.Stop()
+				for _, host := range test.open {
+					m.CheckDockerHost(host)
+				}
+				isOpen := func() bool {
+					return slices.ContainsFunc(m.GetActiveAlerts(), func(alert Alert) bool { return alert.Type == test.alertType })
+				}
+				if !isOpen() {
+					t.Fatalf("open = %q, want %s", alertTypes(m.GetActiveAlerts()), test.alertType)
+				}
+				for report := range 30 {
+					time.Sleep(time.Hour)
+					m.CheckDockerHost(test.between(report))
+					m.cleanupStaleMaps()
+				}
+				if _, resolved := settled(sent); !isOpen() {
+					t.Fatalf("closed %q", alertTypes(resolved))
+				}
+			})
+		})
 	}
 }
