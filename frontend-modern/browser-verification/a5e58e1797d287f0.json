@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "5665b035a15b378b1f2f990cd3736e7641b43525",
+  "verified_at": "2026-12-24T10:08:48Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsAvailabilityMutations.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsOverrideMutationModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsAvailabilityMutations.ts": "d020ac4c1134919a2bbe29b35e7ea4540db66f3a43781cbe338ea30b8b39fd79",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts": "33cb84f731a9bd256d1880b0891755ddf3e2ffb3bd4f0171a09bcedecbd05f83",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsOverrideMutationModel.ts": "1a9500c6e273a107374722aa4858fe835616a4ceb74c1863b45ac5c91b29fc7d"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "VM row on defaults (1440x900 and 390x844)",
+    "VM row with its own backup setting enabled and saved",
+    "VM row with alerts off, Custom marker and Revert button, after a page reload",
+    "VM row with alerts back on, backup still enabled, offline level Crit, no horizontal overflow (390x844)"
+  ],
+  "interactions": [
+    "Turned on backup alerts for one VM and saved",
+    "Turned the VM's alerts off, saved and reloaded, then turned them on and saved, and read back from the API that the backup setting was still stored",
+    "Clicked the offline level from Warn to Crit, saved, and read back that both the level and the backup setting were stored",
+    "Repeated all steps with the card layout at 390x844"
+  ]
+}

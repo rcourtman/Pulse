@@ -993,7 +993,6 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         vmwareDatastoresWithOverrides,
         vmwareNetworksWithOverrides,
       },
-      removeOverride,
     });
 
   const updateGuestBackupFreshness = (
