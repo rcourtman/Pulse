@@ -5383,8 +5383,9 @@ bring a crashed container back and proposed `update` over `start` in each of
 the four runs where it proposed an action. `dockerContainerUpdateCapability`
 now takes the container's run state: a stopped container's update says it
 stays stopped and that nothing checks the new image runs, and makes no
-rollback promise. A running container's description, and every policy field of
-the capability, are unchanged. Proof: `TestDockerUpdateCapabilitySaysAStoppedContainerStaysStopped`
+rollback promise. A running container's description says the old container is
+kept for a failed replacement and that volume data is not backed up. Every
+policy field of the capability is unchanged. Proof: `TestDockerUpdateCapabilitySaysAStoppedContainerStaysStopped`
 and, through the real registry, executor and Patrol broker,
 `TestPatrolCatalogForACrashedContainerSaysUpdateLeavesItStopped`.
 
