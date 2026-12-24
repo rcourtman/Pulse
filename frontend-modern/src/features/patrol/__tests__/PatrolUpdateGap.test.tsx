@@ -58,8 +58,9 @@ describe('PatrolUpdateGap', () => {
     for (const button of within(dialog).getAllByRole('button', { expanded: false })) {
       fireEvent.click(button);
     }
-    expect(dialog).toHaveTextContent('sudo systemctl edit pulse-agent.service');
-    expect(dialog).not.toHaveTextContent(/development|kernel|container images|list refresh/i);
+    expect(dialog).toHaveTextContent('PULSE_ENABLE_APT_UPDATE_CHECKS=');
+    // Parts of the Software updates guide itself, not of the shared instructions.
+    expect(dialog).not.toHaveTextContent(/connect each machine|container images|this guide/i);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(changed).toHaveBeenCalledOnce();
