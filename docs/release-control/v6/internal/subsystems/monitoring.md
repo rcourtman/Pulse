@@ -5053,6 +5053,10 @@ models, and unified resources. An absent value means an older or reduced-fidelit
 report did not provide the evidence and must remain distinguishable from both
 confirmed OOM and confirmed non-OOM state. Exit code 137 proves only SIGKILL and
 must not be promoted into OOM truth by monitoring.
+Container memory follows `docker stats`: the agent subtracts only the inactive
+file cache (`total_inactive_file` on cgroup v1, `inactive_file` on v2). The
+cgroup v1 `cache` counter also holds shared memory that counts against the
+limit, so it is a fallback for runtimes that report neither field.
 Docker and Podman container restart policy is runtime-authored evidence too.
 Report ingest carries the agent's `restartPolicy` onto
 `models.DockerContainer.RestartPolicy`, trimmed and lower-cased and otherwise

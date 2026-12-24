@@ -1455,20 +1455,16 @@ func calculateCPUPercent(stats containertypes.StatsResponse, hostCPUs int) float
 func calculateMemoryUsage(stats containertypes.StatsResponse) (usage int64, limit int64, percent float64) {
 	usage = int64(stats.MemoryStats.Usage)
 
-	// Subtract reclaimable cache from usage to match `docker stats` behavior.
-	// Docker subtracts cache/file to show "actual" memory usage rather than
-	// memory.current which includes reclaimable filesystem cache.
-	//
-	// cgroup v1: "cache" stat contains the reclaimable cache
-	// cgroup v2: "cache" doesn't exist, use "inactive_file" (preferred) or "file"
+	// Subtract only the file cache the kernel can drop, as `docker stats` does.
+	// cgroup v1's "cache" also counts shared memory (tmpfs, /dev/shm, database
+	// shared buffers), which cannot be dropped and counts against the limit, so
+	// it stands in only when the runtime reports nothing better.
 	var cacheBytes uint64
-	if cache, ok := stats.MemoryStats.Stats["cache"]; ok {
-		// cgroup v1
-		cacheBytes = cache
-	} else if inactiveFile, ok := stats.MemoryStats.Stats["inactive_file"]; ok {
-		// cgroup v2: inactive_file is the reclaimable portion of file cache
-		// This matches what docker CLI does internally
-		cacheBytes = inactiveFile
+	for _, key := range []string{"total_inactive_file", "inactive_file", "cache"} {
+		if value, ok := stats.MemoryStats.Stats[key]; ok {
+			cacheBytes = value
+			break
+		}
 	}
 
 	if cacheBytes > 0 && int64(cacheBytes) < usage {

@@ -3173,6 +3173,8 @@ transport that report, but must not reinterpret it as host-capacity utilization;
 monitoring and unified resources own the normalized CPU contract used by
 history, alerts, and canonical app-container metrics.
 The same module authors the container OOM evidence boundary from Docker inspect.
+Container memory in the report is usage minus the inactive file cache, as
+`docker stats` shows it. Shared memory stays in the figure on cgroup v1 too.
 Current agents must serialize a non-null `OOMKilled` boolean for inspected
 containers, preserving explicit false; absence is reserved for older or
 reduced-fidelity report producers. Lifecycle transport must not synthesize OOM

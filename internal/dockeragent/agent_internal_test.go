@@ -529,6 +529,35 @@ func TestCalculateMemoryUsage(t *testing.T) {
 			wantPercent: 17.5,
 		},
 		{
+			// Read from a cgroup v1 daemon for a container holding 28 MiB in
+			// /dev/shm under a 32 MiB limit; `docker stats` showed 88.65%.
+			name: "cgroup v1 counts shared memory as used",
+			stats: containertypes.StatsResponse{
+				MemoryStats: containertypes.MemoryStats{
+					Usage: 29745152,
+					Limit: 33554432,
+					Stats: map[string]uint64{"cache": 29360128, "inactive_file": 0, "total_cache": 29360128, "total_inactive_file": 0},
+				},
+			},
+			wantUsage:   29745152,
+			wantLimit:   33554432,
+			wantPercent: 88.6474609375,
+		},
+		{
+			// Docker's own reading includes child cgroups on cgroup v1.
+			name: "cgroup v1 drops reclaimable file cache of child cgroups",
+			stats: containertypes.StatsResponse{
+				MemoryStats: containertypes.MemoryStats{
+					Usage: 1000000,
+					Limit: 4000000,
+					Stats: map[string]uint64{"cache": 500000, "inactive_file": 100000, "total_inactive_file": 300000},
+				},
+			},
+			wantUsage:   700000,
+			wantLimit:   4000000,
+			wantPercent: 17.5,
+		},
+		{
 			name: "zero limit returns zero percent",
 			stats: containertypes.StatsResponse{
 				MemoryStats: containertypes.MemoryStats{
