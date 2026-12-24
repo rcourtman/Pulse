@@ -808,6 +808,25 @@ execute the actual unattended helper's selection and
 `perform_update` entry/handoff with a fake installer, including timeout and
 failed/partial inventory before any service observation or installer call.
 
+### Installer updates must leave Pulse running
+
+- The installer and the unattended helper wait 100 seconds for `systemctl stop`,
+  longer than the server's 30-second drain and systemd's default stop deadline.
+  A unit left `failed` with no main process counts as stopped.
+- A unit in systemd's `auto-restart` substate has no process and may be stopped
+  and replaced. The unattended helper accepts a release only after it has run for
+  30 seconds without restarting, and otherwise restores the previous binary.
+- An installer that ends between stopping and starting an active Pulse queues a
+  start on exit. An automatic run that finds the selected version installed but
+  stopped, or with an older `VERSION` file, installs it again. A disabled or
+  masked Pulse and a source build are left as they are.
+- The update unit allows an hour (`TimeoutStartSec=3600`), so a slow download of
+  the 300 MB archive can finish.
+- Reinstalling or updating from source rewrites the service unit with the port it
+  already used.
+- An update that fails before the binary is replaced removes the configuration
+  snapshot it took.
+
 ### Unattended restoration requires observed service state
 
 Before backup, download, installer invocation or restart-trap setup, the
@@ -2810,7 +2829,6 @@ post-update packet. Existing exact-candidate release gates remain unchanged.
 32. `pulse-pro:.github/workflows/promote-paid-runtime-release.yml`
 33. `pulse-pro:scripts/validate_paid_runtime_distribution.py`
 34. `pulse-pro:scripts/tests/test_validate_paid_runtime_distribution.py`
-23. `.github/ISSUE_TEMPLATE/v6_rc_feedback.yml`
 23. `docs/RELEASE_NOTES.md`
 24. `docs/releases/`
 25. `docs/MSP.md`
@@ -3359,7 +3377,7 @@ Tokens and hostnames never establish CPU or installed-executable identity.
 
 
 1. Add or change deployment-type detection, update planning, or apply behavior through `internal/updates/`
-2. Add or change release-build metadata injection, Docker build-context allowlists, release artifact assembly, hosted secure-runtime qualification compilation and attestation, governed promotion metadata resolution, artifact release-line validation, post-install live-runtime claim proof, the canonical version file, operator-facing release packet content, model-selected visual release-note capture, prerelease feedback intake wording, historical published-release integrity backfill, release asset validation status publication, download endpoint checksum/signature header proof, end-to-end install.sh smoke against staged or published release assets, or the canonical in-repo v6 upgrade guide through `scripts/build-release.sh`, `scripts/build-release-binaries.sh`, `scripts/build-secure-runtime-qualification.sh`, `scripts/release_build_targets.sh`, `scripts/run-release-backend-tests.sh`, `scripts/shard_go_tests.py`, `scripts/release_asset_common.sh`, `scripts/backfill-release-assets.sh`, `scripts/release_ldflags.sh`, `scripts/release_update_key.go`, `scripts/check-workflow-dispatch-inputs.py`, `scripts/capture-release-note-visuals.sh`, `scripts/release-preflight-worker.sh`, `scripts/run-release-preflight.sh`, `scripts/verify-github-release-integrity.sh`, `scripts/verify-release-container-images.sh`, `scripts/release_control/secure_runtime_attestation_v6.py`, `scripts/release_control/secure_runtime_source_manifest_v6.json`, `scripts/release_control/secure_runtime_attestation_v7.py`, `scripts/release_control/secure_runtime_source_manifest_v7.json`, `scripts/release_control/verify_release_container_images_test.py`, `scripts/release_control/capture_release_note_visuals.mjs`, `scripts/release_control/release_note_visuals.py`, `scripts/release_control/live_runtime_proof.py`, `scripts/release_control/live_runtime_proof_test.py`, `scripts/release_control/mobile_release_gate.py`, `scripts/release_control/render_release_body.py`, `scripts/release_control/resolve_release_promotion.py`, `scripts/release_control/validate_artifact_release_line.py`, `scripts/release_control/record_rc_to_ga_rehearsal.py`, `scripts/release_control/internal/record_rc_to_ga_rehearsal.py`, `scripts/release_control/release_promotion_policy_support.py`, `pulse-enterprise:scripts/build-pro-binaries.sh`, `pulse-enterprise:scripts/build-pro-release.sh`, `pulse-enterprise:scripts/validate-pro-release-line.sh`, `.dockerignore`, `Dockerfile`, `.github/ISSUE_TEMPLATE/v6_rc_feedback.yml`, `docs/RELEASE_NOTES.md`, `docs/releases/`, `docs/UPGRADE_v6.md`, `docs/release-control/v6/internal/RELEASE_PROMOTION_POLICY.md`, `docs/release-control/v6/internal/PRE_RELEASE_CHECKLIST.md`, `docs/release-control/v6/internal/RC_TO_GA_REHEARSAL_TEMPLATE.md`, `scripts/validate-release.sh`, `scripts/validate-published-release.sh`, the operator dispatch helpers `scripts/trigger-release.sh` and `scripts/trigger-release-dry-run.sh`, and the governed release workflows `.github/workflows/backfill-release-assets.yml`, `.github/workflows/build-release-candidate.yml`, `.github/workflows/compile-release-payload.yml`, `.github/workflows/create-release.yml`, `.github/workflows/deploy-demo-server.yml`, `.github/workflows/helm-pages.yml`, `.github/workflows/install-sh-smoke.yml`, `.github/workflows/promote-floating-tags.yml`, `.github/workflows/promote-private-pro-runtime.yml`, `.github/workflows/publish-docker.yml`, `.github/workflows/publish-helm-chart.yml`, `.github/workflows/qualify-secure-runtime-release.yml`, `.github/workflows/recover-release-activation.yml`, `.github/workflows/release-convergence.yml`, `.github/workflows/release-dry-run.yml`, `.github/workflows/retry-release-convergence.yml`, `.github/workflows/update-demo-server.yml`, `.github/workflows/validate-release-assets.yml`, and `pulse-enterprise:.github/workflows/build-pro-release.yml`
+2. Add or change release-build metadata injection, Docker build-context allowlists, release artifact assembly, hosted secure-runtime qualification compilation and attestation, governed promotion metadata resolution, artifact release-line validation, post-install live-runtime claim proof, the canonical version file, operator-facing release packet content, model-selected visual release-note capture, historical published-release integrity backfill, release asset validation status publication, download endpoint checksum/signature header proof, end-to-end install.sh smoke against staged or published release assets, or the canonical in-repo v6 upgrade guide through `scripts/build-release.sh`, `scripts/build-release-binaries.sh`, `scripts/build-secure-runtime-qualification.sh`, `scripts/release_build_targets.sh`, `scripts/run-release-backend-tests.sh`, `scripts/shard_go_tests.py`, `scripts/release_asset_common.sh`, `scripts/backfill-release-assets.sh`, `scripts/release_ldflags.sh`, `scripts/release_update_key.go`, `scripts/check-workflow-dispatch-inputs.py`, `scripts/capture-release-note-visuals.sh`, `scripts/release-preflight-worker.sh`, `scripts/run-release-preflight.sh`, `scripts/verify-github-release-integrity.sh`, `scripts/verify-release-container-images.sh`, `scripts/release_control/secure_runtime_attestation_v6.py`, `scripts/release_control/secure_runtime_source_manifest_v6.json`, `scripts/release_control/secure_runtime_attestation_v7.py`, `scripts/release_control/secure_runtime_source_manifest_v7.json`, `scripts/release_control/verify_release_container_images_test.py`, `scripts/release_control/capture_release_note_visuals.mjs`, `scripts/release_control/release_note_visuals.py`, `scripts/release_control/live_runtime_proof.py`, `scripts/release_control/live_runtime_proof_test.py`, `scripts/release_control/mobile_release_gate.py`, `scripts/release_control/render_release_body.py`, `scripts/release_control/resolve_release_promotion.py`, `scripts/release_control/validate_artifact_release_line.py`, `scripts/release_control/record_rc_to_ga_rehearsal.py`, `scripts/release_control/internal/record_rc_to_ga_rehearsal.py`, `scripts/release_control/release_promotion_policy_support.py`, `pulse-enterprise:scripts/build-pro-binaries.sh`, `pulse-enterprise:scripts/build-pro-release.sh`, `pulse-enterprise:scripts/validate-pro-release-line.sh`, `.dockerignore`, `Dockerfile`, `docs/RELEASE_NOTES.md`, `docs/releases/`, `docs/UPGRADE_v6.md`, `docs/release-control/v6/internal/RELEASE_PROMOTION_POLICY.md`, `docs/release-control/v6/internal/PRE_RELEASE_CHECKLIST.md`, `docs/release-control/v6/internal/RC_TO_GA_REHEARSAL_TEMPLATE.md`, `scripts/validate-release.sh`, `scripts/validate-published-release.sh`, the operator dispatch helpers `scripts/trigger-release.sh` and `scripts/trigger-release-dry-run.sh`, and the governed release workflows `.github/workflows/backfill-release-assets.yml`, `.github/workflows/build-release-candidate.yml`, `.github/workflows/compile-release-payload.yml`, `.github/workflows/create-release.yml`, `.github/workflows/deploy-demo-server.yml`, `.github/workflows/helm-pages.yml`, `.github/workflows/install-sh-smoke.yml`, `.github/workflows/promote-floating-tags.yml`, `.github/workflows/promote-private-pro-runtime.yml`, `.github/workflows/publish-docker.yml`, `.github/workflows/publish-helm-chart.yml`, `.github/workflows/qualify-secure-runtime-release.yml`, `.github/workflows/recover-release-activation.yml`, `.github/workflows/release-convergence.yml`, `.github/workflows/release-dry-run.yml`, `.github/workflows/retry-release-convergence.yml`, `.github/workflows/update-demo-server.yml`, `.github/workflows/validate-release-assets.yml`, and `pulse-enterprise:.github/workflows/build-pro-release.yml`
    The governed release-build surface also includes
    `scripts/prepare-release-container-context.sh` for exact-candidate container
    assembly.
@@ -4170,7 +4188,7 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    the helper must wait for the Organization selector to hold the requested org
    before a scenario navigates onward, so an interrupted org-list bootstrap
    cannot fall back to `default` and mask the scoped UI under test.
-6. Add or change governed release-promotion workflow inputs, operator-facing promotion metadata, the canonical version file, prerelease feedback intake prompts, artifact publication lineage enforcement, release note or changelog packet composition, stable-promotion rehearsal summaries, or the optional exact-SHA external-worker acceleration through `.github/workflows/create-release.yml`, `.github/workflows/helm-pages.yml`, `.github/workflows/promote-floating-tags.yml`, `.github/workflows/promote-private-pro-runtime.yml`, `.github/workflows/publish-docker.yml`, `.github/workflows/publish-helm-chart.yml`, `.github/workflows/recover-release-activation.yml`, `.github/workflows/release-convergence.yml`, `.github/workflows/release-dry-run.yml`, `.github/workflows/retry-release-convergence.yml`, `.github/workflows/update-demo-server.yml`, `.github/ISSUE_TEMPLATE/v6_rc_feedback.yml`, `docs/RELEASE_NOTES.md`, `docs/releases/`, `docs/release-control/v6/internal/RELEASE_PROMOTION_POLICY.md`, `docs/release-control/v6/internal/PRE_RELEASE_CHECKLIST.md`, `docs/release-control/v6/internal/RC_TO_GA_REHEARSAL_TEMPLATE.md`, `scripts/check-workflow-dispatch-inputs.py`, `scripts/release-preflight-worker.sh`, `scripts/run-release-preflight.sh`, `scripts/release_control/mobile_release_gate.py`, `scripts/release_control/mobile_release_gate_test.py`, `scripts/release_control/render_release_body.py`, `scripts/release_control/validate_artifact_release_line.py`, `scripts/release_control/record_rc_to_ga_rehearsal.py`, `scripts/release_control/internal/record_rc_to_ga_rehearsal.py`, `scripts/release_control/release_promotion_policy_support.py`, `scripts/trigger-release.sh`, and `scripts/trigger-release-dry-run.sh`
+6. Add or change governed release-promotion workflow inputs, operator-facing promotion metadata, the canonical version file, artifact publication lineage enforcement, release note or changelog packet composition, stable-promotion rehearsal summaries, or the optional exact-SHA external-worker acceleration through `.github/workflows/create-release.yml`, `.github/workflows/helm-pages.yml`, `.github/workflows/promote-floating-tags.yml`, `.github/workflows/promote-private-pro-runtime.yml`, `.github/workflows/publish-docker.yml`, `.github/workflows/publish-helm-chart.yml`, `.github/workflows/recover-release-activation.yml`, `.github/workflows/release-convergence.yml`, `.github/workflows/release-dry-run.yml`, `.github/workflows/retry-release-convergence.yml`, `.github/workflows/update-demo-server.yml`, `docs/RELEASE_NOTES.md`, `docs/releases/`, `docs/release-control/v6/internal/RELEASE_PROMOTION_POLICY.md`, `docs/release-control/v6/internal/PRE_RELEASE_CHECKLIST.md`, `docs/release-control/v6/internal/RC_TO_GA_REHEARSAL_TEMPLATE.md`, `scripts/check-workflow-dispatch-inputs.py`, `scripts/release-preflight-worker.sh`, `scripts/run-release-preflight.sh`, `scripts/release_control/mobile_release_gate.py`, `scripts/release_control/mobile_release_gate_test.py`, `scripts/release_control/render_release_body.py`, `scripts/release_control/validate_artifact_release_line.py`, `scripts/release_control/record_rc_to_ga_rehearsal.py`, `scripts/release_control/internal/record_rc_to_ga_rehearsal.py`, `scripts/release_control/release_promotion_policy_support.py`, `scripts/trigger-release.sh`, and `scripts/trigger-release-dry-run.sh`
    That release-promotion boundary also owns prerelease note packet lineage:
    shipped RC notes must remain historically accurate, the top-level
    `docs/RELEASE_NOTES.md` index must continue to point at the current shipped
@@ -4302,13 +4320,13 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    code-backed validation-risk range ends at the config watcher lifecycle fix,
    while a later packet-only refresh may be the branch head used for the final
    release workflow dispatch.
-   The prerelease feedback intake template and active demo/update metadata must
-   also stay on generic or current-RC wording instead of hard-coding stale
-   `rc.1` examples once later candidates exist.
+   Reports about betas and release candidates use the ordinary bug form. It and
+   active demo/update metadata must stay on generic or current-RC wording
+   instead of hard-coding stale `rc.1` examples once later candidates exist.
    GA signoff must also treat prerelease feedback intake as a live surface, not
    a one-time issue export: the owned checklist and release runbook must force
-   a last-pass review of new issues, new issue comments, the pinned prerelease
-   feedback hub, and equivalent actionable RC reports before a candidate is
+   a last-pass review of new issues, new issue comments, Discussions, and
+   equivalent actionable RC reports before a candidate is
    declared feature-complete.
    Paid-user GA is part of that same release boundary: the public Pulse release
    workflow builds OSS `pulse-v...` artifacts only, so release docs and runbooks
@@ -4996,7 +5014,7 @@ outside the release tag. Verify with `go list -tags release -deps ./cmd/pulse ./
 that neither the matcher nor its version library enters a shipped binary.
 The experiment adds no installer dependency, network access or service.
 
-The next release including local APT consent must include the APT change from RELEASE_NOTES_UNRELEASED.md. Preserve the default-off upgrade warning, the Settings > Infrastructure path and the local restart instructions.
+The next release including local APT consent must include the APT change from RELEASE_NOTES_UNRELEASED.md. Preserve the default-off upgrade warning, the Settings > Infrastructure path and the local restart instructions. The next release including the VM memory alert change must likewise carry its warning that some Proxmox VMs stop sending memory alerts, and the Alerts > Thresholds > Proxmox path to keep them.
 
 The v6.12.0 notes must also carry "What moved in v6.12.0" from the same file: Actions inside Alerts, the Availability tab hidden until a first check, Patrol's everyday checks starting for installs that use AI, and the five-minute wait for CPU and critical temperature alerts. `whatsNewModel.test.ts` keeps these in the upgrade notes the app shows.
 
@@ -6969,10 +6987,13 @@ ahead of any memory-backed one (`tmpfs` or `ramfs`, read from the probed
 filesystem type) whatever free space the memory-backed root reports, and use a
 memory-backed root only with a logged warning when no disk-backed root fits,
 because a Proxmox LXC's `tmpfs` `/tmp` reports host memory as free space and
-staging there exhausted a 1 GiB container during extraction (#5422;
+staging there exhausted a 1 GiB container during extraction. The space counted
+for a memory-backed root is capped at available memory minus 256 MiB, so a full
+disk fails with a space error instead of the same stall (#5422;
 `internal/updates/update_temp_root_tmpfs_test.go`), reclaim the downloaded archive immediately
 after extraction, retry transient mid-stream download disconnects and truncated
-transfers with partial-file cleanup, clear history references when an old
+transfers with partial-file cleanup, end a download attempt when no data arrives
+for a minute rather than while a slow connection still progresses, clear history references when an old
 snapshot ages out of retention, and reject extraction/backup work early with a
 concrete space error instead of drifting into partial update failure on small
 LXC or single-disk installs. Proof: `internal/updates/manager_backup_runtime_test.go`
@@ -7760,7 +7781,7 @@ place the Go updater fetches release artifacts is the apply pipeline in
 `internal/updates/adapter_installsh.go` are plan providers only and download
 nothing), and every artifact that pipeline fetches — community tarballs via
 `downloadAndVerifyReleaseSignature`, Pro broker artifacts via their explicit
-sidecar URL — must verify
+sidecar URL, saved before the archive because signed URLs expire — must verify
 its `.sshsig` sidecar against the pinned `pulse-installer` ed25519 key
 (identity `pulse-installer`, namespace `pulse-install`) and refuse to
 proceed if the sidecar is missing, malformed, or fails verification. The
@@ -8864,6 +8885,58 @@ on community and Pro binaries. The rollback tests in
 `internal/updates/manager_rollback_test.go`, the rollback handler tests in
 `internal/api/updates_test.go`, and the route inventory pin for
 `/api/updates/rollback` are the proof surface for this path.
+
+### In-app updates install each file whole and the server binary last
+
+`applyUpdateFiles` writes and syncs every script, agent binary and signature
+beside its destination and renames it into place, then replaces the running
+server binary the same way as the last step. A file that cannot be written fails
+the update. A kill or full disk therefore leaves the previous version installed
+and retryable, never a new server beside truncated agent downloads, and a failed
+apply does not restore the snapshot. Proof: `internal/updates/install_files_test.go`.
+
+### Update snapshots never contain or replace the runtime data directory
+
+`createBackup` and `restoreBackup` skip the install directory's `data/` or
+`config/` when it holds the runtime data directory, including in snapshots
+written by earlier versions. The snapshot is stored in that data directory, so
+replacing it would delete live state and the snapshot itself. A bind mount of
+that directory and a directory holding `PULSE_METRICS_DB_PATH` count too, and a
+separately mounted directory fails the restore with its files kept. Proof:
+`TestRestoreBackupKeepsLiveDataInsideInstallDir` in
+`internal/updates/manager_rollback_test.go`.
+
+### A rollback backup is complete and runnable, or it is not used
+
+`createBackup` assembles a snapshot under a `pulse-update-` staging name, fails
+the update if the server binary cannot be saved, and renames the snapshot to its
+managed `backup-` name only when complete. `RollbackToBackup` refuses a backup
+without that binary (HTTP `409`) and runs the `--version` check on a copy beside
+the installed server, because the data directory can be mounted noexec,
+before it changes an installed file. Proof: `internal/updates/manager_rollback_test.go`.
+
+### Rollbacks restart through the same graceful shutdown as updates
+
+`RollbackToBackup` and `ApplyUpdate` both restart through the `SetRestartHook`
+trigger and keep operation admission and the installation-directory lock closed
+until the process ends. The progress streams are closed before the trigger, so
+an open stream cannot hold the server in its 30-second shutdown limit. Proof:
+`TestRollbackRestartsGracefullyAndStaysClosedUntilThen`.
+
+### Startup removes the staging files of an interrupted update
+
+A process start removes `pulse-update-*` directories older than itself from the
+data and working directories, which one server owns, and staged file copies beside
+the installed binaries while it can hold the installation-directory lock. The
+shared `/tmp` keeps the one-hour age limit. Proof:
+`TestStartupRemovesWhatAnInterruptedUpdateLeft`.
+
+### An overnight Pro update is attempted once a night even if it kills Pulse
+
+`runProAutoUpdateOnce` saves the attempt date before it calls `ApplyUpdate`, so a
+process killed during the update does not repeat it until the window closes. Only
+failures that concern the release suppress its version; a file that cannot be
+written does not. Proof: `TestProAutoUpdate_AttemptIsRecordedBeforeItStarts`.
 
 ### Update history reports attempts left by a stopped process as interrupted
 

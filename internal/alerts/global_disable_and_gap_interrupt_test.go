@@ -355,7 +355,7 @@ func TestDockerMuteAndRemovalClearIntentPending(t *testing.T) {
 		m.mu.Unlock()
 
 		// Only c2 remains in seen -> c1 intentPending must clear, c2 stays.
-		m.cleanupDockerContainerAlertsWithTracking(host, map[string]struct{}{rid2: {}}, nil)
+		m.cleanupDockerContainerAlertsWithTracking(host, map[string]struct{}{rid2: {}}, nil, nil)
 		m.mu.RLock()
 		_, has1 := m.intentPending[key1]
 		_, has2 := m.intentPending[key2]

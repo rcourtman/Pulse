@@ -235,6 +235,10 @@ type metricOptions struct {
 	Message        string
 	// MonitorOnly suppresses external notifications while still tracking the alert.
 	MonitorOnly bool
+	// HistoryResourceID and HistoryResourceType name the resource whose history
+	// a rolling average reads, when it is not the alert's own.
+	HistoryResourceID   string
+	HistoryResourceType string
 }
 
 func sanitizeAlertKey(label string) string {

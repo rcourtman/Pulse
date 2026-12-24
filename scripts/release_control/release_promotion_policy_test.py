@@ -2965,36 +2965,21 @@ sleep() {
                     self.assertNotIn(support_pack, upgrade_guide)
                 self.assertNotIn("docs/releases/V6_RC_OPERATOR_SUPPORT_PACK.md", upgrade_guide)
 
-    def test_prerelease_feedback_template_uses_generic_current_rc_wording(self) -> None:
-        template = read(".github/ISSUE_TEMPLATE/v6_rc_feedback.yml")
-        self.assertIn("placeholder: v6.x.y-beta.N, v6.x.y-rc.N", template)
-        self.assertIn("placeholder: rcourtman/pulse:v6.x.y-rc.N or rcourtman/pulse@sha256:...", template)
-        self.assertIn("I upgraded to the current v6 beta or RC build", template)
-        self.assertNotIn("v6.0.0-rc.1", template)
-        # No pinned pre-release feedback hub exists; general notes go to Discussions.
-        self.assertNotIn("feedback hub", template)
-        self.assertIn("[Discussions](https://github.com/rcourtman/Pulse/discussions)", template)
-
-    def test_prerelease_intake_covers_stable_upgrades_and_separate_agent_versions(self) -> None:
-        form = yaml.load(read(".github/ISSUE_TEMPLATE/v6_rc_feedback.yml"), Loader=UniqueKeyLoader)
+    def test_bug_form_covers_prereleases_with_generic_wording(self) -> None:
+        template = read(".github/ISSUE_TEMPLATE/bug_report.yml")
+        form = yaml.load(template, Loader=UniqueKeyLoader)
         fields = {field["id"]: field for field in form["body"] if "id" in field}
-        self.assertEqual(len(fields), sum("id" in field for field in form["body"]))
-        self.assertEqual(fields["install_path"]["attributes"]["options"], [
-            "Clean v6 install", "Upgrade from v5", "Upgrade from a stable v6 release",
-            "Upgrade from an earlier v6 prerelease", "Not sure",
-        ])
-        self.assertTrue(fields["install_path"]["validations"]["required"])
+        self.assertIn("betas and release candidates", form["description"])
+        self.assertIn("v6.x.y-beta.N, v6.x.y-rc.N", fields["pulse_version"]["attributes"]["placeholder"])
+        self.assertNotIn("v6.0.0-rc.1", template)
         agent = fields["agent_version"]
-        self.assertEqual(agent["type"], "input")
         self.assertEqual(agent["attributes"]["label"], "Agent version")
-        self.assertFalse(agent["validations"]["required"])
         for distinction in ("affected agent", "separately from the Pulse server", '"none"',
                             '"unknown"', "Do not reinstall or re-enrol"):
             self.assertIn(distinction, agent["attributes"]["description"])
-        self.assertIn("affected monitored platform and its release", fields["environment"]["attributes"]["description"])
 
     def test_report_environment_keeps_platform_and_collection_context_optional(self) -> None:
-        for name in ("bug_report.yml", "v6_rc_feedback.yml"):
+        for name in ("bug_report.yml",):
             with self.subTest(form=name):
                 form = yaml.load(read(f".github/ISSUE_TEMPLATE/{name}"), Loader=UniqueKeyLoader)
                 fields = {field["id"]: field for field in form["body"] if "id" in field}
@@ -3016,8 +3001,7 @@ sleep() {
                 self.assertIn("via API, no Pulse agent", environment["attributes"]["placeholder"])
                 # Optional context must not relax the original report's core fields.
                 self.assertTrue(fields["pulse_version"]["validations"]["required"])
-                summary_id = "bug_description" if name == "bug_report.yml" else "summary"
-                self.assertTrue(fields[summary_id]["validations"]["required"])
+                self.assertTrue(fields["bug_description"]["validations"]["required"])
         for document in ("docs/ISSUE_TRIAGE.md", "frontend-modern/public/docs/ISSUE_TRIAGE.md"):
             prose = normalize_ws(read(document))
             for distinction in (
@@ -3029,7 +3013,7 @@ sleep() {
                 self.assertIn(distinction, prose)
 
     def test_working_version_context_is_optional_and_never_requires_another_attempt(self) -> None:
-        for name in ("bug_report.yml", "v6_rc_feedback.yml"):
+        for name in ("bug_report.yml",):
             with self.subTest(form=name):
                 form = yaml.load(read(f".github/ISSUE_TEMPLATE/{name}"), Loader=UniqueKeyLoader)
                 fields = {field["id"]: field for field in form["body"] if "id" in field}
@@ -3052,7 +3036,7 @@ sleep() {
             self.assertIn("do not ask for a downgrade, restart, reinstall or re-enrolment", triage)
 
     def test_report_intake_safety_is_self_contained_for_installed_releases(self) -> None:
-        for name, evidence_id in (("bug_report.yml", "logs"), ("v6_rc_feedback.yml", "evidence")):
+        for name, evidence_id in (("bug_report.yml", "logs"),):
             with self.subTest(form=name):
                 template = read(f".github/ISSUE_TEMPLATE/{name}")
                 form = yaml.safe_load(template)
@@ -3087,7 +3071,7 @@ sleep() {
                 self.assertFalse(evidence.get("validations", {}).get("required", False))
 
     def test_notification_report_context_is_optional_and_passive(self) -> None:
-        for name, evidence_id in (("bug_report.yml", "logs"), ("v6_rc_feedback.yml", "evidence")):
+        for name, evidence_id in (("bug_report.yml", "logs"),):
             with self.subTest(form=name):
                 form = yaml.load(read(f".github/ISSUE_TEMPLATE/{name}"), Loader=UniqueKeyLoader)
                 fields = {field["id"]: field for field in form["body"] if "id" in field}
@@ -3119,8 +3103,7 @@ sleep() {
 
     def test_proxmox_backup_intake_distinguishes_artifact_and_guest_recovery(self) -> None:
         heading = "Proxmox backups: what to report"
-        contexts = []
-        for name, evidence_id in (("bug_report.yml", "logs"), ("v6_rc_feedback.yml", "evidence")):
+        for name, evidence_id in (("bug_report.yml", "logs"),):
             with self.subTest(form=name):
                 form = yaml.load(read(f".github/ISSUE_TEMPLATE/{name}"), Loader=UniqueKeyLoader)
                 context = expandable_intake_context(form, evidence_id, heading)
@@ -3141,15 +3124,10 @@ sleep() {
                 evidence = next(field for field in form["body"] if field.get("id") == evidence_id)
                 self.assertEqual(evidence["type"], "textarea")
                 self.assertFalse(evidence.get("validations", {}).get("required", False))
-                contexts.append(context)
-        self.assertEqual(len(contexts), 2)
-        self.assertEqual(contexts[0], contexts[1])
 
     def test_saved_access_intake_distinguishes_reads_from_uncertain_changes(self) -> None:
-        contexts = []
         for name, summary_id, evidence_id in (
             ("bug_report.yml", "bug_description", "logs"),
-            ("v6_rc_feedback.yml", "summary", "evidence"),
         ):
             with self.subTest(form=name):
                 form = yaml.load(read(f".github/ISSUE_TEMPLATE/{name}"), Loader=UniqueKeyLoader)
@@ -3158,7 +3136,6 @@ sleep() {
                 context = expandable_intake_context(
                     form, evidence_id, "Saved access or plans: failed read versus unconfirmed change",
                 )
-                contexts.append(context)
                 for distinction in (
                     "membership, invitation, role or plan problems",
                     "which page or action failed", "expected that account to be allowed",
@@ -3184,12 +3161,10 @@ sleep() {
                 # identity field or a request for a diagnostic/config export.
                 for field in ("account_id", "workspace_id", "permission_export", "purchase_evidence"):
                     self.assertNotIn(field, fields)
-        self.assertEqual(contexts[0], contexts[1])
 
     def test_expandable_intake_context_cannot_be_hidden_or_detached(self) -> None:
         for name, summary_id, evidence_id in (
             ("bug_report.yml", "bug_description", "logs"),
-            ("v6_rc_feedback.yml", "summary", "evidence"),
         ):
             for field_id, heading in (
                 (summary_id, "Several hosts or clusters: preserve which names and IDs repeat"),
@@ -3249,7 +3224,6 @@ sleep() {
     def test_report_intake_distinguishes_server_install_from_affected_target(self) -> None:
         for name, summary_id, install_id in (
             ("bug_report.yml", "bug_description", "install_type"),
-            ("v6_rc_feedback.yml", "summary", "installation_type"),
         ):
             with self.subTest(form=name):
                 form = yaml.load(read(f".github/ISSUE_TEMPLATE/{name}"), Loader=UniqueKeyLoader)
@@ -3292,7 +3266,6 @@ sleep() {
     def test_cross_installation_intake_preserves_relationships_without_private_identity(self) -> None:
         for name, summary_id in (
             ("bug_report.yml", "bug_description"),
-            ("v6_rc_feedback.yml", "summary"),
         ):
             with self.subTest(form=name):
                 form = yaml.load(read(f".github/ISSUE_TEMPLATE/{name}"), Loader=UniqueKeyLoader)

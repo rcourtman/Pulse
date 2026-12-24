@@ -18,6 +18,7 @@ const VARIANT: Record<PatrolLogEntry['kind'], StatusIndicatorVariant> = {
   started: 'info',
   problem: 'warning',
   cleared: 'success',
+  changed: 'muted',
   updated: 'success',
   failed: 'danger',
   skipped: 'warning',

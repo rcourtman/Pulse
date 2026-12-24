@@ -298,7 +298,7 @@ func patrolWatchGap(resource unifiedresources.Resource, spec PatrolWatchSpec) st
 			return "Pulse can't see CPU use here."
 		}
 	case PatrolWatchMemory:
-		if resource.Metrics == nil || resource.Metrics.Memory == nil {
+		if resource.Metrics == nil || resource.Metrics.Memory == nil || unifiedMemoryUnavailable(resource.Metrics.Memory) {
 			return "Pulse can't see memory use here. " + patrolWatchDataHint(resource)
 		}
 	case PatrolWatchTemperature:
@@ -838,6 +838,11 @@ func patrolWatchDiskUse(resource unifiedresources.Resource) (percent float64, wh
 			continue
 		}
 		used := float64(disk.Used) / float64(disk.Total) * 100
+		// Space kept back for root can't be used, so df and the alerts show a
+		// fuller disk than used over total does.
+		if disk.Usage <= 100 {
+			used = max(used, disk.Usage)
+		}
 		if !ok || used > percent {
 			percent, ok = used, true
 			if len(disks) > 1 && disk.Mountpoint != "" {

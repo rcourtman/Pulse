@@ -212,3 +212,54 @@ func TestProAutoUpdate_InstallDirLockAndOvernightSlot(t *testing.T) {
 		t.Fatal("06:00 must be outside overnight window")
 	}
 }
+
+func TestProAutoUpdate_AttemptIsRecordedBeforeItStarts(t *testing.T) {
+	t.Parallel()
+
+	cfg := &config.Config{
+		DataPath:             t.TempDir(),
+		UpdateChannel:        "stable",
+		AutoUpdateEnabled:    true,
+		AutoUpdateProConsent: true,
+	}
+	m := NewManager(cfg)
+	defer m.Close()
+	m.SetProUpdateCredentialSource(func() (ProUpdateCredentials, bool) {
+		return ProUpdateCredentials{LicenseServerURL: "https://license.pulserelay.pro", InstallationToken: "tok"}, true
+	})
+
+	var duringApply ProAutoUpdateState
+	err := m.runProAutoUpdateOnce(context.Background(), ProAutoUpdateDeps{
+		Now:           func() time.Time { return time.Date(2026, 11, 30, 3, 15, 0, 0, time.Local) },
+		IsPro:         func() bool { return true },
+		IsEnvDisabled: func() bool { return false },
+		GetVersion: func() (*VersionInfo, error) {
+			return &VersionInfo{Version: "6.10.0", DeploymentType: "systemd"}, nil
+		},
+		CheckForUpdate: func(context.Context, string) (*UpdateInfo, error) {
+			return &UpdateInfo{Available: true, LatestVersion: "6.11.0", DownloadURL: "https://license.pulserelay.pro/v1/downloads/pulse-pro"}, nil
+		},
+		// What a process killed during the download would leave on disk.
+		ApplyUpdate: func(context.Context, ApplyUpdateRequest) error {
+			var loadErr error
+			duringApply, loadErr = loadProAutoUpdateState(m.proAutoUpdateStatePath())
+			if loadErr != nil {
+				t.Errorf("load state during apply: %v", loadErr)
+			}
+			return errors.New("failed to apply update: no space left on device")
+		},
+	})
+	if err == nil {
+		t.Fatal("expected the apply error")
+	}
+	if duringApply.LastAttemptDate != "2026-11-30" {
+		t.Fatalf("attempt date during apply = %q; a killed process would retry all night", duringApply.LastAttemptDate)
+	}
+	state, err := loadProAutoUpdateState(m.proAutoUpdateStatePath())
+	if err != nil {
+		t.Fatalf("load state: %v", err)
+	}
+	if state.SuppressedVersion != "" {
+		t.Fatalf("a full disk suppressed version %s", state.SuppressedVersion)
+	}
+}

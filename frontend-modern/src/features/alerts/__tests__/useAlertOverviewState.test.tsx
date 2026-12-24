@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertsAPI } from '@/api/alerts';
 import { createAlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import type { Alert, AlertDeliveryDiagnosis } from '@/types/api';
 import { RELATIVE_TIME_TICK_MS } from '@/utils/relativeTimeClock';
@@ -14,6 +15,7 @@ import { useAlertOverviewState } from '../useAlertOverviewState';
 vi.mock('@/api/alerts', () => ({
   AlertsAPI: {
     getDeliveryDiagnoses: vi.fn(),
+    getHistory: vi.fn(),
     acknowledge: vi.fn(),
     bulkAcknowledge: vi.fn(),
     unacknowledge: vi.fn(),
@@ -52,6 +54,7 @@ describe('useAlertOverviewState', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-03-22T12:00:00Z'));
     vi.mocked(AlertsAPI.getDeliveryDiagnoses).mockReset().mockResolvedValue([]);
+    vi.mocked(AlertsAPI.getHistory).mockReset().mockResolvedValue([]);
     vi.mocked(AlertsAPI.acknowledge).mockReset();
     vi.mocked(AlertsAPI.unacknowledge).mockReset();
     vi.mocked(AlertsAPI.bulkAcknowledge).mockReset();
@@ -198,6 +201,7 @@ describe('useAlertOverviewState', () => {
       }),
     );
 
+    await vi.advanceTimersByTimeAsync(0);
     expect(result.alertStats()).toMatchObject({
       active: 2,
       acknowledged: 1,
@@ -270,7 +274,44 @@ describe('useAlertOverviewState', () => {
     expect(result.filteredAlerts().map((alert) => alert.id)).toEqual(['alpha', 'mid', 'zeta']);
   });
 
-  it('counts alerts with missing startTime in total24h', () => {
+  it('counts alerts that already closed, and the open firing once', async () => {
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const open = makeAlert('open', ago(5));
+    vi.mocked(AlertsAPI.getHistory).mockResolvedValue([
+      makeAlert('open', ago(5)),
+      makeAlert('open', ago(300)),
+      makeAlert('closed', ago(120)),
+    ]);
+    const { result } = renderHook(() =>
+      useAlertOverviewState({
+        activeAlerts: () => ({ open }),
+        overrides: () => [],
+        showAcknowledged: () => true,
+        updateAlert: vi.fn(),
+        acknowledgementRequests: createAlertAcknowledgementRequests(),
+      }),
+    );
+
+    // Until history answers, the open alert alone is not the day's total.
+    expect(result.alertStats().total24h).toBeNull();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(AlertsAPI.getHistory).toHaveBeenCalledWith(
+      expect.objectContaining({ startTime: ago(24 * 60) }),
+    );
+    expect(result.alertStats()).toMatchObject({ active: 1, total24h: 3 });
+
+    // A failed refresh keeps the last total.
+    vi.mocked(AlertsAPI.getHistory).mockRejectedValue(new Error('unavailable'));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(result.alertStats().total24h).toBe(3);
+
+    // Another workspace never inherits it.
+    eventBus.emit('org_switched', 'other');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(result.alertStats().total24h).toBeNull();
+  });
+
+  it('counts alerts with missing startTime in total24h', async () => {
     const now = Date.now();
     const [activeAlerts] = createSignal<Record<string, Alert>>({
       recent: makeAlert('recent', new Date(now - 60_000).toISOString()),
@@ -289,6 +330,7 @@ describe('useAlertOverviewState', () => {
       }),
     );
 
+    await vi.advanceTimersByTimeAsync(0);
     const stats = result.alertStats();
     expect(stats.active).toBe(4);
     expect(stats.total24h).toBe(3);

@@ -261,6 +261,7 @@ func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *not
 		return false
 	}
 	if until, snoozed := alertSnoozeUntil(alert, m.policyNow()); snoozed {
+		m.holdNotificationNoLock(canonicalTrackingKeyForAlert(alert))
 		details := map[string]string(nil)
 		if until != nil {
 			details = map[string]string{"until": until.Format(time.RFC3339Nano)}
@@ -335,6 +336,7 @@ func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *not
 		}
 	}
 	if suppress {
+		m.holdNotificationNoLock(trackingKey)
 		diagnostics.add("Alert suppressed due to flapping", log.Debug().
 			Str("alertID", alert.ID).
 			Str("trackingKey", trackingKey))
@@ -394,6 +396,7 @@ func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *not
 		recordAlertFired(alert)
 	}
 
+	reminder := alert.LastNotified != nil && m.shouldNotifyAfterCooldown(alert)
 	notifiedAt := time.Now()
 	m.recordAlertNotifiedNoLock(alert, notifiedAt)
 	m.saveActiveAlertsAsync("alert-dispatch")
@@ -401,6 +404,7 @@ func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *not
 		AlertDeliveryReasonReady, "Notification dispatched to the delivery pipeline.", nil, diagnostics)
 
 	alertCopy := cloneAlertForOutput(alert)
+	alertCopy.Reminder = reminder
 	m.runAdmittedCallback(async, func() {
 		callAlertSubscribers(alertCopy, callbacks, "Panic in onAlert callback")
 	})
@@ -446,16 +450,67 @@ func callAlertSubscribers(snapshot *Alert, callbacks []func(*Alert), panicMessag
 	}
 }
 
+func (m *Manager) holdNotificationNoLock(trackingKey string) {
+	if active, exists := m.getActiveAlertNoLock(trackingKey); exists {
+		active.NotificationHeld = true
+	}
+}
+
+// sendHeldNotifications announces alerts whose notification came due during a
+// flapping pause, a snooze or over the hourly limit, once that hold has ended. Most
+// alerts are dispatched only when they fire, so without this an outage that
+// outlasts the hold would never be announced.
+func (m *Manager) sendHeldNotifications() {
+	var diagnostics notificationPolicyDiagnostics
+	defer diagnostics.emit()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.config.Enabled || m.config.ActivationState != ActivationActive {
+		return
+	}
+	now := time.Now()
+	for _, alert := range m.activeAlerts {
+		if alert == nil || !alert.NotificationHeld || alert.Acknowledged || awaitsMetricReading(alert) {
+			continue
+		}
+		if _, snoozed := alertSnoozeUntil(alert, m.policyNow()); snoozed {
+			continue
+		}
+		trackingKey := canonicalTrackingKeyForAlert(alert)
+		if now.Before(m.suppressedUntil[trackingKey]) || !m.checkRateLimit(trackingKey) {
+			continue
+		}
+		alert.NotificationHeld = false
+		m.dispatchAlertLocked(alert, true, &diagnostics)
+	}
+}
+
+// NotifyOpenAlerts sends what is still wrong when delivery is turned on: every
+// open alert that nobody was told about, and every critical one. Acknowledged
+// alerts and warnings sent before a pause are not repeated.
+func (m *Manager) NotifyOpenAlerts() {
+	m.mu.Lock()
+	for _, alert := range m.activeAlerts {
+		if alert != nil && !alert.Acknowledged && (alert.LastNotified == nil || alert.Level == AlertLevelCritical) {
+			alert.NotificationHeld = true
+		}
+	}
+	m.mu.Unlock()
+	m.sendHeldNotifications()
+}
+
 func (m *Manager) recordAlertNotifiedNoLock(alert *Alert, notifiedAt time.Time) {
 	if alert == nil {
 		return
 	}
 
 	setAlertLastNotified(alert, notifiedAt)
+	alert.NotificationHeld = false
 
 	if trackingKey := canonicalTrackingKeyForAlert(alert); trackingKey != "" {
 		if active, exists := m.getActiveAlertNoLock(trackingKey); exists && active != nil {
 			setAlertLastNotified(active, notifiedAt)
+			active.NotificationHeld = false
 			return
 		}
 	}
@@ -739,19 +794,6 @@ func clearQuietHoursNotificationReplay(alert *Alert) {
 	delete(alert.Metadata, MetadataQuietHoursReplayAt)
 }
 
-func hasQuietHoursNotificationReplay(alert *Alert) bool {
-	if alert == nil || alert.Metadata == nil {
-		return false
-	}
-	if replayAt, ok := alert.Metadata[MetadataQuietHoursReplayAt].(string); ok && strings.TrimSpace(replayAt) != "" {
-		return true
-	}
-	if suppressed, ok := alert.Metadata[MetadataQuietHoursSuppressed].(bool); ok {
-		return suppressed
-	}
-	return false
-}
-
 type notificationPolicyDiagnostic struct {
 	event   *zerolog.Event
 	message string
@@ -842,11 +884,10 @@ func (m *Manager) ShouldSuppressNotification(alert *Alert) bool {
 	return false
 }
 
-// ShouldSuppressResolvedNotification checks if a recovery notification should be suppressed.
-// Recovery notifications keep the existing quiet-hours rule unless the firing
-// notification was already deferred into the owned queue replay path; in that
-// case the resolved notification is also allowed to enter the queue so the
-// close-the-loop delivery is not lost.
+// ShouldSuppressResolvedNotification checks if a recovery notification must be
+// dropped. It does not look at quiet hours or at whether the firing was sent:
+// the delivery queue only sends a recovery where that firing was delivered, and
+// holds it until quiet hours end by the severity the destination was told.
 func (m *Manager) ShouldSuppressResolvedNotification(alert *Alert) bool {
 	if alert == nil {
 		return false
@@ -880,31 +921,7 @@ func (m *Manager) ShouldSuppressResolvedNotification(alert *Alert) bool {
 		return true
 	}
 
-	quietHoursReplay := hasQuietHoursNotificationReplay(alert)
-	if alert.LastNotified == nil && !quietHoursReplay {
-		diagnostics.add("Recovery notification suppressed because firing notification was never sent", log.Debug().
-			Str("alertID", alert.ID).
-			Str("type", alert.Type))
-		return true
-	}
-
-	suppressed, reason := m.shouldSuppressNotificationWithDiagnostics(alert, &diagnostics)
-	if suppressed {
-		if quietHoursReplay {
-			diagnostics.add("Recovery notification allowed into quiet-hours replay queue", log.Debug().
-				Str("alertID", alert.ID).
-				Str("type", alert.Type).
-				Str("level", string(alert.Level)).
-				Str("quietHoursRule", reason))
-			return false
-		}
-		diagnostics.add("Recovery notification suppressed during quiet hours", log.Debug().
-			Str("alertID", alert.ID).
-			Str("type", alert.Type).
-			Str("level", string(alert.Level)).
-			Str("quietHoursRule", reason))
-	}
-	return suppressed
+	return false
 }
 
 // shouldNotifyAfterCooldown decides whether a re-notification can be sent for
@@ -1189,6 +1206,18 @@ func (m *Manager) allowNotificationByRateLimit(trackingKey string, alert *Alert,
 	return false
 }
 
+// dispatchRateLimitedNoLock dispatches an alert that just took an hourly slot
+// and gives the slot back when nothing was sent. While delivery is off no slot
+// was taken, so there is none to give back.
+func (m *Manager) dispatchRateLimitedNoLock(trackingKey string, alert *Alert, diagnostics *notificationPolicyDiagnostics) {
+	if m.dispatchAlertLocked(alert, true, diagnostics) {
+		return
+	}
+	if used := m.alertRateLimit[trackingKey]; len(used) > 0 && m.config.ActivationState == ActivationActive {
+		m.alertRateLimit[trackingKey] = used[:len(used)-1]
+	}
+}
+
 func alertIDForLog(alert *Alert) string {
 	if alert == nil {
 		return ""
@@ -1198,8 +1227,9 @@ func alertIDForLog(alert *Alert) string {
 
 // checkRateLimit checks if an alert has exceeded rate limit
 func (m *Manager) checkRateLimit(alertID string) bool {
-	if m.config.Schedule.MaxAlertsHour <= 0 {
-		return true // No rate limit
+	// Nothing is sent while delivery is off, so nothing counts.
+	if m.config.Schedule.MaxAlertsHour <= 0 || m.config.ActivationState != ActivationActive {
+		return true
 	}
 
 	now := time.Now()
@@ -1217,6 +1247,7 @@ func (m *Manager) checkRateLimit(alertID string) bool {
 
 	// Check if we've hit the limit
 	if len(recentAlerts) >= m.config.Schedule.MaxAlertsHour {
+		m.holdNotificationNoLock(alertID)
 		return false
 	}
 

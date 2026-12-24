@@ -45,7 +45,11 @@ import {
   countPatrolWatches,
   describePatrolWatchCount,
 } from '@/features/patrol/patrolWatchPresentation';
-import { patrolPresenceFor, usePatrolPresence } from '@/features/patrol/patrolPresence';
+import {
+  patrolPresenceFor,
+  patrolPresenceForAny,
+  usePatrolPresence,
+} from '@/features/patrol/patrolPresence';
 import { buildPatrolWorkspacePath } from '@/features/patrol/patrolWorkspaceRouting';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
@@ -1279,9 +1283,12 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
         from: 'map',
       });
     }
-    return hit ? hrefForResourceId(hit.id) : null;
+    if (!hit) return null;
+    // A tile that stands for several opens the one its Patrol mark is about.
+    const flagged = hit.memberIds?.find((id) => patrolPresenceFor(id)?.tone === 'attention');
+    return (flagged && hrefForResourceId(flagged)) || hrefForResourceId(hit.id);
   };
-  const patrolFor = patrolPresenceFor;
+  const patrolFor = (hit: MapHit) => patrolPresenceForAny(hit.memberIds ?? [hit.id]);
   const patrolCount = createMemo(() => countPatrolWatches(patrolWatchStore.all()));
   const patrolStatus = createMemo(() => {
     const rounds = patrolRoundsStore.rounds();
@@ -1291,6 +1298,11 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
     }
     return patrolCount().active > 0 ? describePatrolWatchCount(patrolCount()) : '';
   });
+  /** The same on a phone, where the full sentence takes a line of its own. */
+  const patrolPhoneCount = () => {
+    const rounds = patrolRoundsStore.rounds();
+    return rounds?.completed_at && rounds.total > 0 ? rounds.total.toLocaleString() : '';
+  };
   // A finished round runs across the map once, so Patrol is seen at work.
   const [patrolSweep, setPatrolSweep] = createSignal(false);
   createEffect(
@@ -1340,7 +1352,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
         density: density(),
         canAddCheck: canAddCheck(),
         showArrowHint: byKeys() && !arrowsUsed() && hits().length > 1,
-        patrol: patrolFor(hit.id),
+        patrol: patrolFor(hit),
       });
     }
     const network = hoveredNetworkInfo();
@@ -2143,7 +2155,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
       [
         found.hit.name,
         ...hitLines(found.hit, density()),
-        ...(patrolFor(found.hit.id) ? [patrolFor(found.hit.id)!.label] : []),
+        ...(patrolFor(found.hit) ? [patrolFor(found.hit)!.label] : []),
         !opens ? '' : found.hit.checkAddress ? 'Tap again to add a check' : 'Tap again to open',
       ]
         .filter(Boolean)
@@ -2190,11 +2202,15 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
         {/* Beside Summary the page's tabs name it. AppLayout already titles the
             browser tab for this route with the brand name. */}
         <Show when={!hasEstateViews()}>
-          <PageHeader
-            title="Map"
-            titleMeta={<FeaturePreviewTag feature="infrastructureMap" />}
-            updateDocumentTitle={false}
-          />
+          {/* Wrapped so the phone spacing under a page header skips the pill
+              that shares its line. */}
+          <div class="contents">
+            <PageHeader
+              title="Map"
+              titleMeta={<FeaturePreviewTag feature="infrastructureMap" />}
+              updateDocumentTitle={false}
+            />
+          </div>
         </Show>
         <Show when={patrolStatus() && !kioskMode()}>
           <A
@@ -2203,7 +2219,13 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
             class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-patrol-edge bg-patrol-tint px-3 py-1.5 text-xs font-medium whitespace-nowrap text-patrol-content transition-colors hover:border-patrol focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2.5 sm:py-0.5"
           >
             <PulsePatrolLogo class="h-3.5 w-3.5 shrink-0" decorative />
-            <span>{patrolStatus()}</span>
+            <span class={patrolPhoneCount() ? 'hidden sm:inline' : ''}>{patrolStatus()}</span>
+            <Show when={patrolPhoneCount()}>
+              <span class="sm:hidden">
+                Patrol: {patrolPhoneCount()}
+                <span class="sr-only"> things looked after</span>
+              </span>
+            </Show>
           </A>
         </Show>
         <Show when={liveModel().attentionCount > 0}>

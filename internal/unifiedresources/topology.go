@@ -341,6 +341,12 @@ type dockerLANNetworkInfo struct {
 	subnets []netip.Prefix
 }
 
+// proxmoxGuestKey names a guest on any node: a VMID is unique in a connection.
+type proxmoxGuestKey struct {
+	instance string
+	vmid     int
+}
+
 type topologyBuilder struct {
 	raw                     []Resource
 	byID                    map[string]Resource
@@ -386,21 +392,28 @@ func newTopologyBuilder(resources []Resource) *topologyBuilder {
 		return sorted[i].ID < sorted[j].ID
 	})
 	// Deduplicate synthetic Proxmox LXC Docker hosts (`proxmox-lxc-docker:<sourceId>`)
-	// onto their enclosing Proxmox guest, matching the frontend map model.
-	guestBySourceID := make(map[string]string)
+	// onto their enclosing Proxmox guest, matching the frontend map model. A
+	// probed host keeps the ID it was found under when its guest moves to
+	// another node, so only the connection and VMID are compared.
+	guestByKey := make(map[proxmoxGuestKey]string)
 	for _, r := range sorted {
 		rt := CanonicalResourceType(r.Type)
 		if (rt != ResourceTypeVM && rt != ResourceTypeSystemContainer) || r.Proxmox == nil {
 			continue
 		}
-		src := strings.TrimSpace(r.Proxmox.SourceID)
-		if src == "" {
-			continue
+		keys := make([]proxmoxGuestKey, 0, 2)
+		if instance, _, vmid, ok := ParseProxmoxGuestSourceID(r.Proxmox.SourceID); ok {
+			keys = append(keys, proxmoxGuestKey{instance, vmid})
 		}
-		if prev, exists := guestBySourceID[src]; exists && prev != r.ID {
-			guestBySourceID[src] = ""
-		} else {
-			guestBySourceID[src] = r.ID
+		if instance := strings.TrimSpace(r.Proxmox.Instance); instance != "" && r.Proxmox.VMID > 0 {
+			keys = append(keys, proxmoxGuestKey{instance, r.Proxmox.VMID})
+		}
+		for _, key := range keys {
+			if prev, exists := guestByKey[key]; exists && prev != r.ID {
+				guestByKey[key] = ""
+			} else {
+				guestByKey[key] = r.ID
+			}
 		}
 	}
 	foldedDockerHostToGuest := make(map[string]string)
@@ -416,8 +429,11 @@ func newTopologyBuilder(resources []Resource) *topologyBuilder {
 		if !strings.HasPrefix(hostSrc, proxmoxLXCDockerHostSourcePrefix) {
 			continue
 		}
-		sourceID := strings.TrimPrefix(hostSrc, proxmoxLXCDockerHostSourcePrefix)
-		if guestID := guestBySourceID[sourceID]; guestID != "" && guestID != r.ID {
+		instance, _, vmid, ok := ParseProxmoxGuestSourceID(strings.TrimPrefix(hostSrc, proxmoxLXCDockerHostSourcePrefix))
+		if !ok {
+			continue
+		}
+		if guestID := guestByKey[proxmoxGuestKey{instance, vmid}]; guestID != "" && guestID != r.ID {
 			foldedDockerHostToGuest[r.ID] = guestID
 		}
 	}
@@ -562,7 +578,7 @@ func (b *topologyBuilder) buildNodes() {
 					node.CPUPercent = &v
 				}
 			}
-			if r.Metrics.Memory != nil {
+			if r.Metrics.Memory != nil && r.Metrics.Memory.Observation.State != "unavailable" {
 				rawMem := r.Metrics.Memory.Percent
 				if rawMem == 0 && r.Metrics.Memory.Value > 0 {
 					rawMem = r.Metrics.Memory.Value

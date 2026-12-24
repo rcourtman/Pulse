@@ -211,6 +211,38 @@ describe('getAlertStyles', () => {
       expect(getAlertsForResource(['resource-1'], alerts, false)).toEqual([]);
     });
 
+    it("matches a guest filesystem's alert to the guest it names", () => {
+      const alerts = createActiveAlerts(
+        createAlert({
+          id: 'root',
+          resourceId: 'home:pmx1:100-disk-root',
+          metadata: { resourceType: 'VM', guestResourceId: 'home:pmx1:100', mountpoint: '/' },
+        }),
+        createAlert({
+          id: 'other-guest',
+          resourceId: 'home:pmx1:1001-disk-root',
+          metadata: { resourceType: 'VM', guestResourceId: 'home:pmx1:1001', mountpoint: '/' },
+        }),
+      );
+
+      expect(
+        getAlertsForResource(['vm-unified', 'home:pmx1:100'], alerts, true).map(({ id }) => id),
+      ).toEqual(['root']);
+      expect(getAlertStyles(['vm-unified', 'home:pmx1:100'], alerts, true)).toMatchObject({
+        alertCount: 1,
+        severity: 'warning',
+      });
+      const guest = {
+        id: 'vm-unified',
+        type: 'vm',
+        name: 'web',
+        proxmox: { sourceId: 'home:pmx1:100' },
+      } as unknown as Resource;
+      expect(getAlertsForUnifiedResource(guest, alerts, true).map(({ id }) => id)).toEqual([
+        'root',
+      ]);
+    });
+
     it('keeps alerts on a same-named node of another installation out of a node match', () => {
       const alerts = createActiveAlerts(
         createAlert({ id: 'own', resourceId: 'home:pmx1:100', node: 'pmx1', instance: 'home' }),

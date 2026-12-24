@@ -90,6 +90,14 @@ func startPollerLoop(
 	}()
 }
 
+func connectionIDSet[T any](configs map[string]T) map[string]struct{} {
+	ids := make(map[string]struct{}, len(configs))
+	for id := range configs {
+		ids[id] = struct{}{}
+	}
+	return ids
+}
+
 // loadActiveInstanceConfigs resolves the active platform connection configs
 // for an org: prefer the poller's cached map, otherwise load from per-org
 // persistence and keep enabled instances keyed by trimmed connection ID with

@@ -316,6 +316,8 @@ export function AlertsConfigurationSurface(
           setDockerIgnoredPrefixes={state.setDockerIgnoredPrefixes}
           ignoredGuestPrefixes={state.ignoredGuestPrefixes}
           setIgnoredGuestPrefixes={state.setIgnoredGuestPrefixes}
+          vmMemoryAlertsIncludeCache={state.vmMemoryAlertsIncludeCache}
+          setVmMemoryAlertsIncludeCache={state.setVmMemoryAlertsIncludeCache}
           guestTagWhitelist={state.guestTagWhitelist}
           setGuestTagWhitelist={state.setGuestTagWhitelist}
           guestTagBlacklist={state.guestTagBlacklist}

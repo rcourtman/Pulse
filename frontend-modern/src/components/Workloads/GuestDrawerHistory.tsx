@@ -132,6 +132,8 @@ const HISTORY_BRUSH_THRESHOLD_PX = 6;
 const HISTORY_MIN_ZOOM_SPAN_MS = 60_000;
 const HISTORY_MAX_ZOOM_SPAN_MS = 365 * 24 * 60 * 60 * 1000;
 const HISTORY_SHORT_SPAN_MS = 15 * 60_000;
+// Every preset and zoom this long or longer reads as dates, not clock times.
+const HISTORY_DATE_LABEL_SPAN_MS = 6 * 24 * 60 * 60 * 1000;
 
 const pad2 = (value: number): string => String(value).padStart(2, '0');
 
@@ -848,7 +850,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
       startDate.getDate() !== endDate.getDate()
     );
   });
-  const formatObservationTime = (timestamp: number): string => {
+  const formatObservationLabel = (timestamp: number): string => {
     const rangeBounds = bounds();
     if (props.isZoomed && rangeBounds) {
       return formatHistoryChartTimeLabelForSpan(
@@ -859,6 +861,21 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
     }
     return formatHistoryChartTimeLabel(timestamp, props.range);
   };
+  // A week or longer labels its axis by date alone, but the store can hold many
+  // observations a day. When it does, the readout names each one's time too, so
+  // stepping through a day does not repeat one label for different readings.
+  const needsTimeOfDay = createMemo(() => {
+    const rangeBounds = bounds();
+    if (!rangeBounds || rangeBounds.endTime - rangeBounds.startTime < HISTORY_DATE_LABEL_SPAN_MS) {
+      return false;
+    }
+    const labels = panelObservationTimes().map(formatObservationLabel);
+    return labels.some((label, index) => index > 0 && label === labels[index - 1]);
+  });
+  const formatObservationTime = (timestamp: number): string =>
+    needsTimeOfDay()
+      ? formatHistoryWindowEndpointLabel(timestamp, false)
+      : formatObservationLabel(timestamp);
   const timeReserve = createMemo(() => {
     const possibleSources = new Set<HistoryReadoutSource | undefined>([
       effectiveSource(),
@@ -1584,12 +1601,12 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
       </div>
       <Show when={bounds() || readoutTime()}>
         <div class="@container ml-[34px] mr-2 mt-1 text-[10px] leading-tight tabular-nums text-muted">
-          <div class="grid grid-cols-2 items-center gap-x-2 gap-y-0.5 @[19rem]:grid-cols-[auto_1fr_auto]">
+          <div class="grid grid-cols-2 items-center gap-x-2 gap-y-0.5 @[22rem]:grid-cols-[auto_1fr_auto]">
             <Show when={bounds()}>
               {(window) => (
                 <div class="contents" data-testid="guest-history-time-window">
                   <time
-                    class="justify-self-start whitespace-nowrap @[19rem]:order-1"
+                    class="justify-self-start whitespace-nowrap @[22rem]:order-1"
                     dateTime={new Date(window().startTime).toISOString()}
                     aria-label={`Window start: ${new Date(window().startTime).toLocaleString()}`}
                     title={new Date(window().startTime).toLocaleString()}
@@ -1601,7 +1618,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
                     )}
                   </time>
                   <time
-                    class="justify-self-end whitespace-nowrap @[19rem]:order-3"
+                    class="justify-self-end whitespace-nowrap @[22rem]:order-3"
                     dateTime={new Date(window().endTime).toISOString()}
                     aria-label={`Window end: ${new Date(window().endTime).toLocaleString()}`}
                     title={new Date(window().endTime).toLocaleString()}
@@ -1620,8 +1637,8 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
                 <span
                   class={`${RESERVED_TEXT_CLASS} text-[10px] text-muted ${
                     bounds()
-                      ? 'col-span-2 justify-self-center @[19rem]:order-2 @[19rem]:col-span-1'
-                      : 'col-span-2 justify-self-end @[19rem]:col-span-3'
+                      ? 'col-span-2 justify-self-center @[22rem]:order-2 @[22rem]:col-span-1'
+                      : 'col-span-2 justify-self-end @[22rem]:col-span-3'
                   }`}
                   data-reserve-a={timeReserve()[0]}
                   data-reserve-b={timeReserve()[1]}
