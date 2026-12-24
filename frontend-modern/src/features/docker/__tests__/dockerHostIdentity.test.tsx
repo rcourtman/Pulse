@@ -148,6 +148,23 @@ describe('buildDockerHostIdentities', () => {
     expect(identities.scopeFor(first)).toBe('tower');
   });
 
+  it('adds the hostname when hosts share it and the saved name is shared elsewhere', () => {
+    const named = (id: string, hostname: string, customDisplayName?: string) =>
+      makeHost(id, { name: hostname, docker: { hostname, machineId: id, customDisplayName } });
+    const hosts = [
+      named('aaaaaaaa1', 'ubuntu', 'Media'),
+      named('bbbbbbbb1', 'ubuntu'),
+      named('cccccccc1', 'tower', 'Media'),
+    ];
+    const identities = buildDockerHostIdentities(hosts, { showSavedNames: true });
+
+    expect(hosts.map(identities.labelFor)).toEqual([
+      'Media (ubuntu)',
+      'ubuntu (bbbbbbbb)',
+      'Media (tower)',
+    ]);
+  });
+
   it('leaves a unique hostname as the key and the words', () => {
     const host = makeHost('agent-a', { docker: { hostname: 'tower' } });
     const identities = buildDockerHostIdentities([host, makeHost('agent-b')]);

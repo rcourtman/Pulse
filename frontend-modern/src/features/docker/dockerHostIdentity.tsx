@@ -105,7 +105,7 @@ export const buildDockerHostIdentities = (
     const qualifier = qualifiers.get(hostSourceId(resource) ?? '');
     const savedName = savedNameFor(resource);
     if (!savedName) return qualifier ?? null;
-    if (qualifier) return qualifier === savedName ? null : qualifier;
+    if (qualifier && qualifier !== savedName) return qualifier;
     // Nothing stops two hosts being given one name, or one another's hostname.
     const hostname = asTrimmedString(resource.docker?.hostname);
     return hostname && hostname !== savedName && (hostsByName.get(savedName)?.size ?? 0) > 1
