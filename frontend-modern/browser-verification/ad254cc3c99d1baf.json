@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "d4809425abc556e3b2cdc965806cd22491e6a64d",
+  "verified_at": "2026-12-24T10:42:41Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/availabilityHistory.ts",
+    "frontend-modern/src/components/Infrastructure/AvailabilityDrawerHistory.tsx",
+    "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/availabilityHistory.ts": "310d1f03f141714b2d5af7ca593ae3f8cce7251d0e2eec55ef812c01726c9f3f",
+    "frontend-modern/src/components/Infrastructure/AvailabilityDrawerHistory.tsx": "7b9c1963e18d0e59a1a9afbfec94750690fdfa15dafbdedaae3a863df55ae032",
+    "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx": "51ea7a5e48eff4317f5fecba93993c5cee3a7e615c60a1215f3e203ccbaca952"
+  },
+  "routes": [
+    "/availability (Fleet view)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Real server with 26 checks: before the change 25 tiles said 1 revision though none of those checks had been edited, after it none do",
+    "The drawer of an unedited check has no Config changed legend or marker, where it had one before",
+    "After editing the timeout of the check named ok, its tile alone says 1 revision",
+    "No horizontal page overflow at 390 pixels"
+  ],
+  "interactions": [
+    "Switched to the Fleet view, opened the first tile's drawer and read its history timeline",
+    "Changed the timeout of one check through the API and reloaded the Fleet view"
+  ]
+}

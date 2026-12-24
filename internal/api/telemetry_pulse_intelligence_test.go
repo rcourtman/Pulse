@@ -478,6 +478,8 @@ func TestPulseIntelligenceApprovedActionRefusalCategory(t *testing.T) {
 		"container_stop_failed":         "prerequisite",
 		"container_rename_failed":       "prerequisite",
 		"image_unchanged":               "target_changed",
+		"docker_unnamed_volume":         "target_changed",
+		"docker_removed_on_stop":        "target_changed",
 		"action_contract_invalid":       "contract",
 		"preflight_refused":             "uncoded",
 		"pre_dispatch_refused":          "uncoded",

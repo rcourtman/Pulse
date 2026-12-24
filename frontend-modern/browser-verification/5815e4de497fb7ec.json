@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "f9da51ef3f79071c2b62f16b226aff84dccd59e4",
+  "verified_at": "2026-12-24T10:25:42Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/KubernetesControllersTable.tsx",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/KubernetesControllersTable.tsx": "2cbf547201137b6c1140be1e8d2603fb4aee45b154eeebc21ef5680805c97e6b",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "2d1e3ea9ceac46cbfb1b4a933fded8c30a2e72123b8b9189203047583390e538"
+  },
+  "routes": [
+    "/kubernetes/overview",
+    "/kubernetes/nodes",
+    "/kubernetes/workloads"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A node that was both down and cordoned (kubectl: NotReady,SchedulingDisabled). It read NotReady with a red dot under Nodes needing attention on Overview and on Nodes, at both widths. On a server built from main it read Unschedulable in amber.",
+    "The healthy node next to it still read Ready.",
+    "ReplicaSets with no ready pods and failed Jobs read 0 under Ready / done, and ReplicaSets read 0 under Available, where main showed a dash. CronJobs, which have no ready count, keep the dash."
+  ],
+  "interactions": [
+    "Expanded the down node on Nodes at both widths.",
+    "No page errors, and no sideways overflow at 390 on the pages checked (Events and Configuration)."
+  ],
+  "limits": [
+    "The build in the browser came from a working tree that also held the other Kubernetes page changes of the same branch (events, Jobs, pods, omitted values, configuration), not from this commit alone.",
+    "The cluster was k3s in a container whose pods cannot start. Pod, Job and node states were set by patching status through the Kubernetes API and collected by a pulse-agent built from the same tree.",
+    "Light theme and Chromium only."
+  ]
+}

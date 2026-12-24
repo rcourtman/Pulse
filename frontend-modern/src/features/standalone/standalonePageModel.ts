@@ -1,4 +1,4 @@
-import type { Resource } from '@/types/resource';
+import type { Resource, ResourceAvailabilityMeta } from '@/types/resource';
 import { getAvailabilityProbePresentation } from '@/utils/availabilityProbePresentation';
 import {
   getAgentFirstReportStatusIndicator,
@@ -43,6 +43,8 @@ export interface StandalonePostureSummary {
   critical: number;
   latestUpdateAt?: number;
   normal: number;
+  /** Checks an operator paused. Set only when there are any. */
+  paused?: number;
   total: number;
   unknown: number;
   warning: number;
@@ -166,7 +168,17 @@ const getStandaloneAgentFreshnessIndicator = (resource: Resource, nowMs: number)
   };
 };
 
+/** True for an availability check an operator paused. */
+export const isPausedAvailabilityCheck = (resource: Resource): boolean =>
+  isAgentlessAvailabilityResource(resource) &&
+  (
+    resource.availability ??
+    (resource.platformData?.availability as ResourceAvailabilityMeta | undefined)
+  )?.enabled === false;
+
 export const getStandaloneResourceStatusIndicator = (resource: Resource, nowMs = Date.now()) => {
+  // Pulse is not looking at a paused check, so it is neither up nor a problem.
+  if (isPausedAvailabilityCheck(resource)) return { variant: 'muted' as const, label: 'Paused' };
   const waiting = getAgentFirstReportStatusIndicator(resource);
   if (waiting) return waiting;
   const indicator = getSimpleStatusIndicator(resource.status);
@@ -209,6 +221,10 @@ export function buildStandalonePostureSummary(
   };
 
   for (const resource of resources) {
+    if (isPausedAvailabilityCheck(resource)) {
+      summary.paused = (summary.paused ?? 0) + 1;
+      continue;
+    }
     const variant = getStandaloneResourceStatusIndicator(resource, nowMs).variant;
     if (variant === 'success') {
       summary.normal += 1;
