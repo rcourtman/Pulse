@@ -2876,6 +2876,9 @@ must report compensation truth and attempt rollback rather than declaring a
 partially connected replacement successful. The typed host-agent command path
 owns durable terminal receipts for that mutation: reconnect or server recovery
 may replay a persisted result, but may not execute the Docker mutation twice.
+A container's command is dropped as an image default only when its entrypoint
+also came from the image, because Docker fills in the two together. A changed
+entrypoint keeps its command, and one switched off stays off.
 The agent checks the live daemon for containers that use the target's network
 before a direct update and again after the pull. A new client blocks the
 stop with `docker_network_shared`. Both checks use the reference matching rules in

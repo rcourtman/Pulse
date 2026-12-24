@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1444,6 +1445,45 @@ func TestUpdateBackupOwnership(t *testing.T) {
 			}}}
 			if agent.backupReadyForRemoval(context.Background(), "container1", name, "") {
 				t.Fatal("modified backup admitted for removal")
+			}
+		})
+	}
+}
+
+// The expected values follow how Docker combines a container's command line
+// with its image's when the replacement is created.
+func TestBuildContainerRecreatePlanKeepsCustomEntrypointAndCommand(t *testing.T) {
+	t.Parallel()
+	imageEntrypoint := []string{"/docker-entrypoint.sh"}
+	imageCmd := []string{"nginx", "-g", "daemon off;"}
+	for _, tc := range []struct {
+		name                    string
+		imageEntrypoint         []string
+		entrypoint, cmd         []string
+		wantEntrypoint, wantCmd []string
+	}{
+		{"both from the image", imageEntrypoint, imageEntrypoint, imageCmd, nil, nil},
+		{"own command", imageEntrypoint, imageEntrypoint, []string{"nginx-debug"}, nil, []string{"nginx-debug"}},
+		{"own entrypoint repeating the image command", imageEntrypoint, []string{"/wrap.sh"}, imageCmd, []string{"/wrap.sh"}, imageCmd},
+		{"own entrypoint on an image without one", nil, []string{"/wrap.sh"}, imageCmd, []string{"/wrap.sh"}, imageCmd},
+		{"own entrypoint without a command", imageEntrypoint, []string{"/wrap.sh"}, nil, []string{"/wrap.sh"}, nil},
+		{"entrypoint switched off", imageEntrypoint, nil, imageCmd, []string{""}, imageCmd},
+		{"image entrypoint repeated without a command", imageEntrypoint, imageEntrypoint, nil, imageEntrypoint, nil},
+		{"image without an entrypoint", nil, nil, imageCmd, nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inspect := baseInspect()
+			inspect.Config.Entrypoint = tc.entrypoint
+			inspect.Config.Cmd = tc.cmd
+			oldImage := &image.InspectResponse{Config: &dockerspec.DockerOCIImageConfig{
+				ImageConfig: ocispec.ImageConfig{Entrypoint: tc.imageEntrypoint, Cmd: imageCmd},
+			}}
+			plan, err := buildContainerRecreatePlanWithOldImage(inspect, oldImage)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(plan.config.Entrypoint, tc.wantEntrypoint) || !slices.Equal(plan.config.Cmd, tc.wantCmd) {
+				t.Fatalf("entrypoint=%q cmd=%q, want %q and %q", plan.config.Entrypoint, plan.config.Cmd, tc.wantEntrypoint, tc.wantCmd)
 			}
 		})
 	}

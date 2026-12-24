@@ -247,12 +247,7 @@ func stripOldImageDefaults(config *containertypes.Config, hostConfig *containert
 		}
 	}
 
-	if len(oldImg.Entrypoint) > 0 && slices.Equal(config.Entrypoint, oldImg.Entrypoint) {
-		config.Entrypoint = nil
-	}
-	if len(oldImg.Cmd) > 0 && slices.Equal(config.Cmd, oldImg.Cmd) {
-		config.Cmd = nil
-	}
+	stripInheritedCommand(config, oldImg)
 	if oldImg.WorkingDir != "" && config.WorkingDir == oldImg.WorkingDir {
 		config.WorkingDir = ""
 	}
@@ -296,6 +291,32 @@ func stripOldImageDefaults(config *containertypes.Config, hostConfig *containert
 		} else {
 			config.Volumes = cloned
 		}
+	}
+}
+
+// stripInheritedCommand drops the entrypoint and command the container took
+// from its old image. Docker fills in an image's command only for a container
+// that also takes the image's entrypoint, so a container with an entrypoint of
+// its own keeps its command even when the text matches the image's. Dropping
+// it would start the entrypoint with no arguments.
+func stripInheritedCommand(config *containertypes.Config, oldImg *dockerspec.DockerOCIImageConfig) {
+	if !slices.Equal(config.Entrypoint, oldImg.Entrypoint) {
+		if len(config.Entrypoint) == 0 {
+			// The image's entrypoint was switched off. Inspect reports that as
+			// no entrypoint, which create reads as "use the image's". A single
+			// empty string is how the API asks for none.
+			config.Entrypoint = []string{""}
+		}
+		return
+	}
+	if len(config.Cmd) == 0 && len(oldImg.Cmd) > 0 {
+		// The same entrypoint was set by hand, which is the only way the
+		// image's command goes missing. Keep it so the command stays away.
+		return
+	}
+	config.Entrypoint = nil
+	if slices.Equal(config.Cmd, oldImg.Cmd) {
+		config.Cmd = nil
 	}
 }
 
