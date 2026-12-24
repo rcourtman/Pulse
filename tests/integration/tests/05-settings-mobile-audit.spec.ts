@@ -333,6 +333,40 @@ test.describe("Settings mobile optimization audit", () => {
     });
   }
 
+  test("organizations that share a long name do not widen the page", async ({
+    page,
+  }) => {
+    test.skip(!MULTI_TENANT_ENABLED, "Only multi-tenant builds have the switcher");
+    // Same-named organizations are told apart by ID, which makes the selected
+    // option far wider than a phone. Only the browser's own control holds it.
+    const displayName =
+      "Northern Regional Operations and Field Support Workspace";
+    await page.route("**/api/orgs", (route) =>
+      route.fulfill({
+        json: [
+          { id: "default", displayName },
+          { id: "northern-regional-operations", displayName },
+        ],
+      }),
+    );
+    await page.setViewportSize(MOBILE_VIEWPORTS[0]);
+    await page.goto("/settings/system-general", {
+      waitUntil: "domcontentloaded",
+    });
+    const switcher = page.getByRole("combobox", {
+      name: "Organization",
+      exact: true,
+    });
+    await expect(switcher.locator("option:checked")).toHaveText(
+      `${displayName} (default)`,
+      { timeout: 20_000 },
+    );
+    const audit = await auditSettingsAtBottom(page);
+    expect(audit.pageWidth, JSON.stringify(audit)).toBeLessThanOrEqual(
+      audit.viewportWidth + 1,
+    );
+  });
+
   test("mobile Settings navigation is viewport-bounded and independently scrollable", async ({
     page,
   }) => {
