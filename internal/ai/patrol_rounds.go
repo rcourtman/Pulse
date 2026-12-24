@@ -475,9 +475,12 @@ func patrolRoundRunning(resource unifiedresources.Resource, settling bool) (Patr
 
 func patrolRoundHealth(resource unifiedresources.Resource) (PatrolRoundState, string) {
 	summary := strings.TrimSpace(resource.IncidentSummary)
+	riskState, riskSummary := patrolRoundRisk(resource)
 	switch {
 	case (resource.IncidentSeverity == storagehealth.RiskWarning || resource.IncidentSeverity == storagehealth.RiskCritical) && summary != "":
 		return PatrolRoundAttention, strings.TrimSuffix(summary, ".") + "."
+	case riskState != PatrolRoundOK:
+		return riskState, riskSummary
 	case resource.Status == unifiedresources.StatusOffline:
 		return PatrolRoundNote, "Not available."
 	case resource.Status == unifiedresources.StatusUnknown:
@@ -485,6 +488,43 @@ func patrolRoundHealth(resource unifiedresources.Resource) (PatrolRoundState, st
 	default:
 		return PatrolRoundOK, "No sign of trouble."
 	}
+}
+
+// patrolRoundRisk reads what Pulse concluded from a disk's own health report or
+// a pool's state. Proxmox disks and ZFS pools carry it here, not as an incident.
+func patrolRoundRisk(resource unifiedresources.Resource) (PatrolRoundState, string) {
+	state, found := PatrolRoundOK, ""
+	consider := func(code string, severity storagehealth.RiskLevel, summary string) {
+		summary = strings.TrimSpace(summary)
+		if state == PatrolRoundAttention || summary == "" {
+			return
+		}
+		if severity != storagehealth.RiskWarning && severity != storagehealth.RiskCritical {
+			return
+		}
+		switch code {
+		case "capacity_runway_low":
+			// The disk space check answers for this.
+		case "raid_rebuilding", "zfs_resilver_active", "unraid_sync_active", "unraid_no_parity":
+			// Work in progress, or a layout somebody chose.
+			if state == PatrolRoundOK {
+				state, found = PatrolRoundNote, strings.TrimSuffix(summary, ".")+"."
+			}
+		default:
+			state, found = PatrolRoundAttention, strings.TrimSuffix(summary, ".")+"."
+		}
+	}
+	if resource.PhysicalDisk != nil && resource.PhysicalDisk.Risk != nil {
+		for _, reason := range resource.PhysicalDisk.Risk.Reasons {
+			consider(reason.Code, reason.Severity, reason.Summary)
+		}
+	}
+	if resource.Storage != nil && resource.Storage.Risk != nil {
+		for _, reason := range resource.Storage.Risk.Reasons {
+			consider(reason.Code, reason.Severity, reason.Summary)
+		}
+	}
+	return state, found
 }
 
 func (p *PatrolService) patrolRoundDisk(resource unifiedresources.Resource, inside *unifiedresources.Resource, now time.Time) (PatrolRoundState, string) {

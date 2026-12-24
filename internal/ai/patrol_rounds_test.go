@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
@@ -380,5 +382,50 @@ func TestPatrolRoundLooksAtANodeAndItsAgentOnce(t *testing.T) {
 	}
 	if check := h.check(round.Resources[0].ResourceID, PatrolRoundSecurity); check.State != PatrolRoundOK {
 		t.Fatalf("updates = %+v", check)
+	}
+}
+
+func TestPatrolRoundNamesFailedDisksAndPools(t *testing.T) {
+	disk := func(id, health string) unifiedresources.Resource {
+		return unifiedresources.Resource{
+			ID: id, Name: id, Type: unifiedresources.ResourceTypePhysicalDisk, Status: unifiedresources.StatusWarning,
+			PhysicalDisk: &unifiedresources.PhysicalDiskMeta{
+				Health: health,
+				Risk: unifiedresources.PhysicalDiskRiskFromAssessment(
+					storagehealth.AssessPhysicalDisk(models.PhysicalDisk{Model: "WD Red", Type: "sata", Health: health, Wearout: -1})),
+			},
+		}
+	}
+	storage := func(id string, assessment storagehealth.Assessment) unifiedresources.Resource {
+		return unifiedresources.Resource{
+			ID: id, Name: id, Type: unifiedresources.ResourceTypeStorage, Status: unifiedresources.StatusWarning,
+			Storage: &unifiedresources.StorageMeta{Risk: unifiedresources.StorageRiskFromAssessment(assessment)},
+		}
+	}
+	h := newRoundHarness(t,
+		disk("failed-disk", "FAILED"),
+		disk("good-disk", "PASSED"),
+		storage("faulted-pool", storagehealth.AssessZFSPool(models.ZFSPool{
+			Name: "tank", State: "DEGRADED", Devices: []models.ZFSDevice{{Name: "sdb2", State: "FAULTED"}},
+		})),
+		storage("full-datastore", storagehealth.AssessPBSDatastore(models.PBSDatastore{Name: "vault", Status: "available", Usage: 97})),
+		storage("syncing-array", storagehealth.Assessment{Level: storagehealth.RiskWarning, Reasons: []storagehealth.Reason{
+			{Code: "unraid_sync_active", Severity: storagehealth.RiskWarning, Summary: "Unraid parity check is running"},
+		}}),
+	)
+	h.round(0)
+	for id, want := range map[string]struct {
+		state PatrolRoundState
+		says  string
+	}{
+		"failed-disk":    {PatrolRoundAttention, "FAILED"},
+		"good-disk":      {PatrolRoundOK, "No sign of trouble."},
+		"faulted-pool":   {PatrolRoundAttention, "sdb2 is FAULTED"},
+		"full-datastore": {PatrolRoundOK, "No sign of trouble."},
+		"syncing-array":  {PatrolRoundNote, "parity check is running"},
+	} {
+		if got := h.check(id, PatrolRoundHealth); got.State != want.state || !strings.Contains(got.Summary, want.says) {
+			t.Errorf("%s: got %s %q, want %s mentioning %q", id, got.State, got.Summary, want.state, want.says)
+		}
 	}
 }

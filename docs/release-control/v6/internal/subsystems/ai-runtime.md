@@ -9337,6 +9337,10 @@ turned off separately.
   where AI is on and Patrol is turned off (`patrolWasTurnedOff`), because Patrol is on by
   default and a person chose that. The file keeps the choice, so a later change to the AI
   settings doesn't turn them on. Update schedules and instructions run either way.
+- Disk and storage health reads the incident first, then the risk Pulse worked out
+  (`PhysicalDisk.Risk`, `Storage.Risk`). Proxmox disks and ZFS pools carry only the risk.
+  A rebuild, a running sync and an array without parity are notes, and a full datastore
+  is left to the disk space check.
 
 Proof: `internal/ai/patrol_rounds_test.go`.
 
