@@ -83,8 +83,8 @@ func configTransferUserManagesOrganization(cfg *config.Config, req *http.Request
 // binding or owner, and anyone can build an archive. It therefore needs the
 // authority that issuing them directly needs: instance administration for a
 // user (ensureAdminSession), which a tenant's own owners and admins do not
-// carry, and instance-wide full access for an API token, as for regenerating
-// every token. Any other admitted caller restores the remaining sections.
+// carry, and instance-wide full access without an expiry for an API token, as
+// for regenerating every token. Any other admitted caller restores the remaining sections.
 func keepImportAccessCredentials(req *http.Request) {
 	*req = *req.WithContext(apicontext.WithImportKeepingAccessCredentials(req.Context()))
 }
@@ -120,7 +120,7 @@ func (r *Router) authorizeConfigTransfer(w http.ResponseWriter, req *http.Reques
 			respondMissingScope(w, scope)
 			return false
 		}
-		if op == configTransferImport && !tokenHasInstanceWideAuthority(record) {
+		if op == configTransferImport && (!tokenHasInstanceWideAuthority(record) || record.ExpiresAt != nil) {
 			keepImportAccessCredentials(req)
 		}
 		// Neither credential here passes through CheckAuth; an import archive

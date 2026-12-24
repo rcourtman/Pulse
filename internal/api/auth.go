@@ -79,8 +79,12 @@ func (s *ssoAuthSnapshot) normalizeCollections() {
 var authSSOState = struct {
 	mu         sync.RWMutex
 	byConfigID map[string]ssoAuthSnapshot
+	// loadFailed names the configs whose saved SSO providers could not be
+	// read, so it is unknown whether sign-in was required.
+	loadFailed map[string]bool
 }{
 	byConfigID: make(map[string]ssoAuthSnapshot),
+	loadFailed: make(map[string]bool),
 }
 
 func authConfigID(cfg *config.Config) string {
@@ -134,6 +138,27 @@ func setSSOAuthSnapshot(cfg *config.Config, ssoCfg *config.SSOConfig) {
 	authSSOState.mu.Lock()
 	authSSOState.byConfigID[configID] = buildSSOAuthSnapshot(ssoCfg)
 	authSSOState.mu.Unlock()
+}
+
+func setSSOAuthLoadFailed(cfg *config.Config, failed bool) {
+	configID := authConfigID(cfg)
+	if configID == "" {
+		return
+	}
+
+	authSSOState.mu.Lock()
+	defer authSSOState.mu.Unlock()
+	if failed {
+		authSSOState.loadFailed[configID] = true
+	} else {
+		delete(authSSOState.loadFailed, configID)
+	}
+}
+
+func ssoLoadFailedForAuth(cfg *config.Config) bool {
+	authSSOState.mu.RLock()
+	defer authSSOState.mu.RUnlock()
+	return authSSOState.loadFailed[authConfigID(cfg)]
 }
 
 func getSSOAuthSnapshot(cfg *config.Config) ssoAuthSnapshot {
@@ -957,6 +982,10 @@ func checkAuth(cfg *config.Config, w http.ResponseWriter, r *http.Request, write
 	if cfg.AuthUser == "" && cfg.AuthPass == "" && !cfg.HasAPITokens() && cfg.ProxyAuthSecret == "" {
 		if hasEnabledSSOProvidersForAuth(cfg) {
 			log.Debug().Msg("SSO enabled without local credentials, authentication required")
+		} else if ssoLoadFailedForAuth(cfg) {
+			// The unreadable file may hold the only sign-in method. The load
+			// error already says how to restore it.
+			log.Debug().Msg("Saved SSO configuration could not be read, authentication required")
 		} else if hostedModeEnabledFromEnv() {
 			// A hosted runtime always enforces authentication, as
 			// configTransferAuthenticationConfigured already says. Its users

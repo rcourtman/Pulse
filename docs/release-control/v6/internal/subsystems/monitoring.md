@@ -11925,3 +11925,11 @@ does not report still counts as before. Proof: `state_host_test.go`.
 parsing as `NewClient`. The settings API compares it to see whether an edit moves a saved
 secret to another address. Polling is unchanged.
 Proof: `internal/api/platform_connection_secret_address_test.go`.
+
+### Docker command acknowledgements follow the host's token (24 December 2026)
+
+`acknowledgeDockerCommand` refuses a token other than the one recorded for the command's
+host. Each report records its token before a command is handed out, so an agent whose
+token was replaced still matches. Such an agent has a host record with a new ID, and its
+acknowledgement under its own agent ID is now accepted. Hosts without a recorded token
+accept any caller the route admits. Proof: `docker_command_token_test.go`.

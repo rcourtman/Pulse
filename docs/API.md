@@ -1101,8 +1101,8 @@ Request body:
 
 Import replaces the included settings. It is not an idempotent merge. The
 archive's API tokens and SSO configuration are restored only for an instance
-administrator sign-in or a full-access (`*`) API token that is not bound to a
-non-default organization. A tenant manager who is not an instance administrator
+administrator sign-in or a full-access (`*`) API token that has no expiry and is not
+bound to a non-default organization. A tenant manager who is not an instance administrator
 and any other API token restore the remaining sections, keep the destination's
 own tokens and SSO configuration, and receive
 `"accessCredentialsRestored": false`. HTTP 500
@@ -1757,6 +1757,12 @@ with **no expiry**. Choose a lifetime to suit the job. Editing a token does not
 change its expiry, and rotation keeps the original [expiry](#checking-a-saved-tokens-expiry) rather than starting
 a new lifetime.
 
+An API token cannot create a token that outlives it. When the caller expires,
+the new token expires no later, and `record.expiresAt` shows the time. An expiring
+token gets `403` when it rotates, or adds scopes to, a token that outlives it, and
+when it calls `regenerate-token`. Tokens in agent install commands keep working
+after the token that requested them expires.
+
 ### List API Tokens
 `GET /api/security/tokens` (admin, `settings:read`)
 
@@ -1778,8 +1784,8 @@ Returns metadata for a single configured API token without its raw secret, or `4
 
 Send `name`, `scopes` or both. Sending neither returns `400`. A rename keeps
 scopes when `scopes` is omitted or `null`. Blank names, empty or unknown scopes,
-or mixing `*` with other scopes return `400`. API-token callers changing scopes
-must hold every existing and requested scope. Changes apply on the token's next
+or mixing `*` with other scopes return `400`. API-token callers
+must hold every existing scope, also for a rename, and every requested scope. Changes apply on the token's next
 request. ID, secret, expiry and organization bindings stay unchanged.
 
 ### Rotate API Token
@@ -1853,7 +1859,7 @@ Callers need an admin session, or an API token with the `settings:write` scope; 
 
 Replaces every stored API token with one new full-access token. All other
 tokens stop working. An API token may call this only if it has full-access
-scope (`*`) and is not bound to a non-default organization; any other token
+scope (`*`), has no expiry and is not bound to a non-default organization. Any other token
 gets `403`, and should use `POST /api/security/tokens/{id}/rotate` to replace
 just itself.
 
@@ -1946,8 +1952,8 @@ Returns `204 No Content` on success.
 
 Requires a valid bootstrap token (header `X-Setup-Token`) or an authenticated session.
 When authentication is already configured, a request that would change credentials
-(`force: true`) from an API token needs an instance-wide full-access token, and any
-other token gets `403`. Rotating administrator credentials invalidates existing
+(`force: true`) from an API token needs an instance-wide full-access token without an
+expiry, and any other token gets `403`. Rotating administrator credentials invalidates existing
 administrator sessions immediately.
 
 ```json
@@ -2746,6 +2752,8 @@ Runs a focused investigation for an alert payload (used by the UI).
     `destination_not_allowed` when an organization administrator names an
     address on the Pulse server itself.
 - `DELETE /api/ai/patrol/app?resource_id={resource_id}` (`settings:write`)
+  - Signed-in users need to be an administrator of Pulse or of the organization
+    for all three. Everyone else gets `403`.
 - `GET /api/ai/patrol/updates` (`ai:execute`)
   - Returns `resources`: the machines, VMs, LXC containers and Docker containers,
     each with `resource_id`, `name`, `type`, `status` and, when it has a schedule,

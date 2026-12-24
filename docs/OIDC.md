@@ -421,7 +421,7 @@ Managing saved SSO providers controls who can sign in and which roles (including
 - **Browser and proxy sessions:** All SSO management endpoints require user-administrator authority (`admin` permission on users).
 - **Reading providers and previewing SAML metadata:** `GET /api/security/sso/providers`, `GET /api/security/sso/providers/{id}`, and `POST /api/security/sso/providers/metadata/preview` require `settings:read` for API tokens.
 - **Testing a provider connection:** `POST /api/security/sso/providers/test` requires `settings:write` for API tokens.
-- **Creating, updating, or deleting providers:** `POST /api/security/sso/providers` and `PUT`/`DELETE /api/security/sso/providers/{id}` require an instance-wide full-access (`*`) API token that is unbound or bound only to the `default` organization. A narrower `settings:write` token or a token bound to a non-default organization is refused with HTTP 403.
+- **Creating, updating, or deleting providers:** `POST /api/security/sso/providers` and `PUT`/`DELETE /api/security/sso/providers/{id}` require an instance-wide full-access (`*`) API token that has no expiry and is unbound or bound only to the `default` organization. A narrower `settings:write` token, an expiring token or a token bound to a non-default organization is refused with HTTP 403.
 
 ### `invalid_client` after saving an OIDC provider
 

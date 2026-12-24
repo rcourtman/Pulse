@@ -15924,3 +15924,15 @@ change. Proof: `internal/api/patrol_updates_test.go`.
 blank `clientSecret`. Every other edit keeps saved secrets as before. The shared update flow
 decodes requests onto a masked record, so an omitted secret counts as a kept one.
 Proof: `internal/api/platform_connection_secret_address_test.go`.
+
+### Refusals from tighter token and role checks (24 December 2026)
+
+No route or field is added. `403` is new in these cases: `/api/ai/patrol/app`
+for anyone who does not manage the organization; `/api/ai/patrol/cost-preview` and `/api/ai/patrol/model-guidance` for anyone who is not
+an instance administrator; a token renaming one with more scopes; an expiring token
+rotating or widening one that outlives it, or calling `regenerate-token` or a forced
+`quick-setup`; and `docker_command_token_mismatch` when a Docker command is acknowledged
+with another agent's token. `POST /api/security/tokens` from an expiring token succeeds
+with `record.expiresAt` no later than the caller's. In `GET /api/security/status`,
+`settingsCapabilities` no longer offers token, SSO, role, user or audit pages to a proxy
+user whom their routes refuse. Proof: `internal/api/token_and_role_checks_test.go`.

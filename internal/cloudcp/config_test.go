@@ -226,6 +226,7 @@ func TestLoadConfig_TrustedProxyCIDRs(t *testing.T) {
 		{"deduplicate selected setting", " 172.30.0.2/32, ,172.30.0.2/32 ", "172.30.8.0/21", []string{"172.30.0.2/32"}},
 		{"invalid CP does not fall through", "not-a-proxy", "172.30.8.0/21", []string{"not-a-proxy"}},
 		{"empty entries do not fall through", ", ,", "172.30.8.0/21", nil},
+		{"ranges covering every address are dropped", "0.0.0.0/0, 172.30.0.2/32, ::/0, ::ffff:0:0/96", "172.30.8.0/21", []string{"172.30.0.2/32"}},
 		{"unconfigured", "", "", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -6151,3 +6151,28 @@ Audit webhook logs mask credentials in the URL, also inside error text, with the
 as alert webhooks. The rules now live in `pkg/securityutil/webhook_url_redaction.go`.
 Proof: `internal/api/platform_connection_secret_address_test.go`,
 `pkg/audit/webhook_redaction_test.go`.
+
+### Tighter token and role checks (24 December 2026)
+
+- `ensureAdminSession`, `ensureOrgAdminSession` and `requestCarriesInstanceAuthority`
+  hold a proxy user without the admin role to the session rule: refused, unless an RBAC
+  administrator grant applies or, on organization routes, the user manages that
+  organization. Without a role header every proxy user stays an administrator. A
+  validated API token is judged by the token.
+- Patrol cost and model details need the settings check of the AI settings handlers.
+  Patrol app connections need the organization settings check, so an organization's own
+  administrators keep them. The outbound limit on them stays as a second barrier.
+- A token never creates one that outlives it. An expiring token cannot rotate a
+  longer-lived token, add scopes to one, regenerate the inventory or rerun setup, and
+  its configuration import leaves the archive's tokens and SSO settings out. It cannot
+  change SSO providers either.
+  Agent install, enrollment and action runner credentials stay lasting by design.
+- Renaming a token needs every scope that token holds, as changing its scopes does.
+- A token may acknowledge a Docker command only when the command's host reports with it.
+- While `sso.enc` cannot be read, an installation without another sign-in method no
+  longer admits local callers. `docs/TROUBLESHOOTING.md` describes recovery.
+
+Proofs: `internal/api/token_and_role_checks_test.go`,
+`TestSSOLoadFailureRequiresSignInFromLoopback` in
+`internal/api/sso_recovery_admission_test.go`, `TestSecurityStatusUsesRBACForProxyCapabilities`
+and `internal/monitoring/docker_command_token_test.go`.

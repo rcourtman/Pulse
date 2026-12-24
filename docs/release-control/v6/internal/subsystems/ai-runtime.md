@@ -9484,3 +9484,11 @@ update still stops the schedule, and nothing starts after the window closes.
 
 Proofs: `TestPatrolTriesASkippedUpdateThroughTheWindow` and
 `TestPatrolInstallsOnceABusyMachineIsFree` in `internal/ai/patrol_updates_test.go`.
+
+### Patrol settings reads need an administrator (24 December 2026)
+
+The Patrol cost preview and the model guidance apply the settings check of the AI settings
+handlers to signed-in users too. `HandlePatrolApp` applies the organization settings check,
+so an organization's own administrators keep their app connections. Only the Patrol setup panel and
+**Settings** request the first two, and both are shown to administrators only. Proof:
+`TestSignedInViewersAreRefusedPatrolSettings` in `internal/api/token_and_role_checks_test.go`.

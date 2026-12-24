@@ -757,6 +757,7 @@ describe('docsLinks', () => {
     expect(app.split('- `DELETE')[0]).toContain(
       '`destination_not_allowed` when an organization administrator',
     );
+    expect(app.split('- `DELETE')[1]).toContain('need to be an administrator of Pulse');
     // A schedule is a standing approval, so its gate has to be stated.
     expect(apiReference).toContain('- `GET /api/ai/patrol/updates` (`ai:execute`)');
     expect(apiReference).toContain('`fix_host_id`');

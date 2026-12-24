@@ -285,7 +285,7 @@ func (r *Router) ensureSSOConfigLocked() *config.SSOConfig {
 			cfg, err := r.persistence.LoadSSOConfig()
 			if err != nil {
 				r.ssoAuthLoadFailed.Store(true)
-				log.Error().Err(err).Msg("Failed to load SSO config from persistence")
+				log.Error().Err(err).Msg("Failed to load SSO config from persistence. Pulse requires sign-in and SSO sign-in is unavailable until sso.enc can be read: restore sso.enc, or the .encryption.key it was saved with, from a backup of the data directory, check that the Pulse user can read both, then restart Pulse")
 			}
 			current = cfg
 		}
@@ -310,6 +310,7 @@ func (r *Router) ensureSSOConfigLocked() *config.SSOConfig {
 
 	r.publishSSOConfigLocked(current)
 	setSSOAuthSnapshot(r.config, current)
+	setSSOAuthLoadFailed(r.config, r.ssoAuthLoadFailed.Load())
 	return current
 }
 

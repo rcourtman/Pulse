@@ -10772,3 +10772,11 @@ container's status as unknown. The backup rule for updates and recovery data are
 `internal/api/truenas_handlers.go` and `internal/api/vmware_handlers.go` ask for the password
 or key again when a connection's address changes. Storage, backup and recovery data from these
 connections are unchanged.
+
+### Configuration imports from an expiring token leave access settings alone (24 December 2026)
+
+`authorizeConfigTransfer` lets an API token restore an archive's API tokens and SSO settings
+only when that token has instance-wide full access and no expiry. Any other import restores
+the remaining sections and reports `accessCredentialsRestored: false`, so recovering a whole
+server needs an administrator sign-in or a full-access token without an expiry. Proof:
+`TestConfigImportTokenAuthorityBoundsAccessCredentials`.
