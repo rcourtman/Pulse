@@ -914,8 +914,8 @@ func (m *Monitor) evaluateMockHostAgents(scope mockModeScope, hosts []models.Hos
 // under the same lock and mode check. Nested Docker-in-LXC hosts are named
 // after their guest's VMID, so a runtime mock config change can drop a host
 // from the estate; it then goes through HandleDockerHostRemoved, as a deleted
-// live host does. pruneStaleDockerAlerts clears the same alerts, but only when
-// something reads state, so an unwatched stack would keep them active.
+// live host does. pruneStaleDockerAlerts would not close its alerts: it acts
+// only on hosts recorded as removed.
 func (m *Monitor) evaluateMockDockerHosts(scope mockModeScope, hosts []models.DockerHost, fixtureRevision uint64) {
 	m.mockHostAgentsMu.Lock()
 	defer m.mockHostAgentsMu.Unlock()

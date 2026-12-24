@@ -3377,6 +3377,7 @@ func TestSchedulerScrapeShowsHeldPostPlanWork(t *testing.T) {
 		}()
 		seedRemovedHost := func(id string) {
 			host := models.DockerHost{ID: id, DisplayName: id}
+			m.state.AddRemovedDockerHost(models.RemovedDockerHost{ID: id, RemovedAt: time.Now()})
 			for i := 0; i < 3; i++ {
 				manager.HandleDockerHostOffline(host)
 			}

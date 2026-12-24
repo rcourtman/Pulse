@@ -5500,10 +5500,8 @@ were already open stay open until the host reports again.
 Mock Docker hosts also keep the live removal boundary. Nested Docker-in-LXC
 hosts are named after their guest's VMID, so a runtime mock config change can
 drop one from the estate; `evaluateMockDockerHosts` then routes it through
-`HandleDockerHostRemoved`, as a deleted live host is. `pruneStaleDockerAlerts`
-clears the same alerts, but only on a state read or subscribed broadcast, so an
-unwatched stack would otherwise keep them active for `/api/alerts/active`,
-Patrol and escalations. The Docker pass shares the host-agent pass's lock and
+`HandleDockerHostRemoved`, as a deleted live host is. Nothing else would close
+them, because `pruneStaleDockerAlerts` acts only on hosts recorded as removed. The Docker pass shares the host-agent pass's lock and
 mock-mode check, and leaving mock mode removes the fixture Docker hosts too, so
 a pass in flight cannot leave Docker alerts behind in live mode.
 `TestMockDockerHostLeavingFixtureUsesRemovalLifecycle`,
@@ -5680,8 +5678,12 @@ through it:
   `pollGuestSnapshots`, whose guest inventory is the fixture read view in mock
   mode;
 - `checkConnectionAlerts`, whose ledger lists fixture connections in mock mode;
-- `pruneStaleDockerAlerts`, which removes Docker alerts for hosts missing from
-  the read view;
+- `pruneStaleDockerAlerts`, which removes Docker alerts for hosts that are
+  missing from the read view and were removed from Pulse, themselves or with
+  their machine. Missing alone is not enough: Docker hosts are not saved, so
+  after a restart or reload none is known until its agent reports, and a dead
+  agent never does. Its alerts stay open
+  (`TestRestartKeepsAlertsOfADockerHostThatHasNotReported`);
 - the resource-store refresh. `updateResourceStore` and
   `updateResourceStoreForRead` take the scope of the state they rebuild from
   (`currentStateWithScope` for `GetState`), and the unified alert sync
