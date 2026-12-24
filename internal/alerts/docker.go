@@ -971,6 +971,11 @@ func describeDockerContainerState(container models.DockerContainer) string {
 		if container.OOMKilled != nil && *container.OOMKilled {
 			return "is restarting after running out of memory"
 		}
+		if container.StartedAt == nil {
+			// The agent could not read the container's details, so the exit
+			// code is missing rather than 0.
+			return "is restarting"
+		}
 		return fmt.Sprintf("is restarting after exiting with code %d", container.ExitCode)
 	case "created":
 		return "was created but has not started"

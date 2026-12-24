@@ -2,12 +2,14 @@ package alerts
 
 import (
 	"testing"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
 func TestDockerContainerStateAlertWording(t *testing.T) {
 	oom := true
+	started := time.Now().Add(-time.Minute)
 	tests := []struct {
 		name      string
 		container models.DockerContainer
@@ -28,7 +30,7 @@ func TestDockerContainerStateAlertWording(t *testing.T) {
 		},
 		{
 			name:      "restarting",
-			container: models.DockerContainer{State: "restarting", Status: "Restarting (3) 1 second ago", ExitCode: 3},
+			container: models.DockerContainer{State: "restarting", Status: "Restarting (3) 1 second ago", ExitCode: 3, StartedAt: &started},
 			message:   "Docker container 'app' is restarting after exiting with code 3",
 			summary:   "Restarting after exiting with code 3",
 		},
@@ -46,9 +48,15 @@ func TestDockerContainerStateAlertWording(t *testing.T) {
 		},
 		{
 			name:      "state changed while the agent read it",
-			container: models.DockerContainer{State: "restarting", ExitCode: 3},
+			container: models.DockerContainer{State: "restarting", ExitCode: 3, StartedAt: &started},
 			message:   "Docker container 'app' is restarting after exiting with code 3",
 			summary:   "Restarting after exiting with code 3",
+		},
+		{
+			name:      "details could not be read",
+			container: models.DockerContainer{State: "restarting", Status: "Restarting (137) 5 seconds ago"},
+			message:   "Docker container 'app' is restarting",
+			summary:   "Restarting",
 		},
 	}
 	for _, tt := range tests {
