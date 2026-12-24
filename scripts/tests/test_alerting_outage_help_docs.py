@@ -58,11 +58,11 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             self.assertIn(f"**{label}**", section)
         self.assertIn("label: 'Last seen'", machine_model)
         self.assertIn(
-            "For Pulse Agent machines, Last seen does not tell you when readings were collected.",
+            "After an outage, an agent can still be sending readings it collected earlier.",
             machines_table,
         )
         self.assertIn(
-            "After an outage, a recent time can reflect a queued report.",
+            "title={props.column.id === 'lastSeen' ? LAST_SEEN_HELP : undefined}",
             machines_table,
         )
         self.assertIn("**Last seen**", section)
