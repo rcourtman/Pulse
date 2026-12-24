@@ -1557,8 +1557,6 @@ func TestUpdateContainerLeavesThePodmanEntrypointToTheImage(t *testing.T) {
 	}
 }
 
-// Docker reports a crash-looping container as running between two crashes, so
-// a single look can catch it up. Restart counts tell the two apart.
 // Without a restart policy a replacement that crashes after the first look just
 // stops, so the update has to look again before it reports success.
 func TestUpdateRollsBackAReplacementThatStopsAfterTheFirstLook(t *testing.T) {
@@ -1603,18 +1601,26 @@ func TestUpdateRollsBackAReplacementThatStopsAfterTheFirstLook(t *testing.T) {
 	}
 }
 
+// Docker reports a crash-looping container as running between two crashes, so
+// a single look can catch it up. Restart counts tell the two apart.
 func TestUpdateRollsBackAReplacementThatKeepsRestarting(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		restarts []int // restart count at each look after the start; the last repeats
+		restarts []int    // restart count at each look after the start; the last repeats
+		health   []string // health at each look, the last repeats, none if empty
 		wantOK   bool
 	}{
-		{"never restarts", []int{0}, true},
-		{"restarts once to finish an upgrade", []int{1}, true},
-		{"caught running between crashes", []int{4, 6}, false},
-		{"restarts once after the first look", []int{0, 1}, true},
-		{"crashes about every twelve seconds", []int{0, 1, 2}, false},
-		{"crashes twice after the first look", []int{0, 2}, false},
+		{"never restarts", []int{0}, nil, true},
+		{"restarts once to finish an upgrade", []int{1}, nil, true},
+		{"caught running between crashes", []int{4, 6}, nil, false},
+		{"restarts once after the first look", []int{0, 1}, nil, true},
+		{"crashes about every twelve seconds", []int{0, 1, 2}, nil, false},
+		{"crashes twice after the first look", []int{0, 2}, nil, false},
+		{"settles after early restarts", []int{3}, nil, true},
+		{"crash loop that never leaves starting", []int{0, 0, 1, 1, 2}, []string{"starting"}, false},
+		{"slow start without a restart", []int{0}, []string{"starting"}, true},
+		{"healthy again after one restart", []int{0, 0, 1, 1}, []string{"starting", "healthy", "starting", "healthy"}, true},
+		{"unhealthy after one restart", []int{0, 0, 1, 1}, []string{"starting", "healthy", "starting", "unhealthy"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			swap(t, &sleepFn, func(time.Duration) {})
@@ -1631,6 +1637,9 @@ func TestUpdateRollsBackAReplacementThatKeepsRestarting(t *testing.T) {
 						inspect.Image = "sha256:new0000000000"
 						if started {
 							inspect.RestartCount = tc.restarts[min(looks, len(tc.restarts)-1)]
+							if len(tc.health) > 0 {
+								inspect.State.Health = &containertypes.Health{Status: containertypes.HealthStatus(tc.health[min(looks, len(tc.health)-1)])}
+							}
 							looks++
 						}
 					}
@@ -1664,8 +1673,12 @@ func TestUpdateRollsBackAReplacementThatKeepsRestarting(t *testing.T) {
 			if result.Success != tc.wantOK || result.RolledBack == tc.wantOK {
 				t.Fatalf("success=%t rolledBack=%t error=%q, want success=%t", result.Success, result.RolledBack, result.Error, tc.wantOK)
 			}
-			if !tc.wantOK && (len(removed) != 1 || removed[0] != "new123" || !strings.Contains(result.Error, "keeps restarting")) {
-				t.Fatalf("removed=%v error=%q, want the replacement removed for restarting", removed, result.Error)
+			wantError := "keeps restarting"
+			if len(tc.health) > 0 && tc.health[len(tc.health)-1] == "unhealthy" {
+				wantError = "unhealthy"
+			}
+			if !tc.wantOK && (len(removed) != 1 || removed[0] != "new123" || !strings.Contains(result.Error, wantError)) {
+				t.Fatalf("removed=%v error=%q, want the replacement removed with %q", removed, result.Error, wantError)
 			}
 		})
 	}

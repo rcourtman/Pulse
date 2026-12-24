@@ -5750,9 +5750,11 @@ inspect ends the wait and does not fail the update. The cap is the per-Agent
 
 Success also requires staying up. After the 5s check, and after health settles,
 a running replacement must pass one 15s interval without a restart. One restart
-starts a new interval, because some images restart themselves to finish an
-upgrade. A second restart, or a replacement that stops, is rolled back. A
-replacement still `starting` at the cap skips this, having been watched longer.
+starts the wait again, including the health wait, because some images restart
+themselves to finish an upgrade. A second restart at any point, or a replacement
+that stops, is rolled back. Restarts before the 5s check are forgiven if none
+follow. A replacement still `starting` at the cap skips the 15s interval, but
+its restarts during the wait still count.
 
 Verification: `TestDockerContainerUpdateAgentReadbackMustSupportRunningClaim`
 asserts both verification outcomes and unchanged successful execution.

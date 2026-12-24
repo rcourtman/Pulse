@@ -696,42 +696,12 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	verifyInspect, err := dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
 		return a.docker.ContainerInspect(callCtx, newContainerID)
 	})
-	if err == nil && wasRunning && replacementHealthStarting(verifyInspect) {
-		// Docker reports "starting" until the first probe passes, which with
-		// the default 30s interval is long after the crash window above, so
-		// an unhealthy replacement would otherwise never be rolled back.
-		reportProgress("Waiting for container health check...")
-		verifyInspect, err = a.waitForReplacementHealth(ctx, newContainerID, verifyInspect)
+	keepsRestarting := false
+	if err == nil && wasRunning {
+		verifyInspect, keepsRestarting, err = a.watchReplacement(ctx, newContainerID, verifyInspect, reportProgress)
 	}
 	if err == nil && verifyInspect.State == nil {
 		err = errors.New("missing replacement state")
-	}
-	keepsRestarting := false
-	if err == nil && wasRunning && replacementRunning(verifyInspect) && !replacementHealthStarting(verifyInspect) && !replacementUnhealthy(verifyInspect) {
-		// One early look misses a replacement that crashes after a few seconds,
-		// and one its restart policy brings straight back. An image may restart
-		// itself once to finish an upgrade, so keep looking until a whole
-		// interval passes without a restart, and call a second one a failure.
-		// An unhealthy replacement is rolled back below, and one whose check is
-		// still starting was already watched for the whole health wait.
-		reportProgress("Checking that the container stays up...")
-		restarts := verifyInspect.RestartCount
-		restartedBefore := restarts > 0
-		for err == nil && replacementRunning(verifyInspect) && !keepsRestarting {
-			sleepFn(dockerUpdateRestartRecheckDelay)
-			verifyInspect, err = dockerCallWithRetry(ctx, dockerCleanupCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
-				return a.docker.ContainerInspect(callCtx, newContainerID)
-			})
-			if err == nil && verifyInspect.State == nil {
-				err = errors.New("missing replacement state")
-			}
-			if err != nil || verifyInspect.RestartCount <= restarts {
-				break
-			}
-			keepsRestarting = restartedBefore || verifyInspect.RestartCount > restarts+1
-			restartedBefore = true
-			restarts = verifyInspect.RestartCount
-		}
 	}
 	if err != nil {
 		result.Error = fmt.Sprintf("Failed to inspect new container: %v", annotateDockerConnectionError(err))
@@ -1021,17 +991,58 @@ func replacementHealthStarting(inspect containertypes.InspectResponse) bool {
 		strings.EqualFold(strings.TrimSpace(string(inspect.State.Health.Status)), "starting")
 }
 
+// watchReplacement follows a started replacement until a whole interval passes
+// without a restart, or until it stops, turns unhealthy or keeps restarting.
+// One early look misses a replacement that crashes after a few seconds, and one
+// its restart policy brings straight back. An image may restart itself once to
+// finish an upgrade, so only a second restart counts as a failure. Restarts
+// before the first look are forgiven if they stop there.
+func (a *Agent) watchReplacement(ctx context.Context, containerID string, inspect containertypes.InspectResponse, reportProgress func(string)) (containertypes.InspectResponse, bool, error) {
+	allowedRestarts := max(1, inspect.RestartCount)
+	for replacementRunning(inspect) && !replacementUnhealthy(inspect) && inspect.RestartCount <= allowedRestarts {
+		var err error
+		if replacementHealthStarting(inspect) {
+			// Docker reports "starting" until the first probe passes, which
+			// with the default 30s interval is long after the first look, so
+			// an unhealthy replacement would otherwise never be rolled back.
+			reportProgress("Waiting for container health check...")
+			inspect, err = a.waitForReplacementHealth(ctx, containerID, inspect, allowedRestarts)
+			if err != nil {
+				return inspect, false, err
+			}
+			if replacementHealthStarting(inspect) {
+				// The wait ran out. It was longer than the interval below.
+				break
+			}
+			continue
+		}
+		reportProgress("Checking that the container stays up...")
+		restarts := inspect.RestartCount
+		sleepFn(dockerUpdateRestartRecheckDelay)
+		inspect, err = dockerCallWithRetry(ctx, dockerCleanupCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+			return a.docker.ContainerInspect(callCtx, containerID)
+		})
+		if err != nil {
+			return inspect, false, err
+		}
+		if inspect.RestartCount == restarts {
+			break
+		}
+	}
+	return inspect, inspect.RestartCount > allowedRestarts, nil
+}
+
 // waitForReplacementHealth polls a started replacement until its health check
-// leaves "starting", the container stops running or restarts, or the settle
-// cap elapses, returning the latest inspect for the caller's crash and health
+// leaves "starting", the container stops running or restarts more often than
+// allowed, or the settle cap elapses, returning the latest inspect for the caller's crash and health
 // checks. Inspects run under the settle cap, so reaching it mid-inspect ends
 // the wait rather than failing the update; the poll count also bounds the
 // loop when sleepFn does not sleep.
-func (a *Agent) waitForReplacementHealth(ctx context.Context, containerID string, inspect containertypes.InspectResponse) (containertypes.InspectResponse, error) {
+func (a *Agent) waitForReplacementHealth(ctx context.Context, containerID string, inspect containertypes.InspectResponse, allowedRestarts int) (containertypes.InspectResponse, error) {
 	settleCap := a.updateHealthSettleCap()
 	settleCtx, cancel := context.WithTimeout(ctx, settleCap)
 	defer cancel()
-	for polls := int(settleCap / dockerUpdateHealthPollInterval); polls > 0 && replacementHealthStarting(inspect); polls-- {
+	for polls := int(settleCap / dockerUpdateHealthPollInterval); polls > 0 && replacementHealthStarting(inspect) && inspect.RestartCount <= allowedRestarts; polls-- {
 		if settleCtx.Err() != nil {
 			break
 		}
