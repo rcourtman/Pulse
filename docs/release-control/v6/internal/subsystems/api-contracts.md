@@ -3867,7 +3867,12 @@ payload shape change when the portal presents compact client rows.
     `pulse-monitor@pve!pulse-*` tokens with privilege separation enabled, then
     apply `PVEAuditor`, optional `PulseMonitor`, and optional `/storage`
     `PVEDatastoreAdmin` ACLs to both `pulse-monitor@pve` and the concrete token
-    id. PBS scripts must grant `Audit` to both `pulse-monitor@pbs` and the
+    id. `POST /api/agent-install-command` accepts the additive
+    `backupsFromPBS` boolean for `type:"pve"` only and answers 400 for any other
+    type before it mints a token; it appends `--proxmox-backups-from-pbs` to the
+    command, and an absent or false value leaves the command unchanged. The
+    Proxmox VE dialog sends that field and `backupPerms` from one choice. PBS
+    scripts must grant `Audit` to both `pulse-monitor@pbs` and the
     concrete token id. Browser/runtime setup callers must not fork this into
     token-shared, token-unprivileged, or user-only ACL variants. For PVE,
     `PulseMonitor` privilege selection must prefer `VM.GuestAgent.Audit` on
@@ -11630,7 +11635,12 @@ duplicating the same `get/update/delete/list` transport logic in two files.
 The thin agent, docker, and guest metadata TypeScript models remain aliases
 over `ResourceMetadataRecord`; they must not grow empty local interface shells
 or imply a resource-specific wire shape until the backend payload actually
-adds one.
+adds one. The agent record adds one field, `customDisplayName`: the operator's
+name for a machine. `PUT /api/agents/metadata/{agentId}` trims it, refuses
+control characters and more than 100 characters, and treats an empty value as
+a return to the reported hostname. It is display-only metadata. It must not be
+projected onto the resource's name, display name, aliases or canonical
+identity, or be used to match, alert on or look up a host.
 Metadata `PUT` routes are partial-update contracts, not record replacement.
 `internal/api/metadata_handlers_shared.go` must decode a bounded object and
 retain field-presence information so changing or clearing `customUrl` cannot
@@ -15662,6 +15672,20 @@ and `internal/api/configapi/config_node_handlers.go` add optional PVE-only
 
 Verified by `TestPVEPhysicalDiskAgentOnlyCRUD`.
 
+The Settings client consumes it on saved PVE connections only (23 December
+2026): `PVENodeConfig.physicalDiskAgentOnly` in `frontend-modern/src/types/nodes.ts`
+loads into `NodeModalFormData` (`frontend-modern/src/components/Settings/useNodeModalState.ts`,
+absent reads as `false`), and saving an existing or manual PVE connection always
+sends an explicit `true` or `false` on `PUT`/`POST /api/config/nodes`, so turning
+the choice off is not lost to the omit-preserves rule. `buildNodeModalMonitoringPayload`
+never carries the field, because it also builds the guided setup-token request,
+whose strict decoder has no such field. The Manage dialog shows the
+"Read disks only from Pulse Agent" choice (`NodeModalMonitoringSection.tsx`) only
+when physical disk monitoring is on and the dialog is not in guided setup.
+Verified by `frontend-modern/src/api/__tests__/nodes.test.ts`,
+`frontend-modern/src/utils/__tests__/nodeModalPresentation.test.ts`,
+`NodeModalMonitoringSection.test.tsx` and `useNodeModalState.guidedSetup.test.ts`.
+
 ### Per-guest display-ignored metrics on `/api/guests/metadata` (22 December 2026)
 
 `config.GuestMetadata` (`internal/config/guest_metadata.go`) and
@@ -15877,3 +15901,17 @@ round already lists, so that a client names one machine once. The browser keeps
 Patrol in sight while `update_schedules` is above zero, instead of looking for an
 `automatic_updates` check, which is missing while the rounds are off.
 Proof: `patrol_rounds_test.go`, `patrolRounds.test.ts`.
+
+### Requested alerts on the wire (24 December 2026)
+
+Alerts may carry the types `requested-down`, `requested-disk`, `requested-disk-forecast`,
+`requested-cpu`, `requested-memory`, `requested-temperature` and `requested-app`, with the
+request in `metadata.request` and `metadata.requestId`. Delivery diagnosis and delivery
+events may carry the reason `already_requested`. The router hands each organization's alert
+manager to its Patrol service before watches start. No endpoint changed shape.
+
+### A container Proxmox cannot describe (24 December 2026)
+
+When Proxmox reports a container's status as unknown, the update view says that Proxmox
+isn't saying whether it is running. It no longer says to start it. Only the words of `gap`
+change. Proof: `internal/api/patrol_updates_test.go`.

@@ -3286,7 +3286,10 @@ Generated Proxmox setup-script, runtime host-agent setup, and installer
 auto-registration changes that affect backup visibility permissions are
 storage/recovery-adjacent: optional PVE `/storage` grants must remain effective
 for privilege-separated tokens by assigning the same `PVEDatastoreAdmin` role to
-both the service user and the concrete token id.
+both the service user and the concrete token id. An owner whose backups come from
+a PBS connection may leave that role off the token. Archives on Proxmox VE storage
+are then not listed, and no surface may read their absence as proof that no
+backup exists.
 Generated PVE setup-script smoke checks must run after those concrete token
 grants have been applied and must not skip or reorder the optional `/storage`
 backup-visibility grant path. If the smoke check fails, the script may fall
@@ -10264,6 +10267,13 @@ agent/guest probe or installed recovery. The normal HTTP contract
 `TestContractSupportBundleCredentialBoundary` and `log_bundle_test.go` cover the
 summary, scope denials, state preservation and configured-file/buffer fallbacks.
 
+### A machine's saved name is not a recovery identity
+
+`internal/api/host_metadata.go` accepts `customDisplayName`, a label for the
+Machines page only. Storage, backup and recovery records must keep matching
+hosts by reported hostname and ID, and must not read or export that label as
+host identity.
+
 ### Session read withdrawal is not job cancellation
 
 The existing protected API reads retain actual admitted browser-session
@@ -10745,3 +10755,14 @@ Back from another section returns to the same place in the storage and backup ta
 through `useAppShellScrollMemory` in `App.tsx`. Moving between Proxmox tabs keeps the
 place as before. No storage or recovery data changes.
 Proof: `useAppShellScrollMemory.test.tsx`.
+
+### A disk request is an alert of its own (24 December 2026)
+
+Asking Patrol about a disk raises `requested-disk` or `requested-disk-forecast` on the
+machine, through the wiring in `internal/api/router_ai_wiring.go`. Storage pools, backups,
+their alerts and recovery data are unchanged.
+
+### A container Proxmox cannot describe (24 December 2026)
+
+`internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
+container's status as unknown. The backup rule for updates and recovery data are unchanged.

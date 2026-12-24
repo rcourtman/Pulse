@@ -81,6 +81,7 @@ import {
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import {
   DockerHostQualifier,
+  dockerHostSortValue,
   dockerResourceMatchesHostScope,
   useDockerHostIdentities,
   type DockerHostIdentities,
@@ -88,11 +89,11 @@ import {
 import {
   DockerResourceNameCell,
   DockerStaleDataCue,
-  dockerHostName,
   dockerJoinValues,
   dockerResourceName,
   dockerStateTextToneClass,
   dockerTextValue,
+  useDockerResourceFilter,
   type DockerNativeTableProps,
 } from './DockerNativeTableShared';
 import {
@@ -102,7 +103,6 @@ import {
   dockerContainerPortsSummary,
   dockerContainerRestartAttentionLabel,
   dockerContainerRestartCountTitle,
-  filterDockerResources,
   getDockerContainerStaleNotice,
   getDockerHostContainersStaleNotice,
   mapDockerContainerStatus,
@@ -249,14 +249,13 @@ const updateStatusTitle = (resource: Resource): string => {
 const getDockerContainerSortValue = (
   resource: Resource,
   key: DockerContainerSortKey,
+  hosts: DockerHostIdentities,
 ): PlatformTableSortValue => {
   switch (key) {
     case 'container':
       return dockerResourceName(resource);
-    case 'host': {
-      const host = dockerHostName(resource);
-      return host === '—' ? null : host;
-    }
+    case 'host':
+      return dockerHostSortValue(resource, hosts);
     case 'runtime': {
       const runtime = runtimeSummary(resource);
       return runtime === '—' ? null : runtime;
@@ -410,11 +409,12 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
   const containerStaleNoticeFor = (resource: Resource): DockerStaleNotice | null =>
     getDockerContainerStaleNotice(resource, resolveParentHost(resource));
   const compareContainers = createDockerContainerComparator(containerStaleNoticeFor);
+  const filterResources = useDockerResourceFilter();
   const filterContainers = (
     resources: Resource[],
     search: string,
     status: DockerResourceStatusFilter,
-  ) => filterDockerResources(resources, search, status, containerStaleNoticeFor);
+  ) => filterResources(resources, search, status, containerStaleNoticeFor);
   const tableState = createPlatformTableFilterState({
     resources: () => props.resources,
     initialStatus: 'all' as DockerResourceStatusFilter,
@@ -512,9 +512,7 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
       // State sorts by the words the row shows, restart warning included.
       key === 'state'
         ? stateFor(resource).label
-        : key === 'host' && hostIdentities().qualifierFor(resource)
-          ? hostIdentities().labelFor(resource)
-          : getDockerContainerSortValue(resource, key),
+        : getDockerContainerSortValue(resource, key, hostIdentities()),
     ),
   );
   // Grouped-by-host view, mirroring the workloads table: preference persists
@@ -596,7 +594,7 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
     return [...groups.entries()]
       .map(([scope, rows]) => ({
         scope,
-        host: dockerHostName(rows[0]),
+        host: hostIdentities().nameFor(rows[0]),
         qualifier: hostIdentities().qualifierFor(rows[0]),
         label: hostIdentities().labelFor(rows[0]),
         hostResource: hostResourceByScope().get(scope),
@@ -735,7 +733,7 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
           return (
             <TableCell class={`${getPlatformTableCellClassForKind(column.kind)} text-base-content`}>
               <span class="flex min-w-0 max-w-full items-center gap-1" title={host()}>
-                <span class="min-w-0 truncate">{dockerHostName(resource)}</span>
+                <span class="min-w-0 truncate">{hostIdentities().nameFor(resource)}</span>
                 <DockerHostQualifier value={hostIdentities().qualifierFor(resource)} />
               </span>
             </TableCell>

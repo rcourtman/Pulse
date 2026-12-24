@@ -630,8 +630,10 @@ a mouse to see the breakdown:
   additional allocation.
 
 If the TrueNAS API supplies this breakdown, you don't need a Pulse agent to
-see it. The appliance's memory reading is separate from the reading for its VM
-on the Proxmox page.
+see it. Before `v6.12.0`, this is separate from the reading for its VM on the
+Proxmox page. From `v6.12.0`, if Pulse can match the appliance to one Proxmox VM
+and that VM has no Pulse agent, the Proxmox page uses this reading too and shows
+its source as **TrueNAS API**.
 
 A percentage alone doesn't give you the breakdown. If the bar is unavailable or
 **Reclaimable cache** is missing, use **Reporting** in TrueNAS itself. A missing

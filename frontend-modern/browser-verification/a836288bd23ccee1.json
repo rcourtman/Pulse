@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base_sha": "0468b7f57aeb0bcddeab14fc881b2ce02eb99062",
-  "verified_at": "2026-12-24T00:51:47Z",
+  "base_sha": "ab7b75922570b59b5ccc13ffebf35824ac39763e",
+  "verified_at": "2026-12-24T01:03:17Z",
   "result": "passed",
   "changed_paths": [
     "frontend-modern/src/features/summary/SummaryRows.tsx",

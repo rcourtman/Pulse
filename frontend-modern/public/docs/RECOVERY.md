@@ -406,8 +406,9 @@ evidence:
   a stronger claim.
 
 **Coverage counts do not mean Pulse sent an alert.** Workloads you deliberately
-leave out of backup jobs still appear. A VM with no readable recovery evidence
-can show **Unknown**, and one with only snapshots can show **Unprotected**.
+leave out of backup jobs still appear until you
+[exclude them from Coverage](#leave-a-workload-out-of-coverage).
+A VM with no readable recovery evidence can show **Unknown**, and one with only snapshots can show **Unprotected**.
 [Ignore VMIDs](RECOVERY.md#backup-age-alerts-for-unlisted-guests) won't change
 Coverage or its counts. It can silence backup-age alerts for a different
 workload with the same VMID on another connection, so don't use it to clear a
@@ -423,6 +424,19 @@ to compare one workload's explanation and provider evidence without running a
 new backup or changing stored history. For local `vzdump` archives, use the
 [PVE comparison below](#local-pve-backups-are-newer-than-coverage); PBS is not
 required.
+
+### Leave a workload out of Coverage
+
+From `v6.12.0`, you can mark a VM or container that you don't intend to back up.
+Open **Proxmox → Backups → Coverage**, expand the workload and choose
+**Exclude from coverage**. It then shows **Excluded** and no longer counts
+towards the protection rating. Any backups Pulse already knows about stay
+visible. Choose **Include in coverage** to undo it.
+
+The button needs permission to change alert settings. Excluding a workload
+doesn't change its Proxmox backup jobs, and its backup-age alerts stay on or off
+as they are now. If you later turn backup alerts on or off for all workloads,
+set this one separately in **Alerts → Thresholds**.
 
 ### Protection assessment times
 

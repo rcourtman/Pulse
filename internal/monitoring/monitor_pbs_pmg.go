@@ -846,6 +846,10 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 		// handles TrueNAS and VMware storage). Evaluate fresh poll observations
 		// here, as the PVE storage poller does, rather than relying on mock ticks.
 		if m.alertManager != nil {
+			// The final outcome is published when this poll returns, which is
+			// too late for these checks to see a maintenance window.
+			m.state.UpdatePBSInstance(pbsInst)
+			m.ensurePBSInstancePublishedForAlerts(pbsInst)
 			for _, storage := range pbsStorages {
 				m.alertManager.CheckStorageWithCapacityTrend(storage, m.storageCapacityTrend(storage, time.Now()))
 			}
@@ -1107,6 +1111,7 @@ func (m *Monitor) publishPMGStartupFailure(pmgInst config.PMGInstance, monErr er
 		m.state.UpdatePMGInstance(offline)
 	}
 	if m.alertManager != nil {
+		m.ensurePublishedForAlerts(offline.ID)
 		m.alertManager.CheckPMGWithNodeQueueObservations(offline, nil)
 	}
 }
@@ -1261,6 +1266,7 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 
 		// Check PMG offline status against alert thresholds
 		if m.alertManager != nil {
+			m.ensurePublishedForAlerts(pmgInst.ID)
 			m.alertManager.CheckPMGWithNodeQueueObservations(pmgInst, nil)
 		}
 
@@ -1592,6 +1598,7 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 
 	// Check PMG metrics against alert thresholds
 	if m.alertManager != nil {
+		m.ensurePublishedForAlerts(pmgInst.ID)
 		m.alertManager.CheckPMGWithNodeQueueObservations(pmgInst, nodeQueueObservations)
 	}
 }

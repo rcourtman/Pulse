@@ -6439,3 +6439,27 @@ Overview or History does. Proofs: `Alerts.readOnly.test.tsx`,
 reports, which is how `internal/alerts/host.go` names it. The array's row and drawer
 now show the alert. Alert identity, levels, counts and delivery are unchanged.
 Proof: `utils/__tests__/alerts.test.ts`.
+
+### What somebody asked for is an ordinary alert (24 December 2026)
+
+`internal/alerts/requested.go` owns the `requested-*` alert types: `requested-down`,
+`requested-disk`, `requested-disk-forecast`, `requested-cpu`, `requested-memory`,
+`requested-temperature` and `requested-app`. Patrol reads the request and checks the
+condition. The manager owns everything after that: one discrete-state alert per request and
+canonical resource, with the shared lifecycle, history, acknowledgement, snooze, rate
+limit, flapping, quiet hours, operator policy and destinations.
+
+- Alert type switches, thresholds and Proxmox node sweeps do not touch these alerts,
+  because the limit is in the request. Turning alerts off, operator policy and maintenance
+  still apply.
+- `RetireRequestedAlerts` closes the alerts of deleted, paused or moved requests without a
+  recovery message.
+- One problem is told once. `saysTheSame` compares condition, resource and filesystem. A
+  request is answered by one of Pulse's own alerts that already reached somebody, was
+  acknowledged or is snoozed. An own alert that follows a request is held back with the
+  typed reason `already_requested` and does not escalate. A higher limit or a critical
+  level after a warning is news in both directions, and a forecast is never the same as a
+  limit.
+
+Proofs: `internal/alerts/requested_test.go`, `features/alerts/__tests__/helpers.test.ts`,
+`features/alerts/__tests__/deliveryDiagnosisPresentation.test.ts`.

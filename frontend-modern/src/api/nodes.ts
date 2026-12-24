@@ -338,6 +338,7 @@ export class NodesAPI {
     type: 'pve' | 'pbs';
     enableProxmox: boolean;
     enableCommands?: boolean;
+    backupsFromPBS?: boolean;
     insecure?: boolean;
     agentUrl?: string;
   }): Promise<AgentInstallCommandResponse> {

@@ -325,7 +325,7 @@ describe('DockerHostDrawer header', () => {
 });
 
 describe('DockerHostDrawer Manage', () => {
-  it('orders operator state, container updates, web interface URL, then action history', async () => {
+  it('orders operator state, container updates, name, web interface URL, then action history', async () => {
     listActionAudits.mockResolvedValueOnce({
       audits: [
         {
@@ -347,13 +347,15 @@ describe('DockerHostDrawer Manage', () => {
     const manage = screen.getByTestId('docker-host-manage-tab');
     const operator = within(manage).getByRole('region', { name: 'Operator overrides' });
     const updates = within(manage).getByTestId('docker-host-management-actions');
+    const name = within(manage).getByTestId('docker-host-name-field');
     const url = within(manage).getByText('Web Interface URL');
     const history = await within(manage).findByTestId('resource-action-history-section');
     expect(listActionAudits).toHaveBeenCalledWith({ resourceId: 'agent:docker-1', limit: 5 });
     const follows = (first: Element, second: Element) =>
       Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(follows(operator, updates)).toBe(true);
-    expect(follows(updates, url)).toBe(true);
+    expect(follows(updates, name)).toBe(true);
+    expect(follows(name, url)).toBe(true);
     expect(follows(url, history)).toBe(true);
   });
 

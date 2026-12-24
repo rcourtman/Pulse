@@ -12,8 +12,13 @@ import (
 )
 
 const (
-	patrolUpdateRetryAfter  = 10 * time.Minute
-	patrolUpdateMaxAttempts = 3
+	patrolUpdateRetryAfter = 10 * time.Minute
+	// A machine that is busy at three, with backups for example, is often free
+	// at half past four. After the first tries, the rest are spread so that they
+	// last through a window of two hours.
+	patrolUpdateQuickAttempts   = 2
+	patrolUpdateLaterRetryAfter = 15 * time.Minute
+	patrolUpdateMaxAttempts     = 8
 	// patrolUpdateRecheck is how often Patrol asks about an update whose agent
 	// went quiet, which is normal while its machine restarts services.
 	patrolUpdateRecheck = 2 * time.Minute
@@ -377,7 +382,11 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		progress.RequestID, progress.ActionID, progress.NextTry = "", "", now.Add(patrolUpdateRecheck)
 		progress.Checked, progress.Attempt = true, 0
 	case PatrolUpdateSkipped:
-		progress.RequestID, progress.ActionID, progress.NextTry = "", "", now.Add(patrolUpdateRetryAfter)
+		wait := patrolUpdateRetryAfter
+		if progress.Attempt > patrolUpdateQuickAttempts {
+			wait = patrolUpdateLaterRetryAfter
+		}
+		progress.RequestID, progress.ActionID, progress.NextTry = "", "", now.Add(wait)
 		progress.Done = progress.Attempt >= patrolUpdateMaxAttempts
 	default:
 		progress.RequestID, progress.ActionID, progress.NextTry, progress.Done = "", "", time.Time{}, true
@@ -570,7 +579,7 @@ func (p *PatrolService) resolveSettledUpdateFindings() {
 			continue
 		}
 		if plan, found := store.Get(finding.ResourceID); !found || !plan.Stopped {
-			p.resolveWatchFinding(finding.ID, "The update schedule was changed.")
+			p.resolveOwnFinding(finding.ID, "The update schedule was changed.")
 		}
 	}
 }

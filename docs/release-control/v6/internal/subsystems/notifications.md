@@ -2630,3 +2630,9 @@ duplication.
   - `sendWebhookRequest` (non-Telegram), `sendResolvedWebhookNtfy`, and `SendEnhancedWebhook` now construct local per-webhook rate-limit errors via `localWebhookRateLimitError` (`FailfWithClassAndRetryAfter(NotificationFailureRateLimited, ...)`), attaching the remaining wait until the 1-minute `WebhookRateLimitWindow` clears. The notification queue therefore schedules `next_retry_at` after window reset rather than burning early `2s`/`4s` attempts inside the same exhausted window.
 
 Verified by `TestFitTeamsPayloadSanitizesURLsSummaryAndByteLimit`, `TestFitTeamsAdaptivePayloadSanitizesURLsAndByteLimit`, `TestFitMattermostAndGotifyPayloads`, `TestBuiltInTeamsMattermostGotifyTemplatesOmitEmptyAlertURLAndFitLargeGroups`, and `TestLocalWebhookRateLimitPropagatesRetryAfterAndWaitsForWindowReset` in `internal/notifications/teams_mattermost_payload_budget_test.go`.
+
+### Requested alerts have plain labels and units (24 December 2026)
+
+Email and webhook text names the `requested-*` alert types by what they are about and
+gives limits the unit of the matching metric. Delivery, grouping and templates are
+unchanged. Proof: `internal/notifications/email_template_test.go`.

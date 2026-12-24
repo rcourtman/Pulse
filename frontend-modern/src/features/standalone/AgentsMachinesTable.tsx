@@ -1181,6 +1181,7 @@ const filterAgentMachineResources = (
   search: string,
   status: PlatformResourceStatusFilter,
   nowMs: number,
+  customNameFor: (machine: Resource) => string,
 ): Resource[] =>
   filterPlatformResources(resources, '', status, (machine) => {
     // Health is the row's current presentation, not its last reported status.
@@ -1191,7 +1192,14 @@ const filterAgentMachineResources = (
     if (variant === 'danger') return 'offline';
     return 'unknown';
   }).filter((machine) =>
-    matchesAgentMachineSearch(machine, search, systemLabelFor, agentVersionFor, nowMs),
+    matchesAgentMachineSearch(
+      machine,
+      search,
+      systemLabelFor,
+      agentVersionFor,
+      nowMs,
+      customNameFor(machine),
+    ),
   );
 
 const AGENT_MACHINE_SEARCH_TIPS = {
@@ -1369,6 +1377,13 @@ export const AgentsMachinesTable: Component<{
   const visibleMachineResources = createMemo(() =>
     props.resources.filter((machine) => !locallyRemovedResourceIds()[machine.id]),
   );
+  const [agentMetadataById, setAgentMetadataById] = createSignal<Record<string, AgentMetadata>>({});
+  // The operator's name for a machine labels this page only. Matching, alerts
+  // and history read the reported hostname and ID from the resource itself.
+  const customNameFor = (machine: Resource): string =>
+    asTrimmedString(agentMetadataById()[agentMetadataIdFor(machine)]?.customDisplayName) ?? '';
+  const machineNameFor = (machine: Resource): string =>
+    customNameFor(machine) || asTrimmedString(machine.name) || machine.id;
   const machineFreshnessBanners = createMemo(() => {
     const nowMs = now();
     const collectionErrorEntries: StandaloneStaleSourceEntry[] = [];
@@ -1378,7 +1393,7 @@ export const AgentsMachinesTable: Component<{
       const notice = getStandaloneMachineStaleness(machine, nowMs);
       if (!notice) continue;
       const entry: StandaloneStaleSourceEntry = {
-        name: asTrimmedString(machine.name) || machine.id,
+        name: machineNameFor(machine),
         age: notice.age,
         lastReadingMs: notice.lastReadingMs,
       };
@@ -1402,7 +1417,7 @@ export const AgentsMachinesTable: Component<{
     resources: visibleMachineResources,
     initialStatus: 'all' as PlatformResourceStatusFilter,
     filter: (resources, search, status) =>
-      filterAgentMachineResources(resources, search, status, now()),
+      filterAgentMachineResources(resources, search, status, now(), customNameFor),
     externalSearch: props.externalSearch,
     onExternalSearchChange: props.onExternalSearchChange,
     externalStatus: props.externalStatus,
@@ -1436,7 +1451,6 @@ export const AgentsMachinesTable: Component<{
     ['network', 'diskio', 'uptime', 'temp'],
   );
   const drawer = createPlatformResourceDetailState({ idPrefix: 'agents-machine-drawer' });
-  const [agentMetadataById, setAgentMetadataById] = createSignal<Record<string, AgentMetadata>>({});
   const [actionsMenuResourceId, setActionsMenuResourceId] = createSignal<string | null>(null);
   const [confirmingRemovalResourceId, setConfirmingRemovalResourceId] = createSignal<string | null>(
     null,
@@ -1474,6 +1488,7 @@ export const AgentsMachinesTable: Component<{
       sortDirection(),
       systemLabelFor,
       agentVersionFor,
+      customNameFor,
     ),
   );
   const savedAgentCustomUrlFor = (metadataId: string): string =>
@@ -1599,18 +1614,16 @@ export const AgentsMachinesTable: Component<{
       const metadataId = asTrimmedString(detail.metadataId);
       if (!metadataId) return;
 
-      const customUrl = asTrimmedString(detail.customUrl) ?? '';
-      setAgentMetadataById((current) => {
-        const previous = current[metadataId] ?? { id: metadataId };
-        if (previous.customUrl === customUrl) return current;
-        return {
-          ...current,
-          [metadataId]: {
-            ...previous,
-            customUrl,
-          },
-        };
-      });
+      // Each event carries only the field that was saved.
+      const { customUrl, customDisplayName } = detail;
+      setAgentMetadataById((current) => ({
+        ...current,
+        [metadataId]: {
+          ...(current[metadataId] ?? { id: metadataId }),
+          ...(customUrl === undefined ? {} : { customUrl }),
+          ...(customDisplayName === undefined ? {} : { customDisplayName }),
+        },
+      }));
     };
 
     window.addEventListener(RESOURCE_METADATA_CHANGED_EVENT, handleMetadataChanged);
@@ -1754,7 +1767,7 @@ export const AgentsMachinesTable: Component<{
               <>
                 <PlatformWindowedRows items={sortedMachines} estimatedRowHeight={32}>
                   {(machine) => {
-                    const name = () => asTrimmedString(machine.name) || machine.id;
+                    const name = () => machineNameFor(machine);
                     const hostname = () =>
                       isAgentlessMachine(machine)
                         ? availabilityAddressFor(machine)
@@ -2277,6 +2290,15 @@ export const AgentsMachinesTable: Component<{
                           detailRowId={detailRowId()}
                           colSpan={detailColspan()}
                           initialShowHostDetails={false}
+                          machineNaming={
+                            agentMetadataId()
+                              ? {
+                                  metadataId: agentMetadataId(),
+                                  customName: customNameFor(machine),
+                                  reportedName: hostname() || machine.name,
+                                }
+                              : undefined
+                          }
                           headerActions={
                             <Show when={hasDrawerHeaderActions()}>
                               <div class="flex flex-wrap items-center gap-1.5 sm:justify-end">

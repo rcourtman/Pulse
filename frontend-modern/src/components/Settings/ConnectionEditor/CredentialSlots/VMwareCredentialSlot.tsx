@@ -44,11 +44,15 @@ export const VMwareCredentialSlot: Component<VMwareCredentialSlotProps> = (props
     primed = true;
   });
 
-  createEffect(() => {
+  // Only a save closes the draft while saving, so any other close is a cancel.
+  createEffect((wasSaving?: boolean) => {
     const open = props.state.dialogOpen();
-    if (primed && !open && !props.state.saving()) {
-      props.onSaved();
+    const saving = props.state.saving();
+    if (primed && !open && !saving) {
+      if (wasSaving) props.onSaved();
+      else props.onCancel();
     }
+    return saving;
   });
 
   createEffect(() => {

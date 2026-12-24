@@ -8,7 +8,7 @@ import { NodeModalMonitoringSection } from '../NodeModalMonitoringSection';
 function renderMonitoring(
   nodeType: NodeModalProps['nodeType'] = 'pve',
   trust: { verifySSL?: boolean; fingerprint?: string; host?: string } = {},
-  disks: { enabled?: boolean; minutes?: number } = {},
+  disks: { enabled?: boolean; minutes?: number; agentOnly?: boolean } = {},
   pbs: {
     monitorBackups?: boolean;
     monitorDatastores?: boolean;
@@ -44,6 +44,7 @@ function renderMonitoring(
           monitorBackups: true,
           monitorPhysicalDisks: disks.enabled ?? false,
           physicalDiskPollingMinutes: disks.minutes,
+          ...(disks.agentOnly !== undefined ? { physicalDiskAgentOnly: disks.agentOnly } : {}),
           ...(pveFilters.includeNodes !== undefined
             ? { includeNodes: pveFilters.includeNodes }
             : {}),
@@ -182,7 +183,8 @@ describe('NodeModalMonitoringSection collection safety', () => {
 
   it('exposes the drive-standby warning before and after changing SMART collection', () => {
     const { fetch } = renderMonitoring();
-    const warning = 'This will spin up idle HDDs. Leave disabled if you rely on drive standby.';
+    const warning =
+      'Proxmox disk scans spin up idle HDDs. To keep drives in standby, read disks only from Pulse Agent.';
     const enable = screen.getByRole('button', { name: 'Enable physical disk monitoring' });
     expect(enable).toHaveAttribute('aria-pressed', 'false');
     expect(enable).toHaveAccessibleDescription(warning);
@@ -201,7 +203,7 @@ describe('NodeModalMonitoringSection collection safety', () => {
         name: 'Physical disk health polling interval',
       });
       expect(interval).toHaveValue('60');
-      expect(interval).toHaveAccessibleDescription(/This will spin up idle HDDs/);
+      expect(interval).toHaveAccessibleDescription(/Proxmox disk scans spin up idle HDDs/);
       fireEvent.change(interval, { target: { value: String(minutes) } });
       fireEvent.click(screen.getByRole('button', { name: 'Save fixture' }));
       expect(onSave).toHaveBeenCalledOnce();
@@ -250,6 +252,52 @@ describe('NodeModalMonitoringSection collection safety', () => {
       expect(onSave.mock.calls[0][0].physicalDiskPollingMinutes).toBe(minutes ?? 5);
     },
   );
+
+  it('saves agent-only disk reads and says what they change', () => {
+    const { onSave, fetch } = renderMonitoring('pve', {}, { enabled: true, minutes: 60 });
+    const agentOnly = screen.getByRole('checkbox', { name: 'Read disks only from Pulse Agent' });
+    expect(agentOnly).not.toBeChecked();
+    expect(agentOnly).toHaveAccessibleDescription(
+      "Pulse stops asking Proxmox for each node's disk list. Nodes without a Pulse Agent show no physical disks.",
+    );
+    fireEvent.click(agentOnly);
+    expect(
+      screen.getByRole('button', { name: 'Disable physical disk monitoring' }),
+    ).toHaveAccessibleDescription(
+      'Read from the Pulse Agent on each node, which skips drives in standby.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save fixture' }));
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      monitorPhysicalDisks: true,
+      physicalDiskPollingMinutes: 60,
+      physicalDiskAgentOnly: true,
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('loads a saved agent-only choice and can return to Proxmox disk scans', () => {
+    const { onSave } = renderMonitoring('pve', {}, { enabled: true, agentOnly: true });
+    const agentOnly = screen.getByRole('checkbox', { name: 'Read disks only from Pulse Agent' });
+    expect(agentOnly).toBeChecked();
+    fireEvent.click(agentOnly);
+    fireEvent.click(screen.getByRole('button', { name: 'Save fixture' }));
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      monitorPhysicalDisks: true,
+      physicalDiskAgentOnly: false,
+    });
+  });
+
+  it('hides the agent-only choice with disk monitoring off and keeps it saved', () => {
+    const { onSave } = renderMonitoring('pve', {}, { enabled: false, agentOnly: true });
+    expect(
+      screen.queryByRole('checkbox', { name: 'Read disks only from Pulse Agent' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save fixture' }));
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      monitorPhysicalDisks: false,
+      physicalDiskAgentOnly: true,
+    });
+  });
 
   it('retains the chosen interval when disk monitoring is disabled and re-enabled', () => {
     const { onSave } = renderMonitoring('pve', {}, { enabled: true, minutes: 1440 });

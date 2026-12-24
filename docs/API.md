@@ -867,6 +867,8 @@ These routes do not require admin access. Any authenticated browser session can 
 - `PUT /api/agents/metadata/{agentId}` (`monitoring:write`)
 - `DELETE /api/agents/metadata/{agentId}` (`monitoring:write`)
 
+  `PUT` accepts `customDisplayName`, the name shown on the Machines page: one line of at most 100 characters. An empty value restores the reported hostname. It never changes the agent's identity, hostname, alerts or history.
+
   The agent record also returns `commandsEnabled`, the administrator's command-execution override. These routes never change it: `PUT` ignores the field and `DELETE` keeps it. Use `PATCH /api/agents/agent/{agent_id}/config`.
 
 - `GET /api/guests/metadata` (`monitoring:read`)
@@ -1258,6 +1260,11 @@ Mints an install token for an agent. `type` is `host`, `pve` or `pbs`.
 Add `"enableCommands": true` only when the agent should accept commands. An API
 token must itself hold `agent:exec` to ask for it, otherwise the request fails
 with HTTP 403 `missing_scope`.
+
+Add `"backupsFromPBS": true` with `type` `pve` when a PBS connection supplies your
+backups. The command then carries `--proxmox-backups-from-pbs`, which leaves
+`PVEDatastoreAdmin` off the agent's Proxmox VE token. Other types return HTTP 400.
+See [Keep the PVE token read-only](PBS.md#keep-the-pve-token-read-only).
 
 ### Discovery
 `GET /api/discover` (admin, `settings:write`)

@@ -22,6 +22,7 @@ const renderSetupGuide = (
     const [agentInstallInsecure, setAgentInstallInsecure] = createSignal(false);
     const [agentInstallEnableCommands, setAgentInstallEnableCommands] = createSignal(false);
     const [agentInstallUrl, setAgentInstallUrl] = createSignal('');
+    const [pveBackupsFromPBS, setPveBackupsFromPBS] = createSignal(false);
     const updateField = vi.fn((field: string, value: string | boolean | number) => {
       if (field === 'setupMode') {
         setSetupMode(value as NodeModalSetupMode);
@@ -42,6 +43,7 @@ const renderSetupGuide = (
       isAdvancedSetupMode: () => setupMode() === 'manual',
       isEditingExistingNode: () => Boolean(options.isEditingExistingNode),
       loadingAgentCommand: () => false,
+      pveBackupsFromPBS,
       quickSetupExpiry: () => null,
       quickSetupExpiryLabel: () => '',
       quickSetupCommandReady: () => Boolean(options.quickSetupCommandReady),
@@ -50,6 +52,7 @@ const renderSetupGuide = (
       setAgentInstallEnableCommands,
       setAgentInstallInsecure,
       setAgentInstallUrl,
+      setPveBackupsFromPBS,
       updateField,
     } as unknown as NodeModalState;
 
@@ -89,6 +92,34 @@ describe('NodeModalSetupGuideSection', () => {
     // Tab renamed from 'API Inventory' (internal term) to 'Connect via API'.
     expect(screen.getByRole('button', { name: /Connect via API/i })).toBeInTheDocument();
     expect(screen.queryByText('Manual API token')).not.toBeInTheDocument();
+  });
+
+  it('offers a read-only storage token on both assisted PVE paths', () => {
+    const name = 'Pulse reads my backups from a PBS connection';
+    const { copyQuickSetupCommand } = renderSetupGuide('pve');
+
+    const choice = screen.getByRole('checkbox', { name });
+    expect(choice).not.toBeChecked();
+    expect(choice).toHaveAccessibleDescription(/not listed/i);
+    expect(screen.getByText(/guest agent access \+ backup visibility/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle('Copy command'));
+    expect(copyQuickSetupCommand).toHaveBeenLastCalledWith('pve', true, expect.any(String));
+
+    fireEvent.click(choice);
+    expect(screen.queryByText(/\+ backup visibility/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTitle('Copy command'));
+    expect(copyQuickSetupCommand).toHaveBeenLastCalledWith('pve', false, expect.any(String));
+
+    fireEvent.click(screen.getByRole('button', { name: /^Host Telemetry Agent$/i }));
+    expect(screen.getByRole('checkbox', { name })).toBeChecked();
+  });
+
+  it('does not offer the PVE storage choice for PBS', () => {
+    renderSetupGuide('pbs');
+    const name = 'Pulse reads my backups from a PBS connection';
+    expect(screen.queryByRole('checkbox', { name })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Host Telemetry Agent$/i }));
+    expect(screen.queryByRole('checkbox', { name })).not.toBeInTheDocument();
   });
 
   it('does not present the tokenless setup preview as a runnable command', () => {

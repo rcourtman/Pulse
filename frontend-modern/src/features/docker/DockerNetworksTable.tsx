@@ -608,7 +608,14 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
         if (filter === 'unused' && (hasAttention || attachments.length > 0)) return false;
       }
       if (!needle) return true;
-      if (dockerResourceSearchHaystack(resource).includes(needle)) return true;
+      if (
+        dockerResourceSearchHaystack(
+          resource,
+          undefined,
+          hostIdentities().savedNameFor(resource),
+        ).includes(needle)
+      )
+        return true;
       return networkAttachments(resource).some((row) => row.searchText.includes(needle));
     });
   };

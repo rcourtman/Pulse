@@ -3959,6 +3959,11 @@ for the column when evidence later appears. The
 compact row action trigger chrome stays under the frontend-primitives
 `ActionIconButton` boundary rather than becoming a unified-resource-local
 button shell.
+A name saved for a machine in Pulse (`customDisplayName` in agent metadata) is
+a label that `AgentsMachinesTable.tsx` applies to its rows, sorting, search and
+details. Search must keep matching the reported hostname. The table must not
+write that name into the resource it renders, because VM counts, alerts,
+Patrol and history match on the reported name and ID.
 The Machines outdated-agent notice names what an update brings in plain
 words, the latest fixes and machine details, and stays maintenance guidance
 rather than a membership or health signal.
@@ -11254,8 +11259,24 @@ a short qualifier. Row scope, grouped status, the host filter and container
 override lookups therefore never let one host speak for another, and a bare
 hostname in `?host=` still selects every host with it. Alert Thresholds reuses the
 same qualifier through `buildThresholdsDockerHostLabels`, so the module holds no
-import of the Docker table code. `dockerHostName` lives here and the table module
-re-exports it.
+import of the Docker table code.
+
+The Docker page asks that module for saved names (`showSavedNames`), and
+`docker.customDisplayName` then replaces the hostname in its host labels, sorting
+and search. The option is off by default, so Alerts keeps the names it had. A
+saved name is a label only: `scopeFor`, `?host=` links, container matching and
+override lookups stay on the hostname or `docker.hostSourceId`, and hosts sharing
+a saved name still carry a qualifier. `DockerHostNameField.tsx` in the host
+drawer's Manage tab writes it through
+`PUT /api/agents/docker/runtimes/{id}/display-name`; an empty name restores the
+reported one. `TestDockerAgentHandlers_CustomDisplayNameSurvivesReportsAndClears`
+pins that a saved or cleared name outlasts the next agent report.
+
+A save shows on open pages without waiting for the next poll:
+`SetDockerHostCustomDisplayName` republishes the registry before the handler
+broadcasts. The name is omitempty on the wire, so `mergeDockerFacet` in
+`resourceStateAdapters.ts` reads a native Docker facet (one with `hostSourceId`)
+without it as cleared, instead of keeping the old name until a reload.
 
 ### Host-agent report cadence and resource freshness
 
@@ -11794,3 +11815,10 @@ entry, in `summaryFolds.ts`. A new visit still starts folded. Nothing is stored 
 browser beyond that entry or sent anywhere. On a phone, **Make this my start page** sits
 at the foot of the page, because beside the Preview tag it pushed the Map tab off screen.
 Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.
+
+### A requested alert on Summary (24 December 2026)
+
+`features/summary/summaryModel.ts` finds the resource of a `requested-*` alert the way it
+finds any other alert's, by the resource's own ids. The alert then stands for that
+resource's Patrol check of the same kind, and one about an app stands for none. Proof:
+`features/summary/__tests__/summaryModel.test.ts`.

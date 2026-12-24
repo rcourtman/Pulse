@@ -1993,6 +1993,12 @@ agent's outbound Proxmox peer sensor SSH probes. It neither accepts a remote
 command nor changes SSH credentials, target authority, agent scopes, token
 handling, enrollment, or the local host/SMART/Ceph/Proxmox reporting boundary.
 
+The local `--proxmox-backups-from-pbs` control in `cmd/pulse-agent/main.go` may
+only narrow access. It leaves `PVEDatastoreAdmin` off this agent's own Proxmox VE
+token and takes back one it already holds. It grants nothing, never changes the
+shared `pulse-monitor@pve` user, and cannot be set by remote configuration or a
+server response. It is off by default, so an upgrade changes no permission.
+
 Retained Patrol objective briefs and optional context are operator-authored AI
 content. They are encrypted at rest in the organization-scoped Pulse data
 directory and loading fails closed if decryption fails. Audit and telemetry

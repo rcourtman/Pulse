@@ -127,13 +127,16 @@ installed are listed under **Patrol → Activity**.
 
 ### Tell Patrol what to look after
 
-Open a VM, container or machine and choose the **Patrol** tab. Write what you want in
-your own words, for example “tell me if it stops, or if the disk is about to
-fill up”. Patrol shows how it understood each part before it starts anything.
+With AI turned on, open a VM, container or machine and choose the **Patrol** tab.
+Write what you want in your own words, for example “tell me if it stops, or if
+the disk is about to fill up”. Patrol shows how it understood each part before it
+starts anything.
 
-Pulse checks these itself and sends nothing to your AI provider:
+Pulse makes the checks below itself, without your AI provider. Patrol's
+[AI checks](#schedule-and-triggers) do include the text of your instructions, so
+leave out anything you don't want your provider to see.
 
-| You ask about | Patrol tells you when |
+| You ask about | You are told when |
 | --- | --- |
 | Stopping | 2 checks in a row, 30 seconds apart, find it stopped |
 | The disk filling up | up to 7 days of history show it will be full within the days you chose, or it reaches 95% |
@@ -141,11 +144,19 @@ Pulse checks these itself and sends nothing to your AI provider:
 | A CPU or memory limit | every check for the time you chose is over it |
 | A temperature limit | 2 checks in a row are over it |
 
-Patrol notifies you through the same destinations as your alerts, once each time
-a problem starts. It closes the finding when the problem clears. If Pulse can't
-get the data, the watch says so and does not count it as healthy. Maintenance
-windows keep watches quiet, and a problem that is still there afterwards is
-reported then.
+Each of these is an [alert](ALERTING.md) for that one machine or container. You
+find it under **Alerts** and can acknowledge or snooze it there. It goes to your
+usual destinations, quiet hours and maintenance windows apply, and it closes when
+the problem clears. If alert notifications are off, the **Patrol** tab says that
+Pulse won't message you.
+
+- **You are told once.** When one of Pulse's own alerts has already told you the
+  same thing, your instruction doesn't send a second message. It works the other
+  way round too. A higher limit or a more serious level is still sent.
+- **Your alert limits stay as they are.** An instruction never changes them, and
+  turning off an alert type doesn't turn off what you asked for.
+- **Missing data is not good news.** If Pulse can't get the data, the **Patrol**
+  tab says so and doesn't count it as healthy.
 
 You can see what Patrol looks after without opening each one. The Proxmox,
 Docker and Machines pages have a line with how many things it looks after there
@@ -157,15 +168,15 @@ What needs attention comes first.
 #### Watch what an app is doing
 
 Connect the app that runs in a container, VM or machine, in the same **Patrol**
-tab, and Patrol can watch these too, also without an AI provider:
+tab, and Patrol can watch these too, again without your AI provider:
 
-| App | What you need | Patrol tells you when |
+| App | What you need | You are told when |
 | --- | --- | --- |
 | Pi-hole 6 | An app password | Ad blocking is turned off for good, or DNS stops answering. A timed pause is fine |
 | Radarr, Sonarr | The API key | Something is waiting and nothing has moved for the hours you chose (6 unless you say otherwise), or the download client or indexers fail |
 | qBittorrent | The web page's user name and password | No finished torrent is seeding, one has an error, or qBittorrent is offline |
 
-Patrol also tells you when a connected app stops answering for 5 minutes. It
+You are also told when a connected app stops answering for 5 minutes. It
 asks each app once a minute from the Pulse server, so the server must be able to
 reach the address you enter. DNS is tested only if Pi-hole answered the Pulse
 server when you connected it.
@@ -214,11 +225,12 @@ containers you choose. It is off everywhere until you turn it on.
   update can't reach all of them at once.
 - **Backups first.** For a VM or LXC container you can require a recent backup.
   Without one Patrol installs nothing and says so.
-- **When something goes wrong.** If nothing was changed, Patrol tries up to 3 times
-  in the same window. If something about the machine changed since Patrol planned the
-  update, it plans again. A
-  machine that is slow gets a minute to answer. If an update fails partway, Patrol tells you and stops
-  updating that machine until you save the schedule again.
+- **When something goes wrong.** A machine that is slow gets a minute to answer. If it
+  is too busy, or an update can't start for another reason, nothing is changed and Patrol
+  tries again every 10 to 15 minutes, up to 8 times in the same window. If something about
+  the machine changed since Patrol planned the update, it plans again. If an update fails
+  partway, Patrol tells you and stops updating that machine until you save the schedule
+  again.
 - **When a schedule can't run.** If Patrol can't do what you asked, for example
   because commands were turned off or there was no recent backup, it is listed
   under **Needs you** with the reason. Each update Patrol installed or skipped is
@@ -953,7 +965,8 @@ For automatic Watch checks, Pulse also sends a bounded output allowance and a
 low reasoning-effort hint to the local Codex or Claude transport. This limits
 routine structured routing and summary overhead; it does not reduce the tools
 available to Watch or change Pro investigation reasoning, which remains
-model-led and uses its normal reasoning depth.
+model-led and uses its normal reasoning depth unless you
+[choose how much the model thinks](#how-much-the-model-thinks).
 
 Runs on a signed-in ChatGPT plan are recorded as
 `inference_route=chatgpt_plan_allowance` and handled the same way.
@@ -1010,6 +1023,24 @@ real Patrol loop. When an evaluation fails, the result carries per-scenario
 evaluation detail (probe and validator errors, including the provider's stop
 reason such as `done_reason=length`) so the failure is diagnosable from the
 UI and the API snapshot.
+
+#### How much the model thinks
+
+Some models spend so much of their answer allowance on thinking that a Patrol
+answer breaks off. The failed check then reports a stop reason such as `length`.
+From `v6.12.0`, set **How much the model thinks** under
+**Settings → Pulse Intelligence → Patrol → AI model**:
+
+- **Automatic** asks for low effort on regular checks and leaves investigations
+  at the provider's own default.
+- **None**, **Low**, **Medium** or **High** applies to both. More thinking can
+  find more, and costs more. Try **None** if answers break off.
+
+Save before you select **Check Patrol model**, so the check uses your choice.
+This is a request to the provider, not a guarantee. Some models can't turn
+thinking off, and Pulse stops sending the setting to an endpoint that rejects it.
+
+#### Reading the results
 
 Results are reported separately for **Watch only** and **Ask first**. A short
 synthetic evaluation never certifies **Safe auto-fix** or **Autopilot**; those

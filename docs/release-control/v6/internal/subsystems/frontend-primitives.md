@@ -7114,6 +7114,12 @@ such as kiosk links need `monitoring:write` or the wildcard scope. Read-only
 sessions keep the saved URL with its open and copy controls and a one-line
 explanation, but get no input, Save, or Remove controls that the
 server would refuse.
+The Machines page passes `machineNaming` through its detail row so
+`MachineNameField.tsx` appears above the web interface URL in Access, behind the
+same write gate. No other page passes it. A renamed machine's drawer heading
+shows the saved name with the reported hostname beside it. Metadata change
+events carry only the field that was saved, so listeners must merge the fields
+present and never read an absent `customUrl` or `customDisplayName` as cleared.
 Saved web-interface launch affordances must also stay on a shared primitive
 instead of page-local table columns or one-off external-link anchors.
 `frontend-modern/src/components/shared/WebInterfaceLink.tsx` owns URL
@@ -12156,6 +12162,17 @@ even when it is windowed: windowing bounds the DOM, not the scroll length.
 Docker names whose siblings differ at the end render through `DockerSplitText`,
 so the head truncates and the tail stays visible.
 
+### Naming a Docker host
+
+`DockerHostNameField.tsx` sits in the Docker host drawer's Manage tab, beside
+the web interface URL. It is composed from existing shared controls and adds no
+primitive. Without Docker manage permission, or in a read-only session, it does
+not offer editing. Docker page host cells take their label from
+`dockerHostIdentity.tsx`; tables must not build their own. Surfaces outside the
+Docker page keep the reported name unless they ask for saved names. Search and
+`?host=` links keep accepting the hostname. `DockerHostNameField.test.tsx` and
+`dockerHostIdentity.test.tsx` cover this.
+
 ### Telemetry failure-report timing disclosure in setup and settings catalogs (30 November 2026)
 
 `frontend-modern/src/i18n/messages.ts`, `messages.de.ts`, `messages.es.ts`, and `messages.fr.ts` disclose alongside the daily usage summary that a startup or runtime failure can send one immediate failure summary while telemetry is enabled, matching `docs/PRIVACY.md` and verified by `frontend-modern/src/i18n/__tests__/i18n.test.ts`.
@@ -12385,3 +12402,18 @@ labelled with the host's name. Beside a long name the platform wraps out of sigh
 never cut short. Bars are the shared `ProgressBar` with `getMetricColorClass`, and dots
 are the shared `StatusDot`. No shared component changes.
 Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.
+
+### Alerts somebody asked for read like the others (24 December 2026)
+
+`features/alerts/helpers.ts` labels the `requested-*` alert types,
+`deliveryDiagnosisPresentation.ts` explains the reason `already_requested`, and
+`AlertOverviewAlertCard.tsx` shows their limit with its unit. They use the existing alert
+card, badges and actions, with no new primitive. Proof:
+`features/alerts/__tests__/helpers.test.ts` and
+`features/alerts/__tests__/deliveryDiagnosisPresentation.test.ts`.
+
+### A requested alert on Summary (24 December 2026)
+
+`features/summary/summaryModel.ts` takes a `requested-*` alert as word of the same Patrol
+check as Pulse's own alert of that kind, so Summary says the problem once. The row, its
+dot and its link do not change. Proof: `features/summary/__tests__/summaryModel.test.ts`.

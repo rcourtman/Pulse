@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -13,6 +14,61 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
 )
+
+// openFixtureEventDB opens a second connection to an alert event database so a
+// fixture can edit rows below the store API. A store owner may still be writing
+// a background checkpoint, so the connection waits for the lock the way the
+// store's own connections do instead of failing setup with SQLITE_BUSY.
+func openFixtureEventDB(path string) (*sql.DB, error) {
+	return sql.Open("sqlite", path+"?_pragma=busy_timeout(30000)")
+}
+
+// A store owner's background checkpoint holds the write lock for a moment. The
+// fixture connection must wait it out, not fail its edit with SQLITE_BUSY.
+func TestOpenFixtureEventDBWaitsForOwnerWriteLock(t *testing.T) {
+	t.Parallel()
+	alertsDir := filepath.Join(t.TempDir(), "alerts")
+	if err := os.MkdirAll(alertsDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	store, err := eventlog.Open(alertsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.Close()
+	target := filepath.Join(alertsDir, "events.db")
+	owner, err := sql.Open("sqlite", target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Close()
+	ctx := context.Background()
+	writer, err := owner.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	if _, err := writer.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
+		t.Fatal(err)
+	}
+	released := make(chan error, 1)
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		_, err := writer.ExecContext(ctx, `COMMIT`)
+		released <- err
+	}()
+	db, err := openFixtureEventDB(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`DELETE FROM alert_events`); err != nil {
+		t.Fatalf("fixture edit did not wait for the owner's write lock: %v", err)
+	}
+	if err := <-released; err != nil {
+		t.Fatal(err)
+	}
+}
 
 func durabilityManager(t *testing.T, dir string, calls *atomic.Int64) *Manager {
 	t.Helper()
@@ -42,7 +98,7 @@ func TestHistoryJournalRecoversRetiredProducerOccurrenceAcrossRestart(t *testing
 		m.Stop()
 		t.Fatal("legacy history was not retired")
 	}
-	db, err := sql.Open("sqlite", filepath.Join(dir, "alerts", "events.db"))
+	db, err := openFixtureEventDB(filepath.Join(dir, "alerts", "events.db"))
 	if err != nil {
 		m.Stop()
 		t.Fatal(err)
@@ -143,7 +199,7 @@ func TestHistoryJournalResolutionCannotBeUndoneByOlderRecoveryMarker(t *testing.
 		t.Fatal(err)
 	}
 	m.Stop()
-	db, err := sql.Open("sqlite", filepath.Join(dir, "alerts", "events.db"))
+	db, err := openFixtureEventDB(filepath.Join(dir, "alerts", "events.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +265,7 @@ func TestHistoryJournalPendingResolutionSurvivesContinuingFaultAtRestart(t *test
 		t.Fatal(err)
 	}
 	m.Stop()
-	db, err := sql.Open("sqlite", filepath.Join(dir, "alerts", "events.db"))
+	db, err := openFixtureEventDB(filepath.Join(dir, "alerts", "events.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +326,7 @@ func TestHistoryJournalUnreadableSQLiteStillFoldsPendingResolution(t *testing.T)
 		t.Fatal(err)
 	}
 	target := filepath.Join(dir, "alerts", "events.db")
-	db, err := sql.Open("sqlite", target)
+	db, err := openFixtureEventDB(target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,7 +377,7 @@ func TestHistoryJournalUnreadableSQLiteStillFoldsPendingResolution(t *testing.T)
 	if err := os.Rename(target+".saved", target); err != nil {
 		t.Fatal(err)
 	}
-	db, err = sql.Open("sqlite", target)
+	db, err = openFixtureEventDB(target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -522,7 +578,7 @@ func TestHistoryJournalPartialSnapshotCannotConcealCompactedActiveFacts(t *testi
 			}
 			store.Close() // Compact the committed frames; only SQLite retains the facts.
 			if pruneHistory {
-				db, err := sql.Open("sqlite", filepath.Join(dir, "alerts", "events.db"))
+				db, err := openFixtureEventDB(filepath.Join(dir, "alerts", "events.db"))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -694,7 +750,7 @@ func TestHistoryJournalPartialRepairPreservesCanonicalControlsAndNewObservations
 	m.ClearSystemAlert("stale-partial-entry")
 	boundary := m.eventLogStore().JournalBoundary()
 	m.Stop()
-	db, err := sql.Open("sqlite", filepath.Join(dir, "alerts", "events.db"))
+	db, err := openFixtureEventDB(filepath.Join(dir, "alerts", "events.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -787,7 +843,7 @@ func TestHistoryJournalPartialFirstBaselineRecoversAllReadableFacts(t *testing.T
 			store.Close()
 			target := filepath.Join(alertsDir, "events.db")
 			if scenario.canonical {
-				db, err := sql.Open("sqlite", target)
+				db, err := openFixtureEventDB(target)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -875,7 +931,7 @@ func TestHistoryJournalFirstCheckpointFailureRecoversCompleteFallback(t *testing
 		t.Fatal(err)
 	}
 	store.Close()
-	db, err := sql.Open("sqlite", filepath.Join(alertsDir, "events.db"))
+	db, err := openFixtureEventDB(filepath.Join(alertsDir, "events.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

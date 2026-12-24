@@ -440,8 +440,9 @@ and holds still apply.
 
 **Retries and retained failures.**
 
-Normal queued firing and recovery webhooks have a budget of **up to three
-queue delivery attempts, including the initial attempt**. Some failures stop
+Normal queued firing and recovery webhooks have a budget of **up to eight
+queue delivery attempts, including the initial attempt**, spread over about
+half an hour (three attempts before `v6.12.0`). Some failures stop
 sooner. There is no separate HTTP retry loop or guarantee of delivery. For
 HTTP 429 or 503, a usable `Retry-After` can extend the usual wait up to
 15 minutes. It cannot shorten the wait or add attempts. On HTTP 429, when
@@ -463,6 +464,11 @@ window to reopen instead of burning retry attempts in the same minute.
 | Authentication, configuration or rejected request (most HTTP 4xx, including 400, 401 and 403) | Stops as soon as this failure is classified, even with attempts left; retains the delivery as a terminal failure. |
 | HTTP 408, 421, 423, 425 or 429; HTTP 5xx; connectivity or unknown failure | Can retry with backoff while the saved attempt budget remains; exhaustion retains a terminal failure. |
 | TLS failure (certificate trust, expiry, hostname or HTTP-on-HTTPS mismatch) | Stops as soon as this failure is classified, even with attempts left. Retains the delivery as a terminal failure. Fix the server certificate or TLS settings rather than retrying, and do not disable verification. |
+
+Starting in `v6.12.0`, when a receiver rejects a grouped webhook with HTTP 400,
+413 or 422, Pulse splits the group and sends the smaller parts, so one alert the
+receiver won't accept doesn't stop the others. After eight splits, any part that
+is still rejected stops as a terminal failure.
 
 HTTP responses map to failure classes directly: `401`, `403`, and `407` record
 `authentication`, `402` records `configuration`, `408` and `421` record

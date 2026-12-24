@@ -1,6 +1,6 @@
 import { buildMetadataAPI, type ResourceMetadataRecord } from './metadataClient';
 
-export type AgentMetadata = ResourceMetadataRecord;
+export type AgentMetadata = ResourceMetadataRecord & { customDisplayName?: string };
 
 const agentMetadataAPI = buildMetadataAPI<AgentMetadata>('/api/agents/metadata');
 

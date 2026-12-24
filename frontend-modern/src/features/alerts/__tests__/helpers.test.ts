@@ -215,6 +215,8 @@ describe('alerts helpers', () => {
       expect(alertTypeDisplayLabel('zfs-pool-errors')).toBe('Pool Errors');
       expect(alertTypeDisplayLabel('disk-health')).toBe('Disk Health');
       expect(alertTypeDisplayLabel('disk-wearout')).toBe('Disk Wearout');
+      expect(alertTypeDisplayLabel('requested-down')).toBe('Stopped');
+      expect(alertTypeDisplayLabel('requested-disk-forecast')).toBe('Disk filling up');
       expect(alertTypeDisplayLabel('storage-topology')).toBe('Storage Topology');
       expect(alertTypeDisplayLabel('resource-incident')).toBe('Resource Health');
     });

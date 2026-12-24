@@ -163,6 +163,8 @@ func (m *Monitor) checkCephPoolStorage(cluster models.CephCluster) {
 		return
 	}
 
+	m.ensureStoragePublishedForAlerts(storagePools)
+
 	timestamp := time.Now()
 	for _, storage := range storagePools {
 		if m.metricsHistory != nil && !shouldSkipNativeMockStateMetricWrites() {

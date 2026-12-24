@@ -166,6 +166,17 @@ const mergeAgentFacet = <T extends JsonRecord>(incoming?: T, existing?: T): T | 
   return next;
 };
 
+// Only native Docker facets carry `hostSourceId`. A host's saved name is
+// omitempty on wire, so a native facet without one says it was cleared.
+const mergeDockerFacet = <T extends JsonRecord>(incoming?: T, existing?: T): T | undefined => {
+  const merged = mergeRecord(incoming, existing);
+  if (!incoming || !merged || !asString(incoming.hostSourceId) || incoming.customDisplayName)
+    return merged;
+  const next = { ...merged };
+  delete next.customDisplayName;
+  return next;
+};
+
 // Thin producers can omit source status, so it survives as REST enrichment.
 // Entries of sources the merged row no
 // longer lists are stale: they would keep a split-off provider claiming the row.
@@ -215,9 +226,11 @@ const mergePlatformData = (
         ? mergeProxmoxFacet(asRecord(incoming[key]), asRecord(existing[key]))
         : key === 'agent'
           ? mergeAgentFacet(asRecord(incoming[key]), asRecord(existing[key]))
-          : key === 'availability'
-            ? (asRecord(incoming[key]) ?? asRecord(existing[key]))
-            : mergeRecord(asRecord(incoming[key]), asRecord(existing[key]));
+          : key === 'docker'
+            ? mergeDockerFacet(asRecord(incoming[key]), asRecord(existing[key]))
+            : key === 'availability'
+              ? (asRecord(incoming[key]) ?? asRecord(existing[key]))
+              : mergeRecord(asRecord(incoming[key]), asRecord(existing[key]));
     if (key === 'docker') {
       if (hasDockerFacetEvidence(nested)) {
         merged[key] = nested;
@@ -691,7 +704,9 @@ const mergeCanonicalSourceFacet = <T extends JsonRecord>(
       ? mergeProxmoxFacet(incomingFacet, existingFacet)
       : sourceCandidates.includes('agent')
         ? mergeAgentFacet(incomingFacet, existingFacet)
-        : mergeRecord(incomingFacet, existingFacet)
+        : sourceCandidates.includes('docker')
+          ? mergeDockerFacet(incomingFacet, existingFacet)
+          : mergeRecord(incomingFacet, existingFacet)
     : incomingFacet;
 
 // Availability summaries/check sets are complete records in REST and in the

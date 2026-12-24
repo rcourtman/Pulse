@@ -405,6 +405,21 @@ func TestPatrolSaysWhatAContainerNeedsForUpdates(t *testing.T) {
 	}
 }
 
+// A node whose status service has stopped calls every guest "unknown", so
+// Patrol must not send somebody to start a container that is running.
+func TestPatrolDoesNotCallAContainerStoppedWhenProxmoxCannotSay(t *testing.T) {
+	for status, says := range map[string]string{
+		"stopped": "once it is running",
+		"unknown": "isn't saying whether it is running",
+		"":        "isn't saying whether it is running",
+	} {
+		container := unified.Resource{Type: unified.ResourceTypeSystemContainer, Proxmox: &unified.ProxmoxData{VMID: 105, NodeName: "node", Instance: "pve", RuntimeStatus: status}}
+		if _, gap := patrolGuestContainerUpdateTarget(newPatrolUpdateRegistry(unified.NewRegistry(nil)), container); !strings.Contains(gap, says) {
+			t.Errorf("status %q: %q", status, gap)
+		}
+	}
+}
+
 // Proxmox warns against "apt-get upgrade" on its own machines, and that is what
 // the agent runs.
 func TestPatrolLeavesProxmoxMachinesAlone(t *testing.T) {

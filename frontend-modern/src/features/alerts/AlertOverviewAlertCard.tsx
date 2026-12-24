@@ -118,6 +118,10 @@ const THRESHOLD_UNIT_BY_ALERT_TYPE: Record<string, string> = {
   networkIn: ' MB/s',
   networkOut: ' MB/s',
   'disk-wearout': '%',
+  'requested-cpu': '%',
+  'requested-memory': '%',
+  'requested-disk': '%',
+  'requested-temperature': '°C',
 };
 
 // Guest alerts whose platform page lists them in the shared workloads table.

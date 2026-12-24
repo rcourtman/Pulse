@@ -226,6 +226,21 @@ describe('NodesAPI', () => {
       });
     });
 
+    it('reads a saved agent-only disk source and sends false to switch back (#4504)', async () => {
+      vi.mocked(apiFetchJSON).mockResolvedValueOnce([
+        makePveNode({ monitorPhysicalDisks: true, physicalDiskAgentOnly: true }),
+      ]);
+
+      const [read] = await NodesAPI.getNodes();
+      expect(read).toMatchObject({ type: 'pve', physicalDiskAgentOnly: true });
+
+      // The server keeps the saved value when the field is omitted, so false must reach the wire.
+      vi.mocked(apiFetchJSON).mockResolvedValueOnce({ success: true });
+      await NodesAPI.updateNode('pve-1', { ...read, physicalDiskAgentOnly: false } as NodeConfig);
+      const body = JSON.parse(vi.mocked(apiFetchJSON).mock.calls[1][1]!.body as string);
+      expect(body).toMatchObject({ monitorPhysicalDisks: true, physicalDiskAgentOnly: false });
+    });
+
     it('normalizes proxyAgentId on PVE and PBS nodes', async () => {
       const pve = makePveNode({ proxyAgentId: ' agent-pve-1 ' });
       const pbs = {

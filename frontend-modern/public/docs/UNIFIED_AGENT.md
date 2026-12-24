@@ -434,6 +434,20 @@ successful inventory while normal host metrics continue to report.
 This local integration covers one XCP-ng pool. Multi-pool deployments that
 need a central Xen Orchestra connection remain a separate integration surface.
 
+### Name a machine in Pulse
+
+To show a clearer name than the hostname, open the machine on **Machines**, go
+to **Manage → Access → Show access**, enter a **Name** and select **Save**. You
+do not need to change anything on the machine itself. **Use hostname** removes
+the name.
+
+The name is used on the **Machines** page only: in the list, its sorting and
+search, and the title of the machine's details. The reported hostname stays
+beside that title, and searching for it still finds the machine. The agent's
+identity, Proxmox and Docker matching, alerts and history keep using the
+reported hostname and ID, so naming a machine does not create a second entry or
+lose history. Changing `--hostname` instead changes what the agent reports.
+
 ### Viewing standalone VMs and stale host telemetry
 
 Virtual machines reported by standalone Pulse Agents (Unraid, Linux libvirt/KVM,
@@ -683,18 +697,19 @@ sudo chmod 0700 /usr/local/libexec/pulse-queue-depth
 | `--enable-kubernetes` | `PULSE_ENABLE_KUBERNETES` | Enable Kubernetes metrics | `false` (installer auto-detect if not configured) |
 | `--enable-proxmox` | `PULSE_ENABLE_PROXMOX` | Enable Proxmox integration | `false` |
 | `--proxmox-type` | `PULSE_PROXMOX_TYPE` | Proxmox type: `pve` or `pbs` | *(auto-detect)* |
+| `--proxmox-backups-from-pbs` | `PULSE_PROXMOX_BACKUPS_FROM_PBS` | Leave `PVEDatastoreAdmin` off this agent's Proxmox VE token because a PBS connection supplies backups. See [Keep the PVE token read-only](PBS.md#keep-the-pve-token-read-only) | `false` |
 | `--disable-cluster-peer-sensors` | `PULSE_DISABLE_CLUSTER_PEER_SENSORS` | Skip SSH sensor collection from Proxmox cluster peers | `false` |
 | `--enable-apt-update-checks` | `PULSE_ENABLE_APT_UPDATE_CHECKS` | Allow the local APT upgrade simulation and report its results to Pulse and configured observers | `false` |
 | `--enable-commands` | `PULSE_ENABLE_COMMANDS` | Enable Pulse command execution: Docker / Podman container actions from the UI (start/stop/restart/update), Patrol actions, starting a stopped Proxmox guest after an admin approves it, and Proxmox LXC Docker inventory (disabled by default) | `false` |
 | `--command-authority` | `PULSE_COMMAND_AUTHORITY` | Local command authority ceiling: `monitoring-only`, `command-capable`, or `legacy` | *(derived from flags)* |
 | `--disable-commands` | `PULSE_DISABLE_COMMANDS` | **Deprecated** (commands are disabled by default) | - |
-| `--disk-exclude` | `PULSE_DISK_EXCLUDE` | Device name/path or mount point patterns to exclude from disk and S.M.A.R.T. monitoring (repeatable or CSV) | *(none)* |
-| `--disk-include` | `PULSE_DISK_INCLUDE` | Device name/path or mount point patterns to include despite automatic filesystem filtering (repeatable or CSV) | *(none)* |
+| `--disk-exclude` | `PULSE_DISK_EXCLUDE` | Device name/path or mount point patterns to exclude from disk and S.M.A.R.T. monitoring (repeat the flag, or separate values with commas in the variable) | *(none)* |
+| `--disk-include` | `PULSE_DISK_INCLUDE` | Device name/path or mount point patterns to include despite automatic filesystem filtering (repeat the flag, or separate values with commas in the variable) | *(none)* |
 | - | `PULSE_SMARTCTL_PATH` | Absolute path of the `smartctl` used for S.M.A.R.T. collection. Least-privilege installs made with `--grant-smart` set this to their own helper, so leave it alone there | *(`smartctl` on the service `PATH`)* |
 | `--kubeconfig` | `PULSE_KUBECONFIG` | Kubeconfig path (optional) | *(auto)* |
 | `--kube-context` | `PULSE_KUBE_CONTEXT` | Kubeconfig context (optional) | *(auto)* |
-| `--kube-include-namespace` | `PULSE_KUBE_INCLUDE_NAMESPACES` | Limit namespaces (repeatable or CSV, wildcards supported) | *(all)* |
-| `--kube-exclude-namespace` | `PULSE_KUBE_EXCLUDE_NAMESPACES` | Exclude namespaces (repeatable or CSV, wildcards supported) | *(none)* |
+| `--kube-include-namespace` | `PULSE_KUBE_INCLUDE_NAMESPACES` | Limit namespaces (repeat the flag, or separate values with commas in the variable, wildcards supported) | *(all)* |
+| `--kube-exclude-namespace` | `PULSE_KUBE_EXCLUDE_NAMESPACES` | Exclude namespaces (repeat the flag, or separate values with commas in the variable, wildcards supported) | *(none)* |
 | `--kube-include-all-pods` | `PULSE_KUBE_INCLUDE_ALL_PODS` | Include all non-succeeded pods | `false` |
 | `--kube-include-all-deployments` | `PULSE_KUBE_INCLUDE_ALL_DEPLOYMENTS` | Include all deployments, not just problems | `false` |
 | `--kube-max-pods` | `PULSE_KUBE_MAX_PODS` | Max pods per report | `200` |
@@ -715,7 +730,7 @@ sudo chmod 0700 /usr/local/libexec/pulse-queue-depth
 | `--state-dir` | `PULSE_STATE_DIR` | Persistent state directory for saved agent identity, runtime/saved token, and report buffers | `/var/lib/pulse-agent` (Linux/macOS), `%ProgramData%\Pulse` (Windows) |
 | `--report-ip` | `PULSE_REPORT_IP` | Override reported IP (multi-NIC) | *(auto)* |
 | `--disable-ceph` | `PULSE_DISABLE_CEPH` | Disable local Ceph status polling | `false` |
-| `--tag` | `PULSE_TAGS` | Apply tags (repeatable or CSV, at most 32, each up to 64 bytes) | *(none)* |
+| `--tag` | `PULSE_TAGS` | Apply tags (repeat the flag, or separate values with commas in the variable, at most 32, each up to 64 bytes) | *(none)* |
 | `--log-level` | `LOG_LEVEL` | Log verbosity (`debug`, `info`, `warn`, `error`) | `info` |
 | `--log-file` | `PULSE_LOG_FILE` | Write rotating JSON logs to this file | *(stderr / journal)* |
 | `--health-addr` | `PULSE_HEALTH_ADDR` | Health/metrics server address | `127.0.0.1:9191` |
@@ -1005,11 +1020,17 @@ out of disk monitoring. A specific mount can be opted back in when its capacity
 matters, such as a log2ram volume mounted at `/var/log`.
 
 ```bash
-pulse-agent --disk-include /var/log
+# Repeat the flag for each mount
+pulse-agent --disk-include /var/log --disk-include /mnt/ramdisk
 
-# Via environment variable
-PULSE_DISK_INCLUDE=/var/log
+# Via environment variable (comma-separated)
+PULSE_DISK_INCLUDE=/var/log,/mnt/ramdisk
 ```
+
+Do not put a comma-separated list in the flag. The agent reads it as one
+pattern, so it matches neither mount. In a systemd override, set the variable
+once with every mount in it, because a second `Environment=` line for the same
+variable replaces the first.
 
 Include patterns use the same exact, prefix, and contains matching rules as
 exclusions. They only override automatic filesystem filtering. An explicit

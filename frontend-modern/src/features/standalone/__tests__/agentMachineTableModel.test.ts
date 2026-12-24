@@ -71,6 +71,19 @@ describe('agentMachineTableModel', () => {
     ).toEqual(['gpu-host', 'cpu-only']);
   });
 
+  it('sorts by the name saved in Pulse when a machine has one', () => {
+    const machines = [
+      resource({ id: 'a', name: 'alpha', displayName: 'alpha' }),
+      resource({ id: 'b', name: 'beta', displayName: 'beta' }),
+    ];
+    const label = () => '';
+    expect(
+      sortAgentMachines(machines, 'name', 'asc', label, label, (machine) =>
+        machine.id === 'a' ? 'Zulu' : '',
+      ).map((machine) => machine.id),
+    ).toEqual(['b', 'a']);
+  });
+
   it('normalizes agent disk I/O device counters for table inspection', () => {
     const details = getAgentMachineDiskIODetails(
       resource({

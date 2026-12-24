@@ -47,6 +47,41 @@ that Pulse cannot read.
 Add a host agent only for extra local telemetry such as SMART and temperatures.
 See [Agent Security](AGENT_SECURITY.md#proxmox-deployment-choices).
 
+#### Keep the PVE token read-only
+
+Proxmox VE lists backup archives only to a token that may also allocate and
+delete them, so assisted setup gives the Pulse token `PVEDatastoreAdmin` on
+`/storage`. If a direct PBS connection already supplies your backups, you can
+leave that role out. The token then keeps `PVEAuditor` and the guest monitoring
+role.
+
+| Setup | How to choose it |
+|---|---|
+| Proxmox VE connection dialog | Tick **Pulse reads my backups from a PBS connection** before copying the command |
+| Agent installer (`install.sh`) | Add `--proxmox-backups-from-pbs` |
+| Agent run without the installer | `--proxmox-backups-from-pbs` or `PULSE_PROXMOX_BACKUPS_FROM_PBS=true` |
+| Pulse server installer on a Proxmox VE host | Set `PULSE_AUTO_BACKUP_PERMS=false` |
+
+It is off by default. Before you turn it on:
+
+- Pulse then does not list archives kept on Proxmox VE storage, such as local
+  `vzdump` files. It shows the backups held on PBS.
+- Pulse does not check that a PBS connection exists. Add it first.
+- Each agent changes only its own token. In a cluster, set the option on every
+  Proxmox VE agent.
+- An agent that is already registered drops the role the next time it starts
+  with the option, if it runs as root. The `pulse-monitor@pve` user keeps its
+  role, because another Pulse server or node may use it. The token cannot use a
+  role that it does not hold itself.
+- `install.sh --update` keeps the choice. A full reinstall must name it again.
+- `--proxmox-backups-from-pbs=false` stops leaving the role out, but does not
+  give it back to an agent that is already registered. To restore it on that
+  node, run this as root with the token ID shown in Proxmox:
+
+  ```bash
+  pveum aclmod /storage -token 'pulse-monitor@pve!<token-name>' -role PVEDatastoreAdmin
+  ```
+
 ---
 
 ## Setting Up Direct PBS Connection
@@ -61,15 +96,17 @@ datastore status or backup history to Pulse.
 
 **Zero-VPN outbound agent proxy (NAT or hosted Pulse Cloud):** When Pulse cannot
 reach PBS directly over a LAN or VPN, a monitoring-only agent installed on the
-PBS host with `--enable-proxmox --proxmox-type pbs` can bind `proxyAgentId` on
-the PBS node and proxy strictly read-only `GET /api2/json/...` PBS API queries
+PBS host with `--enable-proxmox --proxmox-type pbs` can proxy strictly
+read-only `GET /api2/json/...` PBS API queries
 over `/api/agent/proxmox-proxy/ws` without enabling `--enable-commands`,
 granting `agent:exec`, or opening inbound firewall ports. The agent keeps its
 local read-only PBS API token on disk in `proxmox-pbs-proxy.json` (`0600`),
 dials local loopback (`https://127.0.0.1:8007`) pinning
-`/etc/proxmox-backup/proxy.pem` when readable, and supports node updates and
-**Test Connection** via `proxyAgentId` without inline PBS credentials in the
-request. Direct API-only remains preferred whenever Pulse can reach PBS
+`/etc/proxmox-backup/proxy.pem` when readable, and needs no PBS credentials in
+Pulse. From `v6.12.0`, you can
+[choose the agent route in Settings](AGENT_SECURITY.md#choose-the-polling-route-in-settings).
+API clients set the same route with `proxyAgentId`.
+Direct API-only remains preferred whenever Pulse can reach PBS
 directly. See
 [Read-Only Outbound Proxmox and PBS API Proxy](AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy).
 
@@ -523,6 +560,12 @@ the pause. Monitoring and alerts are unavailable while Pulse is stopped.
 verified backup point no more than seven days old from a direct PBS connection,
 even if the datastore has no verify job. The verification window is not
 configurable. **Fresh Hours** and backup-age alert settings don't change it.
+If you choose not to run verify jobs, for example on an S3-backed datastore,
+`v6.12.0` and later let you turn this check off. Open
+**Settings → Infrastructure**, edit the PBS connection and untick
+**Expect backup verification**. It is on by default and applies to the whole
+connection, not to one datastore. Turning it off doesn't verify anything:
+Coverage only stops asking for a recent verification from that connection.
 Use **By date** to check when backups arrived and expand a point for its
 **Verification**. Pulse does not see the results of independent restore checks.
 

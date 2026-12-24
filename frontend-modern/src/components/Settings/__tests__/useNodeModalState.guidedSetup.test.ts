@@ -65,6 +65,19 @@ describe('useNodeModalState assisted setup', () => {
     expect(lastSettings()).not.toHaveProperty('fingerprint');
   });
 
+  it('keeps the saved-connection-only disk source out of the setup command', async () => {
+    const state = mount('pve');
+    state.updateField('host', 'https://pve1:8006');
+    state.updateField('monitorPhysicalDisks', true);
+    state.updateField('physicalDiskAgentOnly', true);
+
+    await state.copyQuickSetupCommand('pve', true, 'Copied');
+
+    // The setup token request rejects unknown fields.
+    expect(lastSettings()).toMatchObject({ monitorPhysicalDisks: true });
+    expect(lastSettings()).not.toHaveProperty('physicalDiskAgentOnly');
+  });
+
   it('asks for a new command when a choice changes after copying', async () => {
     const state = mount('pbs');
     state.updateField('host', 'https://pbs1:8007');
@@ -78,6 +91,29 @@ describe('useNodeModalState assisted setup', () => {
     await state.copyQuickSetupCommand('pbs', false, 'Copied');
     expect(NodesAPI.getProxmoxSetupCommand).toHaveBeenCalledTimes(2);
     expect(lastSettings()).toMatchObject({ monitorSyncJobs: false });
+    expect(state.quickSetupOutdated()).toBe(false);
+  });
+
+  it('asks for a new command when the backup source changes after copying', async () => {
+    const state = mount('pve');
+    state.updateField('host', 'https://pve1:8006');
+    await state.copyQuickSetupCommand('pve', !state.pveBackupsFromPBS(), 'Copied');
+    expect(NodesAPI.getProxmoxSetupCommand).toHaveBeenLastCalledWith(
+      expect.objectContaining({ backupPerms: true }),
+    );
+
+    state.setPveBackupsFromPBS(true);
+    expect(state.quickSetupCommandReady()).toBe(false);
+    expect(state.quickSetupOutdated()).toBe(true);
+
+    await state.copyQuickSetupCommand('pve', !state.pveBackupsFromPBS(), 'Copied');
+    expect(NodesAPI.getProxmoxSetupCommand).toHaveBeenLastCalledWith(
+      expect.objectContaining({ backupPerms: false }),
+    );
+    expect(state.quickSetupOutdated()).toBe(false);
+
+    // An unrelated edit that changes nothing must not discard the new command.
+    state.updateField('host', 'https://pve1:8006');
     expect(state.quickSetupOutdated()).toBe(false);
   });
 

@@ -6,34 +6,31 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rs/zerolog/log"
 )
 
 // A Patrol watch is a saved instruction that Patrol checks itself, from data
 // Pulse already collects. It needs no AI model: the instruction is read by
-// ReadPatrolInstruction, and a watch that trips raises a finding directly.
+// ReadPatrolInstruction, and a watch that trips raises an alert for the
+// resource it is about. Everything after that is an ordinary alert.
 //
 // It is stored as an ordinary Patrol objective whose observer uses the format
 // below, so it shares the objective store, its limits and its API.
 const patrolObserverWatchFormat = "pulse-watch/v1"
 
 const (
-	// PatrolWatchFindingSource marks a finding raised by a watch somebody asked
-	// for. Its notification is the answer to that request, so it is delivered
-	// whatever the setting for findings Patrol comes up with itself.
-	PatrolWatchFindingSource   = "patrol-watch"
+	// Watches raised findings before they raised alerts. One that is still open
+	// is closed when watches start.
 	patrolWatchFindingIDPrefix = "patrol-watch:"
-	patrolWatchResolveCleared  = "patrol_watch:cleared"
-	patrolWatchResolveRemoved  = "patrol_watch:removed"
-	// patrolWatchResolveSuperseded closes a finding kept quiet by maintenance
-	// when the same problem is reported again afterwards.
-	patrolWatchResolveSuperseded = "patrol_watch:maintenance_ended"
+	patrolWatchResolveReplaced = "patrol_watch:replaced_by_alert"
 
 	patrolWatchSampleInterval     = 30 * time.Second
 	patrolWatchDiskSampleInterval = 5 * time.Minute
@@ -71,13 +68,24 @@ type PatrolWatchReading struct {
 	State     PatrolWatchState `json:"state"`
 	Summary   string           `json:"summary"`
 	CheckedAt *time.Time       `json:"checked_at,omitempty"`
-	// TrippedAt is when the current problem was reported.
+	// TrippedAt is when the alert about the current problem began.
 	TrippedAt *time.Time `json:"tripped_at,omitempty"`
 }
 
 // PatrolWatchHistory returns a resource's disk use, in percent, over the given
 // time. It is how a watch sees history without knowing where it is kept.
 type PatrolWatchHistory func(resourceID string, window time.Duration) []MetricPoint
+
+// PatrolAlerts is where a watch that trips raises its alert. The alert manager
+// implements it.
+type PatrolAlerts interface {
+	RaiseRequestedAlert(request alerts.RequestedAlert, now time.Time) (since time.Time, told bool)
+	RecoverRequestedAlert(requestID, resourceID string, now time.Time)
+	RequestedAlertsOpen(requestID string) map[string]time.Time
+	RetireRequestedAlerts(wanted func(requestID, resourceID string) bool)
+	SendsNotifications() bool
+	ToldAbout(alertID string) bool
+}
 
 type patrolWatchProbe struct {
 	Runtime string          `json:"runtime"`
@@ -149,6 +157,19 @@ func (p *PatrolService) SetWatchHistory(history PatrolWatchHistory) {
 	p.watchHistory = history
 }
 
+// SetAlerts supplies the alerts of the organization Patrol works for.
+func (p *PatrolService) SetAlerts(alerts PatrolAlerts) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.watchAlerts = alerts
+}
+
+func (p *PatrolService) patrolAlerts() PatrolAlerts {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.watchAlerts
+}
+
 // StartWatches begins checking saved watches. They use no AI model, so they run
 // whether or not Patrol itself has been started. Calling it again does nothing.
 func (p *PatrolService) StartWatches(ctx context.Context) {
@@ -163,6 +184,7 @@ func (p *PatrolService) StartWatches(ctx context.Context) {
 	p.watchRuntime.mu.Lock()
 	p.watchRuntime.startedAt = time.Now()
 	p.watchRuntime.mu.Unlock()
+	p.closeWatchFindings()
 	go p.objectiveObserverLoop(ctx, stop)
 }
 
@@ -422,6 +444,7 @@ func (p *PatrolService) processWatches(store *PatrolObjectiveStore, objectives [
 
 	rest := make([]PatrolObjective, 0, len(objectives))
 	active := make(map[string]bool)
+	wanted := make(map[string][]string)
 	var health []patrolObserverHealthUpdate
 	for _, objective := range objectives {
 		// Saved before this build could read it, or while Patrol was not running.
@@ -437,6 +460,7 @@ func (p *PatrolService) processWatches(store *PatrolObjectiveStore, objectives [
 			continue
 		}
 		active[objective.ID] = true
+		wanted[objective.ID] = objective.Scope.ResourceIDs
 		if !p.watchRuntime.claim(objective.ID, now, spec.sampleInterval()) {
 			continue
 		}
@@ -449,7 +473,15 @@ func (p *PatrolService) processWatches(store *PatrolObjectiveStore, objectives [
 		}
 	}
 	p.watchRuntime.retain(active)
-	p.resolveRemovedWatchFindings(active)
+	if alerts := p.patrolAlerts(); alerts != nil {
+		// Nothing checks a deleted, paused or moved watch any more, so its
+		// alert could never clear.
+		alerts.RetireRequestedAlerts(func(objectiveID, resourceID string) bool {
+			return slices.ContainsFunc(wanted[objectiveID], func(id string) bool {
+				return canonicalPatrolScopeToken(id) == canonicalPatrolScopeToken(resourceID)
+			})
+		})
+	}
 	return rest, health
 }
 
@@ -479,14 +511,16 @@ func (r *patrolWatchRuntime) retain(active map[string]bool) {
 	}
 }
 
-// recordFailure counts checks in a row that failed for one resource.
+// recordFailure counts checks in a row that failed for one resource. A check
+// that passes ends the row and returns how long it was.
 func (r *patrolWatchRuntime) recordFailure(objectiveID, resourceID string, failed bool) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	key := objectiveID + "\x00" + resourceID
 	if !failed {
+		failures := r.failures[key]
 		delete(r.failures, key)
-		return 0
+		return failures
 	}
 	r.failures[key]++
 	return r.failures[key]
@@ -499,11 +533,20 @@ type patrolWatchSample struct {
 	// title and description say what is wrong when state is tripped.
 	title       string
 	description string
-	category    FindingCategory
+	// value is the reading, and mountpoint where it was taken, for a watch with
+	// a limit.
+	value      float64
+	mountpoint string
 }
 
 func (p *PatrolService) checkWatch(objective PatrolObjective, spec PatrolWatchSpec, resources map[string]unifiedresources.Resource, now time.Time) PatrolWatchState {
-	open := p.openWatchFindings(objective.ID)
+	alerts := p.patrolAlerts()
+	open := make(map[string]bool)
+	if alerts != nil {
+		for resourceID := range alerts.RequestedAlertsOpen(objective.ID) {
+			open[canonicalPatrolScopeToken(resourceID)] = true
+		}
+	}
 	summaries := make(map[PatrolWatchState][]string)
 	several := len(objective.Scope.ResourceIDs) > 1
 	var trippedAt *time.Time
@@ -513,33 +556,29 @@ func (p *PatrolService) checkWatch(objective PatrolObjective, spec PatrolWatchSp
 		if found {
 			sample = p.sampleWatch(resource, spec, now)
 		}
-		current := open[resourceID]
 		switch sample.state {
 		case PatrolWatchTripped:
 			failures := p.watchRuntime.recordFailure(objective.ID, resourceID, true)
-			if current == nil && failures < spec.confirmations() {
+			if !open[canonicalPatrolScopeToken(resourceID)] && failures < spec.confirmations() {
 				// Not reported yet, so neither a problem nor fine.
 				sample.state = PatrolWatchChecking
 				sample.summary += " Checking again before telling you."
 				break
 			}
-			if current != nil && p.findings.operatorSuppressionLifted(current, now) {
-				// It began during maintenance, was kept quiet, and outlasted it.
-				p.resolveWatchFinding(current.ID, patrolWatchResolveSuperseded)
-				current = p.raiseWatchFinding(objective, resource, spec, sample, now)
-			} else if current == nil && failures == spec.confirmations() {
-				// Once per problem: resolving the finding by hand does not bring
-				// it back until the problem has cleared and returned.
-				current = p.raiseWatchFinding(objective, resource, spec, sample, now)
+			if alerts == nil {
+				break
 			}
-			if current != nil && (trippedAt == nil || current.DetectedAt.Before(*trippedAt)) {
-				detected := current.DetectedAt
-				trippedAt = &detected
+			since, told := alerts.RaiseRequestedAlert(patrolWatchAlert(objective, resource, spec, sample), now)
+			if told && (trippedAt == nil || since.Before(*trippedAt)) {
+				trippedAt = &since
+			}
+			if !alerts.SendsNotifications() {
+				sample.summary += " Alert notifications are off, so Pulse won't message you."
 			}
 		case PatrolWatchOK:
-			p.watchRuntime.recordFailure(objective.ID, resourceID, false)
-			if current != nil {
-				p.resolveWatchFinding(current.ID, patrolWatchResolveCleared)
+			failed := p.watchRuntime.recordFailure(objective.ID, resourceID, false) > 0
+			if alerts != nil && (failed || open[canonicalPatrolScopeToken(resourceID)]) {
+				alerts.RecoverRequestedAlert(objective.ID, resource.ID, now)
 			}
 		}
 		// Missing data neither confirms nor clears a problem.
@@ -602,15 +641,14 @@ func (p *PatrolService) sampleWatch(resource unifiedresources.Resource, spec Pat
 		case unifiedresources.StatusOffline:
 			if patrolWatchReportsItself(resource) {
 				return patrolWatchSample{
-					state: PatrolWatchTripped, summary: "Offline.", category: FindingCategoryReliability,
+					state: PatrolWatchTripped, summary: "Offline.",
 					title:       name + " has gone offline",
 					description: "Pulse can no longer reach " + name + ". It may have stopped or lost its connection.",
 				}
 			}
 			return patrolWatchSample{
-				state: PatrolWatchTripped, summary: "Stopped.", category: FindingCategoryReliability,
-				title:       name + " has stopped",
-				description: name + " is no longer running.",
+				state: PatrolWatchTripped, summary: "Stopped.",
+				title: name + " has stopped",
 			}
 		case unifiedresources.StatusOnline, unifiedresources.StatusWarning:
 			return patrolWatchSample{state: PatrolWatchOK, summary: "Running."}
@@ -631,18 +669,21 @@ func (p *PatrolService) sampleWatch(resource unifiedresources.Resource, spec Pat
 		return p.sampleDiskFilling(resource, name, spec, now)
 	case PatrolWatchDisk:
 		used, where, _ := patrolWatchDiskUse(resource)
-		sample := patrolWatchSample{state: PatrolWatchOK, summary: fmt.Sprintf("%.0f%% full%s.", used, where)}
+		sample := patrolWatchSample{
+			state: PatrolWatchOK, summary: fmt.Sprintf("%.0f%% full%s.", used, where),
+			value: used, mountpoint: strings.TrimPrefix(where, " on "),
+		}
 		if used > spec.Threshold {
-			sample.state, sample.category = PatrolWatchTripped, FindingCategoryCapacity
+			sample.state = PatrolWatchTripped
 			sample.title = fmt.Sprintf("%s disk is over %s%%", name, formatPatrolWatchNumber(spec.Threshold))
 			sample.description = fmt.Sprintf("The disk%s is %.0f%% full.", where, used)
 		}
 		return sample
 	case PatrolWatchTemperature:
 		value, _ := patrolResourceMetricValue(resource, "temperature_celsius")
-		sample := patrolWatchSample{state: PatrolWatchOK, summary: fmt.Sprintf("%.0f°C.", value)}
+		sample := patrolWatchSample{state: PatrolWatchOK, summary: fmt.Sprintf("%.0f°C.", value), value: value}
 		if value > spec.Threshold {
-			sample.state, sample.category = PatrolWatchTripped, FindingCategoryPerformance
+			sample.state = PatrolWatchTripped
 			sample.title = fmt.Sprintf("%s is over %s°C", name, formatPatrolWatchNumber(spec.Threshold))
 			sample.description = fmt.Sprintf("The temperature is %.0f°C.", value)
 		}
@@ -658,9 +699,9 @@ func (p *PatrolService) sampleWatch(resource unifiedresources.Resource, spec Pat
 			}
 		}
 		value, _ := patrolResourceMetricValue(resource, metric)
-		sample := patrolWatchSample{state: PatrolWatchOK, summary: fmt.Sprintf("%s at %.0f%%.", label, value)}
+		sample := patrolWatchSample{state: PatrolWatchOK, summary: fmt.Sprintf("%s at %.0f%%.", label, value), value: value}
 		if value > spec.Threshold {
-			sample.state, sample.category = PatrolWatchTripped, FindingCategoryPerformance
+			sample.state = PatrolWatchTripped
 			sample.title = fmt.Sprintf("%s %s has stayed over %s%%", name, patrolWatchMetricLabel(label), formatPatrolWatchNumber(spec.Threshold))
 			sample.description = fmt.Sprintf("%s use is %.0f%% and has been over %s%% for at least %s.", label, value, formatPatrolWatchNumber(spec.Threshold), formatPatrolWatchMinutes(spec.Minutes))
 		}
@@ -704,7 +745,7 @@ func (p *PatrolService) sampleDiskFilling(resource unifiedresources.Resource, na
 	level := fmt.Sprintf("%.0f%% full%s", used, where)
 	if used >= patrolWatchNearlyFull {
 		return patrolWatchSample{
-			state: PatrolWatchTripped, category: FindingCategoryCapacity, summary: level + ".",
+			state: PatrolWatchTripped, summary: level + ".",
 			title:       name + " disk is nearly full",
 			description: fmt.Sprintf("The disk%s is %.0f%% full.", where, used),
 		}
@@ -727,7 +768,7 @@ func (p *PatrolService) sampleDiskFilling(resource unifiedresources.Resource, na
 	}
 	days := formatPatrolWatchDays(trend.daysToFull)
 	return patrolWatchSample{
-		state: PatrolWatchTripped, category: FindingCategoryCapacity,
+		state:       PatrolWatchTripped,
 		summary:     fmt.Sprintf("%s. At this rate it fills in about %s.", level, days),
 		title:       fmt.Sprintf("%s disk will fill up in about %s", name, days),
 		description: fmt.Sprintf("The disk is %.0f%% full and has been growing by about %.1f%% a day.", overall, trend.perDay),
@@ -839,56 +880,49 @@ func formatPatrolWatchAge(age time.Duration) string {
 	}
 }
 
-func patrolWatchFindingPrefix(objectiveID string) string {
-	return patrolWatchFindingIDPrefix + objectiveID + ":"
-}
-
-// IsPatrolWatchFinding reports whether a finding came from a watch that
-// somebody asked for.
+// IsPatrolWatchFinding reports whether a finding came from a watch, from when
+// watches raised findings.
 func IsPatrolWatchFinding(f *Finding) bool {
 	return f != nil && strings.HasPrefix(f.ID, patrolWatchFindingIDPrefix)
 }
 
-// openWatchFindings returns the unresolved findings of a watch by resource. One
-// that was dismissed or snoozed still counts: the problem has been reported and
-// has not gone away.
-func (p *PatrolService) openWatchFindings(objectiveID string) map[string]*Finding {
-	open := make(map[string]*Finding)
-	prefix := patrolWatchFindingPrefix(objectiveID)
-	for _, finding := range p.findings.GetAll(nil) {
-		if finding.ResolvedAt == nil && strings.HasPrefix(finding.ID, prefix) {
-			open[finding.ResourceID] = finding
+// patrolWatchAlert puts a failed check into words, ending with the request it
+// answers.
+func patrolWatchAlert(objective PatrolObjective, resource unifiedresources.Resource, spec PatrolWatchSpec, sample patrolWatchSample) alerts.RequestedAlert {
+	alert := alerts.RequestedAlert{
+		RequestID: objective.ID, Request: objective.Brief, Resource: resource, Level: alerts.AlertLevelWarning,
+		Message:    strings.Join(strings.Fields(sample.title+". "+sample.description), " ") + " You asked: “" + objective.Brief + "”.",
+		Summary:    strings.TrimSuffix(sample.summary, "."),
+		Mountpoint: sample.mountpoint,
+	}
+	switch spec.Kind {
+	case PatrolWatchRunning:
+		alert.Type = alerts.RequestedDownAlertType
+		if patrolWatchReportsItself(resource) {
+			// As serious as Pulse's own alert for a machine that goes quiet.
+			alert.Level = alerts.AlertLevelCritical
 		}
+	case PatrolWatchDiskFilling:
+		alert.Type = alerts.RequestedDiskForecastAlertType
+	case PatrolWatchDisk:
+		alert.Type = alerts.RequestedDiskAlertType
+	case PatrolWatchCPU:
+		alert.Type = alerts.RequestedCPUAlertType
+	case PatrolWatchMemory:
+		alert.Type = alerts.RequestedMemoryAlertType
+	case PatrolWatchTemperature:
+		alert.Type = alerts.RequestedTemperatureAlertType
+	default:
+		alert.Type = alerts.RequestedAppAlertType
 	}
-	return open
+	if spec.Threshold > 0 {
+		alert.Value, alert.Threshold = sample.value, spec.Threshold
+	}
+	return alert
 }
 
-// raiseWatchFinding reports a problem. Each occurrence is its own finding,
-// because a finding that comes back is not announced again and the person asked
-// to be told.
-func (p *PatrolService) raiseWatchFinding(objective PatrolObjective, resource unifiedresources.Resource, spec PatrolWatchSpec, sample patrolWatchSample, now time.Time) *Finding {
-	finding := &Finding{
-		ID:           fmt.Sprintf("%s%s:%d", patrolWatchFindingPrefix(objective.ID), resource.ID, now.Unix()),
-		Key:          "patrol-watch-" + strings.ReplaceAll(string(spec.Kind), "_", "-"),
-		Severity:     FindingSeverityWarning,
-		Category:     sample.category,
-		ResourceID:   resource.ID,
-		ResourceName: patrolWatchResourceName(resource),
-		ResourceType: string(resource.Type),
-		Title:        sample.title,
-		Description:  fmt.Sprintf("%s You asked Patrol: “%s”.", sample.description, objective.Brief),
-		Source:       PatrolWatchFindingSource,
-		DetectedAt:   now,
-		LastSeenAt:   now,
-	}
-	if resource.Proxmox != nil {
-		finding.Node = resource.Proxmox.NodeName
-	}
-	p.recordFinding(finding)
-	return p.findings.Get(finding.ID)
-}
-
-func (p *PatrolService) resolveWatchFinding(id, reason string) {
+// resolveOwnFinding closes a finding only Patrol itself can clear.
+func (p *PatrolService) resolveOwnFinding(id, reason string) {
 	p.findings.resolveOpen(id, reason)
 	p.mu.RLock()
 	resolveUnified := p.unifiedFindingResolver
@@ -898,16 +932,15 @@ func (p *PatrolService) resolveWatchFinding(id, reason string) {
 	}
 }
 
-// resolveRemovedWatchFindings closes what a deleted, paused or edited watch left
-// open. Nothing checks it any more, so it could never clear.
-func (p *PatrolService) resolveRemovedWatchFindings(active map[string]bool) {
+// closeWatchFindings closes what watches left open from when they raised
+// findings. A problem that is still there comes back as an alert.
+func (p *PatrolService) closeWatchFindings() {
+	if p.findings == nil {
+		return
+	}
 	for _, finding := range p.findings.GetAll(nil) {
-		if finding.ResolvedAt != nil || !IsPatrolWatchFinding(finding) {
-			continue
-		}
-		objectiveID, _, _ := strings.Cut(strings.TrimPrefix(finding.ID, patrolWatchFindingIDPrefix), ":")
-		if !active[objectiveID] {
-			p.resolveWatchFinding(finding.ID, patrolWatchResolveRemoved)
+		if finding.ResolvedAt == nil && IsPatrolWatchFinding(finding) {
+			p.resolveOwnFinding(finding.ID, patrolWatchResolveReplaced)
 		}
 	}
 }

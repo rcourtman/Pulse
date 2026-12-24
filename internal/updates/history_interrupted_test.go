@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -161,5 +162,78 @@ func TestInterruptedHistoryReasonsNameNoUpdateStage(t *testing.T) {
 				t.Fatalf("interrupted reason %q names update stage %q", message, stage)
 			}
 		}
+	}
+}
+
+// A finished operation must be on disk as successful before the restart is
+// announced or scheduled: the next process reports whatever is still in
+// progress as failed. Holding the publisher parks the rollback inside its
+// "restarting" announcement, where the journal shows what a restart at that
+// moment would leave behind.
+func TestFinishedOperationIsRecordedBeforeRestartIsAnnounced(t *testing.T) {
+	h := newOwnershipHarness(t)
+	backupDir := filepath.Join(os.Getenv("PULSE_DATA_DIR"), "backup-20261104-235900")
+	if err := os.MkdirAll(backupDir, 0o755); err != nil {
+		t.Fatalf("mkdir backup: %v", err)
+	}
+	historyDir := t.TempDir()
+	history, err := NewUpdateHistory(historyDir)
+	if err != nil {
+		t.Fatalf("NewUpdateHistory: %v", err)
+	}
+	eventID, err := history.CreateEntry(context.Background(), UpdateHistoryEntry{
+		Action: "update", Status: StatusSuccess, VersionFrom: "6.5.0", VersionTo: "6.6.0", BackupPath: backupDir,
+	})
+	if err != nil {
+		t.Fatalf("CreateEntry: %v", err)
+	}
+	h.manager.SetHistory(history)
+
+	waitFor := func(what string, reached func() bool) {
+		t.Helper()
+		for deadline := time.Now().Add(ownershipTimeout); !reached(); time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out waiting for %s", what)
+			}
+		}
+	}
+
+	// A history reader stops the rollback at its first journal write, after it
+	// has published "restoring" and before it publishes anything else.
+	history.mu.RLock()
+	releaseHistory := sync.OnceFunc(history.mu.RUnlock)
+	defer releaseHistory()
+	done := make(chan error, 1)
+	go func() {
+		done <- h.manager.RollbackToBackup(context.Background(), RollbackRequest{EventID: eventID})
+	}()
+	waitFor("the restoring stage", func() bool {
+		for _, s := range h.progress.snapshot() {
+			if s.Status == "restoring" {
+				return true
+			}
+		}
+		return false
+	})
+
+	h.manager.lifecycleMu.Lock()
+	releasePublisher := sync.OnceFunc(h.manager.lifecycleMu.Unlock)
+	defer releasePublisher()
+	releaseHistory()
+	waitFor("the restarting stage", func() bool { return h.manager.GetStatus().Status == "restarting" })
+
+	// Load the journal the way the restarted process would.
+	reopened, err := NewUpdateHistory(historyDir)
+	if err != nil {
+		t.Fatalf("reopen history: %v", err)
+	}
+	rollbacks := reopened.ListEntries(HistoryFilter{Action: "rollback"})
+	if len(rollbacks) != 1 || rollbacks[0].Status != StatusSuccess || rollbacks[0].Error != nil {
+		t.Errorf("history after a restart at this point = %+v, want one successful rollback", rollbacks)
+	}
+
+	releasePublisher()
+	if err := <-done; err != nil {
+		t.Fatalf("RollbackToBackup: %v", err)
 	}
 }

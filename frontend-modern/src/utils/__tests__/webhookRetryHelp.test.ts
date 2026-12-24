@@ -44,8 +44,9 @@ describe('webhook retry help', () => {
   it('counts the initial normal queued attempt without promising extra transport retries', () => {
     expect(retryText()).toContain('Normal queued firing and recovery webhooks');
     expect(retryText()).toContain(
-      'up to three queue delivery attempts, including the initial attempt',
+      'up to eight queue delivery attempts, including the initial attempt',
     );
+    expect(retryText()).toContain('three attempts before v6.12.0');
     expect(retryText()).toContain('Some failures stop sooner.');
     expect(retryText()).toContain('There is no separate HTTP retry loop or guarantee of delivery.');
   });
@@ -80,6 +81,15 @@ describe('webhook retry help', () => {
         'Stops as soon as this failure is classified, even with attempts left. Retains the delivery as a terminal failure. Fix the server certificate or TLS settings rather than retrying, and do not disable verification.',
       ],
     ]);
+  });
+
+  it('explains that a rejected group is split so its other alerts still go out', () => {
+    const retry = retryText();
+    expect(retry).toContain('rejects a grouped webhook with HTTP 400, 413 or 422');
+    expect(retry).toContain('Pulse splits the group and sends the smaller parts');
+    expect(retry).toContain(
+      'After eight splits, any part that is still rejected stops as a terminal failure',
+    );
   });
 
   it('bounds automatic recovery to recent retryable failures on the same destination', () => {

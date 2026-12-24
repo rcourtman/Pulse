@@ -62,6 +62,9 @@ type Config struct {
 	// Proxmox integration
 	EnableProxmox bool   // If true, creates Proxmox API token and registers node on startup
 	ProxmoxType   string // "pve", "pbs", or "" for auto-detect
+	// ProxmoxBackupsFromPBS keeps the PVE token read-only on storage because a
+	// PBS connection already supplies backup state. Local setting only.
+	ProxmoxBackupsFromPBS bool
 
 	// Security options
 	EnableCommands          bool                    // If true, enables the command execution feature (AI auto-fix)
@@ -2747,7 +2750,8 @@ func (a *Agent) proxmoxDestinations() []proxmoxDestination {
 		name: "primary",
 		setup: NewProxmoxSetup(a.logger, a.httpClient, a.collector, a.trimmedPulseURL, a.cfg.APIToken,
 			a.cfg.ProxmoxType, a.hostname, a.currentReportIP(), a.stateDir, a.cfg.InsecureSkipVerify).
-			WithAgentID(a.agentID),
+			WithAgentID(a.agentID).
+			WithBackupsFromPBS(a.cfg.ProxmoxBackupsFromPBS),
 	}}
 	for _, observer := range a.observerReporters {
 		if !observer.target.ProvisionProxmox {
@@ -2761,6 +2765,7 @@ func (a *Agent) proxmoxDestinations() []proxmoxDestination {
 			WithObserverPlaintextPolicy(observer.target.AllowPlaintextHTTP).
 			WithMonitorTokenName(tokenName).
 			WithAgentID(a.agentID).
+			WithBackupsFromPBS(a.cfg.ProxmoxBackupsFromPBS).
 			WithFallbackStateDir(a.stateDir)
 		destinations = append(destinations, proxmoxDestination{name: observer.target.Name, setup: setup})
 	}

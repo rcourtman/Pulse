@@ -513,6 +513,7 @@ type PatrolService struct {
 	updatesFrom         time.Time
 	updatesRunning      atomic.Bool
 	watchHistory        PatrolWatchHistory
+	watchAlerts         PatrolAlerts
 	watchStop           chan struct{}          // Non-nil while watches are being checked
 	knowledgeStore      *knowledge.Store       // For per-resource notes in patrol context
 	guestProber         GuestProber            // For pre-patrol guest reachability checks

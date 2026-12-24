@@ -10,6 +10,7 @@ import { DockerHostsTable } from '../DockerHostsTable';
 import {
   DockerHostIdentitiesProvider,
   buildDockerHostIdentities,
+  dockerHostSortValue,
   dockerResourceMatchesHostScope,
   getDockerHostRowName,
 } from '../dockerHostIdentity';
@@ -92,6 +93,78 @@ afterEach(() => {
 });
 
 describe('buildDockerHostIdentities', () => {
+  it('shows a saved name but keeps the hostname as the key', () => {
+    // An agent on the host also names its row; the saved Docker name still wins.
+    const host = makeHost('agent-a', {
+      name: 'tower.lan',
+      docker: { hostname: 'tower', customDisplayName: ' Media box ' },
+    });
+    const web = makeContainer('web', 'agent-a', 'tower');
+    const identities = buildDockerHostIdentities([host], { showSavedNames: true });
+
+    expect(identities.scopeFor(host)).toBe('tower');
+    expect(identities.scopeFor(web)).toBe('tower');
+    expect(identities.labelFor(web)).toBe('Media box');
+    expect(dockerHostSortValue(web, identities)).toBe('Media box');
+    expect(getDockerHostRowName(host, identities)).toEqual({
+      name: 'Media box',
+      qualifier: null,
+      label: 'Media box',
+    });
+
+    // Pages that did not ask for saved names, such as Alerts, are unchanged.
+    const elsewhere = buildDockerHostIdentities([host]);
+    expect(elsewhere.labelFor(web)).toBe('tower');
+    expect(getDockerHostRowName(host, elsewhere).label).toBe('tower.lan');
+  });
+
+  it('needs no other words once hosts sharing a hostname are named', () => {
+    const lab = makeHost(PROBE_LAB, { docker: { customDisplayName: 'Lab' } });
+    const site = makeHost(PROBE_SITE);
+    const identities = buildDockerHostIdentities([lab, site], { showSavedNames: true });
+
+    expect(identities.scopeFor(lab)).toBe(PROBE_LAB);
+    expect(identities.labelFor(lab)).toBe('Lab');
+    expect(identities.labelFor(site)).toBe('dock (site)');
+  });
+
+  it('adds the hostname when a saved name is also what another host is called', () => {
+    const named = (id: string, hostname: string, customDisplayName?: string) =>
+      makeHost(id, { name: hostname, docker: { hostname, customDisplayName } });
+    const first = named('a', 'tower', 'Media');
+    const second = named('b', 'attic', 'Media');
+    const borrowed = named('c', 'cellar', 'nas');
+    const nas = named('d', 'nas');
+    const identities = buildDockerHostIdentities([first, second, borrowed, nas], {
+      showSavedNames: true,
+    });
+
+    expect([first, second, borrowed, nas].map(identities.labelFor)).toEqual([
+      'Media (tower)',
+      'Media (attic)',
+      'nas (cellar)',
+      'nas',
+    ]);
+    expect(identities.scopeFor(first)).toBe('tower');
+  });
+
+  it('adds the hostname when hosts share it and the saved name is shared elsewhere', () => {
+    const named = (id: string, hostname: string, customDisplayName?: string) =>
+      makeHost(id, { name: hostname, docker: { hostname, machineId: id, customDisplayName } });
+    const hosts = [
+      named('aaaaaaaa1', 'ubuntu', 'Media'),
+      named('bbbbbbbb1', 'ubuntu'),
+      named('cccccccc1', 'tower', 'Media'),
+    ];
+    const identities = buildDockerHostIdentities(hosts, { showSavedNames: true });
+
+    expect(hosts.map(identities.labelFor)).toEqual([
+      'Media (ubuntu)',
+      'ubuntu (bbbbbbbb)',
+      'Media (tower)',
+    ]);
+  });
+
   it('leaves a unique hostname as the key and the words', () => {
     const host = makeHost('agent-a', { docker: { hostname: 'tower' } });
     const identities = buildDockerHostIdentities([host, makeHost('agent-b')]);
@@ -208,8 +281,8 @@ describe('dockerResourceMatchesHostScope', () => {
 });
 
 describe('same-named Docker hosts on the page', () => {
-  const renderContainers = (hosts: Resource[], containers: Resource[]) => {
-    const identities = () => buildDockerHostIdentities(hosts);
+  const renderContainers = (hosts: Resource[], containers: Resource[], showSavedNames = false) => {
+    const identities = () => buildDockerHostIdentities(hosts, { showSavedNames });
     return render(() => (
       <Router>
         <Route
@@ -286,6 +359,34 @@ describe('same-named Docker hosts on the page', () => {
     expect(screen.getByText('grafana')).toBeInTheDocument();
     expect(screen.getByText('redis')).toBeInTheDocument();
     expect(container.querySelectorAll('[data-docker-host-group]')).toHaveLength(2);
+  });
+
+  it("heads a renamed host's containers with its name, and finds them by either name", () => {
+    const hosts = [
+      makeHost('agent-a', { docker: { hostname: 'tower', customDisplayName: 'Media box' } }),
+      makeHost('agent-b', { docker: { hostname: 'nas' } }),
+    ];
+    const containers = [
+      makeContainer('web', 'agent-a', 'tower'),
+      makeContainer('db', 'agent-b', 'nas'),
+    ];
+    const groupsAt = (query: string) => {
+      window.history.pushState({}, '', query);
+      const { container, unmount } = renderContainers(hosts, containers, true);
+      const groups = [...container.querySelectorAll<HTMLElement>('[data-docker-host-group]')].map(
+        (row) => [row.dataset.dockerHostGroup, row.textContent],
+      );
+      unmount();
+      return groups;
+    };
+
+    expect(groupsAt('/')).toEqual([
+      ['tower', expect.stringMatching(/^Media box1 container/)],
+      ['nas', expect.stringMatching(/^nas1 container/)],
+    ]);
+    for (const query of ['/?q=media%20box', '/?q=tower', '/?host=tower']) {
+      expect(groupsAt(query).map(([scope]) => scope)).toEqual(['tower']);
+    }
   });
 
   it("keeps a group's status dot live while the row stays mounted", () => {

@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "473b2c55315458dc70b43e3504dd25f00d69cffb",
+  "verified_at": "2026-12-24T08:31:47Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/dockerHostIdentity.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/dockerHostIdentity.tsx": "f430a235a7f3907a439a39db42de7f8bf4eec6db1c7fe797cfaa0a7486156198"
+  },
+  "routes": [
+    "/docker",
+    "/docker?host=agent-a",
+    "/docker?host=ubuntu",
+    "/docker/images",
+    "/docker/storage",
+    "/docker/networks",
+    "/docker/swarm"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Real server with three reporting Docker hosts, two sharing a hostname",
+    "One name saved on two hosts, one of which also shares its hostname with a third: each shows its own hostname beside the name",
+    "One saved name, after a page reload and after a server restart",
+    "No horizontal page overflow at 390 pixels"
+  ],
+  "interactions": [
+    "Saved the same name on a second host with the Enter key and read both labels in the host list and container groups",
+    "Pressed Use hostname and saw the reported name return",
+    "Searched containers, images, storage, networks and Swarm tables by saved name"
+  ]
+}

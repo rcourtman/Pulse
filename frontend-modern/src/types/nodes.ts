@@ -69,6 +69,8 @@ export interface PVENodeConfig {
   monitorBackups: boolean;
   monitorPhysicalDisks: boolean;
   physicalDiskPollingMinutes?: number;
+  // Read physical disks only from linked Pulse Agents, never Proxmox disks/list (#4504).
+  physicalDiskAgentOnly?: boolean;
   // Optional per-connection cluster node filtering (#2756).
   // When includeNodes is non-empty, only matching nodes are monitored.
   // excludeNodes omits matching nodes and takes precedence over includeNodes.

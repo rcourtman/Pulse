@@ -3849,6 +3849,12 @@ at 2,080 resources moved from 188 to 82 ms; the pass still covers the whole
 estate, and report-driven passes run at most once per 2-second window (see
 the agent-lifecycle contract).
 
+Saving or clearing a Docker host name also runs one pass, right after the state
+update and before the handler broadcasts. Without it the broadcast carried the
+old name until the next report. This is one pass per operator action, not a
+polling path. `TestMonitorDockerRuntimeActionsAcceptUnifiedID` requires the
+registry to hold the new name when the save returns.
+
 ### Linked Pulse agent memory for Proxmox LXC — issue #2148 (22 September 2026)
 
 ### Linked Pulse agent memory for Proxmox LXC — issue #2148 (22 September 2026)
@@ -10341,6 +10347,15 @@ Muted or retired resources cannot retain active alerts merely because policy
 was unavailable during restore. The resolution survives a subsequent restart
 and preserves unaffected alerts. This ordering is pinned by
 `internal/monitoring/monitor_alert_restore_test.go`.
+
+Pollers that evaluate alerts must publish the resources they are about to
+judge first. Until a resource is in the published registry its native ID does
+not resolve, so a maintenance window set on it cannot apply. Node, PBS, PMG,
+PVE storage, PBS datastore and Ceph pool checks publish only when one of their
+sources does not resolve yet, so later polls do not rebuild the registry.
+`internal/monitoring/monitor_maintenance_first_poll_test.go`
+(`TestFirstPollAfterRestartHonorsMaintenanceWindows`) pins the first poll after
+a restart for PMG, storage, PBS datastores and Ceph pools.
 
 `internal/maintenancesentinel/` is monitoring-owned post-maintenance assurance.
 Its bounded sweep derives every concrete one-shot or recurring occurrence that

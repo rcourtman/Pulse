@@ -121,6 +121,29 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
     </Show>
   );
 
+  const pveBackupsFromPBSOption = (idPrefix: string) => {
+    const descriptionId = `${idPrefix}-backups-from-pbs-description`;
+    return (
+      <div class="space-y-1">
+        <label class="flex items-start gap-2 text-xs font-medium text-base-content cursor-pointer">
+          <input
+            type="checkbox"
+            checked={state.pveBackupsFromPBS()}
+            disabled={state.loadingAgentCommand()}
+            onChange={(event) => state.setPveBackupsFromPBS(event.currentTarget.checked)}
+            aria-describedby={descriptionId}
+            class="mt-0.5 rounded-sm text-blue-600 focus:ring-blue-500"
+          />
+          <span>Pulse reads my backups from a PBS connection</span>
+        </label>
+        <p id={descriptionId} class="ml-6 text-[11px] text-muted">
+          Leaves out PVEDatastoreAdmin, so the Pulse token cannot change or delete backups. Backups
+          kept on Proxmox VE storage are then not listed.
+        </p>
+      </div>
+    );
+  };
+
   const renderAgentPreGenerationControls = (nodeType: 'pve' | 'pbs') => {
     const urlInputId = `${nodeType}-agent-connection-url`;
     const commandDescId = `${nodeType}-agent-command-access-description`;
@@ -154,6 +177,8 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
             guest Docker discovery and Patrol actions).
           </p>
         </div>
+
+        <Show when={nodeType === 'pve'}>{pveBackupsFromPBSOption('pve-agent')}</Show>
 
         <div class="space-y-1">
           <label for={urlInputId} class="block text-xs font-medium text-base-content">
@@ -387,6 +412,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                   <p class="text-blue-800 dark:text-blue-200">
                     Just copy and run this one command on your Proxmox VE server:
                   </p>
+                  {pveBackupsFromPBSOption('pve-setup')}
                   {quickSetupChoicesNote()}
 
                   <div class="space-y-3">
@@ -396,7 +422,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                         onClick={async () => {
                           await state.copyQuickSetupCommand(
                             'pve',
-                            true,
+                            !state.pveBackupsFromPBS(),
                             'Command copied to clipboard! Run it on the server. Paste the separate token only at the silent prompt.',
                           );
                         }}
@@ -483,7 +509,10 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                         <button
                           type="button"
                           onClick={async () => {
-                            await state.downloadProxmoxSetupScript('pve', true);
+                            await state.downloadProxmoxSetupScript(
+                              'pve',
+                              !state.pveBackupsFromPBS(),
+                            );
                           }}
                           disabled={setupHandoffDisabled()}
                           title={setupHandoffDisabled() ? setupHandoffDisabledReason() : undefined}
@@ -526,8 +555,8 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                       <li class="flex items-start">
                         <span class="text-emerald-400 mr-2 mt-0.5">✓</span>
                         <span>
-                          Sets up monitoring permissions (PVEAuditor + guest agent access + backup
-                          visibility)
+                          Sets up monitoring permissions (PVEAuditor + guest agent access
+                          {state.pveBackupsFromPBS() ? '' : ' + backup visibility'})
                         </span>
                       </li>
                       <li class="flex items-start">
@@ -692,8 +721,9 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                         plus VM.GuestAgent.Audit (PVE 9+) or VM.Monitor (PVE 8) for guest auditing
                         and disk metrics. Pulse does not grant VM.GuestAgent.FileRead by default
                         because Proxmox cannot restrict it to a single path. PVEDatastoreAdmin on
-                        /storage adds backup visibility. Each role goes to both the user and the
-                        token because the token only gets access that both have.
+                        /storage adds backup visibility. Skip that command if Pulse reads your
+                        backups from a PBS connection. Each role goes to both the user and the token
+                        because the token only gets access that both have.
                       </p>
                     </div>
 

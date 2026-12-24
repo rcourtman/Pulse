@@ -3262,6 +3262,11 @@ artifact-selection behaviour.
    an update or reinstall keeps an installed `--enable-failure-logs` unless the
    run named a choice (`FAILURE_LOGS_EXPLICIT`), so `--disable-failure-logs` is
    never undone by the recovered service arguments.
+   `--proxmox-backups-from-pbs` follows the same rule through
+   `PROXMOX_BACKUPS_EXPLICIT`, in both the full recovery and the Proxmox-only
+   recovery that `--update` runs, and `--proxmox-backups-from-pbs=false` is the
+   way off. It is off by default. The root server installer's equivalent is
+   `PULSE_AUTO_BACKUP_PERMS=false`.
    For command-enabled PVE agents, the generated systemd unit must keep the
    normal service hardening except for the two flags that block host-side
    `pct exec` / `lxc-attach`: `NoNewPrivileges=false` and
@@ -8812,8 +8817,10 @@ on community and Pro binaries. The rollback tests in
 ### Update history reports attempts left by a stopped process as interrupted
 
 `ApplyUpdate` and `RollbackToBackup` are the only writers of `in_progress`
-update-history entries, and each settles its entry before it returns and before
-the post-update restart. `internal/updates/history.go` loads the history once per
+update-history entries. Both finish through `settleAndRestart`, which writes the
+successful result to the journal before it announces or schedules the restart, so
+a slow disk cannot let the restart overtake that write and turn a finished update
+into an interrupted one. `internal/updates/history.go` loads the history once per
 Pulse process, before that process can start an attempt of its own. Any entry
 still `in_progress` at load time was therefore left by an earlier process that
 stopped mid-attempt: an out-of-memory kill during extraction, a forced container
@@ -8824,7 +8831,7 @@ the entry already carries is kept. Update History must not show a stale
 `In progress` row beside the later attempt that finished. Loading only reads: the
 journal is not rewritten at startup, and the next history rewrite persists the
 settled status. The interrupted message names no update stage, so update
-telemetry counts the attempt as a failure of category `unknown` rather than
+telemetry counts the attempt as a failure of category `interrupted` rather than
 attributing it to a step it cannot prove. Running two Pulse servers against
 one data directory is unsupported and outside this rule. The proof surface is
 `internal/updates/history_interrupted_test.go` and

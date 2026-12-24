@@ -796,6 +796,44 @@ func TestHandleAgentInstallCommand(t *testing.T) {
 	}
 }
 
+func TestHandleAgentInstallCommandBackupsFromPBS(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		body       string
+		wantStatus int
+		wantFlag   bool
+	}{
+		{body: `{"type":"pve"}`, wantStatus: http.StatusOK},
+		{body: `{"type":"pve","backupsFromPBS":true}`, wantStatus: http.StatusOK, wantFlag: true},
+		{body: `{"type":"pbs","backupsFromPBS":true}`, wantStatus: http.StatusBadRequest},
+		{body: `{"type":"host","backupsFromPBS":true}`, wantStatus: http.StatusBadRequest},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			cfg := &config.Config{DataPath: t.TempDir(), AuthUser: "admin", AuthPass: "hashed-password"}
+			handler := newTestConfigHandlers(t, cfg)
+			req := httptest.NewRequest(http.MethodPost, "/api/config/agent-install", strings.NewReader(tc.body))
+			rec := httptest.NewRecorder()
+			handler.HandleAgentInstallCommand(rec, req)
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			if tc.wantStatus != http.StatusOK {
+				if len(cfg.APITokens) != 0 {
+					t.Fatal("a refused request minted a token")
+				}
+				return
+			}
+			var resp AgentInstallCommandResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(resp.Command, "--proxmox-backups-from-pbs"); got != tc.wantFlag {
+				t.Fatalf("command carries the option = %v, want %v: %s", got, tc.wantFlag, resp.Command)
+			}
+		})
+	}
+}
+
 // The endpoint also mints host agent tokens. Its refusal used to name only
 // the Proxmox types, which sent a scripted install to build a token by hand.
 func TestHandleAgentInstallCommand_UnknownTypeNamesHost(t *testing.T) {

@@ -25,6 +25,7 @@ export interface NodeModalFormData {
   monitorBackups: boolean;
   monitorPhysicalDisks: boolean;
   physicalDiskPollingMinutes: number;
+  physicalDiskAgentOnly: boolean;
   includeNodes: string;
   excludeNodes: string;
   monitorDatastores: boolean;
@@ -77,6 +78,7 @@ export function getNodeModalDefaultFormData(nodeType: NodeModalNodeType): NodeMo
     monitorBackups: true,
     monitorPhysicalDisks: false,
     physicalDiskPollingMinutes: 5,
+    physicalDiskAgentOnly: false,
     includeNodes: '',
     excludeNodes: '',
     monitorDatastores: true,

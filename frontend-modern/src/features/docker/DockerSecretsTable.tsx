@@ -37,18 +37,18 @@ import {
   dockerDetailTimestampRow,
   dockerLabelsSection,
   dockerReportedBySection,
-  dockerHostName,
   dockerLabelsSummary,
   dockerResourceName,
   dockerTextValue,
   type DockerNativeTableProps,
+  useDockerResourceFilter,
 } from './DockerNativeTableShared';
-import { useDockerHostIdentities } from './dockerHostIdentity';
 import {
-  filterDockerResources,
-  getDockerStaleNotice,
-  type DockerResourceStatusFilter,
-} from './dockerPageModel';
+  dockerHostSortValue,
+  useDockerHostIdentities,
+  type DockerHostIdentities,
+} from './dockerHostIdentity';
+import { getDockerStaleNotice, type DockerResourceStatusFilter } from './dockerPageModel';
 import type { Resource } from '@/types/resource';
 
 const DOCKER_SECRET_SORT_KEYS = ['secret', 'driver', 'template', 'created', 'host'] as const;
@@ -58,6 +58,7 @@ type DockerSecretSortKey = (typeof DOCKER_SECRET_SORT_KEYS)[number];
 const getDockerSecretSortValue = (
   resource: Resource,
   key: DockerSecretSortKey,
+  hosts: DockerHostIdentities,
 ): PlatformTableSortValue => {
   switch (key) {
     case 'secret':
@@ -68,10 +69,8 @@ const getDockerSecretSortValue = (
       return asTrimmedString(resource.docker?.templatingDriver) || null;
     case 'created':
       return getPlatformTableDateTimeSortValue(resource.docker?.objectCreatedAt);
-    case 'host': {
-      const host = dockerHostName(resource);
-      return host === '—' ? null : host;
-    }
+    case 'host':
+      return dockerHostSortValue(resource, hosts);
     default:
       key satisfies never;
       return null;
@@ -104,7 +103,7 @@ export const DockerSecretsTable: Component<DockerNativeTableProps> = (props) => 
   const tableState = createPlatformTableFilterState({
     resources: () => props.resources,
     initialStatus: 'all' as DockerResourceStatusFilter,
-    filter: filterDockerResources,
+    filter: useDockerResourceFilter(),
   });
   const sort = createPlatformTableSortState({
     storageKey: 'dockerSecrets',
@@ -112,7 +111,9 @@ export const DockerSecretsTable: Component<DockerNativeTableProps> = (props) => 
     descendingFirst: ['created'],
   });
   const sortedRows = createMemo(() =>
-    sort.sortRows(tableState.filtered(), getDockerSecretSortValue),
+    sort.sortRows(tableState.filtered(), (resource, key) =>
+      getDockerSecretSortValue(resource, key, hostIdentities()),
+    ),
   );
   const drawer = createPlatformResourceDetailState({ idPrefix: 'docker-secret-detail' });
 

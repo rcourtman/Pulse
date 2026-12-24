@@ -50,7 +50,6 @@ import type { Disk } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import {
   applyDockerSourceFreshness,
-  filterDockerResources,
   getDockerHostSystemBadge,
   getDockerStaleNotice,
   hasDockerSwarmEvidence,
@@ -64,7 +63,11 @@ import {
   getDockerHostRowName,
   useDockerHostIdentities,
 } from './dockerHostIdentity';
-import { DockerStaleDataCue, DockerStaleSourcesBanner } from './DockerNativeTableShared';
+import {
+  DockerStaleDataCue,
+  DockerStaleSourcesBanner,
+  useDockerResourceFilter,
+} from './DockerNativeTableShared';
 
 // Docker / Podman hosts are container hosts, not generic Pulse Agents.
 // The operator columns that matter are runtime version, container count,
@@ -272,7 +275,7 @@ export const DockerHostsTable: Component<{
   const tableState = createPlatformTableFilterState({
     resources: () => props.resources,
     initialStatus: 'all' as DockerResourceStatusFilter,
-    filter: filterDockerResources,
+    filter: useDockerResourceFilter(),
   });
   const showSwarmColumn = createMemo(() => props.resources.some(hasDockerSwarmEvidence));
   const [selectedHostId, setSelectedHostId] = createSignal<string | null>(null);
@@ -285,8 +288,11 @@ export const DockerHostsTable: Component<{
   const hostLabel = (host: Resource) => getDockerHostRowName(host, hostIdentities()).label;
   const sortedHosts = createMemo(() => {
     const filtered = tableState.filtered();
-    // Hosts sharing a hostname read in the same order as their container groups.
-    const rows = filtered.some((host) => hostIdentities().qualifierFor(host))
+    // Renamed hosts and hosts sharing a hostname read in the same order as
+    // their container groups.
+    const rows = filtered.some(
+      (host) => hostIdentities().savedNameFor(host) || hostIdentities().qualifierFor(host),
+    )
       ? [...filtered].sort((a, b) => hostLabel(a).localeCompare(hostLabel(b)))
       : filtered;
     return sort.sortRows(rows, (host, key) =>

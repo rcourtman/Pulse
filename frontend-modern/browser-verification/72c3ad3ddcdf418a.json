@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "ab7b75922570b59b5ccc13ffebf35824ac39763e",
+  "verified_at": "2026-12-24T01:08:12Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/deliveryDiagnosisPresentation.ts",
+    "frontend-modern/src/features/alerts/helpers.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "4edfe08c8ea972c06f33cdaff6ed2f87978573eb66fb0f48343789f0642436ef",
+    "frontend-modern/src/features/alerts/deliveryDiagnosisPresentation.ts": "8aeca889fe2bd0913131638859bef73994e4b56c174031c5f3713e6422cd7f20",
+    "frontend-modern/src/features/alerts/helpers.ts": "087588bce0afea660b8380c914dd6eceb53a7b963145c04767801755727c4c11"
+  },
+  "routes": [
+    "/alerts",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "Alerts that quote what somebody asked for, with their level and delivery line",
+    "A container's Patrol tab whose instruction has tripped",
+    "No horizontal overflow, page errors or console errors"
+  ],
+  "interactions": [
+    "Asked for a disk limit on a container and a machine and waited for both alerts",
+    "Compared the alert with the instruction on the container's Patrol tab"
+  ]
+}

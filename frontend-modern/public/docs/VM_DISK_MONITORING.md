@@ -347,8 +347,9 @@ skips `/proc/meminfo` when it uses that reading. Pulse setup intentionally omits
 `/proc/meminfo` (granting it on `/` allows reading arbitrary files as the guest
 agent user inside every QGA-enabled VM); prefer QEMU ballooning or a linked Pulse
 Agent instead. In **Overview → Details**,
-check **Memory reading** for the source and time. Proxmox can count ARC as
-used. See [TrueNAS's ARC breakdown](TRUENAS.md#memory-usage-and-arc-cache).
+check **Memory reading** for the source and time. For a VM running TrueNAS,
+Proxmox can count ARC as used. See
+[TrueNAS's ARC breakdown](TRUENAS.md#memory-usage-and-arc-cache).
 
 Newer Linux `qemu-guest-agent` packages (including 10.1.0+ as well as Rocky
 Linux and RHEL defaults) disable `guest-file-open` and `guest-file-read`. Pulse

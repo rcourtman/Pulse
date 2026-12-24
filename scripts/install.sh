@@ -115,6 +115,8 @@ ENABLE_DOCKER=""  # Empty means "auto-detect"
 ENABLE_KUBERNETES=""  # Empty means "auto-detect"
 ENABLE_PROXMOX=""  # Empty means "auto-detect"
 PROXMOX_TYPE=""
+PROXMOX_BACKUPS_FROM_PBS="false"   # Keep the PVE token read-only on storage (opt-in)
+PROXMOX_BACKUPS_EXPLICIT="false"   # true once this run named the choice, so a recovered service argument cannot override it
 UPDATE_ONLY="false"
 RETARGET_ONLY="false"
 UNINSTALL="false"
@@ -599,6 +601,7 @@ Options:
   --kube-include-all-deployments Include all deployments
   --enable-proxmox        Enable automatic Proxmox API setup (auto-detected on fresh installs)
   --disable-proxmox       Keep automatic Proxmox API setup off
+  --proxmox-backups-from-pbs Keep the Proxmox VE token read-only on storage when Pulse reads backups from a PBS connection (=false turns it off again)
   --agent-id <id>         Custom agent identifier
   --hostname <name>       Override hostname reported to Pulse
   --report-ip <ip>        IP address to report to Pulse (for multi-NIC systems)
@@ -5371,6 +5374,7 @@ build_exec_arg_items() {
         EXEC_ARG_ITEMS+=(--enable-proxmox=false)
     fi
     if [[ -n "$PROXMOX_TYPE" ]]; then EXEC_ARG_ITEMS+=(--proxmox-type "$PROXMOX_TYPE"); fi
+    if [[ "${PROXMOX_BACKUPS_FROM_PBS:-false}" == "true" ]]; then EXEC_ARG_ITEMS+=(--proxmox-backups-from-pbs); fi
     if [[ "$INSECURE" == "true" ]]; then EXEC_ARG_ITEMS+=(--insecure); fi
     if [[ -n "$SERVER_FINGERPRINT" ]]; then EXEC_ARG_ITEMS+=(--server-fingerprint "$SERVER_FINGERPRINT"); fi
     if [[ -n "$OBSERVERS_FILE" ]]; then EXEC_ARG_ITEMS+=(--observers-file "$OBSERVERS_FILE"); fi
@@ -5784,6 +5788,7 @@ recover_connection_state_from_arg_stream() {
     local saved_state_dir="${2:-}"
     local saved_setup="false"
     local saved_type=""
+    local saved_backups_from_pbs="false"
     local arg=""
     local pending_key=""
     local key=""
@@ -5813,6 +5818,11 @@ recover_connection_state_from_arg_stream() {
                     ;;
                 --enable-proxmox=false|-enable-proxmox=false|--disable-proxmox|-disable-proxmox)
                     saved_setup="false"
+                    continue
+                    ;;
+                --proxmox-backups-from-pbs|-proxmox-backups-from-pbs|--proxmox-backups-from-pbs=true|-proxmox-backups-from-pbs=true)
+                    saved_backups_from_pbs="true"
+                    if [[ -z "$setup_state_dir" && "${PROXMOX_BACKUPS_EXPLICIT:-false}" != "true" ]]; then PROXMOX_BACKUPS_FROM_PBS="true"; fi
                     continue
                     ;;
             esac
@@ -5907,6 +5917,8 @@ recover_connection_state_from_arg_stream() {
         if [[ -z "$PROXMOX_TYPE" && ( "$saved_type" == "pve" || "$saved_type" == "pbs" ) ]]; then
             PROXMOX_TYPE="$saved_type"
         fi
+        # An update keeps the owner's choice unless this run names one.
+        if [[ "${PROXMOX_BACKUPS_EXPLICIT:-false}" != "true" ]]; then PROXMOX_BACKUPS_FROM_PBS="$saved_backups_from_pbs"; fi
         return 0
     fi
 
@@ -6666,6 +6678,8 @@ while [[ $# -gt 0 ]]; do
         --enable-proxmox=false) ENABLE_PROXMOX="false"; PROXMOX_EXPLICIT="true"; shift ;;
         --disable-proxmox) ENABLE_PROXMOX="false"; PROXMOX_EXPLICIT="true"; shift ;;
         --proxmox-type) PROXMOX_TYPE="$2"; shift 2 ;;
+        --proxmox-backups-from-pbs|--proxmox-backups-from-pbs=true) PROXMOX_BACKUPS_FROM_PBS="true"; PROXMOX_BACKUPS_EXPLICIT="true"; shift ;;
+        --proxmox-backups-from-pbs=false) PROXMOX_BACKUPS_FROM_PBS="false"; PROXMOX_BACKUPS_EXPLICIT="true"; shift ;;
         --insecure) INSECURE="true"; INSECURE_EXPLICIT="true"; shift ;;
         --cacert) CURL_CA_BUNDLE="$2"; shift 2 ;;
         --server-fingerprint) SERVER_FINGERPRINT="$2"; shift 2 ;;
@@ -7083,6 +7097,9 @@ if [[ "$ENABLE_PROXMOX" == "true" ]]; then
         log_info "  Proxmox type: $PROXMOX_TYPE"
     else
         log_info "  Proxmox type: auto-detect all installed services"
+    fi
+    if [[ "$PROXMOX_BACKUPS_FROM_PBS" == "true" ]]; then
+        log_info "  Proxmox storage access: read-only (backups come from a PBS connection)"
     fi
 fi
 if [[ "$ENABLE_COMMANDS" == "true" ]]; then

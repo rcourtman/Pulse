@@ -201,7 +201,10 @@ describe('shipped TrueNAS error diagnosis', () => {
     expect(text).toContain('Memory composition for your appliance, then press Enter');
     expect(text).toContain('Close returns you to the bar');
     expect(text).toContain("you don't need a Pulse agent");
-    expect(text).toContain('separate from the reading for its VM on the Proxmox page');
+    expect(text).toContain(
+      'Before v6.12.0, this is separate from the reading for its VM on the Proxmox page',
+    );
+    expect(text).toContain('that VM has no Pulse agent, the Proxmox page uses this reading too');
     expect(text).toContain('use Reporting in TrueNAS itself');
     expect(text).toContain('A missing cache row does not mean ARC is zero');
     expect(section.querySelector('pre, form, input, button')).toBeNull();

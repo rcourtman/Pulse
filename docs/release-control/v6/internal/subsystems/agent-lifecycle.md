@@ -4853,6 +4853,16 @@ those checks without them. Administrator sessions keep the complete read.
    privilege-separated, and `PVEAuditor`, optional `PulseMonitor`, plus
    `/storage` `PVEDatastoreAdmin` grants must be mirrored to both
    `pulse-monitor@pve` and the concrete `pulse-monitor@pve!pulse-*` token id.
+   The one exception is the owner's local opt-in `--proxmox-backups-from-pbs` /
+   `PULSE_PROXMOX_BACKUPS_FROM_PBS`, off by default, for a node whose backups
+   Pulse reads from a PBS connection. With it on, setup grants no `/storage`
+   role and takes `PVEDatastoreAdmin` back from this agent's own token,
+   including when the node is already registered and setup is skipped. It must
+   never remove a grant from the shared `pulse-monitor@pve` user, which another
+   Pulse server or cluster member may rely on. No remote configuration or
+   server response turns it on or off. `scripts/install.sh` writes it into the
+   service arguments, and an update that does not name it keeps what is
+   installed (`PROXMOX_BACKUPS_EXPLICIT`).
    Runtime startup must preserve the token-optional path for already-installed
    non-enrollment agents; only enrollment mode may fail CLI configuration
    loading solely because no API token was supplied.
@@ -8595,6 +8605,11 @@ surface host removal, hide/unhide, pending uninstall, display-name, or metadata
 errors, the operator-facing copy must describe Docker / Podman modules or hosts
 rather than reviving generic container-runtime labels or a separate Docker
 product identity.
+`internal/api/host_metadata.go` stores an operator's name for a machine as
+`customDisplayName`. Agent reports, enrolment, command policy and removal must
+keep using the reported hostname and agent ID. A report must neither overwrite
+nor adopt the saved name, and `--hostname` remains the only setting that changes
+what an agent reports.
 That same shared `internal/api/` dependency now also assumes auth persistence
 compatibility is handled as an explicit migration/import boundary: legacy
 raw-token `sessions.json` and `csrf_tokens.json` files may load for upgrade
@@ -10275,6 +10290,11 @@ projection may follow stable source identities across reconnect, rename,
 recreation, or canonical alias migration. None of those navigation-metadata
 operations may reverse a removal tombstone, re-enroll an agent, change report
 identity, or authorize commands.
+A Docker host name saved from the Docker page is the same metadata. It survives
+later agent reports, which keep sending the hostname, until a manager clears
+it. Matching a report to a host reads the reported identity and token, never
+the saved name. `TestDockerAgentHandlers_CustomDisplayNameSurvivesReportsAndClears`
+covers saving, reporting again and clearing.
 
 ### Proxmox install bootstrap and runtime-health authority
 
@@ -12774,6 +12794,8 @@ Adding optional `includeNodes` and `excludeNodes` on PVE connections (`internal/
 
 Adding optional `physicalDiskAgentOnly` on PVE connections (`internal/api/configapi/config_handlers.go`, `internal/api/configapi/config_node_handlers.go`) selects existing linked host-agent SMART inventory (`Host.Sensors.SMART`) as the sole source for Proxmox physical disks (`Pulse#4504`) without altering agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
 
+The node setup and install command path does not carry this choice (23 December 2026). `buildNodeModalMonitoringPayload` (`frontend-modern/src/utils/nodeModalPresentation.ts`) feeds both the saved-connection request and the guided setup-token request, so it never includes `physicalDiskAgentOnly`. Only the saved-connection save in `useNodeModalState.ts` adds it. `NodeModalMonitoringSection.tsx` hides the choice while guided (`auto` or `agent`) setup is active, so a guided setup command never promises a disk source it cannot apply. Proof: `frontend-modern/src/utils/__tests__/nodeModalPresentation.test.ts` and `useNodeModalState.guidedSetup.test.ts` (copied setup command settings keep `monitorPhysicalDisks` and omit `physicalDiskAgentOnly`).
+
 ### Per-guest ignoredMetrics metadata unchanged for agents (22 December 2026)
 
 Adding optional `ignoredMetrics` on `config.GuestMetadata` and `/api/guests/metadata` (`internal/api/guest_metadata.go`, `internal/api/metadata_handlers_shared.go`, `internal/api/docker_metadata.go`) records an opt-in UI display flag for Proxmox/guest workloads (`Pulse#2639`) and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
@@ -12944,3 +12966,14 @@ minutes any other result stands. Proof: `package_updates_test.go`,
 `GET /api/ai/patrol/rounds` marks an agent as `repeats` when the guest it runs in is
 listed too. Enrollment, linking, commands and agent reports are unchanged.
 Proof: `internal/api/patrol_rounds_test.go`.
+
+### Patrol gets its organization's alert manager (24 December 2026)
+
+`internal/api/router_ai_wiring.go` hands the monitor's alert manager to Patrol before
+watches start, so a request about a machine can raise an alert for it. Agent
+registration, commands, updates and reporting are unchanged.
+
+### A container Proxmox cannot describe (24 December 2026)
+
+`internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
+container's status as unknown. What the node's agent checks and installs is unchanged.

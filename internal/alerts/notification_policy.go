@@ -40,6 +40,7 @@ const (
 	AlertDeliveryReasonQuietHours            = "quiet_hours"
 	AlertDeliveryReasonMonitorOnly           = "monitor_only"
 	AlertDeliveryReasonCorrelatedPrimary     = "correlated_primary"
+	AlertDeliveryReasonAlreadyRequested      = "already_requested"
 )
 
 // AlertDeliveryDiagnosis is a read-only projection of the alert manager's
@@ -289,6 +290,11 @@ func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *not
 		clearQuietHoursNotificationReplay(alert)
 		m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationSuppressed, alert, "",
 			AlertDeliveryReasonMonitorOnly, "Notification suppressed: alert is monitor-only.", nil, diagnostics)
+		return false
+	}
+	if m.answeredByRequestNoLock(alert) {
+		m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationSuppressed, alert, "",
+			AlertDeliveryReasonAlreadyRequested, "Notification suppressed: an alert somebody asked for already said this.", nil, diagnostics)
 		return false
 	}
 
@@ -565,7 +571,8 @@ func quietHoursCategoryForAlert(alert *Alert) string {
 	}
 
 	switch alert.Type {
-	case "cpu", "memory", "disk", "diskRead", "diskWrite", "networkIn", "networkOut", "temperature", "notification-rehearsal":
+	case "cpu", "memory", "disk", "diskRead", "diskWrite", "networkIn", "networkOut", "temperature", "notification-rehearsal",
+		RequestedDiskAlertType, RequestedDiskForecastAlertType, RequestedCPUAlertType, RequestedMemoryAlertType, RequestedTemperatureAlertType:
 		return "performance"
 	case "queue-depth", "queue-deferred", "queue-hold", "message-age",
 		"docker-container-health", "docker-container-restart-loop",
@@ -578,7 +585,7 @@ func quietHoursCategoryForAlert(alert *Alert) string {
 			return "offline"
 		}
 		return "performance"
-	case "connectivity", "offline", "powered-off", "docker-host-offline", connectionDegradedAlertType:
+	case "connectivity", "offline", "powered-off", "docker-host-offline", connectionDegradedAlertType, RequestedDownAlertType:
 		return "offline"
 	}
 
@@ -1046,6 +1053,8 @@ func (m *Manager) diagnoseActiveAlertWithDiagnosticsLocked(alert *Alert, diagnos
 	}():
 	case isMonitorOnlyAlert(alert):
 		diagnosis.setSuppressed(AlertDeliveryReasonMonitorOnly, "Alert is marked monitor-only, so it stays visible without notification delivery.")
+	case m.answeredByRequestNoLock(alert):
+		diagnosis.setSuppressed(AlertDeliveryReasonAlreadyRequested, "An alert you asked for on this resource already told you.")
 	case !m.config.Enabled:
 		diagnosis.setSuppressed(AlertDeliveryReasonNotificationsDisabled, "Alert notifications are disabled in the alert configuration.")
 	case m.config.ActivationState != ActivationActive:
