@@ -98,7 +98,10 @@ func TestDockerRemovalBlockClearsOnFreshTokenReenroll(t *testing.T) {
 // token, reinstall. Changing the options alone leaves the machine to go
 // offline, and a token created before the removal stays blocked.
 func TestSwitchToDockerOnlyNeedsRemovalThenFreshToken(t *testing.T) {
-	monitor := newHostRemovalLifecycleMonitor(t, t.TempDir())
+	monitor := newTestMonitor(t)
+	monitor.config = &config.Config{}
+	monitor.hostTokenBindings = make(map[string]string)
+	monitor.removedHostAgents = make(map[string]time.Time)
 	base := time.Now().UTC().Add(-time.Hour)
 	oldToken := &config.APITokenRecord{ID: "token-old", CreatedAt: base}
 	earlierToken := &config.APITokenRecord{ID: "token-earlier", CreatedAt: base}
