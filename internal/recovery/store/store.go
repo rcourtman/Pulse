@@ -372,6 +372,9 @@ func Open(dbPath string) (*Store, error) {
 			"journal_mode(WAL)",
 			"synchronous(NORMAL)",
 			"foreign_keys(ON)",
+			// Fewer dirty pages per poll would delay the next WAL sync.
+			// Set the conservative large-page limit on every connection.
+			"wal_autocheckpoint(500)",
 		},
 	}.Encode()
 	db, err := pdb.OpenSQLite(dsn)

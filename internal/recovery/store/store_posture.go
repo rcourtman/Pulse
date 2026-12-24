@@ -576,6 +576,22 @@ type preparedProtectionPosture struct {
 	evaluatedAtMs     int64
 }
 
+// SQLite can leave identical overflow pages alone on a same-size update.
+// The default time encoding trims trailing zeros. A single missing digit
+// can make every subject in the refresh rewrite its entire evidence list.
+// Keep all nine digits in storage. The ordinary JSON reader and the public
+// time.Time representation stay unchanged.
+func marshalStoredPosture(posture recovery.ProtectionPosture) ([]byte, error) {
+	at := posture.EvaluatedAt.UTC()
+	if year := at.Year(); year < 0 || year > 9999 {
+		return nil, fmt.Errorf("posture evaluation year %d outside RFC 3339 range", year)
+	}
+	return json.Marshal(struct {
+		recovery.ProtectionPosture
+		EvaluatedAt string `json:"evaluatedAt"`
+	}{posture, at.Format("2006-01-02T15:04:05.000000000Z")})
+}
+
 func (s *Store) RefreshProtectionPostures(ctx context.Context, subjectKeys []string) error {
 	if err := s.ensureInitialized(); err != nil {
 		return err
@@ -624,7 +640,7 @@ func (s *Store) RefreshProtectionPostures(ctx context.Context, subjectKeys []str
 			if err := posture.Validate(); err != nil {
 				return err
 			}
-			postureJSON, err := json.Marshal(posture)
+			postureJSON, err := marshalStoredPosture(posture)
 			if err != nil {
 				return err
 			}

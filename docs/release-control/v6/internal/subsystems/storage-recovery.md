@@ -1620,6 +1620,20 @@ browser proof exercises the compiled producer through
 those surfaces. This changes a presentation filter, not workload matching,
 server-owned aggregate posture, access, API reads or native recovery operations.
 
+### Stored posture evaluation time
+
+Persist `evaluatedAt` in UTC with nine fractional digits. The evaluation
+instant and every evidence ID survive the ordinary JSON round trip.
+Existing rows keep their original encoding until the next refresh. The
+API still serializes the decoded time normally. A fixed width lets SQLite
+keep identical overflow pages when a record stays the same size. Trimming
+one trailing zero could otherwise rewrite a whole list of evidence IDs
+for every subject in the refresh. Keep `synchronous=NORMAL`. Use the
+500-frame checkpoint limit on 4 KiB pages so the smaller updates
+do not extend the observed interval between WAL syncs.
+`posture_encoding_test.go` covers old and new JSON, restart and WAL
+bytes for a large evidence list (#1966).
+
 ### Protection posture reads validate the whole response
 
 Backups accepts a batched protection assessment only when every returned row,
