@@ -12943,6 +12943,13 @@ consume an approval, so a guest log read consumes one and carries a grant. The r
 Pulse builds itself keep running without approval. Proof: `policy_test.go`,
 `policy_args_test.go`, `server_websocket_test.go`.
 
+### The Windows token file is limited on every language (24 December 2026)
+
+`scripts/install.ps1` replaces the saved agent token file with a new one, limits it to
+SYSTEM and Administrators by SID, and only then writes the token. Group names are translated
+on localized Windows, so the old command could fail there without saying so. A failure now
+prints a warning and the install continues. Proof: `TestInstallPS1LimitsRuntimeTokenFile`.
+
 ### Patrol reasoning effort setting unchanged for agents (23 December 2026)
 
 Adding optional `patrol_reasoning_effort` on `/api/settings/ai` (`internal/api/ai_handlers.go`) configures only Patrol AI provider reasoning requests (`Pulse#7280`) and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
