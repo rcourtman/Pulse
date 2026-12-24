@@ -698,78 +698,90 @@ func TestPatrolRunHistoryStore_FlushPersistence_NoPersistence(t *testing.T) {
 }
 
 func TestPatrolRunHistoryStore_ScheduleSave(t *testing.T) {
-	store := NewPatrolRunHistoryStore(10)
-	store.saveDebounce = 50 * time.Millisecond // Short debounce for testing
+	synctest.Test(t, func(t *testing.T) {
+		store := NewPatrolRunHistoryStore(10)
+		store.saveDebounce = 50 * time.Millisecond // Short debounce for testing
 
-	mockPersistence := &mockPatrolHistoryPersistence{}
-	_ = store.SetPersistence(mockPersistence)
-	mockPersistence.saveCalls.Store(0) // Reset after SetPersistence load
+		mockPersistence := &mockPatrolHistoryPersistence{}
+		_ = store.SetPersistence(mockPersistence)
+		mockPersistence.saveCalls.Store(0) // Reset after SetPersistence load
 
-	// Add a run (triggers scheduleSave)
-	store.Add(PatrolRunRecord{ID: "run-1"})
+		// Add a run (triggers scheduleSave)
+		store.Add(PatrolRunRecord{ID: "run-1"})
 
-	// Wait for debounce
-	time.Sleep(100 * time.Millisecond)
+		// Wait for debounce
+		time.Sleep(100 * time.Millisecond)
+		synctest.Wait()
 
-	if mockPersistence.saveCalls.Load() < 1 {
-		t.Errorf("Expected at least 1 save call after debounce, got %d", mockPersistence.saveCalls.Load())
-	}
+		if mockPersistence.saveCalls.Load() < 1 {
+			t.Errorf("Expected at least 1 save call after debounce, got %d", mockPersistence.saveCalls.Load())
+		}
+	})
 }
 
 func TestPatrolRunHistoryStore_ScheduleSave_StopsExistingTimer(t *testing.T) {
-	store := NewPatrolRunHistoryStore(10)
-	store.saveDebounce = 50 * time.Millisecond
+	synctest.Test(t, func(t *testing.T) {
+		store := NewPatrolRunHistoryStore(10)
+		store.saveDebounce = 50 * time.Millisecond
 
-	mockPersistence := &mockPatrolHistoryPersistence{}
-	_ = store.SetPersistence(mockPersistence)
-	mockPersistence.saveCalls.Store(0)
+		mockPersistence := &mockPatrolHistoryPersistence{}
+		_ = store.SetPersistence(mockPersistence)
+		mockPersistence.saveCalls.Store(0)
 
-	store.Add(PatrolRunRecord{ID: "run-1"})
-	store.Add(PatrolRunRecord{ID: "run-2"})
+		store.Add(PatrolRunRecord{ID: "run-1"})
+		store.Add(PatrolRunRecord{ID: "run-2"})
 
-	time.Sleep(120 * time.Millisecond)
+		time.Sleep(120 * time.Millisecond)
+		synctest.Wait()
 
-	if mockPersistence.saveCalls.Load() != 1 {
-		t.Errorf("expected 1 save call after reschedule, got %d", mockPersistence.saveCalls.Load())
-	}
+		if mockPersistence.saveCalls.Load() != 1 {
+			t.Errorf("expected 1 save call after reschedule, got %d", mockPersistence.saveCalls.Load())
+		}
+	})
 }
 
 func TestPatrolRunHistoryStore_ScheduleSave_Cancelled(t *testing.T) {
-	store := NewPatrolRunHistoryStore(10)
-	store.saveDebounce = 50 * time.Millisecond
+	synctest.Test(t, func(t *testing.T) {
+		store := NewPatrolRunHistoryStore(10)
+		store.saveDebounce = 50 * time.Millisecond
 
-	mockPersistence := &mockPatrolHistoryPersistence{}
-	_ = store.SetPersistence(mockPersistence)
-	mockPersistence.saveCalls.Store(0)
+		mockPersistence := &mockPatrolHistoryPersistence{}
+		_ = store.SetPersistence(mockPersistence)
+		mockPersistence.saveCalls.Store(0)
 
-	store.Add(PatrolRunRecord{ID: "run-1"})
+		store.Add(PatrolRunRecord{ID: "run-1"})
 
-	store.mu.Lock()
-	store.savePending = false
-	store.mu.Unlock()
+		store.mu.Lock()
+		store.savePending = false
+		store.mu.Unlock()
 
-	time.Sleep(120 * time.Millisecond)
+		time.Sleep(120 * time.Millisecond)
+		synctest.Wait()
 
-	if mockPersistence.saveCalls.Load() != 0 {
-		t.Errorf("expected no save calls after cancellation, got %d", mockPersistence.saveCalls.Load())
-	}
+		if mockPersistence.saveCalls.Load() != 0 {
+			t.Errorf("expected no save calls after cancellation, got %d", mockPersistence.saveCalls.Load())
+		}
+	})
 }
 
 func TestPatrolRunHistoryStore_ScheduleSave_Error(t *testing.T) {
-	store := NewPatrolRunHistoryStore(10)
-	store.saveDebounce = 50 * time.Millisecond
+	synctest.Test(t, func(t *testing.T) {
+		store := NewPatrolRunHistoryStore(10)
+		store.saveDebounce = 50 * time.Millisecond
 
-	mockPersistence := &mockPatrolHistoryPersistence{saveErr: errors.New("save failed")}
-	_ = store.SetPersistence(mockPersistence)
-	mockPersistence.saveCalls.Store(0)
+		mockPersistence := &mockPatrolHistoryPersistence{saveErr: errors.New("save failed")}
+		_ = store.SetPersistence(mockPersistence)
+		mockPersistence.saveCalls.Store(0)
 
-	store.Add(PatrolRunRecord{ID: "run-1"})
+		store.Add(PatrolRunRecord{ID: "run-1"})
 
-	time.Sleep(120 * time.Millisecond)
+		time.Sleep(120 * time.Millisecond)
+		synctest.Wait()
 
-	if mockPersistence.saveCalls.Load() < 1 {
-		t.Errorf("expected save to be attempted, got %d calls", mockPersistence.saveCalls.Load())
-	}
+		if mockPersistence.saveCalls.Load() < 1 {
+			t.Errorf("expected save to be attempted, got %d calls", mockPersistence.saveCalls.Load())
+		}
+	})
 }
 
 func TestPatrolRunHistoryStore_ScheduleSave_NoPersistence(t *testing.T) {

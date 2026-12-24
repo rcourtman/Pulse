@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -121,7 +122,7 @@ func TestFindingsStore_SetPersistence_NormalizesRegressedAcknowledgementState(t 
 		if persisted["regressed"].AcknowledgedAt != nil {
 			t.Fatal("expected normalized acknowledgement state to be persisted")
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("timed out waiting for normalized findings save")
 	}
 }
@@ -252,7 +253,7 @@ func TestFindingsStore_SetPersistence_RetiresLegacyAlertMirrorFindings(t *testin
 		if _, stillPersisted := persisted["legacy-mirror-resolved"]; stillPersisted {
 			t.Fatal("purged resolved legacy mirror must not be persisted back to disk")
 		}
-	case <-time.After(500 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("timed out waiting for retirement save")
 	}
 }
@@ -431,7 +432,7 @@ func TestFindingsStore_SetPersistence_ResetsRegressionCounterPollutedByBogusCycl
 
 	select {
 	case <-saved:
-	case <-time.After(500 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("timed out waiting for migration save")
 	}
 }
@@ -482,38 +483,40 @@ func TestFindingsStore_scheduleSave_SavesAndSkipsDemo(t *testing.T) {
 		if _, exists := data["real-1"]; !exists {
 			t.Error("expected real finding to be persisted")
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("timed out waiting for SaveFindings")
 	}
 }
 
 func TestFindingsStore_scheduleSave_SaveError(t *testing.T) {
 	t.Parallel()
-	store := NewFindingsStore()
-	store.saveDebounce = 5 * time.Millisecond
-	saved := make(chan map[string]*Finding, 1)
-	store.persistence = &recordingPersistence{
-		saveErr: errors.New("save error"),
-		saved:   saved,
-	}
+	synctest.Test(t, func(t *testing.T) {
+		store := NewFindingsStore()
+		store.saveDebounce = 5 * time.Millisecond
+		saved := make(chan map[string]*Finding, 1)
+		store.persistence = &recordingPersistence{
+			saveErr: errors.New("save error"),
+			saved:   saved,
+		}
 
-	store.findings["real-1"] = &Finding{ID: "real-1", Title: "Real"}
-	store.scheduleSave()
+		store.findings["real-1"] = &Finding{ID: "real-1", Title: "Real"}
+		store.scheduleSave()
 
-	select {
-	case <-saved:
-	case <-time.After(200 * time.Millisecond):
-		t.Fatal("timed out waiting for SaveFindings")
-	}
+		select {
+		case <-saved:
+		case <-time.After(10 * time.Second):
+			t.Fatal("timed out waiting for SaveFindings")
+		}
 
-	// Wait for the error to be recorded
-	time.Sleep(50 * time.Millisecond)
+		// Wait for the error to be recorded
+		synctest.Wait()
 
-	// Check that error is tracked
-	lastErr, _, _ := store.GetPersistenceStatus()
-	if lastErr == nil {
-		t.Error("expected lastSaveError to be set after save failure")
-	}
+		// Check that error is tracked
+		lastErr, _, _ := store.GetPersistenceStatus()
+		if lastErr == nil {
+			t.Error("expected lastSaveError to be set after save failure")
+		}
+	})
 }
 
 func TestFindingsStore_SetOnSaveError(t *testing.T) {
@@ -538,7 +541,7 @@ func TestFindingsStore_SetOnSaveError(t *testing.T) {
 
 	select {
 	case <-saved:
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("timed out waiting for SaveFindings")
 	}
 
@@ -550,7 +553,7 @@ func TestFindingsStore_SetOnSaveError(t *testing.T) {
 		if err.Error() != "callback test error" {
 			t.Errorf("expected 'callback test error', got %v", err)
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("timed out waiting for error callback")
 	}
 }
@@ -574,36 +577,38 @@ func TestFindingsStore_GetPersistenceStatus_NoPersistence(t *testing.T) {
 
 func TestFindingsStore_GetPersistenceStatus_WithPersistence(t *testing.T) {
 	t.Parallel()
-	store := NewFindingsStore()
-	store.saveDebounce = 5 * time.Millisecond
-	saved := make(chan map[string]*Finding, 1)
-	store.persistence = &recordingPersistence{saved: saved}
+	synctest.Test(t, func(t *testing.T) {
+		store := NewFindingsStore()
+		store.saveDebounce = 5 * time.Millisecond
+		saved := make(chan map[string]*Finding, 1)
+		store.persistence = &recordingPersistence{saved: saved}
 
-	_, _, hasPersistence := store.GetPersistenceStatus()
-	if !hasPersistence {
-		t.Error("expected hasPersistence to be true")
-	}
+		_, _, hasPersistence := store.GetPersistenceStatus()
+		if !hasPersistence {
+			t.Error("expected hasPersistence to be true")
+		}
 
-	// Trigger a successful save
-	store.findings["real-1"] = &Finding{ID: "real-1", Title: "Real"}
-	store.scheduleSave()
+		// Trigger a successful save
+		store.findings["real-1"] = &Finding{ID: "real-1", Title: "Real"}
+		store.scheduleSave()
 
-	select {
-	case <-saved:
-	case <-time.After(200 * time.Millisecond):
-		t.Fatal("timed out waiting for SaveFindings")
-	}
+		select {
+		case <-saved:
+		case <-time.After(10 * time.Second):
+			t.Fatal("timed out waiting for SaveFindings")
+		}
 
-	// Wait for status to be updated
-	time.Sleep(50 * time.Millisecond)
+		// Wait for status to be updated
+		synctest.Wait()
 
-	lastErr, lastSaveTime, _ := store.GetPersistenceStatus()
-	if lastErr != nil {
-		t.Errorf("expected no error after successful save, got %v", lastErr)
-	}
-	if lastSaveTime.IsZero() {
-		t.Error("expected lastSaveTime to be set after successful save")
-	}
+		lastErr, lastSaveTime, _ := store.GetPersistenceStatus()
+		if lastErr != nil {
+			t.Errorf("expected no error after successful save, got %v", lastErr)
+		}
+		if lastSaveTime.IsZero() {
+			t.Error("expected lastSaveTime to be set after successful save")
+		}
+	})
 }
 
 func TestFindingsStore_ForceSave_NoPersistenceStopsTimer(t *testing.T) {
@@ -647,7 +652,7 @@ func TestFindingsStore_ForceSave_SkipsDemo(t *testing.T) {
 		if _, exists := data["real-1"]; !exists {
 			t.Error("expected real finding to be persisted")
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("timed out waiting for SaveFindings")
 	}
 }

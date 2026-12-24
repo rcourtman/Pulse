@@ -54,8 +54,9 @@ func monitoringWebSocketAddress(server *httptest.Server, raw, transport string) 
 	return address, headers
 }
 
-func openMonitoringWebSocket(t *testing.T, server *httptest.Server, raw, transport string) *gorillaws.Conn {
+func openMonitoringWebSocket(t *testing.T, server *httptest.Server, hub *pulsews.Hub, raw, transport string) *gorillaws.Conn {
 	t.Helper()
+	clientsBefore := hub.GetClientCount()
 	address, headers := monitoringWebSocketAddress(server, raw, transport)
 	conn, _, err := gorillaws.DefaultDialer.Dial(address, headers)
 	if err != nil {
@@ -70,6 +71,10 @@ func openMonitoringWebSocket(t *testing.T, server *httptest.Server, raw, transpo
 	if frame := nextMonitoringWebSocketFrame(t, conn); frame.Type != "pong" {
 		t.Fatalf("admitted socket = %q, want pong", frame.Type)
 	}
+	// The pong proves only that the connection's own reader and writer run. The
+	// hub adds the client to its audience on a separate goroutine, and a
+	// broadcast sent before that never reaches this socket.
+	wantMonitoringWebSocketClientCount(t, hub, clientsBefore+1)
 	return conn
 }
 
@@ -115,8 +120,8 @@ func TestMonitoringWebSocketRejectsWithdrawnTokenAuthority(t *testing.T) {
 		for _, change := range []string{"revoked", "expired", "read_scope_removed", "org_rebound", "identity_replaced", "principal_replaced", "invalid_role"} {
 			t.Run(transport+"/"+change, func(t *testing.T) {
 				_, cfg, server, hub := newMonitoringWebSocketRouter(t)
-				primary := openMonitoringWebSocket(t, server, monitoringWebSocketToken, transport)
-				control := openMonitoringWebSocket(t, server, monitoringWebSocketControl, transport)
+				primary := openMonitoringWebSocket(t, server, hub, monitoringWebSocketToken, transport)
+				control := openMonitoringWebSocket(t, server, hub, monitoringWebSocketControl, transport)
 				config.Mu.Lock()
 				switch change {
 				case "revoked":
@@ -178,11 +183,11 @@ func TestMonitoringWebSocketRejectsWithdrawnTokenAuthority(t *testing.T) {
 
 func TestMonitoringWebSocketPreservesAllowedTokenAndSession(t *testing.T) {
 	_, cfg, server, hub := newMonitoringWebSocketRouter(t)
-	primary := openMonitoringWebSocket(t, server, monitoringWebSocketToken, "query")
+	primary := openMonitoringWebSocket(t, server, hub, monitoringWebSocketToken, "query")
 	const session = "synthetic-monitoring-websocket-session"
 	GetSessionStore().CreateSession(session, time.Hour, "fixture", "127.0.0.1", "operator")
 	t.Cleanup(func() { GetSessionStore().DeleteSession(session) })
-	browser := openMonitoringWebSocket(t, server, session, "session")
+	browser := openMonitoringWebSocket(t, server, hub, session, "session")
 	config.Mu.Lock()
 	// Withdrawing execute alone must not remove wanted monitoring reads.
 	cfg.APITokens[0].Scopes = []string{config.ScopeMonitoringRead}
@@ -279,7 +284,7 @@ func TestMonitoringWebSocketAuthorizationUsesLiveTenantWithoutMutatingRequest(t 
 func deleteMonitoringWebSocketTokenThroughHTTP(t *testing.T) {
 	t.Helper()
 	router, cfg, server, hub := newMonitoringWebSocketRouter(t)
-	primary := openMonitoringWebSocket(t, server, monitoringWebSocketToken, "query")
+	primary := openMonitoringWebSocket(t, server, hub, monitoringWebSocketToken, "query")
 	id := cfg.APITokens[0].ID
 	req, _ := http.NewRequest(http.MethodDelete, server.URL+"/api/security/tokens/"+id, nil)
 	req.Header.Set("X-API-Token", monitoringWebSocketControl)
