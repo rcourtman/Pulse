@@ -15629,6 +15629,14 @@ that ignore `failureClass` are unaffected. Verified by
 `TestTestWebhookReturnsAuthoritativeFailureClass`, `apiClient.error.test.ts`,
 `docsLinks.test.ts`, and `scripts/tests/test_api_reference_routes.py`.
 
+### Plain-text refusals keep their reason (24 December 2026)
+
+`createAPIErrorFromResponse` keeps a plain-text error body of under 400
+characters, raised from 200, so Pulse's own refusals reach the page whole. The
+private webhook address refusal, which names the setting to change, was dropped
+for a generic status message. Markup and longer bodies are still dropped.
+Verified by `WebhookConfig.persistence.test.tsx` and `apiClient.issue1640.test.ts`.
+
 ### Backup inventory `meta.collection` disabled-collection status (20 December 2026)
 
 `GET /api/backups/pve` (`internal/api/pve_backups.go`) and `GET /api/backups/pbs`

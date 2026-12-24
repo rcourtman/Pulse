@@ -619,7 +619,7 @@ export function readAlertsConfigurationSnapshot(config: AlertConfig): AlertsConf
           groupingConfig.enabled !== undefined
             ? Boolean(groupingConfig.enabled)
             : normalizedGroupingWindowSeconds > 0,
-        window: Math.round(normalizedGroupingWindowSeconds / 60),
+        window: normalizedGroupingWindowSeconds / 60,
         byNode: groupingConfig.byNode !== undefined ? groupingConfig.byNode : true,
         byGuest: groupingConfig.byGuest !== undefined ? groupingConfig.byGuest : false,
       };
@@ -826,10 +826,9 @@ export function buildAlertsConfigurationPayload({
     ? clampCooldownMinutes(snapshot.scheduleCooldown.minutes)
     : 0;
   const normalizedMaxAlertsHour = clampMaxAlertsPerHour(snapshot.scheduleCooldown.maxAlerts);
-  const groupingWindowSeconds =
-    snapshot.scheduleGrouping.enabled && snapshot.scheduleGrouping.window >= 0
-      ? snapshot.scheduleGrouping.window * 60
-      : 0;
+  // The draft holds minutes and the server whole seconds. An untouched window,
+  // the 30-second default included, must save as it was read.
+  const groupingWindowSeconds = Math.max(0, Math.round(snapshot.scheduleGrouping.window * 60));
   const groupingEnabled = snapshot.scheduleGrouping.enabled && groupingWindowSeconds > 0;
 
   const disableAllFlags = {} as Record<DisableAllKey, boolean>;

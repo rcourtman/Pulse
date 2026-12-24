@@ -440,6 +440,11 @@ removing a row; a resolved but unaccepted response retains it.
 Bulk Enable/Disable captures only rows whose state needs changing and sends
 them sequentially. A rejected or unconfirmed write stops the remaining batch,
 retains earlier acknowledged changes and gives fixed partial-change guidance.
+When the server itself turned a create, update or delete down (a client-error
+status, `getAPIWriteRefusalReason` in `frontend-modern/src/utils/apiAccessError.ts`),
+the editor shows that reason, which can name the setting to change, instead of
+saying the save could not be confirmed. A server error, a timeout, a lost reply
+or any other thrown text stays unconfirmed and is never shown there.
 No automatic retry or rollback occurs. Unmount withdraws remaining unsent
 calls, without cancelling or undoing a request already issued. Existing masks,
 routing, payloads, endpoint policy and notification delivery remain unchanged.
@@ -4472,6 +4477,12 @@ minute interval rather than following the 30-second clock.
 `AlertOverviewAlertCard.clock.test.tsx` pins the mid-tick mount, the stale flip
 and the 24h drop under fake timers, and `useAlertOverviewState.test.tsx` pins
 the diagnoses cadence.
+The 24-hour total counts every firing that started in the window, closed ones
+included. The hook reads `GET /api/alerts/history` with the History tab's 24h
+parameters whenever the open set changes and once a minute, and counts a firing
+that is both open and in history once, by ID and start time. The total shows a
+dash until the first read succeeds. A failed refresh keeps the last snapshot and
+an organization switch drops it. `useAlertOverviewState.test.tsx` pins this.
 Render-heavy alert overview ownership now routes through
 `frontend-modern/src/features/alerts/AlertOverviewStatsCards.tsx`,
 `frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx`,
@@ -5176,6 +5187,9 @@ paths alike (`TestGuestFilesystemAlertsNameOwningGuest`). The card links a
 filesystem alert to `?resource=<guestResourceId>`, opening the guest whose
 filesystem filled; a filesystem alert without that key (raised before the
 stamp) keeps the platform page link and never falls back to its own id.
+`getAlertsForResource` and `getAlertsForUnifiedResource` in
+`frontend-modern/src/utils/alerts.ts` match the same key, so the guest's table
+row is highlighted and its drawer, the Map and Summary list the alert.
 The platform used for the monitoring policy menu is still read from the
 page path alone.
 
@@ -6650,3 +6664,12 @@ from stale to unreachable or unauthorised is dispatched again too. A drop back t
 stays quiet unless the caller asks for it.
 
 Proof: `internal/alerts/stateful_escalation_notification_test.go`.
+
+### Saving alert settings keeps the notification grouping window (24 December 2026)
+
+The settings draft holds the grouping window in minutes without rounding, so the
+30-second default, or any other whole number of seconds, saves as it was read.
+Rounding had stored 60 seconds after any alert setting was saved. A window kept
+while grouping is off is saved too, since `enabled: false` alone stops grouping.
+The slider moves in half minutes, so 30 seconds can be chosen again.
+Proof: `alertsConfigurationModel.snapshot.test.ts`.

@@ -32,7 +32,9 @@ import { apiFetch } from '@/utils/apiClient';
 import { AlertsAPI } from '@/api/alerts';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { useAlertsActivation } from '@/stores/alertsActivation';
 import {
+  sessionCanAccessAlertPolicyConfiguration,
   sessionCanReadInfrastructureSettings,
   sessionCanReadSystemSettings,
   sessionCanWriteAlertPolicy,
@@ -334,6 +336,19 @@ export const ProxmoxBackupsTable: Component<{
     !presentationPolicyIsReadOnly() && sessionCanReadSystemSettings();
   const canOpenInfrastructureSettings = () =>
     !presentationPolicyIsReadOnly() && sessionCanReadInfrastructureSettings();
+  const alertsActivation = useAlertsActivation();
+  // The same test the server uses to skip backup alerts altogether: the default
+  // is off and no guest has its own turned on. An unread config says nothing.
+  const backupAlertsOff = () => {
+    const config = alertsActivation.config();
+    return (
+      config?.enabled === true &&
+      config.backupDefaults?.enabled === false &&
+      !Object.values(config.overrides ?? {}).some((override) => override?.backup?.enabled)
+    );
+  };
+  const canOpenBackupAlertSettings = () =>
+    !presentationPolicyIsReadOnly() && sessionCanAccessAlertPolicyConfiguration();
   const canManageCoverageExclusion = () =>
     !presentationPolicyIsReadOnly() && sessionCanWriteAlertPolicy();
   const [savingExclusionKey, setSavingExclusionKey] = createSignal<string | null>(null);
@@ -1434,6 +1449,21 @@ export const ProxmoxBackupsTable: Component<{
                 staleKind: staleBackupHeaderKind,
               })}
             </div>
+
+            <Show when={backupAlertsOff()}>
+              <p class="text-xs text-muted" data-backup-alerts-off>
+                Backup alerts are off. When on, they warn you when a guest's last successful backup
+                gets too old.{' '}
+                <Show when={canOpenBackupAlertSettings()}>
+                  <A
+                    href="/alerts/thresholds/proxmox#backups"
+                    class="inline-flex min-h-11 items-center rounded-xs font-medium underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
+                  >
+                    Open backup alert settings
+                  </A>
+                </Show>
+              </p>
+            </Show>
 
             <Show when={unreadBackupSourcesNotice()}>
               {(notice) => (

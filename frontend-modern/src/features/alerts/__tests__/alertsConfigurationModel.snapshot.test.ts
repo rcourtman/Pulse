@@ -1094,7 +1094,7 @@ describe('readAlertsConfigurationSnapshot — schedule.grouping', () => {
       }),
     );
     expect(snapshot.scheduleGrouping.enabled).toBe(true);
-    expect(snapshot.scheduleGrouping.window).toBe(2); // Math.round(120/60)
+    expect(snapshot.scheduleGrouping.window).toBe(2); // 120/60
     expect(snapshot.scheduleGrouping.byNode).toBe(false);
     expect(snapshot.scheduleGrouping.byGuest).toBe(true);
   });
@@ -1107,8 +1107,7 @@ describe('readAlertsConfigurationSnapshot — schedule.grouping', () => {
         },
       }),
     );
-    // 30 seconds / 60 = 0.5 -> Math.round -> 1
-    expect(snapshot.scheduleGrouping.window).toBe(1);
+    expect(snapshot.scheduleGrouping.window).toBe(0.5);
   });
 
   it('clamps negative window to zero', () => {
@@ -1151,7 +1150,7 @@ describe('readAlertsConfigurationSnapshot — schedule.grouping', () => {
   it('keeps default grouping when grouping is absent', () => {
     const snapshot = readAlertsConfigurationSnapshot(cfg({ schedule: { cooldown: 10 } }));
     expect(snapshot.scheduleGrouping.enabled).toBe(true);
-    expect(snapshot.scheduleGrouping.window).toBe(1); // GROUPING_WINDOW_DEFAULT_MINUTES
+    expect(snapshot.scheduleGrouping.window).toBe(0.5); // GROUPING_WINDOW_DEFAULT_MINUTES
   });
 });
 
@@ -1308,7 +1307,22 @@ describe('readAlertsConfigurationSnapshot — schedule absent', () => {
 // ===========================================================================
 
 describe('buildAlertsConfigurationPayload — additional branches', () => {
-  it('emits disabled grouping with zero window when snapshot grouping is disabled', () => {
+  it.each([
+    { enabled: true, window: 30 },
+    { enabled: true, window: 45 },
+    { enabled: true, window: 100 },
+    { enabled: false, window: 30 },
+  ])('saves an untouched grouping window unchanged: $enabled, $window s', (saved) => {
+    const grouping = { ...saved, byNode: true, byGuest: false };
+    const { alertConfig } = buildAlertsConfigurationPayload({
+      snapshot: readAlertsConfigurationSnapshot(cfg({ schedule: { grouping } })),
+      rawOverridesConfig: {},
+    });
+
+    expect(alertConfig?.schedule?.grouping).toEqual(grouping);
+  });
+
+  it('keeps the window when snapshot grouping is disabled', () => {
     const snapshot = createDefaultAlertsConfigurationSnapshot();
     snapshot.scheduleGrouping = { enabled: false, window: 5, byNode: true, byGuest: false };
 
@@ -1319,7 +1333,7 @@ describe('buildAlertsConfigurationPayload — additional branches', () => {
 
     expect(alertConfig?.schedule?.grouping).toEqual({
       enabled: false,
-      window: 0,
+      window: 300,
       byNode: true,
       byGuest: false,
     });
