@@ -3251,26 +3251,6 @@ controls in `internal/alerts/flapping_threshold_test.go` exercise both sweeps,
 drained and retained windows, dispatch callbacks and delivery diagnosis. These
 modeled-time controls are not installed notification-destination acceptance.
 
-### A deleted Proxmox guest takes its alerts with it (24 December 2026)
-
-After each published guest inventory `RetireRemovedGuestAlerts` retires the guest alerts of
-that Proxmox instance whose VMID is no longer in it, as `resource-removed` and without a
-recovery message. The published inventory already keeps guests on nodes the poll could not
-read, so an outage retires nothing. Backup and snapshot alerts follow their own
-inventories and are not touched.
-
-Proof: `internal/monitoring/removed_guest_alert_test.go`.
-
-### A removed Proxmox server takes its alerts with it (24 December 2026)
-
-When a monitor is built it calls `RetireRemovedConnectionAlerts` with the configured PVE,
-PBS and PMG connections. Restored connection alerts, and the alerts PBS and PMG servers
-raise about themselves, are retired as `resource-removed` without a recovery message when
-their server is no longer configured. Removing or renaming a server rebuilds the monitor,
-so this is where its alerts end.
-
-Proof: `internal/monitoring/removed_connection_alert_test.go`.
-
 ### Default thresholds keep a positive trigger's clear below it
 
 PBS, node temperature, agent, Kubernetes, TrueNAS and vSphere global defaults
@@ -4617,6 +4597,26 @@ Skipped escalation levels are not replayed in a burst: the remaining schedule
 resumes from the unsnooze transition while the incident's original start time
 and duration remain intact. The alerts overview exposes preset bounded holds,
 the exact local expiry, and an explicit Resume action over this API-owned state.
+
+### A deleted Proxmox guest takes its alerts with it (24 December 2026)
+
+After each published guest inventory `RetireRemovedGuestAlerts` retires the guest alerts of
+that Proxmox instance whose VMID is no longer in it, as `resource-removed` and without a
+recovery message. The published inventory already keeps guests on nodes the poll could not
+read, so an outage retires nothing. Backup and snapshot alerts follow their own
+inventories and are not touched.
+
+Proof: `internal/monitoring/removed_guest_alert_test.go`.
+
+### A removed Proxmox server takes its alerts with it (24 December 2026)
+
+When a monitor is built it calls `RetireRemovedConnectionAlerts` with the configured PVE,
+PBS and PMG connections. Restored connection alerts, and the alerts PBS and PMG servers
+raise about themselves, are retired as `resource-removed` without a recovery message when
+their server is no longer configured. Removing or renaming a server rebuilds the monitor,
+so this is where its alerts end.
+
+Proof: `internal/monitoring/removed_connection_alert_test.go`.
 
 ### Canonical threshold-override succession
 
