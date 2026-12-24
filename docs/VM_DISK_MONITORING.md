@@ -4,7 +4,7 @@ Pulse can read filesystem usage inside a Proxmox VM through the QEMU Guest
 Agent. Allocated virtual-disk size is not the same as used space inside the
 guest. LXC filesystem collection uses a different path.
 
-For a quiet VM **Disk I/O** chart alongside busy linked-agent disks, see
+For a VM whose **Disk I/O** looks quiet while its disks are busy, see
 [which readings the VM chart uses](#vm-disk-io-is-quiet-but-linked-agent-disks-are-busy).
 
 ## Backup safety
@@ -384,23 +384,36 @@ custom monitoring role if the required read privileges are absent.
 ### VM Disk I/O is quiet but linked-agent disks are busy
 
 **Filesystem usage and Disk I/O measure different things.** Filesystem usage
-is occupied space, not read/write throughput or disk busy time. A linked
-**Pulse Agent** can supply filesystem usage and disk inventory, but that does
-not select the source of the VM's I/O charts.
+is occupied space, not read/write throughput or disk busy time.
 
-The Proxmox VM's **Disk I/O** chart uses the VM counters reported by Proxmox.
-Linking a Pulse Agent does not switch the VM’s live Disk I/O or stored Disk I/O
-history to that agent. There is no VM I/O source selector in this build.
+Proxmox counts traffic only for the virtual disks it provides. With USB storage
+or a PCIe HBA/NVMe device passed directly into the VM, storage activity can
+bypass that count, so Proxmox's figure can be quiet while the guest's disks are
+busy.
 
-With USB storage or a PCIe HBA/NVMe device passed directly into the VM, storage
-activity can bypass QEMU's virtual-block-device accounting. A quiet Proxmox
-VM chart therefore does not establish that the guest’s disks are idle. This
-differs from a virtual SCSI/VirtIO disk whose traffic Proxmox can account for;
-the two views are not necessarily measuring the same devices.
+A **Pulse Agent** running inside the VM and
+[linked to it](API.md#agent-linking-admin) reads the guest's own disks, including
+passed-through ones. While that agent is reporting, the VM's **Disk I/O** uses
+the agent's read and write rates in place of Proxmox's, in the Workloads table,
+the VM's details, its Disk I/O alerts and newly stored History. The two are
+never added together. There is no setting to choose the source.
 
-For that activity, use readings already available in the **Pulse Agent-backed
-machine or per-disk view**, or the guest's established storage monitoring.
-Compare the same guest, device, observation time and
+- The chart in the VM's details says **Latest from Pulse agent** while the
+  agent supplies the reading. Without that label it is Proxmox's.
+- Pulse returns to Proxmox's figure when the agent stops reporting, reports no
+  disks, or has not yet sent the two reports needed for a rate, as just after a
+  restart.
+- History keeps what was stored at the time and does not mark which source each
+  point came from. A step in the chart can be the change of source, not a
+  change in the VM.
+- Disks left out with `--disk-exclude` are left out of the VM's Disk I/O too.
+- A container always uses Proxmox's figure: an agent inside one sees the whole
+  node's disks.
+
+If the VM has no Pulse Agent, a quiet chart does not establish that its
+passed-through disks are idle. Use the guest's established storage monitoring.
+For a single disk, use the **per-disk view** of the agent's machine, and compare
+the same device, observation time and
 [History range](METRICS_HISTORY.md#read-a-history-panel). A temperature,
 SMART result or filesystem reading alone does not establish current I/O.
 Do not add Proxmox and agent totals, or sum partitions, RAID members and
@@ -408,10 +421,10 @@ logical devices as if they were independent disks: the same traffic can be
 counted more than once.
 
 Use existing observations, not a new I/O stress test, guest-agent probe,
-restart or hardware reconfiguration. Do not widen token permissions or install
-another agent to change this chart's source. If a backup or unresponsive guest
-is involved, [Backup safety](#backup-safety) takes precedence; a busy or quiet
-chart does not establish thaw or successful workload writes.
+restart or hardware reconfiguration. Do not widen token permissions to change
+this chart's source. If a backup or unresponsive guest is involved,
+[Backup safety](#backup-safety) takes precedence. A busy or quiet chart does not
+establish thaw or successful workload writes.
 
 ### Current, retained and unavailable disk readings
 

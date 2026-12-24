@@ -5755,7 +5755,12 @@ when a Proxmox or VMware platform CPU observation exists, semantic authority
 precedes freshness so an in-guest agent never replaces it. Manual guest-agent
 links are direction-independent: the hypervisor guest remains the canonical
 resource and metrics target, each selected metric retains its real source, and
-agent-only fields are preserved. This selection policy belongs in
+agent-only fields are preserved. `MetricValue.source` names the source whose
+freshness governs the value. `MetricValue.measuredBy` is set only when another
+source took the reading: a Proxmox VM's disk rates can be its linked agent's
+(#3830), delivered by the Proxmox poll or, once that poll is stale, merged from
+the agent directly. It is `agent` in both cases, so clients label the reading
+without inferring it from `source`. This selection policy belongs in
 `internal/unifiedresources/registry.go` and
 `internal/unifiedresources/presentation_coalesce.go`, not in platform-page
 rendering or frontend fallback code.

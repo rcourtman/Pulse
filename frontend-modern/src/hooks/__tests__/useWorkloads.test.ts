@@ -1583,6 +1583,43 @@ describe('useWorkloads', () => {
     dispose();
   });
 
+  // #3830: the row and the realtime snapshot name the agent the same way.
+  it("marks a VM's disk I/O as its linked agent's", async () => {
+    const vm = (name: string, measuredBy?: string) => ({
+      id: name,
+      type: 'vm',
+      name,
+      status: 'running',
+      lastSeen: '2026-08-13T10:00:00Z',
+      sources: ['proxmox', 'agent'],
+      metrics: {
+        diskRead: { value: 68_600_000, measuredBy },
+        diskWrite: { value: 5_300_000, measuredBy },
+      },
+      proxmox: { nodeName: 'pve1', vmid: 105, instance: 'site-a' },
+    });
+    apiFetchJSONMock.mockResolvedValueOnce({
+      data: [vm('from-agent', 'agent'), vm('from-proxmox')],
+      meta: { totalPages: 1 },
+    });
+    let dispose = () => {};
+    let result: ReturnType<UseWorkloadsModule['useWorkloads']> | undefined;
+    createRoot((d) => {
+      dispose = d;
+      const [enabled] = createSignal(true);
+      result = useWorkloads(enabled);
+    });
+    await waitForWorkloadCount(() => result!.workloads().length, 2);
+    const byName = new Map(result!.workloads().map((workload) => [workload.name, workload]));
+    expect(byName.get('from-agent')).toMatchObject({
+      diskRead: 68_600_000,
+      diskWrite: 5_300_000,
+      diskIOFromAgent: true,
+    });
+    expect(byName.get('from-proxmox')?.diskIOFromAgent).toBeUndefined();
+    dispose();
+  });
+
   // #5267: Proxmox carries the VM's QEMU guest-agent version on the platform
   // facet. It must reach the row without posing as an in-guest Pulse agent.
   it('maps the QEMU guest-agent version apart from the Pulse agent version', async () => {

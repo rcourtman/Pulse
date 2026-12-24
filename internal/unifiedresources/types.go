@@ -343,6 +343,10 @@ type MetricValue struct {
 	Percent    float64    `json:"percent,omitempty"`
 	Unit       string     `json:"unit,omitempty"`
 	Source     DataSource `json:"-"`
+	// MeasuredBy names who measured a Proxmox VM's disk rate when that is not
+	// Proxmox: "agent" for the VM's linked agent. Source stays the source that
+	// delivered the value, whose freshness decides whether it is current.
+	MeasuredBy DataSource `json:"measuredBy,omitempty"`
 	// Memory provenance travels with the selected numeric metric, not a
 	// different platform facet retained on a cross-source merged guest.
 	Observation models.MemoryObservation `json:"observation,omitzero"`
@@ -1060,6 +1064,7 @@ type AgentData struct {
 	NetOutRate       float64                      `json:"netOutRate,omitempty"`
 	DiskReadRate     float64                      `json:"diskReadRate,omitempty"`
 	DiskWriteRate    float64                      `json:"diskWriteRate,omitempty"`
+	DiskIORatesKnown bool                         `json:"-"` // see models.Host.DiskIORatesKnown
 	// Internal link hints to proxmox resources.
 	LinkedNodeID      string `json:"-"`
 	LinkedVMID        string `json:"-"`

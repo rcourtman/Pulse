@@ -4520,6 +4520,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	if diskWriteRate >= 0 {
 		host.DiskWriteRate = diskWriteRate
 	}
+	host.DiskIORatesKnown = len(host.DiskIO) > 0 && diskReadRate >= 0 && diskWriteRate >= 0
 
 	m.state.UpsertHost(host)
 	if tokenRecord != nil && tokenRecord.ID != "" && host.TokenID == tokenRecord.ID {

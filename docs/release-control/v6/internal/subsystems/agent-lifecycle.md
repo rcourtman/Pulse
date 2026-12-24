@@ -5013,6 +5013,9 @@ those checks without them. Administrator sessions keep the complete read.
    Agents keep reporting md arrays in `diskIO` beside their members. The member
    list lets the server leave an array out of the host disk rate, which
    otherwise counts its I/O twice; monitoring owns that rule.
+   An agent inside a Proxmox VM also supplies that VM's disk rates while it is
+   reporting, so `--disk-exclude` on such an agent narrows the VM's Disk I/O as
+   well as its own machine's. The agent sends nothing new for this.
    Server-side lifecycle admission must preserve that same continuity across
    Pulse restart and upgrade. When a standalone host comes back with the same
    durable machine/report identity and token continuity, the shared admission

@@ -143,7 +143,18 @@ export interface ResourceDiskIO {
   readObservedAt?: number; // Unix ms when the read rate was observed
   writeObservedAt?: number; // Unix ms when the write rate was observed
   observedAt?: number; // Legacy fallback Unix ms when tracked at pair level
+  measuredBy?: string; // 'agent' when a Proxmox VM's rates are its linked agent's
 }
+
+// One measurer for both directions, or undefined when they differ or it is
+// the row's own platform.
+export const getDiskIOMeasuredBy = (
+  read: { measuredBy?: string } | undefined,
+  write: { measuredBy?: string } | undefined,
+): string | undefined => {
+  if (!read || !write) return (read ?? write)?.measuredBy;
+  return read.measuredBy === write.measuredBy ? read.measuredBy : undefined;
+};
 
 // Provider-native incident associated with a unified resource.
 export interface ResourceIncident {

@@ -8069,12 +8069,28 @@ payloads from the active metrics-target read-state before serialization so
 as `/api/resources`; storage resources must not fall back to generated
 `Resource.ID` values when the unified resource registry can resolve a
 source-owned `storage` target.
+A running Proxmox VM's disk rates come from its linked Pulse agent while that
+agent is inside its source lease and has a known read and write rate, because
+Proxmox counts only the virtual disks it provides (#3830).
+`preferLinkedHostAgentDiskIO` replaces both directions together and never adds
+the two sources; otherwise Proxmox's rates stand, and Proxmox's tracker is
+sampled every poll so that fallback has a baseline. The replacement happens on
+`models.VM` itself, so live rows, History and Disk I/O thresholds read one
+value. `Host.DiskIORatesKnown` separates an agent's measured zero from a report
+that has no rate yet. Containers are excluded: an agent there reads the node's
+kernel. The poll still delivers and dates the row; `VM.DiskIOAgentObservedAt`
+carries the agent's own report time and marks the reading as the agent's.
+`guest_linked_agent_disk_io_test.go` covers both sources, each fallback, the
+wire label and History.
+
 That same broadcast projection owns aggregate resource disk I/O. When the
 canonical unified-resource metrics include `diskRead` or `diskWrite`,
 `internal/monitoring/monitor.go` must project those rates into
 `ResourceFrontend.diskIO` through the shared resource converter, so
 `/api/state` and websocket consumers read disk throughput from the same
 freshness-gated resource metrics contract as CPU, memory, disk, and network.
+`ResourceFrontend.diskIO.measuredBy` is `agent` when a VM's rates are its linked
+agent's, and absent when they are the platform's or the directions disagree.
 That broadcast projection carries no per-resource alert copy:
 `ResourceFrontend` has no `alerts` field and `ResourceConvertInput` no alert
 input, because open alerts reach clients once, through the state-level

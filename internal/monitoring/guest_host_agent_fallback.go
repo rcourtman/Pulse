@@ -1,6 +1,10 @@
 package monitoring
 
-import "github.com/rcourtman/pulse-go-rewrite/internal/models"
+import (
+	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+)
 
 func resolveGuestDiskFromLinkedHostAgent(guestID string, vmIDToHostAgent map[string]models.Host) (models.Disk, []models.Disk, bool) {
 	if guestID == "" || len(vmIDToHostAgent) == 0 {
@@ -52,4 +56,28 @@ func preferLinkedHostAgentDiskInventory(
 	}
 
 	return uint64(summary.Total), uint64(summary.Used), uint64(summary.Free), summary.Usage, hostDisks, "", true
+}
+
+// preferLinkedHostAgentDiskIO replaces a running VM's Proxmox disk rates with
+// its linked agent's. Proxmox counts only the VM's virtual disks; the agent
+// also sees disks passed through to the VM (#3830). The agent already counts
+// the virtual disks, so the two are never added, and read and write always
+// change source together. The returned time is zero when Proxmox's rates stand.
+// An agent in a container reads the shared host kernel, so this is VM-only.
+func preferLinkedHostAgentDiskIO(
+	agent models.Host,
+	status string,
+	diskRead, diskWrite int64,
+	validity models.IORateValidity,
+) (int64, int64, models.IORateValidity, time.Time) {
+	if status != "running" || agent.LinkedVMID == "" || !agent.DiskIORatesKnown || agent.LastSeen.IsZero() {
+		return diskRead, diskWrite, validity, time.Time{}
+	}
+	agentRead, readKnown := numericGuestRate(agent.DiskReadRate)
+	agentWrite, writeKnown := numericGuestRate(agent.DiskWriteRate)
+	if !readKnown || !writeKnown {
+		return diskRead, diskWrite, validity, time.Time{}
+	}
+	validity.Explicit, validity.DiskRead, validity.DiskWrite = true, true, true
+	return agentRead, agentWrite, validity, agent.LastSeen
 }
