@@ -4281,7 +4281,7 @@ func TestBenchmarkQualificationRetainsProvenance(t *testing.T) {
 	verdict := workflowJobBlock(t, string(content), "benchmarks-verdict")
 	for _, required := range []string{
 		"name: Benchmarks", "needs: [changes, benchmarks]",
-		"if: always() && needs.changes.outputs.code == 'true'",
+		"if: ${{ !cancelled() && needs.changes.outputs.code == 'true'",
 		"SHARD_RESULT: ${{ needs.benchmarks.result }}",
 		`if [ "$SHARD_RESULT" != success ]; then`, "exit 1",
 	} {
@@ -4444,7 +4444,7 @@ func TestBackendAPIShardsKeepRequiredCheckExhaustive(t *testing.T) {
 	for _, required := range []string{
 		"name: Backend tests (api)\n",
 		"needs: [changes, test-compile, backend-api]",
-		"if: always()",
+		"if: ${{ !cancelled() }}",
 		"CHANGE_RESULT: ${{ needs.changes.result }}",
 		"CODE_CHANGED: ${{ needs.changes.outputs.code }}",
 		"COMPILE_REQUIRED: ${{ needs.changes.outputs.go_compile }}",
