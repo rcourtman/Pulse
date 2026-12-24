@@ -1297,7 +1297,9 @@ history is unknown rather than recovery for an already-active forecast.
 Predictive and static usage policy share `metric-threshold:usage` as one
 canonical occurrence: a forecast that later crosses the percentage threshold
 keeps its start time, acknowledgement, history, and timeline instead of
-emitting a forecast recovery plus a second capacity alert. The same contract
+emitting a forecast recovery plus a second capacity alert. A configuration
+save does not judge a forecast by the percentage threshold it has not reached.
+Only the forecast, or switching the usage policy off, closes it. The same contract
 applies to Proxmox, Ceph, TrueNAS pools/datasets, and vSphere datastores through
 their existing platform thresholds and disable policy.
 

@@ -744,6 +744,12 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 			continue
 		}
 
+		// A forecast alert is open because the storage is about to fill, while
+		// usage is still below the threshold. Only the forecast can clear it.
+		if alertMetadataString(alert, capacityAlertOriginKey) == capacityAlertOriginForecast {
+			continue
+		}
+
 		// buildCanonicalMetricSpec keeps a clear level only below the trigger,
 		// and without one the evaluator keeps firing at the trigger itself.
 		clearThreshold := threshold.Clear
