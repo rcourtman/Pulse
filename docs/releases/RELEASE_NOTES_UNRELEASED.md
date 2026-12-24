@@ -25,7 +25,7 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **A failed push sync job on Proxmox Backup Server now raises an alert.** Pulse did not see these jobs before. If one is already failing, the alert appears after the update and your second copy may be out of date.
 - **LVM and btrfs storage no longer shows the health of an unrelated ZFS pool.** Storage switched off in Proxmox shows **Disabled**, not **Offline**.
 - **Ceph health may appear for the first time.** Pulse could not read some Ceph clusters that run an object gateway or RBD mirror.
-- **NVMe volumes attached over a network are no longer read as local disks.** Check their health on the storage server that provides them. This starts once the agent on that Linux machine has updated.
+- **Pulse no longer reads SMART health from NVMe volumes attached over a network.** Check their health on the storage server that provides them. This starts once the agent on that Linux machine has updated.
 - **Port checks show faster response times.** Earlier times included about 250 ms of Pulse's own waiting.
 - **Some alerts are worded differently.** For containers, "exited with code 137" replaces "is Exited (137) 4 minutes ago". TrueNAS alerts no longer contain HTML tags. Update any filter or automation that matches the old text.
 
