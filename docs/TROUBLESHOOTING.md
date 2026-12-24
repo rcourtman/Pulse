@@ -678,6 +678,25 @@ for your actual source, keeping hashes and resolved deployment configuration
 private. If the password is genuinely lost, use
 [deployment-specific recovery](#i-forgot-my-password), not setup or re-enrolment.
 
+#### SSO sign-in is gone and Pulse cannot read `sso.enc`
+
+The log says **Failed to load SSO config from persistence**. Pulse could not read
+the saved providers, so SSO sign-in is unavailable. Pulse still requires sign-in,
+also from the machine it runs on and when SSO was the only method.
+
+1. Stop Pulse and copy its data directory (`/etc/pulse`, or `/data` in Docker).
+2. Restore `sso.enc` from a backup, or the `.encryption.key` it was saved with if
+   the key changed. The two must come from the same installation. Do not generate a
+   new key.
+3. Check that the user Pulse runs as can read both files, then start Pulse.
+
+Without a usable backup, set a local administrator with `PULSE_AUTH_USER` and
+`PULSE_AUTH_PASS` ([credential sources](#recover-the-existing-local-administrator-login)).
+While Pulse is stopped, move `sso.enc` out of the data directory, and `oidc.enc` too
+if an older version left one. Start Pulse, sign in and add the providers again. Do
+not move `sso.enc` away before a local administrator is set, because an installation
+without any sign-in method starts first-time setup.
+
 #### Cannot login / 401 Unauthorized
 
 Identify which request failed before clearing cookies or changing credentials:

@@ -2564,7 +2564,13 @@ func (m *Monitor) FetchDockerCommandForHost(hostID string) (map[string]any, *mod
 
 // AcknowledgeDockerHostCommand updates the lifecycle status for a docker host command.
 func (m *Monitor) AcknowledgeDockerHostCommand(commandID, hostID, status, message string) (models.DockerHostCommandStatus, string, bool, error) {
-	return m.acknowledgeDockerCommand(commandID, hostID, status, message)
+	return m.acknowledgeDockerCommand(commandID, hostID, status, message, "")
+}
+
+// AcknowledgeDockerHostCommandWithToken is AcknowledgeDockerHostCommand for a
+// caller using an API token, which must be the one the host reports with.
+func (m *Monitor) AcknowledgeDockerHostCommandWithToken(commandID, hostID, status, message, tokenID string) (models.DockerHostCommandStatus, string, bool, error) {
+	return m.acknowledgeDockerCommand(commandID, hostID, status, message, tokenID)
 }
 
 // supersedeStaleDockerHostDuplicates reaps leftover Docker host records for

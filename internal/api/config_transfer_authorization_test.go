@@ -711,6 +711,7 @@ func TestConfigImportTokenAuthorityBoundsAccessCredentials(t *testing.T) {
 	const passphrase = "synthetic-passphrase"
 	writeRaw := "synthetic-write-token-123.12345678"
 	fullRaw := "synthetic-full-token-123.12345678"
+	expiringRaw := "synthetic-expiring-token-123.12345678"
 	archivedRaw := "synthetic-archived-token-123.12345678"
 
 	source := config.NewConfigPersistence(t.TempDir())
@@ -734,9 +735,13 @@ func TestConfigImportTokenAuthorityBoundsAccessCredentials(t *testing.T) {
 		return string(body)
 	}
 
+	expiring := newTokenRecord(t, expiringRaw, []string{config.ScopeWildcard}, nil)
+	deadline := time.Now().UTC().Add(time.Hour)
+	expiring.ExpiresAt = &deadline
 	cfg := newTestConfigWithTokens(t,
 		newTokenRecord(t, writeRaw, []string{config.ScopeSettingsWrite}, nil),
 		newTokenRecord(t, fullRaw, []string{config.ScopeWildcard}, nil),
+		expiring,
 	)
 	t.Setenv("PULSE_DATA_DIR", cfg.DataPath)
 	persistence := config.NewConfigPersistence(cfg.DataPath)
@@ -786,6 +791,12 @@ func TestConfigImportTokenAuthorityBoundsAccessCredentials(t *testing.T) {
 	}
 	if got := ssoProviders(); got != 0 {
 		t.Fatalf("settings:write import restored %d SSO providers", got)
+	}
+
+	// A token that expires must not leave lasting credentials behind.
+	response = importAs(expiringRaw, "127.0.2.3:1234")
+	if response["accessCredentialsRestored"] != false || cfg.IsValidAPIToken(archivedRaw) || ssoProviders() != 0 {
+		t.Fatalf("expiring token import restored access credentials: %v", response)
 	}
 
 	response = importAs(fullRaw, "127.0.2.2:1234")

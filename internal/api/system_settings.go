@@ -314,7 +314,7 @@ func (h *SystemSettingsHandler) ensureWriteAccess(w http.ResponseWriter, r *http
 			if !isAdmin {
 				log.Warn().
 					Str("ip", r.RemoteAddr).
-					Str("path", r.URL.Path).
+					Str("path", loggablePath(r.URL.Path)).
 					Str("method", r.Method).
 					Str("username", username).
 					Msg("Non-admin user attempted to update system settings")

@@ -2312,6 +2312,14 @@ alias equivalence, backup locks, uncertainty fences and non-replay are unchanged
 This is source-bound admission safety, not native workload thaw, Windows restart
 recovery, the cause of a reported guest failure, or installed/release acceptance.
 
+### Cluster endpoint status replaces its list under the monitor lock (24 December 2026)
+
+A poll's copy of a connection shares its `ClusterEndpoints` list with the live
+config, which replication and other background polls read. `updateClusterEndpointStatus`
+changed that list in place without `m.mu`. It now builds a new list and swaps it in
+under `m.mu`, as do the two endpoint discovery writes. Proof:
+`monitor_pve_cluster_race_test.go`.
+
 ### Repeatable resource wiring publishes a complete binding once
 
 Router and tenant initialization applies saved notification policy before the
@@ -11954,6 +11962,28 @@ preserve operator-configured display-ignore keys (`cpu`, `memory`, `disk`,
 
 Verified by `TestTrueNASPollerRecordsCarryConnectionPollCadenceAndLiveUpdates` and `TestAvailabilityResourceCadenceMatchesLocalRemoteProbeAndPushWindows` in `internal/monitoring/collector_cadence_test.go`.
 
+### One reading of a TrueNAS address (24 December 2026)
+
+`truenas.EndpointIdentity` returns the scheme, host and port a client dials, using the same
+parsing as `NewClient`. The settings API compares it to see whether an edit moves a saved
+secret to another address. Polling is unchanged.
+Proof: `internal/api/platform_connection_secret_address_test.go`.
+
+### Docker command acknowledgements follow the host's token (24 December 2026)
+
+`acknowledgeDockerCommand` refuses a token other than the one recorded for the command's
+host. Each report records its token before a command is handed out, so an agent whose
+token was replaced still matches. Such an agent has a host record with a new ID, and its
+acknowledgement under its own agent ID is now accepted. Hosts without a recorded token
+accept any caller the route admits. Proof: `docker_command_token_test.go`.
+
+### Temperature reads check the host name first (24 December 2026)
+
+`internal/monitoring/knownhosts.go` uses the host check and output limit of
+`internal/ssh/knownhosts`. A name that starts with `-`, or holds a space or a control
+character, is refused before `ssh-keyscan` runs. No such name could be reached before.
+Failure backoff is unchanged. Proof: `internal/monitoring/knownhosts_test.go`.
+
 ### Broadcast health binds alert owners per registry generation (23 December 2026)
 
 `buildBroadcastFrontendStateFromSnapshotWithClock` converts active alerts once
@@ -11989,6 +12019,14 @@ inventory. It adds no polling. Proof: `container_package_updates_test.go`.
 reports one. Each poll dropped the link that the agent's next report restored, which
 changed the parent of every guest on the node. Any other address that the agent
 does not report still counts as before. Proof: `state_host_test.go`.
+
+### A linked check follows its container (24 December 2026)
+
+`internal/monitoring/availability_link_migration.go` remembers the host and name of a
+container that somebody linked a check to, as `linkedContainer`. When the container is
+recreated, the link moves to the one container with that name on that host. Two namesakes,
+another host or a link that was changed since leave it alone. Checks made from a published
+port keep following `dockerPort`. Proof: `availability_link_migration_test.go`.
 
 ### Folder storage is not on an unrelated ZFS pool (24 December 2026)
 

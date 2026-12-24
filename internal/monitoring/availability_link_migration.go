@@ -1,6 +1,7 @@
 package monitoring
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -37,8 +38,9 @@ func (m *Monitor) migrateAvailabilityLinksToCanonicalIDs(resources []unifiedreso
 // source ID) onto the resource's current canonical ID. The explicit link is
 // documented as authoritative and fail-closed, so only provider-declared
 // persistence keys participate: a superseded canonical ID declared by exactly
-// one live resource, or a Proxmox guest source reference whose instance+VMID
-// matches exactly one live guest. Address or hostname coincidences never
+// one live resource, a Proxmox guest source reference whose instance+VMID
+// matches exactly one live guest, or the host and name Pulse remembered of a
+// linked container while it was there. Address or hostname coincidences never
 // migrate a link.
 //
 // The returned slice shares unmodified entries with the input; the boolean
@@ -71,6 +73,7 @@ func migrateAvailabilityLinkedResources(targets []config.AvailabilityTarget, res
 		ports []unifiedresources.DockerPortMeta
 	}
 	containersByKey := make(map[string][]dockerContainerCandidate)
+	containersByID := make(map[string]config.AvailabilityLinkedContainer)
 
 	for _, resource := range resources {
 		currentID := unifiedresources.CanonicalResourceID(resource.ID)
@@ -98,6 +101,11 @@ func migrateAvailabilityLinkedResources(targets []config.AvailabilityTarget, res
 		if resource.Docker != nil && unifiedresources.CanonicalResourceType(resource.Type) == unifiedresources.ResourceTypeAppContainer {
 			if key := dockerContainerLinkKey(resource.Docker.HostSourceID, resource.Name); key != "" {
 				containersByKey[key] = append(containersByKey[key], dockerContainerCandidate{id: currentID, ports: resource.Docker.Ports})
+				containersByID[currentID] = config.AvailabilityLinkedContainer{
+					ResourceID: currentID,
+					HostID:     strings.TrimSpace(resource.Docker.HostSourceID),
+					Name:       config.NormalizeDockerContainerName(resource.Name),
+				}
 			}
 		}
 
@@ -114,12 +122,25 @@ func migrateAvailabilityLinkedResources(targets []config.AvailabilityTarget, res
 
 	changed := false
 	out := targets
+	edit := func(i int) *config.AvailabilityTarget {
+		if !changed {
+			out = slices.Clone(targets)
+			changed = true
+		}
+		return &out[i]
+	}
 	for i, target := range targets {
 		linkedID := strings.TrimSpace(target.LinkedResourceID)
 		if linkedID == "" && target.DockerPort == nil {
 			continue
 		}
 		if _, live := liveIDs[linkedID]; live {
+			// Remember a linked container by name while it is there. A check made
+			// from a published port already carries its own source.
+			if container, ok := containersByID[linkedID]; ok && target.DockerPort == nil &&
+				(target.LinkedContainer == nil || *target.LinkedContainer != container) {
+				edit(i).LinkedContainer = &container
+			}
 			continue
 		}
 
@@ -136,6 +157,14 @@ func migrateAvailabilityLinkedResources(targets []config.AvailabilityTarget, res
 				newID = candidates[0].id
 			}
 		}
+		if known := target.LinkedContainer; newID == "" && target.DockerPort == nil && known != nil && known.ResourceID == linkedID {
+			// Somebody linked this check to the container itself, so it goes
+			// wherever the container goes. Two namesakes fail closed.
+			key := dockerContainerLinkKey(known.HostID, known.Name)
+			if candidates := containersByKey[key]; key != "" && len(candidates) == 1 {
+				newID = candidates[0].id
+			}
+		}
 		if newID == "" && linkedID != "" {
 			if instance, _, vmid, ok := unifiedresources.ParseProxmoxGuestSourceID(linkedID); ok {
 				// Node segment deliberately ignored: the link must follow the
@@ -149,12 +178,11 @@ func migrateAvailabilityLinkedResources(targets []config.AvailabilityTarget, res
 			continue
 		}
 
-		if !changed {
-			out = make([]config.AvailabilityTarget, len(targets))
-			copy(out, targets)
-			changed = true
+		moved := edit(i)
+		moved.LinkedResourceID = newID
+		if container, ok := containersByID[newID]; ok && moved.LinkedContainer != nil {
+			moved.LinkedContainer = &container
 		}
-		out[i].LinkedResourceID = newID
 	}
 	return out, changed
 }

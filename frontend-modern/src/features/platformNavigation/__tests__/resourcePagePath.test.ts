@@ -238,6 +238,18 @@ describe('buildResourcePagePath', () => {
         resource: resource({ id: 'node-1', type: 'k8s-node', name: 'worker-2' }),
       }),
     ).toBe('/kubernetes/nodes?q=worker-2');
+    // The same node with the Pulse agent on it.
+    expect(
+      buildResourcePagePath({
+        id: 'node-1',
+        resource: resource({
+          id: 'node-1',
+          type: 'agent',
+          name: 'worker-2',
+          sources: ['agent', 'kubernetes'],
+        }),
+      }),
+    ).toBe('/kubernetes/nodes?q=worker-2');
   });
 
   // Alerts name their type in display words, which Patrol items carry over.

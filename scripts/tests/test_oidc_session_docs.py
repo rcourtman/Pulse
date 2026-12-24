@@ -907,8 +907,8 @@ class OIDCSessionDocsTest(unittest.TestCase):
             "`admin` permission on users",
             "`GET /api/security/sso/providers`, `GET /api/security/sso/providers/{id}`, and `POST /api/security/sso/providers/metadata/preview` require `settings:read`",
             "`POST /api/security/sso/providers/test` requires `settings:write`",
-            "`POST /api/security/sso/providers` and `PUT`/`DELETE /api/security/sso/providers/{id}` require an instance-wide full-access (`*`) API token that is unbound or bound only to the `default` organization.",
-            "A narrower `settings:write` token or a token bound to a non-default organization is refused with HTTP 403.",
+            "`POST /api/security/sso/providers` and `PUT`/`DELETE /api/security/sso/providers/{id}` require an instance-wide full-access (`*`) API token that has no expiry and is unbound or bound only to the `default` organization.",
+            "A narrower `settings:write` token, an expiring token or a token bound to a non-default organization is refused with HTTP 403.",
         ):
             self.assertIn(phrase, authority)
 
