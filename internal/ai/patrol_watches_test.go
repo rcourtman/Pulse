@@ -368,3 +368,25 @@ func TestPatrolWatchReportsAHostThatGoesQuiet(t *testing.T) {
 		t.Fatalf("got %+v, notified %+v", reading, h.notified)
 	}
 }
+
+func TestPatrolReadsAnUnclearInstructionOnce(t *testing.T) {
+	h := newWatchHarness(t)
+	objective := h.watch("Tell me if the vibes are off")
+	h.patrol.sweepObjectives(h.now, false)
+	runtime := h.patrol.watchRuntime
+	if _, known := runtime.unreadable[objective.ID]; !known {
+		t.Fatal("the wording was not remembered")
+	}
+	// The same words can be clear for a machine with another name.
+	if _, ok := runtime.readBrief(objective.ID, "Tell me if web stops", "db"); ok {
+		t.Fatal("web is not db")
+	}
+	if _, ok := runtime.readBrief(objective.ID, "Tell me if web stops", "web"); !ok {
+		t.Fatal("a renamed machine was not read again")
+	}
+	runtime.unreadable["deleted"] = patrolUnreadableBrief{}
+	h.patrol.sweepObjectives(h.now, false)
+	if _, known := runtime.unreadable["deleted"]; known {
+		t.Fatal("a deleted instruction was kept")
+	}
+}

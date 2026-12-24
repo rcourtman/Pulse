@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "48e8e85bb25b5e598e0d6c1581d2f28785762af3",
+  "verified_at": "2026-12-24T18:22:36Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "334336e66dec09766e1187aa5b41fb87d05730f8fb2e18e456cf6ea94052c730",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx": "d5874fefecbb59a57fc4db7ffbcdc0b485b93eb9cfbc76b077844f8ca177a6ec",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx": "42ce5eef3da88dd43945c76ac59e1e75fb5e9b0428fddadd16f235560ff52ba3",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "1ce8b16390d033a7adbf9b61e064493641ca547b1ca5d0faceba10005cc32f6e"
+  },
+  "routes": [
+    "/patrol/protection",
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "Three scheduled Ubuntu machines: one up to date, one being checked after 60 real updates, one waiting for that check, on desktop and phone",
+    "The Patrol tab of the waiting machine",
+    "All changes stopped (desktop), and the confirmation before it (desktop and phone)",
+    "No page errors or horizontal overflow"
+  ],
+  "interactions": [
+    "Pressed Stop all changes, confirmed it, then pressed Allow changes again",
+    "Opened the waiting machine and its Patrol tab"
+  ]
+}

@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -37,12 +38,20 @@ func decodeOptionalInstanceRequest[T any](w http.ResponseWriter, r *http.Request
 	return instance, true, true
 }
 
+// Saved passwords and API keys may be kept while editing the same address, but
+// must never follow an address edit. Otherwise a caller who cannot read a
+// credential could have it sent to a server of their choice.
+var (
+	errTrueNASAddressNeedsSecret = errors.New("Changing the connection address requires entering the password or API key again")
+	errVMwareAddressNeedsSecret  = errors.New("Changing the connection address requires entering the password again")
+)
+
 // platformConnectionUpdateSpec wires the per-platform pieces of the shared
 // connection-update flow. The flow itself — locate by trimmed ID, decode with
 // the stored record as fallback, normalize, preserve masked secrets,
 // validate, persist, respond redacted — is platform-invariant policy;
 // single-sourcing it means a new platform cannot forget masked-secret
-// preservation.
+// preservation or let a saved secret follow a changed address.
 type platformConnectionUpdateSpec[T any] struct {
 	notFoundCode string
 	saveFailCode string
@@ -51,8 +60,11 @@ type platformConnectionUpdateSpec[T any] struct {
 	decode       func(http.ResponseWriter, *http.Request, T) (T, bool)
 	setID        func(*T, string)
 	normalize    func(*T)
-	preserve     func(updated *T, stored T)
-	validate     func(T) error
+	// masked returns the stored record with its secrets masked. Requests are
+	// decoded onto it, so an omitted secret reads as one to keep.
+	masked   func(T) T
+	preserve func(updated *T, stored T) error
+	validate func(T) error
 	// destination is the address the connection makes this server dial,
 	// held to the request's tenant outbound policy before saving.
 	destination func(T) string
@@ -75,13 +87,16 @@ func updatePlatformConnection[T any](w http.ResponseWriter, r *http.Request, con
 		return
 	}
 
-	instance, ok := spec.decode(w, r, instances[index])
+	instance, ok := spec.decode(w, r, spec.masked(instances[index]))
 	if !ok {
 		return
 	}
 	spec.setID(&instance, connectionID)
 	spec.normalize(&instance)
-	spec.preserve(&instance, instances[index])
+	if err := spec.preserve(&instance, instances[index]); err != nil {
+		writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
+		return
+	}
 	if err := spec.validate(instance); err != nil {
 		writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
 		return

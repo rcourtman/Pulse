@@ -9,6 +9,10 @@ import (
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
+// reasonPackageRecoveryRequired marks a run that finished without a sound
+// package manager to show for it.
+const reasonPackageRecoveryRequired = "package_recovery_required"
+
 func hostAPTExecutionResult(resourceID, agentID, operation, output, refusalReasonCode string, success, mutationStarted bool, verification string, beforeStateBound, packageManagerHealthRequired, healthChecked, packageManagerHealthy, recoveryRequired bool, beforeObservedAt, afterObservedAt, observationBoundaryAt, receivedAt time.Time) (*unified.ExecutionResult, error) {
 	output = strings.TrimSpace(output)
 	execution := unified.ActionExecutionTruth{Status: unified.ActionExecutionSucceeded, Summary: output}
@@ -53,6 +57,11 @@ func hostAPTExecutionResult(resourceID, agentID, operation, output, refusalReaso
 				verificationTruth = unified.ActionVerificationTruth{Status: status, EvidenceClass: unified.ActionEvidenceAgentAttested, Evidence: []unified.ActionEvidence{evidence}, Summary: evidence.Summary}
 			}
 		}
+	}
+
+	if recoveryRequired && verificationTruth.Status == unified.ActionVerificationInconclusive {
+		// Whatever else is uncertain, the agent says that somebody has to look.
+		verificationTruth.ReasonCode = reasonPackageRecoveryRequired
 	}
 
 	compensationSummary := "Rollback is unavailable and no recovery action is required."

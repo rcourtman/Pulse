@@ -60,6 +60,36 @@ func roundContainer() unifiedresources.Resource {
 	}
 }
 
+func TestPatrolRoundTellsDisksWithTheSameNameApart(t *testing.T) {
+	storage := func(id, name, on string) unifiedresources.Resource {
+		return unifiedresources.Resource{
+			ID: id, Name: name, ParentName: on, Type: unifiedresources.ResourceTypeStorage, Status: unifiedresources.StatusOnline,
+			Storage: &unifiedresources.StorageMeta{Type: "dir"},
+		}
+	}
+	shared := storage("e", "local", "")
+	shared.Proxmox = &unifiedresources.ProxmoxData{Instance: "home", NodeName: "shared"}
+	h := newRoundHarness(t, storage("a", "local", "pve1"), storage("b", "local", "pve2"), storage("c", "tank", "pve1"), storage("d", "local", ""), shared)
+	var names []string
+	for _, looked := range h.round(0).Resources {
+		names = append(names, looked.Name)
+	}
+	if got := strings.Join(names, ", "); got != "local, local on home, local on pve1, local on pve2, tank" {
+		t.Errorf("names: %s", got)
+	}
+
+	disk := func(id, device string) unifiedresources.Resource {
+		return unifiedresources.Resource{
+			ID: id, Name: "MX500", ParentName: "pve1", Type: unifiedresources.ResourceTypePhysicalDisk, Status: unifiedresources.StatusOnline,
+			PhysicalDisk: &unifiedresources.PhysicalDiskMeta{DevPath: device},
+		}
+	}
+	looked := newRoundHarness(t, disk("a", "/dev/sda"), disk("b", "/dev/sdb")).round(0).Resources
+	if looked[0].Name != "MX500 on pve1, sda" || looked[1].Name != "MX500 on pve1, sdb" {
+		t.Errorf("two in one machine: %q, %q", looked[0].Name, looked[1].Name)
+	}
+}
+
 func TestPatrolRoundGivesSecurityUpdatesAWeek(t *testing.T) {
 	h := newRoundHarness(t, roundContainer())
 	h.round(0)
@@ -224,8 +254,8 @@ func TestPatrolLogFollowsProblems(t *testing.T) {
 	h.round(time.Hour)
 	h.resources[0].Status = unifiedresources.StatusOnline
 	h.round(time.Hour)
-	h.patrol.logUpdate("app", PatrolUpdateRun{At: h.now, State: PatrolUpdateInstalled, Summary: "Installed 3 updates."})
-	h.patrol.logUpdate("app", PatrolUpdateRun{At: h.now, State: PatrolUpdateChecked})
+	h.patrol.logUpdate("app", "", PatrolUpdateRun{At: h.now, State: PatrolUpdateInstalled, Summary: "Installed 3 updates."})
+	h.patrol.logUpdate("app", "", PatrolUpdateRun{At: h.now, State: PatrolUpdateChecked})
 
 	var got []string
 	for _, entry := range h.patrol.Log() {

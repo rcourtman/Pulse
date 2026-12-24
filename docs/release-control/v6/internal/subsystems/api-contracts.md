@@ -4389,9 +4389,11 @@ a new API state machine, queue contract, or verification-accounting field.
    a distinct path: automatic-mode, resource-limit, and recurring-window
    changes do not revoke a human decision, while plan drift,
    `NeverAutoRemediate`, and the
-   action emergency stop remain universal. The executing transition is the
-   admission linearization point; a later emergency stop is best-effort
-   cancellation and never claims rollback. Proposals
+   action emergency stop remain universal. The emergency stop is read again
+   right before the executing transition, and once more after the dispatch
+   claim, before anything is sent. An action it stops there ends as not run
+   (`action_emergency_stop`), also in recovery after a restart. Once sent, a
+   later emergency stop is best-effort cancellation and never claims rollback. Proposals
    that populate a capability parameter declared `IsSensitive` are refused
    with `ErrSensitiveParamsRequireOperator` before any audit persistence,
    so secret material never enters model output, investigation stores, or
@@ -15793,7 +15795,8 @@ own computer, so there is no public callback route. The person pastes that addre
 into `/complete`, which accepts it only for the pending sign-in of the same data
 directory. Responses are `no-store` and never hold a token. The provider registry
 leaves `chatgpt` out on hosted Pulse. Removing the provider through the settings
-update also signs out.
+update also signs out. Deleting an organization ends its sign-in, and trouble reaching
+OpenAI doesn't stop the deletion. In demo mode the status leaves out `email`.
 Proofs: `ai_chatgpt_handlers_test.go`, `route_inventory_test.go`, `contract_test.go`.
 
 ### Optional `patrol_reasoning_effort` on `/api/settings/ai` (23 December 2026)
@@ -15891,6 +15894,27 @@ window and every stop as the first one was. `GET /api/ai/patrol/updates` adds
 reads "The Pulse agent on this machine is not connected."
 Proof: `patrol_updates_test.go`, `host_update_action_executor_test.go`.
 
+### A changed address needs its secret again (24 December 2026)
+
+`PUT`, `/test` and `/preview` on a saved TrueNAS or vCenter connection return `400`
+`validation_error` when the host, port or scheme changes and a saved secret would be reused.
+`PUT /api/security/sso/providers/{id}` does the same for a changed OIDC `issuerUrl` with a
+blank `clientSecret`. Every other edit keeps saved secrets as before. The shared update flow
+decodes requests onto a masked record, so an omitted secret counts as a kept one.
+Proof: `internal/api/platform_connection_secret_address_test.go`.
+
+### Refusals from tighter token and role checks (24 December 2026)
+
+No route or field is added. `403` is new in these cases: `/api/ai/patrol/app`
+for anyone who does not manage the organization; `/api/ai/patrol/cost-preview` and `/api/ai/patrol/model-guidance` for anyone who is not
+an instance administrator; a token renaming one with more scopes; an expiring token
+rotating or widening one that outlives it, or calling `regenerate-token` or a forced
+`quick-setup`; and `docker_command_token_mismatch` when a Docker command is acknowledged
+with another agent's token. `POST /api/security/tokens` from an expiring token succeeds
+with `record.expiresAt` no later than the caller's. In `GET /api/security/status`,
+`settingsCapabilities` no longer offers token, SSO, role, user or audit pages to a proxy
+user whom their routes refuse. Proof: `internal/api/token_and_role_checks_test.go`.
+
 ### Which refusals pass, and a schedule that is due (23 December 2026)
 
 A host update preflight may take one minute at the agent, and the server waits up
@@ -15931,6 +15955,59 @@ manager to its Patrol service before watches start. No endpoint changed shape.
 When Proxmox reports a container's status as unknown, the update view says that Proxmox
 isn't saying whether it is running. It no longer says to start it. Only the words of `gap`
 change. Proof: `internal/api/patrol_updates_test.go`.
+
+### Update now, and who may set an update schedule (24 December 2026)
+
+`POST /api/ai/patrol/updates` with `resource_id` and `revision` asks Patrol to install what
+waits now. It answers `402` without Pro, `409` for another revision and `422` without a
+schedule. It leaves the audit event `patrol_updates_asked`.
+
+`PUT` and `POST` need a caller whom `actionAuthority` lets approve and execute actions, the
+same as one reviewed update. An API token has to belong to such a person. `DELETE` keeps its
+earlier gate. `PUT` answers `422` for `backup_days` on something that is not a Proxmox guest.
+Each spelling of a resource ID reads and writes the one schedule of that resource.
+
+A plan can carry `watch`, `asked` and `machine`, and a run `packages` and `still_worked`.
+
+A host package result that needs recovery and could not be verified carries the reason
+`package_recovery_required`. Patrol records it as a failed update.
+
+Availability targets carry a read-only `linkedContainer`. `POST` and `PUT` ignore it.
+
+Proofs: `patrol_updates_test.go`, `patrol_updates_safety_test.go`,
+`availability_handlers_test.go`.
+
+### Patrol's number needs no field of its own (24 December 2026)
+
+The browser derives the number on the Patrol tab from the findings and rounds replies it
+already reads (`patrolNeeds()`). `aiIntelligence.ts` no longer keeps a separate list of open
+work. `attention` in the rounds reply still counts resources, not rows. No payload changes.
+Proof: `stores/__tests__/patrolRounds.test.ts`.
+
+### The emergency stop has a switch (24 December 2026)
+
+`PUT /api/ai/patrol/stop` with `stopped` sets `PatrolActionEmergencyStop` through the policy
+mutation boundary. It needs an administrator and `settings:write`, no licence, and leaves the
+audit event `patrol_changes_stopped` or `patrol_changes_allowed`. `GET /api/ai/patrol/updates`
+answers `stopped` beside `resources`. `packages` in a run holds "name version", or the image a
+container moved to, and is also set on a failed run. Stopping also withdraws every update that
+was asked for and has not started, and `POST /api/ai/patrol/updates` answers `409` meanwhile.
+
+A stop holds in memory (`patrolStops`) before the request waits for the policy mutation lock,
+and stays when saving fails. The answer then has `until_restart`, and the list
+`stopped_until_restart`. Allowing changes saves first, withdraws requests once more, and ends
+only the stop it found, not a later one. Every reader asks `patrolChangesStopped`, per
+organization. Settings that can't be read count as stopped. The Pro command runner refuses too.
+Agent deployment and `POST /api/updates/apply` are not covered.
+
+A machine that is off and has not reported since Pulse started has a `gap` without a `fix`.
+Proofs: `patrol_stop_test.go`, `patrol_updates_test.go`.
+
+### Which `fix` an update gap names (24 December 2026)
+
+`GET /api/ai/patrol/updates` answers `fix: "update_checks"` when both update checks and commands
+are off, and `commands` once the checks are on. The values are unchanged. `name` in the rounds
+reply can end in " on <machine>" for disks and storage. Proof: `patrol_updates_test.go`.
 
 ### Turning alert delivery on (24 December 2026)
 

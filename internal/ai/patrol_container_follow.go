@@ -162,6 +162,7 @@ func (p *PatrolService) followContainers(now time.Time) {
 	resources := p.watchResources()
 	for from, to := range follower.moved(references, resources) {
 		p.moveInstructions(saved, from, to, now)
+		p.moveLog(from, to)
 		if err := updates.move(from, to); err != nil {
 			log.Error().Err(err).Msg("Patrol: failed to move an update schedule to a recreated container")
 		}

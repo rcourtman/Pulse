@@ -60,7 +60,7 @@ var (
 		return openFileFn(path, os.O_APPEND|os.O_WRONLY, 0o600)
 	}
 	keyscanCmdRunner = func(ctx context.Context, args ...string) ([]byte, error) {
-		return runCommandCombinedOutputLimited(ctx, maxKeyscanOutputSizeBytes, "ssh-keyscan", args...)
+		return RunKeyscan(ctx, args...)
 	}
 
 	// ErrNoHostKeys is returned when ssh-keyscan yields no usable entries.
@@ -478,6 +478,17 @@ func defaultKeyscan(ctx context.Context, host string, port int, timeout time.Dur
 		return nil, fmt.Errorf("%w (output: %s)", err, previewCommandOutput(output, maxKeyscanErrorPreviewBytes))
 	}
 	return output, nil
+}
+
+// ValidateHost trims host and refuses names that ssh-keyscan could read as an
+// option or that could not appear in a known_hosts line.
+func ValidateHost(host string) (string, error) {
+	return validateManagedHost(host)
+}
+
+// RunKeyscan runs ssh-keyscan with a cap on how much output is kept.
+func RunKeyscan(ctx context.Context, args ...string) ([]byte, error) {
+	return runCommandCombinedOutputLimited(ctx, maxKeyscanOutputSizeBytes, "ssh-keyscan", args...)
 }
 
 func validateManagedHost(host string) (string, error) {

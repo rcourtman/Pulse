@@ -271,6 +271,7 @@ var pulseIntelligenceAllowedFailureReasonCodes = map[string]struct{}{
 	"package_preflight_timed_out":         {},
 	"package_manager_unhealthy":           {},
 	"package_manager_health_unknown":      {},
+	"package_recovery_required":           {},
 	"cleanup_preflight_failed":            {},
 	"image_pull_failed":                   {},
 	"container_stop_failed":               {},

@@ -975,6 +975,7 @@ func (s *Service) ApplyPatrolAutonomyConfig(cfg *config.AIConfig) error {
 func copyPatrolAutonomyConfig(dst, src *config.AIConfig) {
 	dst.PatrolAutonomyLevel = src.PatrolAutonomyLevel
 	dst.PatrolFullModeUnlocked = src.PatrolFullModeUnlocked
+	dst.PatrolActionEmergencyStop = src.PatrolActionEmergencyStop
 	dst.PatrolInvestigationBudget = src.PatrolInvestigationBudget
 	dst.PatrolInvestigationTimeoutSec = src.PatrolInvestigationTimeoutSec
 	dst.PatrolAutopilotAcknowledgements = clonePatrolAutopilotAcknowledgements(src.PatrolAutopilotAcknowledgements)

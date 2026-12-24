@@ -255,6 +255,45 @@ describe('current diagnostics export privacy', () => {
     expect(out.dockerAgents.attention[0].issues).toEqual(['dial tcp [REDACTED_IP] failed']);
   });
 
+  it('redacts connection names, hostnames and IPv6 addresses inside error text', () => {
+    const raw = currentPayload();
+    raw.nodes[0].name = 'pve';
+    raw.nodes[0].host = 'https://pve.private.example:8006';
+    raw.pbs[0].host = 'https://backup.private.example:8007';
+    raw.pbs[0].lastError.message =
+      'get version failed on private-pbs-a: Get "https://backup.private.example:8007/api2": lookup backup.private.example: dial tcp [2001:db8::7]:8007 at 10:20:30';
+    raw.nodes[0].error = 'pve did not answer; see https://other.private.example/help and /etc/pve';
+    raw.errors = [
+      'no route to fe80:0:0:0:1:2:3:4 today',
+      'ping fe80:0:0:0:1:2:3:4: no route',
+      'Get "https://node-1.corp.example/x": lookup node-1.corp.example on 10.0.0.1:53: no such host',
+      'certificate is valid for proxmox.corp.example, *.corp.example, not the address used',
+    ];
+
+    const out = sanitizeDiagnosticsData(raw) as ExportData;
+    expect(out.pbs[0].lastError.message).toBe(
+      'get version failed on pbs-1: Get "https://pbs-1:8007/api2": lookup pbs-1: dial tcp [[REDACTED_IP]]:8007 at 10:20:30',
+    );
+    expect(out.nodes[0].error).toBe(
+      'node-1 did not answer; see https://[REDACTED_HOST]/help and /etc/pve',
+    );
+    expect(out.nodes[0].type).toBe('pve');
+    expect(out.errors).toEqual([
+      'no route to [REDACTED_IP] today',
+      'ping [REDACTED_IP]: no route',
+      'Get "https://[REDACTED_HOST]/x": lookup [REDACTED_HOST] on [REDACTED_IP]:53: no such host',
+      'certificate is valid for [REDACTED_HOST], not the address used',
+    ]);
+  });
+
+  it('handles very long error text without stalling', () => {
+    const raw = currentPayload();
+    raw.errors = [`failed ${'a.b-'.repeat(50_000)}`];
+    const started = performance.now();
+    sanitizeDiagnosticsData(raw);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
   it('keeps the full download and on-screen source unchanged and scopes aliases to each download', () => {
     const raw = currentPayload();
     const before = JSON.stringify(raw);

@@ -7332,9 +7332,9 @@ config summary fragments used by change emission, so the human-readable
 timeline values stay canonical even before they are wrapped into a full change
 summary.
 That same change-presentation helper now also owns the one-line
-`FormatResourceChangeSummary` used by AI runtime recent-change sections and
-Patrol seed context, so the change wording itself stays canonical before any
-section-specific headings are applied.
+`FormatResourceChangeSummary` used by AI runtime recent-change sections, so the
+change wording itself stays canonical before any section-specific headings are
+applied.
 The same helper also owns `FormatResourceRecentChangesContext`, so AI runtime
 callers share the canonical recent-change section heading and resource
 prefixing instead of rebuilding that wrapper locally.
@@ -11881,6 +11881,12 @@ both within one resource's line and in the list. A reading too old to trust does
 better. Severity still comes first, and no alert is hidden or closed by this.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### One node from a link (24 December 2026)
+
+`/kubernetes/nodes` reads `q` and `status`, so a link can open one node. A node merged with its
+Pulse agent (`type` `agent` with Kubernetes facts) resolves to that page. No resource changes.
+Proofs: `KubernetesPageSurface.contract.test.tsx`, `resourcePagePath.test.ts`.
 
 ### The Kubernetes Attention filter matches its count (24 December 2026)
 

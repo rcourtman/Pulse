@@ -4693,6 +4693,15 @@ errors so alert destination test banners read the server's authoritative
 notification failure class. Commercial entitlement checks, upgrade links, and
 billing flows are unchanged. Verified by `apiClient.error.test.ts`.
 
+### Catch-all trusted proxy ranges are ignored (24 December 2026)
+
+The control plane drops a trusted proxy range that covers every address, such as
+`0.0.0.0/0`, and logs an error. With such a range a client could choose the address
+recorded for it, and a tenant runtime that received it would not start. The control
+plane itself still starts. Requests then count against the proxy's own address until
+the ingress proxies are listed. Proof: `internal/cloudcp/config_test.go`,
+`internal/cloudcp/ratelimit_test.go`.
+
 ### Summary page (23 December 2026)
 
 `App.tsx` and `AppLayout.tsx` register the Summary route and its two ways in
