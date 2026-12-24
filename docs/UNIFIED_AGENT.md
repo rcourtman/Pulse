@@ -434,6 +434,20 @@ successful inventory while normal host metrics continue to report.
 This local integration covers one XCP-ng pool. Multi-pool deployments that
 need a central Xen Orchestra connection remain a separate integration surface.
 
+### Name a machine in Pulse
+
+To show a clearer name than the hostname, open the machine on **Machines**, go
+to **Manage → Access → Show access**, enter a **Name** and select **Save**. You
+do not need to change anything on the machine itself. **Use hostname** removes
+the name.
+
+The name is used on the **Machines** page only: in the list, its sorting and
+search, and the title of the machine's details. The reported hostname stays
+beside that title, and searching for it still finds the machine. The agent's
+identity, Proxmox and Docker matching, alerts and history keep using the
+reported hostname and ID, so naming a machine does not create a second entry or
+lose history. Changing `--hostname` instead changes what the agent reports.
+
 ### Viewing standalone VMs and stale host telemetry
 
 Virtual machines reported by standalone Pulse Agents (Unraid, Linux libvirt/KVM,

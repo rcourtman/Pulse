@@ -16,6 +16,7 @@ import {
   ResourceAccessDisclosure,
   ResourceDetailDrawerOverviewTab,
 } from './ResourceDetailDrawerOverviewTab';
+import type { MachineNaming } from './MachineNameField';
 import { useResourceDetailDrawerState } from './useResourceDetailDrawerState';
 import { isStandaloneAgentVM } from './resourceDetailDrawerMetricsHistoryModel';
 import {
@@ -54,6 +55,8 @@ interface ResourceDetailDrawerProps {
   initialShowAccessContext?: boolean;
   initialShowHostDetails?: boolean;
   headerActions?: JSX.Element;
+  /** Set by the Machines page, whose rows can be renamed in Pulse. */
+  machineNaming?: MachineNaming;
   onResourceActionSettled?: () => void | Promise<void>;
 }
 
@@ -96,6 +99,7 @@ const DrawerContent: Component<ResourceDetailDrawerProps> = (props) => {
     initialShowHostDetails: props.initialShowHostDetails,
   });
   const headingId = () => `resource-detail-drawer-heading-${props.resource.id}`;
+  const title = () => props.machineNaming?.customName || drawer.displayName();
   const statusIndicator = () => props.statusIndicator ?? drawer.statusIndicator();
   const customUrl = () => props.resource.customUrl?.trim() ?? '';
   // The Kubernetes page scopes its rows by cluster id, or by name when no id
@@ -108,21 +112,28 @@ const DrawerContent: Component<ResourceDetailDrawerProps> = (props) => {
   const HeaderIdentity = () => (
     <DrawerSubjectHeading
       headingId={headingId()}
-      title={drawer.displayName()}
+      title={title()}
       statusVariant={statusIndicator().variant}
       statusLabel={statusIndicator().label}
       trailing={
-        <Show when={drawer.headerBadges().length > 0}>
-          <div class="flex flex-wrap gap-1.5" data-testid="resource-header-badges">
-            <For each={drawer.headerBadges()}>
-              {(badge) => (
-                <span class={badge.classes} title={badge.title}>
-                  {badge.label}
-                </span>
-              )}
-            </For>
-          </div>
-        </Show>
+        <>
+          <Show when={props.machineNaming?.customName}>
+            <span class="text-xs text-muted wrap-anywhere" title="Reported hostname">
+              {props.machineNaming?.reportedName}
+            </span>
+          </Show>
+          <Show when={drawer.headerBadges().length > 0}>
+            <div class="flex flex-wrap gap-1.5" data-testid="resource-header-badges">
+              <For each={drawer.headerBadges()}>
+                {(badge) => (
+                  <span class={badge.classes} title={badge.title}>
+                    {badge.label}
+                  </span>
+                )}
+              </For>
+            </div>
+          </Show>
+        </>
       }
     />
   );
@@ -132,7 +143,7 @@ const DrawerContent: Component<ResourceDetailDrawerProps> = (props) => {
       <Show when={customUrl()}>
         <WebInterfaceLink
           url={customUrl()}
-          ariaLabel={`Open web interface for ${drawer.displayName()}`}
+          ariaLabel={`Open web interface for ${title()}`}
           class={getDrawerHeaderActionButtonClass()}
         >
           <ExternalLinkIcon class="h-3.5 w-3.5" aria-hidden="true" />
@@ -182,7 +193,7 @@ const DrawerContent: Component<ResourceDetailDrawerProps> = (props) => {
             <Show when={props.onClose}>
               {(onClose) => (
                 <ObjectDrawerCollapseButton
-                  collapseLabel={`Collapse ${drawer.displayName()} details`}
+                  collapseLabel={`Collapse ${title()} details`}
                   onCollapse={onClose()}
                 />
               )}
@@ -234,7 +245,11 @@ const DrawerContent: Component<ResourceDetailDrawerProps> = (props) => {
               capabilities={props.resource.capabilities}
             />
             <Show when={drawer.hasAccessContext()}>
-              <ResourceAccessDisclosure resource={props.resource} drawer={drawer} />
+              <ResourceAccessDisclosure
+                resource={props.resource}
+                drawer={drawer}
+                machineNaming={props.machineNaming}
+              />
             </Show>
             <Show when={presentation() !== 'table-row'}>
               <MaintenanceVerificationSection resourceId={props.resource.id} />
@@ -331,6 +346,7 @@ export const ResourceDetailDrawer: Component<ResourceDetailDrawerProps> = (props
           initialShowAccessContext={props.initialShowAccessContext}
           initialShowHostDetails={props.initialShowHostDetails}
           headerActions={props.headerActions}
+          machineNaming={props.machineNaming}
           onResourceActionSettled={props.onResourceActionSettled}
         />
       )}

@@ -7114,6 +7114,12 @@ such as kiosk links need `monitoring:write` or the wildcard scope. Read-only
 sessions keep the saved URL with its open and copy controls and a one-line
 explanation, but get no input, Save, or Remove controls that the
 server would refuse.
+The Machines page passes `machineNaming` through its detail row so
+`MachineNameField.tsx` appears above the web interface URL in Access, behind the
+same write gate. No other page passes it. A renamed machine's drawer heading
+shows the saved name with the reported hostname beside it. Metadata change
+events carry only the field that was saved, so listeners must merge the fields
+present and never read an absent `customUrl` or `customDisplayName` as cleared.
 Saved web-interface launch affordances must also stay on a shared primitive
 instead of page-local table columns or one-off external-link anchors.
 `frontend-modern/src/components/shared/WebInterfaceLink.tsx` owns URL

@@ -6106,6 +6106,35 @@ func issue1654Report(timestamp time.Time) agentshost.Report {
 	}
 }
 
+func TestApplyHostReportKeepsCustomNameApartFromReportedHostname(t *testing.T) {
+	t.Parallel()
+	dataPath := t.TempDir()
+	monitor := issue1654Monitor()
+	monitor.hostMetadataStore = config.NewHostMetadataStore(dataPath, nil)
+	reportedAt := time.Now().UTC()
+
+	first, err := monitor.ApplyHostReport(issue1654Report(reportedAt), nil)
+	if err != nil {
+		t.Fatalf("first report: %v", err)
+	}
+	if err := monitor.hostMetadataStore.SetUserMetadata(first.ID, &config.HostMetadata{CustomDisplayName: "Basement NAS"}); err != nil {
+		t.Fatalf("save name: %v", err)
+	}
+
+	// Reload the saved metadata, as a restart does, before the next report.
+	monitor.hostMetadataStore = config.NewHostMetadataStore(dataPath, nil)
+	next, err := monitor.ApplyHostReport(issue1654Report(reportedAt.Add(30*time.Second)), nil)
+	if err != nil {
+		t.Fatalf("next report: %v", err)
+	}
+	if next.ID != first.ID || next.Hostname != "disk-host.local" || next.DisplayName != first.DisplayName {
+		t.Fatalf("custom name changed the reported identity: first %+v, next %+v", first, next)
+	}
+	if got := monitor.hostMetadataStore.Get(next.ID); got == nil || got.CustomDisplayName != "Basement NAS" {
+		t.Fatalf("custom name after report = %+v, want Basement NAS", got)
+	}
+}
+
 func issue1654InstallToken(id string, createdAt time.Time) *config.APITokenRecord {
 	return &config.APITokenRecord{
 		ID:        id,

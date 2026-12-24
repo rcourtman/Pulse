@@ -622,6 +622,9 @@ describe('shared primitive guardrails', () => {
     expect(platformResourceDetailTableRowSource).toContain('ResourceDetailDrawerSupportDisclosure');
     expect(platformResourceDetailTableRowSource).toContain('headerActions={props.headerActions}');
     expect(resourceDetailDrawerSource).toContain('headerActions={props.headerActions}');
+    // Machines can be renamed in Pulse; both layers must hand that on.
+    expect(platformResourceDetailTableRowSource).toContain('machineNaming={props.machineNaming}');
+    expect(resourceDetailDrawerSource).toContain('machineNaming={props.machineNaming}');
 
     for (const source of [guestRowSource, storagePoolRowSource, diskListSource]) {
       expect(source).toContain('createSummaryInteractiveRowPreviewHandlers');

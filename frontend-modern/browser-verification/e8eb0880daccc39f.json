@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "5d586d5675a3ce5fffc3da6e7643af585d444a67",
+  "verified_at": "2026-12-24T03:45:40Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/agentMetadata.ts",
+    "frontend-modern/src/components/Infrastructure/MachineNameField.tsx",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx",
+    "frontend-modern/src/features/platformPage/PlatformResourceDetailTableRow.tsx",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/agentMachineTableModel.ts",
+    "frontend-modern/src/utils/resourceMetadataEvents.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/agentMetadata.ts": "fe873c977ed98e9e7a7951943677322c9062bc1590191b280c41fd74a52d2267",
+    "frontend-modern/src/components/Infrastructure/MachineNameField.tsx": "0d364666d48df254ddf0741bbacb68d1071b0d580a92688905b7c2bb28f36286",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx": "88d53201c1cfdfdd6cd308af4b708a990f41ed42acfba93eda6ea84e1c9eabd3",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx": "e0d0062be2e0ce2d4603376c944e26c247e95f0d74cc8b9a8f681e8b7def7f66",
+    "frontend-modern/src/features/platformPage/PlatformResourceDetailTableRow.tsx": "087426a186c8a6b72ee87df0eb2d4e27fef923baee963ac1d8bb5696b503d77f",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "7653c2b57c1c6ab9c8afed6225d9387d3ae726be46fe9f75590c84d5fba2ab9a",
+    "frontend-modern/src/features/standalone/agentMachineTableModel.ts": "2cbbc0f4f03b3f8825831f1833fc19db85334bdea9b979886c93987fc65a591f",
+    "frontend-modern/src/utils/resourceMetadataEvents.ts": "9b54abab55534dc56174405c9c5500d8ba86c2faea709941b468a12a567ad25f"
+  },
+  "routes": [
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1150
+    },
+    {
+      "width": 390,
+      "height": 1150
+    }
+  ],
+  "states": [
+    "Machine with only its reported hostname, before and after",
+    "Renamed machine in the list and in its details, light at both widths and dark at 390 px",
+    "No horizontal overflow or page errors; the only console errors were requests outside the fixture"
+  ],
+  "interactions": [
+    "Saved a name in Manage, Access and reloaded: the name and the web link were still shown",
+    "Searched by the new name and by the reported hostname",
+    "Selected Use hostname and saw the reported hostname return"
+  ]
+}

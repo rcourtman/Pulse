@@ -3959,6 +3959,11 @@ for the column when evidence later appears. The
 compact row action trigger chrome stays under the frontend-primitives
 `ActionIconButton` boundary rather than becoming a unified-resource-local
 button shell.
+A name saved for a machine in Pulse (`customDisplayName` in agent metadata) is
+a label that `AgentsMachinesTable.tsx` applies to its rows, sorting, search and
+details. Search must keep matching the reported hostname. The table must not
+write that name into the resource it renders, because VM counts, alerts,
+Patrol and history match on the reported name and ID.
 The Machines outdated-agent notice names what an update brings in plain
 words, the latest fixes and machine details, and stays maintenance guidance
 rather than a membership or health signal.

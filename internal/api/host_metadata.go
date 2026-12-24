@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rs/zerolog/log"
@@ -12,6 +14,7 @@ import (
 
 const (
 	hostMetadataAgentBasePath = "/api/agents/metadata"
+	maxHostDisplayNameLength  = 100
 )
 
 func hostMetadataPathParts(path string) (agentID string, isCollection bool, ok bool) {
@@ -137,6 +140,14 @@ func (h *HostMetadataHandler) HandleUpdateMetadata(w http.ResponseWriter, r *htt
 		meta = &config.HostMetadata{ID: hostID}
 	}
 	meta.ID = hostID
+	if metadataPatchHasField(fields, "customDisplayName") {
+		name := strings.TrimSpace(incoming.CustomDisplayName)
+		if utf8.RuneCountInString(name) > maxHostDisplayNameLength || strings.ContainsFunc(name, unicode.IsControl) {
+			http.Error(w, "Name must be one line of at most 100 characters", http.StatusBadRequest)
+			return
+		}
+		meta.CustomDisplayName = name
+	}
 	if metadataPatchHasField(fields, "customUrl") {
 		if errMsg := validateCustomURL(incoming.CustomURL); errMsg != "" {
 			http.Error(w, errMsg, http.StatusBadRequest)
