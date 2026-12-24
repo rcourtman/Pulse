@@ -467,6 +467,7 @@ const drawTile = (
       ...(tile.zfsState ? { zfsState: tile.zfsState } : {}),
       ...(tile.rebuildInProgress ? { rebuildInProgress: true } : {}),
       ...(tile.zfsErrorCount !== undefined ? { zfsErrorCount: tile.zfsErrorCount } : {}),
+      ...(tile.memberIds ? { memberIds: tile.memberIds } : {}),
       ...(segmentIds ? { segmentIds } : {}),
       address: tile.address,
       detail: tile.detail,

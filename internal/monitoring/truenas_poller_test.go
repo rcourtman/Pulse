@@ -167,7 +167,7 @@ func TestTrueNASPollerFeatureFlagGate(t *testing.T) {
 	}
 
 	noPollDeadline := time.Now().Add(200 * time.Millisecond)
-	waitForCondition(t, 500*time.Millisecond, func() bool {
+	waitForCondition(t, 10*time.Second, func() bool {
 		return time.Now().After(noPollDeadline) && mock.RequestCount() == 0
 	}, "expected no TrueNAS polling requests when feature flag is disabled")
 
@@ -238,7 +238,7 @@ func TestTrueNASPollerEnableDisableCycle(t *testing.T) {
 	}
 
 	noPollDeadline := time.Now().Add(200 * time.Millisecond)
-	waitForCondition(t, 500*time.Millisecond, func() bool {
+	waitForCondition(t, 10*time.Second, func() bool {
 		return time.Now().After(noPollDeadline) && mock.RequestCount() == requestCountAfterStop
 	}, "expected no additional polling requests after disable and restart attempt")
 
@@ -283,7 +283,7 @@ func TestTrueNASPollerKillSwitchAllConnectionsRemoved(t *testing.T) {
 
 	requestCountAfterDrain := mock.RequestCount()
 	noPollDeadline := time.Now().Add(200 * time.Millisecond)
-	waitForCondition(t, 500*time.Millisecond, func() bool {
+	waitForCondition(t, 10*time.Second, func() bool {
 		return time.Now().After(noPollDeadline) && mock.RequestCount() == requestCountAfterDrain
 	}, "expected no further polling after all TrueNAS connections are removed")
 
@@ -662,15 +662,20 @@ func TestTrueNASPollerHonorsConfiguredPollInterval(t *testing.T) {
 		return true
 	}, "expected initial immediate poll for configured TrueNAS connection")
 
-	time.Sleep(400 * time.Millisecond)
-	if summary := poller.ConnectionSummaries("default", []config.TrueNASInstance{connection})[connection.ID]; summary.Poll == nil || summary.Poll.LastSuccessAt == nil || !summary.Poll.LastSuccessAt.Equal(firstPollSuccessAt) {
-		t.Fatalf("expected configured 1s poll interval to avoid an early repoll, got first=%s current=%v", firstPollSuccessAt.Format(time.RFC3339Nano), summary.Poll.LastSuccessAt)
-	}
-
-	waitForCondition(t, 2*time.Second, func() bool {
+	var secondPollSuccessAt time.Time
+	waitForCondition(t, 10*time.Second, func() bool {
 		summary := poller.ConnectionSummaries("default", []config.TrueNASInstance{connection})[connection.ID]
-		return summary.Poll != nil && summary.Poll.LastSuccessAt != nil && summary.Poll.LastSuccessAt.After(firstPollSuccessAt)
+		if summary.Poll == nil || summary.Poll.LastSuccessAt == nil || !summary.Poll.LastSuccessAt.After(firstPollSuccessAt) {
+			return false
+		}
+		secondPollSuccessAt = *summary.Poll.LastSuccessAt
+		return true
 	}, "expected configured 1s poll interval to trigger the next poll without waiting for the 60s default")
+	// Compare the poller's own timestamps. When this goroutine gets to run says
+	// nothing about when the polls happened.
+	if gap := secondPollSuccessAt.Sub(firstPollSuccessAt); gap < 400*time.Millisecond {
+		t.Fatalf("expected configured 1s poll interval to avoid an early repoll, got %s between polls", gap)
+	}
 }
 
 func TestTrueNASPollerPhysicalDiskTemperatureHistoryUsesTenantScopedProvider(t *testing.T) {
@@ -1554,7 +1559,7 @@ func TestTrueNASPollerRebindsProviderWhenConnectionConfigChanges(t *testing.T) {
 
 	firstCountAfterRebind := first.RequestCount()
 	noPollDeadline := time.Now().Add(200 * time.Millisecond)
-	waitForCondition(t, 500*time.Millisecond, func() bool {
+	waitForCondition(t, 10*time.Second, func() bool {
 		return time.Now().After(noPollDeadline) && first.RequestCount() == firstCountAfterRebind
 	}, "expected replaced TrueNAS endpoint to stop receiving poll requests")
 

@@ -614,3 +614,44 @@ func TestGetLatestReleaseForChannelDoesNotRetryNonRetryableStatus(t *testing.T) 
 		t.Fatalf("request count = %d, want 1", got)
 	}
 }
+
+// A release of about 310 MB takes longer than five minutes below roughly
+// 8 Mbit/s. Such a connection must be left to finish, while one that stops
+// sending is still given up and retried.
+func TestManagerDownloadFileLimitsStallsNotDuration(t *testing.T) {
+	previousStall, previousAttempts, previousBackoff := updateDownloadStallTimeout, updateHTTPAttempts, updateHTTPBackoff
+	updateDownloadStallTimeout, updateHTTPAttempts, updateHTTPBackoff = 400*time.Millisecond, 2, time.Millisecond
+	t.Cleanup(func() {
+		updateDownloadStallTimeout, updateHTTPAttempts, updateHTTPBackoff = previousStall, previousAttempts, previousBackoff
+	})
+
+	var requests atomic.Int32
+	var stallFirst atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		stall := requests.Add(1) == 1 && stallFirst.Load()
+		w.Header().Set("Content-Length", "10")
+		for i := 0; i < 10; i++ {
+			_, _ = w.Write([]byte("x"))
+			w.(http.Flusher).Flush()
+			if stall {
+				<-r.Context().Done()
+				return
+			}
+			time.Sleep(80 * time.Millisecond)
+		}
+	}))
+	defer server.Close()
+
+	dest := filepath.Join(t.TempDir(), "update.tar.gz")
+	n, err := (&Manager{}).downloadFile(context.Background(), server.URL, dest)
+	if err != nil || n != 10 || requests.Load() != 1 {
+		t.Fatalf("slow download: n = %d, requests = %d, err = %v; want one complete attempt", n, requests.Load(), err)
+	}
+
+	requests.Store(0)
+	stallFirst.Store(true)
+	n, err = (&Manager{}).downloadFile(context.Background(), server.URL, dest)
+	if err != nil || n != 10 || requests.Load() != 2 {
+		t.Fatalf("stalled download: n = %d, requests = %d, err = %v; want a second attempt to finish", n, requests.Load(), err)
+	}
+}

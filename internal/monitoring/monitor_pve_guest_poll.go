@@ -2,6 +2,7 @@ package monitoring
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
@@ -114,6 +115,12 @@ func (m *Monitor) pollVMsAndContainersEfficientWithConfig(ctx context.Context, i
 	observedVMs, observedContainers := allVMs, allContainers
 	stagePVEGuestEffect(ctx, func() { m.recordGuestMetrics(observedVMs, observedContainers, cycleStart) })
 	allVMs, allContainers = m.retainUnobservedGuests(instanceName, retention, prevGuests, allVMs, allContainers)
+	// An empty inventory can also mean the token lost its access to guests.
+	if len(observedVMs)+len(observedContainers) > 0 {
+		// Staged last, after the guest checks, so an alert that followed its
+		// guest to another node is already on that node.
+		stagePVEGuestEffect(ctx, func() { m.resolveRemovedPVEGuestAlerts(instanceName, nodes, allVMs, allContainers) })
+	}
 	m.publishPVEGuests(ctx, instanceName, allVMs, allContainers)
 
 	log.Debug().
@@ -123,6 +130,23 @@ func (m *Monitor) pollVMsAndContainersEfficientWithConfig(ctx context.Context, i
 		Msg("VMs and containers polled efficiently with cluster/resources")
 
 	return true
+}
+
+func (m *Monitor) resolveRemovedPVEGuestAlerts(instanceName string, nodes []proxmox.Node, vms []models.VM, containers []models.Container) {
+	online := make(map[string]struct{}, len(nodes))
+	for _, node := range nodes {
+		if strings.EqualFold(node.Status, "online") {
+			online[node.Node] = struct{}{}
+		}
+	}
+	present := make(map[int]struct{}, len(vms)+len(containers))
+	for i := range vms {
+		present[vms[i].VMID] = struct{}{}
+	}
+	for i := range containers {
+		present[containers[i].VMID] = struct{}{}
+	}
+	m.alertManager.ResolveRemovedGuestAlerts(instanceName, present, online)
 }
 
 func (m *Monitor) collectGuestsFromClusterResources(

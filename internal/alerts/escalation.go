@@ -40,6 +40,7 @@ type escalationDiagnostic struct {
 // checkEscalations checks all active alerts for escalation.
 func (m *Manager) checkEscalations() {
 	m.expireOperationalSuppressions()
+	m.sendHeldNotifications()
 	for _, diagnostic := range m.applyEscalations() {
 		event := log.Info().
 			Str("alertID", diagnostic.alertID).

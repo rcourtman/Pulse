@@ -3,11 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { RawOverrideConfig } from '@/types/alerts';
 
 import type { Override } from '../types';
-import {
-  stripStateKeys,
-  upsertOverride,
-  withThresholdEntries,
-} from '../thresholdsOverrideMutationModel';
+import { upsertOverride, withThresholdEntries } from '../thresholdsOverrideMutationModel';
 
 const makeOverride = (id: string, thresholds: Override['thresholds'] = {}): Override =>
   ({
@@ -129,35 +125,6 @@ describe('thresholdsOverrideMutationModel', () => {
 
     it('returns an empty config for an empty thresholds map', () => {
       expect(withThresholdEntries({}, {})).toEqual({});
-    });
-  });
-
-  describe('stripStateKeys', () => {
-    it('removes disabled, disableConnectivity, and poweredOffSeverity', () => {
-      const input = {
-        cpu: 90,
-        memory: 80,
-        disabled: true,
-        disableConnectivity: true,
-        poweredOffSeverity: 'critical',
-      } as unknown as Record<string, number>;
-      expect(stripStateKeys(input)).toEqual({ cpu: 90, memory: 80 });
-    });
-
-    it('is a no-op when no state keys are present', () => {
-      const input = { cpu: 90, memory: 80 } as Record<string, number>;
-      expect(stripStateKeys(input)).toEqual({ cpu: 90, memory: 80 });
-    });
-
-    it('returns a new object and does not mutate the input', () => {
-      const input = { cpu: 90, disabled: 1 } as unknown as Record<string, number>;
-      const result = stripStateKeys(input);
-      expect(result).not.toBe(input);
-      expect((input as Record<string, unknown>).disabled).toBe(1);
-    });
-
-    it('handles an empty object', () => {
-      expect(stripStateKeys({})).toEqual({});
     });
   });
 });

@@ -29,7 +29,7 @@ an upgrade title's **from** version is not a fallback for the failing version.
 These labels support intake only: they do not establish a cause, resolution or
 reason to contact the reporter. Existing reports need no refile.
 
-The bug and pre-release forms ask for the version on the failing running
+The bug form asks for the version on the failing running
 instance, not merely the version before an upgrade. If installation failed
 before Pulse started, the attempted version or release asset is the relevant
 version evidence; "unknown" is more honest than claiming a running version.
@@ -43,8 +43,8 @@ screenshots or exact error text for visual failures. Do not make a reporter
 invent logs where none apply.
 
 For upgrades and regressions, keep the affected Pulse server version, agent
-version and monitored platform release separate. The pre-release form covers
-upgrades from stable v6 as well as earlier previews. Its optional **Last known
+version and monitored platform release separate. The bug form covers
+betas and release candidates too. Its optional **Last known
 working Pulse version** is a baseline only when the reporter observed the same
 behaviour working; an upgrade's starting version alone does not establish that.
 An API-only connection can have no agent. Accept "unknown" or an omitted optional
@@ -69,7 +69,7 @@ restore, run Diagnostics or delete rollback backups just to complete a report;
 keep backups private and preserve the original evidence. Version labels are
 intake metadata, not proof of the failing executable or installed recovery.
 
-The optional **OS / environment** field in both bug forms also distinguishes
+The optional **OS / environment** field in the bug form also distinguishes
 where readings come from: the platform API, a Pulse agent, or both. Retain the
 affected platform release, including TrueNAS SCALE versus CORE, separately from
 the Pulse and agent versions and the server OS. Different collection paths can

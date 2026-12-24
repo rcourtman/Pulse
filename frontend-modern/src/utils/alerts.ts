@@ -77,6 +77,13 @@ export const getUnifiedResourceAlertStyles = (
   );
 };
 
+// A guest filesystem's alert is raised on "<guest ID>-disk-<key>", which names no
+// resource; the server records the guest it belongs to in its metadata.
+const alertNamesResource = (alert: Alert, ids: ReadonlySet<string>): boolean => {
+  const guestId = alert.metadata?.guestResourceId;
+  return ids.has(alert.resourceId) || (typeof guestId === 'string' && ids.has(guestId));
+};
+
 export function getAlertStylesForAlerts(alertsForResource: Alert[]) {
   const unacknowledgedAlerts = alertsForResource.filter((alert) => !alert.acknowledged);
   const acknowledgedAlerts = alertsForResource.filter((alert) => alert.acknowledged);
@@ -184,7 +191,7 @@ export function getAlertsForResource(
   if (!alertsEnabled) return [];
   const ids = new Set(resourceIds.filter(Boolean));
   return Object.values(activeAlerts).filter(
-    (alert) => ids.has(alert.resourceId) || alertIsOnNode(alert, nodeMatch),
+    (alert) => alertNamesResource(alert, ids) || alertIsOnNode(alert, nodeMatch),
   );
 }
 
@@ -356,7 +363,7 @@ export function getAlertsForUnifiedResource(
   return sortAlertsBySeverity(
     Object.values(activeAlerts).filter(
       (alert) =>
-        exact.has(alert.resourceId) ||
+        alertNamesResource(alert, exact) ||
         componentPrefixes.some((prefix) => alert.resourceId?.startsWith(prefix)) ||
         isLocalStorageAlert(alert, localStorage),
     ),

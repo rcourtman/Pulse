@@ -105,7 +105,7 @@ func testNtfySeverityRecoveryTransition(t *testing.T, queued bool) {
 				}
 			}
 			if step.resolved {
-				if !strings.Contains(got.body, "is now healthy") || strings.Contains(got.body, alert.Message) {
+				if !strings.Contains(got.body, "CPU alert for database on node-a has cleared") || strings.Contains(got.body, alert.Message) {
 					t.Errorf("unexpected recovery body: %q", got.body)
 				}
 			} else if !strings.Contains(got.body, alert.Message) {

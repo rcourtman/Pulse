@@ -489,7 +489,7 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             'severityTag := "information_source"',
             'tags := "white_check_mark,pulse,resolved"',
             'tags = "arrow_right,pulse,resolved"',
-            'title = fmt.Sprintf("MOVED: %s", a.ResourceName)',
+            'title = fmt.Sprintf("%s: %s", strings.ToUpper(resolvedAlertVerb(a)), a.ResourceName)',
             'if strings.Contains(value, "{{") {',
             "setWebhookIntegrityHeaders(req, webhook.SigningSecret, opts.eventID, payload)",
         ):
@@ -503,6 +503,7 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             "`Tags: white_check_mark,pulse,resolved`",
             "`Tags: arrow_right,pulse,resolved`",
             "`MOVED: <resource>`",
+            "`CLOSED: <resource>`",
             "Pulse signs the exact plain-text wire bytes ntfy receives with `X-Pulse-Timestamp` and `X-Pulse-Signature`.",
             "Pulse does not expand Go template placeholders (`{{...}}`) in custom headers and skips any header whose value contains `{{`.",
             "Pulse sets `X-Pulse-Event-ID` (and `X-Pulse-Timestamp` and `X-Pulse-Signature` when `signingSecret` is configured) after custom headers, so custom headers cannot override them.",

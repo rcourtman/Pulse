@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "base_sha": "adea7b452ac3874b4b54f28e262ec0594f1186d1",
+  "verified_at": "2026-12-24T18:02:33Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/AvailabilityDrawerHistory.tsx",
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts",
+    "frontend-modern/src/components/Workloads/nodeDrawerModel.ts",
+    "frontend-modern/src/components/Workloads/workloadMetricHistoryModel.ts",
+    "frontend-modern/src/components/shared/Subtabs.tsx",
+    "frontend-modern/src/components/shared/hostMetricsHistoryModel.ts",
+    "frontend-modern/src/features/docker/DockerHostDrawer.tsx",
+    "frontend-modern/src/features/docker/dockerHostDrawerModel.ts",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapCatalogue.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapNetworks.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/StandalonePageSurface.tsx",
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/machineMetadata.ts",
+    "frontend-modern/src/features/standalone/standaloneVmTableModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/AvailabilityDrawerHistory.tsx": "d1f14b5baeb6b9f9cd08b8c17f9b42d7314507e4de642445ea03807961f93120",
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts": "bcf9b750ff2d2a0c56a6cf03ee1f396ce6929b375440b464cd7f16b61aacce9e",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "373b01888d69f09c972a13b85a32086b185bd422a85c84900cedc99b0a61446d",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts": "8a147983b89651ab5b50e7b8714e8c6db40d5383797c6c9680178b4ed4a6de1f",
+    "frontend-modern/src/components/Workloads/nodeDrawerModel.ts": "12d04d5c2b15d62dcfb2182e2e026c553c16d88017166b4a0bfd13c297ecefe7",
+    "frontend-modern/src/components/Workloads/workloadMetricHistoryModel.ts": "b2fa53a57b54431abf908c91db75e945a7edd1184c36fccab1deea11742ebbea",
+    "frontend-modern/src/components/shared/Subtabs.tsx": "b9a64f57937d73c91d230aec4eea115b052f78d2c70ccff0ebcad8bfe8d1af61",
+    "frontend-modern/src/components/shared/hostMetricsHistoryModel.ts": "48c94ead3a50701ea39a837a51995d8ef45b6b2d72201a5b553db5bb09545d32",
+    "frontend-modern/src/features/docker/DockerHostDrawer.tsx": "b3fc5620a7fad82724c633d9a744361f574cb16c9cf8101d0d73764fe5729d23",
+    "frontend-modern/src/features/docker/dockerHostDrawerModel.ts": "c6bfd0c1426a425152a47bb5421e356faa247c86f1593771fb41ecd42f43569b",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "a76b3ec361fcb5c879260b4ab7bd08a31b25bef0905ae716c82b04d41fa28825",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapCatalogue.ts": "436a33edf0d5a0f7869442bba72ec936a8c8c45de287c03066ea2f1175d92bbe",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "eeb3da0bfc95fbf46396873521e9ee2676c5ece40b8198bd7c6e525593ecd54a",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapNetworks.ts": "a0eac7c5e07ca404b758b074f2365b173d18eaefa853dcccc554e6496b2cab67",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "1198c27c28fa10a0f7e745df1116b720bb91aee565cc4d5e166b53de6a966509",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "b0528bc614428543dbaa9ce4e67e57dc7a24a195f2fc04001fbfaed3469a86d0",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "c8f7aacaee90bad73fdd887e19b9677911f5e5b653289a2c306db59bb0538820",
+    "frontend-modern/src/features/standalone/StandalonePageSurface.tsx": "bf3a0431b3cc796d3c9f1ab10ac537a7ce5391eff6a171f30934d24a1062fa78",
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx": "bffc09228912f1c44b771d53b8068ae0e3f4a2e5263b861bb1245020a24bb903",
+    "frontend-modern/src/features/standalone/machineMetadata.ts": "ec039c14f7af00a2871074bdc5d32686bb53bcabb28113d6b483b3bd49b1032f",
+    "frontend-modern/src/features/standalone/standaloneVmTableModel.ts": "4cf52b67bacfabbac5951e8b18d655928554df2b4d962b34c6d9d0f7f2a93b55"
+  },
+  "routes": [
+    "/map",
+    "/standalone/machines",
+    "/standalone/vms",
+    "/availability",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Production bundle of exactly these files, after merging main, embedded in the server with demo data (50 Proxmox nodes), headless Chromium, Europe/London, at 1440x900 and 390x844, light and dark. No page scrolled sideways.",
+    "/map: '60 need attention' and the filtered map says it shows 60 resources. On a phone the shortened Patrol pill shares a line with the attention pill.",
+    "/standalone/machines: Patrol's new one-time notice sits above the search with both its buttons. An open machine's name has its own line at 390px, with the buttons below.",
+    "/standalone/vms: XCP-ng VMs show vCPUs and memory size with no usage bar, shut-down VMs a grey dot, the crashed one red, the paused one amber. VM and machine charts drew at 7 days.",
+    "The Docker host drawer and the Proxmox node drawer on a phone were checked on the build just before this merge, not again. Not exercised: Firefox, Safari and a real estate."
+  ],
+  "interactions": [
+    "Turned on the map's attention filter",
+    "Opened a libvirt VM, an XCP-ng VM, a machine and an availability check at both sizes, and a Proxmox node on desktop",
+    "Chose 7 days in the history range of the VM and machine drawers"
+  ]
+}

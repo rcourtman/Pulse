@@ -109,6 +109,8 @@ describe('licensePresentation', () => {
       purchaseExpiredActionLabel: 'View plans',
       purchaseFailedActionLabel: 'Enter a license key',
       purchaseUnavailableActionLabel: 'Try again',
+      manageSubscriptionBody: 'Already paying for a Pulse plan?',
+      manageSubscriptionActionLabel: 'Manage or cancel your subscription',
       recoverySectionTitle: 'Enter a license key',
       recoverySectionDescription: 'Paste a license key or clear the license on this install.',
       mspReferralBody:

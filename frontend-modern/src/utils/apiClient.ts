@@ -15,6 +15,8 @@ const MAX_ORG_ID_LENGTH = 128;
 const MAX_API_TOKEN_LENGTH = 8 * 1024;
 const MAX_AUTH_STORAGE_CHARS = 16 * 1024;
 const MAX_API_ERROR_CODE_LENGTH = 128;
+// Long enough for Pulse's own refusals that name the setting to change.
+const MAX_API_PLAIN_TEXT_ERROR_LENGTH = 400;
 const MAX_API_ERROR_DETAIL_KEY_LENGTH = 128;
 const MAX_API_ERROR_DETAIL_VALUE_LENGTH = 2048;
 const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'PUT', 'DELETE']);
@@ -201,10 +203,18 @@ async function createAPIErrorFromResponse(
     if (text.includes('<pre>') && text.includes('</pre>')) {
       const match = text.match(/<pre>(.*?)<\/pre>/s);
       const extracted = match ? match[1].trim() : '';
-      if (extracted && !extracted.includes('<') && extracted.length < 200) {
+      if (
+        extracted &&
+        !extracted.includes('<') &&
+        extracted.length < MAX_API_PLAIN_TEXT_ERROR_LENGTH
+      ) {
         bodyMessage = extracted;
       }
-    } else if (!text.includes('<') && text.trim() && text.length < 200) {
+    } else if (
+      !text.includes('<') &&
+      text.trim() &&
+      text.length < MAX_API_PLAIN_TEXT_ERROR_LENGTH
+    ) {
       bodyMessage = text.trim();
     }
 

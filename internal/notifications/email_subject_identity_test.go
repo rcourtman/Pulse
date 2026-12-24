@@ -360,7 +360,7 @@ func TestEmailSubjectIdentityNormalSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	thread := alertThreadMessageID(batch[0].ID, batch[0].StartTime)
-	check("[Pulse Alert] 1 Critical alert: nginx (docker-one)", thread)
+	check("[Pulse Alert] Critical: CPU on nginx (docker-one)", thread)
 	if err := manager.sendResolvedEmail(config, batch[:1], time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +373,7 @@ func TestEmailSubjectIdentityNormalSend(t *testing.T) {
 	if err := manager.sendResolvedEmail(config, []*alerts.Alert{moved}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	check("Pulse alert moved: pve1 (pve1)", alertThreadMessageID(moved.ID, moved.StartTime))
+	check("Pulse alert moved: pve1", alertThreadMessageID(moved.ID, moved.StartTime))
 	next := batch[0].Clone()
 	next.StartTime = next.StartTime.Add(time.Nanosecond)
 	if err := manager.sendSingleEmailWithError(next, config); err != nil {

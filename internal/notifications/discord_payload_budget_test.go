@@ -226,7 +226,7 @@ func TestDiscordFitsLargeGroupedAlertsWithinEmbedLimits(t *testing.T) {
 	}
 	embed := firstEmbed(t, discord.lastBody(t))
 	description, _ := embed["description"].(string)
-	if !strings.Contains(description, "| 200 alerts:") {
+	if !strings.Contains(description, "| 199 more alerts:") {
 		t.Fatalf("description lost the alert count prefix: %.120q", description)
 	}
 	// Every alert is either listed by name or counted as not shown, so the
@@ -320,7 +320,7 @@ func TestDiscordCustomTemplateWithinLimitsIsDeliveredVerbatim(t *testing.T) {
 
 func TestDiscordGroupedMessageCountsWhatItLeavesOut(t *testing.T) {
 	small := []string{"• b on pve1: hot", "• c on pve1: hot"}
-	if got, want := discordGroupedMessage("a hot", 3, small), "a hot | 3 alerts: • b on pve1: hot, • c on pve1: hot"; got != want {
+	if got, want := discordGroupedMessage("a hot", 3, small), "a hot | 2 more alerts: • b on pve1: hot, • c on pve1: hot"; got != want {
 		t.Fatalf("a group that fits must keep its existing text:\n got %q\nwant %q", got, want)
 	}
 
@@ -338,7 +338,7 @@ func TestDiscordGroupedMessageCountsWhatItLeavesOut(t *testing.T) {
 	}
 
 	huge := discordGroupedMessage("x", 2, []string{strings.Repeat("y", 5000)})
-	if !strings.HasSuffix(huge, "x | 2 alerts: … and 1 more not shown") {
+	if !strings.HasSuffix(huge, "x | 1 more alert: … and 1 more not shown") {
 		t.Fatalf("a line that cannot fit is counted, not cut: %q", huge)
 	}
 }

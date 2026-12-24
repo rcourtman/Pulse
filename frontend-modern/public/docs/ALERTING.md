@@ -94,15 +94,23 @@ report after the gap starts a fresh run: an open memory alert needs a full
 recovery window (300 seconds by default) of healthy reports after the gap
 before it clears, and a pending sustained-for alert cannot fire on the first
 breaching report after the gap just because wall-clock time passed during the
-silence. Brief pauses shorter than the reporting lease are not treated as gaps,
-and open usage alerts keep their existing lifecycle until a confirmed
-connectivity transition.
+silence. Brief pauses shorter than the reporting lease are not treated as gaps.
+
+A machine's alerts stay open while its Pulse agent is silent, because Pulse
+cannot see whether the problem has passed. The agent's next report closes those
+that have, and removing the agent closes them all. If the agent runs on a
+Proxmox node, VM or container, Proxmox's own CPU, memory and disk readings can
+close its alerts in the meantime. An alert about a RAID rebuild or an Unraid
+parity check closes when the agent goes silent, and the message says that Pulse
+cannot tell whether it finished.
 
 The same `v6.12.0` rule applies to Docker containers when their Docker agent's
 reporting lease expires. Pulse restarts pending container CPU, memory, and
 writable-layer disk runs and active recovery windows without opening or
 resolving container alerts, even when Docker host offline alerts are disabled
-globally or per host. On Proxmox nodes starting in `v6.12.0` (not in `v6.10.0`
+globally or per host. Container alerts stay open while their Docker host is
+offline, because Pulse cannot see whether the problem has passed. The host's
+next report closes those that have, and removing the host closes them all. On Proxmox nodes starting in `v6.12.0` (not in `v6.10.0`
 or `v6.11.0`), turning off node offline alerts globally or per node suppresses
 only offline tracking and alerts. Pulse still evaluates CPU, memory, disk, and
 CPU temperature alerts while the node is online, and still clears active node
@@ -354,8 +362,9 @@ enabled destinations:
 
 - **Notification delivery needs attention:** Appears whenever Pulse retains any
   terminal **Failed** (retained for 7 days) or **Retries stopped**
-  (dead-lettered, retained for 30 days) delivery. Recoverable retry attempts do
-  not trigger this warning. Non-zero queue counts (**Failed**, **Retries
+  (dead-lettered, retained for 30 days) delivery, or is still retrying a
+  delivery that has failed four times. The first few retries do not trigger
+  this warning. Non-zero queue counts (**Failed**, **Retries
   stopped**, **Queued**, **Sending**, and **Sent**) appear as badges.
   On **Alerts → Notifications**, Pulse expands **Failure causes (last 7 days)**
   in descending count order with per-cause checks across all non-zero classes

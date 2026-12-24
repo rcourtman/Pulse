@@ -111,7 +111,7 @@ func TestDownloadSignatureFromSignedURLKeepsSignatureOutOfTheError(t *testing.T)
 
 	manager := &Manager{}
 	asset := filepath.Join(t.TempDir(), "pulse-pro.tar.gz")
-	err := manager.downloadAndVerifySignatureFromURL(context.Background(), server.URL+"/releases/pulse-pro.tar.gz.sshsig"+signedDownloadQuery, asset)
+	err := manager.downloadSignatureFromURL(context.Background(), server.URL+"/releases/pulse-pro.tar.gz.sshsig"+signedDownloadQuery, asset+".sshsig")
 	if err == nil {
 		t.Fatal("expected the rejected signature fetch to fail")
 	}

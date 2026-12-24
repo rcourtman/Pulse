@@ -2397,6 +2397,29 @@ func (m *Monitor) recentStandaloneHostContinuityEntries() []config.HostContinuit
 	return m.hostContinuityStore.RecentEntries(m.hostContinuitySince(time.Now().UTC()))
 }
 
+// hostContinuityEntriesForAlerts adds to the recent entries the older ones that
+// still have an open alert, so a restart does not forget why it is open.
+func (m *Monitor) hostContinuityEntriesForAlerts() []config.HostContinuityEntry {
+	if m == nil || m.hostContinuityStore == nil || mock.IsMockEnabled() {
+		return nil
+	}
+	since := m.hostContinuitySince(time.Now().UTC())
+	return slices.DeleteFunc(m.hostContinuityStore.RecentEntries(time.Time{}), func(entry config.HostContinuityEntry) bool {
+		return entry.LastSeen.Before(since) && (m.alertManager == nil || !m.alertManager.HasOpenHostAlerts(entry.HostID))
+	})
+}
+
+// expectSilentHostAgents tells the alert manager which agents have not reported
+// since Pulse started. It runs before the first Proxmox poll.
+func (m *Monitor) expectSilentHostAgents() {
+	if m.alertManager == nil {
+		return
+	}
+	for _, entry := range m.hostContinuityEntriesForAlerts() {
+		m.alertManager.ExpectSilentHostAgent(hostFromContinuityEntry(entry))
+	}
+}
+
 // RebuildTokenBindings reconstructs agent-to-token binding maps from the current
 // state of Docker hosts and host agents. This should be called after API tokens
 // are reloaded from disk to ensure bindings remain consistent with the new token set.
@@ -3334,18 +3357,17 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		now := time.Now()
 		hostMetricKey := fmt.Sprintf("dockerHost:%s", host.ID)
 
-		// Record host Disk usage (use first disk or calculate total)
-		var hostDiskPercent float64
-		if len(host.Disks) > 0 {
-			hostDiskPercent = host.Disks[0].Usage
-		}
+		// A host that reports no readable filesystem has unknown disk usage.
+		hostDiskPercent, hasHostDiskUsage := unifiedresources.HostDiskUsagePercent(host.Disks)
 
 		if m.metricsHistory != nil {
 			m.metricsHistory.AddGuestMetric(hostMetricKey, "cpu", host.CPUUsage, now)
 			if host.Memory.HasKnownUsage() {
 				m.metricsHistory.AddGuestMetric(hostMetricKey, "memory", host.Memory.Usage, now)
 			}
-			m.metricsHistory.AddGuestMetric(hostMetricKey, "disk", hostDiskPercent, now)
+			if hasHostDiskUsage {
+				m.metricsHistory.AddGuestMetric(hostMetricKey, "disk", hostDiskPercent, now)
+			}
 		}
 
 		if m.metricsStore != nil {
@@ -3353,7 +3375,9 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			if host.Memory.HasKnownUsage() {
 				m.metricsStore.Write("dockerHost", host.ID, "memory", host.Memory.Usage, now)
 			}
-			m.metricsStore.Write("dockerHost", host.ID, "disk", hostDiskPercent, now)
+			if hasHostDiskUsage {
+				m.metricsStore.Write("dockerHost", host.ID, "disk", hostDiskPercent, now)
+			}
 		}
 
 		// Use a prefixed key (docker:<metric ID>) to distinguish from Proxmox containers.
@@ -6273,14 +6297,15 @@ func (m *Monitor) evaluateHostAgents(now time.Time) {
 	// not. Continuity entries provide the durable receipt timestamp needed to
 	// expire those alerts after the same reporting lease, even if the agent
 	// never reconnects.
-	for _, entry := range m.recentStandaloneHostContinuityEntries() {
+	for _, entry := range m.hostContinuityEntriesForAlerts() {
 		if _, live := liveHostIDs[entry.HostID]; live {
 			continue
 		}
 		window := hostAgentHealthWindow(entry.IntervalSeconds)
 		healthy := !entry.LastSeen.IsZero() && now.Sub(entry.LastSeen) <= window
 		m.state.SetConnectionHealth(hostConnectionPrefix+entry.HostID, healthy)
-		if healthy {
+		// The silence may be Pulse's own: it was not running to hear a report.
+		if healthy || now.Sub(m.startTime) <= window {
 			continue
 		}
 		host := hostFromContinuityEntry(entry)

@@ -524,12 +524,11 @@ func TestUpdateCheckStartedBeforeRollbackKeepsRollbackStatus(t *testing.T) {
 		t.Run(fmt.Sprintf("check failed=%v", failed), func(t *testing.T) {
 			h := newOwnershipHarness(t)
 
-			// An empty retained backup: the restore succeeds without touching
-			// the running test binary.
 			backupDir := filepath.Join(os.Getenv("PULSE_DATA_DIR"), "backup-20261104-235900")
 			if err := os.MkdirAll(backupDir, 0o755); err != nil {
 				t.Fatalf("mkdir backup: %v", err)
 			}
+			useFakeServerBinary(t, h.manager, backupDir, "6.5.0")
 			history, err := NewUpdateHistory(t.TempDir())
 			if err != nil {
 				t.Fatalf("NewUpdateHistory: %v", err)

@@ -186,6 +186,7 @@ func (m *Monitor) projectNotificationDeliveryHealth(alertManager *alerts.Manager
 		Metadata: map[string]interface{}{
 			"deliveryStatus":    string(health.Status),
 			"failedDeliveries":  health.Failed,
+			"retryingCount":     health.Retrying,
 			"deadLetterCount":   health.DeadLetter,
 			"attentionRequired": health.AttentionRequired,
 			"reasonCodes":       health.ReasonCodes,
@@ -196,8 +197,18 @@ func (m *Monitor) projectNotificationDeliveryHealth(alertManager *alerts.Manager
 // deliveryHealthFingerprint identifies the notify-worthy state of the delivery
 // verdict: which coarse status holds and which failure classes are present.
 // Counts deliberately stay out so their drift does not page.
+//
+// Once a delivery has been given up on, others that are still retried stay out
+// too: this alert's own message to the broken destination is one of them, so it
+// would announce itself again each time that message is given up on.
 func deliveryHealthFingerprint(health notifications.DeliveryHealth) string {
-	return string(health.Status) + "|" + strings.Join(health.ReasonCodes, ",")
+	reasons := make([]string, 0, len(health.ReasonCodes))
+	for _, reason := range health.ReasonCodes {
+		if reason != notifications.NotificationReasonDeliveriesRetrying || health.Failed+health.DeadLetter == 0 {
+			reasons = append(reasons, reason)
+		}
+	}
+	return string(health.Status) + "|" + strings.Join(reasons, ",")
 }
 
 // notificationDeliveryAlertMessage says what failed and where to fix it. The
@@ -235,6 +246,11 @@ func notificationDeliveryAlertMessage(health notifications.DeliveryHealth) strin
 	}
 
 	switch {
+	case health.Failed+health.DeadLetter == 0 && health.Retrying > 0:
+		return fmt.Sprintf(
+			"Alert notifications are not reaching their destinations. %s failed repeatedly and Pulse is still trying. Check that the destination can be reached and its settings under Alerts, Notifications.",
+			pluralDeliveries(health.Retrying, "delivery", "deliveries"),
+		)
 	case health.Failed > 0 && health.DeadLetter > 0:
 		return fmt.Sprintf(
 			"Alert notifications are not reaching their destinations. %s and %s were not delivered. Check destination credentials and settings under Alerts, Notifications.",

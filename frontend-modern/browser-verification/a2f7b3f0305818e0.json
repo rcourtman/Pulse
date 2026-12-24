@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "f2755109cd2585d6402af28cc5647d56326d4db8",
+  "verified_at": "2026-12-24T12:41:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/OrgSwitcher.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/OrgSwitcher.tsx": "b3613d21c2695feba374bc794ccc1522e4f191010a38a7126b58ac20d3257161"
+  },
+  "routes": [
+    "/settings/system-general"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 568
+    }
+  ],
+  "states": [
+    "Real server with three organizations, two sharing one long name, in Chromium and in WebKit",
+    "Default organization selected, then one of the same-named pair with its ID shown underneath",
+    "Focus ring around the closed switcher",
+    "No horizontal page overflow at 1280, 390 and 320 pixels in either browser"
+  ],
+  "interactions": [
+    "Switched to a same-named organization and back to the default through the native list",
+    "Focused the switcher and read the full wrapped name"
+  ]
+}

@@ -823,6 +823,7 @@ export const ProxmoxNodesTable: Component<{
                             >
                               <MetricMiniSparkline
                                 series={cpuSeries()}
+                                unit="%"
                                 valueLabel={formatNodeHistoryPercent(cpuPercent())}
                                 title={`${name()} CPU history`}
                                 {...historyCursorProps()}
@@ -860,6 +861,7 @@ export const ProxmoxNodesTable: Component<{
                             >
                               <MetricMiniSparkline
                                 series={memorySeries()}
+                                unit="%"
                                 valueLabel={
                                   drawerNode()?.memory?.usageUnavailable
                                     ? 'N/A'
@@ -898,6 +900,7 @@ export const ProxmoxNodesTable: Component<{
                             >
                               <MetricMiniSparkline
                                 series={diskSeries()}
+                                unit="%"
                                 valueLabel={diskHistoryLabel()}
                                 formatValue={formatNodeHistoryPercent}
                                 title={`${name()} disk history`}
