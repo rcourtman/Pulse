@@ -4985,6 +4985,12 @@ The next release including local APT consent must include the APT change from RE
 
 The v6.12.0 notes must also carry "What moved in v6.12.0" from the same file: Actions inside Alerts, the Availability tab hidden until a first check, Patrol's everyday checks starting for installs that use AI, and the five-minute wait for CPU and critical temperature alerts. `whatsNewModel.test.ts` keeps these in the upgrade notes the app shows.
 
+The same notes must carry "Readings and alerts that may change", and any merge that shifts a reading or raises new alerts adds its line there. Keep it under Upgrade notes: What's New drops a top-level heading it does not recognise.
+
+"Sign-in and permission changes in v6.12.0" goes with them. It says who is affected by the proxy role, saved secret, expiring token, command approval and webhook template changes, and what to do. It does not describe how older versions behaved.
+
+`render_release_body.py` adds these sections to the published body: every level-three section under Upgrade notes in RELEASE_NOTES_UNRELEASED.md that names the release, such as v6.12.0, goes under Before you upgrade in that release and its prereleases. A section already in the authored notes is not repeated. A section that names no release never ships, so the renderer test rejects it. Canonical governance runs that test on every pull request, because a note that breaks the release-note format, such as one with a semicolon, would otherwise first fail while the release is being created.
+
 ### Windows Authenticode restoration via SignPath Foundation (9 December 2026)
 
 On 2026-12-08 SignPath Foundation issued and installed `Release certificate 2026`

@@ -225,7 +225,7 @@ class ComparisonCheckoutTest(unittest.TestCase):
         self.assertEqual(frontend["name"], "Frontend")
         self.assertIn("triage-helper", frontend["needs"])
         gate = frontend["steps"][0]
-        self.assertEqual(gate["if"], "always()")
+        self.assertEqual(gate["if"], "${{ !cancelled() }}")
         self.assertEqual(gate["env"], {
             "TRIAGE_REQUIRED": "${{ needs.changes.outputs.triage_helper }}",
             "TRIAGE_RESULT": "${{ needs.triage-helper.result }}",
