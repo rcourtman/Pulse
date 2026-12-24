@@ -422,19 +422,32 @@ func probeHTTP(ctx context.Context, target config.AvailabilityTarget, timeout ti
 		return httpTransportFailure(fmt.Errorf("build http availability request: %w", err))
 	}
 	req.Header.Set("User-Agent", "Pulse availability probe")
+	// Some small servers wrongly send a body with a HEAD error. On a reused
+	// connection the GET below would read that body as its own answer.
+	req.Close = true
+	var headAnswer *ProbeResult
+	var headErr error
 	resp, err := client.Do(req)
 	if err == nil {
 		defer resp.Body.Close()
+		certificate := certificateObservationFromResponse(resp)
 		if resp.StatusCode != http.StatusMethodNotAllowed && resp.StatusCode < http.StatusInternalServerError {
-			return ProbeResult{Outcome: OutcomeReachable, TransportOutcome: OutcomeReachable, Certificate: certificateObservationFromResponse(resp)}, nil
+			return ProbeResult{Outcome: OutcomeReachable, TransportOutcome: OutcomeReachable, Certificate: certificate}, nil
 		}
+		headAnswer = &ProbeResult{Outcome: OutcomeUnreachable, TransportOutcome: OutcomeReachable, Certificate: certificate}
+		headErr = fmt.Errorf("http probe returned status %d", resp.StatusCode)
 	} else if ctxErr := ctx.Err(); ctxErr != nil {
 		return httpTransportFailure(ctxErr)
 	}
 
 	// Small web servers often implement GET only, and answer HEAD with an
 	// error or by hanging up. Only a GET that fails too means the page is down.
-	return probeHTTPGet(ctx, client, u)
+	result, err := probeHTTPGet(ctx, client, u)
+	if headAnswer != nil && result.TransportOutcome != OutcomeReachable {
+		// GET got no answer, so what the server said to HEAD is the best reason.
+		return *headAnswer, headErr
+	}
+	return result, err
 }
 
 // httpProbeErrorLimit bounds the failure text of an HTTP check to the limit the

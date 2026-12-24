@@ -579,3 +579,44 @@ func TestHTTPCheckAsksWithGETBeforeCallingAServerDown(t *testing.T) {
 		})
 	}
 }
+
+func TestHTTPCheckKeepsTheHEADErrorWhenGETGetsNoAnswer(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	result, err := DetailedResult(context.Background(), config.AvailabilityTarget{
+		Address: server.URL, Protocol: config.AvailabilityProbeHTTP, Enabled: true, TimeoutMillis: 500,
+	})
+	if result.Outcome != OutcomeUnreachable || result.TransportOutcome != OutcomeReachable {
+		t.Fatalf("outcome = %q, transport = %q", result.Outcome, result.TransportOutcome)
+	}
+	if err == nil || !strings.Contains(err.Error(), "503") {
+		t.Fatalf("error = %v, want the 503 the server answered", err)
+	}
+}
+
+func TestHTTPCheckDoesNotReuseTheHEADConnection(t *testing.T) {
+	var headAddr, getAddr string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			headAddr = r.RemoteAddr
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		getAddr = r.RemoteAddr
+	}))
+	defer server.Close()
+	if _, err := DetailedResult(context.Background(), config.AvailabilityTarget{
+		Address: server.URL, Protocol: config.AvailabilityProbeHTTP, Enabled: true, TimeoutMillis: 2000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if headAddr == "" || headAddr == getAddr {
+		t.Fatalf("GET reused the HEAD connection %q", headAddr)
+	}
+}
