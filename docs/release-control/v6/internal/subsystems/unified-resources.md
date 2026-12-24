@@ -11699,8 +11699,9 @@ Proof: `ProxmoxNodesTable.test.tsx`.
 ### Summary page (23 December 2026)
 
 `frontend-modern/src/features/summary/` is one read-only page, `/summary`, that
-says what needs the operator and how each host stands. It is at
-release stage `build`, so no shipped build shows it. It computes no status of
+says what needs the operator and how each host stands. Since 24 December 2026 it is
+at release stage `preview`: beta builds show it with the Preview tag, release
+candidates and stable builds do not. It computes no status of
 its own: verdicts come from `health`, hosts and their guests from the map's
 model, alert wording from the Alerts page's helpers, and the backup sentence
 from `summarizeProtection`, which the Backups page's counts also use.
