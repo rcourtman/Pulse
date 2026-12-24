@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
@@ -90,7 +91,7 @@ func TestPatrolRoundsRememberAcrossARestart(t *testing.T) {
 	dir := t.TempDir()
 	open := func(h *roundHarness) {
 		t.Helper()
-		rounds, err := openPatrolRounds(dir)
+		rounds, err := openPatrolRounds(dir, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -125,6 +126,62 @@ func TestPatrolRoundsRememberAcrossARestart(t *testing.T) {
 	}
 	if err := later.patrol.AcceptRoundCheck("pihole", PatrolRoundRunning, true); err != ErrPatrolRoundNotFound {
 		t.Fatalf("accepted a check that is fine: %v", err)
+	}
+}
+
+// Everyday checks came with an update. They must not start for somebody who had
+// already turned Patrol off, and nobody else was asked.
+func TestPatrolRoundsStartOffOnlyWherePatrolWasTurnedOff(t *testing.T) {
+	for name, test := range map[string]struct {
+		settings func(*config.AIConfig)
+		on       bool
+	}{
+		"AI never set up":           {nil, true},
+		"AI on":                     {func(s *config.AIConfig) { s.Enabled = true }, true},
+		"AI on, Patrol turned off":  {func(s *config.AIConfig) { s.Enabled, s.PatrolEnabled = true, false }, false},
+		"AI off, Patrol turned off": {func(s *config.AIConfig) { s.Enabled, s.PatrolEnabled = false, false }, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			persistence := config.NewConfigPersistence(t.TempDir())
+			save := func(change func(*config.AIConfig)) {
+				t.Helper()
+				settings := config.NewDefaultAIConfig()
+				change(settings)
+				if err := persistence.SaveAIConfig(*settings); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if test.settings != nil {
+				save(test.settings)
+			}
+			h := newRoundHarness(t, roundContainer())
+			h.patrol.rounds = NewService(persistence, nil).patrolRounds
+			if h.patrol.RoundsOn() != test.on {
+				t.Fatalf("rounds on = %v", h.patrol.RoundsOn())
+			}
+			if test.on {
+				return
+			}
+			h.patrol.MakeRoundNow(h.now)
+			if h.patrol.LatestRound() != nil {
+				t.Fatal("made a round while the checks are off")
+			}
+
+			// The choice stands until somebody changes the checks themselves.
+			save(func(s *config.AIConfig) { s.Enabled = true })
+			h.patrol.rounds = NewService(persistence, nil).patrolRounds
+			if h.patrol.RoundsOn() {
+				t.Fatal("a restart turned the checks on")
+			}
+			if err := h.patrol.SetRoundsOn(true); err != nil {
+				t.Fatal(err)
+			}
+			save(test.settings)
+			h.patrol.rounds = NewService(persistence, nil).patrolRounds
+			if !h.patrol.RoundsOn() {
+				t.Fatal("a restart turned the checks off again")
+			}
+		})
 	}
 }
 

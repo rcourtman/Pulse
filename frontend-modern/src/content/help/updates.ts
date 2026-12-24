@@ -16,24 +16,6 @@ export const updatesHelpContent: HelpContent[] = [
     docUrl: `${TROUBLESHOOTING_DOC_URL}#proxmox-pending-update-access`,
   },
   {
-    id: 'updates.docker.notifications',
-    title: 'Container Update Detection',
-    description:
-      'Pulse automatically detects when newer versions of your container images are available.\n\n' +
-      'How it works:\n' +
-      '- Compares local image digests against registry manifests\n' +
-      '- Checks periodically without pulling full images\n' +
-      '- Shows update badges on containers with available updates\n\n' +
-      'Supported registries: Docker Hub, GitHub Container Registry (ghcr.io), ' +
-      'and most private registries with v2 API support.',
-    examples: [
-      'Blue badge = Update available',
-      'Hover the badge for version details',
-      'Click container row for update instructions',
-    ],
-    addedInVersion: 'v3.0.0',
-  },
-  {
     id: 'updates.pulse.channel',
     title: 'Update Channel',
     description:
@@ -46,21 +28,6 @@ export const updatesHelpContent: HelpContent[] = [
     examples: [
       'stable - v6.4.0, v6.4.1, etc.',
       'preview - v6.5.0-beta.1, then v6.5.0-rc.1 when it is a release candidate',
-    ],
-    addedInVersion: 'v4.0.0',
-  },
-  {
-    id: 'updates.docker.checkInterval',
-    title: 'Docker Update Check Interval',
-    description:
-      'How often Pulse checks for container image updates.\n\n' +
-      'More frequent checks catch updates sooner but increase registry API calls. ' +
-      'Most registries have generous rate limits, but very frequent checks on many ' +
-      'containers could hit limits.',
-    examples: [
-      '1 hour - Frequent updates, higher API usage',
-      '6 hours - Balanced (recommended)',
-      '24 hours - Conservative, minimal API usage',
     ],
     addedInVersion: 'v4.0.0',
   },

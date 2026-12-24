@@ -434,6 +434,11 @@ Other inventory needs its own explicit read permissions: tabs such as
 the agent reports matching objects, and a running pod or one populated tab
 does not establish complete collection.
 
+For those tabs, copy the rules you want from the read-only role the Helm chart
+ships in `deploy/helm/pulse/templates/agent-rbac.yaml`. It covers the
+inventory behind those tabs with read-only permissions and no access to Secrets.
+The chart creates it when both `agent.enabled` and `agent.rbac.create` are `true`.
+
 For a new deployment, create the service account, role and binding in the
 intended cluster before applying the agent workload. For an existing one,
 reconcile the exact denied API group/resource with its managed role through
@@ -501,7 +506,7 @@ host privileges merely to fill an empty field. Follow the
 Talos Linux is immutable, so you cannot install the agent via the shell script. Use the DaemonSet approach above.
 
 ### Agent Configuration for Talos
-- **Storage**: Talos mounts the ephemeral OS on `/`. Persistent data is usually in `/var`. The Pulse agent generally doesn't store state, but if it did, ensure it maps to a persistent path.
+- **Storage**: The Talos system partition is read-only and data that must survive a restart belongs under `/var`. The Kubernetes-only example above needs no persistent volume, because `PULSE_AGENT_ID` sets the agent's identity.
 - **Network**: The agent will report the Pod IP by default. To report the Node IP, set `PULSE_REPORT_IP` using the Downward API:
 
     Add this to the DaemonSet `env` section:
@@ -661,13 +666,9 @@ presenting retained healthy states as current.
   drawers) whose silence age ticks live while the drawer stays open, keeping the
   last reported metrics, counts and record fields visible until live reporting
   recovers.
-- **Server-anchored silence ages.** Kubernetes banner silence ages, row badges,
-  and drawer freshness notices compare timestamps against live Pulse server wall
-  time (derived from same-origin non-cached HTTP `Date` headers and WebSocket
-  `pong` timestamps) rather than the workstation browser clock, so browser clock
-  skew does not inflate or hide Kubernetes staleness. Published releases through
-  `v6.10.0` do not yet include this server-clock anchoring and still compare
-  timestamps against the browser clock.
+- **Ages use the Pulse server's clock.** Banner ages, row badges and drawer
+  notices do not depend on the clock of the computer you are viewing from, so a
+  wrong clock there does not inflate or hide Kubernetes staleness.
 
 Check the existing agent pod status, recent agent logs and the Pulse connection
 error before changing configuration. Do not restart pods, reapply the Secret or

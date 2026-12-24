@@ -1,0 +1,245 @@
+{
+  "schema_version": 1,
+  "decision": "Selected six focused single-state captures covering the headline v6.12.0 UI changes: ChatGPT plan sign-in in Pulse Intelligence setup, Actions moved into Alerts, chip-grouped hardware sensors in the Machines drawer, warning-only alert destination routing, Proxmox cluster node include/exclude filters, and per-guest backup freshness overrides.",
+  "captures": [
+    {
+      "id": "chatgpt-plan-signin",
+      "title": "Sign in with a ChatGPT Plus or Pro plan",
+      "description": "Self-hosted Pulse adds ChatGPT plan sign-in to Pulse Intelligence setup so Patrol and Assistant can run without a separate API key.",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "before": null,
+      "after": {
+        "route": "/settings/pulse-intelligence/provider",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Enable Pulse Intelligence",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "ChatGPT plan",
+              "exact": false,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "role",
+          "role": "button",
+          "name": "Continue with ChatGPT",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Pulse Pro, AI and hosted"
+    },
+    {
+      "id": "actions-in-alerts",
+      "title": "Actions moves into Alerts",
+      "description": "Actions now lives beside Overview and History inside Alerts with a count badge for awaiting approvals and cleaner top-level navigation.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/actions",
+        "steps": [],
+        "ready": {
+          "kind": "testid",
+          "value": "actions-queue",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    },
+    {
+      "id": "chip-grouped-hardware-sensors",
+      "title": "Hardware sensors grouped by chip",
+      "description": "Machine and Proxmox node drawers now group native temperature and fan readings by chip so duplicate chips and channel labels stay separate.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/standalone",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Expand details for Meridian-731",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "testid",
+              "value": "resource-technical-details",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Show details",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "thermals-native-sensors",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "thermals-native-sensors",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    },
+    {
+      "id": "warning-only-destination-routing",
+      "title": "Warning-only severity routing for alert destinations",
+      "description": "Webhooks, email, and Apprise destinations now let you route warning alerts separately without mirroring critical alerts.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/alerts/notifications",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Add Webhook",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "label",
+          "value": "Minimum alert severity",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Alerts and notifications"
+    },
+    {
+      "id": "proxmox-node-filters",
+      "title": "Proxmox cluster node include and exclude filters",
+      "description": "Settings under Infrastructure lets each Proxmox VE connection include or exclude specific cluster nodes in Collection scope.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/settings/infrastructure?add=pve",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Manual Token Setup",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "label",
+              "value": "Included cluster nodes (optional)",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "label",
+          "value": "Excluded cluster nodes (optional)",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "role",
+          "role": "region",
+          "name": "Collection scope",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Proxmox, PBS and backups"
+    },
+    {
+      "id": "backup-guest-freshness-overrides",
+      "title": "Per-guest backup freshness overrides",
+      "description": "Alerts under Thresholds lets you override Fresh Hours and Stale Hours per Proxmox VM or container without editing configuration files.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/alerts/thresholds/proxmox#backups",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Add guest",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "backup-guest-freshness-list",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "backup-guest-freshness-overrides-card",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Proxmox, PBS and backups"
+    }
+  ]
+}

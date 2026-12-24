@@ -442,3 +442,99 @@ func TestCollectSMARTLocalAppliesExcludeToCanonicalNamespaceName(t *testing.T) {
 		t.Fatalf("excluded canonical namespace must not be reported, got %#v", results)
 	}
 }
+
+// smartctlNVMeEmptyHealthLogJSON has the shape smartctl prints when an NVMe
+// target answers the health log request with zeros. It is constructed for
+// #7379 from the reported 0% spare, not captured from the reporter's host.
+const smartctlNVMeEmptyHealthLogJSON = `{
+	"device": {"name": "/dev/nvme1", "type": "nvme", "protocol": "NVMe"},
+	"model_name": "Linux",
+	"serial_number": "0123456789abcdef0123",
+	"smart_status": {"passed": true},
+	"nvme_smart_health_information_log": {
+		"critical_warning": 0,
+		"temperature": 0,
+		"available_spare": 0,
+		"available_spare_threshold": 0,
+		"percentage_used": 0,
+		"media_errors": 0
+	}
+}`
+
+// TestCollectSMARTLocalSkipsNVMeOverFabrics covers #7379: smartctl --scan
+// lists the controller of a remote NVMe volume beside the local drive, and the
+// remote target's empty health log was reported as a worn-out disk.
+func TestCollectSMARTLocalSkipsNVMeOverFabrics(t *testing.T) {
+	for _, transport := range []string{"tcp", "rdma", "fc", "loop", "pcie", "apple-nvme", ""} {
+		t.Run("transport="+transport, func(t *testing.T) {
+			files := map[string]string{"/sys/class/nvme/nvme0/transport": "pcie\n"}
+			if transport != "" {
+				files["/sys/class/nvme/nvme1/transport"] = transport + "\n"
+			}
+			stubLinuxSysfs(t, []string{"nvme0n1", "nvme1n1"}, files)
+			// The kernel parents fabric controllers under /sys/devices/virtual,
+			// which is what keeps them out of the /sys/block listing.
+			smartctlEvalSymlinks = func(path string) (string, error) {
+				switch path {
+				case "/sys/block/nvme0n1":
+					return "/sys/devices/pci0000:00/0000:00:06.0/0000:01:00.0/nvme/nvme0/nvme0n1", nil
+				case "/sys/block/nvme1n1":
+					return "/sys/devices/virtual/nvme-fabrics/ctl/nvme1/nvme1n1", nil
+				}
+				return "", errors.New("no link")
+			}
+
+			origRun := smartRunCommandOutput
+			origLook := execLookPath
+			t.Cleanup(func() {
+				smartRunCommandOutput = origRun
+				execLookPath = origLook
+			})
+			execLookPath = func(string) (string, error) { return "smartctl", nil }
+			probedRemote := false
+			smartRunCommandOutput = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+				if len(args) == 1 && args[0] == "--scan" {
+					return []byte(scanOpenPVENVMeOnly), nil
+				}
+				if args[len(args)-1] == "/dev/nvme1" {
+					probedRemote = true
+					return []byte(smartctlNVMeEmptyHealthLogJSON), nil
+				}
+				return []byte(smartctlNVMeProbeJSON), nil
+			}
+
+			results, err := CollectSMARTLocal(context.Background(), nil)
+			if err != nil {
+				t.Fatalf("CollectSMARTLocal error: %v", err)
+			}
+			devices := make(map[string]bool, len(results))
+			for _, disk := range results {
+				devices[disk.Device] = true
+			}
+			if !devices["nvme0n1"] {
+				t.Fatalf("local NVMe drive missing from %#v", results)
+			}
+			remote := transport == "tcp" || transport == "rdma" || transport == "fc" || transport == "loop"
+			if devices["nvme1n1"] == remote || probedRemote == remote {
+				t.Fatalf("transport %q: reported=%v probed=%v, want both %v", transport, devices["nvme1n1"], probedRemote, !remote)
+			}
+		})
+	}
+}
+
+// TestLinuxNVMeFabricsTransportReadsNamespaceDevice covers discovery without
+// smartctl --scan, where targets are namespace block devices.
+func TestLinuxNVMeFabricsTransportReadsNamespaceDevice(t *testing.T) {
+	stubLinuxSysfs(t, nil, map[string]string{
+		"/sys/block/nvme0n1/device/transport": "pcie\n",
+		"/sys/block/nvme1n1/device/transport": "tcp\n",
+		"/sys/block/sda/device/transport":     "tcp\n",
+	})
+	for device, want := range map[string]string{
+		"/dev/nvme0n1": "", "/dev/nvme1n1": "tcp", "/dev/nvme2n1": "", "/dev/sda": "",
+	} {
+		if got := linuxNVMeFabricsTransport(device); got != want {
+			t.Errorf("linuxNVMeFabricsTransport(%q) = %q, want %q", device, got, want)
+		}
+	}
+}

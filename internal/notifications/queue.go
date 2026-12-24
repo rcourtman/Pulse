@@ -327,6 +327,8 @@ func NewNotificationQueue(dataDir string) (*NotificationQueue, error) {
 		return nil, fmt.Errorf("failed to create notification queue directory: %w", err)
 	}
 
+	secureQueueFiles(dbPath)
+
 	return newNotificationQueueFromDSN(dbPath, queueSQLiteDSN(dbPath))
 }
 

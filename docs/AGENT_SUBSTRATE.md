@@ -6,8 +6,9 @@ Assistant have. Claude Desktop, Claude Code, OpenCode, other MCP clients, and
 plain HTTP consumers can all drive it.
 
 This page explains what those endpoints offer and what ships to help you
-connect to them. Open **Settings → API Access → Agent integrations** to inspect
-your running instance's manifest and generate a client configuration.
+connect to them. Open **Settings → Pulse Intelligence → External agents** and
+choose **Show connector setup** to inspect your running instance's manifest and
+generate a client configuration.
 
 **Start read-only.** Connecting an external client is a separate trust decision:
 it can read infrastructure context and, with broader credentials, change
@@ -208,15 +209,16 @@ Pulse; verification can be unavailable without proving that nothing ran.
 
 ## What ships to help you connect
 
-- **Settings, then API Access, then Agent integrations** is the in-app
-  surface. It reads `/api/agent/capabilities` from your running instance,
+- **Settings, then Pulse Intelligence, then External agents** is the in-app
+  surface. Choose **Show connector setup** to open it. It reads `/api/agent/capabilities` from your running instance,
   lists the declared capabilities by category, shows the surface contract and
   affordance badges, and shows each capability's method, path, scope, and
   stable error codes. It also generates client-ready `pulse-mcp` configuration
   snippets with your instance's URL already filled in, covering OpenCode's
   native `opencode.json` shape and the `mcpServers` shape used by
-  Claude-style clients. API tokens are minted on the same tab, so one place
-  covers both what agents can do and which token unlocks it.
+  Claude-style clients. Its **Create token** step opens
+  **Settings → Security → API Access** with a broad set of Patrol scopes chosen.
+  To start read-only, create a token there with only `monitoring:read` instead.
 
 - **`cmd/pulse-mcp`** is the MCP server adapter. Wire it into any MCP client
   that can launch a local server. It projects each manifest capability into

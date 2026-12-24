@@ -92,12 +92,9 @@ class AutoUpdateAndTemperatureServerClockDocsTest(unittest.TestCase):
 
         doc = norm(source_path.read_text(encoding="utf-8"))
         for phrase in (
-            "Physical-disk staleness checks",
-            "`Poll failed · <age>`",
-            "anchored to live server wall time",
-            "non-cached HTTP `Date` headers",
-            "WebSocket `pong` heartbeats",
-            "skewed workstation clock",
+            "Check the source that stopped reporting. The label clears by itself when readings resume.",
+            "**Poll failed** means the last read failed",
+            "Ages are measured against the Pulse server's clock, so a wrong clock on your computer does not change them.",
         ):
             with self.subTest(doc="TEMPERATURE_MONITORING.md", phrase=phrase):
                 self.assertIn(phrase, doc)

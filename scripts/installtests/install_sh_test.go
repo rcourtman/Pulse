@@ -2871,6 +2871,111 @@ func TestInstallSHQNAPWatchdogIsSingleton(t *testing.T) {
 	}
 }
 
+// In #1317, pkill left a QNAP's old wrapper and agent running beside the new
+// pair. Run the install's stop against real processes: a restart-loop wrapper
+// started both ways, and a bystander. /proc is replaced by links to these
+// processes only, so nothing else on the host can be listed or signalled.
+func TestInstallSHQNAPStopEndsRealWatchdogsAndAgents(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS != "linux" {
+		t.Skip("QNAP process evidence comes from Linux /proc")
+	}
+	root := t.TempDir()
+	proc := filepath.Join(root, "proc")
+	if err := os.Mkdir(proc, 0o755); err != nil {
+		t.Fatalf("create process directory: %v", err)
+	}
+	sleepPath, err := exec.LookPath("sleep")
+	if err != nil {
+		t.Fatalf("find sleep: %v", err)
+	}
+	sleepBinary, err := os.ReadFile(sleepPath)
+	if err != nil {
+		t.Fatalf("read sleep: %v", err)
+	}
+	agent := filepath.Join(root, "pulse-agent")
+	wrapper := filepath.Join(root, "start-pulse-agent.sh")
+	for path, content := range map[string][]byte{
+		agent:   sleepBinary,
+		wrapper: []byte("#!/bin/sh\nwhile :; do\n\"" + agent + "\" 300 &\necho $! >> \"" + root + "/agents\"\nwait\nsleep 1\ndone\n"),
+	} {
+		if err := os.WriteFile(path, content, 0o755); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+	}
+
+	link := func(pid string) {
+		if err := os.Symlink("/proc/"+pid, filepath.Join(proc, pid)); err != nil {
+			t.Fatalf("link process %s: %v", pid, err)
+		}
+	}
+	ended := map[string]chan struct{}{}
+	for name, args := range map[string][]string{
+		"shell": {"/bin/sh", wrapper}, "direct": {wrapper}, "bystander": {sleepPath, "300"},
+	} {
+		command := exec.Command(args[0], args[1:]...)
+		if err := command.Start(); err != nil {
+			t.Fatalf("start %s: %v", name, err)
+		}
+		done := make(chan struct{})
+		go func() { _ = command.Wait(); close(done) }()
+		t.Cleanup(func() { _ = command.Process.Kill(); <-done })
+		ended[name] = done
+		link(strconv.Itoa(command.Process.Pid))
+	}
+	var agents []string
+	for deadline := time.Now().Add(10 * time.Second); len(agents) < 2; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the wrappers did not start their agents")
+		}
+		started, _ := os.ReadFile(filepath.Join(root, "agents"))
+		agents = strings.Fields(string(started))
+	}
+	for _, pid := range agents {
+		number, err := strconv.Atoi(pid)
+		if err != nil {
+			t.Fatalf("agent pid %q: %v", pid, err)
+		}
+		t.Cleanup(func() {
+			if name, err := os.ReadFile("/proc/" + pid + "/comm"); err == nil && string(name) == "pulse-agent\n" {
+				if process, err := os.FindProcess(number); err == nil {
+					_ = process.Kill()
+				}
+			}
+		})
+		link(pid)
+	}
+
+	functions := extractInstallShellFunction(t, "list_proc_processes") + "\n" + extractInstallShellFunction(t, "stop_qnap_agents")
+	if strings.Count(functions, "/proc/[1-9]*") != 1 {
+		t.Fatal("the process list must have exactly one /proc source to confine")
+	}
+	script := "set -euo pipefail\n" + strings.Replace(functions, "/proc/[1-9]*", `"$PROC"/[1-9]*`, 1) + "\nstop_qnap_agents\n"
+	stop := exec.Command("bash", "-c", script)
+	stop.Env = append(os.Environ(), "PROC="+proc)
+	if output, err := stop.CombinedOutput(); err != nil {
+		t.Fatalf("stop QNAP agents: %v\n%s", err, output)
+	}
+
+	for _, name := range []string{"shell", "direct"} {
+		select {
+		case <-ended[name]:
+		case <-time.After(5 * time.Second):
+			t.Errorf("the %s wrapper is still running", name)
+		}
+	}
+	for _, pid := range agents {
+		if name, err := os.ReadFile("/proc/" + pid + "/comm"); err == nil && string(name) == "pulse-agent\n" {
+			t.Errorf("agent %s is still running", pid)
+		}
+	}
+	select {
+	case <-ended["bystander"]:
+		t.Error("an unrelated process was stopped")
+	default:
+	}
+}
+
 func TestRenderedQNAPWatchdogRejectsASecondSupervisor(t *testing.T) {
 	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.sh"))
@@ -10705,6 +10810,104 @@ func agentStartupObservationExit(ok bool) int {
 		return 0
 	}
 	return 1
+}
+
+// An owner who switched something off in the service arguments must not have an
+// update switch it back on, and an update must not add an opt-out.
+func TestInstallSHKeepsServiceOptOutsAcrossUpdates(t *testing.T) {
+	t.Parallel()
+	optOuts := []string{
+		"--disable-auto-update",
+		"--disable-docker-update-checks",
+		"--disable-registry-credentials",
+		"--disable-ceph",
+		"--disable-cluster-peer-sensors",
+	}
+	var singleDash, off []string
+	for _, optOut := range optOuts {
+		singleDash = append(singleDash, optOut[1:]+"=true")
+		off = append(off, optOut+"=false")
+	}
+	for _, tc := range []struct {
+		name  string
+		saved []string
+		want  int
+	}{
+		{"set", optOuts, 1},
+		{"single dash with a value", singleDash, 1},
+		{"set to false", off, 0},
+		{"absent", []string{"--enable-host"}, 0},
+	} {
+		script := `
+		fail() { echo "FAIL:$1"; exit 99; }
+		set -u
+		PULSE_URL=""
+		PULSE_TOKEN=""
+		INTERVAL="30s"
+		INTERVAL_EXPLICIT="false"
+		ENABLE_HOST="true"
+		HOST_EXPLICIT="false"
+		ENABLE_DOCKER=""
+		DOCKER_EXPLICIT="false"
+		ENABLE_KUBERNETES=""
+		KUBERNETES_EXPLICIT="false"
+		KUBECONFIG_PATH=""
+		ENABLE_PROXMOX=""
+		PROXMOX_EXPLICIT="false"
+		PROXMOX_TYPE=""
+		INSECURE="false"
+		SERVER_FINGERPRINT=""
+		OBSERVERS_FILE=""
+		ENABLE_COMMANDS="false"
+		COMMAND_AUTHORITY=""
+		ENROLL="false"
+		HEALTH_ADDR=""
+		HEALTH_ADDR_SET="false"
+		AGENT_ID=""
+		HOSTNAME_OVERRIDE=""
+		REPORT_IP=""
+		STATE_DIR="/var/lib/pulse-agent"
+		CURL_CA_BUNDLE=""
+		KUBE_INCLUDE_ALL_PODS="false"
+		KUBE_INCLUDE_ALL_DEPLOYMENTS="false"
+		DISK_EXCLUDES=()
+		DISK_INCLUDES=()
+		RUNTIME_TOKEN_FILE="/var/lib/pulse-agent/token"
+` + extractInstallShellFunction(t, "strip_recovered_arg_quotes") + `
+` + extractInstallShellFunction(t, "normalize_recovered_agent_arg_key") + `
+` + extractInstallShellFunction(t, "apply_recovered_agent_arg_value") + `
+` + extractInstallShellFunction(t, "recovered_connection_state_ready") + `
+` + extractTokenRecoveryShellFunctions(t) + `
+` + extractInstallShellFunction(t, "recover_connection_state_from_arg_stream") + `
+` + extractInstallShellFunction(t, "build_exec_arg_items") + `
+` + extractInstallShellFunction(t, "join_exec_arg_items") + `
+` + extractInstallShellFunction(t, "build_exec_args") + `
+		saved_args() { cat <<'ARGS'
+/usr/local/bin/pulse-agent
+--url
+http://192.168.2.96:7655
+--token
+deadbeef
+--enable-docker
+` + strings.Join(tc.saved, "\n") + `
+ARGS
+		}
+		# The installer can read the running process and then the service file.
+		recover_connection_state_from_arg_stream < <(saved_args)
+		recover_connection_state_from_arg_stream < <(saved_args)
+		build_exec_args
+		printf 'EXEC_ARGS=%s\n' "$EXEC_ARGS"
+	`
+		out, err := exec.Command("bash", "-c", script).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: bash: %v\n%s", tc.name, err, out)
+		}
+		for _, optOut := range optOuts {
+			if got := strings.Count(string(out), optOut); got != tc.want {
+				t.Errorf("%s: updated service carries %s %d times, want %d:\n%s", tc.name, optOut, got, tc.want, out)
+			}
+		}
+	}
 }
 
 // Failure logs are a local opt-in. An update or reinstall must keep the

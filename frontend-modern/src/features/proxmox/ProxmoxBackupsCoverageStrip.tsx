@@ -39,6 +39,9 @@ interface CoverageStripProps {
   // Stale PVE/PBS polling notice; keeps protected counts visible while
   // preventing a reassuring green verdict dot when backup sources stopped reporting.
   staleNotice?: string | null;
+  // Protected guests whose own source stopped reporting; the others are
+  // current. Left out, every protected guest counts as an old reading.
+  retainedProtected?: number;
   staleKind?: BackupSourceFreshnessKind;
   // Disabled backup polling or per-connection backup collection notice; keeps
   // existing counts visible without showing a green "protected" verdict while collection is off.
@@ -175,6 +178,11 @@ export const ProxmoxBackupsCoverageStrip: Component<CoverageStripProps> = (props
     ].filter(Boolean) as string[];
   const excludedCount = () => props.verdict.excluded ?? 0;
   const rated = () => props.verdict.rated;
+  const retained = () =>
+    props.staleNotice
+      ? Math.min(props.retainedProtected ?? props.verdict.protected, props.verdict.protected)
+      : 0;
+  const current = () => props.verdict.protected - retained();
   const staleAdjustedTone = (): BackupVerdictTone =>
     props.staleNotice && props.verdict.tone === 'protected' ? 'attention' : props.verdict.tone;
   const effectiveTone = (): BackupVerdictTone => {
@@ -329,25 +337,33 @@ export const ProxmoxBackupsCoverageStrip: Component<CoverageStripProps> = (props
         <Show when={props.verdict.protected > 0}>
           <div class={`${ROW_GRID} min-h-8 border-t border-border py-1`} data-backup-protected-row>
             <Show
-              when={!props.staleNotice ? props.collectionDisabledNotice : null}
+              when={current() > 0}
               fallback={
                 <RowCells
-                  tone={props.staleNotice ? 'retained' : 'protected'}
-                  label={props.staleNotice ? 'Protected at last read' : 'Protected'}
-                  count={props.verdict.protected}
+                  tone="retained"
+                  label="Protected at last read"
+                  count={retained()}
                   total={rated()}
                 />
               }
             >
-              {(notice) => (
-                <RowCells
-                  tone="retained"
-                  label={notice().coverageProtectedLabel}
-                  count={props.verdict.protected}
-                  total={rated()}
-                />
-              )}
+              <RowCells
+                tone={props.collectionDisabledNotice ? 'retained' : 'protected'}
+                label={props.collectionDisabledNotice?.coverageProtectedLabel ?? 'Protected'}
+                count={current()}
+                total={rated()}
+              />
             </Show>
+          </div>
+        </Show>
+        <Show when={current() > 0 && retained() > 0}>
+          <div class={`${ROW_GRID} min-h-8 border-t border-border py-1`} data-backup-retained-row>
+            <RowCells
+              tone="retained"
+              label="Protected at last read"
+              count={retained()}
+              total={rated()}
+            />
           </div>
         </Show>
       </Show>

@@ -43,15 +43,15 @@ const discordGroupedOmissionReserve = 40
 func discordGroupedMessage(primary string, total int, others []string) string {
 	head := fmt.Sprintf("%s | %d alerts: ", primary, total)
 	full := head + strings.Join(others, ", ")
-	if utf8.RuneCountInString(full) <= discordEmbedDescriptionLimit {
+	if chatTextSize(full) <= discordEmbedDescriptionLimit {
 		return full
 	}
-	used := utf8.RuneCountInString(head) + discordGroupedOmissionReserve
+	used := chatTextSize(head) + discordGroupedOmissionReserve
 	var b strings.Builder
 	b.WriteString(head)
 	shown := 0
 	for _, line := range others {
-		cost := utf8.RuneCountInString(line)
+		cost := chatTextSize(line)
 		if shown > 0 {
 			cost += 2
 		}

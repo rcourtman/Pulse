@@ -460,26 +460,26 @@ class PBSDocsTest(unittest.TestCase):
         for phrase in (
             "Backup servers",
             "PBS data stale",
-            "PBS collection failed means Pulse recorded a collection failure",
-            "linked host agent still updates the host's last-seen time",
-            "Never-polled pending or unknown PBS sources without an error stay quiet",
+            "PBS collection failed | The last attempt to read PBS failed.",
+            "A linked host agent can still be reporting while PBS data is stale.",
+            "A new connection that is still waiting for its first poll shows neither label.",
             "PBS data stale · <age>",
             "PBS collection failed · <age>",
-            "only PBS's own last reading supplies the age",
-            "the badge has no age and the collection banner says no reading time reported",
-            "as Last status without repeating Stale",
+            "The age comes only from PBS's own last reading.",
+            "If Pulse has never had a PBS reading, the failure badge has no age and the banner says no reading time reported.",
+            "Last report beside a job | The job result is from the last good read.",
             "Last reading",
             "Last reading & forecast",
             "Last forecast",
-            "capacity, forecasts and jobs are last reported values",
+            "The capacity or forecast is an old figure, kept from the last good read.",
             "Last error: ...",
             "Unavailable or Unknown capacity",
             "This does not mean the datastore is empty.",
-            "suppresses fill forecasts until a valid capacity read returns",
-            "Pausing a PBS connection skips polling without recording a synthetic poll success",
-            "stops remaining reads, records the poll failure without publishing a truncated datastore list",
-            "clears the removed entries from unified storage instead of leaving stale datastores behind",
-            "failed datastore read still preserves the last known storage entries",
+            "Pulse gives no fill forecast until it can read the capacity again.",
+            "pausing a connection stops polling. It does not count as a successful poll or clear an earlier failure.",
+            "Pulse records a failure and keeps the last complete datastore list, rather than showing a shortened one.",
+            "they disappear once Pulse has read the datastore list successfully.",
+            "A failed read keeps the last known entries.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
@@ -626,24 +626,16 @@ class PBSDocsTest(unittest.TestCase):
             .split()
         )
         for phrase in (
-            "Some Proxmox backup readings are stale.",
-            "Protection status, job counts, and restore points show the last values received before polling stopped.",
-            "Some Proxmox backup collections failed.",
-            "Protection status, job counts, and restore points for affected sources show the last values received before polling failed. Check the affected Proxmox VE or PBS connections in Settings.",
-            "while Backup servers stay mounted during inventory loading or failure",
-            "Last backup reading:",
-            "up to three stale PVE nodes or PBS servers longest silence first",
-            "(PBS)/(PVE)",
-            "(no report for <age>)",
-            "(no reading time reported)",
-            "and <N> more source / and <N> more sources",
-            "whose tooltips tick live in lockstep with the banner",
-            "scoped live-ticking stale cues (Stale · <age>, Stale data, or compact Stale on phones for quiet sources, and Poll failed · <age> or Poll failed, including on phones, for explicit collection failures)",
-            'drawer notices (Poll failed. for collection failures, or Readings are stale. / Source telemetry is stale. for quiet staleness, with aria-live="off" inside role="status")',
-            "sourceStatus.{proxmox,pbs}.lastSeen",
-            "sorting multi-source notices never-read and longest-silence first",
-            "ignoring unset pre-2000 zero timestamps",
-            "keeping healthy tables unsubscribed from the clock",
+            "The same problem is flagged across the whole Proxmox → Backups page",
+            "PBS data stale | Pulse has had no recent reading from the PBS API.",
+            "PBS collection failed | The last attempt to read PBS failed.",
+            "then check the connection in Settings → Infrastructure",
+            "starting with sources Pulse has never read, then the longest silence",
+            "no reading time reported",
+            "PBS data stale · <age> or PBS collection failed · <age>",
+            "Open the row and read Last error: ...",
+            "The age comes only from PBS's own last reading.",
+            "RECOVERY.md#stale-proxmox-backup-telemetry",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
@@ -698,15 +690,15 @@ class PBSDocsTest(unittest.TestCase):
             .split()
         )
         for phrase in (
-            "Partial PBS collection in Prometheus:",
+            "If you scrape Pulse with Prometheus",
             'pulse_monitor_poll_total{instance_type="pbs", result="partial"}',
             'instead of result="success" or result="error"',
             "does not increment pulse_monitor_poll_errors_total",
             "pulse_monitor_poll_last_success_timestamp still advances",
-            "node metrics, datastore discovery or status, namespace discovery, or enabled job health collection",
+            "a poll that reaches PBS but cannot read everything",
             "A readable empty datastore list, expected optional endpoint limits",
-            "Count success and partial together for reachability.",
-            "Neither measures the separate background backup snapshot scan or proves a backup job passed.",
+            "Count success and partial together to measure reachability.",
+            "Neither covers the separate background scan for backups, or shows that a backup job passed.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
@@ -774,9 +766,9 @@ class PBSDocsTest(unittest.TestCase):
             .split()
         )
         for phrase in (
-            "On the collection-failure banner, each source takes its age only from the provider's own `lastSeen` timestamp, never from a linked host agent, and shows `(no reading time reported)` when no provider timestamp is present.",
-            "On the stale-readings banner, a source without a provider delivery timestamp falls back to `(no report for <age>)` or `(no reading time reported)`",
-            "keeps `(reported stale age: <age>)` visible alongside the provider reading (and can name one extra source when its longer gap would otherwise be hidden) until the provider clock catches up.",
+            "The age comes only from PBS's own last reading. A linked host agent can still be reporting while PBS data is stale.",
+            "If Pulse has never had a PBS reading, the failure badge has no age and the banner says **no reading time reported**.",
+            "[Stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry)",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)

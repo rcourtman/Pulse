@@ -99,7 +99,7 @@ func pbsDatastoreJobIncidents(instance models.PBSInstance, datastore string) []R
 }
 
 // The summary is the alert message, so it names the job and, for a sync, the
-// remote it copies from. It holds no times: incidents merge on their summary.
+// remote it copies from or to. It holds no times: incidents merge on their summary.
 func pbsJobFailedSummary(entry models.PBSJobHealthEvidence, id, store string) string {
 	family := strings.ToLower(strings.TrimSpace(entry.Family))
 	label := pbsDatastoreJobFamilyLabels[family]
@@ -109,7 +109,11 @@ func pbsJobFailedSummary(entry models.PBSJobHealthEvidence, id, store string) st
 	}
 	summary := subject + " failed on datastore " + store
 	if remote := strings.TrimSpace(entry.Remote); family == "sync" && remote != "" {
-		summary += " (copying from " + remote + ")"
+		preposition := "from"
+		if strings.EqualFold(strings.TrimSpace(entry.SyncDirection), "push") {
+			preposition = "to"
+		}
+		summary += " (copying " + preposition + " " + remote + ")"
 	}
 	return summary
 }

@@ -667,14 +667,18 @@ const (
 	ActionRefusalTargetStateChanged          = "target_state_changed"
 	ActionRefusalTargetPreconditionFailed    = "target_precondition_failed"
 	ActionRefusalDockerNetworkShared         = "docker_network_shared"
-	ActionRefusalPackageManagerBusy          = "package_manager_busy"
-	ActionRefusalPackageIndexRefreshFailed   = "package_index_refresh_failed"
-	ActionRefusalPackagePreflightFailed      = "package_preflight_failed"
-	ActionRefusalPackagePreflightTimedOut    = "package_preflight_timed_out"
-	ActionRefusalPackageInventoryChanged     = "package_inventory_changed"
-	ActionRefusalPackageManagerUnhealthy     = "package_manager_unhealthy"
-	ActionRefusalCleanupPreflightFailed      = "cleanup_preflight_failed"
-	ActionRefusalCleanupInventoryChanged     = "cleanup_inventory_changed"
+	// The next two describe how the container was set up. Planning again does
+	// not clear them, so they stay apart from target_precondition_failed.
+	ActionRefusalDockerUnnamedVolume       = "docker_unnamed_volume"
+	ActionRefusalDockerRemovedOnStop       = "docker_removed_on_stop"
+	ActionRefusalPackageManagerBusy        = "package_manager_busy"
+	ActionRefusalPackageIndexRefreshFailed = "package_index_refresh_failed"
+	ActionRefusalPackagePreflightFailed    = "package_preflight_failed"
+	ActionRefusalPackagePreflightTimedOut  = "package_preflight_timed_out"
+	ActionRefusalPackageInventoryChanged   = "package_inventory_changed"
+	ActionRefusalPackageManagerUnhealthy   = "package_manager_unhealthy"
+	ActionRefusalCleanupPreflightFailed    = "cleanup_preflight_failed"
+	ActionRefusalCleanupInventoryChanged   = "cleanup_inventory_changed"
 	// The container update codes name the step that stopped an update before
 	// it changed the container. A pull failure carries the registry or daemon
 	// error in the result text; an unchanged image means the pulled image is

@@ -32,7 +32,6 @@ Notes:
 - `pro_plus` remains a legacy compatibility tier for existing holders. It is not a current public self-hosted plan because monitored-system volume is no longer the paid boundary.
 - Items marked **Enterprise*** require an Enterprise/custom entitlement rather than the base hosted or MSP tier.
 - If you are self-hosting, you can use capability keys and `GET /api/license/features` to discover exactly what is active in your instance.
-- Ordinary self-hosted Pulse stays free-first. MSP and Enterprise paths are explicit commercial paths and should not appear in normal self-hosted monitoring flows.
 
 ## Self-Hosted Commercial Model
 
@@ -107,52 +106,6 @@ Migration policy:
 Support rule:
 - If any self-hosted v6 install shows a finite monitored-system, guest, or child-resource volume limit after activation or migration, treat it as a bug rather than as intended policy.
 
-## V6 Product Classification
-
-Pulse keeps some entitlement keys for compatibility, but not every Pro
-capability key is a primary v6 product pillar.
-
-### Build On In v6
-
-These are the current self-hosted Pro pillars that Pulse should keep
-investing in, surfacing, and marketing:
-- Patrol investigates issues.
-- Patrol handles safe fixes through approval-backed execution and Patrol mode.
-- Included team/admin extras: RBAC, audit logging, reporting, and agent
-  profiles. SSO is included with Community and higher tiers.
-
-### Compatibility-Only In v6
-
-These remain valid runtime gates for backwards compatibility, but should not
-be elevated into headline Pro marketing or generic upgrade prompts:
-- `FeatureKubernetesAI` / `kubernetes_ai`
-  - Keeps the legacy `/api/ai/kubernetes/analyze` route gate intact.
-  - Do not present it as a primary Pulse Pro pillar on current v6 surfaces.
-
-### Legacy / Retired Claims
-
-These should not appear as current v6 Pro promises unless they are rebuilt
-into first-class product surfaces:
-- `incident memory` as a standalone feature name
-- `scheduled automated fixes`
-- `execution audit trail`
-
-## Paid Feature Proof Map
-
-Use this map before adding or changing public Pulse Pro copy. A feature is safe to sell only
-when the claim has a runtime gate, presentation copy, and at least one regression proof. The
-automated proof bundle also checks that ordinary self-hosted sessions stay free-first and do not
-surface upgrade prompts unless the user deliberately enters a commercial path.
-
-| Claim | Runtime source | Regression proof |
-|---|---|---|
-| Self-hosted monitoring is not sold by monitored-system or child-resource volume. | `pkg/licensing/features.go` and `pkg/licensing/entitlement_payload.go` normalize self-hosted limits to the current no-volume-gate policy. | `pkg/licensing/grant_claims_contract_test.go`, `pkg/licensing/activation_types_test.go`, and `internal/api/licensing_handlers_auto_migrate_test.go` prove self-hosted paid/legacy continuity does not surface finite monitored-system allowances. |
-| Existing Pulse Mobile pairing and push continue until 31 March 2027; Relay does not provide remote access to the web UI. | `pkg/licensing/features.go` retains `relay`, `mobile_app`, and `push_notifications` for compatible paid payloads; relay onboarding/settings routes remain license-gated. These keys do not make Relay a plan to buy. | `pkg/licensing/features_test.go`, `pkg/licensing/entitlement_payload_test.go`, `internal/api/relay_sso_license_gating_test.go`, and `frontend-modern/src/components/Settings/__tests__/RelaySettingsPanel.runtime.test.tsx`. |
-| Pro includes Patrol issue investigation and verified fix actions. | `internal/api/ai_handlers.go` gates alert-triggered analysis behind `ai_alerts` and fix/autonomy behavior behind `ai_autofix`; `internal/ai/service.go` enforces the same capabilities in service-level paths. | `pkg/licensing/features_test.go`, `internal/api/router_routes_ai_execute_stream_test.go`, `internal/api/ai_intelligence_handlers_remediation_more_test.go`, and `frontend-modern/src/pages/__tests__/AIIntelligence.test.tsx`. |
-| Metric history is free on every plan. | `pkg/licensing/features.go` includes `long_term_metrics` in Community; `internal/api/router.go` (`handleMetricsHistory`) and `internal/api/availability_history_handlers.go` serve every supported range without a plan check; storage retention alone decides how far back data goes. | `pkg/licensing/upgrade_retirement_test.go`, `internal/api/router_version_tenant_metrics_test.go` (`TestHandleMetricsHistory_EveryPlanServesEveryRange`), and `frontend-modern/src/components/shared/__tests__/useHistoryChartState.test.tsx`. |
-| Pro includes business/admin extras: RBAC, audit logging, reporting, agent profiles, and remote external probes. | Router and settings gates use `rbac`, `audit_logging`, `advanced_reporting`, `agent_profiles`, and `external_probe`. Audit capture is SQLite-backed in `pkg/server/server.go` and `pkg/audit/sqlite_factory.go`, while query/export remains license-gated. | `internal/api/security_regression_test.go`, `internal/api/rbac_lifecycle_test.go`, `pkg/reporting/catalog_test.go`, `pkg/licensing/upgrade_test.go`, `internal/api/contract_test.go`, and `frontend-modern/src/components/Settings/__tests__/settingsNavigation.integration.test.tsx`. |
-| Pro enforces its 3-seat RBAC cap (`max_users`) while Business, Lifetime, and grandfathered licenses have unlimited seats. | `internal/api/user_limit_enforcement.go` (`enforceUserLimitForRBACAssignment`) checks seated users (`len(RoleIDs) > 0`) on `PUT/POST /api/admin/users/{username}/roles`, returning HTTP `402` (`feature: max_users`) and auditing `user_roles_seat_limit_denied`. `pkg/licensing/entitlement_payload.go` (`BuildEntitlementPayloadWithUsage`) emits `max_users` in `/api/license/runtime-capabilities` `limits` only when `status.MaxUsers > 0`. `UserAssignmentsPanel` surfaces `X of Y seats used` and Business upgrade links. | `internal/api/license_user_limit_test.go`, `pkg/licensing/entitlement_payload_test.go` (`TestBuildRuntimeCapabilitiesPayloadWithUsage_IncludesMaxUsersSeatLimit`), `frontend-modern/src/components/Settings/__tests__/RBACPaywallPanels.test.tsx`, and `frontend-modern/src/components/Settings/__tests__/UserAccessTransport.test.tsx`. |
-
 ## Feature Matrix
 
 Legend:
@@ -171,7 +124,7 @@ keys and old 14-day limit remain in code without changing that policy.
 | `FeatureRelay` | `relay` | Pulse Relay (Mobile Connection) | N | Y | Y | Y | Y | API route gating via `RequireLicenseFeature(..., relay, ...)` for relay settings and onboarding endpoints. |
 | `FeatureAIAlerts` | `ai_alerts` | Patrol Investigates Issues and Explains the Root Cause | N | N | Y | Y | Y | API route gating via `RequireLicenseFeature(..., ai_alerts, ...)`. |
 | `FeatureAIAutoFix` | `ai_autofix` | Patrol Applies Safe Fixes and Verifies the Result | N | N | Y | Y | Y | Required for governed fix execution and automatic Patrol actions. |
-| `FeatureKubernetesAI` | `kubernetes_ai` | Kubernetes AI Analysis (Compatibility) | N | N | Y | Y | Y | Legacy compatibility gate for `/api/ai/kubernetes/analyze`. Not a primary marketed v6 Pro plan pillar. |
+| `FeatureKubernetesAI` | `kubernetes_ai` | Kubernetes AI Analysis (Compatibility) | N | N | Y | Y | Y | Legacy compatibility gate for `/api/ai/kubernetes/analyze`. |
 | `FeatureAgentProfiles` | `agent_profiles` | Centralized Agent Profiles | N | N | Y | Y | Y | API route gating via `RequireLicenseFeature(..., agent_profiles, ...)`. |
 | `FeatureUpdateAlerts` | `update_alerts` | Update Alerts (Container/Package Updates) | Y | Y | Y | Y | Y | Included in Community tier per `TierFeatures[TierFree]`. |
 | `FeatureSSO` | `sso` | Core SSO (OIDC/SAML) | Y | Y | Y | Y | Y | OIDC and SAML SSO, including group mapping to built-in roles, are included in Community tier. OIDC IdP discovery, JWKS, token exchange, and refresh requests use a 15-second HTTP client timeout on both default and custom CA clients, always refuse cloud metadata and credential endpoints (`169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`), and allow self-hosted same-host loopback or link-local `https://` providers only when explicitly listed in `PULSE_SSO_TRUSTED_ORIGINS` (ignored in hosted Pulse Cloud). |
@@ -260,7 +213,7 @@ Pulse plan upgrades are activated locally with a license key.
 
 Monthly and annual plans bought with a Pulse 5 style license key renew with a new key. Pulse emails the new key when the renewal is paid. The old key has reached its end date by then, and Pulse keeps Pro features on for 7 days after that date. Add the new key within those 7 days to avoid an interruption.
 
-- **Pulse 6:** open **Settings → System → Plans & Billing** (**Plan** tab), expand **License recovery → Manual key recovery**, paste the new key and click **Apply key**. Pulse exchanges it into the v6 activation model, which renews by itself, so you only do this once.
+- **Pulse 6:** open **Settings → System → Plans & Billing** (**Plan** tab), expand **Enter a license key → Paste or clear a license key**, paste the new key and click **Apply key**. Pulse exchanges it into the v6 activation model, which renews by itself, so you only do this once.
 - **Pulse 5:** open **Settings → Pulse Pro**, paste the new key into **License Key** and click **Activate License**. Pulse 5 keys do not renew themselves, so repeat this at each renewal, or upgrade to Pulse 6.
 
 The renewal email is not a duplicate purchase, and you do not need to buy again. If the email is missing, use the self-serve key retrieval linked from the purchase email rather than starting a new checkout.
@@ -310,8 +263,8 @@ Read the current plan, runtime notice and specific error before changing anythin
 - **The key is rejected, expired or cannot be verified:** retain the specific
   message. A key-format error, an unavailable licence service and a build without
   a validation key need different remedies; none is proof that your purchase is
-  missing. After correcting the named cause, expand **License recovery → Manual
-  key recovery** and use **Apply key** for the intended key correction or
+  missing. After correcting the named cause, expand **Enter a license key → Paste
+  or clear a license key** and use **Apply key** for the intended key correction or
   supported legacy migration. Do not use **Clear key** as a diagnostic
   reset, delete licence files or change unrelated authentication settings.
 - **Plan status cannot be loaded:** the read is unavailable, not proof that the

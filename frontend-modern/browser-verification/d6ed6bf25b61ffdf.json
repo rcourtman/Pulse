@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "1b5bf2838e46dd39819228142d6c666f73fb52d3",
+  "verified_at": "2026-12-24T10:29:25Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "cbc9bcc01d906b0be2d36495f71d9b8e84634696759203ee82b1d5ca705f303b"
+  },
+  "routes": [
+    "/kubernetes/workloads"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A Job that failed once and then completed (kubectl: Complete 1/1) had a green dot and Failed: 1 under Exceptions. On a server built from main it was red and sorted with the broken ones.",
+    "A Job whose pod was still active had a green dot, amber on main. A Job on a retry had an amber dot, red on main. A Job that had used up its retries (kubectl: Failed) stayed red.",
+    "A suspended CronJob stayed grey."
+  ],
+  "interactions": [
+    "Compared every row above on the old and the new server at both widths, against the same cluster.",
+    "No page errors while opening the page."
+  ],
+  "limits": [
+    "The build in the browser came from a working tree that also held the other Kubernetes page changes of the same branch (events, Jobs, pods, omitted values, configuration), not from this commit alone.",
+    "The cluster was k3s in a container whose pods cannot start. Pod, Job and node states were set by patching status through the Kubernetes API and collected by a pulse-agent built from the same tree.",
+    "Light theme and Chromium only."
+  ]
+}

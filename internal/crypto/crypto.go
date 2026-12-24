@@ -332,7 +332,7 @@ func getOrCreateKeyAt(dataDir string) ([]byte, error) {
 			Strs("foundFiles", foundFiles).
 			Str("dataDir", resolvedDataDir).
 			Msg("CRITICAL: Encryption key not found but encrypted/backup/corrupted files exist")
-		return nil, fmt.Errorf("encryption key not found but encrypted data exists (%v) - cannot generate new key as it would orphan existing data. Please restore the encryption key from backup or delete ALL .enc* files to start fresh", foundFiles)
+		return nil, fmt.Errorf("encryption key not found but encrypted data exists (%v) - cannot generate new key as it would orphan existing data. Restore the .encryption.key file from a backup. Do not delete the .enc files: they hold your saved connections and credentials, and only the original key can read them", foundFiles)
 	}
 
 	// Generate new key (only if no encrypted data exists)
