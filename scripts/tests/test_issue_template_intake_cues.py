@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Guard diagnostic intake cues in GitHub bug and pre-release issue forms."""
+"""Guard diagnostic intake cues in the GitHub bug report form."""
 
 from pathlib import Path
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-FORMS = ("bug_report.yml", "v6_rc_feedback.yml")
+FORMS = ("bug_report.yml",)
 
 
 def _extract_details_block(text: str, summary: str) -> str:

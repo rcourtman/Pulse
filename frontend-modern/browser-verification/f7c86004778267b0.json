@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "base_sha": "be8087027ee7864b85e46c5d7e5d3d41165171bb",
+  "verified_at": "2026-12-24T12:45:48Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxTab.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxVMMemorySection.tsx",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts",
+    "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsGuestData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts",
+    "frontend-modern/src/features/alerts/thresholds/types.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationSnapshotState.ts",
+    "frontend-modern/src/types/alerts.ts",
+    "frontend-modern/src/utils/memoryObservation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxTab.tsx": "524b2806f989a6754fa58fa88a7a117381e2b71f54c3120618d95d08a96ab04d",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxVMMemorySection.tsx": "49d135d5cfeae08a9800a44a93d182d9171af0f5719406c46be92a01011bbe87",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "c499f3a59cebb26d67c2b0a74bdaf8409dedbc2441d47cd11ba8aabf71502330",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts": "25a30735aa7dcec1017f588ea715ca4ce6bc21d7b87bd436109d64c016c6785c",
+    "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx": "4e7845e155eb6b40d56931b4dd10f92ff064fe73cde8da8e71744429a1bf88fd",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsGuestData.ts": "6479a5e7cba5101ee2995e9fd8dd70ab4e1dd685eaf625afc4c6d8fada8f9ca0",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts": "98936cf9bf399264d03a94ab8b04fe4f8cd23f7c388119f3cc961ed61e7e552c",
+    "frontend-modern/src/features/alerts/thresholds/types.ts": "2a4a87edb8d84c77fdc220844b42de60002b6f9effaca0cbaec93656060e855e",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationSnapshotState.ts": "a5f64a18f484f221440a6ce0e78895d5379b225a302507071f20b87a10536540",
+    "frontend-modern/src/types/alerts.ts": "2b2c830f53df827770ec5ecd1b6267d8abf682914dd8ac3c15cd6c7401c61cc5",
+    "frontend-modern/src/utils/memoryObservation.ts": "6f91e704ea2dace5473303fd9ce1c7a7797b823643c47cba214a8b826174685a"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Proxmox thresholds with four VMs named in full, and with eleven VMs shortened to three names and 8 more",
+    "The same card with the switch on, after saving and reloading",
+    "Drawer of a Linux VM on a Proxmox memory reading, with the note about its memory alerts",
+    "No horizontal overflow and no page errors at 1440x900 and 390x844"
+  ],
+  "interactions": [
+    "Pressed 8 more and read all eleven names",
+    "Turned the switch on, saved, checked the stored setting, reloaded, then turned it off and saved again",
+    "Filtered the guest list to one VM, opened its drawer and expanded Details to read About this reading"
+  ]
+}

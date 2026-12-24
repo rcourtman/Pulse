@@ -328,6 +328,6 @@ func TestWebhookGuideExamplePayloadEscapesRecoveryText(t *testing.T) {
 	var payload map[string]interface{}
 	require.NoError(t, json.Unmarshal([]byte(request.body), &payload))
 	require.Len(t, payload, 2)
-	require.Equal(t, "Alert: warning - "+alert.ResourceName+" on "+alert.Node+" is now healthy", payload["text"])
+	require.Equal(t, "Alert: warning - Alert for "+alert.ResourceName+" on "+alert.Node+" has cleared", payload["text"])
 	require.Equal(t, float64(0), payload["value"])
 }

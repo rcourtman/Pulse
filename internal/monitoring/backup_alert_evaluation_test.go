@@ -13,6 +13,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
 	recoverymanager "github.com/rcourtman/pulse-go-rewrite/internal/recovery/manager"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/stretchr/testify/require"
 )
 
 func backupEvaluationMonitor(t *testing.T) (*Monitor, *config.MultiTenantPersistence) {
@@ -129,6 +130,34 @@ func TestBackupAlertEvaluationFailureAndFreshRecovery(t *testing.T) {
 	if self, ages := backupEvaluationAlerts(t, m); self != nil || ages != 0 {
 		t.Fatalf("fresh backup self=%+v age alerts=%d", self, ages)
 	}
+}
+
+// Backup alerts ship off, and one VM can have them on. The poll used to stop
+// at the default and never look at that VM's backups.
+func TestBackupAlertEvaluationRunsForOneGuestWhileDefaultIsOff(t *testing.T) {
+	t.Parallel()
+	m, _ := backupEvaluationMonitor(t)
+	store, err := m.recoveryManager.StoreForOrg("default")
+	require.NoError(t, err)
+	defer store.Close()
+	require.NoError(t, store.UpsertPoints(context.Background(),
+		[]recovery.RecoveryPoint{backupEvaluationPoint(time.Now().UTC().Add(-4 * 24 * time.Hour))}))
+
+	cfg := m.alertManager.GetConfig()
+	cfg.BackupDefaults.Enabled = false
+	m.alertManager.UpdateConfig(cfg)
+	m.checkBackupAlerts(context.Background())
+	_, ages := backupEvaluationAlerts(t, m)
+	require.Zero(t, ages, "backup alerts are off for every VM")
+
+	cfg = m.alertManager.GetConfig()
+	cfg.Overrides = map[string]alerts.ThresholdConfig{
+		"guest:pve1:100": {Backup: &alerts.BackupAlertConfig{Enabled: true}},
+	}
+	m.alertManager.UpdateConfig(cfg)
+	m.checkBackupAlerts(context.Background())
+	_, ages = backupEvaluationAlerts(t, m)
+	require.Equal(t, 1, ages, "the VM with backup alerts on must alert")
 }
 
 func TestBackupAlertEvaluationUnavailableIsNotRecovery(t *testing.T) {

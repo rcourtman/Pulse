@@ -381,6 +381,8 @@ const baseProps = () => ({
   setDisableAllPMGOffline: vi.fn(),
   disableAllDockerHostsOffline: () => false,
   setDisableAllDockerHostsOffline: vi.fn(),
+  vmMemoryAlertsIncludeCache: () => false,
+  setVmMemoryAlertsIncludeCache: vi.fn(),
   ignoredGuestPrefixes: () => [] as string[],
   setIgnoredGuestPrefixes: vi.fn(),
   guestTagWhitelist: () => [] as string[],

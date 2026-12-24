@@ -507,7 +507,7 @@ func TestSendResolvedWebhookNtfySingleAlert(t *testing.T) {
 	if gotHeaders.Get("X-Template") != "" {
 		t.Fatalf("expected templated header value to be skipped, got %q", gotHeaders.Get("X-Template"))
 	}
-	if !strings.Contains(gotBody, "Resolved: db-1 on node-1 is now healthy") {
+	if !strings.Contains(gotBody, "Resolved: CPU alert for db-1 on node-1 has cleared") {
 		t.Fatalf("unexpected body: %q", gotBody)
 	}
 }

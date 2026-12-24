@@ -548,6 +548,9 @@ ownership and missing observation tools refuse before mutation.
 
 One complete bounded boot-file parse admits only the exact generated Unraid
 launch or canonical QNAP deferred block/legacy direct launch for that wrapper.
+The QNAP set includes the three entries stable v5 installers wrote: the direct
+launch of v5.1.15 to v5.1.28 and the deferred blocks of v5.1.29 to v5.1.31 and
+v5.1.32 to v5.1.36. The deferred block of the v6.0.0 previews is still refused.
 All duplicates retire; unrelated entries (including co-installed names and
 legacy Telegraf) remain. Foreign/indirect targets, partial or changed blocks,
 linked/non-regular files, binary/incomplete content and over-1-MiB files refuse
@@ -559,6 +562,9 @@ retains the actual original and never restores automatic activation. New boot
 content uses no-clobber file creation, compatible with FAT without hard links;
 this is not an atomic whole-content swap or a lock against external root writers.
 
+On QNAP, process evidence comes from `/proc` when `ps` identifies itself as
+BusyBox, whose small builds have no `-o`. A live process that cannot be read
+there refuses too.
 Complete bounded kernel evidence returns only numeric IDs and roles. Only exact
 selected watchdog/collector processes receive checked TERM, watchdog first,
 with independent absence observations. Editor sessions, backup wrappers and
@@ -1634,8 +1640,10 @@ local controls do not establish hosted queue-time improvement or publication.
 ### Native helper verification follows helper-only changes
 
 Unified Agent Native Verification admits helper command, protocol, shared
-filesystem-prober and update-signature changes on both PRs and main, alongside
-the existing host wire paths. Its x64 and ARM64 Linux jobs run the full five
+filesystem-prober and update-signature changes on pull requests, alongside the
+existing host wire paths. `main` runs the whole matrix once a day, before the
+usual afternoon beta cut, instead of repeating it after every merge; that run
+catches a break that appears only once merged changes are combined. Its x64 and ARM64 Linux jobs run the full five
 helper-boundary packages with race detection and uncached, bounded tests, then
 build the actual helper command. A failing test or build is not advisory.
 `TestNativeHelperWorkflowCoversChangedSourceAndLinuxBoundaries` rejects each
@@ -2100,7 +2108,8 @@ remain in `scripts/tests/test-ci-benchmarks.sh`.
 Paired pull-request runs sample only the packages whose in-module dependency
 closure the change reaches, recorded as `selection=` and `packages=` in the
 metadata. Module files, unclean or non-Git trees and an unreadable package
-graph select every package; unpaired branch runs select every package.
+graph select every package; unpaired branch runs select every package and take one
+sample per benchmark, which proves that it runs and is never compared.
 An empty selection leaves nothing to compare and is not a passed comparison of
 skipped packages. The comparison step ends successfully on that declaration
 alone: an affected selection, an empty package list and two empty timing files.
@@ -2130,6 +2139,18 @@ provenance. The native workflow contract checks artifact separation and retains
 the budget/deadline ordering. These controls establish collection boundaries,
 not a hosted speedup, less total compute, release acceptance or resolution of
 an earlier incomplete performance observation.
+
+A pull request's comparison fails on a row only when two independent sets flag it.
+When a complete first comparison flags rows, the comparison step measures the
+flagged top-level benchmarks again on the same runner, with a full set of paired
+rounds and both trees relinked in five function orders, and applies the same
+threshold, p-value and sample rules. The second set spends what the first left of
+the one wall-clock budget. Incomplete first evidence is final, and a second set
+that cannot complete or does not measure every flagged row fails. A clean first
+comparison runs nothing more. Both sets are uploaded. `test-ci-benchmarks.sh`
+covers collection and verdicts, `test_benchmark_workflow_contract.py` runs the
+step's real command, and `TestPairedBenchmarksStopInsideTheirBudget` checks that
+the budget is shared.
 
 ### Public Helm exact-package receipt
 
@@ -2789,7 +2810,6 @@ post-update packet. Existing exact-candidate release gates remain unchanged.
 32. `pulse-pro:.github/workflows/promote-paid-runtime-release.yml`
 33. `pulse-pro:scripts/validate_paid_runtime_distribution.py`
 34. `pulse-pro:scripts/tests/test_validate_paid_runtime_distribution.py`
-23. `.github/ISSUE_TEMPLATE/v6_rc_feedback.yml`
 23. `docs/RELEASE_NOTES.md`
 24. `docs/releases/`
 25. `docs/MSP.md`
@@ -3338,7 +3358,7 @@ Tokens and hostnames never establish CPU or installed-executable identity.
 
 
 1. Add or change deployment-type detection, update planning, or apply behavior through `internal/updates/`
-2. Add or change release-build metadata injection, Docker build-context allowlists, release artifact assembly, hosted secure-runtime qualification compilation and attestation, governed promotion metadata resolution, artifact release-line validation, post-install live-runtime claim proof, the canonical version file, operator-facing release packet content, model-selected visual release-note capture, prerelease feedback intake wording, historical published-release integrity backfill, release asset validation status publication, download endpoint checksum/signature header proof, end-to-end install.sh smoke against staged or published release assets, or the canonical in-repo v6 upgrade guide through `scripts/build-release.sh`, `scripts/build-release-binaries.sh`, `scripts/build-secure-runtime-qualification.sh`, `scripts/release_build_targets.sh`, `scripts/run-release-backend-tests.sh`, `scripts/shard_go_tests.py`, `scripts/release_asset_common.sh`, `scripts/backfill-release-assets.sh`, `scripts/release_ldflags.sh`, `scripts/release_update_key.go`, `scripts/check-workflow-dispatch-inputs.py`, `scripts/capture-release-note-visuals.sh`, `scripts/release-preflight-worker.sh`, `scripts/run-release-preflight.sh`, `scripts/verify-github-release-integrity.sh`, `scripts/verify-release-container-images.sh`, `scripts/release_control/secure_runtime_attestation_v6.py`, `scripts/release_control/secure_runtime_source_manifest_v6.json`, `scripts/release_control/secure_runtime_attestation_v7.py`, `scripts/release_control/secure_runtime_source_manifest_v7.json`, `scripts/release_control/verify_release_container_images_test.py`, `scripts/release_control/capture_release_note_visuals.mjs`, `scripts/release_control/release_note_visuals.py`, `scripts/release_control/live_runtime_proof.py`, `scripts/release_control/live_runtime_proof_test.py`, `scripts/release_control/mobile_release_gate.py`, `scripts/release_control/render_release_body.py`, `scripts/release_control/resolve_release_promotion.py`, `scripts/release_control/validate_artifact_release_line.py`, `scripts/release_control/record_rc_to_ga_rehearsal.py`, `scripts/release_control/internal/record_rc_to_ga_rehearsal.py`, `scripts/release_control/release_promotion_policy_support.py`, `pulse-enterprise:scripts/build-pro-binaries.sh`, `pulse-enterprise:scripts/build-pro-release.sh`, `pulse-enterprise:scripts/validate-pro-release-line.sh`, `.dockerignore`, `Dockerfile`, `.github/ISSUE_TEMPLATE/v6_rc_feedback.yml`, `docs/RELEASE_NOTES.md`, `docs/releases/`, `docs/UPGRADE_v6.md`, `docs/release-control/v6/internal/RELEASE_PROMOTION_POLICY.md`, `docs/release-control/v6/internal/PRE_RELEASE_CHECKLIST.md`, `docs/release-control/v6/internal/RC_TO_GA_REHEARSAL_TEMPLATE.md`, `scripts/validate-release.sh`, `scripts/validate-published-release.sh`, the operator dispatch helpers `scripts/trigger-release.sh` and `scripts/trigger-release-dry-run.sh`, and the governed release workflows `.github/workflows/backfill-release-assets.yml`, `.github/workflows/build-release-candidate.yml`, `.github/workflows/compile-release-payload.yml`, `.github/workflows/create-release.yml`, `.github/workflows/deploy-demo-server.yml`, `.github/workflows/helm-pages.yml`, `.github/workflows/install-sh-smoke.yml`, `.github/workflows/promote-floating-tags.yml`, `.github/workflows/promote-private-pro-runtime.yml`, `.github/workflows/publish-docker.yml`, `.github/workflows/publish-helm-chart.yml`, `.github/workflows/qualify-secure-runtime-release.yml`, `.github/workflows/recover-release-activation.yml`, `.github/workflows/release-convergence.yml`, `.github/workflows/release-dry-run.yml`, `.github/workflows/retry-release-convergence.yml`, `.github/workflows/update-demo-server.yml`, `.github/workflows/validate-release-assets.yml`, and `pulse-enterprise:.github/workflows/build-pro-release.yml`
+2. Add or change release-build metadata injection, Docker build-context allowlists, release artifact assembly, hosted secure-runtime qualification compilation and attestation, governed promotion metadata resolution, artifact release-line validation, post-install live-runtime claim proof, the canonical version file, operator-facing release packet content, model-selected visual release-note capture, historical published-release integrity backfill, release asset validation status publication, download endpoint checksum/signature header proof, end-to-end install.sh smoke against staged or published release assets, or the canonical in-repo v6 upgrade guide through `scripts/build-release.sh`, `scripts/build-release-binaries.sh`, `scripts/build-secure-runtime-qualification.sh`, `scripts/release_build_targets.sh`, `scripts/run-release-backend-tests.sh`, `scripts/shard_go_tests.py`, `scripts/release_asset_common.sh`, `scripts/backfill-release-assets.sh`, `scripts/release_ldflags.sh`, `scripts/release_update_key.go`, `scripts/check-workflow-dispatch-inputs.py`, `scripts/capture-release-note-visuals.sh`, `scripts/release-preflight-worker.sh`, `scripts/run-release-preflight.sh`, `scripts/verify-github-release-integrity.sh`, `scripts/verify-release-container-images.sh`, `scripts/release_control/secure_runtime_attestation_v6.py`, `scripts/release_control/secure_runtime_source_manifest_v6.json`, `scripts/release_control/secure_runtime_attestation_v7.py`, `scripts/release_control/secure_runtime_source_manifest_v7.json`, `scripts/release_control/verify_release_container_images_test.py`, `scripts/release_control/capture_release_note_visuals.mjs`, `scripts/release_control/release_note_visuals.py`, `scripts/release_control/live_runtime_proof.py`, `scripts/release_control/live_runtime_proof_test.py`, `scripts/release_control/mobile_release_gate.py`, `scripts/release_control/render_release_body.py`, `scripts/release_control/resolve_release_promotion.py`, `scripts/release_control/validate_artifact_release_line.py`, `scripts/release_control/record_rc_to_ga_rehearsal.py`, `scripts/release_control/internal/record_rc_to_ga_rehearsal.py`, `scripts/release_control/release_promotion_policy_support.py`, `pulse-enterprise:scripts/build-pro-binaries.sh`, `pulse-enterprise:scripts/build-pro-release.sh`, `pulse-enterprise:scripts/validate-pro-release-line.sh`, `.dockerignore`, `Dockerfile`, `docs/RELEASE_NOTES.md`, `docs/releases/`, `docs/UPGRADE_v6.md`, `docs/release-control/v6/internal/RELEASE_PROMOTION_POLICY.md`, `docs/release-control/v6/internal/PRE_RELEASE_CHECKLIST.md`, `docs/release-control/v6/internal/RC_TO_GA_REHEARSAL_TEMPLATE.md`, `scripts/validate-release.sh`, `scripts/validate-published-release.sh`, the operator dispatch helpers `scripts/trigger-release.sh` and `scripts/trigger-release-dry-run.sh`, and the governed release workflows `.github/workflows/backfill-release-assets.yml`, `.github/workflows/build-release-candidate.yml`, `.github/workflows/compile-release-payload.yml`, `.github/workflows/create-release.yml`, `.github/workflows/deploy-demo-server.yml`, `.github/workflows/helm-pages.yml`, `.github/workflows/install-sh-smoke.yml`, `.github/workflows/promote-floating-tags.yml`, `.github/workflows/promote-private-pro-runtime.yml`, `.github/workflows/publish-docker.yml`, `.github/workflows/publish-helm-chart.yml`, `.github/workflows/qualify-secure-runtime-release.yml`, `.github/workflows/recover-release-activation.yml`, `.github/workflows/release-convergence.yml`, `.github/workflows/release-dry-run.yml`, `.github/workflows/retry-release-convergence.yml`, `.github/workflows/update-demo-server.yml`, `.github/workflows/validate-release-assets.yml`, and `pulse-enterprise:.github/workflows/build-pro-release.yml`
    The governed release-build surface also includes
    `scripts/prepare-release-container-context.sh` for exact-candidate container
    assembly.
@@ -4149,7 +4169,7 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    the helper must wait for the Organization selector to hold the requested org
    before a scenario navigates onward, so an interrupted org-list bootstrap
    cannot fall back to `default` and mask the scoped UI under test.
-6. Add or change governed release-promotion workflow inputs, operator-facing promotion metadata, the canonical version file, prerelease feedback intake prompts, artifact publication lineage enforcement, release note or changelog packet composition, stable-promotion rehearsal summaries, or the optional exact-SHA external-worker acceleration through `.github/workflows/create-release.yml`, `.github/workflows/helm-pages.yml`, `.github/workflows/promote-floating-tags.yml`, `.github/workflows/promote-private-pro-runtime.yml`, `.github/workflows/publish-docker.yml`, `.github/workflows/publish-helm-chart.yml`, `.github/workflows/recover-release-activation.yml`, `.github/workflows/release-convergence.yml`, `.github/workflows/release-dry-run.yml`, `.github/workflows/retry-release-convergence.yml`, `.github/workflows/update-demo-server.yml`, `.github/ISSUE_TEMPLATE/v6_rc_feedback.yml`, `docs/RELEASE_NOTES.md`, `docs/releases/`, `docs/release-control/v6/internal/RELEASE_PROMOTION_POLICY.md`, `docs/release-control/v6/internal/PRE_RELEASE_CHECKLIST.md`, `docs/release-control/v6/internal/RC_TO_GA_REHEARSAL_TEMPLATE.md`, `scripts/check-workflow-dispatch-inputs.py`, `scripts/release-preflight-worker.sh`, `scripts/run-release-preflight.sh`, `scripts/release_control/mobile_release_gate.py`, `scripts/release_control/mobile_release_gate_test.py`, `scripts/release_control/render_release_body.py`, `scripts/release_control/validate_artifact_release_line.py`, `scripts/release_control/record_rc_to_ga_rehearsal.py`, `scripts/release_control/internal/record_rc_to_ga_rehearsal.py`, `scripts/release_control/release_promotion_policy_support.py`, `scripts/trigger-release.sh`, and `scripts/trigger-release-dry-run.sh`
+6. Add or change governed release-promotion workflow inputs, operator-facing promotion metadata, the canonical version file, artifact publication lineage enforcement, release note or changelog packet composition, stable-promotion rehearsal summaries, or the optional exact-SHA external-worker acceleration through `.github/workflows/create-release.yml`, `.github/workflows/helm-pages.yml`, `.github/workflows/promote-floating-tags.yml`, `.github/workflows/promote-private-pro-runtime.yml`, `.github/workflows/publish-docker.yml`, `.github/workflows/publish-helm-chart.yml`, `.github/workflows/recover-release-activation.yml`, `.github/workflows/release-convergence.yml`, `.github/workflows/release-dry-run.yml`, `.github/workflows/retry-release-convergence.yml`, `.github/workflows/update-demo-server.yml`, `docs/RELEASE_NOTES.md`, `docs/releases/`, `docs/release-control/v6/internal/RELEASE_PROMOTION_POLICY.md`, `docs/release-control/v6/internal/PRE_RELEASE_CHECKLIST.md`, `docs/release-control/v6/internal/RC_TO_GA_REHEARSAL_TEMPLATE.md`, `scripts/check-workflow-dispatch-inputs.py`, `scripts/release-preflight-worker.sh`, `scripts/run-release-preflight.sh`, `scripts/release_control/mobile_release_gate.py`, `scripts/release_control/mobile_release_gate_test.py`, `scripts/release_control/render_release_body.py`, `scripts/release_control/validate_artifact_release_line.py`, `scripts/release_control/record_rc_to_ga_rehearsal.py`, `scripts/release_control/internal/record_rc_to_ga_rehearsal.py`, `scripts/release_control/release_promotion_policy_support.py`, `scripts/trigger-release.sh`, and `scripts/trigger-release-dry-run.sh`
    That release-promotion boundary also owns prerelease note packet lineage:
    shipped RC notes must remain historically accurate, the top-level
    `docs/RELEASE_NOTES.md` index must continue to point at the current shipped
@@ -4281,13 +4301,13 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    code-backed validation-risk range ends at the config watcher lifecycle fix,
    while a later packet-only refresh may be the branch head used for the final
    release workflow dispatch.
-   The prerelease feedback intake template and active demo/update metadata must
-   also stay on generic or current-RC wording instead of hard-coding stale
-   `rc.1` examples once later candidates exist.
+   Reports about betas and release candidates use the ordinary bug form. It and
+   active demo/update metadata must stay on generic or current-RC wording
+   instead of hard-coding stale `rc.1` examples once later candidates exist.
    GA signoff must also treat prerelease feedback intake as a live surface, not
    a one-time issue export: the owned checklist and release runbook must force
-   a last-pass review of new issues, new issue comments, the pinned prerelease
-   feedback hub, and equivalent actionable RC reports before a candidate is
+   a last-pass review of new issues, new issue comments, Discussions, and
+   equivalent actionable RC reports before a candidate is
    declared feature-complete.
    Paid-user GA is part of that same release boundary: the public Pulse release
    workflow builds OSS `pulse-v...` artifacts only, so release docs and runbooks
@@ -4975,9 +4995,13 @@ outside the release tag. Verify with `go list -tags release -deps ./cmd/pulse ./
 that neither the matcher nor its version library enters a shipped binary.
 The experiment adds no installer dependency, network access or service.
 
-The next release including local APT consent must include the APT change from RELEASE_NOTES_UNRELEASED.md. Preserve the default-off upgrade warning, the Settings > Infrastructure path and the local restart instructions.
+The next release including local APT consent must include the APT change from RELEASE_NOTES_UNRELEASED.md. Preserve the default-off upgrade warning, the Settings > Infrastructure path and the local restart instructions. The next release including the VM memory alert change must likewise carry its warning that some Proxmox VMs stop sending memory alerts, and the Alerts > Thresholds > Proxmox path to keep them.
 
 The v6.12.0 notes must also carry "What moved in v6.12.0" from the same file: Actions inside Alerts, the Availability tab hidden until a first check, Patrol's everyday checks starting for installs that use AI, and the five-minute wait for CPU and critical temperature alerts. `whatsNewModel.test.ts` keeps these in the upgrade notes the app shows.
+
+The same notes must carry "Readings and alerts that may change", and any merge that shifts a reading or raises new alerts adds its line there. Keep it under Upgrade notes: What's New drops a top-level heading it does not recognise.
+
+`render_release_body.py` adds these sections to the published body: every level-three section under Upgrade notes in RELEASE_NOTES_UNRELEASED.md that names the release, such as v6.12.0, goes under Before you upgrade in that release and its prereleases. A section already in the authored notes is not repeated. A section that names no release never ships, so the renderer test rejects it. Canonical governance runs that test on every pull request, because a note that breaks the release-note format, such as one with a semicolon, would otherwise first fail while the release is being created.
 
 ### Windows Authenticode restoration via SignPath Foundation (9 December 2026)
 
@@ -5031,6 +5055,21 @@ and registration caller with confined filesystem and manager controls. The
 existing `TestInstallSHNASBootOwnersQuiesceBeforeRecoveryErasure` also consumes
 its output. Native QNAP reboot/update/removal and #2897/#1617 recovery remain
 separate; source fixtures do not establish installed acceptance.
+
+### QNAP upgrade stops earlier agents through /proc (24 December 2026)
+
+In #1317 a v5.1.19 install ran `pkill` on a real NAS and the old wrapper and
+agent kept running beside the new pair. `stop_qnap_agents` therefore reads
+`/proc` and signals wrappers before agents, at any install location, matching
+names exactly. An agent gets up to ten seconds to finish before it is killed.
+If one is still running after that, the install fails before it writes a new
+wrapper, instead of reporting success with two agents or the old one.
+
+QTS supplies its tools through BusyBox, so
+`TestInstallSHQNAPFixturesPassWithOnlyBusyBoxTools` runs the QNAP fixtures with
+only BusyBox applets and Bash on `PATH`. It skips where BusyBox is missing. The
+process fixtures use a private `/proc` layout and a modelled `kill`. None of
+this is a run on a QNAP device.
 
 
 ### Hosted chart verdict writer has no proposed executable
@@ -9916,7 +9955,10 @@ the integration panel. New cross-language test dependencies belong here too.
 Frontend build, lint, type checking, the full unit suite, real-embed runtime,
 script smoke and browser evidence retain their usual checks. Dependency,
 shared TypeScript, installer and CI edits take their existing validation paths.
-Full Go runtime and benchmark coverage still run on the main push.
+Full Go runtime coverage still runs on the main push. Benchmarks run wherever
+Go test compilation does, on pull requests and on the main push: a change with
+no Go, module, benchmark-script or Build and Test input cannot move a Go
+benchmark, so both benchmark jobs are skipped together.
 
 Both backend matrices admit only three explicit classifier/compiler tuples:
 code=true/compile=true/success, code=true/compile=false/skipped, or
@@ -9928,14 +9970,15 @@ triage-only changes still expand those named checks and accept the deliberately
 skipped compiler. Frontend and independent secret-scan work do not wait for
 compilation; their existing audit rules remain unchanged.
 
-Post-merge pushes to `main` run at most three of the five API shards and four
-of the eight Core E2E browser shards concurrently. GitHub schedules the
-remaining shards as slots free up. This limits competition with open PRs on
-the shared hosted runners. Pull requests to `main` partition the full stable
-browser inventory across four runners so fewer jobs repeat browser setup.
-Playwright uses the expanded matrix size as its shard count. Branch pushes,
-release PRs and manual runs use eight browser partitions. Non-PR runs also
-exercise the probation tier. The five slots in the API matrix can run
+Post-merge pushes to `main` run at most three of the five API shards
+concurrently. GitHub schedules the remaining shards as slots free up. This
+limits competition with open PRs on the shared hosted runners. Pull requests
+and pushes to `main` partition the full stable browser inventory across four
+runners so fewer jobs repeat browser setup, and unit-test-only changes do not
+start the browsers. Playwright uses the expanded matrix size as its shard
+count. Release branch pushes, release PRs, manual runs and the twice-daily
+scheduled run on `main` use eight browser partitions, at most four at once for
+the scheduled run, and also exercise the probation tier, which gates nothing. The five slots in the API matrix can run
 concurrently on full-suite PRs, including the rest-2 worker on PRs to main.
 
 The API aggregate also requires successful classification and every expanded

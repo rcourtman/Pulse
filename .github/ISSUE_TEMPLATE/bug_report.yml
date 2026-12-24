@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a bug or unexpected outcome with version details
+description: Report a bug in any Pulse version, including betas and release candidates
 title: "[Bug]: "
 labels:
   - bug
@@ -84,7 +84,7 @@ body:
     attributes:
       label: Pulse version
       description: Version running when the problem occurred, or "unknown" if unavailable. For a failed install, give the exact version or release asset attempted. Keep an interrupted upgrade's target and later recovered version separate in Upgrade attempt and recovery below.
-      placeholder: v6.x.y, release asset name, or unknown
+      placeholder: v6.x.y, v6.x.y-beta.N, v6.x.y-rc.N, release asset name, or unknown
     validations:
       required: true
 

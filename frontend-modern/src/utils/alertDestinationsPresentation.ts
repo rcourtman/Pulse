@@ -556,6 +556,7 @@ type AlertDestinationsDeliveryHealthInput = {
   status: 'degraded' | 'unavailable';
   failed: number;
   deadLetter: number;
+  retrying?: number;
   completedRetentionDays: number;
   deadLetterRetentionDays: number;
   failureClasses7d?: Record<string, number>;
@@ -570,7 +571,7 @@ type AlertDestinationsDeliveryHealthInput = {
 
 type AlertDestinationsRetainedOutcomesInput = Pick<
   AlertDestinationsDeliveryHealthInput,
-  'failed' | 'deadLetter' | 'completedRetentionDays' | 'deadLetterRetentionDays'
+  'failed' | 'deadLetter' | 'retrying' | 'completedRetentionDays' | 'deadLetterRetentionDays'
 >;
 
 function getRetainedDeliveryOutcomes(input: AlertDestinationsRetainedOutcomesInput) {
@@ -659,7 +660,7 @@ const DELIVERY_FAILURE_CLASS_GUIDANCE: Record<string, string> = {
 };
 
 export const ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE =
-  'Recent delivery activity below lists each failed delivery with its time, destination, alerts, and error. Retained deliveries keep the destination settings saved when they were queued, so editing a destination does not change them. After a fix, send a test, and retry only if the original deliveries should still be sent. Dismiss retained failures to clear this warning without deleting delivery history. Otherwise Pulse removes expired records hourly after their retention limit. Recoverable retry attempts do not trigger this warning.';
+  'Recent delivery activity below lists each failed delivery with its time, destination, alerts, and error. Retained deliveries keep the destination settings saved when they were queued, so editing a destination does not change them. After a fix, send a test, and retry only if the original deliveries should still be sent. Dismiss retained failures to clear this warning without deleting delivery history. Otherwise Pulse removes expired records hourly after their retention limit. The first few retries of a delivery do not trigger this warning.';
 
 interface AlertDeliveryFailureBreakdownItem {
   failureClass: string;
@@ -736,7 +737,11 @@ export function getAlertDestinationsDeliveryQueueMetrics(
 export function getAlertDestinationsDeliveryLeadSummary(
   input: AlertDestinationsRetainedOutcomesInput,
 ) {
-  return `${getRetainedDeliveryOutcomes(input)}. These notifications were not delivered.`;
+  const retrying = input.retrying ?? 0;
+  const stillTrying = `${retrying} ${retrying === 1 ? 'delivery has' : 'deliveries have'} failed repeatedly. Pulse is still trying.`;
+  if (retrying > 0 && input.failed + input.deadLetter === 0) return stillTrying;
+  const lead = `${getRetainedDeliveryOutcomes(input)}. These notifications were not delivered.`;
+  return retrying > 0 ? `${lead} ${stillTrying}` : lead;
 }
 
 function getDominantDeliveryFailure(input: AlertDestinationsDeliveryHealthInput) {

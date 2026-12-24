@@ -82,7 +82,7 @@ func TestGetNotificationHealthReportsRetainedTerminalFailures(t *testing.T) {
 	if response.Queue.CompletedRetentionDays != 7 ||
 		response.Queue.DeadLetterRetentionDays != 30 ||
 		!response.Queue.CountsAreRetentionBounded ||
-		response.Queue.RetryAttemptsAffectHealth ||
+		!response.Queue.RetryAttemptsAffectHealth ||
 		!response.Queue.TerminalFailuresAffectHealth {
 		t.Fatalf("queue semantics = %#v", response.Queue)
 	}

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "e326f7fe53a3d9ceb025af9842471a13b2dfca7e",
+  "verified_at": "2026-12-24T17:30:32Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "8534f1f6fdfbe7d4769ba6feb295bbb1e6e0bf3edc70c284919adf4ffe4ad438"
+  },
+  "routes": [
+    "/proxmox/replication"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "healthy jobs due in 13m, 10m, 4m, 1m and 0m, 15s and 60s past due, and 190s past due, by altering recorded demo job times",
+    "light at both widths and dark at 1440"
+  ],
+  "interactions": [
+    "load the tab before and after and compare the next sync text and computed colour of every job",
+    "open the due-now job and read Next sync in its details at both widths"
+  ]
+}

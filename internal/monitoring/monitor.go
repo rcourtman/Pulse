@@ -2333,6 +2333,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 	// reaching notifications. Start rewires the escalation callback with its
 	// WebSocket hub and installs lifecycle projection handling.
 	m.wireExternalAlertCallbacks(nil)
+	m.resolveRemovedConnectionAlerts(cfg)
 
 	return m, nil
 }
@@ -2539,6 +2540,8 @@ func (m *Monitor) Start(ctx context.Context, wsHub *websocket.Hub) {
 	if !mock.IsMockEnabled() || keepRealPolling {
 		go m.retryFailedConnections(ctx)
 	}
+
+	m.expectSilentHostAgents()
 
 	// Do an immediate poll on start.
 	if mock.IsMockEnabled() {
@@ -6312,11 +6315,13 @@ func (m *Monitor) updateResourceStoreForReadWithin(state models.StateSnapshot, s
 // epoch that overlapped the refresh may have replaced that registry with the
 // mode the monitor left, so the alert sync runs only if none did.
 func (m *Monitor) syncPublishedResourceStore(store ResourceStoreInterface, scope mockModeScope, mark uint64, providers supplementalProviderSet) {
+	sources, _ := store.(resourceSourceIDStore)
 	store = newResourceSnapshotStore(store)
 	resources := store.GetAll()
 	m.syncAllUnifiedMetrics(store, providers)
 	if scope.undisturbedSince(mark) {
 		m.syncUnifiedResourceAlertsToState(resources, scope)
+		m.resolveRemovedPlatformConnectionAlerts(sources, resources, scope, providers)
 	}
 }
 

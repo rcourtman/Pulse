@@ -266,7 +266,10 @@ const write = (files) => {
 };
 (async () => {
   write(config.initialFiles);
-  fs.writeFileSync(config.started, JSON.stringify({ output: config.source }));
+  // Rename a finished file into place: the test reads this marker as soon as it
+  // exists, and a direct write exists before it has any content.
+  fs.writeFileSync(config.started + '.partial', JSON.stringify({ output: config.source }));
+  fs.renameSync(config.started + '.partial', config.started);
   const deadline = Date.now() + 10000;
   while (!fs.existsSync(config.release)) {
     if (Date.now() > deadline) throw new Error('Fixture compiler gate timed out');

@@ -160,7 +160,9 @@ def write_model_tools(root, tools):
     model.write_text(MODEL)
     for name in ('ps', 'kill', 'flash'):
         tool = tools / name
-        tool.write_text('#!/bin/sh\nexec ' + shlex.quote(sys.executable)
+        # The installer asks ps which implementation it is before every read.
+        identify = 'if [ "$1" = --help ]; then echo procps; exit 0; fi\n' if name == 'ps' else ''
+        tool.write_text('#!/bin/sh\n' + identify + 'exec ' + shlex.quote(sys.executable)
                         + ' -I -S ' + shlex.quote(str(model)) + ' ' + name + ' "$@"\n')
         tool.chmod(0o700)
 

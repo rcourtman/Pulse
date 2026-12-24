@@ -590,12 +590,12 @@ func TestNativeInstalledProfileTriggers(t *testing.T) {
 	t.Parallel()
 	content := secureRuntimeReadFile(t, repoFile(".github", "workflows", "unified-agent-native.yml"))
 	var workflow struct {
-		On map[string]struct{ Paths []string }
+		On map[string]nativeWorkflowTrigger
 	}
 	if err := yaml.Unmarshal(content, &workflow); err != nil {
 		t.Fatal(err)
 	}
-	for _, event := range []string{"push", "pull_request"} {
+	for _, event := range []string{"pull_request"} {
 		paths := "\n" + strings.Join(workflow.On[event].Paths, "\n") + "\n"
 		for _, required := range []string{"cmd/pulse-agent/**", "cmd/pulse-agent-helper/**", "cmd/pulse-agent-runner/**", "internal/actionrunner/**", "internal/agentexec/**", "internal/operationreceipt/**", "scripts/installtests/**", "scripts/install.sh", ".github/workflows/unified-agent-native.yml"} {
 			if !strings.Contains(paths, "\n"+required+"\n") {

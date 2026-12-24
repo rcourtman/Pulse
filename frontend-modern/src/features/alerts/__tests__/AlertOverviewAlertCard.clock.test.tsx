@@ -16,6 +16,7 @@ const getDeliveryDiagnoses = vi.fn<() => Promise<AlertDeliveryDiagnosis[]>>();
 
 vi.mock('@/api/alerts', () => ({
   AlertsAPI: {
+    getHistory: () => Promise.resolve([]),
     get getDeliveryDiagnoses() {
       return getDeliveryDiagnoses;
     },
@@ -140,12 +141,13 @@ describe('Alert overview card clock', () => {
     expect(screen.getByText('Last reading: CPU 91%, 10 mins ago')).toBeInTheDocument();
   });
 
-  it('drops an alert from the 24h count at the next shared tick after it turns 24h old', () => {
+  it('drops an alert from the 24h count at the next shared tick after it turns 24h old', async () => {
     const setActiveAlerts = renderOverview();
     vi.advanceTimersByTime(BETWEEN_TICKS_MS);
 
     const leavesWindowAt = OPENED_AT + 2 * RELATIVE_TIME_TICK_MS + 5_000;
     setActiveAlerts({ old: cpuAlert('old', leavesWindowAt - 86_400_000, Date.now()) });
+    await vi.advanceTimersByTimeAsync(0);
     expect(triggered24h()).toBe('1');
 
     vi.advanceTimersByTime(OPENED_AT + 3 * RELATIVE_TIME_TICK_MS - Date.now());

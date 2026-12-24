@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test as base, type Page } from "@playwright/test";
 
+import { buildShowsFeature } from "./feature-release";
 import { createAuthenticatedStorageState } from "./helpers";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -48,15 +49,42 @@ const HEADER_BUTTON = "infrastructure-map-header-button";
 const DESKTOP_NAV_BREAKPOINT = 1024;
 const FOCUS_RING = "rgb(59, 130, 246)";
 
-const mapEntryForViewport = (page: Page) => {
+// Where the build shows Summary, the map has no entry of its own: it is the
+// other view behind Summary's.
+const mapEntryForViewport = async (page: Page) => {
   const isDesktopNav =
     (page.viewportSize()?.width ?? DESKTOP_NAV_BREAKPOINT) >=
     DESKTOP_NAV_BREAKPOINT;
+  const behindSummary =
+    MAP_STAGE !== "released" || (await buildShowsFeature(page, "summary"));
+  const navTab = behindSummary ? "summary-nav-tab" : NAV_TAB;
+  const headerButton = behindSummary ? "summary-header-button" : HEADER_BUTTON;
   return {
-    visibleEntry: page.getByTestId(isDesktopNav ? NAV_TAB : HEADER_BUTTON),
-    hiddenEntry: page.getByTestId(isDesktopNav ? HEADER_BUTTON : NAV_TAB),
+    behindSummary,
+    visibleEntry: page.getByTestId(isDesktopNav ? navTab : headerButton),
+    hiddenEntry: page.getByTestId(isDesktopNav ? headerButton : navTab),
   };
 };
+
+// Opens the map the way a user does, and returns where Back from it leads.
+async function openMapFromNavigation(page: Page, press: "click" | "tap") {
+  const { behindSummary, visibleEntry, hiddenEntry } =
+    await mapEntryForViewport(page);
+  await expect(visibleEntry).toBeVisible({ timeout: 60_000 });
+  await expect(hiddenEntry).toBeHidden();
+  let previous = pathOf(page);
+  await visibleEntry[press]();
+  if (behindSummary) {
+    await expect(page).toHaveURL(/\/summary$/);
+    previous = pathOf(page);
+    await page
+      .getByRole("navigation", { name: "Summary and Map" })
+      .getByRole("link", { name: "Map", exact: true })
+      [press]();
+  }
+  await expect(page).toHaveURL(/\/map$/);
+  return previous;
+}
 
 type WorkerFixtures = {
   authStorageStatePath: string;
@@ -172,7 +200,7 @@ test.describe("Infrastructure map", () => {
       await openMap(page);
       const heading = page.getByRole("heading", { level: 1, name: "Map" });
       await expect(heading).toBeVisible();
-      const { visibleEntry, hiddenEntry } = mapEntryForViewport(page);
+      const { visibleEntry, hiddenEntry } = await mapEntryForViewport(page);
       await expect(visibleEntry).toBeVisible();
       await expect(hiddenEntry).toBeHidden();
       // A feature in preview says so beside its title.
@@ -228,11 +256,7 @@ test.describe("Infrastructure map", () => {
     await asDevelopmentBuild(page);
     await page.goto("/proxmox/overview", { waitUntil: "domcontentloaded" });
 
-    const { visibleEntry, hiddenEntry } = mapEntryForViewport(page);
-    await expect(visibleEntry).toBeVisible({ timeout: 60_000 });
-    await expect(hiddenEntry).toBeHidden();
-    await visibleEntry.click();
-    await expect(page).toHaveURL(/\/map$/);
+    await openMapFromNavigation(page, "click");
     await expect(page.locator(TILE).first()).toBeVisible({ timeout: 60_000 });
     await expect(
       page.getByRole("heading", { level: 1, name: "Map" }),
@@ -657,7 +681,7 @@ test.describe("Infrastructure map", () => {
 
     await page.goForward();
     await expect.poll(() => pathOf(page)).toBe(href);
-    await mapEntryForViewport(page).visibleEntry.tap();
+    await openMapFromNavigation(page, "tap");
     await expect(search).toHaveValue("");
   });
 
@@ -667,10 +691,7 @@ test.describe("Infrastructure map", () => {
     test.skip(!isPhoneProject(testInfo.project.name), "Requires the narrow overlay");
     await asDevelopmentBuild(page);
     await page.goto("/proxmox/overview", { waitUntil: "domcontentloaded" });
-    const entry = mapEntryForViewport(page).visibleEntry;
-    await expect(entry).toBeVisible({ timeout: 60_000 });
-    const previous = pathOf(page);
-    await entry.tap();
+    const previous = await openMapFromNavigation(page, "tap");
     const networks = page.getByTestId("infrastructure-map-networks-summary");
     await networks.tap();
     const drawer = page.getByTestId("infrastructure-map-drawer");
