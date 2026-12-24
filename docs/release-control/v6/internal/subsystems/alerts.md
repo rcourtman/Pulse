@@ -3271,6 +3271,20 @@ notifications are paused does not delay the alert after they are resumed.
 `TestOutageHeldByHourlyLimitIsAnnouncedWhenTheHourPasses` in
 `internal/alerts/held_notification_test.go` drive real storage outages.
 
+### A deleted Proxmox guest's alerts resolve (24 December 2026)
+
+After a `cluster/resources` poll and its guest checks, `ResolveRemovedGuestAlerts` resolves
+usage and powered-off alerts whose VMID left that instance's inventory. This is an ordinary
+resolution with a recovery, as for a removed agent, Docker host or storage. It needs evidence
+that the guest is gone: the node it was last on must be online in that poll, and the poll must
+have returned at least one guest. An empty inventory can also mean a token without
+`VM.Audit`, so the alert of the only guest stays open after that guest is deleted. The
+node-by-node fallback used when `cluster/resources` fails resolves nothing. A token that
+loses access to only some guests cannot be told from their deletion. Backup and snapshot
+alerts follow their own inventories.
+
+Proof: `internal/monitoring/removed_guest_alert_test.go`.
+
 ### Default thresholds keep a positive trigger's clear below it
 
 PBS, node temperature, agent, Kubernetes, TrueNAS and vSphere global defaults

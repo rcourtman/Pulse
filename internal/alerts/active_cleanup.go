@@ -406,6 +406,46 @@ func (m *Manager) cleanupAlertsForNodes(existingNodes map[string]bool, captureDe
 	return result
 }
 
+// ResolveRemovedGuestAlerts resolves the usage and powered-off alerts of guests
+// that were deleted in Proxmox. Nothing checks a deleted guest again, so its
+// alert would otherwise stay open and keep escalating.
+//
+// presentVMIDs is the instance's guest inventory. onlineNodes names the nodes
+// that inventory can speak for: a guest that is missing together with its node
+// is unknown, not deleted. Backup and snapshot alerts have their own
+// inventories, which outlive the guest.
+func (m *Manager) ResolveRemovedGuestAlerts(instance string, presentVMIDs map[int]struct{}, onlineNodes map[string]struct{}) {
+	m.resolveRemovedAlerts("guest removed", func(alert *Alert) bool {
+		if !isMetricThresholdAlertType(alert.Type) && alert.CanonicalKind != string(alertspecs.AlertSpecKindPoweredState) {
+			return false
+		}
+		guest, ok := parseGuestAlertIdentity(alert.ResourceID)
+		if !ok || guest.instance != instance || !isGuestAlertResourceType(alertMetadataResourceType(alert)) {
+			return false
+		}
+		_, present := presentVMIDs[guest.vmid]
+		_, online := onlineNodes[guest.node]
+		return online && !present
+	})
+}
+
+// resolveRemovedAlerts resolves every active alert whose subject is gone, with
+// a recovery for whoever was told about it.
+func (m *Manager) resolveRemovedAlerts(saveReason string, removed func(*Alert) bool) {
+	var clears alertClearDiagnostics
+	m.mu.Lock()
+	for storageKey, alert := range m.activeAlerts {
+		if alert != nil && removed(alert) {
+			clears.resolveNoLock(m, storageKey)
+		}
+	}
+	m.mu.Unlock()
+	clears.emit()
+	if len(clears) > 0 {
+		m.saveActiveAlertsAsync(saveReason)
+	}
+}
+
 // ClearActiveAlerts removes all active and pending alerts, resetting the manager state.
 func (m *Manager) ClearActiveAlerts() {
 	var eventLogs notificationPolicyDiagnostics
