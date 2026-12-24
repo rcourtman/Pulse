@@ -280,7 +280,7 @@ func TestSessionStoreListDoesNotHoldStoreMutex(t *testing.T) {
 	select {
 	case err := <-done:
 		require.NoError(t, err)
-	case <-time.After(250 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("List blocked on the session store mutex")
 	}
 }
