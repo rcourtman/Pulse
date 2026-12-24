@@ -498,3 +498,60 @@ describe('DockerContainersTable user sorting', () => {
     ]);
   });
 });
+
+describe('DockerContainersTable host filter', () => {
+  const alpha = makeContainer({ id: 'alpha', host: 'host-a' });
+  const bravo = makeContainer({ id: 'bravo', host: 'host-b' });
+  const charlie = makeContainer({ id: 'charlie', host: 'host-c' });
+  const addFilter = () => screen.queryByRole('combobox', { name: 'Filter' });
+
+  it('follows the second host as it arrives and leaves', () => {
+    const [rows, setRows] = createStore([alpha]);
+    renderTable(rows, true);
+    expect(addFilter()).not.toBeInTheDocument();
+
+    setRows([alpha, bravo]);
+    expect(addFilter()).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Host: host-b' })).toBeInTheDocument();
+
+    setRows(reconcile([alpha]));
+    expect(addFilter()).not.toBeInTheDocument();
+  });
+
+  it('keeps an open value list and its typed query through resource updates', async () => {
+    const [rows, setRows] = createStore([alpha, bravo]);
+    renderTable(rows, true);
+    fireEvent.change(addFilter()!, {
+      target: {
+        value: screen.getByRole<HTMLOptionElement>('option', { name: 'Host: host-a' }).value,
+      },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /^Host:/ }));
+    const query = screen.getByRole('textbox', { name: 'Filter Host values' });
+    fireEvent.input(query, { target: { value: 'host-' } });
+
+    setRows([alpha, bravo, charlie]);
+
+    expect(screen.getByRole('textbox', { name: 'Filter Host values' })).toBe(query);
+    expect(query).toHaveValue('host-');
+    expect(screen.getByRole('option', { name: 'host-c' })).toBeInTheDocument();
+  });
+
+  it('keeps a selected host removable when it is the only host left', async () => {
+    const [rows, setRows] = createStore([alpha, bravo]);
+    const { container } = renderTable(rows, true);
+    fireEvent.change(addFilter()!, {
+      target: {
+        value: screen.getByRole<HTMLOptionElement>('option', { name: 'Host: host-a' }).value,
+      },
+    });
+    await screen.findByRole('button', { name: 'Remove Host filter' });
+
+    setRows(reconcile([bravo]));
+    expect(visibleRowOrder(container)).not.toContain('bravo');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Host filter' }));
+    await waitFor(() => expect(visibleRowOrder(container)).toContain('bravo'));
+    expect(addFilter()).not.toBeInTheDocument();
+  });
+});
