@@ -6689,6 +6689,15 @@ limit, flapping, quiet hours, operator policy and destinations.
 Proofs: `internal/alerts/requested_test.go`, `features/alerts/__tests__/helpers.test.ts`,
 `features/alerts/__tests__/deliveryDiagnosisPresentation.test.ts`.
 
+### ZFS device alerts end when the pool recovers (24 December 2026)
+
+Proxmox reports only devices that have a problem, so a recovered pool arrives without any.
+`checkZFSPoolHealth` then clears the pool's device alerts, provided the pool is `ONLINE`
+and has a scan or status line. A pool without either is one whose details could not be
+read, and its device alerts stay.
+
+Proof: `TestZFSDeviceAlertsClearWhenThePoolRecovers`.
+
 ### A warning that turns critical is notified (24 December 2026)
 
 `evaluateCanonicalStatefulAlert` dispatches an alert again when it goes from warning to
