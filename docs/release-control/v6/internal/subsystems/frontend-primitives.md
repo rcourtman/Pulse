@@ -12232,7 +12232,9 @@ existing primitives. Proof: `infrastructureMapDiagram.test.ts`.
 form fields, pill buttons and callouts. No primitive changes. The action origin
 label for a schedule is "From Patrol". `PatrolUpdatesPanel.tsx` sets the same schedule
 for many resources and shares its fields through `PatrolUpdateFields.tsx`.
-`PatrolUpdateGap.tsx` opens the existing command access and update check dialogs.
+`PatrolUpdateGap.tsx` opens the existing command access dialog, or a small dialog
+around the shared `AptCheckInstructions`. It doesn't use the Software updates setup
+guide, which describes a page that release builds leave out.
 
 The Patrol settings page keeps the settings shell, form fields and toggles. Only its
 labels, its order and the self-saving **Everyday checks** toggle changed. Proof:

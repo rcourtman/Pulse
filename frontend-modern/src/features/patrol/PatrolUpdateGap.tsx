@@ -1,7 +1,11 @@
 import { A } from '@solidjs/router';
 import { Match, Show, Suspense, Switch, createSignal, lazy, type Component } from 'solid-js';
+import X from 'lucide-solid/icons/x';
 import type { PatrolUpdateStatus } from '@/api/patrol';
+import { AptCheckInstructions } from '@/components/AptChecks';
 import { buildInfrastructureOnboardingPath } from '@/components/Settings/infrastructureWorkspaceModel';
+import { Button } from '@/components/shared/Button';
+import { Dialog } from '@/components/shared/Dialog';
 import { extractHostCommandAccessContext } from '@/components/shared/hostCommandAccessContext';
 import { useResources } from '@/hooks/useResources';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
@@ -13,7 +17,6 @@ import {
 const EnableRemoteCommandsDialog = lazy(
   () => import('@/components/shared/EnableRemoteCommandsDialog'),
 );
-const UpdateSetupDialog = lazy(() => import('@/features/softwareUpdates/UpdateSetupDialog'));
 
 // A finger gets a tall target without pushing the lines of text apart.
 const LINK_CLASS =
@@ -67,11 +70,33 @@ export const PatrolUpdateGap: Component<{
           <Show
             when={props.status.fix === 'commands'}
             fallback={
-              <UpdateSetupDialog
-                initialKind="machines"
+              <Dialog
+                isOpen
                 onClose={close}
                 returnFocus={() => trigger}
-              />
+                ariaLabel="Turn on update checks"
+                panelClass="max-w-xl"
+              >
+                <header class="flex shrink-0 items-center justify-between border-b border-border px-4 py-2">
+                  <h2 class="text-sm font-medium">Turn on update checks</h2>
+                  <Button
+                    type="button"
+                    size="iconMd"
+                    variant="ghost"
+                    aria-label="Close"
+                    onClick={close}
+                  >
+                    <X class="size-4" aria-hidden="true" />
+                  </Button>
+                </header>
+                <div class="space-y-3 overflow-y-auto p-4 text-xs leading-5 text-muted">
+                  <p>
+                    Turn checks on where the agent runs, not in Pulse. Patrol can use them after the
+                    agent’s next report.
+                  </p>
+                  <AptCheckInstructions />
+                </div>
+              </Dialog>
             }
           >
             <EnableRemoteCommandsDialog
