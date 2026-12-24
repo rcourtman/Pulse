@@ -746,3 +746,39 @@ func TestMetricsHistoryCanonicalUnraidStorageUsesSyncedUnifiedMetrics(t *testing
 		t.Fatalf("expected last point 40.0, got %f", resp.Points[len(resp.Points)-1].Value)
 	}
 }
+
+// Proxmox reports no size for disabled or unreadable storage. A chart that
+// answers "0% now" would contradict the table, which shows no reading.
+func TestMetricsHistoryStorageWithoutSizeHasNoLiveReading(t *testing.T) {
+	setMockModeForTest(t, false)
+	state := models.StateSnapshot{Storage: []models.Storage{
+		{ID: "lab-pve1-offline", Name: "offline", Node: "pve1", Instance: "lab", Type: "nfs", Status: "disabled"},
+		{ID: "lab-pve1-local", Name: "local", Node: "pve1", Instance: "lab", Type: "dir", Status: "available", Enabled: true, Active: true, Total: 100, Used: 40, Free: 60, Usage: 40},
+	}}
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(state)
+	store, err := metrics.NewStore(metrics.DefaultConfig(t.TempDir()))
+	if err != nil {
+		t.Fatalf("metrics.NewStore() error = %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	monitor := &monitoring.Monitor{}
+	setUnexportedField(t, monitor, "metricsStore", store)
+	monitor.SetResourceStore(unifiedresources.NewMonitorAdapter(registry))
+	router := &Router{monitor: monitor}
+	for id, want := range map[string]int{"lab-pve1-offline": 0, "lab-pve1-local": 1} {
+		req := httptest.NewRequest(http.MethodGet, "/api/metrics-store/history?resourceType=storage&resourceId="+id+"&metric=usage&range=24h", nil)
+		rec := httptest.NewRecorder()
+		router.handleMetricsHistory(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status %d: %s", id, rec.Code, rec.Body.String())
+		}
+		var resp metricsHistoryResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("%s: %v: %s", id, err, rec.Body.String())
+		}
+		if len(resp.Points) != want {
+			t.Errorf("%s: %d points from %q, want %d", id, len(resp.Points), resp.Source, want)
+		}
+	}
+}

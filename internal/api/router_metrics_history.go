@@ -896,10 +896,12 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 		case "storage":
 			storage := findStorage(resourceID)
 			if storage != nil {
-				usagePercent := float64(0)
-				if storage.Total > 0 {
-					usagePercent = (float64(storage.Used) / float64(storage.Total)) * 100
+				// Proxmox reports no size for storage that is disabled or cannot
+				// be read. That is no reading, not an empty disk.
+				if storage.Total <= 0 {
+					return points
 				}
+				usagePercent := (float64(storage.Used) / float64(storage.Total)) * 100
 				points["disk"] = monitoring.MetricPoint{Timestamp: now, Value: usagePercent}
 				points["usage"] = monitoring.MetricPoint{Timestamp: now, Value: usagePercent}
 				points["used"] = monitoring.MetricPoint{Timestamp: now, Value: float64(storage.Used)}
@@ -909,6 +911,9 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 			}
 			resource := findUnifiedStorage(resourceID)
 			if resource == nil {
+				return points
+			}
+			if resource.Total <= 0 && resource.Percent <= 0 {
 				return points
 			}
 			usagePercent := resource.Percent
