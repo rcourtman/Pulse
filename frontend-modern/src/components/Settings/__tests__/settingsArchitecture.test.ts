@@ -329,6 +329,14 @@ describe('settings architecture guardrails', () => {
     expect(notice).toContain('unless another role gives them that access');
   });
 
+  it('offers less storage access on every Proxmox VE setup path without choosing it', () => {
+    for (const path of ['pve-setup', 'pve-agent', 'pve-manual']) {
+      expect(nodeModalSetupGuideSectionSource).toContain(`pveBackupsFromPBSOption('${path}')`);
+    }
+    expect(nodeCredentialSlotSource).toContain('get connectedBackupServers()');
+    expect(nodeCredentialSlotSource).not.toContain('setPveBackupsFromPBS');
+  });
+
   it('keeps metadata preview recovery on private dialog-owned presentation', () => {
     const start = ssoProvidersStateSource.indexOf('const fetchMetadataPreview =');
     const previewLifecycle = ssoProvidersStateSource.slice(

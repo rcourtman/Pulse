@@ -57,7 +57,7 @@ role.
 
 | Setup | How to choose it |
 |---|---|
-| Proxmox VE connection dialog | Tick **Pulse reads my backups from a PBS connection** before copying the command |
+| Proxmox VE connection dialog | Tick **Pulse reads my backups from a PBS connection** before copying the command. In **Manual Token Setup**, ticking it hides the storage command |
 | Agent installer (`install.sh`) | Add `--proxmox-backups-from-pbs` |
 | Agent run without the installer | `--proxmox-backups-from-pbs` or `PULSE_PROXMOX_BACKUPS_FROM_PBS=true` |
 | Pulse server installer on a Proxmox VE host | Set `PULSE_AUTO_BACKUP_PERMS=false` |
