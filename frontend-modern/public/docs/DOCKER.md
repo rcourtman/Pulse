@@ -541,7 +541,8 @@ In the Docker host drawer, **Check updates** (and **Update all** when shown) req
   A failed banner does not prove that the original container is running or that
   no change occurred.
 - **Limited verification**: the running replacement is inspected after a short
-  wait and rejected if stopped or explicitly unhealthy. A missing healthcheck
+  wait and rejected if stopped, restarting over and over or explicitly
+  unhealthy. A missing healthcheck
   or a `starting` health status is not proof that the application is ready.
 - **Inspected configuration**: Pulse reuses container settings and mounts; it
   does not reconcile your deployment manager or roll back application data

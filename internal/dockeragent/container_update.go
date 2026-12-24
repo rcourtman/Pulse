@@ -693,6 +693,23 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	if err == nil && verifyInspect.State == nil {
 		err = errors.New("missing replacement state")
 	}
+	keepsRestarting := false
+	if err == nil && wasRunning && verifyInspect.RestartCount > 0 && verifyInspect.State.Running && !verifyInspect.State.Restarting {
+		// A restart policy brings a crashed container straight back, so one
+		// look can land between two crashes and see it running. An image may
+		// restart itself once to finish an upgrade, so only a further restart
+		// counts as a failure.
+		restarts := verifyInspect.RestartCount
+		reportProgress("Container restarted while starting, checking again...")
+		sleepFn(dockerUpdateRestartRecheckDelay)
+		verifyInspect, err = dockerCallWithRetry(ctx, dockerCleanupCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+			return a.docker.ContainerInspect(callCtx, newContainerID)
+		})
+		if err == nil && verifyInspect.State == nil {
+			err = errors.New("missing replacement state")
+		}
+		keepsRestarting = err == nil && verifyInspect.RestartCount > restarts
+	}
 	if err != nil {
 		result.Error = fmt.Sprintf("Failed to inspect new container: %v", annotateDockerConnectionError(err))
 		a.logger.Error().Err(err).Str("container", result.ContainerName).Msg("Failed to inspect new container")
@@ -704,11 +721,18 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	if wasRunning {
 		// Check if running. Docker keeps Running set while a crashed
 		// container waits to be restarted, so restarting counts as a crash.
-		if !verifyInspect.State.Running || verifyInspect.State.Restarting {
+		if !verifyInspect.State.Running || verifyInspect.State.Restarting || keepsRestarting {
 			exitCode := verifyInspect.State.ExitCode
 			stateErr := strings.TrimSpace(verifyInspect.State.Error)
 			failureDetail := a.captureReplacementFailureDetail(ctx, newContainerID, verifyInspect)
 			result.Error = formatReplacementCrashError(exitCode, stateErr, failureDetail)
+			if keepsRestarting {
+				// The exit code reads 0 while the next attempt runs.
+				result.Error = "New container keeps restarting"
+				if failureDetail != "" {
+					result.Error += ": " + failureDetail
+				}
+			}
 			a.logger.Error().
 				Str("container", result.ContainerName).
 				Int("exitCode", exitCode).
@@ -941,7 +965,10 @@ func (a *Agent) pulledImageID(ctx context.Context, imageName string) (string, er
 }
 
 const (
-	dockerUpdateHealthPollInterval = 2 * time.Second
+	// dockerUpdateRestartRecheckDelay outlasts the pause Docker leaves before
+	// its next restart attempt this early in a crash loop.
+	dockerUpdateRestartRecheckDelay = 15 * time.Second
+	dockerUpdateHealthPollInterval  = 2 * time.Second
 	// Docker's default probe settles unhealthy after three 30s intervals, so
 	// this covers default health checks without holding the update open
 	// indefinitely. A check still starting at the cap is reported as such.

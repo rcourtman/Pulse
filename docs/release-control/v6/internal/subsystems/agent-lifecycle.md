@@ -2881,6 +2881,8 @@ also came from the image, because Docker fills in the two together. A changed
 entrypoint keeps its command, and one switched off stays off.
 The stop before a single-container replacement gives the container its own
 stop timeout, never less than 30 seconds and never more than five minutes.
+A replacement that has already restarted is looked at a second time, and one
+that restarted again rolls back even when both looks found it running.
 The agent checks the live daemon for containers that use the target's network
 before a direct update and again after the pull. A new client blocks the
 stop with `docker_network_shared`. Both checks use the reference matching rules in
