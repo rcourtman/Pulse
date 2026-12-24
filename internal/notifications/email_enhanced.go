@@ -888,6 +888,78 @@ func (e *EnhancedEmailManager) sendViaProviderWithAddresses(msg []byte, addresse
 	}
 }
 
+// EmailRecipientsRefusedError means the server accepted the message for at
+// least one recipient and permanently refused the listed ones. Sending again
+// would only duplicate the message for the recipients that already have it.
+type EmailRecipientsRefusedError struct {
+	Recipients []string
+	Err        error
+}
+
+func (e *EmailRecipientsRefusedError) Error() string {
+	return fmt.Sprintf("the mail server refused %s, other recipients were sent the message: %v",
+		strings.Join(e.Recipients, ", "), e.Err)
+}
+func (e *EmailRecipientsRefusedError) Unwrap() error { return e.Err }
+
+// sendMessage authenticates and sends one message on a session that has
+// completed EHLO and any TLS negotiation.
+func (e *EnhancedEmailManager) sendMessage(client *smtp.Client, msg []byte, addresses resolvedEmailAddresses) error {
+	auth, err := e.negotiateAuth(client)
+	if err != nil {
+		return fmt.Errorf("SMTP auth negotiation failed: %w", err)
+	}
+	if auth != nil {
+		if err = client.Auth(auth); err != nil {
+			return fmt.Errorf("SMTP auth failed: %w", err)
+		}
+	}
+
+	if err = client.Mail(addresses.from.Address); err != nil {
+		return fmt.Errorf("MAIL FROM failed: %w", err)
+	}
+
+	// One dead address must not keep the message from everybody else. A
+	// temporary refusal still ends the attempt before DATA, so the retry can
+	// reach every recipient without duplicates.
+	recipients := envelopeRecipients(addresses.to)
+	var refused []string
+	var refusal error
+	for _, to := range recipients {
+		if err = client.Rcpt(to); err != nil {
+			err = fmt.Errorf("RCPT TO failed for %s: %w", to, err)
+			var reply *textproto.Error
+			if !errors.As(err, &reply) || reply.Code < 500 {
+				return err
+			}
+			refused = append(refused, to)
+			if refusal == nil {
+				refusal = err
+			}
+		}
+	}
+	if len(refused) == len(recipients) {
+		return refusal
+	}
+
+	w, err := client.Data()
+	if err != nil {
+		return fmt.Errorf("DATA command failed: %w", err)
+	}
+	if _, err = w.Write(msg); err != nil {
+		return fmt.Errorf("message write failed: %w", err)
+	}
+	if err = w.Close(); err != nil {
+		return fmt.Errorf("message close failed: %w", completedEmailError(err))
+	}
+
+	finishAcceptedSMTPSession(client)
+	if len(refused) > 0 {
+		return FailWithClass(NotificationFailureRejected, &EmailRecipientsRefusedError{Recipients: refused, Err: refusal})
+	}
+	return nil
+}
+
 // sendTLS sends email over TLS connection
 func (e *EnhancedEmailManager) sendTLS(addr string, msg []byte, addresses resolvedEmailAddresses) error {
 	tlsConfig := &tls.Config{
@@ -920,43 +992,7 @@ func (e *EnhancedEmailManager) sendTLS(addr string, msg []byte, addresses resolv
 		return fmt.Errorf("SMTP EHLO failed: %w", err)
 	}
 
-	auth, err := e.negotiateAuth(client)
-	if err != nil {
-		return fmt.Errorf("SMTP auth negotiation failed: %w", err)
-	}
-	if auth != nil {
-		if err = client.Auth(auth); err != nil {
-			return fmt.Errorf("SMTP auth failed: %w", err)
-		}
-	}
-
-	if err = client.Mail(addresses.from.Address); err != nil {
-		return fmt.Errorf("MAIL FROM failed: %w", err)
-	}
-
-	for _, to := range envelopeRecipients(addresses.to) {
-		if err = client.Rcpt(to); err != nil {
-			return fmt.Errorf("RCPT TO failed for %s: %w", to, err)
-		}
-	}
-
-	w, err := client.Data()
-	if err != nil {
-		return fmt.Errorf("DATA command failed: %w", err)
-	}
-
-	_, err = w.Write(msg)
-	if err != nil {
-		return fmt.Errorf("message write failed: %w", err)
-	}
-
-	err = w.Close()
-	if err != nil {
-		return fmt.Errorf("message close failed: %w", completedEmailError(err))
-	}
-
-	finishAcceptedSMTPSession(client)
-	return nil
+	return e.sendMessage(client, msg, addresses)
 }
 
 // sendStartTLS sends email using STARTTLS
@@ -993,45 +1029,9 @@ func (e *EnhancedEmailManager) sendStartTLS(addr string, msg []byte, addresses r
 		return fmt.Errorf("STARTTLS failed: %w", err)
 	}
 
-	// Negotiate auth after STARTTLS — the server re-advertises capabilities
-	// and we can now see what AUTH mechanisms are available
-	auth, err := e.negotiateAuth(client)
-	if err != nil {
-		return fmt.Errorf("SMTP auth negotiation failed: %w", err)
-	}
-	if auth != nil {
-		if err = client.Auth(auth); err != nil {
-			return fmt.Errorf("SMTP auth failed: %w", err)
-		}
-	}
-
-	if err = client.Mail(addresses.from.Address); err != nil {
-		return fmt.Errorf("MAIL FROM failed: %w", err)
-	}
-
-	for _, to := range envelopeRecipients(addresses.to) {
-		if err = client.Rcpt(to); err != nil {
-			return fmt.Errorf("RCPT TO failed for %s: %w", to, err)
-		}
-	}
-
-	w, err := client.Data()
-	if err != nil {
-		return fmt.Errorf("DATA command failed: %w", err)
-	}
-
-	_, err = w.Write(msg)
-	if err != nil {
-		return fmt.Errorf("message write failed: %w", err)
-	}
-
-	err = w.Close()
-	if err != nil {
-		return fmt.Errorf("message close failed: %w", completedEmailError(err))
-	}
-
-	finishAcceptedSMTPSession(client)
-	return nil
+	// sendMessage negotiates auth after STARTTLS, when the server has
+	// re-advertised its capabilities and AUTH mechanisms.
+	return e.sendMessage(client, msg, addresses)
 }
 
 // TestConnection tests the email server connection
@@ -1126,43 +1126,7 @@ func (e *EnhancedEmailManager) sendPlain(addr string, msg []byte, addresses reso
 		return fmt.Errorf("SMTP EHLO failed: %w", err)
 	}
 
-	auth, err := e.negotiateAuth(client)
-	if err != nil {
-		return fmt.Errorf("SMTP auth negotiation failed: %w", err)
-	}
-	if auth != nil {
-		if err = client.Auth(auth); err != nil {
-			return fmt.Errorf("SMTP auth failed: %w", err)
-		}
-	}
-
-	if err = client.Mail(addresses.from.Address); err != nil {
-		return fmt.Errorf("MAIL FROM failed: %w", err)
-	}
-
-	for _, to := range envelopeRecipients(addresses.to) {
-		if err = client.Rcpt(to); err != nil {
-			return fmt.Errorf("RCPT TO failed for %s: %w", to, err)
-		}
-	}
-
-	w, err := client.Data()
-	if err != nil {
-		return fmt.Errorf("DATA command failed: %w", err)
-	}
-
-	_, err = w.Write(msg)
-	if err != nil {
-		return fmt.Errorf("message write failed: %w", err)
-	}
-
-	err = w.Close()
-	if err != nil {
-		return fmt.Errorf("message close failed: %w", completedEmailError(err))
-	}
-
-	finishAcceptedSMTPSession(client)
-	return nil
+	return e.sendMessage(client, msg, addresses)
 }
 
 // The successful final DATA reply has transferred responsibility for the

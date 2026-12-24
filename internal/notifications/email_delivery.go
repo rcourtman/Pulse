@@ -1,6 +1,7 @@
 package notifications
 
 import (
+	"errors"
 	"fmt"
 	"html"
 	"strings"
@@ -21,6 +22,17 @@ func alertListThreadID(alertList []*alerts.Alert) string {
 	return alertThreadMessageID(alertList[0].ID, alertList[0].StartTime)
 }
 
+// deliveredToSomeRecipients settles an alert email that reached at least one
+// recipient as delivered, so it is not sent twice and its recovery follows.
+// The refusal is already logged, and a test email still reports it.
+func deliveredToSomeRecipients(err error) error {
+	var refused *EmailRecipientsRefusedError
+	if errors.As(err, &refused) {
+		return nil
+	}
+	return err
+}
+
 // sendGroupedEmail sends a grouped email notification
 func (n *NotificationManager) sendGroupedEmail(config EmailConfig, alertList []*alerts.Alert) error {
 
@@ -31,7 +43,7 @@ func (n *NotificationManager) sendGroupedEmail(config EmailConfig, alertList []*
 	subject, htmlBody, textBody := EmailTemplateWithBranding(alertList, false, n.publicURL, config.Branding())
 
 	// Send using HTML-aware method
-	return n.sendThreadedHTMLEmailWithError(subject, htmlBody, textBody, alertListThreadID(alertList), config)
+	return deliveredToSomeRecipients(n.sendThreadedHTMLEmailWithError(subject, htmlBody, textBody, alertListThreadID(alertList), config))
 }
 
 func (n *NotificationManager) sendResolvedEmail(config EmailConfig, alertList []*alerts.Alert, resolvedAt time.Time) error {
@@ -54,7 +66,7 @@ func (n *NotificationManager) sendResolvedEmail(config EmailConfig, alertList []
 	}
 	subject = resolvedEmailSubjectWithBranding(alertList, branding)
 
-	return n.sendThreadedHTMLEmailWithError(subject, htmlBody, textBody, alertListThreadID(alertList), config)
+	return deliveredToSomeRecipients(n.sendThreadedHTMLEmailWithError(subject, htmlBody, textBody, alertListThreadID(alertList), config))
 }
 
 // sendEmail sends an email notification
