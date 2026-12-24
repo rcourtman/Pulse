@@ -162,7 +162,7 @@ You can also set `adaptivePollingEnabled` (and related interval fields) in `syst
 
 ### What changes when it is on
 Adaptive polling replaces the Proxmox VE, PBS and PMG polling intervals
-(Settings → General → Monitoring cadence, `PBS_POLLING_INTERVAL`,
+(Settings → System → General → Monitoring cadence, `PBS_POLLING_INTERVAL`,
 `PMG_POLLING_INTERVAL`) for those platforms. Each successful poll resets an
 instance's staleness score, so the scheduler stretches a healthy instance's
 interval toward `ADAPTIVE_POLLING_MAX_INTERVAL`. With the defaults, healthy

@@ -6,8 +6,9 @@ Assistant have. Claude Desktop, Claude Code, OpenCode, other MCP clients, and
 plain HTTP consumers can all drive it.
 
 This page explains what those endpoints offer and what ships to help you
-connect to them. Open **Settings → API Access → Agent integrations** to inspect
-your running instance's manifest and generate a client configuration.
+connect to them. Open **Settings → Pulse Intelligence → External agents** and
+choose **Show connector setup** to inspect your running instance's manifest and
+generate a client configuration.
 
 **Start read-only.** Connecting an external client is a separate trust decision:
 it can read infrastructure context and, with broader credentials, change

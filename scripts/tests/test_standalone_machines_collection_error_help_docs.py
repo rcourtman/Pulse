@@ -29,14 +29,10 @@ class StandaloneMachinesCollectionErrorHelpDocsTest(unittest.TestCase):
             faq.split("### No data showing?\n", 1)[1].split("\n### ", 1)[0]
         )
         for phrase in (
-            "explicit `error`, `failed`, or `unauthorized` status",
-            "separate table banner lists those hosts (`Agent collection failed for <host> (<age>). CPU, memory, disk, and sensor readings shown are last known values until collection recovers.`)",
-            "amber **Collection error** indicator",
-            "`Collection error · <age>` (or `Collection error` when no report age is known) on desktop and phones without clipping",
-            "**Agent** column marks the version `(error)`",
-            "expanded details and deferred History read `Agent collection failed.` (or `Agent authentication failed.` for `unauthorized`)",
-            "machine search matches both `collection error` and `stale data` (while `collection error` excludes merely quiet stale hosts)",
-            "Explicit `stale` status stays under quiet staleness even if an older error lingers.",
+            "`Agent collection failed for <host>`",
+            "`Agent authentication failed.` means Pulse refused its token",
+            "**Collection error** or **Poll failed**: Pulse tried and got an error",
+            "When Pulse loses contact with a source, it keeps the last values it received on screen and marks them. They are last known, not current.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)

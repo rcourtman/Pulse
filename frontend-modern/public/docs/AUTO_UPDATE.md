@@ -10,9 +10,7 @@ becomes stable.
 Eligible agents update asynchronously through their own update client. A
 server update changes their target version but does not prove fleet convergence.
 For PVE, legacy, disabled, or failed agent updates, use **Agent Doctor** at
-`/settings/infrastructure/agent-doctor` (legacy
-`/settings/infrastructure?agentDoctor=1` links still open the same page) or the
-installer in **Settings → Infrastructure → Install on a host**. See
+`/settings/infrastructure/agent-doctor` or the installer in **Settings → Infrastructure → Install on a host**. See
 [Unified Agent](UNIFIED_AGENT.md#auto-update).
 
 ## Supported Deployment Types
@@ -132,66 +130,77 @@ scheduled poll or agent report, including normal retry delays.
 - **Agents:** Open the host in **Machines**. Check that **Last seen** advances
   and that the agent reading you need has a new sample. A new check-in alone
   does not prove that reading arrived. Server updates do not update the agent.
-  Relative ages across **Machines** (**Last seen**), **Settings →
-  Infrastructure → Connections** activity ages, **Agent Doctor** freshness
-  targets, live WebSocket auto-registration notifications, and stale or
-  **Poll failed** banners are anchored to live server wall time from
-  non-cached HTTP `Date` headers and WebSocket `pong` heartbeats rather than
-  your browser's local clock, so a skewed workstation clock (such as a one-hour
-  DST offset) does not falsely mark freshly restarted connections or agents as
-  stale or drop live auto-registration notices.
-  On Docker hosts whose agent runs this release, image-update registry lookups
-  share a two-minute per-cycle budget (at most 60 seconds per lookup), and an
-  incomplete cycle fails rather than sending a partial container list, so a slow
-  registry does not drop containers from the host. If you reinstalled an agent
-  and commands or re-registration fail because an older bound token still owns
-  the host, the server warning names the conflicting token IDs and names
-  (`bound_by_token_ids` and `bound_by_token_names`) so you can revoke the old
-  token in **Settings → Security → API Access** instead of reinstalling again
-  (see [Commands enabled, but remote control is blocked](UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked)).
-  On Windows hosts, agent updates stage `pulse-agent-*.exe` and retry transient
-  pre-start access or file-contention errors within the identity probe deadline
-  while still refusing persistent denials or failed validation before replacing
-  the binary (see [Auto-update](UNIFIED_AGENT.md#auto-update)). On upgraded
-  Linux agents, APT package-update checks are off by default until you opt in on
-  each machine (`PULSE_ENABLE_APT_UPDATE_CHECKS=true`). Open **Settings →
-  Infrastructure → Package update checks (APT)** to review per-agent status
-  and instructions for turning checks on or off. A missing package count
-  means unknown rather than zero updates.
 - **Alerts:** In **Alerts → Overview**, look for the live summary on an open
   threshold alert to change after restart, for example to **now, recovering**.
   **Last reading:** marks a stale value. A saved alert message, an unchanged
-  summary or an empty list does not confirm a new evaluation. System, watchdog,
-  backup, storage, and availability alerts use plain-language labels
-  (**Monitoring stalled**, **Watchdog Delivery**, **Monitoring Interruption**,
-  **Watchdog State**, **Notification Delivery**, **Backup Evaluation**,
-  **Metrics Persistence**, and **Availability Check**) and link directly to
-  recovery actions (**Check monitoring progress**, **Review delivery activity**,
-  **Open external watchdog**, **check monitoring recovery steps**, **Open
-  Proxmox Backups**, and **Check metrics storage health**). In **Alerts →
-  History**, alerts that closed without recovering are marked **moved to
-  agent**, **runtime muted**, or **closed** rather than **resolved**. If you
-  updated during an active `resource_and_descendants` maintenance window, Pulse
-  publishes missing Proxmox VE/PBS poll resources and resolves Docker container
-  ancestry before evaluating startup alerts so the window continues suppressing
-  restart noise. Also check that resources you expect to alert are not left in
-  **Alerts muted**, **Expected offline**, or **Retired** mode (shown as badges
-  with direct **Resume monitoring** / **Resume normal monitoring** controls in
-  Backups and Alerts). In a resource drawer's **Operator overrides** section,
-  if saved overrides fail to load, Pulse pauses edits with **Retry overrides**
-  instead of showing empty defaults, and **Clear all overrides** asks for inline
-  confirmation before removing them. If a notification was due,
-  [check delivery separately](ALERTING.md#choose-where-notifications-go): in
-  **Alerts → Notifications** (`/alerts/notifications`), non-retryable delivery
-  failures are tagged **Not retried**, while bursts hitting Pulse's local email
-  per-minute rate limit are queued to retry after the one-minute window resets
-  rather than dead-lettering immediately. Notification webhooks also enforce
-  Pulse's cloud metadata and credential endpoint floor ahead of any private-CIDR
-  allowlist in **Settings → System → Network → Webhook Security → Allowed
-  Private IP Ranges for Webhooks** (see [Webhooks](WEBHOOKS.md)). Don't trigger
-  an alert or send a Test just to check the update.
+  summary or an empty list does not confirm a new evaluation. If a notification
+  was due, [check delivery separately](ALERTING.md#choose-where-notifications-go).
+  Don't trigger an alert or send a Test just to check the update.
 
-If Pulse runs in a memory-limited Proxmox LXC, check that the same guests and
+#### If an agent or container looks wrong
+
+- **An agent looks stale but you know it is reporting.** Your own computer's clock
+  is not the cause. Ages in **Machines**, **Settings → Infrastructure → Connections**,
+  **Agent Doctor** and live WebSocket auto-registration notifications are
+  anchored to live server wall time from non-cached HTTP `Date` headers and
+  WebSocket `pong` heartbeats, so a skewed workstation clock does not change them.
+- **Commands or re-registration fail after you reinstalled an agent.** An older
+  bound token may still own the host. The server warning names the conflicting
+  tokens (`bound_by_token_ids` and `bound_by_token_names`). Revoke the old one in
+  **Settings → Security → API Access** instead of reinstalling again. See
+  [Commands enabled, but remote control is blocked](UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked).
+- **A Docker host stops updating.** On Docker hosts with a current agent, image-update
+  registry lookups share a two-minute per-cycle budget (at most 60 seconds per
+  lookup). An incomplete cycle fails rather than sending a partial container list,
+  so a slow registry does not make containers disappear.
+- **The pending APT package count is missing.** This means unknown, not zero. After
+  an upgrade from an older Linux agent, these checks are off until you opt in on
+  each machine (`PULSE_ENABLE_APT_UPDATE_CHECKS=true`). Open **Settings →
+  Infrastructure → Package update checks (APT)** for each agent's status and the
+  steps to turn checks on or off.
+- **A Windows agent did not update.** The agent stages the new version as
+  `pulse-agent-*.exe` and retries brief access or file-in-use errors. A persistent
+  refusal leaves the old agent running. See
+  [Auto-update](UNIFIED_AGENT.md#auto-update).
+
+#### If alerts look wrong
+
+- **An alert is about Pulse itself.** These labels name the part to check, and each
+  alert links to the next step:
+
+  | Alert label | Link to follow |
+  |---|---|
+  | **Monitoring stalled** | **Check monitoring progress** |
+  | **Notification Delivery** | **Review delivery activity** |
+  | **Watchdog Delivery** | **Open external watchdog** |
+  | **Monitoring Interruption**, **Watchdog State** | **Open external watchdog** or **check monitoring recovery steps** |
+  | **Backup Evaluation** | **Open Proxmox Backups** |
+  | **Metrics Persistence** | **Check metrics storage health** |
+
+  An **Availability Check** alert is about a target you monitor, not Pulse.
+- **A resource you expect to alert stays quiet.** Check that it is not in
+  **Alerts muted**, **Expected offline**, or **Retired** mode. Use **Resume
+  monitoring** / **Resume normal monitoring** in Backups or Alerts to undo that.
+  An active `resource_and_descendants` maintenance window also keeps suppressing
+  alerts across the restart.
+- **An alert closed but is not marked resolved.** In **Alerts → History**, **moved
+  to agent**, **runtime muted** and **closed** mean the alert ended without a
+  recovery.
+- **Operator overrides do not load.** Pulse pauses edits and shows **Retry
+  overrides** instead of empty defaults. Use that first. **Clear all overrides**
+  removes the saved ones, after a confirmation.
+- **A notification did not arrive.** Look in **Alerts → Notifications**
+  (`/alerts/notifications`). **Not retried** marks a failure that Pulse will not
+  attempt again. Emails held back by Pulse's local email per-minute rate limit are
+  retried after the one-minute window resets.
+- **A webhook to an internal address is refused.** Pulse applies its cloud metadata
+  and credential endpoint floor ahead of any private-CIDR allowlist, so
+  **Settings → System → Network → Webhook Security → Allowed Private IP Ranges for
+  Webhooks** cannot open those endpoints. See [Webhooks](WEBHOOKS.md).
+
+#### On a memory-limited Proxmox LXC
+
+Check that the same guests and
 any backup datastores you already monitor report again. Before widening the
 rollout, [compare memory and polling at the same limit and workload](PRODUCTION_SECURITY.md#production-rollout-checklist).
 If Pulse stops, use the [memory-stop checks](TROUBLESHOOTING.md#after-a-memory-cgroup-kill).
@@ -225,7 +234,29 @@ Unattended updates use one of two host mechanisms, detected automatically and re
 
 - **Community systemd / Proxmox VE hosts (`mechanism: "systemd_timer"`):** uses the installed systemd timer (`pulse-update.timer`, daily at `02:00` plus up to 4 hours of random delay) and host helper `/usr/local/bin/pulse-auto-update.sh` (or `<service>-auto-update.sh`). Saving the UI preference does not provision or start a missing timer. Check the existing deployment rather than editing `system.json` or creating another update service to make the preference take effect. Current helpers declare `PULSE_AUTO_UPDATE_CHANNELS="stable rc"` and support both **Stable** and opt-in **Preview** (`rc`) runs. Older helpers report `previewReason: "helper_outdated"` and remain stable-only until refreshed by the server installer.
 - **Activated Pulse Pro systemd / Proxmox VE hosts (`mechanism: "in_app"`):** uses Pulse Pro's built-in in-process overnight updater through the authenticated license download broker rather than `pulse-update.timer` or `pulse-auto-update.sh`. It requires an activated Pro license and a writable binary directory (`pro_not_activated` or `binary_not_writable` otherwise). Once per day inside a deterministic per-install slot between `02:00` and `06:00` local time (persisted in `pro-auto-update-state.json` under `PULSE_DATA_DIR`), it checks the selected channel (`stable` or opt-in `rc`), skips major upgrades automatically, verifies the Pro edition binary, signature, and checksum, drains active work before replacing the binary, and suppresses a release that fails to apply or fails to start on restart (`suppressedVersion`) until a newer release ships.
-- **Unsupported hosts and host veto:** **Automatic Updates** is disabled in the UI with a specific reason for Docker (`docker`), source builds (`source_build`), unsupported deployments (`unsupported_deployment`), missing or disabled timers (`timer_not_installed`, `timer_disabled`), missing host helpers (`helper_missing`), and the host-level environment veto (`env_disabled`). Setting `PULSE_DISABLE_AUTO_UPDATE=true` (also accepts `1` or `yes`) on the server host disables unattended updates for both Community and Pulse Pro installations and makes `POST /api/system/settings/update` reject enabling `autoUpdateEnabled` with HTTP `409` (`env_locked`).
+
+#### Automatic Updates is unavailable
+
+Settings disables **Automatic Updates** and shows why. The API reports the same
+cause as a `reason` in `autoUpdateCapability`.
+
+| Message in Settings | API reason | What to do |
+|---|---|---|
+| Automatic updates require the Pulse systemd update timer. | `timer_not_installed` | On a server that the Pulse installer set up, run the [signed server installer](INSTALL.md#2-bare-metal--systemd) for your version with `--enable-auto-updates` added. |
+| The host pulse-update.timer systemd unit is disabled. | `timer_disabled` | If you did not [pause it on purpose](#pause-further-unattended-attempts-without-stopping-pulse), run `sudo systemctl enable --now pulse-update.timer` on the server. |
+| The host auto-update helper script is missing. | `helper_missing` | Re-run the signed server installer for your version to restore it. |
+| This host has an older auto-update script that only installs stable releases. | `helper_outdated` (as `previewReason`) | Only Preview updates are affected. Run the signed server installer once to refresh the script. |
+| Activate your Pulse Pro license before enabling automatic updates. | `pro_not_activated` | Activate the licence in **Settings → System → Plans & Billing**. |
+| The Pulse binary directory is not writable by the service user. | `binary_not_writable` | Update manually, or correct the ownership of the installation directory. |
+| Automatic updates are disabled by the PULSE_DISABLE_AUTO_UPDATE environment variable on this host. | `env_disabled` | An administrator turned them off for this host. Remove the variable from the server's service environment and restart Pulse to allow them. |
+| Automatic updates are managed by your container deployment. | `docker` | [Update the image](DOCKER.md#-updates) instead. |
+| Automatic updates are unavailable for source builds. | `source_build` | [Build and install](#source-build) the new version yourself. |
+| Automatic updates are only supported on systemd and Proxmox VE host installations. | `unsupported_deployment` | Use the update method for your deployment. |
+
+Do not use the public installer to repair a private Pro server. It would replace
+the Pro build.
+
+Setting `PULSE_DISABLE_AUTO_UPDATE=true` (also accepts `1` or `yes`) on the server host disables unattended updates for both Community and Pulse Pro installations and makes `POST /api/system/settings/update` reject enabling `autoUpdateEnabled` with HTTP `409` (`env_locked`).
 
 For a failed or uncertain unattended update, use
 [timer-only containment](#pause-further-unattended-attempts-without-stopping-pulse)
@@ -413,10 +444,9 @@ low-space fallback. Use the `backup_path` recorded for the actual update in
 `update-history.jsonl`, rather than guessing a timestamp. The updater retains
 the most recent three snapshots; a `/tmp` snapshot may also be lost on reboot.
 
-Snapshot scope is version-specific. The published **v6.4.5** and
-**v6.4.6-rc.1** in-app updaters use the limited installation snapshot described
-below. Do not assume a backup made by another updater version has the same
-contents or restore behaviour.
+The in-app updater makes the limited installation snapshot described below. Snapshot
+scope is version-specific: do not assume a backup made by another updater
+version has the same contents or restore behaviour.
 
 The limited snapshot copies the running server binary, available `VERSION` and
 `.env` files, and available `data/` and `config/` directories under
@@ -551,9 +581,12 @@ All server update and Pro runtime switch routes require **instance administrator
 ## Troubleshooting
 
 ### Update button not showing
-1. Check if your deployment supports auto-update
-2. Verify an update is actually available
-3. Ensure you have the latest frontend loaded (hard refresh)
+1. Check that your deployment [supports in-app updates](#supported-deployment-types).
+2. Sign in as an instance administrator. Other sessions cannot install updates.
+3. In **Settings → System → Updates**, select **Check Now** and confirm that an
+   update is available. An **Update blocked** badge means an
+   [upgrade check](#upgrade-checks) needs attention first.
+4. Reload the page with a hard refresh.
 
 ### Update failed
 
@@ -613,8 +646,7 @@ or LXC hang, treat it as this stall and use the steps below.
 The in-app updater sizes and extracts the release archive while the Pulse server
 is still running, so live server memory plus extraction can exhaust container
 memory and swap. Earlier Pulse versions could also stage and extract the
-update in a RAM-backed `/tmp` (`tmpfs`), because in an LXC that `/tmp` reports
-the host's memory as free space. The version this guide ships with stages on
+update in a RAM-backed `/tmp` (`tmpfs`). The version this guide ships with stages on
 disk whenever a disk location has room. The updater that runs is the one in
 the version you are updating from, so an update started from an earlier
 version can still use `/tmp`.
@@ -631,7 +663,7 @@ version can still use `/tmp`.
    Pulse LXC or host before trying again:
 
    ```bash
-   df -hT / /tmp /var/lib/pulse
+   df -hT / /tmp /etc/pulse
    ```
 
    Substitute your effective `PULSE_DATA_DIR` if customised. Confirm free disk

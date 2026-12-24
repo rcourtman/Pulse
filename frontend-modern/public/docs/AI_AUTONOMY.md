@@ -40,7 +40,7 @@ On Pro, an install that has never chosen a mode runs **Ask first**, so new warni
 
 ### Configuration
 
-**UI:** Patrol → Patrol mode
+**UI:** **Patrol → Overview → Mode and automation**
 
 **API:** Use an **instance-wide** (unbound or `default`-bound) administrator API token with `settings:write` in the
 [private header file](API.md#api-token-recommended). This endpoint requires

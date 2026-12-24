@@ -16,7 +16,17 @@ Open it from the **Map** tab on the left of the navigation bar (or the **Map** b
 | **By role** boxes | Guests and containers grouped by purpose (**Media**, **Monitoring**, **Security**, and so on), with **Storage**, **Backups** and **Hardware** underneath |
 | **Checks** | Availability checks on websites, services, machines without an agent and other devices |
 
-Switch between **By host** and **By role** in the toolbar at any time. Your layout (**By host** or **By role**), density (**Detailed** or **Compact**) and **Live traffic** preference are saved automatically in your browser (while **Hide names** and temporary filters always reset on reload). In **By host** view, horizontal cards show each guest's VLAN accent stripe, VM or CT ID, last IPv4 octet, published ports and live rate or route. Host headers show platform and OS identity, host temperature (highlighted at 75 °C and above), GPU pills, **BUSY** NIC saturation, **DOWN** link counts, concise attention summary pills (`DISK`, `CPU`, `MEMORY`, `SMART`, `REBUILD`, alerts) and a platform-aware workload count (`guests`, `containers`, `pods`, `apps`, `VMs` or `workloads`). In **Detailed** mode, hosts with physical disk sensors also show a `DISKS` summary strip at the foot of the card. Clicking any host header opens that host's inspector drawer with its active warning reasons, local storage pools and workloads, plus a direct link to the host page. Inline storage pool bars surface **REBUILD**, **DEGRADED**, **FAULTED** and `<count> ERR` badges directly on affected pools. Connectors scale with reported NIC speed (`10G`, `2.5G`, `1G`, `100M`), take a single-network host's network colour or turn amber when saturated, and hover arcs draw static curved links (up to six links can show labels where space allows). **Save image** exports whichever layout and active filter you are viewing, including the link-speed key when speeds are collected.
+Switch between **By host** and **By role** in the toolbar at any time. Your browser saves the layout, the density (**Detailed** or **Compact**) and the **Live traffic** choice. **Hide names** and filters reset when you reload the page.
+
+In **By host** view:
+
+- **Guest cards** show the VLAN accent stripe, VM or CT ID, last IPv4 octet, published ports, and live rate or route.
+- **Host headers** show the platform and OS, host temperature (highlighted at 75 °C and above), GPU pills, **BUSY** NIC saturation, **DOWN** link counts, short warning pills (`DISK`, `CPU`, `MEMORY`, `SMART`, `REBUILD`, alerts) and a workload count (`guests`, `containers`, `pods`, `apps`, `VMs` or `workloads`). Click a header to open that host's inspector, with its warning reasons, storage pools, workloads and a link to the host page.
+- **Physical disks** appear in a `DISKS` summary strip at the foot of the card in **Detailed** mode, on hosts with disk sensors.
+- **Storage pool bars** show **REBUILD**, **DEGRADED**, **FAULTED** and `<count> ERR` badges on the affected pool.
+- **Connectors** get thicker with the reported NIC speed (`10G`, `2.5G`, `1G`, `100M`). They take the network's colour on a single-network host and turn amber when saturated.
+
+**Save image** exports the layout and active filter you are viewing, with the link-speed key when speeds are collected.
 
 In **By host** view every host hangs off one line from its network. Where a
 short host would leave a gap beside a tall one, the short hosts are stacked in a
@@ -59,17 +69,16 @@ last received report rather than current conditions. The banner updates across
 **By host** and **By role** layouts and active search or filters, hides when you
 filter down to current-only resources or zero matches, avoids naming resources
 and redacts raw error details when **Hide names** is enabled, and
-clears automatically once fresh telemetry arrives. Map freshness checks, the
-`Last sample <age>` pill, and inspector backup ages measure elapsed time
-against live Pulse server wall time (synced from same-origin non-cached HTTP
-`Date` headers and WebSocket `pong` timestamps) rather than raw workstation
-browser time, re-evaluating as soon as a server clock sample arrives so a fast
-or slow browser clock cannot trigger false estate-wide staleness. Published
-releases through `v6.10.0` do not yet include this server-clock anchoring and
-still compare timestamps against the browser clock. When there is more than one
+clears automatically once fresh telemetry arrives.
+
+The map, its `Last sample <age>` pill and backup ages use the Pulse server's
+clock, so a wrong clock on your computer cannot make the whole map look stale.
+
+When there is more than one
 network, a coloured mark beside a tile matches the dot on its network's pill.
 
-Patrol's mark at the bottom right of a tile means [Patrol](AI.md) looks after it.
+From `v6.12.0`, Patrol's mark at the bottom right of a tile means
+[Patrol](AI.md) looks after it.
 The mark is fainter where Patrol only makes its regular checks and stronger where
 you gave it an instruction. An amber dot means something needs you. When Patrol
 finishes looking at everything, the marks light up one after the other, unless
