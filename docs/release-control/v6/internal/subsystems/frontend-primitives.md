@@ -5818,6 +5818,15 @@ FilterToolbar.test.tsx covers the live segmented-control label projection and
 forwarded selection at the shared wrapper boundary;
 the Machines clock/selection control exercises the production toolbar on desktop
 and touch-phone browsers.
+Counted filter buttons say what they show (24 December 2026). A `FilterButtonGroup`
+option with a count no longer has an `aria-label`. The button showed "Critical" beside
+"11" and was labelled "Critical, 11", which WCAG 2.5.3 counts as a label that leaves out
+the visible text. The same name is now hidden text inside the button and the visible
+label and count are `aria-hidden`, so what a screen reader says is unchanged. An option
+without a count, or with its own `ariaLabel` or `visualLabel`, is as before. Proof:
+`FilterButtonGroup.test.tsx`, and `83-product-trust-accessibility.spec.ts`, which waits
+for the alerts, and so the filters, before it scans the page. The button that opens a
+Summary card is named the same way, because its "+32" was missing from its `aria-label`.
 Attention sort classifies once per resource per call, preserving priority and
 numeric-name ordering without keeping a cross-call status cache. Debug source
 summaries read current status/error/last-seen by section ID, not a record captured
@@ -12489,3 +12498,9 @@ from `getPlatformIcon`, bars are the shared `ProgressBar` and dots the shared `S
 row has a colour behind it only while there are three or fewer, and always says Critical in
 words. `EstateViewTabs.tsx` stands closer to the page's top edge from the `sm` width up. No shared
 component changes. Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.
+
+### Release notes can open Summary (24 December 2026)
+
+`whatsNewModel.ts` accepts `/summary` as the page of a release note, only in builds that show
+Summary. The card, its link and its picture are unchanged. Proof:
+`components/__tests__/whatsNewModel.test.ts`.

@@ -1291,10 +1291,13 @@ const hostPlatform = (resource: Resource): MapPlatform | null => {
   }
 };
 
+/** Said of a resource whose source reports it unwell and gives no reason. */
+export const DEGRADED_STATUS = 'Degraded status';
+
 const HEALTH_REASON_LABELS: Record<string, string> = {
   warning_alert: 'Warning alert',
   critical_alert: 'Critical alert',
-  degraded: 'Degraded status',
+  degraded: DEGRADED_STATUS,
   offline: 'Offline',
   telemetry_stale: 'Telemetry stale',
   resource_risk: 'Resource risk',
