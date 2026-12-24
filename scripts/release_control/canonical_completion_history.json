@@ -135,6 +135,11 @@
       "incomplete_commit": "e5970d2e0b88ea11deb4437caceeb62937f9dcb5",
       "completion_commit": "48c012f917d47bb3e1b63a76b95251d77204670f",
       "reason": "Evaluate the header rule change for the Actions section together with the follow-up commit that records its frontend-primitives contract note and the App.architecture.test.ts proof, as one completion unit."
+    },
+    {
+      "incomplete_commit": "f8430ebc4ab9e32f8c0163e1589a22fa65c11fd2",
+      "completion_commit": "47fd0051715d472ef2474581416b5138cedef85e",
+      "reason": "Evaluate the installer change that lets --enable-commands raise a recovered monitoring-only ceiling together with the follow-up commit that moves its unchanged regression test into the registry-accepted install_sh_test.go, as one completion unit."
     }
   ]
 }
