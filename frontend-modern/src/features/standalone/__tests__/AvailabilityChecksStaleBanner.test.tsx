@@ -17,7 +17,8 @@ vi.mock('@/contexts/appRuntime', async (importOriginal) => ({
   useWebSocket: () => ({ activeAlerts: {} }),
 }));
 
-vi.mock('@/api/availabilityHistory', () => ({
+vi.mock('@/api/availabilityHistory', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/availabilityHistory')>()),
   AvailabilityHistoryAPI: { batch: vi.fn(async () => ({ targets: [] })) },
 }));
 
@@ -127,6 +128,28 @@ describe('AvailabilityChecksTable stale-readings banner', () => {
     ]);
 
     expect(screen.queryByTestId('availability-checks-stale-banner')).not.toBeInTheDocument();
+  });
+
+  it('shows a paused check as paused, without a failure or an attention count', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: BASE_NOW });
+
+    const paused = makeCheck(
+      'paused',
+      'Radarr',
+      { enabled: false, available: false, latencyMillis: undefined, lastChecked: undefined },
+      { status: 'unknown' },
+    );
+    const { setView } = mountTable([paused, makeCheck('ok', 'Jellyfin')]);
+
+    const row = document.querySelector('[data-availability-check-row="paused"]');
+    expect(row).toHaveTextContent('paused');
+    expect(row).not.toHaveTextContent(/failed|Never|Not checked|Freshness/);
+    expect(screen.getByRole('button', { name: /^Attention/ })).toHaveTextContent('0');
+
+    setView('fleet');
+    const tile = await screen.findByRole('button', { name: 'Open details for Radarr' });
+    expect(tile).toHaveTextContent('paused');
+    expect(tile).not.toHaveTextContent(/failed|Not checked/);
   });
 
   it('names up to three stale checks longest silence first with probe-agent and multi-location attribution across Table and Fleet views', async () => {

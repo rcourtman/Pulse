@@ -2882,6 +2882,15 @@ must report compensation truth and attempt rollback rather than declaring a
 partially connected replacement successful. The typed host-agent command path
 owns durable terminal receipts for that mutation: reconnect or server recovery
 may replay a persisted result, but may not execute the Docker mutation twice.
+A container's command is dropped as an image default only when its entrypoint
+also came from the image, because Docker fills in the two together. A changed
+entrypoint keeps its command, and on Docker one switched off stays off. Podman
+lists only an entrypoint the container was given, so an empty one there means
+the image's and is left to the new image.
+The stop before a single-container replacement gives the container its own
+stop timeout, never less than 30 seconds and never more than five minutes.
+A replacement that has already restarted is looked at a second time, and one
+that restarted again rolls back even when both looks found it running.
 The agent checks the live daemon for containers that use the target's network
 before a direct update and again after the pull. A new client blocks the
 stop with `docker_network_shared`. Both checks use the reference matching rules in
@@ -3035,7 +3044,7 @@ that leaves the tag on the image the container already runs refuses with
 `image_unchanged` instead of restarting the service for nothing. Each step that
 stops an update before any change names itself with a bounded refusal code
 (`target_inspection_unavailable`, `target_precondition_failed`,
-`docker_network_shared`, `target_state_changed`, `image_pull_failed`,
+`docker_unnamed_volume`, `docker_removed_on_stop`, `docker_network_shared`, `target_state_changed`, `image_pull_failed`,
 `image_unchanged`, `container_stop_failed`,
 `container_rename_failed`). A failed stop or rename call is not proof that
 nothing changed, because the daemon may have acted before the response was
@@ -3179,6 +3188,10 @@ transport that report, but must not reinterpret it as host-capacity utilization;
 monitoring and unified resources own the normalized CPU contract used by
 history, alerts, and canonical app-container metrics.
 The same module authors the container OOM evidence boundary from Docker inspect.
+Container memory in the report is usage minus the inactive file cache, as
+`docker stats` shows it. Shared memory stays in the figure on cgroup v1 too.
+The Docker report names its host after `--hostname` when that is set and after
+the container daemon otherwise, so alerts use the name the pages show.
 Current agents must serialize a non-null `OOMKilled` boolean for inspected
 containers, preserving explicit false; absence is reserved for older or
 reduced-fidelity report producers. Lifecycle transport must not synthesize OOM

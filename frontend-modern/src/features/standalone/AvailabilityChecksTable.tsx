@@ -224,6 +224,8 @@ export const AvailabilityChecksTable: Component<{
         const variant = getAvailabilityCheckStatusIndicator(resource, now()).variant;
         if (variant === 'success') return 'online';
         if (variant === 'danger') return 'offline';
+        // A paused check is listed under All, not as a problem.
+        if (variant === 'muted') return 'unknown';
         return 'degraded';
       }),
     externalSearch: props.externalSearch,
@@ -766,7 +768,9 @@ export const AvailabilityChecksTable: Component<{
                           <TableCell class={`${numericCellClass} text-base-content`}>
                             <PlatformTableRelativeTimeValue
                               value={row().availability?.lastChecked}
-                              emptyText="Not checked"
+                              emptyText={
+                                row().availability?.enabled === false ? '—' : 'Not checked'
+                              }
                             />
                           </TableCell>
                           <TableCell
@@ -774,7 +778,7 @@ export const AvailabilityChecksTable: Component<{
                           >
                             <PlatformTableRelativeTimeValue
                               value={row().availability?.lastSuccess}
-                              emptyText="Never"
+                              emptyText={row().availability?.enabled === false ? '—' : 'Never'}
                             />
                           </TableCell>
                           <TableCell

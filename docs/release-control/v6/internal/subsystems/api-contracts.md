@@ -13527,6 +13527,10 @@ The Docker update step codes (`image_pull_failed`, `container_stop_failed`,
 `target_changed`. They fill existing counters, so the outbound schema and its
 field set do not change; before them a current agent's failed pull counted as
 `uncoded`, which read as agent rollout lag.
+`docker_unnamed_volume` and `docker_removed_on_stop` refuse an update because
+of how the container was set up. They count as `target_changed`, as they did
+under `target_precondition_failed`, and their reason says what to do instead of
+asking for a new plan.
 
 Schema v10 adds `pulse_intelligence_patrol_blocked_cause`: the fixed machine
 cause code (for example `provider_not_configured`) exported only while an
