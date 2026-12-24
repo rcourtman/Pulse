@@ -136,7 +136,7 @@ func TestEmailWaitsForTemporarilyRefusedRecipient(t *testing.T) {
 	t.Parallel()
 	cfg, accepted := partialSMTPReceiver(t)
 	cfg.To = []string{"ops@example.test", "busy@example.test"}
-	err := newEmailDeliveryManager(cfg, cfg.To).sendEmailOnce("test", "<p>test</p>", "test")
+	err := newEmailDeliveryManager(cfg, cfg.To).sendEmailOnceWithOptions("test", "<p>test</p>", "test", nil, "")
 	require.Equal(t, NotificationFailureServerError, ClassifyNotificationFailureError(err))
 	require.Empty(t, accepted, "a retry would send a duplicate to the address already served")
 }

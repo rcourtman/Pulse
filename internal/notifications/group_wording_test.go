@@ -68,7 +68,7 @@ func TestGroupIsHeadedByItsWorstAlert(t *testing.T) {
 	require.Equal(t, "raid:resolved", sendWording(t, WebhookConfig{}, cleared, true).eventID)
 	require.Equal(t, "disk", group[0].ID, "the caller's list was reordered")
 
-	_, _, email := EmailTemplate(group, false, "")
+	_, _, email := EmailTemplateWithBranding(group, false, "", EmailBranding{})
 	require.Contains(t, email, "1. nas - /dev/md0")
 	require.Contains(t, telegramAlertBatches(group, eventAlert)[0][0].ID, "raid")
 }
@@ -95,7 +95,7 @@ func TestTicketGroupKeepsItsKey(t *testing.T) {
 
 func TestGroupedReminderEmailDoesNotSayNew(t *testing.T) {
 	t.Parallel()
-	_, html, text := EmailTemplate(wordingGroup(), false, "")
+	_, html, text := EmailTemplateWithBranding(wordingGroup(), false, "", EmailBranding{})
 	for _, body := range []string{html, text} {
 		require.Contains(t, body, "3 Alerts")
 		require.NotContains(t, body, "New Alert")

@@ -1040,19 +1040,6 @@ func convertWebhookCustomFields(fields map[string]string) map[string]interface{}
 	return converted
 }
 
-func isEmptyInterface(value interface{}) bool {
-	switch v := value.(type) {
-	case string:
-		return strings.TrimSpace(v) == ""
-	case fmt.Stringer:
-		return strings.TrimSpace(v.String()) == ""
-	case nil:
-		return true
-	default:
-		return false
-	}
-}
-
 // setWebhookIntegrityHeaders applies the shared delivery contract after all
 // custom headers. Both JSON webhooks and ntfy's plain-text recovery sign the
 // actual wire payload, without changing empty-secret (unsigned) behavior.

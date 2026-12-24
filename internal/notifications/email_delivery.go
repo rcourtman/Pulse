@@ -67,19 +67,6 @@ func (n *NotificationManager) sendSingleEmailWithError(alert *alerts.Alert, conf
 	return n.sendHTMLEmailForJob(job, subject, htmlBody, textBody)
 }
 
-func (n *NotificationManager) sendEmail(alert *alerts.Alert) {
-	n.mu.RLock()
-	config := n.emailConfig
-	n.mu.RUnlock()
-
-	if err := n.sendSingleEmailWithError(alert, config); err != nil {
-		log.Error().
-			Err(err).
-			Str("alertID", alert.ID).
-			Msg("failed to send alert email notification")
-	}
-}
-
 func effectiveEmailRecipients(config EmailConfig) []string {
 	recipients := config.To
 	if len(recipients) == 0 && config.From != "" {
