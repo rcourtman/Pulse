@@ -1151,6 +1151,42 @@ func TestExecuteCommand_InvalidApprovalAuthorizationNeverMintsOrDispatches(t *te
 	}
 }
 
+// A guest log read needs approval, so its approval must be consumed too.
+func TestExecuteCommand_GuestLogReadConsumesApproval(t *testing.T) {
+	t.Parallel()
+
+	s := NewServer(allowAllTestTokens)
+	s.SetCommandAuthorizationVerifier(func(CommandAuthorizationRequest) error {
+		return errors.New("approval already consumed")
+	})
+	ts := newWSServer(t, s)
+	defer ts.Close()
+
+	conn, _, err := dialAgentExecWebSocket(t, ts.URL)
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	defer conn.Close()
+	wsWriteMessage(t, conn, mustNewMessage(t, MsgTypeAgentRegister, "", AgentRegisterPayload{
+		AgentID: "a1", Hostname: "host1", Version: "1.2.3", Platform: "linux", Token: "any",
+	}))
+	_ = wsReadRegisteredPayload(t, conn)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	payload := ExecuteCommandPayload{
+		RequestID: "req-guest-log", Command: "cat /var/log/syslog", ApprovalID: "approval-1",
+		TargetType: "container", TargetID: "101", Timeout: 1,
+	}
+	payload.BindCommandAuthorization("org-1", "action-1")
+	if _, err := s.ExecuteCommand(ctx, "a1", payload); err == nil || !strings.Contains(err.Error(), "approval already consumed") {
+		t.Fatalf("ExecuteCommand error = %v, want the approval verifier's refusal", err)
+	}
+	if _, err := wsReadRawMessageWithTimeout(conn, 100*time.Millisecond); err == nil {
+		t.Fatal("guest log read was dispatched without consuming its approval")
+	}
+}
+
 func TestExecuteHostUpdateRoundTripUsesTypedCommandFreeEnvelope(t *testing.T) {
 	t.Parallel()
 

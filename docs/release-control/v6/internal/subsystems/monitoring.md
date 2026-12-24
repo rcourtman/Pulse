@@ -11933,3 +11933,10 @@ host. Each report records its token before a command is handed out, so an agent 
 token was replaced still matches. Such an agent has a host record with a new ID, and its
 acknowledgement under its own agent ID is now accepted. Hosts without a recorded token
 accept any caller the route admits. Proof: `docker_command_token_test.go`.
+
+### Temperature reads check the host name first (24 December 2026)
+
+`internal/monitoring/knownhosts.go` uses the host check and output limit of
+`internal/ssh/knownhosts`. A name that starts with `-`, or holds a space or a control
+character, is refused before `ssh-keyscan` runs. No such name could be reached before.
+Failure backoff is unchanged. Proof: `internal/monitoring/knownhosts_test.go`.
