@@ -99,7 +99,7 @@ func TestHasMatchingMonitoredSystemMatchesByCanonicalHostIdentity(t *testing.T) 
 		},
 	})
 
-	if !HasMatchingMonitoredSystem(registry, MonitoredSystemCandidate{
+	if !candidateMatchesMonitoredSystem(registry, MonitoredSystemCandidate{
 		Type:     ResourceTypeAgent,
 		Hostname: "archive.local",
 		HostURL:  "https://archive.local",
@@ -107,7 +107,7 @@ func TestHasMatchingMonitoredSystemMatchesByCanonicalHostIdentity(t *testing.T) 
 		t.Fatal("expected candidate to match existing counted system")
 	}
 
-	if HasMatchingMonitoredSystem(registry, MonitoredSystemCandidate{
+	if candidateMatchesMonitoredSystem(registry, MonitoredSystemCandidate{
 		Type:     ResourceTypePBS,
 		Hostname: "other.local",
 		HostURL:  "https://other.local:8007",
@@ -162,7 +162,7 @@ func TestMonitoredSystemCountDoesNotMergeFriendlyNameCollisions(t *testing.T) {
 		t.Fatalf("MonitoredSystemCount() = %d, want 2", got)
 	}
 
-	if HasMatchingMonitoredSystem(registry, MonitoredSystemCandidate{
+	if candidateMatchesMonitoredSystem(registry, MonitoredSystemCandidate{
 		Type: ResourceTypeAgent,
 		Name: "Production",
 	}) {
@@ -269,7 +269,7 @@ func TestProjectMonitoredSystemCandidateUsesCanonicalPlatformProjection(t *testi
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			projection := ProjectMonitoredSystemCandidate(registry, tc.candidate)
+			projection := PreviewMonitoredSystemCandidate(registry, tc.candidate)
 			if projection.CurrentCount != 1 {
 				t.Fatalf("CurrentCount = %d, want 1", projection.CurrentCount)
 			}
@@ -325,7 +325,7 @@ func TestProjectMonitoredSystemCandidateReplacementPreservesOverlappingSources(t
 		},
 	})
 
-	projection := ProjectMonitoredSystemCandidateReplacement(registry, MonitoredSystemReplacement{
+	projection := PreviewMonitoredSystemCandidateReplacement(registry, MonitoredSystemReplacement{
 		Source: SourceTrueNAS,
 		Selector: MonitoredSystemReplacementSelector{
 			Hostname: "archive.local",
@@ -371,7 +371,7 @@ func TestProjectMonitoredSystemCandidateReplacementMatchesShortAndFQDNHostnames(
 		},
 	})
 
-	projection := ProjectMonitoredSystemCandidateReplacement(registry, MonitoredSystemReplacement{
+	projection := PreviewMonitoredSystemCandidateReplacement(registry, MonitoredSystemReplacement{
 		Source: SourceDocker,
 		Selector: MonitoredSystemReplacementSelector{
 			Hostname: "qnap",
@@ -414,7 +414,7 @@ func TestProjectMonitoredSystemCandidateReplacementRemovesStandaloneSource(t *te
 		},
 	})
 
-	projection := ProjectMonitoredSystemCandidateReplacement(registry, MonitoredSystemReplacement{
+	projection := PreviewMonitoredSystemCandidateReplacement(registry, MonitoredSystemReplacement{
 		Source: SourcePBS,
 		Selector: MonitoredSystemReplacementSelector{
 			ResourceID: "pbs-a",
@@ -791,4 +791,11 @@ func TestPreviewMonitoredSystemRecordsReturnsAffectedSystems(t *testing.T) {
 	if preview.CurrentSystems[0].Source != "agent" {
 		t.Fatalf("CurrentSystems[0].Source = %q, want agent", preview.CurrentSystems[0].Source)
 	}
+}
+
+// candidateMatchesMonitoredSystem reports whether previewing the candidate
+// folds it into a system that is already counted.
+func candidateMatchesMonitoredSystem(rs ReadState, candidate MonitoredSystemCandidate) bool {
+	preview := PreviewMonitoredSystemCandidate(rs, candidate)
+	return len(preview.ProjectedSystems) > 0 && preview.AdditionalCount == 0
 }

@@ -6,14 +6,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
-// ResolveResource looks up a resource by name using the ReadState interface
-// and returns its location in the hierarchy. This is the ReadState equivalent
-// of models.StateSnapshot.ResolveResource and is the preferred path for
-// consumer packages that have been migrated away from direct state access.
-func ResolveResource(rs ReadState, name string) models.ResourceLocation {
-	return ResolveResourceContext(rs, name).Location
-}
-
 // clusterSourceOrDisplayName returns SourceName() (raw cluster.Name) when
 // available, falling back to the unified display Name(). This matches the
 // old StateSnapshot.ResolveResource which used cluster.Name for returned fields.

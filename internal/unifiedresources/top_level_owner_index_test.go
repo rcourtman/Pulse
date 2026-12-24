@@ -12,7 +12,7 @@ import (
 // Enumerate every better group, without an owner/form index, candidate pruning
 // or early ambiguity return. This oracle intentionally does more work than the
 // implementation and checks the whole target/evidence, not just group counts.
-func exhaustiveTopLevelFallbackTarget(root int, group topLevelSystemResolvedGroup, groups map[int]topLevelSystemResolvedGroup) (topLevelSystemFallbackTarget, bool) {
+func exhaustiveTopLevelFallbackTarget(root int, group topLevelSystemReferenceGroup, groups map[int]topLevelSystemReferenceGroup) (topLevelSystemFallbackTarget, bool) {
 	roots := make([]int, 0, len(groups))
 	for candidate := range groups {
 		if candidate != root && groups[candidate].priority < group.priority {
@@ -84,17 +84,59 @@ func ownerTestSet(values ...string) map[string]struct{} {
 	return set
 }
 
-func ownerTestGroup(priority int, hosts, ips []string) topLevelSystemResolvedGroup {
+func ownerTestGroup(priority int, hosts, ips []string) topLevelSystemReferenceGroup {
 	resource := &Resource{ID: fmt.Sprintf("priority-%d", priority), Type: ResourceTypeAgent}
-	return topLevelSystemResolvedGroup{
-		priority: priority, attachByHost: len(hosts)+len(ips) > 0,
-		resources: []*Resource{resource}, exactHosts: ownerTestSet(hosts...), exactIPs: ownerTestSet(ips...),
+	return topLevelSystemReferenceGroup{
+		topLevelSystemResolvedGroup: topLevelSystemResolvedGroup{
+			priority: priority, attachByHost: len(hosts)+len(ips) > 0, resources: []*Resource{resource},
+		},
+		exactHosts: ownerTestSet(hosts...), exactIPs: ownerTestSet(ips...),
 	}
 }
 
-func assertOwnerTargetMatchesOracle(t *testing.T, root int, groups map[int]topLevelSystemResolvedGroup, index topLevelSystemFallbackIndex) {
+// ownerFastGroups holds the shipped, slot-based form of a set of groups. Slots
+// run opposite to roots, so a slot used where a root belongs shows up.
+type ownerFastGroups struct {
+	groups []topLevelSystemFastGroup
+	slots  map[int]int
+	index  topLevelSystemFastFallbackIndex
+}
+
+func newOwnerFastGroups(groups map[int]topLevelSystemReferenceGroup) ownerFastGroups {
+	roots := make([]int, 0, len(groups))
+	for root := range groups {
+		roots = append(roots, root)
+	}
+	sort.Sort(sort.Reverse(sort.IntSlice(roots)))
+	fast := ownerFastGroups{slots: make(map[int]int, len(roots))}
+	for slot, root := range roots {
+		group := groups[root]
+		fast.slots[root] = slot
+		fast.groups = append(fast.groups, topLevelSystemFastGroup{
+			root: root, resources: group.resources, priority: group.priority, attachByHost: group.attachByHost,
+			exactHosts: ownerOracleOrderedStrings(group.exactHosts), exactIPs: ownerOracleOrderedStrings(group.exactIPs),
+		})
+	}
+	fast.index = buildTopLevelSystemFastFallbackIndex(fast.groups)
+	return fast
+}
+
+func (f ownerFastGroups) target(root int) (topLevelSystemFallbackTarget, bool) {
+	slot := f.slots[root]
+	return uniqueBetterTopLevelSystemFastTarget(slot, f.groups[slot], f.index, f.groups)
+}
+
+func (f ownerFastGroups) roots(slots []int) []int {
+	roots := make([]int, 0, len(slots))
+	for _, slot := range slots {
+		roots = append(roots, f.groups[slot].root)
+	}
+	return roots
+}
+
+func assertOwnerTargetMatchesOracle(t *testing.T, root int, groups map[int]topLevelSystemReferenceGroup, fast ownerFastGroups) {
 	t.Helper()
-	got, gotOK := uniqueBetterTopLevelSystemTarget(root, groups[root], index, groups)
+	got, gotOK := fast.target(root)
 	want, wantOK := exhaustiveTopLevelFallbackTarget(root, groups[root], groups)
 	if gotOK != wantOK || got != want {
 		t.Fatalf("fallback differs from exhaustive oracle: root=%d groups=%#v got=%+v/%t want=%+v/%t", root, groups, got, gotOK, want, wantOK)
@@ -111,7 +153,7 @@ func TestTopLevelOwnerIndexExhaustive(t *testing.T) {
 	t.Parallel()
 	hostSets := [][]string{nil, {"alpha"}, {"alpha.lab"}, {"alpha.other"}, {"beta"}, {"alpha", "alpha.lab", "beta"}}
 	ipSets := [][]string{nil, {"192.0.2.8"}}
-	var variants []topLevelSystemResolvedGroup
+	var variants []topLevelSystemReferenceGroup
 	for priority := 0; priority < 3; priority++ {
 		for _, hosts := range hostSets {
 			for _, ips := range ipSets {
@@ -125,8 +167,8 @@ func TestTopLevelOwnerIndexExhaustive(t *testing.T) {
 			for _, right := range variants {
 				// Sparse roots, including zero, must not be treated as slice positions
 				// or as an unset selected target.
-				groups := map[int]topLevelSystemResolvedGroup{0: left, 7: source, 42: right}
-				assertOwnerTargetMatchesOracle(t, 7, groups, buildTopLevelSystemFallbackIndex(groups))
+				groups := map[int]topLevelSystemReferenceGroup{0: left, 7: source, 42: right}
+				assertOwnerTargetMatchesOracle(t, 7, groups, newOwnerFastGroups(groups))
 				checked++
 			}
 		}
@@ -143,7 +185,7 @@ func TestTopLevelOwnerIndexRandomized(t *testing.T) {
 	names := []string{"alpha", "alpha.lab", "alpha.other", " ALPHA.LAB. ", "beta", "beta.lab", "beta.other", "192.0.2.8", "", "localhost", "foo-bar", "foo-bar.example"}
 	ips := []string{"192.0.2.8", "192.0.2.9", "2001:db8::8"}
 	for trial := 0; trial < 256; trial++ {
-		groups := make(map[int]topLevelSystemResolvedGroup)
+		groups := make(map[int]topLevelSystemReferenceGroup)
 		for i := 0; i < 16; i++ {
 			var hosts, addresses []string
 			for j := 0; j < rng.Intn(5); j++ {
@@ -154,41 +196,41 @@ func TestTopLevelOwnerIndexRandomized(t *testing.T) {
 			}
 			groups[i*17] = ownerTestGroup(rng.Intn(6), hosts, addresses)
 		}
-		index := buildTopLevelSystemFallbackIndex(groups)
+		fast := newOwnerFastGroups(groups)
 		for root := range groups {
-			assertOwnerTargetMatchesOracle(t, root, groups, index)
+			assertOwnerTargetMatchesOracle(t, root, groups, fast)
 		}
 	}
 }
 
 func TestTopLevelOwnerIndexBucketsAreOrderedAndDeduplicated(t *testing.T) {
 	t.Parallel()
-	groups := map[int]topLevelSystemResolvedGroup{
+	groups := map[int]topLevelSystemReferenceGroup{
 		1: ownerTestGroup(2, []string{"alpha", "alpha.lab", "alpha.other"}, []string{"192.0.2.8"}),
 		9: ownerTestGroup(0, []string{"alpha", "alpha.lab"}, []string{"192.0.2.8"}),
 		4: ownerTestGroup(1, []string{"alpha", "alpha.other"}, []string{"192.0.2.8"}),
 		3: ownerTestGroup(1, []string{"alpha", "alpha.lab"}, []string{"192.0.2.8"}),
 	}
-	index := buildTopLevelSystemFallbackIndex(groups)
-	for name, bucket := range map[string][]int{"host": index.hosts["alpha"], "ip": index.ips["192.0.2.8"], "form": index.hostForms["alpha"]} {
-		if !reflect.DeepEqual(bucket, []int{9, 3, 4}) {
-			t.Fatalf("%s owners not priority/root ordered and deduplicated: %v", name, bucket)
+	fast := newOwnerFastGroups(groups)
+	for name, bucket := range map[string][]int{"host": fast.index.hosts["alpha"], "ip": fast.index.ips["192.0.2.8"], "form": fast.index.hostForms["alpha"]} {
+		if roots := fast.roots(bucket); !reflect.DeepEqual(roots, []int{9, 3, 4}) {
+			t.Fatalf("%s owners not priority/root ordered and deduplicated: %v", name, roots)
 		}
 	}
 }
 
 func TestTopLevelOwnerIndexEqualPriorityDoesNotBuildCandidateBuckets(t *testing.T) {
 	t.Parallel()
-	groups := map[int]topLevelSystemResolvedGroup{
+	groups := map[int]topLevelSystemReferenceGroup{
 		0: ownerTestGroup(3, []string{"alpha", "alpha.lab"}, []string{"192.0.2.8"}),
 		7: ownerTestGroup(3, []string{"alpha"}, []string{"192.0.2.8"}),
 	}
-	index := buildTopLevelSystemFallbackIndex(groups)
-	if len(index.hosts)+len(index.ips)+len(index.hostForms) != 0 {
+	fast := newOwnerFastGroups(groups)
+	if len(fast.index.hosts)+len(fast.index.ips)+len(fast.index.hostForms) != 0 {
 		t.Fatal("equal-priority roots cannot be candidates for any query")
 	}
 	for root := range groups {
-		assertOwnerTargetMatchesOracle(t, root, groups, index)
+		assertOwnerTargetMatchesOracle(t, root, groups, fast)
 	}
 }
 
@@ -196,28 +238,28 @@ func TestTopLevelOwnerIndexEvidenceAndAmbiguity(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name                string
-		source              topLevelSystemResolvedGroup
-		targets             []topLevelSystemResolvedGroup
+		source              topLevelSystemReferenceGroup
+		targets             []topLevelSystemReferenceGroup
 		wantOK              bool
 		wantKind, wantValue string
 	}{
-		{"exact evidence precedes short and IP for same target", ownerTestGroup(3, []string{"alpha.lab", "alpha", "beta"}, []string{"192.0.2.8"}), []topLevelSystemResolvedGroup{ownerTestGroup(0, []string{"alpha.lab", "alpha", "beta"}, []string{"192.0.2.8"})}, true, "exact-host-attachment", "alpha"},
-		{"sorted short form evidence", ownerTestGroup(3, []string{"alpha", "beta"}, nil), []topLevelSystemResolvedGroup{ownerTestGroup(0, []string{"beta.lab", "alpha.lab"}, nil)}, true, "hostname-form-attachment", "alpha.lab"},
-		{"sorted IP evidence", ownerTestGroup(3, nil, []string{"192.0.2.9", "192.0.2.8"}), []topLevelSystemResolvedGroup{ownerTestGroup(0, nil, []string{"192.0.2.8", "192.0.2.9"})}, true, "exact-ip-attachment", "192.0.2.8"},
-		{"exact and IP disagree", ownerTestGroup(3, []string{"alpha"}, []string{"192.0.2.8"}), []topLevelSystemResolvedGroup{ownerTestGroup(0, []string{"alpha"}, nil), ownerTestGroup(1, nil, []string{"192.0.2.8"})}, false, "", ""},
-		{"different priorities do not choose best ambiguous owner", ownerTestGroup(3, []string{"alpha"}, nil), []topLevelSystemResolvedGroup{ownerTestGroup(0, []string{"alpha.lab"}, nil), ownerTestGroup(1, []string{"alpha.other"}, nil)}, false, "", ""},
-		{"distinct FQDNs sharing a short name are not equivalent", ownerTestGroup(3, []string{"alpha.lab"}, nil), []topLevelSystemResolvedGroup{ownerTestGroup(0, []string{"alpha.other"}, nil)}, false, "", ""},
-		{"equal priority cannot attach", ownerTestGroup(1, []string{"alpha"}, nil), []topLevelSystemResolvedGroup{ownerTestGroup(1, []string{"alpha"}, nil)}, false, "", ""},
+		{"exact evidence precedes short and IP for same target", ownerTestGroup(3, []string{"alpha.lab", "alpha", "beta"}, []string{"192.0.2.8"}), []topLevelSystemReferenceGroup{ownerTestGroup(0, []string{"alpha.lab", "alpha", "beta"}, []string{"192.0.2.8"})}, true, "exact-host-attachment", "alpha"},
+		{"sorted short form evidence", ownerTestGroup(3, []string{"alpha", "beta"}, nil), []topLevelSystemReferenceGroup{ownerTestGroup(0, []string{"beta.lab", "alpha.lab"}, nil)}, true, "hostname-form-attachment", "alpha.lab"},
+		{"sorted IP evidence", ownerTestGroup(3, nil, []string{"192.0.2.9", "192.0.2.8"}), []topLevelSystemReferenceGroup{ownerTestGroup(0, nil, []string{"192.0.2.8", "192.0.2.9"})}, true, "exact-ip-attachment", "192.0.2.8"},
+		{"exact and IP disagree", ownerTestGroup(3, []string{"alpha"}, []string{"192.0.2.8"}), []topLevelSystemReferenceGroup{ownerTestGroup(0, []string{"alpha"}, nil), ownerTestGroup(1, nil, []string{"192.0.2.8"})}, false, "", ""},
+		{"different priorities do not choose best ambiguous owner", ownerTestGroup(3, []string{"alpha"}, nil), []topLevelSystemReferenceGroup{ownerTestGroup(0, []string{"alpha.lab"}, nil), ownerTestGroup(1, []string{"alpha.other"}, nil)}, false, "", ""},
+		{"distinct FQDNs sharing a short name are not equivalent", ownerTestGroup(3, []string{"alpha.lab"}, nil), []topLevelSystemReferenceGroup{ownerTestGroup(0, []string{"alpha.other"}, nil)}, false, "", ""},
+		{"equal priority cannot attach", ownerTestGroup(1, []string{"alpha"}, nil), []topLevelSystemReferenceGroup{ownerTestGroup(1, []string{"alpha"}, nil)}, false, "", ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			groups := map[int]topLevelSystemResolvedGroup{42: tc.source}
+			groups := map[int]topLevelSystemReferenceGroup{42: tc.source}
 			for i, target := range tc.targets {
 				groups[i] = target
 			}
-			index := buildTopLevelSystemFallbackIndex(groups)
-			assertOwnerTargetMatchesOracle(t, 42, groups, index)
-			got, ok := uniqueBetterTopLevelSystemTarget(42, tc.source, index, groups)
+			fast := newOwnerFastGroups(groups)
+			assertOwnerTargetMatchesOracle(t, 42, groups, fast)
+			got, ok := fast.target(42)
 			if ok != tc.wantOK || got.evidence.kind != tc.wantKind || got.evidence.value != tc.wantValue {
 				t.Fatalf("wrong target/evidence: %+v/%t", got, ok)
 			}
