@@ -1050,6 +1050,17 @@ state is `running`. Runtime APIs retain the last health-check result after exit
 and suspend health checks in other non-running states, so those stale values
 must clear rather than raise `docker-container-health`; the canonical runtime
 state lifecycle owns the non-running condition.
+A crash loop is running in many of its reports, because Docker waits up to a
+minute between restarts, so one running sample is not a recovery. A container
+that Docker restarted (`RestartCount` above 0) closes its runtime-state alert
+only after five minutes of uptime (`dockerJustRestartedContainer`). One that a
+person started or restarted has a count of 0 and closes it at once. The
+restart-loop alert closes when a whole restart window has been observed without a
+restart, not when the count dips to the limit. Pulse's own restart and a silent
+host start that observation over. Proof: `TestCrashLoopingContainerAlertStaysOpen`,
+`TestContainerRestartedByHandRecoversAtOnce` and
+`TestRestartLoopAlertClosesAfterAWindowWithoutRestarts` in
+`internal/alerts/docker_unobserved_recovery_test.go`.
 Proxmox VM and LXC CPU thresholds consume the same canonical guest CPU-percent
 normalizer as unified live state and guest history. Proxmox guest CPU is the
 authoritative observation for that guest; a Pulse host agent running inside the

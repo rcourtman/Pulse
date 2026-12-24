@@ -149,3 +149,137 @@ func TestDockerHostOfflineKeepsContainerAlertsOpen(t *testing.T) {
 		}
 	})
 }
+
+// A crash-looping container is "running" for a moment on every turn. A report
+// that catches it there is not a recovery.
+func TestCrashLoopingContainerAlertStaysOpen(t *testing.T) {
+	t.Parallel()
+	m, sent := newDockerMessageManager(t)
+	started := time.Now()
+	report := func(state string, restarts int, uptime int64) {
+		m.CheckDockerHost(models.DockerHost{ID: "vm", Hostname: "vm", DisplayName: "vm", Containers: []models.DockerContainer{{
+			ID: "ccc", Name: "api", State: state, Status: state, RestartCount: restarts, UptimeSeconds: uptime, StartedAt: &started,
+		}}})
+	}
+	report("restarting", 1, 0)
+	report("restarting", 2, 0)
+	if fired, _ := sent.drain(m); len(fired) != 1 || fired[0].Type != "docker-container-state" {
+		t.Fatalf("sent = %+v, want one state alert", fired)
+	}
+	report("running", 3, 2)
+	report("restarting", 3, 0)
+	report("running", 4, 20)
+	report("restarting", 4, 0)
+	fired, resolved := sent.drain(m)
+	if len(resolved) != 0 {
+		t.Fatalf("a crash loop was sent as resolved %d times: %+v", len(resolved), resolved)
+	}
+	if len(fired) != 0 {
+		t.Fatalf("the same crash loop was announced again: %+v", fired)
+	}
+
+	// It stays up.
+	report("running", 5, 301)
+	if _, resolved := sent.drain(m); len(resolved) != 1 || resolved[0].Type != "docker-container-state" {
+		t.Fatalf("recoveries = %+v, want the state alert's", resolved)
+	}
+}
+
+// Someone who fixes the container restarts it by hand, which sets Docker's
+// restart count back to 0. That recovery is not delayed.
+func TestContainerRestartedByHandRecoversAtOnce(t *testing.T) {
+	t.Parallel()
+	m, sent := newDockerMessageManager(t)
+	started := time.Now()
+	host := brokenDockerHost()
+	host.Containers = host.Containers[2:]
+	host.Containers[0].RestartCount = 6
+	m.CheckDockerHost(host)
+	m.CheckDockerHost(host)
+	sent.drain(m)
+	c := &host.Containers[0]
+	c.State, c.RestartCount, c.UptimeSeconds, c.StartedAt = "running", 0, 3, &started
+	m.CheckDockerHost(host)
+	if _, resolved := sent.drain(m); len(resolved) != 1 {
+		t.Fatalf("recoveries = %+v, want 1", resolved)
+	}
+}
+
+// Docker waits up to a minute between restarts, so a long loop slows to about
+// the alert's own limit. The alert closes once a whole window passes without a
+// restart, not when one count dips to the limit.
+func TestRestartLoopAlertClosesAfterAWindowWithoutRestarts(t *testing.T) {
+	t.Parallel()
+	started := time.Now()
+	report := func(m *Manager, restarts int) {
+		m.CheckDockerHost(models.DockerHost{ID: "vm", Hostname: "vm", DisplayName: "vm", Containers: []models.DockerContainer{{
+			ID: "ccc", Name: "api", State: "running", Status: "Up", RestartCount: restarts, UptimeSeconds: 5, StartedAt: &started,
+		}}})
+	}
+	age := func(m *Manager, by time.Duration) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		for _, record := range m.dockerRestartTracking {
+			record.trackedSince = record.trackedSince.Add(-by)
+			for i := range record.increases {
+				record.increases[i].at = record.increases[i].at.Add(-by)
+			}
+		}
+	}
+	looping := func(t *testing.T) (*Manager, *dockerAlertMessages) {
+		m, sent := newDockerMessageManager(t)
+		report(m, 0)
+		report(m, 4)
+		if fired, _ := sent.drain(m); len(fired) != 1 || fired[0].Type != "docker-container-restart-loop" {
+			t.Fatalf("sent = %+v, want one restart loop alert", fired)
+		}
+		return m, sent
+	}
+
+	t.Run("a slower loop is still a loop", func(t *testing.T) {
+		t.Parallel()
+		m, sent := looping(t)
+		age(m, 4*time.Minute)
+		report(m, 6)
+		age(m, 2*time.Minute)
+		report(m, 7) // 3 restarts in the window: at the limit, not over it
+		if fired, resolved := sent.drain(m); len(resolved) != 0 || len(fired) != 0 {
+			t.Fatalf("a rising restart count sent fired=%+v resolved=%+v", fired, resolved)
+		}
+		age(m, 6*time.Minute)
+		report(m, 7)
+		if _, resolved := sent.drain(m); len(resolved) != 1 {
+			t.Fatalf("recoveries after a quiet window = %+v, want 1", resolved)
+		}
+	})
+
+	t.Run("lost tracking is not a quiet window", func(t *testing.T) {
+		t.Parallel()
+		m, sent := looping(t)
+		m.mu.Lock()
+		m.dockerRestartTracking = make(map[string]*dockerRestartRecord) // as after a Pulse restart
+		m.mu.Unlock()
+		report(m, 6)
+		report(m, 6)
+		report(m, 7)
+		if _, resolved := sent.drain(m); len(resolved) != 0 {
+			t.Fatalf("a restarted Pulse sent %+v while the count was rising", resolved)
+		}
+	})
+
+	t.Run("restarts during the host's silence are not one burst", func(t *testing.T) {
+		t.Parallel()
+		m, sent := newDockerMessageManager(t)
+		report(m, 0)
+		report(m, 1)
+		for range 3 {
+			m.HandleDockerHostOffline(models.DockerHost{ID: "vm", Hostname: "vm", DisplayName: "vm"})
+		}
+		sent.drain(m)
+		report(m, 9)
+		report(m, 9)
+		if fired, _ := sent.drain(m); len(fired) != 0 {
+			t.Fatalf("sent = %+v for restarts nobody timed", fired)
+		}
+	})
+}

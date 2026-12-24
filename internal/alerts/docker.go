@@ -19,6 +19,8 @@ type dockerRestartRecord struct {
 	lastCount   int
 	increases   []dockerRestartIncrease // Track restart-count increases for loop detection
 	lastChecked time.Time
+
+	trackedSince time.Time // Start of the unbroken run of reports behind increases
 }
 
 // dockerRestartIncrease is how far one report moved a container's restart
@@ -381,7 +383,9 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 		m.checkDockerContainerState(host, container, resourceID, containerName, instanceName, nodeName)
 		m.clearDockerContainerMetricAlerts(resourceID, "cpu", "memory", "disk")
 	} else {
-		m.clearDockerContainerStateAlert(resourceID)
+		if !dockerJustRestartedContainer(container) {
+			m.clearDockerContainerStateAlert(resourceID)
+		}
 
 		if thresholds.CPU != nil {
 			cpuCapacityPercent := models.DockerContainerCPUCapacityPercent(container, host.CPUs)
@@ -1037,6 +1041,19 @@ func DockerContainerFinishedJob(container models.DockerContainer) bool {
 	return ran >= 0 && ran < dockerFinishedJobMaxRun
 }
 
+// dockerCrashLoopMinUptime is how long a container that Docker restarted has to
+// run before that counts as a recovery. Docker waits up to a minute between
+// restarts, so a crash loop is running in many of its reports.
+const dockerCrashLoopMinUptime = 5 * time.Minute
+
+// dockerJustRestartedContainer reports a running container that Docker itself
+// restarted a moment ago. Docker sets the count back to 0 when a person starts
+// or restarts the container. A report without a start time has no uptime either.
+func dockerJustRestartedContainer(container models.DockerContainer) bool {
+	return container.RestartCount > 0 && container.StartedAt != nil &&
+		time.Duration(container.UptimeSeconds)*time.Second < dockerCrashLoopMinUptime
+}
+
 func (m *Manager) clearDockerContainerAlerts(host models.DockerHost, container models.DockerContainer, resourceID, updateTrackingKey string) {
 	m.clearDockerContainerStateAlert(resourceID)
 	m.clearDockerContainerHealthAlert(resourceID)
@@ -1228,6 +1245,8 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 			lastCount:   restartCount,
 			increases:   []dockerRestartIncrease{},
 			lastChecked: now,
+
+			trackedSince: now,
 		}
 		m.dockerRestartTracking[resourceID] = record
 		m.mu.Unlock()
@@ -1242,6 +1261,7 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 
 	// Clean up old restarts outside the window
 	cutoff := now.Add(-time.Duration(timeWindow) * time.Second)
+	sawWholeWindow := !record.trackedSince.After(cutoff)
 	var recentIncreases []dockerRestartIncrease
 	recentCount := 0
 	for _, increase := range record.increases {
@@ -1299,8 +1319,11 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 			Str("host", host.DisplayName).
 			Int("restarts", recentCount).
 			Msg("Docker container restart loop detected")
-	} else {
-		// Clear alert if restart loop has stopped
+	} else if recentCount == 0 && sawWholeWindow {
+		// The loop has stopped once a whole window passes without a restart.
+		// A count that dips to the limit is a slower loop, and one Pulse only
+		// just began to follow, after its own restart or the host's silence,
+		// says nothing yet.
 		m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-restart-loop"))
 	}
 }
