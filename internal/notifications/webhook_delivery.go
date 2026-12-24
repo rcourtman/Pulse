@@ -495,11 +495,6 @@ func (n *NotificationManager) sendResolvedWebhook(webhook WebhookConfig, alertLi
 		resolvedAt = time.Now()
 	}
 
-	// ntfy needs plain-text body + headers, not JSON
-	if webhook.Service == "ntfy" {
-		return n.sendResolvedWebhookNtfy(webhook, alertList, resolvedAt)
-	}
-
 	// Use the first non-nil alert for template data (most common case is single-alert recovery)
 	var alert *alerts.Alert
 	for _, a := range alertList {
@@ -533,6 +528,18 @@ func (n *NotificationManager) sendResolvedWebhook(webhook WebhookConfig, alertLi
 	data.Alerts = alertList
 	pulseAlertURL := alertsPageURL(pulseBase, alertList, true)
 	data.AlertURL = firstNonEmpty(pulseAlertURL, data.Instance)
+
+	// ntfy needs a plain-text body and headers, not JSON. Its URL can be a
+	// template too, so the recovery follows the alert to the same topic.
+	if webhook.Service == "ntfy" {
+		renderedURL, err := renderWebhookURL(webhook.URL, data)
+		if err != nil {
+			return fmt.Errorf("render webhook URL template: %w", err)
+		}
+		webhook.URL = renderedURL
+		return n.sendResolvedWebhookNtfy(webhook, alertList, resolvedAt)
+	}
+
 	if len(alertList) > 1 {
 		names := make([]string, 0, len(alertList))
 		for _, a := range alertList {
