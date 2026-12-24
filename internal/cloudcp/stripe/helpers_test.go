@@ -150,7 +150,7 @@ func TestInitialSubscriptionStateForCheckout(t *testing.T) {
 	}
 }
 
-func TestPlanVersionFromMetadata(t *testing.T) {
+func TestResolveUpdatedPlanVersionFromMetadata(t *testing.T) {
 	tests := []struct {
 		name     string
 		metadata map[string]string
@@ -167,9 +167,9 @@ func TestPlanVersionFromMetadata(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := planVersionFromMetadata(tt.metadata, tt.fallback)
+			got := resolveUpdatedPlanVersion(tt.metadata, "", tt.fallback)
 			if got != tt.want {
-				t.Errorf("planVersionFromMetadata = %q, want %q", got, tt.want)
+				t.Errorf("resolveUpdatedPlanVersion = %q, want %q", got, tt.want)
 			}
 		})
 	}

@@ -79,7 +79,7 @@ func TestTenantMountsKeepImmutableFilesReadOnly(t *testing.T) {
 func TestTenantEnvIncludesImmutableOwnershipContract(t *testing.T) {
 	t.Parallel()
 
-	env := tenantEnv("t-example", "", "cloud.pulserelay.pro", "pubkey-123", "https://cp.example-msp.com", []string{"172.18.0.0/16", "127.0.0.1/32"}, TenantReportBrandConfig{})
+	env := tenantEnvForRuntime("t-example", "", "cloud.pulserelay.pro", "pubkey-123", "https://cp.example-msp.com", []string{"172.18.0.0/16", "127.0.0.1/32"}, tenantRuntimeUID, tenantRuntimeGID, TenantReportBrandConfig{})
 	want := map[string]bool{
 		"PULSE_DATA_DIR=/etc/pulse":       true,
 		"PULSE_HOSTED_MODE=true":          true,
@@ -106,7 +106,7 @@ func TestTenantEnvIncludesImmutableOwnershipContract(t *testing.T) {
 func TestTenantEnvOmitsEntitlementRefreshURLWhenUnset(t *testing.T) {
 	t.Parallel()
 
-	env := tenantEnv("t-example", "", "cloud.pulserelay.pro", "", "", nil, TenantReportBrandConfig{})
+	env := tenantEnvForRuntime("t-example", "", "cloud.pulserelay.pro", "", "", nil, tenantRuntimeUID, tenantRuntimeGID, TenantReportBrandConfig{})
 	for _, item := range env {
 		if strings.HasPrefix(item, "PULSE_PRO_TRIAL_SIGNUP_URL=") {
 			t.Fatalf("PULSE_PRO_TRIAL_SIGNUP_URL should be omitted when no control plane base URL is configured, got %q", item)
@@ -199,20 +199,20 @@ func TestHealthCheckPrefersProviderMSPIsolatedTenantNetwork(t *testing.T) {
 func TestTenantEnvLowercasesPublicURLHost(t *testing.T) {
 	t.Parallel()
 
-	env := tenantEnv("T-AbCd123", "", "Cloud.PulseRelay.Pro", "", "", nil, TenantReportBrandConfig{})
+	env := tenantEnvForRuntime("T-AbCd123", "", "Cloud.PulseRelay.Pro", "", "", nil, tenantRuntimeUID, tenantRuntimeGID, TenantReportBrandConfig{})
 	want := "PULSE_PUBLIC_URL=https://t-abcd123.cloud.pulserelay.pro"
 	for _, item := range env {
 		if item == want {
 			return
 		}
 	}
-	t.Fatalf("tenantEnv() missing %q in %v", want, env)
+	t.Fatalf("tenantEnvForRuntime() missing %q in %v", want, env)
 }
 
 func TestTenantEnvOmitsPublicURLWithoutTenantContext(t *testing.T) {
 	t.Parallel()
 
-	env := tenantEnv("", "", "", "", "", nil, TenantReportBrandConfig{})
+	env := tenantEnvForRuntime("", "", "", "", "", nil, tenantRuntimeUID, tenantRuntimeGID, TenantReportBrandConfig{})
 	sawTenantID := false
 	for _, item := range env {
 		if strings.HasPrefix(item, "PULSE_PUBLIC_URL=") {
@@ -230,20 +230,20 @@ func TestTenantEnvOmitsPublicURLWithoutTenantContext(t *testing.T) {
 func TestTenantEnvStampsWorkspaceDisplayName(t *testing.T) {
 	t.Parallel()
 
-	env := tenantEnv("t-acme", "  Acme Rentals  ", "cloud.pulserelay.pro", "", "", nil, TenantReportBrandConfig{})
+	env := tenantEnvForRuntime("t-acme", "  Acme Rentals  ", "cloud.pulserelay.pro", "", "", nil, tenantRuntimeUID, tenantRuntimeGID, TenantReportBrandConfig{})
 	want := "PULSE_TENANT_NAME=Acme Rentals"
 	for _, item := range env {
 		if item == want {
 			return
 		}
 	}
-	t.Fatalf("tenantEnv() missing %q in %v", want, env)
+	t.Fatalf("tenantEnvForRuntime() missing %q in %v", want, env)
 }
 
 func TestTenantEnvOmitsTenantNameWhenUnresolved(t *testing.T) {
 	t.Parallel()
 
-	env := tenantEnv("t-acme", "", "cloud.pulserelay.pro", "", "", nil, TenantReportBrandConfig{})
+	env := tenantEnvForRuntime("t-acme", "", "cloud.pulserelay.pro", "", "", nil, tenantRuntimeUID, tenantRuntimeGID, TenantReportBrandConfig{})
 	for _, item := range env {
 		if strings.HasPrefix(item, "PULSE_TENANT_NAME=") {
 			t.Fatalf("unexpected tenant name env item %q; name must be omitted so payloads fall back to the tenant ID", item)
@@ -280,7 +280,7 @@ func TestTenantRuntimeContainerConfigResolvesTenantDisplayName(t *testing.T) {
 func TestTenantEnvIncludesProviderReportBrandDefaults(t *testing.T) {
 	t.Parallel()
 
-	env := tenantEnv("t-acme", "", "msp.example.com", "", "", nil, TenantReportBrandConfig{
+	env := tenantEnvForRuntime("t-acme", "", "msp.example.com", "", "", nil, tenantRuntimeUID, tenantRuntimeGID, TenantReportBrandConfig{
 		DisplayName: "Acme Managed IT",
 		LogoBase64:  "iVBORw0KGgo=",
 		LogoFormat:  "png",
@@ -294,7 +294,7 @@ func TestTenantEnvIncludesProviderReportBrandDefaults(t *testing.T) {
 		delete(want, item)
 	}
 	if len(want) > 0 {
-		t.Fatalf("tenantEnv() missing report brand env items: %v; env=%v", want, env)
+		t.Fatalf("tenantEnvForRuntime() missing report brand env items: %v; env=%v", want, env)
 	}
 }
 

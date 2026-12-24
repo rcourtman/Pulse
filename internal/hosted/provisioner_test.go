@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -62,13 +61,12 @@ func TestProvisionTenantSuccess(t *testing.T) {
 	provisioner.newUserID = func() (string, error) { return "u_owner_success", nil }
 	provisioner.now = func() time.Time { return time.Unix(1700000000, 0).UTC() }
 
-	result, err := provisioner.ProvisionTenant(context.Background(), ProvisionRequest{
-		Email:    "owner@example.com",
-		Password: "securepass123",
-		OrgName:  "My Organization",
+	result, err := provisioner.ProvisionHostedSignup(context.Background(), HostedSignupRequest{
+		Email:   "owner@example.com",
+		OrgName: "My Organization",
 	})
 	if err != nil {
-		t.Fatalf("ProvisionTenant returned error: %v", err)
+		t.Fatalf("ProvisionHostedSignup returned error: %v", err)
 	}
 	if result == nil {
 		t.Fatal("expected result, got nil")
@@ -156,13 +154,12 @@ func TestProvisionTenantIdempotentDuplicateEmail(t *testing.T) {
 		t.Fatalf("SaveOrganization returned error: %v", err)
 	}
 
-	result, err := provisioner.ProvisionTenant(context.Background(), ProvisionRequest{
-		Email:    "owner@example.com",
-		Password: "securepass123",
-		OrgName:  "New Org Name",
+	result, err := provisioner.ProvisionHostedSignup(context.Background(), HostedSignupRequest{
+		Email:   "owner@example.com",
+		OrgName: "New Org Name",
 	})
 	if err != nil {
-		t.Fatalf("ProvisionTenant returned error: %v", err)
+		t.Fatalf("ProvisionHostedSignup returned error: %v", err)
 	}
 	if result == nil {
 		t.Fatal("expected result, got nil")
@@ -214,13 +211,12 @@ func TestProvisionTenantIdempotentDuplicateEmailCaseInsensitive(t *testing.T) {
 		t.Fatalf("SaveOrganization returned error: %v", err)
 	}
 
-	result, err := provisioner.ProvisionTenant(context.Background(), ProvisionRequest{
-		Email:    "Owner@Example.com",
-		Password: "securepass123",
-		OrgName:  "New Org Name",
+	result, err := provisioner.ProvisionHostedSignup(context.Background(), HostedSignupRequest{
+		Email:   "Owner@Example.com",
+		OrgName: "New Org Name",
 	})
 	if err != nil {
-		t.Fatalf("ProvisionTenant returned error: %v", err)
+		t.Fatalf("ProvisionHostedSignup returned error: %v", err)
 	}
 	if result == nil {
 		t.Fatal("expected result, got nil")
@@ -253,51 +249,30 @@ func TestProvisionTenantValidationFailures(t *testing.T) {
 
 	testCases := []struct {
 		name          string
-		request       ProvisionRequest
+		request       HostedSignupRequest
 		expectedField string
 	}{
 		{
 			name: "invalid email",
-			request: ProvisionRequest{
-				Email:    "invalid-email",
-				Password: "securepass123",
-				OrgName:  "Valid Org",
+			request: HostedSignupRequest{
+				Email:   "invalid-email",
+				OrgName: "Valid Org",
 			},
 			expectedField: "email",
 		},
 		{
 			name: "email with control characters",
-			request: ProvisionRequest{
-				Email:    "owner@\nexample.com",
-				Password: "securepass123",
-				OrgName:  "Valid Org",
+			request: HostedSignupRequest{
+				Email:   "owner@\nexample.com",
+				OrgName: "Valid Org",
 			},
 			expectedField: "email",
 		},
 		{
-			name: "short password",
-			request: ProvisionRequest{
-				Email:    "owner@example.com",
-				Password: "short",
-				OrgName:  "Valid Org",
-			},
-			expectedField: "password",
-		},
-		{
-			name: "password exceeds maximum length",
-			request: ProvisionRequest{
-				Email:    "owner@example.com",
-				Password: strings.Repeat("a", maxHostedSignupPasswordLength+1),
-				OrgName:  "Valid Org",
-			},
-			expectedField: "password",
-		},
-		{
 			name: "bad org name",
-			request: ProvisionRequest{
-				Email:    "owner@example.com",
-				Password: "securepass123",
-				OrgName:  "../evil",
+			request: HostedSignupRequest{
+				Email:   "owner@example.com",
+				OrgName: "../evil",
 			},
 			expectedField: "org_name",
 		},
@@ -305,7 +280,7 @@ func TestProvisionTenantValidationFailures(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := provisioner.ProvisionTenant(context.Background(), tc.request)
+			_, err := provisioner.ProvisionHostedSignup(context.Background(), tc.request)
 			if err == nil {
 				t.Fatal("expected validation error, got nil")
 			}
@@ -329,10 +304,9 @@ func TestProvisionTenantPartialFailureRollback(t *testing.T) {
 	provisioner := NewProvisioner(persistence, authProvider)
 	provisioner.newOrgID = func() string { return "rollback-org" }
 
-	_, err := provisioner.ProvisionTenant(context.Background(), ProvisionRequest{
-		Email:    "owner@example.com",
-		Password: "securepass123",
-		OrgName:  "Rollback Org",
+	_, err := provisioner.ProvisionHostedSignup(context.Background(), HostedSignupRequest{
+		Email:   "owner@example.com",
+		OrgName: "Rollback Org",
 	})
 	if err == nil {
 		t.Fatal("expected provisioning error, got nil")
