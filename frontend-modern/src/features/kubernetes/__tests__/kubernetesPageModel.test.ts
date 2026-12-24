@@ -639,13 +639,30 @@ describe('kubernetesPageModel', () => {
       expect(
         mapKubernetesJobStatus(
           makeResource({ id: 'j-active', type: 'k8s-job', kubernetes: { active: 1 } }),
-        ).variant,
-      ).toBe('warning');
+        ),
+      ).toEqual({ variant: 'success', label: 'Running' });
       expect(
         mapKubernetesJobStatus(
           makeResource({ id: 'j-done', type: 'k8s-job', kubernetes: { succeeded: 1 } }),
         ).variant,
       ).toBe('success');
+    });
+
+    it('reads a Job that completed after a retry as succeeded', () => {
+      expect(
+        mapKubernetesJobStatus(
+          makeResource({
+            id: 'j-retried',
+            type: 'k8s-job',
+            kubernetes: { failed: 1, succeeded: 1, completionTime: '2026-05-24T13:00:00Z' },
+          }),
+        ),
+      ).toEqual({ variant: 'success', label: 'Succeeded' });
+      expect(
+        mapKubernetesJobStatus(
+          makeResource({ id: 'j-retrying', type: 'k8s-job', kubernetes: { failed: 1, active: 1 } }),
+        ),
+      ).toEqual({ variant: 'warning', label: 'Retrying, 1 failed' });
     });
 
     it('treats suspended CronJobs as muted', () => {

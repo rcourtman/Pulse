@@ -314,9 +314,16 @@ export function mapKubernetesJobStatus(resource: Resource): StatusIndicator {
   const failed = resource.kubernetes?.failed ?? 0;
   const succeeded = resource.kubernetes?.succeeded ?? 0;
   const active = resource.kubernetes?.active ?? 0;
-  if (failed > 0) return { variant: 'danger', label: `${failed} failed` };
-  if (active > 0) return { variant: 'warning', label: `${active} active` };
-  if (succeeded > 0) {
+  // A Job keeps its failed-pod count after a retry succeeds, so completion
+  // decides before failures do.
+  const completed = Boolean(resource.kubernetes?.completionTime);
+  if (!completed && active > 0) {
+    return failed > 0
+      ? { variant: 'warning', label: `Retrying, ${failed} failed` }
+      : applyKubernetesSourceFreshness(resource, { variant: 'success', label: 'Running' });
+  }
+  if (!completed && failed > 0) return { variant: 'danger', label: `${failed} failed` };
+  if (completed || succeeded > 0) {
     return applyKubernetesSourceFreshness(resource, { variant: 'success', label: 'Succeeded' });
   }
   return applyKubernetesSourceFreshness(resource, { variant: 'muted', label: 'Idle' });
