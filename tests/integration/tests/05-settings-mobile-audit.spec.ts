@@ -130,6 +130,7 @@ const prepareOrganizationAuditFixture = async (
   });
   const organizationSwitcher = page.getByRole("combobox", {
     name: "Organization",
+    exact: true,
   });
   await expect(organizationSwitcher).toBeVisible({ timeout: 20000 });
   await organizationSwitcher.selectOption(source.id);
@@ -301,8 +302,10 @@ test.describe("Settings mobile optimization audit", () => {
       } finally {
         try {
           if (createdOrgIDs.length > 0) {
+            // The sharing page has a "Target Organization" list of its own.
             const organizationSwitcher = page.getByRole("combobox", {
               name: "Organization",
+              exact: true,
             });
             if (await organizationSwitcher.isVisible().catch(() => false)) {
               await organizationSwitcher.selectOption("default");
