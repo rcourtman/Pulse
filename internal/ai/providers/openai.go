@@ -144,7 +144,7 @@ func newOpenAICompatibleHTTPClient(timeout time.Duration, streaming bool) *http.
 		clientTimeout = 0
 		options.ResponseHeaderTimeout = timeout
 	}
-	return securityutil.NewRestrictedOutboundHTTPClient(clientTimeout, options)
+	return maskKeysInErrors(securityutil.NewRestrictedOutboundHTTPClient(clientTimeout, options))
 }
 
 func normalizeOpenAICompatibleChatURL(baseURL string) string {

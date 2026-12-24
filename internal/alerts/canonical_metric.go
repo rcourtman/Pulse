@@ -476,9 +476,9 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 		_, snoozed := alertSnoozeUntil(existingAlert, m.policyNow())
 		switch {
 		case existingAlert.Acknowledged:
-		case snoozed && !becameCritical:
+		case (snoozed || m.answeredByRequestNoLock(existingAlert)) && !becameCritical:
 			// A reminder every poll would only use up the hourly limit, and
-			// keep the alert quiet after the snooze has ended.
+			// keep the alert quiet after the snooze or the request has ended.
 		case m.shouldNotifyAfterCooldown(existingAlert):
 			if m.allowNotificationByRateLimit(trackingKey, existingAlert, "cooldown", &dispatchLogs) {
 				m.dispatchRateLimitedNoLock(trackingKey, existingAlert, &dispatchLogs)

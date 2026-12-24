@@ -136,9 +136,19 @@ func (r *Router) registerAIRelayRoutesGroup() {
 	r.mux.HandleFunc("/api/ai/patrol/status", RequireAuth(r.config, RequireScope(config.ScopeAIExecute, r.aiSettingsHandler.HandleGetPatrolStatus)))
 	// Cost preview and model guidance for the Patrol model choice. Read-only
 	// and priced from Pulse's own table, but they reveal spend and budget, so
-	// they sit behind the same settings:read scope as the cost summary.
-	r.mux.HandleFunc("/api/ai/patrol/cost-preview", RequireAuth(r.config, RequireScope(config.ScopeSettingsRead, r.aiSettingsHandler.HandleGetPatrolCostPreview)))
-	r.mux.HandleFunc("/api/ai/patrol/model-guidance", RequireAuth(r.config, RequireScope(config.ScopeSettingsRead, r.aiSettingsHandler.HandleGetPatrolModelGuidance)))
+	// they sit behind the same settings:read check as the cost summary.
+	r.mux.HandleFunc("/api/ai/patrol/cost-preview", RequireAuth(r.config, RequireScope(config.ScopeSettingsRead, func(w http.ResponseWriter, req *http.Request) {
+		if !ensureSettingsReadScope(r.config, w, req) {
+			return
+		}
+		r.aiSettingsHandler.HandleGetPatrolCostPreview(w, req)
+	})))
+	r.mux.HandleFunc("/api/ai/patrol/model-guidance", RequireAuth(r.config, RequireScope(config.ScopeSettingsRead, func(w http.ResponseWriter, req *http.Request) {
+		if !ensureSettingsReadScope(r.config, w, req) {
+			return
+		}
+		r.aiSettingsHandler.HandleGetPatrolModelGuidance(w, req)
+	})))
 	// Patrol runs host commands with no caller bound, so the routes that serve
 	// its tool output (stream, run history, investigation transcript) bind the
 	// Assistant's host-command authority and withhold that output without it.

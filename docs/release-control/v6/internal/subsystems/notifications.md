@@ -2622,6 +2622,18 @@ Those share `metricUnit` with email:
 and the absence of hard-coded units. `scripts/tests/test_webhook_verification_docs.py`
 pins the matching `docs/WEBHOOKS.md` text.
 
+### Custom webhook templates have limits (24 December 2026)
+
+A rendered body or URL is refused past 1 MiB. A template from a user also gets a work budget
+in `internal/notifications/webhook_template_budget.go`: every loop pass, template call and
+text-building function spends it. This stops a template that loops without printing, which an
+output limit cannot see, inside the render itself, so no goroutine is left behind. Loop
+passes have a larger allowance than built text, so grouping alerts with a loop inside a
+loop works for hundreds of alerts. A template that can call itself is refused, because
+nested calls take stack that no budget sees. A new template function needs a shape that
+`limitFuncs` knows. All refusals are configuration failures. Stock templates only have the output limit.
+Proof: `internal/notifications/webhook_template_budget_test.go`.
+
 ### Notification test endpoints expose authoritative `failureClass` (20 December 2026)
 
 `writeTestNotificationError` and `TestWebhook` in

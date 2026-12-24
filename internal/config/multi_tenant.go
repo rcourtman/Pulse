@@ -173,6 +173,11 @@ func (mtp *MultiTenantPersistence) GetPersistenceReadOnly(orgID string) (*Config
 	return cp, nil
 }
 
+// OrgDataDir returns where an organization keeps its data, whether or not it exists.
+func (mtp *MultiTenantPersistence) OrgDataDir(orgID string) (string, error) {
+	return resolveTenantOrgDir(mtp.baseDataDir, orgID)
+}
+
 // OrgExists checks if an organization exists (directory exists) without creating it.
 func (mtp *MultiTenantPersistence) OrgExists(orgID string) bool {
 	if orgID == "default" {

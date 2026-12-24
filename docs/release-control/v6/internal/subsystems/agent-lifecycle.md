@@ -12918,7 +12918,41 @@ Proof: `container_package_updates_test.go`, `typed_action_command_test.go`.
 
 The `/api/ai/chatgpt` routes change only which model provider the server uses. No
 agent registers, reports or runs anything differently, and no agent ever receives
-the sign-in.
+the sign-in. Deleting an organization ends its sign-in after its agents' credentials are
+revoked, and leaves the order of that revocation as it was.
+
+### A changed address needs its secret again (24 December 2026)
+
+The TrueNAS, vCenter and SSO provider handlers in `internal/api/` no longer reuse a saved
+secret for a changed address. Agent registration, commands, updates and reporting are unchanged.
+
+### Agent credentials and token limits (24 December 2026)
+
+A token created by an expiring token now expires with it. This does not apply to install
+commands, deploy enrollment or action runner activation, which still issue a lasting agent
+credential. Docker command acknowledgements must use the token the agent reports with.
+Proof: `TestExpiringTokenStillIssuesLastingAgentInstallToken` and
+`TestDockerCommandAckNeedsTheHostsOwnToken` in `internal/api/token_and_role_checks_test.go`.
+
+### Expansions, container top and guest log reads need approval (24 December 2026)
+
+The default policy in `internal/agentexec/policy.go` no longer approves a command
+whose unquoted or double-quoted text holds a `$`, for every program. A `$` in single
+quotes or after a backslash is literal and stays approved. The words after the
+container name in `docker top` and `podman top` pass the `ps` argument check, so they
+cannot print process environments. `pvesh get` on `scan` and `query-url-metadata`
+needs approval, because the node contacts an address the caller chooses.
+`Server.ExecuteCommand` evaluates a command for its target when it decides whether to
+consume an approval, so a guest log read consumes one and carries a grant. The reads
+Pulse builds itself keep running without approval. Proof: `policy_test.go`,
+`policy_args_test.go`, `server_websocket_test.go`.
+
+### The Windows token file is limited on every language (24 December 2026)
+
+`scripts/install.ps1` replaces the saved agent token file with a new one, limits it to
+SYSTEM and Administrators by SID, and only then writes the token. Group names are translated
+on localized Windows, so the old command could fail there without saying so. A failure now
+prints a warning and the install continues. Proof: `TestInstallPS1LimitsRuntimeTokenFile`.
 
 ### Patrol reasoning effort setting unchanged for agents (23 December 2026)
 

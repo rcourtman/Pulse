@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 	"github.com/rs/zerolog/log"
 )
@@ -25,6 +26,15 @@ type patrolAppRequest struct {
 // secret is never returned.
 func (h *AISettingsHandler) HandlePatrolApp(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	// A stored app credential is a setting of the request's organization. Token
+	// scopes alone do not limit signed-in users.
+	scope := config.ScopeSettingsWrite
+	if r.Method == http.MethodGet {
+		scope = config.ScopeSettingsRead
+	}
+	if !ensureOrgSettingsScope(h.getConfig(r.Context()), w, r, scope) {
+		return
+	}
 	patrol := h.patrolServiceForRequest(r)
 	if patrol == nil || patrol.GetAppStore() == nil {
 		writeJSONError(w, http.StatusServiceUnavailable, "patrol_apps_unavailable", "Patrol is unavailable")

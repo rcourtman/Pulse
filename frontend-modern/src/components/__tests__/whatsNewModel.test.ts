@@ -557,6 +557,8 @@ describe('authored release notification packets', () => {
         'The Availability tab appears once you have a check',
         'everyday checks start by themselves if you use AI',
         'CPU and critical temperature alerts wait five minutes',
+        'A new address needs its password again',
+        'Sign-in and permission changes in v6.12.0',
         'low-memory update steps',
         'do not use **Roll back** while v6.11.0 or earlier is running',
       ],

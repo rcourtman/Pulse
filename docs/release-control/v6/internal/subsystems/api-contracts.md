@@ -15795,7 +15795,8 @@ own computer, so there is no public callback route. The person pastes that addre
 into `/complete`, which accepts it only for the pending sign-in of the same data
 directory. Responses are `no-store` and never hold a token. The provider registry
 leaves `chatgpt` out on hosted Pulse. Removing the provider through the settings
-update also signs out.
+update also signs out. Deleting an organization ends its sign-in, and trouble reaching
+OpenAI doesn't stop the deletion. In demo mode the status leaves out `email`.
 Proofs: `ai_chatgpt_handlers_test.go`, `route_inventory_test.go`, `contract_test.go`.
 
 ### Optional `patrol_reasoning_effort` on `/api/settings/ai` (23 December 2026)
@@ -15892,6 +15893,27 @@ window and every stop as the first one was. `GET /api/ai/patrol/updates` adds
 `installing`, set while an update runs. The refusal without an agent connection now
 reads "The Pulse agent on this machine is not connected."
 Proof: `patrol_updates_test.go`, `host_update_action_executor_test.go`.
+
+### A changed address needs its secret again (24 December 2026)
+
+`PUT`, `/test` and `/preview` on a saved TrueNAS or vCenter connection return `400`
+`validation_error` when the host, port or scheme changes and a saved secret would be reused.
+`PUT /api/security/sso/providers/{id}` does the same for a changed OIDC `issuerUrl` with a
+blank `clientSecret`. Every other edit keeps saved secrets as before. The shared update flow
+decodes requests onto a masked record, so an omitted secret counts as a kept one.
+Proof: `internal/api/platform_connection_secret_address_test.go`.
+
+### Refusals from tighter token and role checks (24 December 2026)
+
+No route or field is added. `403` is new in these cases: `/api/ai/patrol/app`
+for anyone who does not manage the organization; `/api/ai/patrol/cost-preview` and `/api/ai/patrol/model-guidance` for anyone who is not
+an instance administrator; a token renaming one with more scopes; an expiring token
+rotating or widening one that outlives it, or calling `regenerate-token` or a forced
+`quick-setup`; and `docker_command_token_mismatch` when a Docker command is acknowledged
+with another agent's token. `POST /api/security/tokens` from an expiring token succeeds
+with `record.expiresAt` no later than the caller's. In `GET /api/security/status`,
+`settingsCapabilities` no longer offers token, SSO, role, user or audit pages to a proxy
+user whom their routes refuse. Proof: `internal/api/token_and_role_checks_test.go`.
 
 ### Which refusals pass, and a schedule that is due (23 December 2026)
 

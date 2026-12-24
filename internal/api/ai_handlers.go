@@ -2822,7 +2822,7 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 		if valid, username, isAdmin := CheckProxyAuth(h.getConfig(r.Context()), r); valid && !isAdmin {
 			log.Warn().
 				Str("ip", r.RemoteAddr).
-				Str("path", r.URL.Path).
+				Str("path", loggablePath(r.URL.Path)).
 				Str("method", r.Method).
 				Str("username", username).
 				Msg("Non-admin user attempted to update AI settings")

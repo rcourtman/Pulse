@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
+	pkgsecurityutil "github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 )
 
@@ -333,6 +334,16 @@ func (s collectionScope) apply(snapshot *InventorySnapshot) {
 	if s.skipDatastores {
 		snapshot.Datastores = nil
 	}
+}
+
+// EndpointIdentity returns the scheme, host and port a client for these
+// settings connects to, so two spellings of one address compare equal.
+func EndpointIdentity(host string, port int) (string, error) {
+	baseURL, err := normalizeBaseURL(host, port)
+	if err != nil {
+		return "", err
+	}
+	return baseURL.Scheme + "://" + pkgsecurityutil.LowerASCII(baseURL.Host), nil
 }
 
 func normalizeBaseURL(rawHost string, port int) (*url.URL, error) {
