@@ -2320,8 +2320,12 @@ discarding existing explicit disk exclusions.
 Unified Agent installers persist `--command-authority` as an explicit local
 service invariant. Fresh installs default to `monitoring-only`; an explicit
 command-enabled install uses `command-capable`; an upgrade of an older service
-with no marker writes `legacy` to preserve compatibility. A contradictory
-monitoring-only plus command-enabled request fails closed. Linux systemd units
+with no marker writes `legacy` to preserve compatibility. A run that itself
+names `--enable-commands` (`-EnableCommands` on Windows) raises a recovered
+`monitoring-only` marker to `command-capable`; a saved command option never
+does. A contradictory monitoring-only plus command-enabled request, with both
+named in one run, fails closed, and a least-privilege service is refused before
+anything is replaced. Linux systemd units
 must grant ambient `CAP_SETUID`/`CAP_SETGID` only to the explicit command-capable
 PVE profile; fresh monitoring PVE, PBS/PMG, and least-privilege units retain no
 such ambient capabilities. Windows service replacement recovers the same

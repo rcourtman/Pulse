@@ -602,6 +602,7 @@ func TestInstallPS1PreservesCommandExecutionParity(t *testing.T) {
 		`$CommandAuthority = 'monitoring-only'`,
 		`$CommandAuthority = 'legacy'`,
 		`$CommandAuthority = 'command-capable'`,
+		`if ($CommandAuthority -eq 'monitoring-only' -and $EnableCommands -and $EnableCommandsExplicit) {`,
 	}
 	for _, needle := range required {
 		if !strings.Contains(script, needle) {
