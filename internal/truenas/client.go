@@ -3472,7 +3472,15 @@ func parseSystemTelemetry(fields map[string]any, intervalSeconds int, collectedA
 	telemetry.ARCSizeBytes = readInt64Any(memory, "arc_size")
 
 	interfaces := readMapAny(fields, "interfaces")
-	for _, raw := range interfaces {
+	names := make([]string, 0, len(interfaces))
+	for name := range interfaces {
+		names = append(names, name)
+	}
+	skipStacked := hasPortInterface(names)
+	for name, raw := range interfaces {
+		if skipStacked && isStackedInterface(name) {
+			continue
+		}
 		record, ok := raw.(map[string]any)
 		if !ok {
 			continue
@@ -3569,6 +3577,13 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 	io := map[string]map[string][]TimeSeriesPoint{
 		"netin": {}, "netout": {}, "diskread": {}, "diskwrite": {},
 	}
+	var interfaceNames []string
+	for _, response := range responses {
+		if response.graphName() == "interface" {
+			interfaceNames = append(interfaceNames, response.graphIdentifier())
+		}
+	}
+	skipStacked := hasPortInterface(interfaceNames)
 	seen := make(map[string]bool)
 	netdataMemory := hasNetdataMemoryGraph(responses)
 	var netdataARC map[int64]float64
@@ -3583,6 +3598,9 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 			continue
 		}
 		identifier := response.graphIdentifier()
+		if name == "interface" && skipStacked && isStackedInterface(identifier) {
+			continue
+		}
 		key := name + "\x00" + identifier
 		if seen[key] {
 			continue
