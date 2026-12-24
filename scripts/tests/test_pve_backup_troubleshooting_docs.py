@@ -256,10 +256,7 @@ class PVEBackupTroubleshootingDocsTest(unittest.TestCase):
         self.assertNotIn("browser clock advancing", text)
         for phrase in (
             "advancing server-anchored time, not evidence of a new poll",
-            "anchor to live Pulse server wall time",
-            "same-origin non-cached HTTP `Date` headers and WebSocket `pong` timestamps, never snapshot `lastUpdate`",
-            "2.5 s engage and 1.5 s release deadband so synced browsers stay at 0 ms offset",
-            "workstation clock skew does not turn live syncs falsely overdue",
+            "Ages and countdowns follow the Pulse server's clock, so a wrong clock on your computer does not make a sync look overdue.",
         ):
             with self.subTest(doc="TROUBLESHOOTING.md", phrase=phrase):
                 self.assertIn(phrase, text)
@@ -459,9 +456,9 @@ PY
         doc = " ".join((ROOT / "docs/TEMPERATURE_MONITORING.md").read_text(encoding="utf-8").split())
         for phrase in (
             "SMART-only agent reports",
-            "stamped with the agent's own report time",
-            "6x the agent reporting interval, clamped between 60 seconds and 10 minutes",
-            "stops carrying its last sensor reading past that lease",
+            "A temperature is current only while its agent keeps reporting.",
+            "6 times its reporting interval (at least 60 seconds, at most 10 minutes)",
+            "Pulse stops using its last sensor reading for live views, alerts and History",
             "linked Agent ID first",
             "never borrows sensors from a same-named node on another connection",
             "only right before `ssh` actually runs, and only once per target host",
@@ -574,9 +571,9 @@ PY
             "`--disable-cluster-peer-sensors`",
             "`PULSE_DISABLE_CLUSTER_PEER_SENSORS=true`",
             "cannot be changed by a centralized agent profile",
-            "keyed by reporting agent ID and node name",
-            "fingerprint-proven view of the same node",
-            "Unlinked reporters never supply peer temperatures",
+            "The agent that sent it must still be reporting",
+            "linked to a node that Pulse has confirmed is in the same cluster",
+            "An agent that is not linked to a node never supplies peer temperatures.",
         ):
             with self.subTest(doc="TEMPERATURE_MONITORING.md", phrase=phrase):
                 self.assertIn(phrase, temp_doc)
@@ -832,14 +829,14 @@ class ProxmoxReplicationFreshnessHelpDocsTest(unittest.TestCase):
         for phrase in (
             "/api/replication/jobs",
             "not PBS backups",
-            "owning Proxmox VE source node",
-            "rather than a fixed browser timer",
-            "inline amber **Stale** cue",
-            "search for `stale`",
+            "Pulse reads the jobs from the Proxmox VE source node",
+            "a job is only as fresh as that node's last reading",
+            "keep that status and add the **Stale** or **Poll failed** label beside it",
+            "move to the **Stale** filter",
             "**Last scheduled sync**",
-            "`in <time> (last read)`",
-            "Valid overdue and imminent warnings stay active for fresh sibling jobs",
-            "clear the stale banner, inline cues and **Stale** filter count automatically",
+            "a stale job gives no overdue warning",
+            "the last good sync is no longer current evidence",
+            "The warnings clear by themselves when polling resumes.",
             "VM_DISK_MONITORING.md#backup-safety",
         ):
             with self.subTest(phrase=phrase):
@@ -859,7 +856,7 @@ class ProxmoxReplicationFreshnessHelpDocsTest(unittest.TestCase):
         self.assertIn("count={retained()}", strip)
         self.assertIn("still report stay in the green **Protected** row", section)
         self.assertIn("**Protected at last read**", section)
-        self.assertIn("so cached totals are not coloured as current success", section)
+        self.assertIn("The old backups, jobs and counts are history, not proof of current protection.", section)
         self.assertEqual(
             RECOVERY_DOC.read_bytes(),
             (ROOT / "frontend-modern/public/docs/RECOVERY.md").read_bytes(),

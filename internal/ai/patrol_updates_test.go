@@ -151,6 +151,21 @@ func TestPatrolInstallsOncePerWindow(t *testing.T) {
 	}
 }
 
+// Turning the everyday checks off stops only those. Somebody asked for the
+// schedule by itself.
+func TestPatrolInstallsWithTheEverydayChecksOff(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	if err := h.patrol.SetRoundsOn(false); err != nil {
+		t.Fatal(err)
+	}
+	if plan := h.sweep(0); plan.LastRun == nil || plan.LastRun.State != PatrolUpdateInstalled {
+		t.Fatalf("the schedule stopped with the checks: %+v", plan)
+	}
+	if h.patrol.LatestRound() != nil {
+		t.Fatal("made a round while the checks are off")
+	}
+}
+
 // Many machines never refresh their package lists, so "nothing is waiting" may
 // be old news.
 func TestPatrolLooksForNewUpdatesOncePerWindow(t *testing.T) {

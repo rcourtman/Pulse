@@ -219,6 +219,7 @@ describe('Software updates', () => {
     fireEvent.click(screen.getByRole('button', { name: /How to turn checks off/ }));
     expect(screen.getByText('PULSE_ENABLE_APT_UPDATE_CHECKS=false')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'What the agent checks and shares' }));
+    expect(screen.getByText(/Preview and development agents also read/)).toBeTruthy();
     expect(screen.getByText(/Kernel inventory requires a separate opt-in/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Container images' }));
     expect(screen.queryByRole('link')).toBeNull();

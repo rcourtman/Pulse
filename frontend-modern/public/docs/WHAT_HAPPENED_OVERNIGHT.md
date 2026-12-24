@@ -21,9 +21,10 @@ Everything here is free with Pulse Community.
    agent: **Settings → Infrastructure → Install on a host**.
 3. **`pulse-mcp`** on the machine where your agent runs. Install it with the
    [verified installer steps](AGENT_SUBSTRATE.md#install-the-mcp-adapter-safely),
-   then open **Settings → API Access → Agent integrations**. That tab mints a
-   `monitoring:read` token and generates the configuration for Claude Code and
-   OpenCode. Other MCP clients, such as Codex, use the same command and token.
+   create a token with only `monitoring:read` in **Settings → Security → API
+   Access**, then open **Settings → Pulse Intelligence → External agents** and
+   choose **Show connector setup** for the Claude Code and OpenCode
+   configuration. Other MCP clients, such as Codex, use the same command and token.
 
 A `monitoring:read` token can read history and status. It can't change
 anything, and it never receives command text or output.

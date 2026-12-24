@@ -8,16 +8,17 @@ export const aiHelpContent: HelpContent[] = [
     id: 'ai.openai.baseUrl',
     title: 'Custom OpenAI-Compatible Endpoint',
     description:
-      'Use alternative providers with OpenAI-compatible APIs instead of the official OpenAI API.\n\n' +
-      'Supported services:\n' +
-      '- vLLM / llama.cpp: Self-hosted local inference servers\n' +
-      '- Azure OpenAI: Enterprise Azure deployments\n' +
-      '- Together, Anyscale, Fireworks: Alternative cloud providers\n\n' +
-      'OpenRouter has a dedicated provider in Pulse. Use this field for other OpenAI-compatible endpoints.',
+      'Use a server with an OpenAI-compatible API instead of the official OpenAI API.\n\n' +
+      'Common choices:\n' +
+      '- vLLM, llama.cpp, LocalAI or LM Studio on your own hardware\n' +
+      '- Azure OpenAI\n\n' +
+      'The Pulse server connects to this address, not your browser. ' +
+      'If the address has no path, Pulse adds /v1.\n\n' +
+      'OpenRouter, Together and Fireworks each have their own provider in Pulse, ' +
+      'so set them up there instead.',
     examples: [
-      'http://localhost:8000/v1 (vLLM local)',
-      'https://your-resource.openai.azure.com (Azure)',
-      'https://api.together.xyz/v1 (Together)',
+      'http://localhost:8000/v1 (vLLM on the same machine as Pulse)',
+      'https://your-resource.openai.azure.com/openai/v1 (Azure)',
     ],
     addedInVersion: 'v4.5.0',
   },
@@ -26,36 +27,28 @@ export const aiHelpContent: HelpContent[] = [
     title: 'Ollama Server URL',
     description:
       'Connect to a local or remote Ollama instance for Patrol and other Pulse Intelligence features.\n\n' +
-      'Ollama provides easy access to open-source models like Llama, Mistral, and CodeLlama ' +
-      'without requiring cloud API keys.\n\n' +
-      'Default: http://localhost:11434 (local Ollama installation)',
+      'The Pulse server connects to this address, not your browser. ' +
+      'If Pulse runs in a container, localhost usually means that container, ' +
+      'so enter the address of the machine or container that runs Ollama.\n\n' +
+      'Default: http://localhost:11434 (Ollama on the same machine as Pulse)',
     examples: [
-      'http://localhost:11434 (local)',
+      'http://localhost:11434 (same machine)',
       'http://192.168.1.100:11434 (LAN server)',
-      'http://ollama.internal:11434 (Docker network)',
+      'http://ollama:11434 (container named ollama on the same Docker network)',
     ],
     addedInVersion: 'v4.5.0',
-  },
-  {
-    id: 'ai.providers.overview',
-    title: 'Provider Configuration',
-    description:
-      'Configure one or more providers to enable Patrol:\n\n' +
-      '- Anomaly detection and pattern recognition\n' +
-      '- Automated troubleshooting suggestions\n' +
-      '- Alert investigation\n\n' +
-      'You can configure multiple providers and choose the route Patrol uses. ' +
-      'Pulse retries the selected route when appropriate and asks you to switch routes explicitly if that provider is unavailable.',
-    related: ['ai.openai.baseUrl', 'ai.ollama.baseUrl', 'ai.ollama.keepAlive'],
-    addedInVersion: 'v4.0.0',
   },
   {
     id: 'ai.ollama.keepAlive',
     title: 'Ollama Keep Alive',
     description:
       'Controls the keep_alive value Pulse sends with Ollama chat requests.\n\n' +
-      'Use a duration such as 30s, 5m, or 24h. Use 0 to unload immediately after a request, or -1 to keep the model loaded indefinitely. Leave the field blank to omit keep_alive so the Ollama server default applies.',
-    examples: ['30s (Pulse default)', '24h (keep warm for a day)', 'blank (server default)'],
+      'Use a duration such as 30s, 5m, or 24h. Use 0 to unload immediately after a request, or -1 to keep the model loaded indefinitely. Leave the field blank, which is the default, and the Ollama server uses its own setting.',
+    examples: [
+      '30s (unload soon after use)',
+      '24h (keep loaded for a day)',
+      'blank (server default)',
+    ],
     related: ['ai.ollama.baseUrl'],
     addedInVersion: 'v6.0.0',
   },

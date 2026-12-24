@@ -7385,6 +7385,11 @@ host identity only for Off, Suspended, or Unknown; powered-on hosts retain only
 the canonical health dot there. Tablet and desktop widths keep the full Power
 column, and the mobile exception badge must not replace or recolor the health
 indicator.
+A platform table column that exists only while some row needs it must not come
+and go with live updates. Once an update has shown it, it stays until the
+operator changes a filter or the layout changes; the Docker containers table's
+State, Restarts and Uptime columns follow this. Proof:
+`features/docker/__tests__/DockerContainersTable.sort.test.tsx`.
 Canonical Linux memory usage-unavailable is a first-class metric fallback,
 not a numeric zero. Shared workload bars, platform tables, drawers, and live
 history labels must render `N/A` (while retaining known capacity where useful)
@@ -9107,6 +9112,13 @@ allowed domains and allowed emails separate from group-name parsing.
 `ssoProvidersModel.test.ts` and `SSOProvidersPanel.test.tsx` pin this round
 trip, and browser verification must inspect the saved mapping in the desktop
 and narrow edit dialog.
+Each enabled provider card warns when no group is mapped to `admin`, or when an
+OIDC provider maps one but has a blank Groups Claim and so reads no groups.
+`getSSOAdminAccessNotice` owns that wording. It must say that another role can
+still grant administrator access, and its action opens the provider and focuses
+the field to fill in. The warning is display only: it must not change a
+mapping, a default role or who can sign in. A blank SAML groups attribute is
+not reported, because the provider list may omit it.
 `frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx` must keep
 page-shell titles, descriptions, and lead panel framing aligned instead of
 letting navigation/header labels drift away from the actual settings surface.
@@ -12249,7 +12261,12 @@ existing primitives. Proof: `infrastructureMapDiagram.test.ts`.
 form fields, pill buttons and callouts. No primitive changes. The action origin
 label for a schedule is "From Patrol". `PatrolUpdatesPanel.tsx` sets the same schedule
 for many resources and shares its fields through `PatrolUpdateFields.tsx`.
-`PatrolUpdateGap.tsx` opens the existing command access and update check dialogs.
+`PatrolUpdateGap.tsx` opens the existing command access dialog, or a small dialog
+around the shared `AptCheckInstructions`. It doesn't use the Software updates setup
+guide, which describes a page that release builds leave out.
+The panel's refresh keeps its rows when nothing changed, so an open dialog stays open and
+closing it returns focus to the button that opened it. Proof:
+`PatrolUpdatesPanel.test.tsx`.
 
 The Patrol settings page keeps the settings shell, form fields and toggles. Only its
 labels, its order and the self-saving **Everyday checks** toggle changed. Proof:
@@ -12417,3 +12434,23 @@ card, badges and actions, with no new primitive. Proof:
 `features/summary/summaryModel.ts` takes a `requested-*` alert as word of the same Patrol
 check as Pulse's own alert of that kind, so Summary says the problem once. The row, its
 dot and its link do not change. Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Quieter pages after an update (24 December 2026)
+
+`PatrolWatchStrip.tsx` can hold a second line that introduces the everyday checks once,
+with the shared `Button`. It stacks on a phone. The sortable **Last seen** heading in
+`AgentsMachinesTable.tsx` carries its explanation as a `title`. No primitive changed.
+Proof: `PatrolWatchStrip.test.tsx` and `AgentsMachinesTable.test.tsx`.
+
+### One name and one entry for each thing on Summary (24 December 2026)
+
+Summary's rows, dots and bars are unchanged. `features/summary/summaryModel.ts` decides
+what they say: a host goes by one name in every row, and a Ceph pool that Proxmox also
+lists takes one row, told apart with the shared `isCephType`. Proof:
+`features/summary/__tests__/summaryModel.test.ts`.
+
+### What is still wrong comes first on Summary (24 December 2026)
+
+Summary's rows look the same. Where a system has several problems, its row now shows one that
+is still happening and counts a recovering one under "and 1 more". The order is decided in
+`features/summary/summaryModel.ts`. Proof: `features/summary/__tests__/summaryModel.test.ts`.

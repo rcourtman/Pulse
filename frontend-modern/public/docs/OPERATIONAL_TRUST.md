@@ -91,52 +91,33 @@ Availability success is time-bounded. A stale successful observation is
 `stale`, not healthy. A failure enters the same alert lifecycle and Patrol
 attention queue as other detectors.
 
-To keep browser clock skew (such as a workstation whose daylight saving time or
-UTC clock sits an hour off from the Pulse server) from marking live checks
-falsely stale or hiding genuinely stale checks, the web UI anchors relative
-ages and client-side freshness checks to live Pulse server wall time derived
-from same-origin non-cached HTTP `Date` response headers and live WebSocket
-`pong` timestamps. It deliberately avoids anchoring to monitoring snapshot
-`lastUpdate` timestamps so a stalled monitoring loop cannot mask real
-staleness. A hysteresis deadband (engaging above 2.5 seconds of measured skew
-and releasing below 1.5 seconds) keeps NTP-synced browsers at an exact `0 ms`
-offset. On earlier releases before server-clock anchoring (including v6.10.0),
-the browser compares timestamps against raw local browser time, so syncing the
-viewing machine's UTC clock and DST settings clears false staleness on those
-releases.
+The web UI anchors relative ages and client-side freshness checks to live
+Pulse server wall time, so a wrong clock on your computer can't make a live
+check look stale or a stale one look live. It avoids anchoring to monitoring
+snapshot `lastUpdate` timestamps, because a stalled monitoring loop would then
+hide real staleness. Earlier releases, including v6.10.0, use the browser's own
+clock: correct the time on the viewing machine there.
 
-Across **Machines** (`/standalone/machines`), **Machines → VMs**
-(`/standalone/vms`), and **Availability** (`/availability`), pressing `Escape`
-closes the expanded inline detail drawer while leaving open dialogs or external
-form inputs undisturbed. On **Machines**, read-only and kiosk sessions hide the **Actions** column and
-**Remove from Pulse** controls, agentless rows omit the row actions menu, and
-the expanded machine drawer exposes a **View N VMs** link (or **View 1 VM**)
-when standalone VMs exist alongside a two-step **Remove from Pulse**
-confirmation (**Confirm remove** / **Cancel**) for agent-backed hosts. Non-admin
-browser viewers and API tokens without `settings:write` (or `*`) likewise hide
-the **Actions** column and **Remove from Pulse** controls while keeping
-read-only machine facts visible.
-Explicit Pulse Agent collection failures (`error`, `failed`, or `unauthorized`,
-or an error before a status is established on a non-stale host) appear in a
-separate **Agent collection failed** banner with **Collection error**
-(`Collection error · <age>`) row cues and `(error)` in the **Agent** column,
-distinct from quiet **Stale** (`Telemetry is stale`) rows.
-Once the server drops a removed host, re-enrolling the same host ID brings it
-back without a page reload. On **Machines → VMs**, **Reset filters** clears
-active search, status, and host-scope filters, and on **Availability** the
-**No checks match current filters** empty state exposes **Reset filters**
-directly.
+On **Machines**, a failed collection by the Pulse agent shows an **Agent
+collection failed** banner and a `Collection error · <age>` cue. That is
+different from a quiet **Stale** cue, which only means that no new report has
+arrived. **Remove from Pulse** asks you to confirm. Read-only and kiosk
+sessions hide the **Actions** column and **Remove from Pulse** controls.
+Non-admin browser viewers and API tokens without `settings:write` (or `*`)
+likewise hide the **Actions** column and **Remove from Pulse** controls, while
+keeping read-only machine facts visible. A removed host comes back when you
+enrol it again with the same host ID.
 
 ## Patrol workflow
 
-The normal operator path is:
+To go through active alerts with Patrol:
 
-1. Open Patrol from the monitor shell.
-2. Review the urgency-ordered active queue.
-3. Select an item for impact, next step, resource, evidence, protection, and
-   lifecycle detail.
-4. Acknowledge it, or temporarily suppress it with a reason and expiry.
-5. If an eligible Pulse Pro action is offered, review the server-owned plan,
+1. With AI turned on, open **Patrol → Overview** and choose **Review alerts
+   with Patrol**. The link appears while there are active alerts.
+2. Select an item for its impact, next step, resource, evidence, protection and
+   lifecycle detail. The most urgent item comes first.
+3. Acknowledge it, or temporarily suppress it with a reason and expiry.
+4. If an eligible Pulse Pro action is offered, review the server-owned plan,
    approve it, run it, and inspect execution and verification separately.
 
 A calm state appears only when the lifecycle evaluation succeeded, coverage is
@@ -154,58 +135,39 @@ approval for 24 hours before expiring. Direct API and interactive action plans
 keep the 5-minute default expiry. Live freshness, policy, and emergency-stop
 checks still run when an approved plan executes.
 
-Patrol views keep read failures explicit rather than turning them into empty or
-healthy states. If loading an investigation (`Could not load investigation
-history.`), a proposed action (`Could not load the proposed action.`), a run's
-tool-call trace (`Could not load tool calls.`), the weekly digest, or verified
-outcomes fails, Pulse displays an inline alert notice with a **Retry** button
-and preserves any previously loaded evidence (noting it may be out of date)
-instead of claiming no investigation, action, or tool call exists. Patrol
-refresh-error, not-ready, paused, and stream-error banners announce failures
-explicitly while keeping live token counters out of screen-reader status
-regions. Completed run ages, last-check times, and verified receipt ages tick
-live from the shared clock. After starting a re-investigation, **Re-investigate**
-reappears automatically once its 60-second cooldown elapses without reloading
-the page, and deleting a Patrol objective uses inline **Confirm delete** /
-**Cancel** controls instead of a blocking browser confirmation dialog.
+If something can't be read, Patrol says so and offers **Retry**, and it keeps
+what it had already loaded. `Could not load investigation history.`, `Could not
+load the proposed action.` and `Could not load tool calls.` mean that the read
+failed, not that there was no investigation, action or tool call. You can start
+**Re-investigate** again after 60 seconds.
 
 ### Reading action outcomes and pending receipts
 
-While **Alerts → Actions** is loading its initial list, Pulse shows a status
-notice (`Loading open actions…` or `Loading action history…`) instead of an
-empty queue. Each action row's last-updated age ticks live while the page is
-open and shows the full timestamp on hover. When no valid timestamp is
-recorded, the age is omitted rather than shown as a zero time.
+Open an action in **Alerts → Actions**. Once it has a result, the review shows
+**Recorded outcome** above **Action plan**:
 
-Once an action records a result, the action review dialog shows **Recorded
-outcome** and a plain-spoken summary banner above **Action plan** so the final
-state is visible without scrolling. The banner distinguishes five cases from the
-recorded execution, compensation, and verification fields:
+| Message | What it means |
+| :--- | :--- |
+| `Action completed and was verified.` | The change ran, and a separate check confirmed the expected state. |
+| `Action stopped before making changes.` | A safety check refused it. Nothing was changed. |
+| `Action failed, and Pulse confirmed the previous state was restored.` | The change was rolled back, and the rollback was checked. |
+| `Action failed. The agent reported rolling back, but restoration was not verified.` | Check the workload yourself. |
+| `Action failed and automatic recovery did not complete.` | The workload can be down or half changed. Check it now. |
+| `Action ran, but the resource is not in the expected state.` | The command ran, but a check found a different state. |
+| `Action finished, but the outcome could not be fully verified.` | Pulse doesn't know whether it worked. Check the workload yourself. |
 
-- completed and verified (`Action completed and was verified.`)
-- stopped before making changes (`Action stopped before making changes.`)
-- failed, with rollback verified (`Action failed, and Pulse confirmed the previous state was restored.`), rollback reported but unverified (`Action failed. The agent reported rolling back, but restoration was not verified.`), or automatic recovery incomplete (`Action failed and automatic recovery did not complete.`)
-- ran, but post-action verification contradicted the expected state (`Action ran, but the resource is not in the expected state.`)
-- finished, but the outcome could not be fully verified (`Action finished, but the outcome could not be fully verified.`)
+The agent's own report is under **Agent details**.
 
-Execution, compensation, and verification details remain separate below the
-banner, with any raw agent report kept inside **Agent details**.
-
-While an executed action is waiting for its durable agent receipt
-(`receipt_pending`), the open dialog polls `GET /api/actions/{id}` every 4
-seconds (pausing while busy or while the browser tab is hidden, and stopping
-once the action reaches a terminal state). Polling only re-reads the recorded
-action state and never dispatches the action a second time. If the execute HTTP
-request loses its connection after Pulse has already dispatched the action once,
-the dialog shows a waiting note inside the pending banner rather than a
-contradictory red execution error, and clears stale request errors once a
-terminal recorded outcome arrives.
+While Pulse waits for the agent's durable answer (`receipt_pending`), the open
+dialog polls `GET /api/actions/{id}` every 4 seconds. That only reads the
+recorded state and never dispatches the action a second time. If your browser
+loses its connection after the action was sent, wait for the recorded outcome
+and don't send the action again.
 
 ### Governed Docker container updates
 
-Direct in-place container updates run safety checks before pulling a new image
-or stopping the container, and stop with **Action stopped before making
-changes.** when:
+An update of a single container runs safety checks before it pulls an image or
+stops anything. It ends with **Action stopped before making changes.** when:
 
 - `AutoRemove` (`--rm`) is enabled, because stopping the container would remove
   it before Pulse can keep a backup.
@@ -215,177 +177,99 @@ changes.** when:
   (`network_mode: container:<id|name>`), because recreating it would disconnect
   them, or sibling containers cannot be inspected.
 
-If a replacement container crashes or fails startup health checks, the agent
-captures bounded, secret-redacted crash logs or health-check failure details
-before deleting the failed replacement and runs rollback under an isolated
-60-second context so an expired update deadline cannot cancel recovery. Pulse
-records the outcome as `update_failed_rolled_back` (or
-`update_failed_rollback_failed` when automatic recovery did not complete). After
-a successful update, delayed backup cleanup waits 5 minutes and removes the
-renamed backup container only if the replacement is verified running and
-healthy. Otherwise the backup container stays on the host.
+If the new container crashes or fails its health check, the agent saves
+bounded, secret-redacted crash logs or health-check details, removes the failed
+replacement and restores the old container. The rollback runs in an isolated
+60-second context, so an expired update deadline cannot cancel it. Pulse records
+`update_failed_rolled_back`, or `update_failed_rollback_failed` when automatic
+recovery did not complete.
 
-When pulling and recreating a container during an update:
+After a successful update, delayed backup cleanup waits 5 minutes. It removes
+the renamed old container only if the replacement is verified running and
+healthy. Otherwise the old container stays on the host.
 
-- The agent forwards resolved host Docker or Podman registry credentials
-  (username/password or OAuth `identitytoken`) to `ImagePull` in Docker's
-  `X-Registry-Auth` format, unless local registry credential reads are disabled.
-- Before creating the replacement container, the agent inspects the previous
-  image and strips defaults inherited verbatim from that image (`Env`,
-  `Labels`, `Entrypoint`, `Cmd`, `WorkingDir`, `User`, `StopSignal`,
-  `Healthcheck`, unbound `ExposedPorts`, and `Volumes`) so the replacement
-  adopts the new image's defaults while keeping your overrides, host port
-  bindings, and custom or orchestrator labels.
+- The agent forwards resolved host Docker or Podman registry credentials to the
+  local image pull in Docker's `X-Registry-Auth` format, unless local registry
+  credential reads are disabled.
+- The agent strips defaults inherited verbatim from that image it replaces, such
+  as `Env`, `Entrypoint` and `Healthcheck`, so the replacement gets the new
+  image's defaults. Your overrides, host port bindings and custom labels stay.
 
-The Docker agent checks image registries every 6 hours by default and serves the
-cached verdict in between, preserving the original registry lookup timestamp on
-cache hits rather than advancing it to the current time. Registry update
-lookups share a 2-minute per-cycle budget (capped at 60 seconds per lookup) so
-a slow or stalled registry or proxy cannot starve container, image, volume, or
-network collection. Once that budget is spent, remaining lookups are deferred
-to the next report: those containers stay in the inventory with an unknown
-update status rather than being dropped, and manual **Check updates** results
-count them separately from skipped containers (`<N> deferred to the next
-report`). If a collection cycle's deadline still expires before all containers,
-images, volumes, and networks are gathered, the agent fails the cycle instead
-of sending a partial report so Pulse keeps the last complete Docker inventory.
-Container **Update**, **Current**, and **Check failed** tooltips and accessible
-labels end with `Checked <age> ago` from the reported check time and tick live
-while open so you can tell whether a cached verdict is fresh or hours old.
+The Docker agent checks image registries every 6 hours by default. In between it
+shows the last answer, preserving the original registry lookup timestamp on
+cache hits: `Checked <age> ago` in the badge tells you how old it is.
 Digest-pinned (**Pinned**) and host-built (**Local**) images have no registry
-tag to check and appear as neutral states rather than **Check failed**. All
-container update verdict badges, including read-only **Update**, **Current**,
-**Check failed**, **Pinned**, and **Local** badges, are keyboard-focusable and
-show their details on hover, keyboard focus, tap, `Enter`, or `Space`
-(dismissible with `Escape` or blur) without expanding the parent table row.
+tag to check, so they are not errors. Lookups share a 2-minute budget per
+report. When it runs out, the rest are deferred to the next report with an
+unknown update status.
 
-When an image update is available but server-evaluated readiness marks `update`
-unavailable, the locked amber **Update** pill reflects why:
+If an update is available but the **Update** badge is locked:
 
-- When the refusal is `command_agent_disconnected` because remote commands are
-  enabled on the host but its command channel is offline, the locked **Update**
-  pill links directly to
-  [Command agent is not connected](DOCKER.md#command-agent-is-not-connected)
-  with tooltip and accessible label
-  `Update available. Command channel to <host> is offline. Open Help for the connection checks.`
-  so you can check the connection state instead of reinstalling the agent or
-  retrying blindly. If a reinstall with a new token is still refused on
-  reconnect because an older unexpired token remains bound to the same agent
-  ID, check the server warning (`bound_by_token_ids`, `bound_by_token_names`)
-  and revoke the superseded token in **Settings → Security → API Access** so
-  the running agent is admitted on its next reconnect without reinstalling
-  again.
-- When remote commands are disabled on the host (`command_agent_disconnected`
-  with commands off), operators with infrastructure settings access in an
-  interactive session see `Update available. Click to enable remote commands on <host>.`
-  and open the inline enable-commands dialog directly, while read-only or
-  non-admin sessions see `Update available. Remote commands are off on <host>.`
-- Other refusals, including when command access on the host is unknown, stay on
-  the passive locked **Update** badge displaying the refusal reason.
-
-In the Docker host drawer, container-update commands show failure reasons
-visibly in an inline alert notice when a command ends in `failed`, `error`,
-`timed_out`, `timeout`, or `expired` (instead of hiding them in a hover
-tooltip), ignore unset or zero-time last-checked timestamps, and label
-**Check updates** as **Queuing check…** while queueing. For Docker Compose
-applications, **Deployments** and **Recent activity** show deployment state
-badges (including **Outcome unknown** when a failed record carries
-`operator_force_failed`), post-deploy image digest and linked HTTP check
-observations, and live relative ages. **Live container logs** streams the
-latest 30 masked lines (`Following <container>` once connected), explains when
-no containers report live log IDs, and surfaces fetch failures in an inline
-alert notice.
+- `Update available. Command channel to <host> is offline. Open Help for the connection checks.`
+  Remote commands are on, but the agent is not connected
+  (`command_agent_disconnected`). Follow
+  [Command agent is not connected](DOCKER.md#command-agent-is-not-connected).
+  Don't reinstall the agent first. If a reinstall with a new token is still
+  refused because an older token is bound to the same agent ID, the server
+  warning names it (`bound_by_token_ids`, `bound_by_token_names`): revoke the
+  superseded token in **Settings → Security → API Access** so the running agent
+  is admitted on its next reconnect without reinstalling again.
+- `Update available. Click to enable remote commands on <host>.` Commands are
+  off, and you may turn them on. Other sessions see
+  `Update available. Remote commands are off on <host>.`
+- Any other refusal is a passive locked **Update** badge displaying the refusal
+  reason.
 
 ## Alert incident timelines, snooze, and history
 
-Operators investigating active or past alerts in **Alerts → Overview**
-(`/alerts/overview`) and **Alerts → History** (`/alerts/history`) read the same
-canonical incident records:
+**Alerts → Overview** and **Alerts → History** read the same incident records.
 
-- **Incident timelines** display one status badge per incident (showing open
-  acknowledged incidents as acknowledged rather than duplicating badges), omit
-  unset or zero-time (`0001-01-01T00:00:00Z`) `closedAt` timestamps rather than
-  rendering invalid dates, and keep loaded evidence on screen while **Refresh**
-  (`Refresh timeline`) fetches updates. **All** and **None** quick filters
-  select or clear all event types, and saving an incident note blocks duplicate
-  overlapping submissions.
-- **Resource incidents** show readable alert-type and severity labels, omit
-  unset or zero-time `closedAt` timestamps, surface live last-breach details
-  inline for open occurrences without requiring hover, and provide an inline
-  **Retry** control if loading fails. Expanding an incident shows the 6 most
-  recent matching events by default. When more events match, use **Show all
-  `<n>` events** and **Show last 6 events** to toggle the full list.
-- **Alert History durations, Alert frequency chart, and empty-state recovery:**
-  in **Alerts → History**, ongoing active alert rows and mobile cards tick their
-  duration live from the shared clock while resolved rows keep their recorded
-  duration. The **Alert frequency** chart makes each full-height period bucket
-  selectable via mouse, keyboard focus, or touch (dismissing tooltips on
-  `Escape` or blur), highlights the selected period even for 0-alert quiet
-  periods, and displays the selected period count and severity breakdown inside
-  the **Filtered Range** chip. When active filters or a quiet selected period
-  match zero alerts, **Show all periods** and **Clear filters** restore the
-  unfiltered history in one click.
-- **Non-recovery alert closures in History:** alerts that close without their
-  underlying condition clearing never display as `resolved`. They keep distinct
-  neutral-blue badges (**moved to agent** for `moved_to_agent`, **runtime
-  muted** for `container_runtime_muted`, and **closed** for other non-recovery
-  closures) alongside their non-recovery explanation so an agent handoff or
-  muted container runtime is never mistaken for a recovery.
-- **Plain-language system alert labels, recovery links, and resource routing:**
-  across **Alerts → Overview**, **History**, **Delivery Log**, **Snooze**, and
-  **Resource Incidents**, Pulse maps canonical system and availability alert
-  types to plain-language labels (**Monitoring stalled**, **Watchdog Delivery**,
-  **Monitoring Interruption**, **Watchdog State**, **Notification Delivery**,
-  **Backup Evaluation**, **Metrics Persistence**, and **Availability Check**).
-  Active Pulse system alert cards in **Alerts → Overview** include direct
-  recovery links (**Check monitoring progress**, **Review delivery activity** to
-  `/alerts/notifications#notification-delivery-activity`, **Open external
-  watchdog** to `/alerts/notifications#external-watchdog`, **check monitoring
-  recovery steps**, **Open Proxmox Backups**, and **Check metrics storage
-  health**). Resource links on active alert cards route straight to their owning
-  platform tab or resource (including PBS, PMG, Ceph, Proxmox disks, TrueNAS
-  storage/apps/VMs/shares, VMware datastores/networks/VMs, Docker and Kubernetes
-  sub-tabs, and standalone `agent-*` alerts on **Machines**).
-- **Per-alert snooze** in **Alerts → Overview** displays the target alert
-  subject (resource name and alert type) and the calculated local expiry time
-  beside each duration preset. The action tracks the live clock so **Resume**
-  returns to **Snooze** automatically once the snooze expires.
-- **Clearing alert history** under **Administrative Actions** in
-  **Alerts → History** via **Clear All History** (requiring alert-policy write
-  authority, `settingsCapabilities.alertPolicyWrite`, and hidden in read-only
-  sessions) opens an inline confirmation
-  panel (**Confirm Clear All History** / **Cancel**) warning that all historical
-  alert records will be permanently deleted, instead of a blocking browser
-  confirmation dialog, and prevents duplicate clear requests while clearing is
-  in progress.
+- **What happened:** expand an incident for its timeline. It shows the 6 most
+  recent matching events. **Show all `<n>` events** opens the rest.
+- **How often:** in **Alerts → History**, select a bar in the **Alert frequency**
+  chart to see that period. **Show all periods** and **Clear filters** bring the
+  full list back.
+- **Closed without recovery:** alerts that close without their
+  underlying condition clearing never display as `resolved`. They say **moved to
+  agent** (`moved_to_agent`), **runtime muted** (`container_runtime_muted`) or
+  **closed**, so a muted or handed-over alert is never mistaken for a recovery.
+- **Snooze:** each duration shows the calculated local expiry time.
+- **Clear All History** deletes every past alert record for good. It requires
+  alert-policy write authority and asks you to choose **Confirm Clear All
+  History**.
+
+Pulse also raises alerts about itself. Each has a link to what to check:
+
+| Alert | What to do |
+| :--- | :--- |
+| **Monitoring stalled** | Choose **Check monitoring progress** |
+| **Notification Delivery** | Choose **Review delivery activity** |
+| **Watchdog Delivery** | Choose **Open external watchdog** |
+| **Monitoring Interruption**, **Watchdog State** | Choose **Open external watchdog**, then follow **check monitoring recovery steps** |
+| **Backup Evaluation** | Choose **Open Proxmox Backups** |
+| **Metrics Persistence** | Choose **Check metrics storage health** |
+| **Availability Check** | Open the check it names |
 
 ## External watchdog status
 
-Because Pulse cannot send an in-app alert if its own host, process, or
-monitoring loop stops, **Alerts → Notifications** (`/alerts/notifications`)
-includes an **External watchdog** card that pings a Healthchecks-compatible
-service on another machine or network every minute and sends `/fail` when the
-monitoring loop stalls, a poll stays wedged past its stall threshold with no
-sibling progress, or `metrics.db` persistence writes stay stalled for 3 minutes
-(bounded 45-second write transactions, accompanied independently by the in-app
-`metrics-persistence` warning alert evaluated every 30 seconds). See
-[Metrics History](METRICS_HISTORY.md) and
+Pulse cannot send an alert if its own host, process or monitoring loop stops.
+The **External watchdog** card in **Alerts → Notifications** pings a
+Healthchecks-compatible service on another machine or network every minute. It
+sends `/fail` when the monitoring loop stalls, a poll stays wedged past its stall
+threshold with no sibling progress, or `metrics.db` persistence writes stay
+stalled for 3 minutes (see [Metrics History](METRICS_HISTORY.md)). Configure a
+3-minute grace period at the remote watchdog. Clearing the field in Pulse
+removes the saved URL but does not pause the remote check. For setup, see
 [Detect when Pulse cannot alert](AVAILABILITY.md#detect-when-pulse-cannot-alert).
-Configure a 3-minute grace period at the remote watchdog. Clearing the field in
-Pulse removes the saved URL but does not pause the remote check.
 
 - **Dispatch stalls and per-attempt freshness:** when due scheduled polls sit
-  unclaimed past the poll stall budget without a worker dequeueing or returning
-  work, Pulse withholds a healthy heartbeat and sends `/fail` (aged from the
-  continuous due backlog rather than the heap head, while an empty or
-  future-only queue stays healthy). Pulse also re-reads monitoring progress
-  before every watchdog HTTP attempt, including retries after a transient
-  delivery failure, so an expired healthy sample never renews the external
-  heartbeat and a recovered monitor stops sending `/fail`.
+  unclaimed past the poll stall budget, Pulse withholds a healthy heartbeat and
+  sends `/fail`. An empty or future-only queue stays healthy. Pulse also re-reads
+  monitoring progress before every watchdog HTTP attempt, including retries, so
+  an expired healthy sample never renews the external heartbeat.
 - **Credential-safe URL storage and destination bounds:** once saved,
   `GET /api/alerts/deadman/config` returns `***REDACTED***` rather than the
-  secret-bearing ping URL, and the form shows **Remove** (or **Show** /
-  **Hide** while entering a new URL). Outbound pings include only Pulse health
+  secret-bearing ping URL. Outbound pings include only Pulse health
   and UTC timestamps, never infrastructure names, alert contents, or
   credentials. To keep the watchdog independent and block SSRF, Pulse rejects
   same-host, loopback, unspecified, link-local, and cloud metadata, credential,
@@ -398,123 +282,70 @@ Pulse removes the saved URL but does not pause the remote check.
   outbound policy on `deadMan.pingUrl`, rejecting the archive with HTTP `403`
   before staging anything if it targets a blocked private-network or LAN
   address.
-- **Live polling and status badges:** the card polls
-  `GET /api/alerts/deadman/status` every 30 seconds while open and provides a
-  manual **Refresh** button (`Refreshing…` while loading, releasing itself if a
-  pending refresh stalls for a full poll interval). Watchdog states report as
-  **Not configured**, **Starting**, **Heartbeat healthy**, **Delivery failing**,
-  **Monitoring stalled**, **Configuration invalid**, or **Configuration
-  unavailable**.
-- **Client-side truthfulness guards:** if a status read fails, the badge shows
-  **Status unavailable** while keeping the last confirmed snapshot visible with
-  a **Last known status** line. If no fresh read settles within 60 seconds, the
-  badge shows **Status read overdue**. If a `healthy` snapshot's last
-  successful heartbeat is older than the recommended grace window, the badge
-  switches to **No recent heartbeat** so a fresh status read is never mistaken
-  for a live heartbeat.
-- **Heartbeat and interruption evidence:** **Last success** and **Monitor
-  progress** tick live in relative time, show exact UTC timestamps on hover,
-  and display `Never` or `Waiting` when unset or zero-time. **Consecutive
-  failures** tracks failed outbound pings. **Last interruption** reports any
-  post-restart monitoring gap of two minutes or longer (also recorded in alert
-  history), formatting multi-hour and multi-day gaps as `Xh Ym` or `Xd Yh` and
-  distinguishing **clean restart** (`Stopped:`) from **unexpected stop**
-  (`Last known progress:`) alongside `Restarted:` in UTC. See
-  [Alerts API](API.md#-alerts) for the exact `/api/alerts/deadman/*` routes.
+
+The card reads `GET /api/alerts/deadman/status` every 30 seconds and shows one of
+these states:
+
+| State | What it means |
+| :--- | :--- |
+| **Not configured** | No ping URL is saved. |
+| **Starting** | Pulse has not sent its first heartbeat yet. |
+| **Heartbeat healthy** | The last ping arrived and monitoring is moving. |
+| **Delivery failing** | Pulse can't reach the watchdog. **Consecutive failures** counts the tries. |
+| **Monitoring stalled** | Pulse's own monitoring has stopped making progress. |
+| **Configuration invalid**, **Configuration unavailable** | The saved URL is refused or can't be read. Enter it again. |
+| **Status unavailable**, **Status read overdue** | Your browser can't read the current state. **Last known status** is the older answer. |
+| **No recent heartbeat** | The last success is older than the grace period. Don't treat it as healthy. |
+
+**Last interruption** reports a monitoring gap of two minutes or longer after a
+restart, also recorded in alert history, and tells a **clean restart** from an
+**unexpected stop**. See [Alerts API](API.md#-alerts) for the
+`/api/alerts/deadman/*` routes.
 
 ## Alert intent policies and bulk threshold editing
 
-Operators tuning alert sensitivity on **Alerts → Thresholds**
-(`/alerts/thresholds`) have two guardrails that work alongside per-resource
+These controls are in **Alerts → Thresholds** and work alongside per-resource
 thresholds:
 
-- **Alert delays and exceptions:** the collapsible **Alert delays and exceptions** card
-  (**Configure policies** / **Hide policies**) shows a summary line while
-  collapsed listing active guest offline grace, availability grace,
-  operator-state honoring, backup-aware deferral, and resource override counts
-  (or `Using the built-in delays`). If loading fails, an inline **Retry**
-  action reloads the policy without reloading the page. The wait inputs take
-  whole seconds (up to 30 days /
-  `2,592,000` seconds).
-- **Safe policy preview and override removal:** **Preview current policy**
-  evaluates the **saved** policy without mutating live alerts. An inline notice
-  warns to click **Save override** first when you have unsaved edits, and
-  preview applies to listed resources rather than child machine disks or
-  sensors. Preview results report **Would activate alert**, **Waiting
-  before alerting**, **Held back as expected**, or **Condition clear** with
-  effective grace and remaining durations, active operator-state or backup
-  contexts (with exact UTC timestamps on hover), and any backend warnings.
-  Deleting a saved per-resource override via **Remove override** requires inline
-  confirmation (**Confirm remove** / **Cancel**). See
-  [Alerts API](API.md#-alerts) for `/api/alerts/intent-policies` and
-  `/api/alerts/intent-policies/preview`.
-- **Resource monitoring mode and direct restore:** in **Alerts → Thresholds →
-  Alert delays and exceptions → Configure policies → Per-resource override and
-  preview**, selecting a resource whose monitoring mode is not normal shows a
-  **Resource monitoring mode:** banner (**Alerts muted**, **Expected offline**,
-  or **Retired**). **Maintenance and muting** above that banner only chooses
-  whether the selected signal honors or ignores the resource's monitoring mode.
-  It does not change the resource's own mode. For **Alerts muted** or **Expected
-  offline**, operators with monitoring-metadata write access can choose
-  **Resume normal monitoring** to restore **Normal monitoring** while keeping
-  unrelated saved overrides (such as maintenance windows, criticality, notes, or
-  remediation policy) and automatically refreshing an active preview. Under
-  **Proxmox → Backups → Backup servers**, non-normal Proxmox Backup Server
-  headers show the same **Alerts muted**, **Expected offline**, or **Retired**
-  badge, with an inline **Resume monitoring** button for **Alerts muted** and
-  **Expected offline**. **Retired** resources require restoring **Active**
-  lifecycle in the resource's **Manage** tab.
-- **Bulk Edit Settings:** selecting rows in a Thresholds table and opening
-  **Bulk Edit Settings** stages overrides across Proxmox nodes/VMs/LXCs, Docker
-  containers, Agent hosts, Agent disks, and PBS servers while filtering each
-  staged metric to what the target resource supports (for example, `Disk %` on
-  Agent Disks, `Disk Temp °C` on Agent Hosts, and `CPU %` / `Memory %` on Docker
-  Containers and PBS Servers). Zero-column tables such as Kubernetes Namespaces
-  and vSphere Networks omit bulk edit. Untouched fields remain **Unchanged**.
-  **Apply to `<n>` item(s)** stays disabled until at least one threshold is
-  staged and every numeric input is within range (`1`–`100` for percentage
-  metrics, `20`–`120` for temperature sliders including **Disk Temp °C**,
-  `0.01`–`10000` for MB/s throughput metrics), displaying an inline range error
-  (`Enter a value between <min> and <max>.`) and per-metric **Clear** buttons.
-  Applying bulk edits marks the page dirty immediately so background refreshes
-  cannot overwrite your staged changes before you save.
-- **Card controls, Docker defaults, and saved override notes:** at compact
-  widths (below `1728px` for Proxmox VMs & Containers, or narrow viewports),
-  Thresholds renders cards with the same **Select all** toolbar, per-card
-  checkboxes, floating **Bulk Edit** bar, expandable per-metric **Alert Delay
-  (s)** controls, and **Global Defaults** **Reset to factory defaults** action
-  as the table view. **Container Runtimes** includes a **Global Defaults**
-  offline-alerts toggle that marks unsaved changes on both desktop and mobile.
-  Overridden rows and cards display the **Custom** badge and keep saved
-  override notes visible across subsequent edits on Proxmox guests, guest
-  disks, Docker containers, agent hosts, agent disks, PBS, PMG, and Proxmox
-  storage, with a non-empty note counting as a saved override.
-- **Filter recovery and empty states:** searching or filtering on **Alerts →
-  Thresholds** keeps platform, host, and guest sections mounted with
-  filter-specific empty messages (instead of misleading unconfigured-resource
-  copy) and surfaces an inline **Reset filters** button in both the page-level
-  filtered empty state and individual desktop or mobile card sections so
-  zero-match filters clear in one click.
-- **Configuration tabs, delivery health, and queue recovery access:** The
-  **Notifications** tab and destination links (**Review delivery activity**,
-  **Set up where alerts go**, **Manage destinations**) require an
-  organization-manager or instance-administrator browser session (or an API
-  token with `settings:read` or `*`) and are hidden in read-only sessions. The
-  **Thresholds** and **Schedule** tabs, **Send notifications**, **Turn on
-  delivery**, and **Clear All History** follow alert-policy write authority
-  (`settingsCapabilities.alertPolicyWrite`), admitting instance administrators,
-  organization owners/admins, browser/proxy users with an explicit RBAC `write`
-  grant on `alerts` (such as the built-in `operator` role), and API tokens with
-  `monitoring:write` (plus `settings:read` for scoped API tokens on
-  configuration tabs), so non-admin RBAC alert operators edit thresholds and
-  schedules through `PUT /api/alerts/config` without reading
-  `/api/notifications/*` while existing escalation targets remain preserved.
-  **Alerts → Overview** skips `GET /api/notifications/health` probes for
-  sessions without notification-health access (`settings:read`,
-  `settings:write`, or org-manager/admin authority), and queue-level **Retry
-  retained deliveries** and **Dismiss retained failures** controls require an
-  instance administrator (or an API token with `settings:write` or `*`) rather
-  than an organization-scoped manager.
+- **Wait before alerting:** open **Alert delays and exceptions** and select
+  **Configure policies**. Waits are whole seconds, up to 30 days (`2,592,000`
+  seconds). `Using the built-in delays` means that nothing was changed.
+- **Try a policy first:** **Preview current policy** evaluates the **saved**
+  policy and changes no alert, so select **Save override** first. It answers
+  **Would activate alert**, **Waiting before alerting**, **Held back as
+  expected**, or **Condition clear**. It covers listed resources, not machine
+  disks or sensors. **Remove override** asks you to confirm.
+- **A resource that never alerts:** a **Resource monitoring mode:** banner says
+  why: **Alerts muted**, **Expected offline** or **Retired**.
+  **Maintenance and muting** only chooses whether this signal honours that mode.
+  It does not change the mode. **Resume normal monitoring** does, and keeps the
+  resource's other saved overrides. For Proxmox Backup Server,
+  **Resume monitoring** is under **Proxmox → Backups → Backup servers**.
+  **Retired** resources require restoring **Active** lifecycle in the
+  resource's **Manage** tab.
+- **Many at once:** select rows in a Thresholds table and open **Bulk Edit
+  Settings**. A metric that a resource doesn't have is left out, and untouched
+  fields stay **Unchanged**. Percentages accept `1`–`100`, temperatures such as
+  `Disk Temp °C` `20`–`120`, and MB/s limits `0.01`–`10000`. A value outside
+  the range shows `Enter a value between <min> and <max>.` Save the page
+  afterwards to keep the changes.
+- **Nothing in the list:** a filter that matches nothing hides every row.
+  Select **Reset filters**.
+
+**Who can change what:** the **Notifications** tab and destination links require
+an organization-manager or instance-administrator browser session (or an API
+token with `settings:read` or `*`) and are hidden in read-only sessions. The
+**Thresholds** and **Schedule** tabs, **Send notifications**, **Turn on delivery**,
+and **Clear All History** follow alert-policy write authority
+(`settingsCapabilities.alertPolicyWrite`): instance administrators, organization
+owners and admins, users with an explicit RBAC `write` grant on `alerts` (such
+as the built-in `operator` role), and API tokens with `monitoring:write` (plus
+`settings:read` for scoped API tokens on configuration tabs). Those non-admin
+RBAC alert operators edit thresholds and schedules through
+`PUT /api/alerts/config` without reading `/api/notifications/*`. Queue-level
+**Retry retained deliveries** and **Dismiss retained failures** controls require
+an instance administrator (or an API token with `settings:write` or `*`) rather
+than an organization-scoped manager.
 
 ## API and authorization
 
@@ -561,20 +392,22 @@ Under the default authorizer (without custom RBAC grants), browser and proxy ses
 
 `POST /api/actions/{id}/force-fail` is a local administrator escape hatch for an action wedged in `executing` when its agent never returned durable completion evidence. It only terminalizes the audit record (never sending, resending, or cancelling anything on the agent transport), refuses already-final actions, and is excluded from external agent capabilities and Relay mobile routes.
 
-In **Alerts → Actions** (`/actions`), browser sessions without action approval access (non-admin viewers without custom RBAC action grants) and scoped API tokens without `actions:approve`, `ai:execute`, or `*` see an **Action review requires approval access** notice instead of firing `/api/actions` requests. Patrol watch-only autonomy checks (`/api/ai/patrol/autonomy`) additionally require administrator `settings:write` authority so viewer and scoped sessions do not trigger HTTP `403` requests.
+In **Alerts → Actions** (`/actions`), browser sessions without action approval access (non-admin viewers without custom RBAC action grants) and API tokens without `actions:approve`, `ai:execute`, or `*` see **Action review requires approval access**. Ask an administrator for that access if you need it.
 
-Across **Patrol** (`/patrol`, `/patrol/protection`, and `/patrol/activity`), UI polling, controls, and Settings links mirror those same session capabilities so non-admin viewers, organization managers, read-only demo sessions, and scoped tokens keep truthful status readback without firing guaranteed-403 requests or showing false refresh-error banners:
+What you can do in Patrol and in a resource's **Manage** tab depends on the same permissions. A control you may not use is hidden, and existing findings, notes and objectives stay readable:
 
-- Reading `/api/settings/ai` requires `settings:read` and `settingsCapabilities.pulseIntelligenceRead`, and Patrol links to **Settings** (`/settings/system-ai-*`, including **Check Patrol model**) are hidden in read-only sessions or when AI settings are unreadable.
-- Changing Patrol configuration (`POST /api/settings/ai/update`, `PUT /api/ai/patrol/autonomy`, autonomy acknowledgements, provider tests, and readiness checks) requires an editable instance-administrator session with `settings:read` and `settings:write` (while read-only demo sessions with auth disabled still read autonomy truthfully).
-- Starting a Patrol run (`POST /api/ai/patrol/run`) requires an editable session with `settingsCapabilities.patrolRun` (`RequireAdmin` and `ai:execute`).
-- Triaging Patrol findings (acknowledge, resolve, snooze, dismiss without a free-text note, and reopen dismissed `finding_` entries) requires an editable session with `ai:execute` (when token-authenticated). When triage is withheld in read-only sessions or for API tokens without `ai:execute`, the row **Finding options** menu is replaced by a direct **Copy summary** button while existing findings and notes stay readable.
-- Adding or editing finding notes (**Add Note**, **Edit note**, and the optional dismissal note field), starting or re-running investigations (**Investigate**, **Re-investigate**), and creating, editing, or deleting Patrol objectives (`/api/ai/patrol/objectives`) require an editable session with `ai:execute` and `settingsCapabilities.actionApprove` (mirroring backend `ActionExecute`/`ActionPlan` prompt-context and investigation authority). Non-admin viewers without action authority can still read existing notes, read objectives, and dismiss findings without a note.
-- Creating (**Create rule from this**) or removing manual Patrol suppression rules (`POST /api/ai/patrol/suppressions`, `DELETE /api/ai/patrol/suppressions/{id}`) requires an editable instance-administrator or organization-manager session (`settingsCapabilities.infrastructureRead`) with `ai:execute`, while non-admin viewers, tokens without `ai:execute`, and read-only sessions keep read-only rule visibility.
-- In an expanded finding's proposed-action card, the review button shows **View action** instead of **Review and approve** or **Review and run** when the session can inspect the proposed action but cannot act on it (read-only sessions, tokens without `ai:execute`, or sessions without `settingsCapabilities.actionApprove`), keeping action-review inspection accessible.
-- Infrastructure links (`/settings/infrastructure`) from Patrol (including the install-command link in Patrol's commands-off diagnosis notice) and shared platform health notices (outdated agent and outdated sensor setup) are shown only to editable sessions with `settingsCapabilities.infrastructureRead`, while the diagnosis and health notices themselves remain visible to every viewer.
+| To do this | You need |
+| :--- | :--- |
+| Read AI settings (`/api/settings/ai`) | `settings:read` and permission to read settings |
+| Change Patrol's settings or mode, test a provider, or use **Check Patrol model** | An instance administrator with `settings:read` and `settings:write` |
+| Start an AI check (`POST /api/ai/patrol/run`) | An instance administrator with `ai:execute` |
+| Acknowledge, resolve, snooze, dismiss without a note, or reopen a finding | `ai:execute` for API tokens. Otherwise **Copy summary** replaces **Finding options** |
+| Add or edit a finding note, dismiss with a note, use **Investigate** or **Re-investigate**, or change Patrol objectives (`/api/ai/patrol/objectives`) | Permission to run actions, plus `ai:execute` for API tokens |
+| Create (**Create rule from this**) or remove a suppression rule (`POST /api/ai/patrol/suppressions`, `DELETE /api/ai/patrol/suppressions/{id}`) | An instance administrator or organization manager with `ai:execute` |
+| Decide on a proposed action | Action approval access. Otherwise **View action** replaces **Review and approve** or **Review and run** |
+| Change **Lifecycle**, **Never auto-remediate**, or **Automatic action limits**, or use **Clear all overrides** while one of them is set (`PUT`/`DELETE /api/resources/{id}/operator-state`) | Action approval access as well as monitoring write access. API tokens need `monitoring:write` or `*`. Others can still update monitoring mode, priority, notes, and maintenance windows |
 
-In a resource's **Manage** tab (`PUT`/`DELETE /api/resources/{id}/operator-state`), browser and proxy sessions require `settingsCapabilities.actionApprove` in addition to monitoring-metadata write access to change **Lifecycle**, **Never auto-remediate**, or **Automatic action limits**, or to use **Clear all overrides** while any of those remediation fields is non-default (API tokens keep the documented `monitoring:write` or `*` scope). Non-admin sessions without action-review access keep truthful readback of those fields and can still update monitoring mode, priority, notes, and maintenance windows cleanly.
+[RBAC](RBAC.md) lists what each role hides in the web UI.
 
 All IDs are opaque. Clients must path-escape operational-record and evidence
 IDs because canonical IDs can contain `/`, `:`, and provider-specific

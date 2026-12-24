@@ -188,23 +188,10 @@ in both the table and cluster drawer, keeps that row out of the **Healthy**
 filter (visible under **All**), and lets you isolate unrecognised-health clusters
 with the **Unknown** status filter.
 
-When Ceph readings stop updating, **Proxmox → Ceph** shows **Some Ceph cluster
-readings are stale.** (`Health, monitors, OSDs, pools and capacity are last
-known, not current.`). A reported collection error gets a separate **Some Ceph
-cluster collections failed.** banner: `Health, monitors, OSDs, pools and
-capacity are last known. Check the VE connection in Settings or the host agent.`
-Both banners can show at once. Each names the affected clusters and shows
-**Last Ceph reading** ages without assuming they came from the Proxmox VE API.
-They hide when active filters narrow to current-only clusters or live readings recover.
-On the cluster rows themselves, Pulse marks failed polls **Poll failed** (or
-`Poll failed · <age>` when the last reading age is known) and quiet clusters
-**Stale data** (`Stale · <age>`) beneath the cluster name on both desktop and
-phones, switches affected **Healthy** or **Unknown** rows and drawer headers to
-amber **Poll failed** or **Stale** and moves them out of **Healthy** into
-**Warning** while keeping worse **Warning** and **Critical** verdicts visible.
-Retained monitor, OSD, pool and capacity figures stay on screen. See
-[No data showing?](#no-data-showing) for the drawer warning and withheld live
-chart readings.
+When Ceph readings stop updating, the page shows **Some Ceph cluster readings
+are stale.** or **Some Ceph cluster collections failed.** and keeps the last
+known figures on screen. See [No data showing?](#no-data-showing) for what each
+one means and what to check.
 
 ### Does Pulse monitor TrueNAS?
 Yes. Pulse includes first-class TrueNAS SCALE/CORE integration. Add your
@@ -213,30 +200,13 @@ the URL and API key. Pulse monitors the appliance, native VMs, apps, pools,
 datasets, disks, ZFS snapshots, replication tasks, and alerts. Those resources
 appear on the dedicated TrueNAS page.
 
-When a TrueNAS connection hits a collection error, stops reporting fresh
-telemetry, or goes offline in Pulse, **TrueNAS → Overview** (`/truenas/overview`)
-separates **TrueNAS collection failed** (`error`, `failed`, or `unauthorized`,
-with **Collection error** on affected **Systems** rows) from **Some TrueNAS
-readings are stale** without treating a stale linked agent as stale TrueNAS
-collection, and links **How to check TrueNAS polling** to
-[Stale TrueNAS data](TRUENAS.md#stale-truenas-data). **TrueNAS → Storage** (`/truenas/storage`)
-shows a filter-aware warning banner whenever any displayed pool, dataset, or
-physical disk is affected: **Some TrueNAS storage collections failed.** when the
-TrueNAS source reports a failed collection, or **Some TrueNAS storage readings
-are stale.** when its readings have stopped updating. Both say that capacity,
-health, and temperature figures reflect the last successful TrueNAS poll, and
-each hides when active filters narrow to current-only items or live polling
-recovers. **TrueNAS → Storage** marks failed-collection rows **Collection
-error**, while **Storage → Physical Disks** uses **Poll failed** (`Poll failed ·
-<age>` when the last reading age is known) and leads expanded disk drawers with
-**Poll failed.**. **TrueNAS → Protection** (`/truenas/protection`) marks cached
-snapshots and replication tasks **Stale data** (**Stale** on phones for stale
-**Healthy** rows), or **Collection error** when the TrueNAS source reports a
-failed collection, excludes stale **Healthy** and **Running** events from those
-filters, includes them in **Attention** and the dynamic amber **Stale** filter
-chip, and shows an inline warning notice with **Status** and **Last reported**
-in expanded row details. See [No data showing?](#no-data-showing),
-[Stale TrueNAS data](TRUENAS.md#stale-truenas-data), and
+When a TrueNAS connection fails or goes quiet, **TrueNAS → Overview**
+(`/truenas/overview`) shows **TrueNAS collection failed** or **Some TrueNAS
+readings are stale**, with a **How to check TrueNAS polling** link to
+[Stale TrueNAS data](TRUENAS.md#stale-truenas-data). The **Storage** and
+**Protection** tabs have matching banners and mark the affected rows. Figures on
+those rows are from the last successful poll, not current. For snapshots and
+replication tasks, see
 [Read TrueNAS protection evidence](TRUENAS.md#read-truenas-protection-evidence).
 
 ### How is navigation organised in Pulse v6?
@@ -257,10 +227,8 @@ Pulse uses platform-shaped top-level pages:
 - **Alerts** and **Patrol** provide cross-platform operational views. Changes
   waiting for approval, and what past ones did, are in **Alerts → Actions**.
 
-The short-lived unified `/workloads`, `/storage`, and `/recovery` top-level
-navigation was retired during the v6 prerelease cycle. See the
-[historical migration note](MIGRATION_UNIFIED_NAV.md) if you are comparing an
-older release candidate.
+Old bookmarks to `/workloads`, `/storage` or `/recovery` no longer work as
+top-level pages. See [Old bookmarks don't work](TROUBLESHOOTING.md#old-bookmarks-dont-work).
 
 ### Can I disable alerts for specific metrics?
 
@@ -449,22 +417,12 @@ the gap began and use the [stalled-dashboard checks](TROUBLESHOOTING.md#health-i
 before changing a connection. A green Health check or a watchdog heartbeat
 does not tell you whether alert rules ran.
 
-On standalone installs, the dashboard header connection badge also checks
-`/api/health` periodically while signed in (every 30 seconds once connected with
-initial state, every 15 seconds while waiting for the first snapshot or while
-disconnected with a reachable backend, and every 5 seconds while reconnecting).
-If `/api/health` reports `websocketStateStalled: true` because a shared
-WebSocket state build has been held for at least 30 seconds while the socket is
-connected or the backend is reachable, the header badge switches to an amber
-**Updates stalled** warning (`Backend is reachable, but live dashboard state
-updates are stalled.`) and clears automatically once live updates resume. If the
-backend itself is unreachable or unhealthy while the socket is down,
-**Reconnecting...** or **Disconnected** still takes precedence. A green
-**Connected** badge only means live updates are connected (`Live updates are
-connected. Source readings may be older.`), and hosted or multi-tenant servers
-omit `websocketStateStalled` from public `/api/health`. On phones the
-header shows only the badge's coloured dot, and the page itself warns when a
-connection problem lasts.
+The badge in the page header shows the state of the live connection, not of
+your monitored systems. **Connected** only means live updates are connected
+(`Live updates are connected. Source readings may be older.`). **Updates
+stalled** (`Backend is reachable, but live dashboard state updates are
+stalled.`) clears by itself once updates resume. **Reconnecting...** and
+**Disconnected** mean your browser has lost the live connection to Pulse.
 
 | Missing item | Check existing evidence first |
 | --- | --- |
@@ -475,511 +433,98 @@ connection problem lasts.
 A green connection badge, recent **Last seen** or successful **Test Connection**
 does not prove that every reading is fresh. Missing or unavailable is not zero.
 
-- **Proxmox nodes** show reading status beside the node name on both desktop and
-  phones, withholding live metrics and uptime when readings are not current:
-  **Offline** (a failed Proxmox read does not prove the host is powered off),
-  **Stale · API error** (a linked agent is online while the Proxmox connection
-  failed), **Stale · Degraded** (the Proxmox provider is degraded), **Stale**
-  (Pulse has no recent Proxmox readings), and **Degraded** (a node warning with
-  current Proxmox readings). On **Proxmox → Overview**, **Some Proxmox VE
-  collections failed.** means affected node and guest readings may be missing
-  or out of date, even if a separate linked agent is current, and adds a detail
-  line (`Last Proxmox VE reading: ...`) naming up to three failing nodes longest
-  silence first with each node's own Proxmox VE reading age (counting additional
-  nodes as `and N more node(s)`, marking unset timestamps `(no reading time
-  reported)`, distinguishing same-named nodes by connection, cluster, or node
-  ID, or showing `Affected: N guest(s).` when only guests fail).
-  **Some Proxmox VE readings are stale.** means affected readings are
-  historical, not current, and adds a detail line (`Last Proxmox VE reading: ...`)
-  naming up to three stale nodes longest silence first with each node's own
-  Proxmox VE reading age (counting additional nodes as `and N more node(s)`,
-  marking unset timestamps `(no reading time reported)`, distinguishing
-  same-named nodes by connection or cluster, or showing `Affected: N guest(s).`
-  when only guests are stale). Both warnings can appear together without hiding
-  node or guest details. Pending discovery without an error and agent-only
-  staleness do not trigger either warning.
-- **Workloads (VMs and containers)** across Proxmox, VMware vSphere, Docker, and
-  Kubernetes surface stale primary provider telemetry without falsely flagging
-  fresh hypervisor readings when only an optional linked Pulse agent goes quiet.
-  Stale running and stopped workloads leave **Running** and join **Attention**
-  (while explicit **Offline**, **Error**, and **Failed** states stay ahead of
-  staleness), stale parent nodes show an amber **Stale data** badge in the node
-  group header (`Node telemetry is stale. Workload readings below reflect the
-  last poll received.`) without dimming guests as **Node offline**, affected
-  workload rows show an inline amber cue (`Stale · <age>` or `Stale data`) while
-  preserving last-known values, workload search matches stale labels, details,
-  and recorded source errors, and expanded workload drawers switch the header
-  indicator to amber, display an inline **Readings are stale** notice, defer
-  stale primary-provider metrics in inline History as last-known
-  (`Last value received <age> ago.` or `Last value received before polling
-  stopped.`) while keeping live linked-agent disk readings current when the
-  agent supplies disk usage, and show static total disk capacity
-  (`<total> disk`) in the facts strip instead of stale used bytes until live
-  telemetry recovers. When the primary provider reports an explicit `error`,
-  `failed`, or `unauthorized` status (or an error before status is established),
-  affected workload rows instead show `Collection error · <age>` / `Collection
-  error` (without borrowing an unrelated impaired source's age),
-  collection-errored parent nodes show an amber **Collection error** badge
-  (`Proxmox collection failed for this node. Workload readings below reflect
-  the last poll received.`) without dimming guests as **Node offline** when
-  retained host state is present, workload search matches both `collection
-  error` and `stale data`, expanded drawers show a **Collection error** notice,
-  and deferred History shows `Collection error. Last value received <age> ago.`
-  when an age is known while deferred History without an age shows `Last value
-  received before collection failed.`, while an explicit `stale` status keeps
-  quiet staleness even if an older error lingers.
-- **Machines** (`/standalone/machines`) keep last-known metrics visible when a
-  Pulse Agent stops reporting (when `agent.stale` is true, `lastSeen` is older
-  than 5 minutes, the agent source records an error or an impaired status, or
-  backend `health.verdict` is `stale` for the agent itself), moving the host
-  out of **Healthy** into **Attention** with an amber **Stale** status indicator
-  while keeping explicit **Offline** and awaiting-first-report states distinct.
-  A host whose agent is still reporting is not marked **Stale** when only
-  another source on it, such as an availability check or Docker, stalls. The
-  **Temp** column shows a stale host's reading as last known without
-  threshold colour.
-  A table banner lists affected hosts and ages (`Telemetry is stale for <host>
-  (<age>). CPU, memory, disk, and sensor readings shown are last known values
-  until their agents report again.`), each affected row shows an always-visible
-  compact amber cue (`Stale · <age>` or `Stale data` on desktop, and `Stale` on
-  phones) beneath the machine name, machine search matches stale labels,
-  details, and recorded source errors, retained RAID summaries are labelled
-  `RAID Arrays (last known)`, and expanded machine details display an amber
-  warning notice (`Agent has stopped reporting.`, `Showing last known
-  readings.`, and `Last error:` when recorded). When the agent source reports
-  an explicit `error`, `failed`, or `unauthorized` status (or an error before
-  a status is established on a non-stale host), a separate table banner lists
-  those hosts (`Agent collection failed for <host> (<age>). CPU, memory, disk,
-  and sensor readings shown are last known values until collection recovers.`),
-  affected rows and open drawer headers switch to an amber **Collection
-  error** indicator, the inline cue reads `Collection error · <age>` (or
-  `Collection error` when no report age is known) on desktop and phones without
-  clipping, the **Agent** column marks the version `(error)`, expanded details
-  and deferred History read `Agent collection failed.` (or `Agent
-  authentication failed.` for `unauthorized`), and machine search matches both
-  `collection error` and `stale data` (while `collection error` excludes
-  merely quiet stale hosts). Explicit `stale` status stays under quiet
-  staleness even if an older error lingers.
-- **Proxmox Ceph clusters** (`/proxmox/ceph`) show a filter-aware warning banner
-  above the table (**Some Ceph cluster readings are stale.**: `Health, monitors,
-  OSDs, pools and capacity are last known, not current.`) when any displayed
-  cluster has stopped reporting. A separate **Some Ceph cluster collections
-  failed.** banner flags collection errors, so a quiet cluster cannot hide a
-  failed one. Each banner lists affected clusters and their **Last Ceph
-  reading**, when known. When the displayed Ceph observation carries its own
-  timestamp, the warning banner, row, and drawer all date **Last Ceph reading**
-  from that observation rather than a separate Proxmox source timestamp. Both
-  banners appear independently, hiding when
-  filters narrow to current-only clusters or live readings recover.
-  Affected rows show **Poll failed** (`Poll failed · <age>`) for failed polls
-  and **Stale data** (`Stale · <age>`) for quiet clusters beneath the cluster
-  name on desktop and phones, moving affected **Healthy** or **Unknown**
-  clusters out of **Healthy** into **Warning** with an amber **Poll failed** or
-  **Stale** indicator (repeated in the open drawer header) while keeping worse
-  **Warning** and **Critical** verdicts ahead of staleness. Retained monitor,
-  OSD, pool and capacity figures remain visible. When there is no Ceph health
-  message, **Detail** shows the readings warning, such as `Ceph collection
-  error` or `No recent Ceph report`. An error without supplied detail shows
-  `Ceph collection failed` or `Ceph authentication failed`.
-  Open the cluster and look for **Readings** under **Worth checking**
-  (`Shown figures are last reported values.`). **Last collector** identifies
-  **Proxmox VE** or **Host agent** when known: check that VE connection in
-  Settings or check that the reporting agent is running. That label names the
-  source of the retained readings, not necessarily the cause of a failure.
-  Inline History withholds stale snapshot values as live chart readings until
-  fresh Ceph readings arrive.
-- **Proxmox Backups** (`/proxmox/backups`) surfaces backend PVE and PBS poll
-  staleness without hiding retained protection records or treating an optional
-  stale host agent as a backup failure when provider polling is healthy. Two
-  independent page-level warning banners separate explicit collection failures
-  (**Some Proxmox backup collections failed.**: `Protection status, job counts,
-  and restore points for affected sources show the last values received before
-  polling failed. Check the affected Proxmox VE or PBS connections in Settings.`)
-  from silent staleness (**Some Proxmox backup readings are stale.**:
-  `Protection status, job counts, and restore points show the last values
-  received before polling stopped.`). Each banner lists affected sources under
-  `Last backup reading:`. Failed collections take their age only from the
-  provider's own reading timestamp (never from a linked host agent, showing
-  `(no reading time reported)` when absent). Stale sources with a longer
-  reported telemetry gap keep `(reported stale age: <age>)` visible alongside a
-  newer provider reading until the provider clock catches up.
-  **Backup health** downgrades a green protected dot to amber with a
-  `· Poll failed` (for collection failures) or `· Stale data` header cue while
-  keeping counts and bars visible, **Backup jobs** adds `· Poll failed` or
-  `· Stale data` while preserving **Last 24h** pills and 14-day bars, and only
-  affected **Coverage** and **By date** rows show compact amber cues (`Poll
-  failed · <age>` or `Poll failed`, including on phones, for explicit
-  collection failures, and `Stale · <age>` or `Stale data`, or `Stale` on
-  phones, for quiet sources) and expanded drawer notices (`Poll failed.` for
-  collection failures, or `Readings are stale.` in **Coverage** and `Source
-  telemetry is stale.` in **By date** for quiet sources), while search matches
-  `poll failed` and `collection error` for failed polls alongside stale labels,
-  details, and source errors. See
-  [Stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry)
-  and [Stale PBS readings](PBS.md#stale-pbs-readings-and-unread-datastore-capacity).
-- **Proxmox Replication** (`/proxmox/replication`) shows a filter-aware warning
-  banner above the table (**Some replication job readings are stale.**:
-  `Affected status, sync times, duration, and failure counts reflect the last
-  successful Proxmox poll, not current conditions.`) whenever any displayed
-  replication job has stale Proxmox readings, and a separate **Some replication
-  job collections failed.** banner (`Affected status, sync times, duration, and
-  failure counts reflect the last values received before polling failed. Check
-  the affected Proxmox VE connections in Settings.`) when the owning Proxmox VE
-  source reports a collection error. Both banners appear independently,
-  hiding automatically when active filters narrow to current-only jobs or live
-  polling recovers. Stale **Healthy** jobs move into the amber **Stale** filter
-  chip while **Failed**, **Pending**, **Unknown**, and **Disabled** rows keep
-  their primary status with an inline amber **Stale** cue. When the owning
-  Proxmox VE source reports an explicit collection error (`error`, `failed`, or
-  `unauthorized`), those rows display **Poll failed · `<age>`** or **Poll
-  failed** (**Poll failed** on phones) instead, expanded drawers lead with
-  **Poll failed.** instead of **Stale data.**, and search matches both
-  `poll failed` and `stale`. See
+**What the status words mean.** When Pulse loses contact with a source, it keeps
+the last values it received on screen and marks them. They are last known, not
+current.
+
+- **Stale**, **Stale data** or **Readings stale**: Pulse has had no recent
+  report. The age beside it (`Stale · <age>`) is the age of the last reading.
+  The system itself may be fine.
+- **Collection error** or **Poll failed**: Pulse tried and got an error, such as
+  a refused login or a failed connection. Open the row to read the reported
+  error, then check that connection in **Settings → Infrastructure**.
+- **Stale · API error** on a Proxmox node: the Pulse agent on that node is
+  online, but the Proxmox connection failed.
+- **Stale · Degraded** on a Proxmox node, or **Collection degraded** in
+  Kubernetes: part of the collection is failing.
+- **Offline** on a Proxmox node: a failed Proxmox read does not prove the host
+  is powered off. Check the host itself.
+- **POLL ERR** on the Map: the same as **Collection error**.
+- A dash (`—`): Pulse has no value. It does not mean `0%`.
+
+A more serious state, such as **Critical**, **Failed** or **Degraded**, stays
+visible beside these labels. An alert on such a system may also be out of date:
+`This alert reflects the last report received and may no longer be current.`
+
+Ages follow the Pulse server's clock, so a wrong clock on your computer does not
+make fresh readings look stale.
+
+**Find the banner you see.** A **collections failed** banner means Pulse got an
+error: check the named connection first. A **readings are stale** banner means
+the reports stopped: check that the source is reachable or that its agent is
+running. Both can show at once for different systems. Filters can hide a banner
+without fixing the cause, so check the unfiltered table before you decide that a
+problem has gone.
+
+- **Machines:** `Telemetry is stale for <host>` or `Agent collection failed for
+  <host>`. Check the agent on that host. `Agent authentication failed.` means
+  Pulse refused its token: see
+  [agent lookup returns 401 or 403](UNIFIED_AGENT.md#agent-lookup-returns-http-401-or-403).
+- **Proxmox → Overview:** **Some Proxmox VE collections failed.** or **Some
+  Proxmox VE readings are stale.** Node and guest readings may be out of date
+  even if a Pulse agent on the same node is current.
+- **Workloads:** a **Stale data** or **Collection error** badge on a node means
+  that the guests listed below it show their last known values. If only an
+  optional Pulse agent goes quiet, the Proxmox readings stay current.
+- **Proxmox → Ceph:** **Some Ceph cluster collections failed.** or **Some Ceph
+  cluster readings are stale.** Open the cluster: **Last collector** shows
+  whether the readings came from **Proxmox VE** or a **Host agent**, so you know
+  which one to check.
+- **Proxmox → Backups:** **Some Proxmox backup collections failed.** or **Some
+  Proxmox backup readings are stale.** Backup history stays on screen, but newer
+  backups or failures may be missing. See
+  [stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry)
+  and [stale PBS readings](PBS.md#stale-pbs-readings-and-unread-datastore-capacity).
+- **Proxmox → Replication:** **Some replication job collections failed.** or
+  **Some replication job readings are stale.** See
   [Proxmox replication freshness](RECOVERY.md#proxmox-replication-freshness).
-- **Proxmox Mail Gateway** (`/proxmox/mail`) shows a filter-aware warning banner
-  above the table (**Some Mail Gateway readings are stale.**: `Affected uptime,
-  mail-flow, quarantine, and queue figures reflect the last successful Mail
-  Gateway poll, not current conditions.`) whenever any displayed Mail Gateway
-  instance has stale PMG source readings, and a separate **Some Mail Gateway
-  collections failed.** banner (`Affected uptime, mail-flow, quarantine, and
-  queue figures may be missing or out of date. Check the affected Mail Gateway
-  connections in Settings.`) when Pulse could not connect to the gateway or a
-  displayed gateway's PMG poll reported `error`, `failed`, or `unauthorized`, so
-  a quiet gateway cannot hide a failed one. Start with that connection's
-  credentials and reachability in Settings. Both banners can appear together,
-  each hiding automatically when active status or search filters narrow to
-  current-only instances or live polling recovers. Two gateways with the same
-  name are told apart by PMG host, such as `mx (mx.east.example)`. When the
-  connection fails, the row shows **Poll failed** instead of **Readings stale**,
-  the banner says **no reading time reported** (the failed attempt is not
-  treated as a successful reading), the expanded drawer shows **Poll failed.
-  This poll did not return readings.** with any reported error (`PMG API
-  connection failed`), and search matches `poll failed` alongside
-  `readings stale` and `stale data`. For other stale or failed readings, the
-  expanded drawer shows **Readings stale. Showing the last poll.** and says
-  `PMG API authentication failed` or `PMG collection failed` when PMG reported
-  a failure without error text. Existing columns, row cues, and expanded drawer
-  notices remain intact. See
-  [When readings are stale](MAIL_GATEWAY.md#when-readings-are-stale).
-- **TrueNAS Storage** (`/truenas/storage`) shows a filter-aware warning banner
-  above the table (**Some TrueNAS storage readings are stale.**: `Affected pool,
-  dataset, and disk capacity, health, and temperature figures reflect the last
-  successful TrueNAS poll, not current conditions.`) whenever any displayed
-  pool, dataset, or physical disk has stale TrueNAS readings, and a separate
-  filter-aware warning banner (**Some TrueNAS storage collections failed.**:
-  `Affected pool, dataset, and disk capacity, health, and temperature figures
-  reflect the last successful TrueNAS poll because Pulse could not refresh
-  TrueNAS storage data. Check the affected TrueNAS connections in Settings.`)
-  whenever any displayed item reports an explicit collection failure (`error`,
-  `failed`, or `unauthorized`). Both banners can appear together for different
-  appliances, each hiding automatically when active status, storage type, or
-  search filters narrow to current-only items or live polling recovers.
-  Affected **TrueNAS → Storage** rows mark failed collections **Collection
-  error**, while **Storage → Physical Disks** marks failed polls **Poll failed**
-  (`Poll failed · <age>` when the last reading age is known), leads expanded
-  disk drawers with **Poll failed.** and any reported poll error, and matches
-  `poll failed` and `collection failed` in disk search. Existing columns, row
-  cues, and expanded drawers remain intact.
-- **TrueNAS protection** (`/truenas/protection`) matches cached ZFS snapshots
-  and replication tasks to their owning TrueNAS system (by connection ID or
-  provider scope first, then unambiguous hostname) when TrueNAS polling hits a
-  collection error, goes stale, or the system goes offline in Pulse, separating
-  **Some TrueNAS protection collections failed.** (`error`, `failed`, or
-  `unauthorized`) from **Some TrueNAS protection readings are stale.** with
-  independent filter-aware table banners. Stale
-  **Healthy** and **Running** events leave those filters, join **Attention**
-  and the dynamic amber **Stale** filter chip, and rank above fresh events
-  behind **Failed** and **Warning**. Stale **Healthy** rows show an amber
-  **Stale data** badge (**Stale** on phones), while stale **Failed**,
-  **Warning**, muted non-pulsing **Running**, and **Unknown** rows keep their
-  outcome badge with an amber **Stale data** cue beneath the dataset name.
-  A failed collection (`error`, `failed`, or `unauthorized`) shows **Collection
-  error** in place of **Stale data**, on phones too. Expanded drawers show `Readings from <system> may be out of date.` and
-  `Showing the last reported protection event. Newer snapshots, replication
-  runs, or failures may be missing.` alongside **Status** (`Stale data`) and
-  **Last reported**, clearing automatically when live polling recovers.
-- **vSphere datastores** keep their last reported capacity, active alarms,
-  maintenance state and **Last reported inaccessible** status visible while
-  marking stale rows **Stale data** beside the name, or **Collection error**
-  when their vCenter connection reports a collection error, each with the last
-  reading age (and noting `vCenter has not updated this datastore recently.` on
-  inline Capacity History). Missing or
-  unreadable capacity displays as a dash (`—`), not `0%`.
-- **vSphere ESXi hosts and networks** also show **Stale data** beneath stale
-  names on desktop and phones (and **Collection error** on affected ESXi host
-  rows when vCenter collection fails, while keeping pending or unknown sightings
-  without an error quiet) while preserving severe failure states (including
-  **Last reported offline** for offline networks with stale vCenter reads) and
-  retained metrics, uptime and counts. Network rows from a vCenter connection
-  that reports a collection error show **Collection error** with the last
-  reading age instead of **Stale data**. vSphere host, datastore, network, and VM
-  search indexes stale labels and recorded vCenter collection-error messages.
-  Expanded vSphere drawers surface the stale or collection-error detail under
-  **Worth checking** (**Readings**), and inline host History defers live metrics
-  with `vCenter has not updated this host recently.` while keeping last-known
-  values visible until live polling recovers.
-- **vSphere Activity** (`/vmware/activity`) and **platform alert tables**
-  (**Health Signals** on **VMware → Overview** and **VMware → Health**,
-  **Health Alerts** on **TrueNAS → Overview**, and **Active Alerts** on
-  **Docker → Overview** and **Kubernetes → Overview**) surface an amber
-  **Stale data** cue beneath affected resource names when their provider or
-  agent stops reporting fresh data or hits a collection error (vSphere Activity
-  rows from a vCenter connection with a collection error read **Collection
-  error** instead, matching the collection-failure banner, VMware **Health
-  Signals** and TrueNAS **Health Alerts** rows from a source reporting an
-  explicit `error`, `failed`, or `unauthorized` collection failure likewise
-  read **Collection error** with the live last-reading age when known rather
-  than borrowing an unrelated impaired source's staleness age, Docker **Active
-  Alerts** rows from a Docker source reporting an explicit `error`, `failed`, or
-  `unauthorized` collection failure likewise read **Collection error** with the
-  live last-reading age from the Docker source's own `lastSeen` timestamp when
-  valid rather than borrowing unrelated agent or resource-wide staleness ages,
-  and Kubernetes **Active Alerts** rows from a Kubernetes source reporting an
-  explicit collection failure or degraded status read **Collection error** or
-  **Collection degraded** with the live last-reading age derived strictly from
-  the Kubernetes source's own `lastSeen` timestamp when valid rather than
-  borrowing unrelated host-agent or resource-wide staleness ages), while
-  preserving
-  **Critical**, **Warning**, **Info**, **Success**, **Running**, and **Failed**
-  severity or state indicators. Expanded alert drawers show an amber inline
-  notice (`This alert reflects the last report received and may no longer be
-  current.`), expanded vSphere activity drawers show `Activity records reflect
-  the last report received and newer vCenter tasks or events may be missing.`,
-  search matches stale labels and collection errors on vSphere, TrueNAS and
-  Docker alert/activity tables, and stale notices clear automatically when live
-  updates resume. On **VMware → Overview** and **VMware → Health**, the banner
-  distinguishes **Some vSphere collections failed** (a collection error, failed
-  poll, or rejected authorization), **Some vSphere collection sources are
-  degraded**, and **Some vSphere health readings are stale**, without treating
-  unknown or pending sightings as stale. Different warnings can appear
-  together, each naming affected resources and their last vCenter reading age
-  when known. `New alarms may be missing, and older alarms may still be listed.
-  Check collection status for your vCenter connections in Settings.` The
-  warnings clear independently as reporting recovers, preserving existing alarm
-  severity, age, and detail. While readings are uncertain, an empty Health list
-  is qualified rather than claiming no active issues.
-  On **TrueNAS → Overview**, when TrueNAS has stopped updating
-  readings used by the visible **Systems** or **Health Alerts** tables, a
-  page-level banner (**Some TrueNAS readings are stale**: `An online Pulse
-  agent does not confirm that TrueNAS is still updating. Health alerts may be
-  missing or still reflect an earlier poll.`) appears without treating a stale
-  linked agent as stale TrueNAS collection. When a visible TrueNAS source
-  explicitly reports `error`, `failed`, or `unauthorized`, a separate
-  **TrueNAS collection failed** warning (`Health alerts may be missing or out
-  of date. Check the affected TrueNAS connections in Settings, even if the
-  Pulse agent is online.`) appears independently alongside it until each
-  recovers, and affected **Systems** and **Health Alerts** rows show
-  **Collection error** (with live last-reading age when known) instead of
-  **Stale data**. Each warning names
-  affected systems using TrueNAS's own last reading time (or counts affected
-  alerts when only **Health Alerts** rows are affected) and links **How to
-  check TrueNAS polling** to
+- **Proxmox → Mail Gateway:** **Some Mail Gateway collections failed.** or
+  **Some Mail Gateway readings are stale.** See
+  [when readings are stale](MAIL_GATEWAY.md#when-readings-are-stale).
+- **TrueNAS → Overview:** **TrueNAS collection failed** or **Some TrueNAS
+  readings are stale**. An online Pulse agent does not confirm that TrueNAS
+  itself is still updating, so health alerts may be missing or out of date.
+- **TrueNAS → Storage and Protection:** **Some TrueNAS storage collections
+  failed.**, **Some TrueNAS storage readings are stale.**, **Some TrueNAS
+  protection collections failed.** or **Some TrueNAS protection readings are
+  stale.** Newer snapshots, replication runs or failures may be missing. See
   [Stale TrueNAS data](TRUENAS.md#stale-truenas-data).
-- **Kubernetes clusters, nodes, pods, Deployments and controllers**, together
-  with the remaining Kubernetes inventory tables (**Autoscaling**, **Services**,
-  **Networking**, **Storage**, **Configuration**, **Policy** and **Events**),
-  show **Stale data** (or **Collection error** / **Collection degraded** when
-  collection fails, adding the live last-reading age from the Kubernetes
-  source's own last report without borrowing an unrelated host-agent or
-  health-telemetry age, with `Last error` in expanded drawers while keeping
-  pending or unknown sightings quiet) when Kubernetes reporting goes quiet or
-  hits a collection error, even if a merged host agent or attached availability
-  check keeps the host online. Across all Kubernetes tabs (**Overview**,
-  **Nodes**, **Workloads**, **Services**, **Storage**, **Configuration**, and
-  **Events**, including direct bookmarks), when any Kubernetes resource source
-  has explicitly aged out, a page-level banner (**Some Kubernetes readings are
-  stale**: `Readiness and alerts may reflect an older report. Check that the
-  Pulse agent is still reporting Kubernetes data.`) appears above the tab
-  content without labelling a pending or unrelated source stale, and clears
-  automatically when live reporting recovers. When Kubernetes collection sources
-  are impaired without an aged-out reading, the banner instead reads **Some
-  Kubernetes collection sources are degraded** (`Readiness and alerts may
-  reflect an older report because Pulse could not refresh Kubernetes data. Check
-  the Pulse agent and cluster API connection.`). Worse states such as
-  **Offline**, **NotReady**, **Unschedulable**, **Failed**,
-  **CrashLoopBackOff**, **Pending** and replica shortfalls stay ahead of
-  staleness alongside a compact inline **Stale data**, **Collection error**, or
-  **Collection degraded** cue (without duplicating an existing **Stale data**,
-  **Collection error**, or **Collection degraded** status label), and **Events**
-  rows keep their **Warning** and **Normal** severity dots alongside the **Stale
-  data** cue. Stale resources move out of **Healthy** into **Attention** and
-  **Nodes needing attention**, inventory search matches **Stale data** and
-  recorded source errors, and expanded object and record drawers (including
-  ConfigMaps, Secrets, ServiceAccounts, RBAC, Policy and Events) show
-  `Showing the last Kubernetes report — no fresh update received recently.` (or
-  `Kubernetes collection error — showing the last report received.` /
-  `Kubernetes collection is degraded — showing the last report received.`,
-  appending `Last Kubernetes report: <age> ago.` when the Kubernetes source has
-  a recorded report time) without hiding retained metrics or counts.
-- **Docker Compose applications and Swarm** (`/docker/applications` and
-  `/docker/swarm`, covering Services, Tasks, Nodes, Configs and Secrets) show
-  **Stale data** when Docker reporting goes quiet, or **Collection error**
-  (`Collection error · <age>` when a valid Docker `lastSeen` timestamp is
-  present, ticking live without adopting unrelated agent or resource-wide
-  staleness ages) when a Docker source reports an explicit `error`, `failed`, or
-  `unauthorized` collection failure, turning stale or errored healthy or muted
-  snapshots amber instead of green while keeping worse states (**Failed**,
-  **Rejected**, **Orphaned**, **Manager unreachable**, **Down**, **Drained**,
-  **Update paused**, **Rolling back**, **Rollback paused**, and `0 / N running`)
-  ahead of staleness. On **Docker → Applications** (`/docker/applications`),
-  whenever any displayed Compose application has stale readings, a filter-aware
-  warning banner (**Some Compose application readings are stale.**: `Affected
-  service, container, and status figures reflect the last successful Docker
-  report, not current conditions.`) appears above the table and hides
-  automatically when active status or search filters narrow to current-only
-  applications or when live readings recover. Displayed Compose applications
-  with an explicit Docker collection failure show a separate filter-aware
-  warning banner (**Some Compose application collections failed.**) with its own
-  live-ticking `Last Docker reading:` detail line, and **Docker → Swarm**
-  similarly separates **Some Docker Swarm collections failed.** from **Some
-  Docker Swarm readings are stale.** with independent `Last Docker reading:`
-  detail lines so a quiet stale host cannot hide a collection failure. On narrow
-  phone viewports, the inline **Stale data** or **Collection error** cue stacks
-  below the row name so long names remain readable. Stale Compose applications
-  move out of **Healthy** into **Attention**, stale Swarm resources move out of
-  **Healthy** into **Attention**, and expanded detail panels show an inline
-  warning notice
-  (`Showing the last Docker report — no fresh update received recently.`,
-  `No Docker report for <age> — showing the last values received.`, or
-  `Docker collection error — showing the last report received.`, plus
-  `Last error:` and `Last Docker report: <age> ago` when reported) without
-  hiding retained counts, states or metadata.
-- **Docker images, storage and networks** (`/docker/images`, `/docker/storage`
-  covering **Volumes** and **Engine Storage Usage**, and `/docker/networks`)
-  also show an amber **Stale data** status indicator and inline **Stale data**
-  cue beside the row name when Docker or Podman reporting goes quiet (or
-  **Collection error**, with `Collection error · <age>` when a valid Docker
-  `lastSeen` timestamp is present, when a Docker source reports an explicit
-  `error`, `failed`, or `unauthorized` collection failure), keeping
-  last-reported counts, sizes, update checks and network metadata visible. Each
-  tab separates explicit collection failures into its own banner (**Some Docker
-  image collections failed.**, **Some Docker storage collections failed.**, and
-  **Some Docker network collections failed.**) with an independent live-ticking
-  `Last Docker reading:` detail line rather than collapsing into the
-  stale-readings banner, and on narrow phone viewports the inline cue stacks
-  below the row name so long names stay readable. On `/docker/images`, stale
-  **Current** update badges switch from green to muted while worse update states
-  stay visible. On `/docker/networks`, stale networks move out of **In use** and
-  **Unused** into **Attention**, keep last-reported container counts without
-  painting **State** green, and apply source freshness to attached containers
-  while keeping worse states (such as **Offline** or **Unhealthy**) ahead of
-  staleness. Expanded drawers across images, volumes, engine storage usage,
-  networks and **Host Overview** display the same inline Docker stale-readings
-  notice and freshness-aware status indicator (showing **Collection error** on
-  explicit collection failures) until live reporting recovers. On the agent
-  side, registry image-update lookups share a 2-minute per-cycle budget (at
-  most 60 seconds per lookup) and defer remaining lookups to the next report
-  with unknown update status rather than stalling container collection, and an
-  expired collection cycle fails instead of sending a partial report so
-  containers, volumes, and networks stay on their last complete inventory
-  rather than disappearing.
-- **Physical disks** (on Storage disk tables, linked storage-pool disk rows, and
-  **Physical Disks & SMART** cards in guest, machine, and host drawers) surface
-  source staleness when a host agent, Proxmox poller, or TrueNAS source stops
-  updating or hits a collection error. Clear stale disks switch from **Healthy**
-  or **Online** to amber **Stale**, leave the **Healthy** filter, join
-  **Attention** and **Warning**, and sort ahead of fresh healthy disks. Worse
-  verdicts (**Replace Now** and **Needs Attention**) stay visible with an inline
-  amber **Stale data** cue beneath the disk name (or beside the health label in
-  guest, machine, and host drawers). Stale temperatures and SSD **Life
-  remaining** percentages render in muted dotted-underline last-known styling
-  and never trigger a live **Running Hot** verdict. Physical disk search matches
-  `stale`, `stale data`, refresh age, and recorded source error text, and
-  expanding a stale disk shows an amber inline notice (`Stale data. Retained
-  last-known disk readings.` with the last refresh age and source error when
-  present, plus `Health, temperature, and SMART readings reflect the last report
-  received and may no longer be current.`), labels the health card **Last known
-  temperature**, and defers temperature and SMART history charts as last-known
-  values until live reporting recovers. On the **Storage** Physical Disks view,
-  when any visible physical disk has stale readings, a filter-aware warning
-  banner (**Some physical disk readings are stale.**: `SMART health,
-  temperature, and wear for affected disks show the last successful poll, not
-  current conditions.`) appears above the table and hides when filters narrow to
-  current-only disks or live readings recover. Visible disks reporting an
-  explicit collection failure (`error`, `failed`, or `unauthorized`) show a
-  separate filter-aware warning banner (**Some physical disk collections
-  failed.**: `SMART health, temperature, and wear for affected disks show the
-  last successful poll because Pulse could not refresh disk data.`), so a stale
-  source cannot hide a collection failure. Both banners can appear together with
-  independent live-ticking detail lines and clear independently when filtered
-  out or when live updates recover. For an explicit collection failure, the
-  affected disk row shows **Poll failed** instead of **Stale** or **Stale data**
-  (alongside any worse verdict such as **Replace Now** or **Needs Attention**
-  and the last reading age when known), and the expanded disk drawer leads with
-  **Poll failed.** and the reported poll error. Separately, when an NVMe drive
-  reports a 128-bit SMART counter (`media_errors`, `power_on_hours`,
-  `power_cycles`, or `unsafe_shutdowns`) above the 64-bit reporting limit, the
-  agent keeps the drive's health, temperature, wear, and remaining SMART
-  readings instead of dropping the record, Disk Details shows any capped counter
-  as **At or above reporting limit**, and capped media errors still raise
-  `Media errors detected (count at or above reporting limit)`. See
-  [S.M.A.R.T. Disk Health](UNIFIED_AGENT.md#smart-disk-health).
-- **Storage pools** (Proxmox storage pools, Ceph storage pools, and TrueNAS ZFS
-  pools on **Storage** tables) surface source staleness when polling goes quiet
-  or hits a collection error, even when an unrelated availability check stays
-  healthy. Stale clear pools switch to amber **Stale** (leaving **Status:
-  Healthy**, joining **Status: Needs attention** and **Status: Warning**,
-  sorting ahead of fresh healthy pools, and grouping under `stale` when grouped
-  by status). Explicit severe pool states (**Faulted**, **Offline**,
-  **Critical**, **Failed**, **Unavailable**, **Degraded**, and **Warning**) keep
-  their state label and tone, and open alert headlines remain visible. Both show
-  an inline amber **Stale data** cue beneath them on desktop and phones while
-  keeping retained usage bars visible. Storage search matches `stale`,
-  `stale data`, refresh age, and source error text. Expanding a stale pool
-  drawer lists the stale **State** reason under **Worth checking**, frames
-  inline Capacity History as last known
-  (`Retained last-known storage values, not a current reading.`) instead of live
-  readings, and shows total pool capacity rather than a live used figure in the
-  facts strip until live updates resume. On the **Storage** Pools view, when any
-  visible storage pool has stale readings, a filter-aware warning banner (**Some
-  storage pool readings are stale.**: `Capacity, usage, and health for affected
-  pools show the last successful poll, not current conditions.`) appears above
-  the table and hides when filters narrow to current-only pools or live readings
-  recover. Visible pools reporting an explicit collection failure (`error`,
-  `failed`, or `unauthorized`) show a separate filter-aware warning banner
-  (**Some storage pool collections failed.**: `Capacity, usage, and health for
-  affected pools show the last successful poll because Pulse could not refresh
-  storage data.`), keeping collection-failure precedence across merged records
-  and Ceph pool consolidation so a stale source cannot hide a collection
-  failure. The affected row shows **Poll failed** instead of **Stale** or
-  **Stale data**, alongside any pool fault or alert and the last reading age
-  when known. **Worth checking** in the expanded row shows the poll error when
-  one was reported. Both banners can appear together, with independent
-  live-ticking detail lines. Each clears when filtered out or when live updates
-  recover.
-- **Infrastructure Map** (`/map`) separates explicit collection and polling
-  failures from quiet staleness across **By host** and **By role** views so
-  affected tiles never show a green **Healthy** dot. A filter-aware warning
-  banner above the map reads **Some map collections failed.** (when visible
-  resources report collection errors), **Some map collections failed and other
-  readings are stale.** (when both collection errors and quiet stale resources
-  are visible), **Some map readings are stale.** (when visible resources have
-  stopped reporting), or **Map readings are stale.** / **Map readings are stale
-  and some collections failed.** (when no fresh telemetry has arrived recently
-  across the estate), noting that `Shown status and metrics reflect the last
-  received report, not current conditions.` Quiet stale tiles switch to
-  **not reporting**, while explicit collection failures switch to **needs
-  attention** (keeping stronger **critical** verdicts ahead of both and keeping
-  collection-error resources visible under the **Critical & warning** filter),
-  display a **POLL ERR** badge on host headers, and show **Collection error**
-  badges with failure detail on host inspector drawers and storage pools. The
-  banner hides when active search or filters narrow to current-only resources
-  or zero matches, avoids naming resources and redacts raw error details when
-  **Hide names** is enabled, and clears automatically when live telemetry
-  recovers. See [Read the map](MAP.md#read-the-map).
-- **Server-anchored staleness and relative-time clocks:** Across Proxmox,
-  Backups, Storage, Ceph, Replication, Mail Gateway, TrueNAS, VMware vSphere,
-  Workloads, Machines, Docker, Kubernetes, Availability, Infrastructure Map,
-  Alert History, snooze presets, held notification lookbacks, and Docker
-  container-update timers, relative ages, staleness banners, and running
-  `vzdump` checks anchor to live Pulse server wall time rather than raw
-  workstation browser time. Pulse derives that offset from same-origin
-  non-cached HTTP `Date` headers and live WebSocket `pong` timestamps, never
-  snapshot `lastUpdate` timestamps, using a 2.5 s engage / 1.5 s release
-  deadband so synced browsers stay at 0 ms offset while a skewed browser clock
-  (such as a one-hour DST or timezone mismatch) cannot mark fresh readings
-  stale or drop recent backups and alerts. Published releases through v6.10.0
-  do not yet include this server-clock anchoring.
+- **vSphere:** **Some vSphere collections failed**, **Some vSphere collection
+  sources are degraded** or **Some vSphere health readings are stale**. The
+  datastore, network and activity tables have their own banners, such as **Some
+  vSphere datastore collections failed.** New alarms may be missing, and older
+  alarms may still be listed. While a banner is shown, an empty Health list does
+  not mean that there are no active issues. Check your vCenter connections in
+  **Settings → Infrastructure**.
+- **Kubernetes:** **Some Kubernetes readings are stale** or **Some Kubernetes
+  collection sources are degraded**. Check that the Pulse agent is running and
+  can reach the cluster API. See
+  [stale Kubernetes readings](KUBERNETES.md#stale-kubernetes-readings).
+- **Docker:** **Some Docker host collections failed.**, **Some Compose
+  application collections failed.**, **Some Docker Swarm collections failed.**,
+  **Some Docker image collections failed.**, **Some Docker storage collections
+  failed.**, **Some Docker network collections failed.** or the matching
+  **readings are stale.** banner. Check the agent on that Docker host. See
+  [permission denied (Docker)](UNIFIED_AGENT.md#permission-denied-docker).
+- **Storage:** **Some storage pool collections failed.**, **Some storage pool
+  readings are stale.**, **Some physical disk collections failed.** or **Some
+  physical disk readings are stale.** A last known healthy pool or disk is not
+  proof that it is healthy now. For missing SMART readings, see
+  [SMART data missing](TROUBLESHOOTING.md#smart-data-missing).
+- **Map:** **Some map collections failed.**, **Some map collections failed and
+  other readings are stale.**, **Some map readings are stale.**, **Map readings
+  are stale.** or **Map readings are stale and some collections failed.** See
+  [Read the map](MAP.md#read-the-map).
 
 Use the relevant checks for [stale TrueNAS data](TRUENAS.md#stale-truenas-data),
 [stale Kubernetes readings](KUBERNETES.md#stale-kubernetes-readings),
