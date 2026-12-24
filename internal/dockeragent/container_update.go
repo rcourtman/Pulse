@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -1178,12 +1179,14 @@ func anonymousVolumeDestinations(inspect containertypes.InspectResponse) []strin
 		for _, bind := range inspect.HostConfig.Binds {
 			parts := strings.Split(bind, ":")
 			if len(parts) >= 2 && strings.TrimSpace(parts[0]) != "" && strings.TrimSpace(parts[1]) != "" {
-				explicitTargets[strings.TrimSpace(parts[1])] = struct{}{}
+				// Docker keeps a trailing slash here ("pgdata:/data/") but not
+				// in the mount it reports back.
+				explicitTargets[path.Clean(strings.TrimSpace(parts[1]))] = struct{}{}
 			}
 		}
 		for _, m := range inspect.HostConfig.Mounts {
 			if strings.TrimSpace(m.Source) != "" && strings.TrimSpace(m.Target) != "" {
-				explicitTargets[strings.TrimSpace(m.Target)] = struct{}{}
+				explicitTargets[path.Clean(strings.TrimSpace(m.Target))] = struct{}{}
 			}
 		}
 	}
@@ -1197,6 +1200,7 @@ func anonymousVolumeDestinations(inspect containertypes.InspectResponse) []strin
 		if dest == "" {
 			continue
 		}
+		dest = path.Clean(dest)
 		if _, explicit := explicitTargets[dest]; explicit {
 			continue
 		}

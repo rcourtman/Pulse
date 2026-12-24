@@ -1246,6 +1246,19 @@ func TestUpdateContainer_RefusesUnsafeDirectReplacements(t *testing.T) {
 		}
 	})
 
+	t.Run("named volume with a trailing slash is allowed", func(t *testing.T) {
+		inspect := baseInspect()
+		inspect.HostConfig.Binds = []string{"pgdata:/var/lib/postgresql/data/"}
+		inspect.HostConfig.Mounts = []mount.Mount{{Type: mount.TypeVolume, Source: "conf", Target: "/etc/app/"}}
+		inspect.Mounts = []containertypes.MountPoint{
+			{Type: mount.TypeVolume, Name: "pgdata", Destination: "/var/lib/postgresql/data"},
+			{Type: mount.TypeVolume, Name: "conf", Destination: "/etc/app"},
+		}
+		if got := anonymousVolumeDestinations(inspect); len(got) != 0 {
+			t.Fatalf("named volumes flagged as anonymous: %v", got)
+		}
+	})
+
 	t.Run("sibling container list failure fails closed", func(t *testing.T) {
 		agent := &Agent{
 			docker: &fakeDockerClient{
