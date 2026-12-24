@@ -35,7 +35,7 @@ import { ConnectionStatusNotice } from '@/components/ConnectionStatusNotice';
 import { FittedTabBar } from '@/components/shared/FittedTabBar';
 import { openWhatsNewDialog } from '@/components/WhatsNewCard';
 import { normalizeReleaseVersion } from '@/components/updateVersion';
-import { isReleaseVersion } from '@/components/whatsNewModel';
+import { isReleaseVersion } from '@/components/updateVersion';
 import { PulseBrandMark } from '@/components/Brand/PulseBrandMark';
 import { DecorativePatrolIcon } from '@/components/Brand/PulsePatrolLogo';
 import { MONITORING_READ_SCOPE, SETTINGS_READ_SCOPE } from '@/constants/apiScopes';

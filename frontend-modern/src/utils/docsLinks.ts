@@ -1,4 +1,4 @@
-import { docRouteForPath } from '@/features/docs/docMarkdown';
+import { docRouteForPath } from '@/features/docs/docRoutes';
 
 export const SHIPPED_DOCS_ROOT = '/docs';
 

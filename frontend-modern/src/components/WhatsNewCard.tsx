@@ -18,13 +18,13 @@ import { ActionIconButton, Button } from '@/components/shared/Button';
 import { Dialog } from '@/components/shared/Dialog';
 import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { InlineNotice } from '@/components/shared/InlineNotice';
-import { buildReleaseNotesUrl, normalizeReleaseVersion } from '@/components/updateVersion';
-import { formatUpdateReleaseDate } from '@/utils/updatesPresentation';
 import {
-  extractWhatsNew,
+  buildReleaseNotesUrl,
   isReleaseVersion,
-  type WhatsNewContent as ReleaseContent,
-} from '@/components/whatsNewModel';
+  normalizeReleaseVersion,
+} from '@/components/updateVersion';
+import { formatUpdateReleaseDate } from '@/utils/updatesPresentation';
+import type { WhatsNewContent as ReleaseContent } from '@/components/whatsNewModel';
 export const LazyWhatsNewContent = lazy(() =>
   import('@/components/WhatsNewContent').then(({ WhatsNewContent }) => ({
     default: WhatsNewContent,
@@ -125,6 +125,9 @@ export function WhatsNewCard(
         }
         return;
       }
+      // Reading the notes needs the markdown parser, which no page waits for.
+      const { extractWhatsNew } = await import('@/components/whatsNewModel');
+      if (seq !== requestSequence) return;
       const releaseContent = extractWhatsNew(notes.releaseNotes, currentVersion);
       if (!releaseContent) {
         markVersionSeen(currentVersion);

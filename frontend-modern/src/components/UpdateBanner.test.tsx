@@ -254,7 +254,7 @@ Infrastructure views stay fast and predictable as your environment grows.
     await screen.findByRole('button', { name: 'Apply Update' });
     fireEvent.click(screen.getByTitle('Show more'));
 
-    expect(screen.getByText("What's new in v6.1.0")).toBeInTheDocument();
+    expect(await screen.findByText("What's new in v6.1.0")).toBeInTheDocument();
     expect(screen.getByText(/Faster infrastructure views/)).toBeInTheDocument();
     expect(screen.getByText(/Lighter realtime updates/)).toBeInTheDocument();
     expect(screen.queryByText(/Saved API keys/)).not.toBeInTheDocument();
