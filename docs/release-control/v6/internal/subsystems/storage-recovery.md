@@ -10751,3 +10751,8 @@ Proof: `useAppShellScrollMemory.test.tsx`.
 Asking Patrol about a disk raises `requested-disk` or `requested-disk-forecast` on the
 machine, through the wiring in `internal/api/router_ai_wiring.go`. Storage pools, backups,
 their alerts and recovery data are unchanged.
+
+### A container Proxmox cannot describe (24 December 2026)
+
+`internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
+container's status as unknown. The backup rule for updates and recovery data are unchanged.
