@@ -7616,6 +7616,10 @@ route-path wiring, and command selection, and
 owns canonical command construction plus query normalization and filtering
 policy. Future command-palette work should extend those owners instead of
 pushing route construction or search policy back into the shared shell.
+From two characters on, the palette also lists up to eight monitored resources by
+name, VMID, address or exact tag, after the matching pages.
+`buildCommandPaletteResourceCommands` ranks them, and `buildResourcePagePath` says
+where each one opens.
 The palette search composes `SearchField` as an editable list-autocomplete
 combobox: DOM focus remains on the search input while arrow-key selection is
 exposed through `aria-activedescendant`, and the active listbox option remains

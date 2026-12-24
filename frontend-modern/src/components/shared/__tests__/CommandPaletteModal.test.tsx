@@ -8,10 +8,15 @@ import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 
 const navigateMock = vi.fn();
+const resourcesMock = vi.fn((): Resource[] => []);
 
 vi.mock('@solidjs/router', () => ({
   useNavigate: () => navigateMock,
   useLocation: () => ({ pathname: window.location.pathname }),
+}));
+
+vi.mock('@/hooks/useResources', () => ({
+  useResources: () => ({ resources: resourcesMock }),
 }));
 
 vi.mock('@/components/shared/Dialog', () => ({
@@ -48,6 +53,7 @@ describe('CommandPaletteModal', () => {
   afterEach(() => {
     cleanup();
     navigateMock.mockReset();
+    resourcesMock.mockReturnValue([]);
     vi.restoreAllMocks();
     aiAvailabilityStore.setEnabled(false);
   });
@@ -140,7 +146,7 @@ describe('CommandPaletteModal', () => {
       />
     ));
 
-    const input = screen.getByPlaceholderText('Type a command or search...');
+    const input = screen.getByPlaceholderText('Find a page, machine, IP or tag...');
     const firstOption = screen.getByRole('option', { name: /Go to Proxmox/ });
     expect(input).toHaveAttribute('role', 'combobox');
     expect(input).toHaveAttribute('aria-autocomplete', 'list');
@@ -172,7 +178,7 @@ describe('CommandPaletteModal', () => {
       />
     ));
 
-    const input = screen.getByRole('combobox', { name: 'Type a command or search...' });
+    const input = screen.getByRole('combobox', { name: 'Find a page, machine, IP or tag...' });
     const secondOption = screen.getByRole('option', { name: /Go to Docker/ });
     const scrollIntoView = vi.fn();
     Object.defineProperty(secondOption, 'scrollIntoView', {
@@ -196,7 +202,7 @@ describe('CommandPaletteModal', () => {
       />
     ));
 
-    const input = screen.getByRole('combobox', { name: 'Type a command or search...' });
+    const input = screen.getByRole('combobox', { name: 'Find a page, machine, IP or tag...' });
     fireEvent.input(input, { target: { value: 'definitely-no-command-matches-this' } });
 
     await waitFor(() => expect(screen.getByText('No matches found.')).toBeInTheDocument());
@@ -220,7 +226,7 @@ describe('CommandPaletteModal', () => {
       />
     ));
 
-    const input = screen.getByPlaceholderText('Type a command or search...');
+    const input = screen.getByPlaceholderText('Find a page, machine, IP or tag...');
     await fireEvent.keyDown(input, { key: 'ArrowDown' });
 
     expect(screen.getByRole('option', { name: /Go to Docker/ })).toHaveAttribute(
@@ -252,7 +258,7 @@ describe('CommandPaletteModal', () => {
       />
     ));
 
-    const input = screen.getByPlaceholderText('Type a command or search...');
+    const input = screen.getByPlaceholderText('Find a page, machine, IP or tag...');
 
     await fireEvent.keyDown(input, { key: 'ArrowUp' });
 
@@ -318,7 +324,7 @@ describe('CommandPaletteModal', () => {
       />
     ));
 
-    const input = screen.getByPlaceholderText('Type a command or search...');
+    const input = screen.getByPlaceholderText('Find a page, machine, IP or tag...');
     await fireEvent.input(input, { target: { value: 'kubernetes pods' } });
     await fireEvent.keyDown(input, { key: 'Enter' });
 
@@ -381,5 +387,42 @@ describe('CommandPaletteModal', () => {
     expect(screen.queryByText('Go to TrueNAS')).not.toBeInTheDocument();
     expect(screen.queryByText('Go to vSphere')).not.toBeInTheDocument();
     expect(screen.queryByText('Go to vSphere Networks')).not.toBeInTheDocument();
+  });
+
+  it('finds a machine by name, VMID, address or tag and opens it', async () => {
+    resourcesMock.mockReturnValue([
+      makeResource({
+        id: 'vm-341',
+        name: 'postgres-replica-01',
+        type: 'vm',
+        platformType: 'proxmox-pve',
+        parentName: 'West Production A',
+        tags: ['customer-facing'],
+        identity: { ips: ['10.20.16.249'] },
+        proxmox: { vmid: 341 },
+      }),
+      makeResource({ id: 'vm-342', name: 'checkout-web', type: 'vm', platformType: 'proxmox-pve' }),
+    ]);
+    render(() => (
+      <CommandPaletteModal isOpen onClose={vi.fn()} platformVisibility={platformVisibility} />
+    ));
+    const input = screen.getByPlaceholderText('Find a page, machine, IP or tag...');
+
+    for (const query of ['postgres', '341', '10.20.16.249', 'customer-facing']) {
+      await fireEvent.input(input, { target: { value: query } });
+      expect(screen.getByRole('option', { name: /postgres-replica-01/ })).toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: /checkout-web/ })).not.toBeInTheDocument();
+    }
+
+    await fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigateMock).toHaveBeenCalledWith('/proxmox/overview?resource=vm-341');
+  });
+
+  it('lists no machines before anything is typed', () => {
+    resourcesMock.mockReturnValue([makeResource({ id: 'vm-1', name: 'web', type: 'vm' })]);
+    render(() => (
+      <CommandPaletteModal isOpen onClose={vi.fn()} platformVisibility={platformVisibility} />
+    ));
+    expect(screen.queryByRole('option', { name: /^web/ })).not.toBeInTheDocument();
   });
 });

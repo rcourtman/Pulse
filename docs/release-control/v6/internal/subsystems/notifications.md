@@ -2646,3 +2646,11 @@ Teams templates pass monitored names and messages through `slackText` or `chatTe
 cannot mention a channel or show a disguised link. Mentions the user configured, Pulse's own
 link and custom templates are unchanged. Proof: `queue_files_test.go` and `chat_text_test.go`
 in `internal/notifications/`.
+
+### The example webhook payload escapes text (24 December 2026)
+
+The example in the webhook form puts `| jsonString` after every text variable, and the help
+under it says why. Alert text can contain quotes, which made the unescaped example invalid
+JSON and lost every alert in that delivery.
+
+Proof: `frontend-modern/src/utils/__tests__/alertWebhookPresentation.test.ts`.

@@ -10766,3 +10766,8 @@ their alerts and recovery data are unchanged.
 
 `internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
 container's status as unknown. The backup rule for updates and recovery data are unchanged.
+
+### Kubernetes roles are not machines (24 December 2026)
+
+`frontend-modern/src/hooks/useUnifiedResources.ts` reads Kubernetes roles and role bindings
+as their own types. Storage, backup and recovery resources are typed as before.

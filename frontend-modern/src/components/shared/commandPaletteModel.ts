@@ -3,7 +3,13 @@ import {
   primaryPlatformNavigationIsVisible,
   type PlatformNavigationVisibility,
 } from '@/features/platformNavigation/platformNavigationModel';
+import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
+import {
+  resourceDisplayName,
+  resourceSuggestionDescription,
+} from '@/features/platformPage/platformSearchSuggestions';
 import { INFRASTRUCTURE_MAP_PATH, SUMMARY_PATH } from '@/routing/resourceLinks';
+import type { Resource } from '@/types/resource';
 import { isFeatureAvailable } from '@/utils/featureReleases';
 import {
   applyThemeClass,
@@ -392,4 +398,51 @@ export function filterCommandPaletteCommands(
 
     return haystack.includes(normalizedQuery);
   });
+}
+
+const MAX_RESOURCE_MATCHES = 8;
+
+// Lower is closer. A number or an address is looked up from its start, so "10"
+// does not list every machine with a 10 somewhere in its address.
+const resourceMatchRank = (resource: Resource, query: string): number | null => {
+  const names = [resourceDisplayName(resource), resource.name]
+    .filter(Boolean)
+    .map((name) => name.toLowerCase());
+  if (names.includes(query)) return 0;
+  if (resource.proxmox?.vmid !== undefined && String(resource.proxmox.vmid) === query) return 0;
+  if (names.some((name) => name.startsWith(query))) return 1;
+  if (names.some((name) => name.includes(query))) return 2;
+  if (resource.identity?.ips?.some((ip) => ip.toLowerCase().startsWith(query))) return 3;
+  if (resource.tags?.some((tag) => tag.toLowerCase() === query)) return 4;
+  return null;
+};
+
+/** The machines, containers and storage a query names, closest first. */
+export function buildCommandPaletteResourceCommands(
+  resources: readonly Resource[],
+  query: string,
+  navigate: (path: string) => void,
+): CommandPaletteModalCommand[] {
+  const needle = query.trim().toLowerCase();
+  if (needle.length < 2) return [];
+
+  return resources
+    .flatMap((resource) => {
+      const rank = resourceMatchRank(resource, needle);
+      return rank === null ? [] : [{ resource, rank, label: resourceDisplayName(resource) }];
+    })
+    .sort((left, right) => left.rank - right.rank || left.label.localeCompare(right.label))
+    .flatMap(({ resource, label }) => {
+      const path = buildResourcePagePath({ id: resource.id, resource });
+      if (!path) return [];
+      return [
+        {
+          id: `resource-${resource.id}`,
+          label,
+          description: resourceSuggestionDescription(resource),
+          action: () => navigate(path),
+        },
+      ];
+    })
+    .slice(0, MAX_RESOURCE_MATCHES);
 }

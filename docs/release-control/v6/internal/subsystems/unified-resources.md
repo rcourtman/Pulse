@@ -11873,3 +11873,11 @@ both within one resource's line and in the list. A reading too old to trust does
 better. Severity still comes first, and no alert is hidden or closed by this.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Kubernetes roles are not machines (24 December 2026)
+
+`resolveType` in `frontend-modern/src/hooks/useUnifiedResources.ts` reads a type it doesn't
+know as `agent`. Every canonical Kubernetes type needs its own case there. Without one, roles
+and bindings appeared as nodes once a drawer had loaded all resources.
+
+Proof: `useUnifiedResources.test.ts`.

@@ -6473,3 +6473,10 @@ limit, flapping, quiet hours, operator policy and destinations.
 
 Proofs: `internal/alerts/requested_test.go`, `features/alerts/__tests__/helpers.test.ts`,
 `features/alerts/__tests__/deliveryDiagnosisPresentation.test.ts`.
+
+### The webhook form's example escapes text (24 December 2026)
+
+`WebhookConfigForm.tsx` shows an example payload with `| jsonString` after every text
+variable and says why under the field. The rules for payloads are in `notifications.md`.
+
+Proof: `components/Alerts/WebhookConfig.test.tsx`.
