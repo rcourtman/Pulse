@@ -480,6 +480,58 @@ replace live runtime data or delete it to make a rollback fit.
 
 ---
 
+## Windows code-signing status
+
+Pulse was accepted into the SignPath Foundation open-source programme on
+2026-08-06, and SignPath Foundation issued the production release certificate
+on 2026-12-08. Stable releases from `v6.11.0` onward Authenticode-sign the
+Windows Unified Agent community binaries (`pulse-agent-windows-amd64.exe`,
+`pulse-agent-windows-arm64.exe`, and `pulse-agent-windows-386.exe`) through
+SignPath Foundation. Prerelease builds (`alpha`, `beta`, and `rc`) and
+historical releases prior to `v6.11.0` are not Authenticode-signed and may show
+an Unknown Publisher warning. Published checksums and detached Pulse signatures
+remain mandatory on every release. Test-signed artifacts use an untrusted
+certificate and are never published as production releases.
+
+See the [Code Signing Policy](CODE_SIGNING_POLICY.md) for build provenance,
+approval roles, signing scope, and reporting requirements. Release downloads
+are published on the [GitHub Releases page](https://github.com/rcourtman/Pulse/releases).
+
+## Verify release build provenance
+
+New release packets include `release-build-provenance.sigstore.json`, the
+Sigstore bundle emitted by the hosted workflow that assembled and validated
+the candidate. Verify a downloaded asset against that exact workflow and the
+release source commit with GitHub CLI 2.97.0 or newer:
+
+```bash
+export PULSE_VERSION=vX.Y.Z
+export PULSE_ASSET=pulse-vX.Y.Z-linux-amd64.tar.gz
+gh release download "${PULSE_VERSION}" --repo rcourtman/Pulse \
+  --pattern "${PULSE_ASSET}" \
+  --pattern release-build-provenance.sigstore.json
+SOURCE_SHA="$(gh api "repos/rcourtman/Pulse/releases/tags/${PULSE_VERSION}" \
+  --jq .target_commitish)"
+printf '%s\n' "${SOURCE_SHA}" > release-source-sha.txt
+gh attestation verify "${PULSE_ASSET}" \
+  --repo rcourtman/Pulse \
+  --bundle release-build-provenance.sigstore.json \
+  --signer-workflow github.com/rcourtman/Pulse/.github/workflows/build-release-candidate.yml \
+  --source-digest "${SOURCE_SHA}" \
+  --deny-self-hosted-runners \
+  --predicate-type https://slsa.dev/provenance/v1
+```
+
+For an offline target, also run `gh attestation trusted-root >
+trusted_root.jsonl` on the connected trusted machine and transfer that file
+with the asset, bundle, and `release-source-sha.txt`. On the offline target,
+restore `SOURCE_SHA="$(cat release-source-sha.txt)"` and add
+`--custom-trusted-root trusted_root.jsonl` to the verification command. Refresh
+the trusted root whenever importing newly signed material, because an old copy cannot
+report later key revocation or rotation.
+
+---
+
 ## 🗑️ Uninstall
 
 Removing or stopping the Pulse server also stops monitoring and alert delivery.
@@ -586,55 +638,3 @@ Removing the server does not remove agents on monitored hosts. Use each
 agent's [uninstall procedure](UNIFIED_AGENT.md#uninstall), or
 [stop an orphaned agent](TROUBLESHOOTING.md#removed-pulse-server-but-pulse-agent-still-logs-connection-failures),
 so it does not keep retrying the absent server.
-
----
-
-## Windows code-signing status
-
-Pulse was accepted into the SignPath Foundation open-source programme on
-2026-08-06, and SignPath Foundation issued the production release certificate
-on 2026-12-08. Stable releases from `v6.11.0` onward Authenticode-sign the
-Windows Unified Agent community binaries (`pulse-agent-windows-amd64.exe`,
-`pulse-agent-windows-arm64.exe`, and `pulse-agent-windows-386.exe`) through
-SignPath Foundation. Prerelease builds (`alpha`, `beta`, and `rc`) and
-historical releases prior to `v6.11.0` are not Authenticode-signed and may show
-an Unknown Publisher warning. Published checksums and detached Pulse signatures
-remain mandatory on every release. Test-signed artifacts use an untrusted
-certificate and are never published as production releases.
-
-See the [Code Signing Policy](CODE_SIGNING_POLICY.md) for build provenance,
-approval roles, signing scope, and reporting requirements. Release downloads
-are published on the [GitHub Releases page](https://github.com/rcourtman/Pulse/releases).
-
-## Verify release build provenance
-
-New release packets include `release-build-provenance.sigstore.json`, the
-Sigstore bundle emitted by the hosted workflow that assembled and validated
-the candidate. Verify a downloaded asset against that exact workflow and the
-release source commit with GitHub CLI 2.97.0 or newer:
-
-```bash
-export PULSE_VERSION=vX.Y.Z
-export PULSE_ASSET=pulse-vX.Y.Z-linux-amd64.tar.gz
-gh release download "${PULSE_VERSION}" --repo rcourtman/Pulse \
-  --pattern "${PULSE_ASSET}" \
-  --pattern release-build-provenance.sigstore.json
-SOURCE_SHA="$(gh api "repos/rcourtman/Pulse/releases/tags/${PULSE_VERSION}" \
-  --jq .target_commitish)"
-printf '%s\n' "${SOURCE_SHA}" > release-source-sha.txt
-gh attestation verify "${PULSE_ASSET}" \
-  --repo rcourtman/Pulse \
-  --bundle release-build-provenance.sigstore.json \
-  --signer-workflow github.com/rcourtman/Pulse/.github/workflows/build-release-candidate.yml \
-  --source-digest "${SOURCE_SHA}" \
-  --deny-self-hosted-runners \
-  --predicate-type https://slsa.dev/provenance/v1
-```
-
-For an offline target, also run `gh attestation trusted-root >
-trusted_root.jsonl` on the connected trusted machine and transfer that file
-with the asset, bundle, and `release-source-sha.txt`. On the offline target,
-restore `SOURCE_SHA="$(cat release-source-sha.txt)"` and add
-`--custom-trusted-root trusted_root.jsonl` to the verification command. Refresh
-the trusted root whenever importing newly signed material, because an old copy cannot
-report later key revocation or rotation.
