@@ -75,4 +75,13 @@ describe('CORS settings guidance', () => {
     expect(setAllowedOrigins).not.toHaveBeenCalled();
     expect(setHasUnsavedChanges).not.toHaveBeenCalled();
   });
+
+  it('offers to save webhook ranges while they are typed, before the field loses focus', () => {
+    const { setHasUnsavedChanges } = setup();
+    fireEvent.input(
+      screen.getByRole('textbox', { name: 'Allowed Private IP Ranges for Webhooks' }),
+      { target: { value: '10.0.0.0/8' } },
+    );
+    expect(setHasUnsavedChanges).toHaveBeenCalledExactlyOnceWith(true);
+  });
 });

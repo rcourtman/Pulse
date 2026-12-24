@@ -45,6 +45,18 @@ describe('humanizeConnectionError', () => {
     expect(result?.hint).toMatch(/fingerprint|TLS verification/i);
   });
 
+  it('recognises TrueNAS WebSocket failures', () => {
+    const failed = 'truenas connection test failed: dial truenas rpc websocket failed: ';
+    expect(
+      humanizeConnectionError(
+        `${failed}tls: failed to verify certificate: x509: cannot validate certificate for 192.0.2.7 because it doesn't contain any IP SANs`,
+      )?.headline,
+    ).toBe('TLS certificate not trusted');
+    expect(humanizeConnectionError(`${failed}status=401: websocket: bad handshake`)?.headline).toBe(
+      'Authentication failed',
+    );
+  });
+
   it('classifies HTTP 401 as authentication failed', () => {
     const result = humanizeConnectionError('Get "https://pve/api2/json/version": 401 Unauthorized');
     expect(result?.headline).toBe('Authentication failed');

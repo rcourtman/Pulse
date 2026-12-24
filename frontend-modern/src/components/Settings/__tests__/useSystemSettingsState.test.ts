@@ -300,6 +300,8 @@ const buildTelemetryPreviewPayload = (
   ...overrides,
 });
 
+const loadSecurityStatusMock = vi.fn(async () => {});
+
 describe('useSystemSettingsState', () => {
   let useSystemSettingsState: UseSystemSettingsStateModule['useSystemSettingsState'];
   let getSystemSettingsMock: ReturnType<typeof vi.fn>;
@@ -424,7 +426,7 @@ describe('useSystemSettingsState', () => {
 
       hookState = useSystemSettingsState({
         activeTab: () => 'system-updates' as SettingsTab,
-        loadSecurityStatus: async () => {},
+        loadSecurityStatus: loadSecurityStatusMock,
         setDiscoveryEnabled,
         applySavedDiscoverySubnet: () => {},
       });
@@ -443,7 +445,7 @@ describe('useSystemSettingsState', () => {
 
       hookState = useSystemSettingsState({
         activeTab: () => tab,
-        loadSecurityStatus: async () => {},
+        loadSecurityStatus: loadSecurityStatusMock,
         setDiscoveryEnabled,
         applySavedDiscoverySubnet: () => {},
       });
@@ -520,16 +522,14 @@ describe('useSystemSettingsState', () => {
     dispose();
   });
 
-  it('shows network changes toast when saving from Network tab', async () => {
+  it('reports a Network save without asking for a restart', async () => {
     const { hookState, dispose } = mountHookWithTab('system-network');
     const { notificationStore } = await import('@/stores/notifications');
 
     await hookState.saveSettings();
     await flushAsync();
 
-    expect(notificationStore.success).toHaveBeenCalledWith(
-      'Settings saved successfully. Service restart may be required for network changes.',
-    );
+    expect(notificationStore.success).toHaveBeenCalledWith('Settings saved successfully.');
     dispose();
   });
 
@@ -563,7 +563,35 @@ describe('useSystemSettingsState', () => {
     }
   });
 
-  it('reloads the page when saving from Network tab', async () => {
+  it.each(['pulse.local', 'pulse.local:7655', 'not a url', 'ftp://pulse.local', 'https://'])(
+    'refuses to save %s as the Pulse URL and says what is expected',
+    async (value) => {
+      const { hookState, dispose } = mountHookWithTab('system-network');
+      const { notificationStore } = await import('@/stores/notifications');
+      updateSystemSettingsMock.mockClear();
+
+      hookState.setPublicURL(value);
+      await hookState.saveSettings();
+
+      expect(updateSystemSettingsMock).not.toHaveBeenCalled();
+      expect(notificationStore.error).toHaveBeenCalledWith(
+        expect.stringContaining('starting with http:// or https://'),
+      );
+      dispose();
+    },
+  );
+
+  it('saves a complete Pulse URL without surrounding spaces', async () => {
+    const { hookState, dispose } = mountHookWithTab('system-network');
+    hookState.setPublicURL(' http://192.0.2.10:7655/pulse ');
+    await hookState.saveSettings();
+    expect(updateSystemSettingsMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ publicURL: 'http://192.0.2.10:7655/pulse' }),
+    );
+    dispose();
+  });
+
+  it('keeps the page, and edits made after saving, on the Network tab', async () => {
     const savedLocation = window.location;
     vi.useFakeTimers();
     try {
@@ -579,8 +607,11 @@ describe('useSystemSettingsState', () => {
       await hookState.saveSettings();
       await flushAsync();
 
-      vi.advanceTimersByTime(3000);
-      expect(reloadMock).toHaveBeenCalledOnce();
+      hookState.setPublicURL('https://typed-after-save.example.com');
+      vi.advanceTimersByTime(5000);
+      expect(reloadMock).not.toHaveBeenCalled();
+      expect(hookState.publicURL()).toBe('https://typed-after-save.example.com');
+      expect(loadSecurityStatusMock).toHaveBeenCalled();
 
       dispose();
     } finally {

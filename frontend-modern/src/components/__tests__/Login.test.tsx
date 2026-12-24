@@ -866,6 +866,25 @@ describe('Login', () => {
     expect(mockFetch.mock.calls.filter(([url]) => url === '/api/login')).toHaveLength(2);
   });
 
+  it('names the attempts left once when the server message already does', async () => {
+    const message = 'Invalid username or password. You have 4 attempts remaining.';
+    mockFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ success: false, message, remaining: 4 }), { status: 401 }),
+    );
+    render(() => (
+      <Login
+        onLogin={vi.fn()}
+        securityStatus={{ hasAuthentication: true, hideLocalLogin: false } as any}
+      />
+    ));
+    fireEvent.input(screen.getByLabelText('Username'), { target: { value: 'fixture-operator' } });
+    fireEvent.input(screen.getByLabelText('Password'), { target: { value: 'synthetic-input' } });
+    fireEvent.click(screen.getByRole('button', { name: /sign in to pulse/i }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(message);
+    expect(alert.textContent?.match(/remaining/g)).toHaveLength(1);
+  });
+
   it('preserves the entered username on wrong password even when Remember me is unchecked', async () => {
     const onLogin = vi.fn();
     mockFetch.mockResolvedValueOnce(

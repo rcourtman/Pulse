@@ -636,3 +636,46 @@ func TestSystemSettingsHandler_GetMonitor_TenantErrorFailsClosed(t *testing.T) {
 		t.Fatalf("expected tenant org lookup for acme, got %q", provider.orgID)
 	}
 }
+
+func TestHandleUpdateSystemSettings_ValidatesPublicURL(t *testing.T) {
+	tempDir := t.TempDir()
+	hash, err := internalauth.HashPassword("synthetic-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{DataPath: tempDir, ConfigPath: tempDir, AuthUser: "admin", AuthPass: hash}
+	persistence := config.NewConfigPersistence(tempDir)
+	handler := newTestSystemSettingsHandler(cfg, persistence, &mockMonitor{}, func() {}, func() error { return nil })
+	post := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/system-settings", bytes.NewBufferString(body))
+		req.SetBasicAuth("admin", "synthetic-password")
+		rec := httptest.NewRecorder()
+		handler.HandleUpdateSystemSettings(rec, req)
+		return rec
+	}
+
+	for _, value := range []string{"pulse.local", "pulse.local:7655", "not a url", "ftp://pulse.local", "https://"} {
+		if rec := post(`{"publicURL":"` + value + `"}`); rec.Code != http.StatusBadRequest {
+			t.Errorf("publicURL %q: status = %d, want 400", value, rec.Code)
+		}
+	}
+	if cfg.PublicURL != "" {
+		t.Fatalf("rejected address was applied: %q", cfg.PublicURL)
+	}
+	for _, value := range []string{" http://192.0.2.10:7655 ", "https://pulse.example.com/base/", ""} {
+		if rec := post(`{"publicURL":"` + value + `"}`); rec.Code != http.StatusOK {
+			t.Errorf("publicURL %q: status = %d, body %s", value, rec.Code, rec.Body.String())
+		}
+	}
+
+	// The settings form resends every field, so an address saved before this
+	// check must not block an unrelated change.
+	settings := config.DefaultSystemSettings()
+	settings.PublicURL = "pulse.local"
+	if err := persistence.SaveSystemSettings(*settings); err != nil {
+		t.Fatal(err)
+	}
+	if rec := post(`{"publicURL":"pulse.local","pvePollingInterval":60}`); rec.Code != http.StatusOK {
+		t.Errorf("unchanged older address: status = %d, body %s", rec.Code, rec.Body.String())
+	}
+}

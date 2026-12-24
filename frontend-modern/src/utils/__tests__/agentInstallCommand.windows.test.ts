@@ -7,16 +7,17 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  buildPowerShellInstallScriptBootstrap,
   buildWindowsAgentInstallCommand,
+  buildWindowsAgentUninstallCommand,
 } from '@/utils/agentInstallCommand';
 
 const powerShellRuntime = process.platform === 'win32' ? 'powershell.exe' : undefined;
 
 const installerScript = `
-param([string]$Url, [string]$TokenFile)
-$phase = if ($env:PULSE_PREFLIGHT_ONLY -eq "true") { "preflight" } else { "install" }
+param([string]$Url, [string]$Token, [string]$TokenFile, [bool]$Uninstall)
+$phase = if ($Uninstall) { "uninstall" } elseif ($env:PULSE_PREFLIGHT_ONLY -eq "true") { "preflight" } else { "install" }
 Add-Content -LiteralPath $env:PULSE_TEST_MARKER -Value $phase
+if ($env:PULSE_TEST_FAIL -eq "true") { Exit 1 }
 `.trim();
 
 const runPowerShell = (command: string, env: NodeJS.ProcessEnv) =>
@@ -123,14 +124,28 @@ describe.runIf(Boolean(powerShellRuntime))('Windows install command TLS runtime'
     if (suiteDirectory) await rm(suiteDirectory, { recursive: true, force: true });
   });
 
-  it('executes the inline bootstrap over self-signed HTTPS without a callback runspace', async () => {
-    await runPowerShell(buildPowerShellInstallScriptBootstrap(baseUrl), {
-      PULSE_INSECURE_SKIP_VERIFY: 'true',
+  it('executes the uninstall command over self-signed HTTPS', async () => {
+    await runPowerShell(buildWindowsAgentUninstallCommand({ baseUrl, insecure: true }), {
       PULSE_TEST_MARKER: markerPath,
     });
 
-    await expect(readFile(markerPath, 'utf8')).resolves.toMatch(/install\r?\n/);
+    await expect(readFile(markerPath, 'utf8')).resolves.toMatch(/^uninstall\r?\n$/);
   }, 30_000);
+
+  it('leaves the calling window open when the installer fails', async () => {
+    const commands = [
+      buildWindowsAgentInstallCommand({ baseUrl, insecure: true }),
+      buildWindowsAgentUninstallCommand({ baseUrl, insecure: true }),
+    ];
+    for (const command of commands) {
+      const { stdout } = await runPowerShell(
+        `try { ${command} } catch { Write-Output "caught: $_" }; Write-Output "still open"`,
+        { PULSE_TEST_MARKER: markerPath, PULSE_TEST_FAIL: 'true' },
+      );
+      expect(stdout).toMatch(/caught: Pulse agent (un)?install did not finish/);
+      expect(stdout).toContain('still open');
+    }
+  }, 60_000);
 
   it('executes preflight and install through the insecure Windows command', async () => {
     await runPowerShell(buildWindowsAgentInstallCommand({ baseUrl, insecure: true }), {

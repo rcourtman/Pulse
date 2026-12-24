@@ -250,10 +250,15 @@ export function useBackupTransferFlow({ securityStatus }: UseBackupTransferFlowP
     } catch (error) {
       if (!active) return;
       const errorText = error instanceof Error ? error.message : 'Failed to import configuration';
+      // A 400 is sent only before anything is written, for example for a wrong
+      // passphrase. Every other failure can follow a committed import.
+      const refused = error instanceof Error && 'status' in error && error.status === 400;
       fail(
-        submitted
-          ? `${errorText} Import was not confirmed and may have applied. Check the destination before trying again.`
-          : errorText,
+        refused
+          ? `${errorText} Nothing was imported.`
+          : submitted
+            ? `${errorText} Import was not confirmed and may have applied. Check the destination before trying again.`
+            : errorText,
       );
       if (/api[_ -]?tokens?|x-api-token/i.test(errorText)) setShowApiTokenModal(true);
     } finally {
