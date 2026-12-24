@@ -12471,3 +12471,24 @@ lists takes one row, told apart with the shared `isCephType`. Proof:
 Summary's rows look the same. Where a system has several problems, its row now shows one that
 is still happening and counts a recovering one under "and 1 more". The order is decided in
 `features/summary/summaryModel.ts`. Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Subscription management wording (24 December 2026)
+
+`selfHostedBillingPresentation.ts` also owns the text of the permanent
+subscription link in Plans & Billing. The link uses the shared
+`ExternalTextLink`, so it opens in a new tab with the standard `rel`. The
+question in front of it appears only when no license is active on the install.
+
+### Summary shows each system as a card (24 December 2026)
+
+This replaces "One line per host on Summary". `features/summary/SummarySystems.tsx` draws a
+system as a card. The link on its name covers the card, and the button that opens what runs on
+it sits above that link, so neither control is inside the other. The button uses
+`aria-expanded` and names the system. App tiles take the Map's logo from `resolveMapAppLogo`,
+or its letters from `mapTileLetters`, so an app looks the same in both views. Platform icons come
+from `getPlatformIcon`, bars are the shared `ProgressBar` and dots the shared `StatusDot`.
+
+`features/summary/SummaryRows.tsx` keeps the problem, upkeep, storage and fact rows. A critical
+row has a colour behind it only while there are three or fewer, and always says Critical in
+words. `EstateViewTabs.tsx` stands closer to the page's top edge from the `sm` width up. No shared
+component changes. Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.

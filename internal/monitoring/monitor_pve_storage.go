@@ -8,6 +8,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rs/zerolog/log"
 )
@@ -205,7 +206,10 @@ func (m *Monitor) applyStorageFallbackAndRecordNodeMetrics(
 			if modelNodes[i].Memory.HasKnownUsage() {
 				m.metricsHistory.AddNodeMetric(modelNodes[i].ID, "memory", modelNodes[i].Memory.Usage, now)
 			}
-			m.metricsHistory.AddNodeMetric(modelNodes[i].ID, "disk", modelNodes[i].Disk.Usage, now)
+			diskPercent, hasDiskUsage := unifiedresources.DiskUsagePercent(modelNodes[i].Disk)
+			if hasDiskUsage {
+				m.metricsHistory.AddNodeMetric(modelNodes[i].ID, "disk", diskPercent, now)
+			}
 			if temperature := models.PrimaryCPUTemperatureCelsius(modelNodes[i].Temperature); temperature != nil {
 				m.metricsHistory.AddNodeMetric(modelNodes[i].ID, "temperature", *temperature, now)
 			}
@@ -224,7 +228,9 @@ func (m *Monitor) applyStorageFallbackAndRecordNodeMetrics(
 				if modelNodes[i].Memory.HasKnownUsage() {
 					m.metricsStore.Write("node", modelNodes[i].ID, "memory", modelNodes[i].Memory.Usage, now)
 				}
-				m.metricsStore.Write("node", modelNodes[i].ID, "disk", modelNodes[i].Disk.Usage, now)
+				if hasDiskUsage {
+					m.metricsStore.Write("node", modelNodes[i].ID, "disk", diskPercent, now)
+				}
 				if temperature := models.PrimaryCPUTemperatureCelsius(modelNodes[i].Temperature); temperature != nil {
 					m.metricsStore.Write("node", modelNodes[i].ID, "temperature", *temperature, now)
 				}

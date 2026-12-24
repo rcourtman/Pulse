@@ -808,6 +808,25 @@ execute the actual unattended helper's selection and
 `perform_update` entry/handoff with a fake installer, including timeout and
 failed/partial inventory before any service observation or installer call.
 
+### Installer updates must leave Pulse running
+
+- The installer and the unattended helper wait 100 seconds for `systemctl stop`,
+  longer than the server's 30-second drain and systemd's default stop deadline.
+  A unit left `failed` with no main process counts as stopped.
+- A unit in systemd's `auto-restart` substate has no process and may be stopped
+  and replaced. The unattended helper accepts a release only after it has run for
+  30 seconds without restarting, and otherwise restores the previous binary.
+- An installer that ends between stopping and starting an active Pulse queues a
+  start on exit. An automatic run that finds the selected version installed but
+  stopped, or with an older `VERSION` file, installs it again. A disabled or
+  masked Pulse and a source build are left as they are.
+- The update unit allows an hour (`TimeoutStartSec=3600`), so a slow download of
+  the 300 MB archive can finish.
+- Reinstalling or updating from source rewrites the service unit with the port it
+  already used.
+- An update that fails before the binary is replaced removes the configuration
+  snapshot it took.
+
 ### Unattended restoration requires observed service state
 
 Before backup, download, installer invocation or restart-trap setup, the
@@ -6968,10 +6987,13 @@ ahead of any memory-backed one (`tmpfs` or `ramfs`, read from the probed
 filesystem type) whatever free space the memory-backed root reports, and use a
 memory-backed root only with a logged warning when no disk-backed root fits,
 because a Proxmox LXC's `tmpfs` `/tmp` reports host memory as free space and
-staging there exhausted a 1 GiB container during extraction (#5422;
+staging there exhausted a 1 GiB container during extraction. The space counted
+for a memory-backed root is capped at available memory minus 256 MiB, so a full
+disk fails with a space error instead of the same stall (#5422;
 `internal/updates/update_temp_root_tmpfs_test.go`), reclaim the downloaded archive immediately
 after extraction, retry transient mid-stream download disconnects and truncated
-transfers with partial-file cleanup, clear history references when an old
+transfers with partial-file cleanup, end a download attempt when no data arrives
+for a minute rather than while a slow connection still progresses, clear history references when an old
 snapshot ages out of retention, and reject extraction/backup work early with a
 concrete space error instead of drifting into partial update failure on small
 LXC or single-disk installs. Proof: `internal/updates/manager_backup_runtime_test.go`
@@ -7759,7 +7781,7 @@ place the Go updater fetches release artifacts is the apply pipeline in
 `internal/updates/adapter_installsh.go` are plan providers only and download
 nothing), and every artifact that pipeline fetches — community tarballs via
 `downloadAndVerifyReleaseSignature`, Pro broker artifacts via their explicit
-sidecar URL — must verify
+sidecar URL, saved before the archive because signed URLs expire — must verify
 its `.sshsig` sidecar against the pinned `pulse-installer` ed25519 key
 (identity `pulse-installer`, namespace `pulse-install`) and refuse to
 proceed if the sidecar is missing, malformed, or fails verification. The
@@ -8863,6 +8885,58 @@ on community and Pro binaries. The rollback tests in
 `internal/updates/manager_rollback_test.go`, the rollback handler tests in
 `internal/api/updates_test.go`, and the route inventory pin for
 `/api/updates/rollback` are the proof surface for this path.
+
+### In-app updates install each file whole and the server binary last
+
+`applyUpdateFiles` writes and syncs every script, agent binary and signature
+beside its destination and renames it into place, then replaces the running
+server binary the same way as the last step. A file that cannot be written fails
+the update. A kill or full disk therefore leaves the previous version installed
+and retryable, never a new server beside truncated agent downloads, and a failed
+apply does not restore the snapshot. Proof: `internal/updates/install_files_test.go`.
+
+### Update snapshots never contain or replace the runtime data directory
+
+`createBackup` and `restoreBackup` skip the install directory's `data/` or
+`config/` when it holds the runtime data directory, including in snapshots
+written by earlier versions. The snapshot is stored in that data directory, so
+replacing it would delete live state and the snapshot itself. A bind mount of
+that directory and a directory holding `PULSE_METRICS_DB_PATH` count too, and a
+separately mounted directory fails the restore with its files kept. Proof:
+`TestRestoreBackupKeepsLiveDataInsideInstallDir` in
+`internal/updates/manager_rollback_test.go`.
+
+### A rollback backup is complete and runnable, or it is not used
+
+`createBackup` assembles a snapshot under a `pulse-update-` staging name, fails
+the update if the server binary cannot be saved, and renames the snapshot to its
+managed `backup-` name only when complete. `RollbackToBackup` refuses a backup
+without that binary (HTTP `409`) and runs the `--version` check on a copy beside
+the installed server, because the data directory can be mounted noexec,
+before it changes an installed file. Proof: `internal/updates/manager_rollback_test.go`.
+
+### Rollbacks restart through the same graceful shutdown as updates
+
+`RollbackToBackup` and `ApplyUpdate` both restart through the `SetRestartHook`
+trigger and keep operation admission and the installation-directory lock closed
+until the process ends. The progress streams are closed before the trigger, so
+an open stream cannot hold the server in its 30-second shutdown limit. Proof:
+`TestRollbackRestartsGracefullyAndStaysClosedUntilThen`.
+
+### Startup removes the staging files of an interrupted update
+
+A process start removes `pulse-update-*` directories older than itself from the
+data and working directories, which one server owns, and staged file copies beside
+the installed binaries while it can hold the installation-directory lock. The
+shared `/tmp` keeps the one-hour age limit. Proof:
+`TestStartupRemovesWhatAnInterruptedUpdateLeft`.
+
+### An overnight Pro update is attempted once a night even if it kills Pulse
+
+`runProAutoUpdateOnce` saves the attempt date before it calls `ApplyUpdate`, so a
+process killed during the update does not repeat it until the window closes. Only
+failures that concern the release suppress its version; a file that cannot be
+written does not. Proof: `TestProAutoUpdate_AttemptIsRecordedBeforeItStarts`.
 
 ### Update history reports attempts left by a stopped process as interrupted
 

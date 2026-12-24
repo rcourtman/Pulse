@@ -95,6 +95,7 @@ HARNESS = r'''
 source "$INSTALLER"
 if [[ "$PRODUCER" == updater ]]; then
     source "$UPDATER"
+    SERVICE_STAYS_UP_SECONDS=0
     # Discovery/handoff uses a manager double and fake script executables,
     # not a managed process. Check the callback's selected service here;
     # real process identity is mandatory in the separate updater controls.
@@ -207,6 +208,8 @@ case "$FLOW" in
     ensure-unit) ensure_systemd_service_installed || status=$? ;;
     *) exit 98 ;;
 esac
+# These two fragments end before the installer's start step.
+case "$FLOW:$status" in archive:0|build:0) PULSE_RESTART_OWED="" ;; esac
 exit "$status"
 '''
 
@@ -432,7 +435,9 @@ class ServiceDiscovery(unittest.TestCase):
         self.assertEqual(e["binary"], e["old"] if binary_present else None)
         self.assertEqual(e["mutations"], "")
         self.assertEqual(e["units"], [])
-        self.assertEqual(e["calls"], [QUERY, ["show", "pulse", "--property=ActiveState", "--value"]])
+        # Only "activating" needs the substate that identifies a crash loop.
+        calls = [c for c in e["calls"] if c != ["show", "pulse", "--property=SubState", "--value"]]
+        self.assertEqual(calls, [QUERY, ["show", "pulse", "--property=ActiveState", "--value"]])
 
     def test_failed_state_read_never_means_stopped_or_fresh_installation(self):
         for flow in ("existing", "main"):

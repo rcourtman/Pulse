@@ -614,7 +614,7 @@ export function renderMapSceneBody(
   hrefFor: (hitIndex: number) => string | null,
   options?: {
     anonymizeTileIds?: boolean;
-    patrolFor?: (resourceId: string) => { tone: MapPatrolTone; label: string } | null;
+    patrolFor?: (hit: MapHit) => { tone: MapPatrolTone; label: string } | null;
   },
 ): string {
   const anonymizeTileIds = options?.anonymizeTileIds ?? false;
@@ -642,7 +642,7 @@ export function renderMapSceneBody(
     const index = hitIndex;
     hitIndex += 1;
     const href = node.hit.navigable || node.hit.checkAddress ? hrefFor(index) : null;
-    const patrol = options?.patrolFor?.(node.hit.id);
+    const patrol = options?.patrolFor?.(node.hit);
     if (patrol) marks.push(patrolBadgeToSvg(node, patrol.tone, palette, looked++));
     // Said only where the tile does lead to the form that adds one.
     const adds = Boolean(node.hit.checkAddress) && href !== null;

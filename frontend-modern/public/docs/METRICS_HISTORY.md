@@ -53,7 +53,7 @@ than borrowing one from the current overview.
 | **Stored** while inspecting | Values at the selected stored observation time. | Not a live reading or an interpolated observation between points. |
 | **current**, **last known** or **freshness unknown** with no stored history | A separately qualified fallback reading. Keep its label and explanation. | Not proof that the value was persisted or belongs to a past incident. |
 | **Single observation. No trend yet.** | One stored time in that panel. | Not a flat trend or sustained recovery. |
-| **Missing observations** | A series lacks readings between its points at times when another metric in the same panel has a stored point. Lines stop across those gaps. | Not the cause or duration of a monitoring outage. Missing is not measured zero. |
+| **Missing observations** | A series lacks readings between its points: another metric in the same panel has a stored point there, or the whole panel was silent for at least three times its usual spacing. Lines stop across those gaps. | Not the cause or duration of a monitoring outage. Missing is not measured zero. |
 | **Shaded low–high band** | The recorded minimum and maximum within an aggregated bucket, when supplied; the line shows its average. | Not continuous coverage, every original sample, or the duration of a spike. |
 | **peak** while inspecting | That metric's maximum in the inspected bucket, when the panel shows it beside the average. | Not necessarily the highest value in the whole selected range or the value at an alert's exact time. |
 
@@ -84,7 +84,8 @@ from the line alone.
    when unlike readings suggest memory pressure.
 
 **Did collection resume after Pulse stopped?** Compare observation times in
-the shortest range that includes the stop. Lines can span gaps. **Latest from
+the shortest range that includes the stop. The line breaks where readings stopped
+for much longer than their usual spacing. A short stop can still be spanned. **Latest from
 device** can show readings the device saved while Pulse was off, and **Latest
 recorded** can mix sources. A new chart point is not proof of a new Pulse poll.
 

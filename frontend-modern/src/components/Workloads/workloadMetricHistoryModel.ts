@@ -260,6 +260,7 @@ const mergeInfrastructureChartData = (
     diskwrite: pickLongerSeries(incoming.diskwrite, existing.diskwrite),
     netin: pickLongerSeries(incoming.netin, existing.netin),
     netout: pickLongerSeries(incoming.netout, existing.netout),
+    temperature: pickLongerSeries(incoming.temperature, existing.temperature),
   };
 };
 

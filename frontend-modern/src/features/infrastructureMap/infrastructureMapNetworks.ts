@@ -101,6 +101,14 @@ const isOverlayCgnatAddress = (address: ParsedAddress): boolean => {
 // is on, so their subnet is a real network and not a range private to one host.
 const LAN_DOCKER_DRIVERS = new Set(['macvlan', 'ipvlan']);
 
+/** The names of Docker networks that put a container straight onto the LAN. */
+export const lanDockerNetworkNames = (resources: readonly Resource[]): ReadonlySet<string> =>
+  new Set(resources.filter(isLanDockerNetwork).map((resource) => resource.name.trim()));
+
+const isLanDockerNetwork = (resource: Resource): boolean =>
+  resource.type === 'docker-network' &&
+  LAN_DOCKER_DRIVERS.has((resource.docker?.driver ?? '').trim().toLowerCase());
+
 const bareAddress = (raw: string): string => raw.trim().split('/')[0];
 
 const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/;
@@ -174,7 +182,7 @@ const dockerSubnets = (resources: readonly Resource[]): Subnet[] => {
   const out: Subnet[] = [];
   for (const resource of resources) {
     if (resource.type !== 'docker-network') continue;
-    if (LAN_DOCKER_DRIVERS.has((resource.docker?.driver ?? '').trim().toLowerCase())) continue;
+    if (isLanDockerNetwork(resource)) continue;
     for (const entry of resource.docker?.subnets ?? []) {
       const parsed = parseMapAddress(entry.subnet);
       if (parsed?.prefix) out.push(subnetOf(parsed, parsed.prefix));

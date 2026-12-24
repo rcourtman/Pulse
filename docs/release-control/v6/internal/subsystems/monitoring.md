@@ -11719,10 +11719,10 @@ Proxmox-listed interface without agent data keeps it unset.
 
 `models.HostLibvirtDomain.MemoryUsage()` prefers guest-side virtio-balloon
 consumption (`MemoryAvailableBytes - MemoryUsableBytes`, or
-`MemoryAvailableBytes - MemoryUnusedBytes` when `usable` is absent) over raw
-host allocation (`MemoryCurrentBytes / MemoryMaximumBytes`), preventing fixed-
-memory KVM guests from reporting 100% RAM usage when `balloon.current` equals
-`balloon.maximum`. `shutoff` domains report zero used bytes against their
+`MemoryAvailableBytes - MemoryUnusedBytes` when `usable` is absent). Host
+allocation (`MemoryCurrentBytes / MemoryMaximumBytes`) is not usage: without a
+guest reading the domain reports its size with memory use unavailable, and no
+memory history is written. `shutoff` domains report zero used bytes against their
 configured maximum and skip writing live memory history samples in
 `writeLibvirtDomainMetrics`. `normalizeAgentLibvirtInventory` copies and clamps
 the optional balloon fields onto `models.HostLibvirtDomain`. Verified by
@@ -11944,3 +11944,11 @@ inventory. It adds no polling. Proof: `container_package_updates_test.go`.
 reports one. Each poll dropped the link that the agent's next report restored, which
 changed the parent of every guest on the node. Any other address that the agent
 does not report still counts as before. Proof: `state_host_test.go`.
+
+### Folder storage is not on an unrelated ZFS pool (24 December 2026)
+
+`matchZFSPoolForStorage` gives a `dir` storage a node's only pool when the storage path
+runs through the pool's name, or when that pool is `rpool`, which Proxmox creates when its
+own disk is ZFS. `local` on ext4 no longer shows or repeats another pool's faults.
+
+Proof: `TestMatchZFSPoolForStorageKeepsLocalMatches`.

@@ -39,7 +39,6 @@ import type { Resource } from '@/types/resource';
 import { formatBytes, formatSpeed } from '@/utils/format';
 import { buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
-import { getSimpleStatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
 import {
   describeStaleStandaloneVMsParts,
@@ -50,11 +49,12 @@ import {
 import {
   STANDALONE_VM_SORT_KEYS,
   filterStandaloneVMs,
-  getStandaloneVMDisplayStatus,
   getStandaloneVMHypervisorLabel,
+  getStandaloneVMMemoryPercent,
   getStandaloneVMName,
   getStandaloneVMSortValue,
   getStandaloneVMStateLabel,
+  getStandaloneVMStatusIndicator,
   getStandaloneVMTotalDiskIORate,
   getStandaloneVMTotalNetIORate,
   isStandaloneVMLastReportedStopped,
@@ -401,10 +401,7 @@ export const StandaloneVirtualMachinesTable: Component<{
                     const hypervisor = () => getStandaloneVMHypervisorLabel(vm);
                     const staleNotice = () => getStandaloneVMStaleness(vm, parentHost(), now());
                     const isStale = () => Boolean(staleNotice());
-                    const indicator = () =>
-                      getSimpleStatusIndicator(
-                        getStandaloneVMDisplayStatus(vm, parentHost(), now()),
-                      );
+                    const indicator = () => getStandaloneVMStatusIndicator(vm, parentHost(), now());
                     const stateLabel = () => getStandaloneVMStateLabel(vm);
                     const dotLabel = () =>
                       staleNotice() ? `${stateLabel()} · Stale` : stateLabel();
@@ -419,13 +416,11 @@ export const StandaloneVirtualMachinesTable: Component<{
                         ? count
                         : undefined;
                     };
-                    const memPercent = () => getPlatformTableFiniteMetric(vm.memory?.current);
+                    const memPercent = () =>
+                      getPlatformTableFiniteMetric(getStandaloneVMMemoryPercent(vm));
                     const memUsed = () => getPlatformTableFiniteMetric(vm.memory?.used);
                     const memTotal = () => getPlatformTableFiniteMetric(vm.memory?.total);
-                    const hasMemory = () =>
-                      !isStopped() &&
-                      (memPercent() !== undefined ||
-                        (memTotal() !== undefined && (memTotal() ?? 0) > 0));
+                    const hasMemory = () => !isStopped() && memPercent() !== undefined;
                     const memorySublabel = () => {
                       const used = memUsed();
                       const total = memTotal();

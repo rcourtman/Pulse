@@ -299,7 +299,7 @@ export async function getPatrolRoundChecks(resourceId: string): Promise<PatrolRo
 /** Something Patrol noticed or did. */
 export interface PatrolLogEntry {
   at: string;
-  kind: 'started' | 'problem' | 'cleared' | 'updated' | 'failed' | 'skipped';
+  kind: 'started' | 'problem' | 'cleared' | 'changed' | 'updated' | 'failed' | 'skipped';
   resource_id?: string;
   name?: string;
   check?: string;
