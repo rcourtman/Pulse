@@ -12893,7 +12893,8 @@ Proof: `container_package_updates_test.go`, `typed_action_command_test.go`.
 
 The `/api/ai/chatgpt` routes change only which model provider the server uses. No
 agent registers, reports or runs anything differently, and no agent ever receives
-the sign-in.
+the sign-in. Deleting an organization ends its sign-in after its agents' credentials are
+revoked, and leaves the order of that revocation as it was.
 
 ### Patrol reasoning effort setting unchanged for agents (23 December 2026)
 

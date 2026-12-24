@@ -2641,8 +2641,8 @@ unchanged. Proof: `internal/notifications/email_template_test.go`.
 
 `notification_queue.db` and its `-wal` and `-shm` files are set to mode 0600 before SQLite
 opens them, because rows hold the destination settings used for a send. A volume that cannot
-store modes logs a warning and still delivers. The built-in Slack, Discord, Mattermost and
-Teams templates pass monitored names and messages through `slackText` or `chatText`, so a name
+store modes logs a warning and still delivers. The built-in Slack, Discord, Mattermost,
+Teams and Gotify templates pass monitored names and messages through `slackText` or `chatText`, so a name
 cannot mention a channel or show a disguised link. Mentions the user configured, Pulse's own
 link and custom templates are unchanged. Proof: `queue_files_test.go` and `chat_text_test.go`
 in `internal/notifications/`.

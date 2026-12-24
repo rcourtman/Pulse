@@ -6464,6 +6464,8 @@ limit, flapping, quiet hours, operator policy and destinations.
   still apply.
 - `RetireRequestedAlerts` closes the alerts of deleted, paused or moved requests without a
   recovery message.
+- A metric alert that is snoozed or answered by a request does not use up a place in the
+  rate limit. One that turned critical meanwhile is sent when the snooze or request ends.
 - One problem is told once. `saysTheSame` compares condition, resource and filesystem. A
   request is answered by one of Pulse's own alerts that already reached somebody, was
   acknowledged or is snoozed. An own alert that follows a request is held back with the

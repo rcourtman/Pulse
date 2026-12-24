@@ -10742,6 +10742,12 @@ The storage cleanup executor only words a missing agent connection differently.
 `internal/api/patrol_updates.go` marks refusals that can end by themselves. The
 backup check is not one of them, and is recorded at once as before.
 
+### Ending a ChatGPT sign-in touches no recovery data (24 December 2026)
+
+Deleting an organization now also deletes its `ai_chatgpt.enc`, after the recovery store
+has closed and before the directory goes. Backups, restores and retention are unchanged.
+Proof: `internal/api/ai_chatgpt_handlers_test.go`.
+
 ### Old backups on Summary (23 December 2026)
 
 Summary lists guests whose last backup is more than a month old in one line, from

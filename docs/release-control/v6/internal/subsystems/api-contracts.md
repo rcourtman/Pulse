@@ -15784,7 +15784,8 @@ own computer, so there is no public callback route. The person pastes that addre
 into `/complete`, which accepts it only for the pending sign-in of the same data
 directory. Responses are `no-store` and never hold a token. The provider registry
 leaves `chatgpt` out on hosted Pulse. Removing the provider through the settings
-update also signs out.
+update also signs out. Deleting an organization ends its sign-in, and trouble reaching
+OpenAI doesn't stop the deletion. In demo mode the status leaves out `email`.
 Proofs: `ai_chatgpt_handlers_test.go`, `route_inventory_test.go`, `contract_test.go`.
 
 ### Optional `patrol_reasoning_effort` on `/api/settings/ai` (23 December 2026)

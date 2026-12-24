@@ -6098,6 +6098,14 @@ at private networks on Pulse Cloud, and later background checks keep that limit.
 instance's own administrator may use loopback, because the app can run beside Pulse.
 Tenant connections use no proxy. An unknown saved policy gets the narrowest rules.
 
+### Deleting an organization ends its ChatGPT sign-in (24 December 2026)
+
+Once an organization's services have stopped, the router deletes its ChatGPT sign-in, drops
+the copy in memory and asks OpenAI to cancel the tokens. An organization created later
+under the same ID can't get it. In demo mode the sign-in status leaves out the email
+address. Proof: `internal/ai/chatgptaccount/account_test.go` and
+`internal/api/ai_chatgpt_handlers_test.go`.
+
 ### Package commands reach into LXC containers (23 December 2026)
 
 With APT checks and commands both allowed on a Proxmox node, its agent runs fixed
