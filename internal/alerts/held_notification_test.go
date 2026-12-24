@@ -210,6 +210,28 @@ func TestUsageAlertIsSentAsSoonAsDeliveryIsPossible(t *testing.T) {
 		}
 	})
 
+	t.Run("eased back to warning before notifications resumed", func(t *testing.T) {
+		rig := setup(t, ActivationActive)
+		rig.poll(90)
+		rig.waitFor("first notification", func() bool { return rig.delivered.Load() == 1 })
+		cfg := rig.m.GetConfig()
+		cfg.ActivationState = ActivationSnoozed
+		rig.m.UpdateConfig(cfg)
+		rig.poll(99)
+		rig.poll(90)
+		if level := rig.m.GetActiveAlerts()[0].Level; level != AlertLevelWarning {
+			t.Fatalf("level = %s, want warning", level)
+		}
+		cfg = rig.m.GetConfig()
+		cfg.ActivationState = ActivationActive
+		rig.m.UpdateConfig(cfg)
+		rig.m.checkEscalations()
+		rig.drain()
+		if got := rig.delivered.Load(); got != 1 {
+			t.Fatalf("notifications = %d, want only the first warning", got)
+		}
+	})
+
 	t.Run("alert was snoozed", func(t *testing.T) {
 		rig := setup(t, ActivationActive)
 		rig.poll(90)

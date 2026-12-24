@@ -1201,12 +1201,6 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 		return
 	}
 
-	// Docker sets the count back to 0 whenever a container is started by hand or
-	// by a Docker restart, so a lower count means every restart in it is new.
-	if restartCount < record.lastCount {
-		record.lastCount = 0
-	}
-
 	// If restart count increased, track it
 	if restartCount > record.lastCount {
 		record.increases = append(record.increases, dockerRestartIncrease{at: now, count: restartCount - record.lastCount})
