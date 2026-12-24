@@ -16,7 +16,6 @@ import (
 
 	unifiedresources "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/audit"
-	pkgsecurityutil "github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 	"github.com/rs/zerolog/log"
 )
 
@@ -378,121 +377,10 @@ func decodeAuditWebhookSelection(body io.Reader) ([]string, error) {
 	return urls, nil
 }
 
-// validateWebhookURL validates a webhook URL for security.
-// Returns an error if the URL is invalid or potentially dangerous (SSRF).
+// validateWebhookURL applies the audit sender's own destination policy, so a URL
+// that would be refused at delivery is refused when it is saved.
 func validateWebhookURL(rawURL string) error {
-	if strings.TrimSpace(rawURL) == "" {
-		return fmt.Errorf("URL cannot be empty")
-	}
-
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		return fmt.Errorf("invalid URL format")
-	}
-
-	// Only allow http and https schemes
-	if parsed.Scheme != "http" && parsed.Scheme != "https" {
-		return fmt.Errorf("URL scheme must be http or https")
-	}
-
-	// Ensure host is present
-	if parsed.Host == "" {
-		return fmt.Errorf("URL must have a host")
-	}
-
-	// Extract hostname (without port)
-	hostname := parsed.Hostname()
-	if hostname == "" {
-		return fmt.Errorf("URL must have a hostname")
-	}
-
-	// Block localhost and loopback addresses
-	if hostname == "localhost" || hostname == "127.0.0.1" || hostname == "::1" {
-		return fmt.Errorf("localhost URLs are not allowed")
-	}
-
-	// Check if hostname is an IP address
-	ip := net.ParseIP(hostname)
-	if ip != nil {
-		// Block private/internal IP ranges (SSRF protection)
-		if isPrivateOrReservedIP(ip) {
-			return fmt.Errorf("private or reserved IP addresses are not allowed")
-		}
-		return nil
-	}
-
-	// Cloud metadata service names are refused in any case or trailing-dot form.
-	if pkgsecurityutil.IsCloudMetadataHostname(hostname) {
-		return fmt.Errorf("internal hostnames are not allowed")
-	}
-
-	// Block common internal hostnames
-	lowerHost := strings.ToLower(hostname)
-	blockedPatterns := []string{
-		"metadata.google",
-		"169.254.169.254", // AWS/GCP metadata
-		"metadata.azure",
-		"internal",
-		".local",
-		".localhost",
-	}
-	for _, pattern := range blockedPatterns {
-		if strings.Contains(lowerHost, pattern) {
-			return fmt.Errorf("internal hostnames are not allowed")
-		}
-	}
-
-	resolveCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	addrs, err := resolveWebhookIPs(resolveCtx, hostname)
-	if err != nil {
-		return fmt.Errorf("failed to resolve hostname")
-	}
-	if len(addrs) == 0 {
-		return fmt.Errorf("hostname did not resolve")
-	}
-	for _, addr := range addrs {
-		if isPrivateOrReservedIP(addr.IP) {
-			return fmt.Errorf("hostname resolves to private or reserved IP addresses")
-		}
-	}
-
-	return nil
-}
-
-// isPrivateOrReservedIP checks if an IP is private, loopback, or reserved.
-func isPrivateOrReservedIP(ip net.IP) bool {
-	// Cloud metadata, credential and platform service addresses include
-	// globally routable ones (168.63.129.16) and ones outside the ranges below
-	// (100.100.100.200, 192.0.0.192), so check the shared floor first.
-	if pkgsecurityutil.IsCloudMetadataIP(ip) {
-		return true
-	}
-	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
-		return true
-	}
-
-	// Additional checks for reserved ranges
-	// 169.254.0.0/16 - Link-local (also covers cloud metadata endpoints)
-	if ip4 := ip.To4(); ip4 != nil {
-		if ip4[0] == 169 && ip4[1] == 254 {
-			return true
-		}
-		// 0.0.0.0/8
-		if ip4[0] == 0 {
-			return true
-		}
-	}
-
-	// NAT64, 6to4, Teredo and ISATAP addresses tunnel to an embedded IPv4
-	// destination that none of the checks above can see.
-	for _, embedded := range pkgsecurityutil.EmbeddedIPv4Candidates(ip) {
-		if isPrivateOrReservedIP(embedded) {
-			return true
-		}
-	}
-
-	return false
+	return audit.ValidateWebhookURL(context.Background(), rawURL, resolveWebhookIPs)
 }
 
 // isPersistentLogger checks if we're using a persistent audit logger (enterprise).

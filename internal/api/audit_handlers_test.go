@@ -556,7 +556,7 @@ func TestHandleAuditSummary_NotPersistent(t *testing.T) {
 	}
 }
 
-func TestIsPrivateOrReservedIP(t *testing.T) {
+func TestValidateWebhookURLRefusesReservedAddresses(t *testing.T) {
 	testCases := []struct {
 		ip       string
 		reserved bool
@@ -576,9 +576,8 @@ func TestIsPrivateOrReservedIP(t *testing.T) {
 	}
 
 	for _, tc := range testCases {
-		ip := net.ParseIP(tc.ip)
-		if got := isPrivateOrReservedIP(ip); got != tc.reserved {
-			t.Errorf("isPrivateOrReservedIP(%s) = %v, want %v", tc.ip, got, tc.reserved)
+		if got := validateWebhookURL("https://"+net.JoinHostPort(tc.ip, "443")) != nil; got != tc.reserved {
+			t.Errorf("address %s refused = %v, want %v", tc.ip, got, tc.reserved)
 		}
 	}
 }
@@ -1440,12 +1439,12 @@ func TestValidateWebhookURLRejectsCloudMetadataAndTransitionDestinations(t *test
 	}
 
 	for _, raw := range []string{"64:ff9b::a00:1", "2002:c0a8:101::1", "168.63.129.16", "fd00:ec2::254"} {
-		if !isPrivateOrReservedIP(net.ParseIP(raw)) {
-			t.Errorf("isPrivateOrReservedIP(%s) = false, want true", raw)
+		if err := validateWebhookURL("https://" + net.JoinHostPort(raw, "443")); err == nil {
+			t.Errorf("reserved address %s was accepted", raw)
 		}
 	}
-	if isPrivateOrReservedIP(net.ParseIP("64:ff9b::808:808")) {
-		t.Error("NAT64-wrapped public 8.8.8.8 was treated as reserved")
+	if err := validateWebhookURL("https://[64:ff9b::808:808]"); err != nil {
+		t.Errorf("NAT64-wrapped public 8.8.8.8 was treated as reserved: %v", err)
 	}
 
 	resolveWebhookIPs = func(_ context.Context, host string) ([]net.IPAddr, error) {
