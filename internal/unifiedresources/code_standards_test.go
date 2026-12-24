@@ -1969,13 +1969,6 @@ func TestV6DirectHostAliasValidatorCoverage(t *testing.T) {
 			},
 		},
 		{
-			path: filepath.Join(repoRoot, "internal", "api", "router_helpers_additional_test.go"),
-			requiredSnippets: []string{
-				`metadata legacy resource type ignored`,
-				`Metadata:   map[string]interface{}{"resourceType": "host"}`,
-			},
-		},
-		{
 			path: filepath.Join(repoRoot, "internal", "api", "reporting_handlers_test.go"),
 			requiredSnippets: []string{
 				`TestNormalizeReportResourceType_RejectsLegacyAliases`,

@@ -54,7 +54,8 @@ func TestOIDCServiceMatches(t *testing.T) {
 
 func TestEmptyOIDCSnapshotNormalizesScopes(t *testing.T) {
 	t.Parallel()
-	snapshot := emptyOIDCSnapshot()
+	snapshot := oidcSnapshot{}
+	snapshot.normalizeCollections()
 	if snapshot.scopes == nil {
 		t.Fatal("expected scopes slice to be normalized")
 	}

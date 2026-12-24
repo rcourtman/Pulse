@@ -717,12 +717,20 @@ func TestExpectedAgentBinaryVersionDropsBuildMetadata(t *testing.T) {
 	}
 }
 
+func openAndCloseValidatedAgent(path, version, target string) error {
+	file, _, _, err := new(Router).openValidatedUnifiedAgent(path, version, target)
+	if file != nil {
+		_ = file.Close()
+	}
+	return err
+}
+
 func TestValidateUnifiedAgentBinaryRejectsStaleBuild(t *testing.T) {
 	// The shape that broke a live host: a binary on the canonical report
 	// contract, so every existing check passes, but built weeks earlier.
 	stale := writeAgentBinaryFixture(t, canonicalUnifiedAgentReportPath, "v6.0.5-54-gc862fb0ca0")
 
-	if err := validateUnifiedAgentBinary(stale, "v6.2.0-rc.8", "linux-amd64"); err == nil {
+	if err := openAndCloseValidatedAgent(stale, "v6.2.0-rc.8", "linux-amd64"); err == nil {
 		t.Fatal("a binary that does not carry this server's agent version must be refused")
 	} else if !strings.Contains(err.Error(), "stale build") {
 		t.Fatalf("error should name staleness, got %v", err)
@@ -730,14 +738,14 @@ func TestValidateUnifiedAgentBinaryRejectsStaleBuild(t *testing.T) {
 
 	// Premise check: without the version guard this same binary is accepted,
 	// which is exactly how it reached a host in the first place.
-	if err := validateUnifiedAgentBinary(stale, "", "linux-amd64"); err != nil {
+	if err := openAndCloseValidatedAgent(stale, "", "linux-amd64"); err != nil {
 		t.Fatalf("premise check failed: the stale binary is supposed to pass every other check, got %v", err)
 	}
 }
 
 func TestValidateUnifiedAgentBinaryAcceptsMatchingBuild(t *testing.T) {
 	current := writeAgentBinaryFixture(t, canonicalUnifiedAgentReportPath, "v6.2.0-rc.8")
-	if err := validateUnifiedAgentBinary(current, "v6.2.0-rc.8", "linux-amd64"); err != nil {
+	if err := openAndCloseValidatedAgent(current, "v6.2.0-rc.8", "linux-amd64"); err != nil {
 		t.Fatalf("a binary carrying this server's agent version must be served: %v", err)
 	}
 }
@@ -746,7 +754,7 @@ func TestValidateUnifiedAgentBinaryStillRejectsLegacyContract(t *testing.T) {
 	// The version guard must not displace the endpoint guard: a correctly
 	// versioned binary on the deprecated report path is still refused.
 	legacy := writeAgentBinaryFixture(t, legacyUnifiedAgentReportPath, "v6.2.0-rc.8")
-	if err := validateUnifiedAgentBinary(legacy, "v6.2.0-rc.8", "linux-amd64"); err == nil {
+	if err := openAndCloseValidatedAgent(legacy, "v6.2.0-rc.8", "linux-amd64"); err == nil {
 		t.Fatal("a binary on the deprecated report endpoint must still be refused")
 	}
 }

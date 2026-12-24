@@ -402,7 +402,12 @@ func isWebSocketUpgrade(r *http.Request) bool {
 	return strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
 }
 
-// getCookieSettings returns the appropriate cookie settings based on proxy detection.
+type browserCookiePolicy struct {
+	secure   bool
+	sameSite http.SameSite
+}
+
+// getBrowserCookiePolicy returns the appropriate cookie settings based on proxy detection.
 //
 // SameSite defaults to Lax for ALL requests, regardless of proxy mode. The
 // previous behaviour auto-escalated to SameSite=None whenever the request
@@ -417,16 +422,6 @@ func isWebSocketUpgrade(r *http.Request) bool {
 //
 // Secure is still set automatically based on the actual connection state
 // (TLS, or X-Forwarded-Proto: https from a trusted proxy).
-func getCookieSettings(r *http.Request) (secure bool, sameSite http.SameSite) {
-	policy := getBrowserCookiePolicy(r)
-	return policy.secure, policy.sameSite
-}
-
-type browserCookiePolicy struct {
-	secure   bool
-	sameSite http.SameSite
-}
-
 func getBrowserCookiePolicy(r *http.Request) browserCookiePolicy {
 	if r == nil {
 		return browserCookiePolicy{}
@@ -1500,10 +1495,6 @@ func AuthContextMiddleware(cfg *config.Config, mtm *monitoring.MultiTenantMonito
 		func() (*monitoring.MultiTenantMonitor, bool) { return mtm, false },
 		next,
 	)
-}
-
-func authContextMiddlewareWithMonitorResolver(cfg *config.Config, resolve func() *monitoring.MultiTenantMonitor, next http.Handler) http.Handler {
-	return authContextMiddlewareWithMonitorResolvers(cfg, resolve, nil, next)
 }
 
 func authContextMiddlewareWithMonitorResolvers(cfg *config.Config, resolve func() *monitoring.MultiTenantMonitor, tryResolve func() (*monitoring.MultiTenantMonitor, bool), next http.Handler) http.Handler {
