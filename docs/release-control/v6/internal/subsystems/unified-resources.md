@@ -11838,3 +11838,13 @@ ids and their parents are unchanged.
   storage.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### What is still wrong comes first on Summary (24 December 2026)
+
+`features/summary/summaryModel.ts` orders problems of the same severity by whether they are
+still happening. An open alert whose live reading is back under its level, which
+`getMetricAlertPresentation` calls `latched` or `recovering`, comes after one still above it,
+both within one resource's line and in the list. A reading too old to trust does not count as
+better. Severity still comes first, and no alert is hidden or closed by this.
+
+Proof: `features/summary/__tests__/summaryModel.test.ts`.
