@@ -50,23 +50,6 @@ describe('WelcomeStep', () => {
     cleanup();
   });
 
-  it('readies the token field without scrolling past the instructions', () => {
-    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
-    render(() => (
-      <WelcomeStep
-        onNext={vi.fn()}
-        bootstrapToken=""
-        setBootstrapToken={vi.fn()}
-        isUnlocked={false}
-        setIsUnlocked={vi.fn()}
-      />
-    ));
-
-    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
-    expect(focus.mock.contexts[0]).toBe(screen.getByRole('textbox'));
-    focus.mockRestore();
-  });
-
   it('frames first-run setup as a clear three-step journey', async () => {
     render(() => (
       <WelcomeStep

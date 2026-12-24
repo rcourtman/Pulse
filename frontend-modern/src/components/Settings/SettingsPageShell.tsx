@@ -8,7 +8,6 @@ import {
   getSettingsShellCopy,
   getSettingsUnsavedChangesBanner,
 } from '@/utils/settingsShellPresentation';
-import { useBreakpoint } from '@/hooks/useBreakpoint';
 import type { SettingsHeaderMeta, SettingsNavGroup, SettingsTab } from './settingsNavigationModel';
 import { isInfrastructureSettingsTab } from './settingsNavigationModel';
 
@@ -33,7 +32,6 @@ interface SettingsPageShellProps {
 }
 
 export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
-  const { isBelow } = useBreakpoint();
   const shellCopy = () => getSettingsShellCopy();
   const unsavedChangesBanner = () => getSettingsUnsavedChangesBanner();
   const infrastructureWorkspaceActive = () => isInfrastructureSettingsTab(props.activeTab());
@@ -79,18 +77,11 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
       </div>
 
       <Show when={props.hasUnsavedChanges() && props.activeTabSaveBehavior() === 'system'}>
-        {/* Below the sidebar layout a panel is many screens long, and a change
-            near its end left Save out of sight above the top. There the bar
-            stays above the navigation instead of heading the page. */}
-        <div
-          data-settings-unsaved-bar
-          data-fixed-bottom-actions={isBelow('lg') ? '' : undefined}
-          class="border-l-4 border-amber-500 bg-amber-50 p-3 shadow-xs dark:border-amber-400 dark:bg-amber-900/25 sm:p-4 max-lg:fixed max-lg:inset-x-2 max-lg:bottom-[calc(var(--pulse-mobile-nav-height,0px)+0.5rem)] max-lg:z-40 max-lg:rounded-md max-lg:p-2 max-lg:pl-3 max-lg:shadow-lg max-lg:dark:bg-amber-950 lg:rounded-r-lg"
-        >
-          <div class="flex items-center justify-between gap-3 sm:gap-4">
-            <div class="flex min-w-0 items-center gap-3 lg:items-start">
+        <div class="mb-3 border-l-4 border-amber-500 bg-amber-50 p-3 shadow-xs dark:border-amber-400 dark:bg-amber-900/25 sm:rounded-r-lg sm:p-4 lg:mb-0">
+          <div class="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center sm:gap-4">
+            <div class="flex items-start gap-3">
               <svg
-                class="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 max-lg:hidden"
+                class="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -103,25 +94,25 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
                 />
               </svg>
               <div>
-                <p class="font-semibold text-amber-900 dark:text-amber-100 max-lg:text-sm">
+                <p class="font-semibold text-amber-900 dark:text-amber-100">
                   {unsavedChangesBanner().title}
                 </p>
-                <p class="text-sm text-amber-700 dark:text-amber-200 mt-0.5 max-lg:hidden">
+                <p class="text-sm text-amber-700 dark:text-amber-200 mt-0.5">
                   {unsavedChangesBanner().description}
                 </p>
               </div>
             </div>
-            <div class="flex shrink-0 gap-1 lg:gap-3">
+            <div class="flex w-full gap-2 sm:w-auto sm:gap-3">
               <button
                 type="button"
-                class="order-last min-h-11 px-4 py-2.5 text-sm font-medium bg-amber-600 lg:order-none lg:min-h-0 lg:px-5 text-white rounded-md hover:bg-amber-700 shadow-xs transition-colors"
+                class="flex-1 sm:flex-initial px-5 py-2.5 text-sm font-medium bg-amber-600 text-white rounded-md hover:bg-amber-700 shadow-xs transition-colors"
                 onClick={props.saveSettings}
               >
                 {unsavedChangesBanner().saveLabel}
               </button>
               <button
                 type="button"
-                class="min-h-11 px-3 py-2.5 text-sm font-medium text-amber-700 lg:min-h-0 lg:px-4 dark:text-amber-200 hover:underline transition-colors"
+                class="px-4 py-2.5 text-sm font-medium text-amber-700 dark:text-amber-200 hover:underline transition-colors"
                 onClick={props.discardChanges}
               >
                 {unsavedChangesBanner().discardLabel}
@@ -346,10 +337,6 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
           >
             {props.children}
           </div>
-          <Show when={props.hasUnsavedChanges() && props.activeTabSaveBehavior() === 'system'}>
-            {/* Room to scroll the last setting clear of the fixed bar. */}
-            <div class="h-20 lg:hidden" aria-hidden="true" />
-          </Show>
         </div>
       </Card>
     </div>
