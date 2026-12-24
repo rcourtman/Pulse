@@ -9446,3 +9446,10 @@ within a minute. Proof: `patrol_updates_test.go`.
 in its reply and marks the agent inside a guest that the round already lists. The
 rounds, what they find and when they run are unchanged, and no model is involved.
 Proof: `internal/api/patrol_rounds_test.go`.
+
+### The app shell keeps a page's place (23 December 2026)
+
+Opening Patrol from another section now starts at its top, through
+`useAppShellScrollMemory` in `App.tsx`. A link to a finding or an instruction still
+scrolls to it, because the shell moves before the page draws. No AI route, permission or
+data changes. Proof: `useAppShellScrollMemory.test.tsx`.

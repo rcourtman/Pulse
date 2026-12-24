@@ -15,6 +15,7 @@ import { InfrastructureMap } from '@/pages/InfrastructureMap';
 import { observeServerDateHeader, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import { showError, showSuccess } from '@/utils/toast';
 import { formatBackupAge } from '../InfrastructureMapDrawer';
+import { EstateViewTabs } from '../EstateViewTabs';
 import { EstateHeaderEntry, EstateNavEntry } from '../InfrastructureMapEntry';
 import { buildInfrastructureMapModel } from '../infrastructureMapModel';
 import {
@@ -169,6 +170,37 @@ describe('Ways into the pages about the whole estate', () => {
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/summary', '/map']);
     expect(links.map((link) => link.getAttribute('aria-current'))).toEqual([null, 'page']);
     expect(screen.getByRole('heading', { level: 1, name: 'Map' })).toBeInTheDocument();
+  });
+});
+
+describe('Summary and Map', () => {
+  afterEach(() => {
+    cleanup();
+    kiosk.on = false;
+  });
+
+  it('share one row with whatever the open page adds, and leave a wall display alone', () => {
+    const show = () =>
+      render(() => (
+        <MemoryRouter>
+          <Route
+            path="*"
+            component={() => <EstateViewTabs active="map" actions={<button>Mine</button>} />}
+          />
+        </MemoryRouter>
+      ));
+    show();
+    const views = screen.getByRole('navigation', { name: 'Summary and Map' });
+    expect(within(views).getByRole('link', { name: 'Map' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    const row = views.closest('.items-stretch.mb-2')!;
+    expect(within(row as HTMLElement).getByRole('button', { name: 'Mine' })).toBeInTheDocument();
+    cleanup();
+    kiosk.on = true;
+    show();
+    expect(screen.queryByRole('navigation', { name: 'Summary and Map' })).toBeNull();
   });
 });
 

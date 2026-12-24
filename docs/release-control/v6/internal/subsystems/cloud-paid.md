@@ -4704,3 +4704,12 @@ In builds that show Summary, `AppLayout.tsx` shows Patrol's tab where AI is on o
 Patrol has an instruction or an update schedule, and draws no count on it. Plans,
 access rules, organization bootstrap and hosted sign-in are unchanged.
 Proof: `AppLayout.test.tsx`.
+
+### The app shell keeps a page's place (23 December 2026)
+
+`App.tsx` calls `useAppShellScrollMemory`. Opening another section starts at its top, and
+Back or Forward returns to where a page was left. The place is a number on the browser's
+own history entry. Moving between the tabs of one section, a query change and a redirect
+still keep the place. A smooth scroll that the page being left had under way is stopped,
+so it cannot move the next one. Banners, sign-in, plan checks and routes do not change.
+Proof: `useAppShellScrollMemory.test.tsx`, `83-product-trust-layout-scroll.spec.ts`.

@@ -68,6 +68,7 @@ import {
   clearPendingAppShellRestoreTop,
   readPendingAppShellRestoreTop,
 } from '@/utils/appShellScrollRestoration';
+import { useAppShellScrollMemory } from '@/utils/useAppShellScrollMemory';
 import { DarkModeContext, WebSocketContext, useWebSocket } from '@/contexts/appRuntime';
 import {
   buildPrimaryPlatformNavigationVisibility,
@@ -357,6 +358,7 @@ function App() {
     const [pendingAppShellRestoreTop, setPendingAppShellRestoreTop] = createSignal<number | null>(
       null,
     );
+    useAppShellScrollMemory(appScrollShellRef, setPendingAppShellRestoreTop);
     const navigate = useNavigate();
     const location = useLocation();
     const isPublicRoute = createMemo(() => isPublicRoutePath(location.pathname));
