@@ -1,4 +1,4 @@
-package ai
+package modelresolution
 
 import (
 	"context"
@@ -118,52 +118,6 @@ func TestSelectRecommendedProviderModel_IgnoresSpecializedOnlyCatalog(t *testing
 	})
 	if ok {
 		t.Fatal("expected no recommendation from a specialized-only catalog")
-	}
-}
-
-func TestResolveConfiguredChatProviderModel_SkipsSpecializedPreferredModel(t *testing.T) {
-	t.Parallel()
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/models" {
-			t.Fatalf("unexpected path %q", r.URL.Path)
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":[{"id":"gpt-realtime-2","name":"GPT Realtime 2","created":300},{"id":"gpt-4o","name":"GPT-4o","created":100}]}`))
-	}))
-	t.Cleanup(server.Close)
-
-	cfg := &config.AIConfig{
-		Enabled:       true,
-		OpenAIAPIKey:  "sk-test",
-		OpenAIBaseURL: server.URL + "/v1",
-		ChatModel:     "openai:gpt-realtime-2",
-	}
-
-	got, err := ResolveConfiguredChatProviderModel(context.Background(), cfg, config.AIProviderOpenAI)
-	if err != nil {
-		t.Fatalf("ResolveConfiguredChatProviderModel() error = %v", err)
-	}
-	if want := "openai:gpt-4o"; got != want {
-		t.Fatalf("ResolveConfiguredChatProviderModel() = %q, want %q", got, want)
-	}
-}
-
-func TestResolveConfiguredChatModel_RejectsSpecializedExplicitChatModel(t *testing.T) {
-	t.Parallel()
-
-	cfg := &config.AIConfig{
-		Enabled:      true,
-		OpenAIAPIKey: "sk-test",
-		ChatModel:    "openai:gpt-realtime-2",
-	}
-
-	got, err := ResolveConfiguredChatModel(context.Background(), cfg)
-	if err == nil {
-		t.Fatalf("ResolveConfiguredChatModel() error = nil, got model %q", got)
-	}
-	if !strings.Contains(err.Error(), "selected chat model route") || !strings.Contains(err.Error(), "gpt-realtime-2") {
-		t.Fatalf("ResolveConfiguredChatModel() error = %q, want selected chat model route error", err)
 	}
 }
 

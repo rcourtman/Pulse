@@ -18,16 +18,6 @@ func RedactSensitiveText(input string) (string, int) {
 	return secretredact.Text(input)
 }
 
-// RedactSensitiveFieldValue redacts text with key context. It catches bland
-// values that are only secret-shaped because the surrounding field says so,
-// such as a tool-call input named api_key.
-func RedactSensitiveFieldValue(fieldName string, input string) (string, int) {
-	if !IsSensitiveFieldName(fieldName) {
-		return RedactSensitiveText(input)
-	}
-	return RedactSensitiveValue(input)
-}
-
 // RedactSensitiveValue redacts a structured value that the caller already
 // knows belongs to a sensitive field or schema value slot.
 func RedactSensitiveValue(input string) (string, int) {

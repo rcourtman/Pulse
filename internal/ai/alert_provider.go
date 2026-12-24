@@ -2,7 +2,6 @@
 package ai
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -152,30 +151,6 @@ func (s *Service) buildAlertContext() string {
 	return strings.Join(sections, "\n")
 }
 
-// buildTargetAlertContext builds alert context for a specific target
-func (s *Service) buildTargetAlertContext(resourceID string) string {
-	s.mu.RLock()
-	ap := s.alertProvider
-	s.mu.RUnlock()
-
-	if ap == nil || resourceID == "" {
-		return ""
-	}
-
-	alerts := ap.GetAlertsByResource(resourceID)
-	if len(alerts) == 0 {
-		return ""
-	}
-
-	var lines []string
-	lines = append(lines, "\n### Active Alerts for This Resource")
-	for _, a := range alerts {
-		lines = append(lines, formatAlertForAI(a))
-	}
-
-	return strings.Join(lines, "\n")
-}
-
 // formatAlertForAI formats an alert for inclusion in AI context
 func formatAlertForAI(a AlertInfo) string {
 	ackedNote := ""
@@ -232,62 +207,6 @@ type AlertInvestigationRequest struct {
 	Duration        string  `json:"duration"` // How long the alert has been active
 	Node            string  `json:"node,omitempty"`
 	VMID            int     `json:"vmid,omitempty"`
-}
-
-type alertInvestigationRequestJSON struct {
-	AlertIdentifier string  `json:"alertIdentifier,omitempty"`
-	ResourceID      string  `json:"resource_id"`
-	ResourceName    string  `json:"resource_name"`
-	ResourceType    string  `json:"resource_type"`
-	AlertType       string  `json:"alert_type"`
-	Level           string  `json:"level"`
-	Value           float64 `json:"value"`
-	Threshold       float64 `json:"threshold"`
-	Message         string  `json:"message"`
-	Duration        string  `json:"duration"`
-	Node            string  `json:"node,omitempty"`
-	VMID            int     `json:"vmid,omitempty"`
-}
-
-func (r AlertInvestigationRequest) MarshalJSON() ([]byte, error) {
-	alertIdentifier := strings.TrimSpace(r.AlertIdentifier)
-	return json.Marshal(alertInvestigationRequestJSON{
-		AlertIdentifier: alertIdentifier,
-		ResourceID:      r.ResourceID,
-		ResourceName:    r.ResourceName,
-		ResourceType:    r.ResourceType,
-		AlertType:       r.AlertType,
-		Level:           r.Level,
-		Value:           r.Value,
-		Threshold:       r.Threshold,
-		Message:         r.Message,
-		Duration:        r.Duration,
-		Node:            r.Node,
-		VMID:            r.VMID,
-	})
-}
-
-func (r *AlertInvestigationRequest) UnmarshalJSON(data []byte) error {
-	var payload alertInvestigationRequestJSON
-	if err := json.Unmarshal(data, &payload); err != nil {
-		return err
-	}
-
-	*r = AlertInvestigationRequest{
-		AlertIdentifier: strings.TrimSpace(payload.AlertIdentifier),
-		ResourceID:      payload.ResourceID,
-		ResourceName:    payload.ResourceName,
-		ResourceType:    payload.ResourceType,
-		AlertType:       payload.AlertType,
-		Level:           payload.Level,
-		Value:           payload.Value,
-		Threshold:       payload.Threshold,
-		Message:         payload.Message,
-		Duration:        payload.Duration,
-		Node:            payload.Node,
-		VMID:            payload.VMID,
-	}
-	return nil
 }
 
 // GenerateAlertInvestigationPrompt creates a focused prompt for alert investigation

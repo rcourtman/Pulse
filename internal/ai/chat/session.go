@@ -1614,12 +1614,6 @@ func (s *SessionStore) ClearSessionState(sessionID string, keepPinned bool) {
 		Msg("[SessionStore] Cleared session state")
 }
 
-// cleanupResolvedContext is called when a session is deleted to also remove its context
-func (s *SessionStore) cleanupResolvedContext(sessionID string) {
-	// Note: caller must NOT hold the lock (or use a separate lock for contexts)
-	delete(s.resolvedContexts, sessionID)
-}
-
 // GetToolSet returns a copy of the tool allowlist for a session, or nil if none set.
 func (s *SessionStore) GetToolSet(sessionID string) map[string]bool {
 	s.mu.RLock()

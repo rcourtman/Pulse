@@ -186,7 +186,7 @@ func TestBreaker_Execute_CircuitOpen(t *testing.T) {
 		return nil
 	})
 
-	if !IsCircuitOpen(err) {
+	if !errors.Is(err, ErrCircuitOpen) {
 		t.Errorf("Expected ErrCircuitOpen, got %v", err)
 	}
 }
@@ -279,19 +279,5 @@ func TestCategorizeError(t *testing.T) {
 				t.Errorf("CategorizeError() = %v, want %v", got, tt.expected)
 			}
 		})
-	}
-}
-
-func TestIsCircuitOpen(t *testing.T) {
-	if !IsCircuitOpen(ErrCircuitOpen) {
-		t.Error("Expected IsCircuitOpen to return true for ErrCircuitOpen")
-	}
-
-	if IsCircuitOpen(errors.New("other error")) {
-		t.Error("Expected IsCircuitOpen to return false for other errors")
-	}
-
-	if IsCircuitOpen(nil) {
-		t.Error("Expected IsCircuitOpen to return false for nil")
 	}
 }

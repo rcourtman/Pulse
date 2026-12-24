@@ -461,11 +461,11 @@ func TestSessionStoreSessionPathUsesOpaqueHashedLeaf(t *testing.T) {
 
 func TestMessage_UsesCanonicalEmptyCollections(t *testing.T) {
 	t.Parallel()
-	payload, err := json.Marshal(EmptyMessage())
+	payload, err := json.Marshal(Message{}.NormalizeCollections())
 	require.NoError(t, err)
 	assert.Contains(t, string(payload), `"tool_calls":[]`)
 
-	payload, err = json.Marshal(EmptyToolCall())
+	payload, err = json.Marshal(ToolCall{}.NormalizeCollections())
 	require.NoError(t, err)
 	assert.Contains(t, string(payload), `"input":{}`)
 

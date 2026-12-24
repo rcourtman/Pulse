@@ -458,12 +458,6 @@ func (e circuitOpenError) Error() string {
 // ErrCircuitOpen is returned when an operation is blocked by an open circuit
 var ErrCircuitOpen error = circuitOpenError{}
 
-// IsCircuitOpen checks if an error is a circuit open error
-func IsCircuitOpen(err error) bool {
-	_, ok := err.(circuitOpenError)
-	return ok
-}
-
 // CategorizeError categorizes an error for circuit breaker handling
 func CategorizeError(err error) ErrorCategory {
 	if err == nil {

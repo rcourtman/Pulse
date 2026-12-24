@@ -7,23 +7,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 )
 
-// NewFromConfig creates a Provider based on the configured default model.
-func NewFromConfig(cfg *config.AIConfig) (Provider, error) {
-	if cfg == nil {
-		return nil, fmt.Errorf("Pulse Assistant config is nil")
-	}
-
-	if !cfg.Enabled {
-		return nil, fmt.Errorf("Pulse Assistant is not enabled")
-	}
-
-	model := cfg.GetModel()
-	if model == "" {
-		return nil, fmt.Errorf("Pulse Assistant model is not configured")
-	}
-	return NewForModel(cfg, model)
-}
-
 // NewForProvider creates a Provider for a specific provider using multi-provider credentials
 func NewForProvider(cfg *config.AIConfig, provider, model string) (Provider, error) {
 	if cfg == nil {

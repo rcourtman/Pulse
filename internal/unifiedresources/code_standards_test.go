@@ -1887,7 +1887,7 @@ func TestV6DirectHostAliasValidatorCoverage(t *testing.T) {
 		{
 			path: filepath.Join(repoRoot, "internal", "ai", "patrol_triggers_test.go"),
 			requiredSnippets: []string{
-				`AnomalyDetectedPatrolScope("res-host", "host", "cpu", 95, 50)`,
+				`AnomalyTriggeredPatrolScope("res-host", "host", "cpu", "high")`,
 			},
 		},
 		{
