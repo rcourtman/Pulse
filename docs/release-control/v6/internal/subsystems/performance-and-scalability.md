@@ -1036,6 +1036,9 @@ the connection store's rows once, because cache rows must not share nested
 arrays with rows the store reconciles in place; delta merges already clone each
 changed row that takes the full merge path, and fast-path rows clone only the
 patched subtrees.
+The store's wake check sends at most one ping per quiet connection, and never
+replaces a connection that has not yet delivered its snapshot, so a slow first
+one is not downloaded twice.
 `frontend-modern/src/stores/websocket.ts` publishes the changed-ID set and a
 monotonic resource revision with each reconciliation. The shared
 `useUnifiedResources` owner applies that revision to the process-wide canonical
