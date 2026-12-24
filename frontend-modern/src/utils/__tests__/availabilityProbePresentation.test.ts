@@ -72,6 +72,21 @@ describe('availabilityProbePresentation', () => {
     expect(presentation?.resultLabel).toBe(resultLabel);
   });
 
+  it.each([
+    [{ enabled: false }, 'paused'],
+    [{ enabled: true }, 'not checked'],
+    [{ enabled: true, lastChecked: '2026-05-06T13:00:06Z', lastError: 'refused' }, 'failed'],
+  ])('reads a check without a result (%o) as %s', (overrides, resultLabel) => {
+    const presentation = getAvailabilityProbePresentation(
+      makeAvailabilityResource({
+        status: 'unknown',
+        availability: { protocol: 'http', available: false, ...overrides },
+      }),
+    );
+    expect(presentation?.resultLabel).toBe(resultLabel);
+    expect(presentation?.toneClassName).toContain(resultLabel === 'failed' ? 'red' : 'muted');
+  });
+
   it('presents open-or-filtered UDP as indeterminate rather than reachable', () => {
     vi.spyOn(Date, 'now').mockReturnValue(new Date('2026-05-06T13:00:20Z').getTime());
 

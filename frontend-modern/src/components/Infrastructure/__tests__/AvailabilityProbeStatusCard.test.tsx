@@ -4,6 +4,21 @@ import { describe, expect, it } from 'vitest';
 import { AvailabilityProbeStatusCard } from '../AvailabilityProbeStatusCard';
 
 describe('AvailabilityProbeStatusCard', () => {
+  it.each([
+    [false, 'Paused'],
+    [true, 'Not checked'],
+  ])('does not call a check with no result down (enabled: %s)', (enabled, label) => {
+    render(() => (
+      <AvailabilityProbeStatusCard
+        availability={{ targetId: 'nas', protocol: 'http', enabled, available: false }}
+      />
+    ));
+
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryByText('Down')).not.toBeInTheDocument();
+    expect(screen.queryByText('Freshness')).not.toBeInTheDocument();
+  });
+
   it('does not read the port of a refused connection as an HTTP status', () => {
     render(() => (
       <AvailabilityProbeStatusCard

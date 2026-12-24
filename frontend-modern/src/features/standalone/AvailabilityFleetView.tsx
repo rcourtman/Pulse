@@ -357,11 +357,11 @@ export const AvailabilityFleetView: Component<{
                 endpoint:
                   (availability && getAvailabilityProbeEndpointLabel(availability)) ||
                   resource.name,
-                checked: formatRelativeTime(availability?.lastChecked, {
-                  compact: true,
-                  emptyText: 'Not checked',
-                  now: nowMs,
-                }),
+                checked: availability?.lastChecked
+                  ? `Checked ${formatRelativeTime(availability.lastChecked, { compact: true, now: nowMs })}`
+                  : availability?.enabled === false
+                    ? ''
+                    : 'Not checked yet',
                 latency:
                   typeof latencyValue === 'number' &&
                   Number.isFinite(latencyValue) &&
@@ -441,7 +441,7 @@ export const AvailabilityFleetView: Component<{
                     <MetadataBadge tone="muted" size="xs" appearance="outline">
                       {tileData().source}
                     </MetadataBadge>
-                    <span>Checked {tileData().checked}</span>
+                    <Show when={tileData().checked}>{(checked) => <span>{checked()}</span>}</Show>
                     <Show when={tileData().latency}>{(value) => <span>{value()}</span>}</Show>
                   </div>
 

@@ -9,6 +9,7 @@ import {
   getAvailabilityProbeMethodLabel,
   getAvailabilityProbeEndpointLabel,
   getAvailabilityProbePresentation,
+  isAvailabilityCheckUnobserved,
   isAvailabilityTimeoutError,
 } from '@/utils/availabilityProbePresentation';
 import { formatRelativeTime } from '@/utils/format';
@@ -45,13 +46,20 @@ export function AvailabilityProbeStatusCards(props: AvailabilityProbeStatusCards
 
 export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardProps) {
   const now = useRelativeTimeNow();
-  const aggregateState = () => props.availability.aggregateState;
+  // Neither a paused check nor a new one has a result, so neither is down.
+  const isPaused = () => props.availability.enabled === false;
+  const hasResult = () => !isPaused() && !isAvailabilityCheckUnobserved(props.availability);
+  const aggregateState = () => (hasResult() ? props.availability.aggregateState : undefined);
   const isUp = () =>
-    aggregateState() ? aggregateState() === 'healthy' : props.availability.available === true;
+    hasResult() &&
+    (aggregateState() ? aggregateState() === 'healthy' : props.availability.available === true);
   const isDegraded = () => aggregateState() === 'degraded';
   const isUnknown = () => aggregateState() === 'unknown';
   const isDown = () =>
-    aggregateState() ? aggregateState() === 'unavailable' : props.availability.available === false;
+    hasResult() &&
+    (aggregateState()
+      ? aggregateState() === 'unavailable'
+      : props.availability.available === false);
   const latency = () => {
     const ms = props.availability.latencyMillis;
     return typeof ms === 'number' && Number.isFinite(ms) && ms > 0 ? `${Math.round(ms)}ms` : null;
@@ -69,7 +77,8 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
       new Date(now()),
     );
   const isStale = () =>
-    presentation()?.freshnessLabel === 'stale' || props.availability.probeOutcome === 'stale';
+    hasResult() &&
+    (presentation()?.freshnessLabel === 'stale' || props.availability.probeOutcome === 'stale');
   const isFreshUp = () => isUp() && !isStale();
   const targetAddr = () => getAvailabilityProbeEndpointLabel(props.availability);
   const failureLabel = () => {
@@ -182,7 +191,9 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
                   ? 'Up'
                   : isDown()
                     ? 'Down'
-                    : 'Not checked'}
+                    : isPaused()
+                      ? 'Paused'
+                      : 'Not checked'}
         </span>
       </div>
       <div class="space-y-1.5 text-[11px]">
@@ -265,13 +276,15 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
         <Show when={lastChecked()}>
           <InfoCardKeyValueRow label="Checked" value={lastChecked()} valueClass="" />
         </Show>
-        <InfoCardKeyValueRow
-          label="Freshness"
-          value={presentation()?.freshnessLabel ?? 'freshness unknown'}
-          valueClass={
-            presentation()?.freshnessLabel === 'stale' ? 'text-amber-700 dark:text-amber-300' : ''
-          }
-        />
+        <Show when={hasResult()}>
+          <InfoCardKeyValueRow
+            label="Freshness"
+            value={presentation()?.freshnessLabel ?? 'freshness unknown'}
+            valueClass={
+              presentation()?.freshnessLabel === 'stale' ? 'text-amber-700 dark:text-amber-300' : ''
+            }
+          />
+        </Show>
         <Show when={transportLabel()}>
           {(label) => <InfoCardKeyValueRow label="Reachability" value={label()} />}
         </Show>
