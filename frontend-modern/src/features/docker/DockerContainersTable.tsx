@@ -644,7 +644,7 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
       return remaining.length ? remaining : undefined;
     });
     const image = () => dockerTextValue(resource.docker?.image);
-    const state = () => stateFor(resource);
+    const state = createMemo(() => stateFor(resource));
     const stateWords = () => (
       <span
         class={`block max-w-full truncate ${dockerStateTextToneClass(state().tone)}`}
