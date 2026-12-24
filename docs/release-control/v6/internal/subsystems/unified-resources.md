@@ -11876,3 +11876,12 @@ both within one resource's line and in the list. A reading too old to trust does
 better. Severity still comes first, and no alert is hidden or closed by this.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### The Kubernetes Attention filter matches its count (24 December 2026)
+
+`filterKubernetesResources` answers `status=degraded` with `isKubernetesWorkloadAttention`, the
+same test that "N workloads need attention" counts, so its Review link opens every row it
+counted. Offline rows are in Attention and also have their own filter. Healthy leaves out any
+row that Attention lists.
+
+Proof: `features/kubernetes/__tests__/kubernetesPageModel.test.ts`.

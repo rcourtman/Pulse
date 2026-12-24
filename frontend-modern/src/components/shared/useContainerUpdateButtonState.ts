@@ -44,7 +44,7 @@ export function useContainerUpdateButtonState(
   props: UpdateButtonProps,
   returnFocus?: () => HTMLElement | undefined,
 ) {
-  const openGroupReview = useContext(ContainerUpdateReviewContext);
+  const openShellReview = useContext(ContainerUpdateReviewContext);
   type Group = NonNullable<UpdateButtonProps['networkUpdate']>;
   const group = () => (isFeatureAvailable('dockerNetworkUpdate') ? props.networkUpdate : undefined);
   const [reviewGroup, setReviewGroup] = createSignal<Group>();
@@ -197,6 +197,16 @@ export function useContainerUpdateButtonState(
       ? `Update ${group()?.members.length}`
       : getUpdateButtonLabel(currentState(), settingsLoaded());
 
+  // An update replaces the container, so this row leaves the table while its
+  // review is still open. The signed-in shell keeps the review and its result.
+  const showReview = (detail: ActionDetailResponse, agentId: string, containerId: string) => {
+    if (openShellReview) {
+      openShellReview(detail, (next) => recordOutcome(next, agentId, containerId), returnFocus);
+    } else {
+      setReviewDetail(detail);
+    }
+  };
+
   // Updates run as audited actions: the update click plans an action for
   // the container's update capability and opens the review dialog, which owns
   // approval and execution. The legacy direct-update endpoint is retired.
@@ -255,11 +265,7 @@ export function useContainerUpdateButtonState(
       }
       const detail = await ResourceActionsAPI.getAction(plan.actionId);
       setReviewGroup(undefined);
-      if (review && openGroupReview) {
-        openGroupReview(detail, (next) => recordOutcome(next, agentId, containerId), returnFocus);
-      } else {
-        setReviewDetail(detail);
-      }
+      showReview(detail, agentId, containerId);
       setLocalState('idle');
     } catch (error) {
       const message = getUpdatePlanErrorMessage(error);
@@ -288,8 +294,8 @@ export function useContainerUpdateButtonState(
       if (!actionId) return;
       try {
         const detail = await ResourceActionsAPI.getAction(actionId);
-        setReviewDetail(detail);
-        handleReviewChanged(detail);
+        showReview(detail, props.agentId, props.containerId);
+        recordOutcome(detail, props.agentId, props.containerId);
         setErrorMessage('');
       } catch {
         setErrorMessage('Could not re-read the action. No new update was sent.');

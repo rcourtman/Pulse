@@ -271,6 +271,35 @@ describe('ContainerUpdateBadge', () => {
     expect(ResourceActionsAPI.planAction).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a single update review open after the update replaces its row', async () => {
+    vi.mocked(ResourceActionsAPI.planAction).mockResolvedValueOnce({
+      allowed: true,
+      actionId: 'replace-one',
+    } as never);
+    vi.mocked(ResourceActionsAPI.getAction).mockResolvedValueOnce({
+      audit: { id: 'replace-one', state: 'pending' },
+    } as never);
+    const [present, setPresent] = createSignal(true);
+    render(() => (
+      <ContainerUpdateReviewProvider>
+        <Show when={present()}>
+          <UpdateButton
+            agentId="agent-1"
+            containerId="web-old"
+            containerName="web"
+            resourceId="resource-1"
+            updateStatus={{ updateAvailable: true, lastChecked: 1 }}
+          />
+        </Show>
+      </ContainerUpdateReviewProvider>
+    ));
+    fireEvent.click(screen.getByRole('button', { name: /update/i }));
+    const review = await screen.findByText('replace-one');
+    setPresent(false);
+    expect(screen.queryByRole('button', { name: /update/i })).toBeNull();
+    expect(review).toBeInTheDocument();
+  });
+
   it('renders the pinned badge instead of a failure for digest-pinned images', () => {
     render(() => (
       <ContainerUpdateBadge

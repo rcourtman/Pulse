@@ -12,7 +12,8 @@ type OpenReview = (
 ) => void;
 export const ContainerUpdateReviewContext = createContext<OpenReview>();
 
-// A group update removes its own row and may temporarily empty the whole table.
+// An update replaces the container, so it removes its own row, and a group
+// update may temporarily empty the whole table.
 // Keep the approved action in the signed-in shell until the operator dismisses it.
 export const ContainerUpdateReviewProvider: ParentComponent = (props) => {
   const [review, setReview] = createSignal<{

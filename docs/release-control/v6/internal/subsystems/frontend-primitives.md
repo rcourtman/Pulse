@@ -1020,9 +1020,10 @@ label itself. `containerUpdateBadgeModel.unavailable.test.ts` and
 
 ### Container reviews survive replacement
 
-The row owns selection until a group plan has an action ID.
-`ContainerUpdateReviewProvider` then keeps the review in the signed-in
-shell even when Docker temporarily removes every row. Attribute outcomes
+The row owns selection until a plan has an action ID.
+`ContainerUpdateReviewProvider` then keeps every update review, single or
+group, in the signed-in shell, because the update replaces the container and
+removes its row. This holds even when Docker temporarily removes every row. Attribute outcomes
 to the agent and container captured at planning. A delayed response cannot
 reopen a closed review. Return focus to the original enabled button if
 it remains, otherwise to the main content. `ContainerUpdateBadge.test.tsx`
