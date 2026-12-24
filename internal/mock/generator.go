@@ -590,16 +590,21 @@ func buildFixtureState(config MockConfig) models.StateSnapshot {
 			continue
 		}
 
+		// The demo scenario decides which guests on a running node are stopped.
+		// One stopped here would come back as running with no readings.
+		guestConfig := config
+		guestConfig.StoppedPercent = 0
+
 		// Generate VMs
 		for i := 0; i < vmCount; i++ {
-			vm := generateVM(node.Name, node.Instance, vmidCounter, config)
+			vm := generateVM(node.Name, node.Instance, vmidCounter, guestConfig)
 			data.VMs = append(data.VMs, vm)
 			vmidCounter++
 		}
 
 		// Generate containers
 		for i := 0; i < lxcCount; i++ {
-			lxc := generateContainer(node.Name, node.Instance, vmidCounter, config)
+			lxc := generateContainer(node.Name, node.Instance, vmidCounter, guestConfig)
 			data.Containers = append(data.Containers, lxc)
 			vmidCounter++
 		}
@@ -1533,7 +1538,7 @@ func generateVM(nodeName string, instance string, vmid int, config MockConfig) m
 		cpu = SampleMetric("vm", vmID, "cpu", now) / 100.0
 		applyMemoryUsage(&mem, SampleMetric("vm", vmID, "memory", now))
 		if aggregatedDisk.Usage >= 0 {
-			applyDiskUsage(&aggregatedDisk, SampleMetric("vm", vmID, "disk", now))
+			applyGuestDiskUsage(&aggregatedDisk, virtualDisks, SampleMetric("vm", vmID, "disk", now))
 		}
 	}
 
@@ -5232,6 +5237,40 @@ func applyDiskUsage(disk *models.Disk, usage float64) {
 	}
 }
 
+// applyGuestDiskUsage moves a guest's disk total and the filesystems behind it
+// together, so they always add up. Filesystems without a reading and empty ones
+// (the freshly provisioned mount) keep their value and are not in the total.
+func applyGuestDiskUsage(aggregate *models.Disk, filesystems []models.Disk, usage float64) {
+	applyDiskUsage(aggregate, usage)
+	measured := func(disk models.Disk) bool { return disk.Total > 0 && disk.Used > 0 && disk.Usage >= 0 }
+
+	var total, used int64
+	for _, disk := range filesystems {
+		if measured(disk) {
+			total += disk.Total
+			used += disk.Used
+		}
+	}
+	if used <= 0 || total != aggregate.Total {
+		return
+	}
+	for i := range filesystems {
+		disk := &filesystems[i]
+		if !measured(*disk) {
+			continue
+		}
+		// Filling takes an equal share of each free space, emptying an equal
+		// share of each used space, so no filesystem passes its own size.
+		if free := total - used; aggregate.Used > used && free > 0 {
+			disk.Used += int64(float64(disk.Total-disk.Used) * float64(aggregate.Used-used) / float64(free))
+		} else {
+			disk.Used = max(1, int64(float64(disk.Used)*float64(aggregate.Used)/float64(used)))
+		}
+		disk.Free = disk.Total - disk.Used
+		disk.Usage = float64(disk.Used) / float64(disk.Total) * 100
+	}
+}
+
 func randomHexString(n int) string {
 	const hexChars = "0123456789abcdef"
 	if n <= 0 {
@@ -6927,7 +6966,7 @@ func updateFixtureStateMetricsSelectedAt(
 
 		vm.CPU = SampleMetric("vm", vm.ID, "cpu", refreshNow) / 100.0
 		applyMemoryUsage(&vm.Memory, SampleMetric("vm", vm.ID, "memory", refreshNow))
-		applyDiskUsage(&vm.Disk, SampleMetric("vm", vm.ID, "disk", refreshNow))
+		applyGuestDiskUsage(&vm.Disk, vm.Disks, SampleMetric("vm", vm.ID, "disk", refreshNow))
 		vm.NetworkIn = SampleMetricInt("vm", vm.ID, "netin", refreshNow)
 		vm.NetworkOut = SampleMetricInt("vm", vm.ID, "netout", refreshNow)
 		vm.DiskRead = SampleMetricInt("vm", vm.ID, "diskread", refreshNow)
@@ -6946,7 +6985,7 @@ func updateFixtureStateMetricsSelectedAt(
 
 		ct.CPU = SampleMetric("container", ct.ID, "cpu", refreshNow) / 100.0
 		applyMemoryUsage(&ct.Memory, SampleMetric("container", ct.ID, "memory", refreshNow))
-		applyDiskUsage(&ct.Disk, SampleMetric("container", ct.ID, "disk", refreshNow))
+		applyGuestDiskUsage(&ct.Disk, ct.Disks, SampleMetric("container", ct.ID, "disk", refreshNow))
 		ct.NetworkIn = SampleMetricInt("container", ct.ID, "netin", refreshNow)
 		ct.NetworkOut = SampleMetricInt("container", ct.ID, "netout", refreshNow)
 		ct.DiskRead = SampleMetricInt("container", ct.ID, "diskread", refreshNow)
