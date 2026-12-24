@@ -415,11 +415,17 @@ describe('ProxmoxPageSurface contract', () => {
 
     const offline = () => screen.queryByTestId('pve-overview-offline-notice');
     expect(offline()).toHaveTextContent('pve1 is offline.');
-    expect(offline()).toHaveTextContent('Last Proxmox VE reading: pve1 2 hours ago.');
+    // The node is already named above, so the reading does not name it again.
+    expect(offline()).toHaveTextContent('Current readings for its guests are not available.');
+    expect(offline()).toHaveTextContent('Last Proxmox VE reading: 2 hours ago.');
     expect(screen.queryByTestId('pve-overview-stale-notice')).not.toBeInTheDocument();
 
     setSnapshot([node('pve1', 'offline'), node('pve2', 'offline'), node('pve3', 'online')]);
     expect(offline()).toHaveTextContent('2 Proxmox VE nodes are offline.');
+    expect(offline()).toHaveTextContent('Current readings for their guests are not available.');
+    expect(offline()).toHaveTextContent(
+      'Last Proxmox VE reading: pve1 2 hours ago and pve2 2 hours ago.',
+    );
     expect(screen.getByTestId('pve-overview-stale-detail')).toHaveTextContent(
       'Last Proxmox VE reading: pve3 2 hours ago.',
     );

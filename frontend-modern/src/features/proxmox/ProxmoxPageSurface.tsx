@@ -776,12 +776,12 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
                     <strong>
                       {pveReadings().offlineNodes.length} Proxmox VE nodes are offline.
                     </strong>{' '}
-                    Readings for them and their guests are the last ones Pulse received.
+                    Current readings for their guests are not available.
                   </>
                 }
               >
-                <strong>{pveReadings().offlineNodes[0].name} is offline.</strong> Readings for it
-                and its guests are the last ones Pulse received.
+                <strong>{pveReadings().offlineNodes[0].name} is offline.</strong> Current readings
+                for its guests are not available.
               </Show>
             </p>
             <p class="mt-1 wrap-anywhere" data-testid="pve-overview-offline-detail">
