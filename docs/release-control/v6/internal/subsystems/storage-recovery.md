@@ -37,6 +37,32 @@
 
 `internal/api/licensing_handlers.go` activates signed `companion_trial` grants through existing encrypted `license_v6.enc` persistence without changing backup polling, recovery storage, or recovery exports. Covered by `pkg/licensing/companion_trial_test.go` and `internal/api/license_handlers_test.go`.
 
+### Indexed recovery point history
+
+Each subject can have many retained backups and a few frequently updated
+snapshots. The subject and subject-key indexes put backups in their own
+range ahead of the subject and completion time columns. Lookups seek both
+ranges. Point lists, rollups, activity series and posture refresh must keep
+all kinds and exact times, including older and unrecognized kinds. An
+observation finds affected subjects in both partitions of the provider
+and scope index. The caller deduplicates across partitions and scopes.
+TrueNAS cleanup uses the same prefix. The posture reader merges the two
+ordered ranges in one snapshot. It sorts ties within a subject by event
+time, update time and ID. Sorting an entire chunk of evidence JSON at
+once can spill several MiB to disk on every poll. Startup also merges
+the two ordered subject ranges. Deduplicate before applying the existing
+5,000-subject backfill limit. Posture derivation reads one borrowed
+subject group at a time. Reuse decoded references only across identical
+adjacent JSON. A changed, absent or malformed reference must never
+inherit properties from the previous point.
+
+Replace the old indexes in the existing migration transaction. Keep
+`synchronous=NORMAL`. A lower frame rate must not delay WAL syncs.
+On 4 KiB pages, checkpoint after 500 frames to allow for the lower
+rate of dirty index pages during the same backup polls. The recovery
+store tests check query plans, writes for an advancing snapshot set,
+migration rollback, restart and persisted point counts (#1966).
+
 ### First backup connection
 
 Backup ingestion and cleanup may open the same recovery database concurrently.

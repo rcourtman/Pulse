@@ -27,6 +27,17 @@ func sortedStringSet(values map[string]struct{}) []string {
 	return out
 }
 
+// Reconcile the two ordered index ranges before applying the startup
+// limit. DISTINCT over the whole index would sort every retained point,
+// including all the backups of subjects outside the first page.
+const backfillSubjectPartition = `
+	SELECT subject_key FROM recovery_points
+	WHERE subject_key IS NOT NULL AND TRIM(subject_key) != ''
+	  AND ` + backupPartition
+
+const backfillSubjectKeysSQL = backfillSubjectPartition + " = 0 UNION " +
+	backfillSubjectPartition + " = 1 ORDER BY subject_key LIMIT ?"
+
 func (s *Store) BackfillProtectionMetadata(ctx context.Context) error {
 	if err := s.ensureInitialized(); err != nil {
 		return err
@@ -175,12 +186,7 @@ func (s *Store) BackfillProtectionMetadata(ctx context.Context) error {
 		}
 	}
 
-	keyRows, err := s.db.QueryContext(ctx, `
-		SELECT DISTINCT subject_key
-		FROM recovery_points
-		WHERE subject_key IS NOT NULL AND TRIM(subject_key) != ''
-		ORDER BY subject_key
-		LIMIT `+fmt.Sprint(maxBackfillRows))
+	keyRows, err := s.db.QueryContext(ctx, backfillSubjectKeysSQL, maxBackfillRows)
 	if err != nil {
 		return err
 	}
@@ -204,6 +210,14 @@ func (s *Store) BackfillProtectionMetadata(ctx context.Context) error {
 	}
 	return s.RefreshProtectionPostures(ctx, keys)
 }
+
+// Stream each subject at most once per partition in scope index order.
+// The caller's set combines the two partitions and all affected scopes.
+const scopeSubjectsSQL = `
+	SELECT subject_key FROM recovery_points
+	WHERE provider = ? AND provider_scope = ?
+	  AND subject_key IS NOT NULL AND TRIM(subject_key) != ''
+	GROUP BY ` + backupPartition + `, subject_key`
 
 func (s *Store) UpsertProtectionProviderObservations(
 	ctx context.Context,
@@ -342,12 +356,7 @@ func (s *Store) addProviderScopeSubjectKeys(
 	scope string,
 	keys map[string]struct{},
 ) error {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT DISTINCT subject_key
-		FROM recovery_points
-		WHERE provider = ? AND provider_scope = ?
-		  AND subject_key IS NOT NULL AND TRIM(subject_key) != ''
-	`, string(provider), scope)
+	rows, err := s.db.QueryContext(ctx, scopeSubjectsSQL, string(provider), scope)
 	if err != nil {
 		return err
 	}
@@ -656,6 +665,38 @@ type postureEvidenceProjection struct {
 	IngestedAt time.Time                       `json:"ingestedAt"`
 }
 
+// Seek one partition per arm so the index streams subjects in order.
+// A single IN (0,1) on the leading column would sort the whole chunk of
+// evidence JSON on disk. UNION ALL merges two disjoint ranges. SQLite
+// then sorts only the points of one subject at a time in each range.
+func protectionPointGroupSQL(n int) string {
+	slots := make([]string, n)
+	for i := range slots {
+		slots[i] = fmt.Sprintf("?%d", i+1)
+	}
+	scope := " FROM recovery_points WHERE subject_key IN (" + strings.Join(slots, ",") + ") AND " + backupPartition
+	// Posture derivation only reads repository_ref_json and details_json as a
+	// fallback in ProviderScopeForPoint when provider_scope is empty. Skip
+	// transferring and unmarshaling those JSON columns on rows that already
+	// store provider_scope, and decode only the evidence fields posture reads.
+	const projection = `
+		SELECT
+			subject_key, id, provider, kind, mode, outcome,
+			started_at_ms, completed_at_ms, verified,
+			subject_resource_id, repository_resource_id,
+			subject_ref_json,
+			CASE WHEN provider_scope IS NULL OR TRIM(provider_scope) = '' THEN repository_ref_json ELSE NULL END,
+			CASE WHEN provider_scope IS NULL OR TRIM(provider_scope) = '' THEN details_json ELSE NULL END,
+			provider_scope, evidence_json,
+			COALESCE(completed_at_ms, started_at_ms, updated_at_ms) AS event_at_ms, updated_at_ms`
+	arm := projection + scope
+	return arm + " = 0 UNION ALL " + arm + " = 1" +
+		" ORDER BY subject_key, event_at_ms DESC, updated_at_ms DESC, id DESC"
+}
+
+// forEachProtectionPointGroup lends one read-only group at a time to fn.
+// The next subject reuses the slice. Adjacent rows with identical subject
+// JSON can share a decoded reference, including its Extra map.
 func (s *Store) forEachProtectionPointGroup(
 	ctx context.Context,
 	subjectKeys []string,
@@ -664,31 +705,11 @@ func (s *Store) forEachProtectionPointGroup(
 	if len(subjectKeys) == 0 {
 		return nil
 	}
-	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(subjectKeys)), ",")
 	args := make([]any, len(subjectKeys))
 	for i := range subjectKeys {
 		args[i] = subjectKeys[i]
 	}
-	// Posture derivation only reads repository_ref_json and details_json as a
-	// fallback in ProviderScopeForPoint when provider_scope is empty. Skip
-	// transferring and unmarshaling those JSON columns on rows that already
-	// store provider_scope, and decode only the evidence fields posture reads.
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT
-			subject_key, id, provider, kind, mode, outcome,
-			started_at_ms, completed_at_ms, verified,
-			subject_resource_id, repository_resource_id,
-			subject_ref_json,
-			CASE WHEN provider_scope IS NULL OR TRIM(provider_scope) = '' THEN repository_ref_json ELSE NULL END,
-			CASE WHEN provider_scope IS NULL OR TRIM(provider_scope) = '' THEN details_json ELSE NULL END,
-			provider_scope, evidence_json
-		FROM recovery_points
-		WHERE subject_key IN (`+placeholders+`)
-		ORDER BY subject_key,
-		         COALESCE(completed_at_ms, started_at_ms, updated_at_ms) DESC,
-		         updated_at_ms DESC,
-		         id DESC
-	`, args...)
+	rows, err := s.db.QueryContext(ctx, protectionPointGroupSQL(len(subjectKeys)), args...)
 	if err != nil {
 		return err
 	}
@@ -698,24 +719,29 @@ func (s *Store) forEachProtectionPointGroup(
 		hasCurrent bool
 		currentKey string
 		group      []recovery.RecoveryPoint
+		lastRefRaw sql.NullString
+		lastRef    *recovery.ExternalRef
+
+		// Rows.Scan assigns every destination on each successful call.
+		// Keep those destinations off the per-point allocation path.
+		subjectKey             string
+		pointID                string
+		provider, kind         string
+		mode, outcome          string
+		startedMs, completedMs sql.NullInt64
+		verified               sql.NullInt64
+		subjectRID, repoRID    sql.NullString
+		subjectRefRaw          sql.NullString
+		repoRefRaw, detailsRaw sql.NullString
+		providerScope          sql.NullString
+		evidenceRaw            sql.NullString
+		// Compound SELECT requires the ordering columns in its projection.
+		eventMs, updatedMs sql.NullInt64
 	)
 	for rows.Next() {
-		var (
-			subjectKey             string
-			point                  recovery.RecoveryPoint
-			provider, kind         string
-			mode, outcome          string
-			startedMs, completedMs sql.NullInt64
-			verified               sql.NullInt64
-			subjectRID, repoRID    sql.NullString
-			subjectRefRaw          sql.NullString
-			repoRefRaw, detailsRaw sql.NullString
-			providerScope          sql.NullString
-			evidenceRaw            sql.NullString
-		)
 		if err := rows.Scan(
 			&subjectKey,
-			&point.ID,
+			&pointID,
 			&provider,
 			&kind,
 			&mode,
@@ -730,9 +756,12 @@ func (s *Store) forEachProtectionPointGroup(
 			&detailsRaw,
 			&providerScope,
 			&evidenceRaw,
+			&eventMs,
+			&updatedMs,
 		); err != nil {
 			return err
 		}
+		point := recovery.RecoveryPoint{ID: pointID}
 		point.Provider = recovery.Provider(provider)
 		point.Kind = recovery.Kind(kind)
 		point.Mode = recovery.Mode(mode)
@@ -743,7 +772,12 @@ func (s *Store) forEachProtectionPointGroup(
 		point.SubjectResourceID = strings.TrimSpace(subjectRID.String)
 		point.RepositoryResourceID = strings.TrimSpace(repoRID.String)
 		point.ProviderScope = strings.TrimSpace(providerScope.String)
-		_ = unmarshalJSON(subjectRefRaw, &point.SubjectRef)
+		if subjectRefRaw != lastRefRaw {
+			lastRef = nil
+			_ = unmarshalJSON(subjectRefRaw, &lastRef)
+			lastRefRaw = subjectRefRaw
+		}
+		point.SubjectRef = lastRef
 		if point.ProviderScope == "" {
 			_ = unmarshalJSON(repoRefRaw, &point.RepositoryRef)
 			_ = unmarshalJSON(detailsRaw, &point.Details)
@@ -762,7 +796,8 @@ func (s *Store) forEachProtectionPointGroup(
 			if err := fn(currentKey, group); err != nil {
 				return err
 			}
-			group = nil
+			clear(group)
+			group = group[:0]
 		}
 		hasCurrent = true
 		currentKey = subjectKey

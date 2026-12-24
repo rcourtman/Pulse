@@ -31,79 +31,9 @@ func (s *Store) ListPointsSeries(ctx context.Context, opts recovery.ListPointsOp
 		ctx = context.Background()
 	}
 
-	where := make([]string, 0, 10)
-	args := make([]any, 0, 16)
-
-	where = append(where, "completed_at_ms IS NOT NULL")
-
-	if strings.TrimSpace(string(opts.Provider)) != "" {
-		where = append(where, "provider = ?")
-		args = append(args, string(opts.Provider))
-	}
-	if strings.TrimSpace(string(opts.Kind)) != "" {
-		where = append(where, "kind = ?")
-		args = append(args, string(opts.Kind))
-	}
-	if strings.TrimSpace(string(opts.Mode)) != "" {
-		where = append(where, "mode = ?")
-		args = append(args, string(opts.Mode))
-	}
-	if strings.TrimSpace(string(opts.Outcome)) != "" {
-		where = append(where, "outcome = ?")
-		args = append(args, string(opts.Outcome))
-	}
-	if strings.TrimSpace(opts.RollupID) != "" {
-		rid := strings.TrimSpace(opts.RollupID)
-		if !strings.HasPrefix(rid, "res:") && !strings.HasPrefix(rid, "ext:") {
-			rid = "res:" + rid
-		}
-		where = append(where, "subject_key = ?")
-		args = append(args, rid)
-	} else if strings.TrimSpace(opts.SubjectResourceID) != "" {
-		where = append(where, "subject_resource_id = ?")
-		args = append(args, strings.TrimSpace(opts.SubjectResourceID))
-	}
-	if opts.From != nil && !opts.From.IsZero() {
-		where = append(where, "completed_at_ms >= ?")
-		args = append(args, opts.From.UTC().UnixMilli())
-	}
-	if opts.To != nil && !opts.To.IsZero() {
-		where = append(where, "completed_at_ms <= ?")
-		args = append(args, opts.To.UTC().UnixMilli())
-	}
-	if strings.TrimSpace(opts.ClusterLabel) != "" {
-		where = append(where, "cluster_label = ?")
-		args = append(args, strings.TrimSpace(opts.ClusterLabel))
-	}
-	if strings.TrimSpace(opts.NodeHostLabel) != "" {
-		where = append(where, "node_host_label = ?")
-		args = append(args, strings.TrimSpace(opts.NodeHostLabel))
-	}
-	if strings.TrimSpace(opts.NamespaceLabel) != "" {
-		where = append(where, "namespace_label = ?")
-		args = append(args, strings.TrimSpace(opts.NamespaceLabel))
-	}
-	if strings.TrimSpace(opts.ItemType) != "" {
-		where = append(where, "item_type = ?")
-		args = append(args, strings.TrimSpace(opts.ItemType))
-	}
-	if clause, clauseArgs := repositoryFilterSQL(opts.Repositories); clause != "" {
-		where = append(where, clause)
-		args = append(args, clauseArgs...)
-	}
-	if opts.WorkloadOnly {
-		where = append(where, "is_workload = 1")
-	}
-	if v := strings.ToLower(strings.TrimSpace(opts.Verification)); v != "" {
-		switch v {
-		case "verified":
-			where = append(where, "verified = 1")
-		case "unverified":
-			where = append(where, "verified = 0")
-		case "unknown":
-			where = append(where, "verified IS NULL")
-		}
-	}
+	where, args := appendCommonPointFilters(
+		[]string{"completed_at_ms IS NOT NULL"}, make([]any, 0, 16), opts, "completed_at_ms", false,
+	)
 	if q := strings.ToLower(strings.TrimSpace(opts.Query)); q != "" {
 		needle := "%" + q + "%"
 		where = append(where, `
