@@ -8418,6 +8418,10 @@ and the Button registry owns the `info` variant for blue documentation CTAs.
 A documentation link inside a tinted callout sentence (the backup export and
 import warnings) uses the `inlineInherit` variant, which keeps the callout's
 text colour and underline instead of switching to link blue.
+`SelfHostedCommercialRecoverySection` likewise routes its `Lost your key?`
+external action through `ExternalTextLink` (`compactAction` variant) in a
+wrapping flex row so mobile touch height and multi-line description wrapping
+stay aligned at 390px as well as desktop widths.
 
 Platform inline notices that sit inside platform pages but are not settings
 callouts must route through the shared `InlineNotice` primitive. Platform owners

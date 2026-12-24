@@ -34,7 +34,7 @@ votre téléphone.
 
 Les assets des GitHub Releases et l'image Docker publique `rcourtman/pulse`
 sont des builds Community. Activez votre licence dans
-**Settings → System → Plans & Billing** (**Plan** → **License recovery**) pour débloquer les fonctions Pro, Business ou MSP.
+**Settings → System → Plans & Billing** (**Plan** → **Enter a license key**) pour débloquer les fonctions Pro, Business ou MSP.
 
 Ces builds Community n'incluent pas les hooks d'exécution privés de Pulse Pro
 pour Audit Log, Audit Webhooks, RBAC et governed remediation. Après activation,

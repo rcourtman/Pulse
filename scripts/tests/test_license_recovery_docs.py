@@ -65,7 +65,7 @@ class LicenseRecoveryDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
         controls = (ROOT / "frontend-modern/src/utils/licensePresentation.ts").read_text()
-        for label in ("Manual key recovery", "Apply key", "Clear key"):
+        for label in ("Paste or clear a license key", "Lost your key?", "Apply key", "Clear key"):
             self.assertIn(label, controls)
         handlers = (ROOT / "internal/api/licensing_handlers.go").read_text()
         self.assertIn("This Pulse build cannot verify Pro licenses", handlers)
