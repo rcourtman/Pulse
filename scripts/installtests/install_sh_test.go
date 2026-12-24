@@ -10855,6 +10855,7 @@ echo "$COMMAND_AUTHORITY/$ENABLE_COMMANDS"
 		{name: "a ceiling named in this run wins", args: "--update --enable-commands --command-authority monitoring-only", saved: "monitoring-only", want: conflict},
 		{name: "least privilege is refused", args: "--update --enable-commands", saved: "monitoring-only", unit: "User=pulse-agent\n", want: "FAILED: This agent runs the least-privilege profile; --enable-commands requires reinstalling the root profile first"},
 		{name: "root service", args: "--update --enable-commands", saved: "monitoring-only", unit: "User=root\n", want: "command-capable/true"},
+		{name: "a command-capable agent is unchanged", args: "--update --enable-commands", saved: "command-capable", want: "command-capable/true"},
 		{name: "legacy stays legacy", args: "--update --enable-commands", saved: "legacy", want: "legacy/true"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
