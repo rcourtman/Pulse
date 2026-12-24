@@ -21,7 +21,7 @@ Open **Alerts > Thresholds > Proxmox** to see which VMs send no memory alerts. T
 This applies if you come to v6.12.0 with Linux agents older than v6.11.0. Those agents checked for pending APT updates automatically. Newer ones wait until you allow it on each machine, so package counts disappear after the agent updates. A missing count means unknown, not zero.
 
 - **To turn checks on or off:** open **Settings > Infrastructure > Package update checks (APT)**, copy the command and run it as root on that machine. Without systemd, set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` or `PULSE_ENABLE_APT_UPDATE_CHECKS=false` in the agent's service environment and restart the agent.
-- **What the checks do:** the agent reads local package lists and sends the result to Pulse and any configured observers. The checks install nothing. Where remote commands are on, turning on the checks also lets Pulse install updates that someone confirmed or scheduled. See [the agent guide](https://github.com/rcourtman/Pulse/blob/main/docs/UNIFIED_AGENT.md).
+- **What the checks do:** the agent reads local package lists and sends the result to Pulse and any configured observers. The checks install nothing. Where remote commands are on, turning on the checks also lets Pulse install updates that someone confirmed or scheduled. See [the agent guide](https://github.com/rcourtman/Pulse/blob/v6.11.0/docs/UNIFIED_AGENT.md).
 
 ### Readings and alerts that may change
 
