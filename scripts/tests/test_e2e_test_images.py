@@ -471,7 +471,7 @@ class E2EImageWorkflowTest(unittest.TestCase):
         self.assertIn('if [ "${{ needs.test-images.result }}" != "success" ]; then', verdict)
         for job in ("tier-selection", "e2e", "agent-registration"):
             self.assertIn(f'if [ "${{{{ needs.{job}.result }}}}" != "success" ]; then', verdict)
-        self.assertIn("if: always()", verdict)
+        self.assertIn("if: ${{ !cancelled() }}", verdict)
 
     def test_workflow_builds_once_and_gates_every_consumer_and_verdict(self):
         self.assert_workflow(WORKFLOW.read_text())

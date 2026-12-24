@@ -72,6 +72,34 @@ class WorkflowTrustTest(unittest.TestCase):
         self.assertNotIn("if", job)
         self.assertNotIn("continue-on-error", job)
 
+    def test_pr_check_workflows_coalesce_superseded_first_attempts_without_cancelling_branches(self) -> None:
+        first_pr = "github.event_name == 'pull_request' && github.run_attempt == 1"
+        expected = {
+            "group": "${{ github.workflow }}-${{ " + first_pr + " && github.ref || github.run_id }}",
+            "cancel-in-progress": "${{ " + first_pr + " }}",
+        }
+        for name in ("canonical-governance.yml", "repo-boundary-audit.yml", "helm-ci.yml"):
+            with self.subTest(workflow=name):
+                path = REPO_ROOT / ".github/workflows" / name
+                workflow = workflow_trust.yaml.safe_load(path.read_text(encoding="utf-8"))
+                self.assertEqual(workflow.get("concurrency"), expected)
+
+    def test_verdict_jobs_stop_on_workflow_cancellation_instead_of_always(self) -> None:
+        checks = [
+            ("build-and-test.yml", "frontend"),
+            ("build-and-test.yml", "backend-api-verdict"),
+            ("build-and-test.yml", "scripts-and-build"),
+            ("build-and-test.yml", "benchmarks-verdict"),
+            ("test-e2e.yml", "e2e-verdict"),
+        ]
+        for filename, job_name in checks:
+            with self.subTest(workflow=filename, job=job_name):
+                path = REPO_ROOT / ".github/workflows" / filename
+                workflow = workflow_trust.yaml.safe_load(path.read_text(encoding="utf-8"))
+                condition = str(workflow["jobs"][job_name].get("if", ""))
+                self.assertIn("!cancelled()", condition)
+                self.assertNotIn("always()", condition)
+
     def test_patrol_guide_changes_keep_docs_checks_without_starting_go_qualification(self) -> None:
         patrol = triggers("patrol-qualification-regression.yml")
         docs = triggers("public-docs.yml")

@@ -790,7 +790,7 @@ class WorkflowScopeTest(unittest.TestCase):
             self.assertEqual("scripts/tests/test_ci_docs_only.py" in paths, event == "push")
         verdict = job_block(e2e, "e2e-verdict")
         self.assertIn("      - scope\n", verdict)
-        self.assertIn("if: always()", verdict)
+        self.assertIn("if: ${{ !cancelled() }}", verdict)
         self.assertIn("PROOF_ONLY: ${{ needs.scope.outputs.proof_only }}", verdict)
         self.assertIn("DOCS_ONLY: ${{ needs.scope.outputs.docs_only }}", verdict)
         self.assertNotIn("${{ needs.scope.outputs.proof_only }}", step_script(verdict, "Check E2E results"))
