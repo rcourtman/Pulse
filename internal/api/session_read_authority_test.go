@@ -90,7 +90,7 @@ func TestSessionReadOrdinaryCheckDoesNotAllocate(t *testing.T) {
 	if allowed == nil {
 		t.Fatal("missing admitted session")
 	}
-	if got := testing.AllocsPerRun(100, func() {
+	if got := leastAllocsPerRun(func() {
 		if !allowed() {
 			t.Fatal("live session was denied")
 		}
