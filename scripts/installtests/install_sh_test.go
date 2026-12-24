@@ -11235,3 +11235,18 @@ func TestAgentPreflightNamesFailureInPlainText(t *testing.T) {
 		t.Fatalf("plain-text preflight failure is unclear: %v\n%s", err, out)
 	}
 }
+
+func TestAgentPreflightNamesLowDiskOnce(t *testing.T) {
+	bin := t.TempDir()
+	df := "#!/bin/sh\nprintf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/x 100 99 1 99%% /\\n'\n"
+	if err := os.WriteFile(filepath.Join(bin, "df"), []byte(df), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("bash", repoFile("scripts", "install.sh"), "--url", "http://127.0.0.1:1", "--insecure",
+		"--state-dir", t.TempDir(), "--preflight-only", "--non-interactive")
+	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	out, err := cmd.CombinedOutput()
+	if err == nil || strings.Count(string(out), "[ERROR] Not enough free disk space") != 1 {
+		t.Fatalf("low disk space was not named exactly once: %v\n%s", err, out)
+	}
+}

@@ -8003,7 +8003,8 @@ fi
 # Text output names each failed check too, not only the JSON events.
 preflight_failure() {
     json_event "preflight" "$1" "$2" "$3"
-    [[ "$OUTPUT_FORMAT" == "json" ]] || log_error "$2"
+    # The disk check has already named its own failure.
+    [[ "$OUTPUT_FORMAT" == "json" || "$1" == "disk_low" ]] || log_error "$2"
 }
 if [[ "$PREFLIGHT_ONLY" == "true" ]]; then
     json_event "preflight" "checking" "Running preflight checks"
