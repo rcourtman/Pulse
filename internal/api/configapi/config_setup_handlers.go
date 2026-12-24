@@ -1871,10 +1871,6 @@ func findInstanceNameByHostInSlices(pve []config.PVEInstance, pbs []config.PBSIn
 	return ""
 }
 
-func (h *ConfigHandlers) adoptCanonicalAutoRegisterClusterMember(ctx context.Context, i, j int, serverName, selectedHost, fingerprint, tokenID, tokenValue string, candidateHosts []string, source string, allowAddressChange bool, confirmedSecretRefresh bool) (bool, string) {
-	return h.adoptCanonicalAutoRegisterClusterMemberInSlice(ctx, h.getConfig(ctx).PVEInstances, i, j, serverName, selectedHost, fingerprint, tokenID, tokenValue, candidateHosts, source, allowAddressChange, confirmedSecretRefresh)
-}
-
 func (h *ConfigHandlers) adoptCanonicalAutoRegisterClusterMemberInSlice(ctx context.Context, instances []config.PVEInstance, i, j int, serverName, selectedHost, fingerprint, tokenID, tokenValue string, candidateHosts []string, source string, allowAddressChange bool, confirmedSecretRefresh bool) (bool, string) {
 	if i < 0 || i >= len(instances) || j < 0 || j >= len(instances[i].ClusterEndpoints) {
 		return false, ""
@@ -2014,10 +2010,6 @@ func canonicalAutoRegisterCheckMissingFieldsMessage(typeValue string, host strin
 		return "Missing required canonical auto-register check fields"
 	}
 	return "Missing required canonical auto-register check fields: " + strings.Join(missing, ", ")
-}
-
-func CanonicalAutoRegisterCheckMissingFieldsMessage(typeValue, host, serverName string) string {
-	return canonicalAutoRegisterCheckMissingFieldsMessage(typeValue, host, serverName)
 }
 
 func canonicalAutoRegisterMissingFieldsMessage(typeValue string, host string, hasTokenID bool, serverName string) string {
@@ -4055,7 +4047,7 @@ func (h *ConfigHandlers) handleAgentInstallCommand(w http.ResponseWriter, r *htt
 // scope must be decided here at mint time, because scopes cannot be upgraded
 // on an existing token; the frontend regenerates the token when the operator
 // toggles command execution. The install_type metadata makes the token
-// eligible for first-use binding in canBindAgentInstallExecToken, without
+// eligible for first-use binding in agentbinding.CanBindInstallToken, without
 // which the command channel rejects it even with the scope present (#1586).
 func (h *ConfigHandlers) handleHostAgentInstallToken(w http.ResponseWriter, r *http.Request, req AgentInstallCommandRequest) {
 	cfg := h.getConfig(r.Context())
