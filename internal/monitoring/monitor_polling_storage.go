@@ -93,6 +93,13 @@ func matchZFSPoolForStorage(storage models.Storage, zfsPoolMap map[string]*model
 	if isInherentlySharedStorageType(storage.Type) {
 		return nil
 	}
+	// LVM and btrfs storage has its own volume manager. A default ext4 install
+	// with one extra ZFS pool would otherwise show local-lvm as degraded
+	// whenever that unrelated pool is.
+	switch strings.ToLower(strings.TrimSpace(storage.Type)) {
+	case "lvm", "lvmthin", "btrfs":
+		return nil
+	}
 
 	normalizedPools := make(map[string]*models.ZFSPool, len(zfsPoolMap))
 	var solePool *models.ZFSPool
