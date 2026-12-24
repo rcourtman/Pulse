@@ -3,16 +3,6 @@
 Pulse is distributed as an Alpine-based Docker image. Image storage and Pulse's
 persistent data are separate; see [image size and disk use](#image-size-and-disk-use).
 
-> **Paid Pulse Pro / Relay / legacy customers:** The public `rcourtman/pulse`
-> Docker image is the community build. It can accept an activation key, but it
-> does not include the private Pulse Pro runtime hooks. Use
-> <https://pulserelay.pro/download.html> with your activation key, then run the
-> private registry login and `PULSE_IMAGE=license.pulserelay.pro/pulse-pro:<version>`
-> compose commands shown there. Those commands require the compose file image
-> line to use the `PULSE_IMAGE` variable, as shown below. If your compose file
-> hardcodes `image: rcourtman/pulse:...`, replace that line with the variable
-> form or with the private image shown on the download page before restarting.
-
 ## 🚀 Quick Start
 
 ```bash
@@ -25,7 +15,15 @@ docker run -d \
   rcourtman/pulse:v6.11.0
 ```
 
-Access at `http://<your-ip>:7655`.
+Open `http://<your-ip>:7655` and paste the setup token this prints:
+
+```bash
+docker exec pulse /app/pulse bootstrap-token
+```
+
+If the port is taken, change the first number (`-p 8080:7655`) and open that
+port instead. Docker has already created the container by then, so run
+`docker rm pulse` before the corrected command.
 
 ---
 
@@ -51,7 +49,7 @@ volumes:
   pulse_data:
 ```
 
-Run with: `docker compose up -d`
+Run with `docker compose up -d`, then get the setup token as above.
 
 **Freeze-enabled VM backups:** API-only monitoring can still send QEMU Guest
 Agent requests. For an affected installation, follow the
@@ -71,6 +69,16 @@ community image or, for eligible paid customers, the private Pulse Pro image
 shown on <https://pulserelay.pro/download.html>.
 
 ---
+
+> **Paid Pulse Pro / Relay / legacy customers:** The public `rcourtman/pulse`
+> Docker image is the community build. It can accept an activation key, but it
+> does not include the private Pulse Pro runtime hooks. Use
+> <https://pulserelay.pro/download.html> with your activation key, then run the
+> private registry login and `PULSE_IMAGE=license.pulserelay.pro/pulse-pro:<version>`
+> compose commands shown there. Those commands require the compose file image
+> line to use the `PULSE_IMAGE` variable, as shown above. If your compose file
+> hardcodes `image: rcourtman/pulse:...`, replace that line with the variable
+> form or with the private image shown on the download page before restarting.
 
 ## Image size and disk use
 

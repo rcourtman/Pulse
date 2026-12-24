@@ -119,7 +119,7 @@ volumes:
 
 ### Proxmox LXC or Linux
 
-Signed installer: downloads, verifies against the pinned `pulse-installer` key, then runs:
+Run as root on the Proxmox host (it creates an LXC) or the Linux server. Needs `curl` and `ssh-keygen` (`apt install curl openssh-client`). Downloads the signed installer, verifies it against the pinned `pulse-installer` key, then runs it:
 
 ```bash
 export PULSE_VERSION=v6.11.0
@@ -137,7 +137,7 @@ Also available: [Kubernetes with Helm](docs/KUBERNETES.md) · [Full install guid
 
 ### First run
 
-Open `http://<your-ip>:7655`, paste the one-time token from `docker exec pulse /app/pulse bootstrap-token` (Docker) or `sudo pulse bootstrap-token` (Linux), create your admin account, and add your first system under **Settings → Infrastructure**.
+Open `http://<your-ip>:7655`, paste the one-time token from `docker exec pulse /app/pulse bootstrap-token` (Docker) or `sudo pulse bootstrap-token` (Linux, also printed by the installer), create your admin account, and add your first system under **Settings → Infrastructure**.
 
 ### Do you need an agent?
 

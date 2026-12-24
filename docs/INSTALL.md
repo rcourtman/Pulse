@@ -1,6 +1,13 @@
 # 📦 Installation Guide
 
-Pulse offers flexible installation options from Docker to enterprise-ready Kubernetes charts.
+Pick one, then [get the setup token and create your account](#-first-time-setup):
+
+| You have | Use |
+|---|---|
+| Docker | [`docker run`](#docker) or [Docker Compose](#docker-compose) |
+| Proxmox VE | [The LXC installer](#proxmox-ve-lxc-installer), run on the Proxmox host |
+| A Linux server with systemd | [The Linux installer](#2-bare-metal--systemd) |
+| Kubernetes | [The Helm chart](#1-kubernetes-helm) |
 
 > **Paid Pulse Pro / Relay / legacy customers:** GitHub release assets and the
 > public `rcourtman/pulse` Docker image are Community builds. They can accept an
@@ -10,56 +17,6 @@ Pulse offers flexible installation options from Docker to enterprise-ready Kuber
 > `PULSE_IMAGE`-aware image line shown below, or replace a hardcoded
 > `rcourtman/pulse` image line with the private image shown on the download
 > page.
-
-## Windows code-signing status
-
-Pulse was accepted into the SignPath Foundation open-source programme on
-2026-08-06, and SignPath Foundation issued the production release certificate
-on 2026-12-08. Stable releases from `v6.11.0` onward Authenticode-sign the
-Windows Unified Agent community binaries (`pulse-agent-windows-amd64.exe`,
-`pulse-agent-windows-arm64.exe`, and `pulse-agent-windows-386.exe`) through
-SignPath Foundation. Prerelease builds (`alpha`, `beta`, and `rc`) and
-historical releases prior to `v6.11.0` are not Authenticode-signed and may show
-an Unknown Publisher warning. Published checksums and detached Pulse signatures
-remain mandatory on every release. Test-signed artifacts use an untrusted
-certificate and are never published as production releases.
-
-See the [Code Signing Policy](CODE_SIGNING_POLICY.md) for build provenance,
-approval roles, signing scope, and reporting requirements. Release downloads
-are published on the [GitHub Releases page](https://github.com/rcourtman/Pulse/releases).
-
-## Verify release build provenance
-
-New release packets include `release-build-provenance.sigstore.json`, the
-Sigstore bundle emitted by the hosted workflow that assembled and validated
-the candidate. Verify a downloaded asset against that exact workflow and the
-release source commit with GitHub CLI 2.97.0 or newer:
-
-```bash
-export PULSE_VERSION=vX.Y.Z
-export PULSE_ASSET=pulse-vX.Y.Z-linux-amd64.tar.gz
-gh release download "${PULSE_VERSION}" --repo rcourtman/Pulse \
-  --pattern "${PULSE_ASSET}" \
-  --pattern release-build-provenance.sigstore.json
-SOURCE_SHA="$(gh api "repos/rcourtman/Pulse/releases/tags/${PULSE_VERSION}" \
-  --jq .target_commitish)"
-printf '%s\n' "${SOURCE_SHA}" > release-source-sha.txt
-gh attestation verify "${PULSE_ASSET}" \
-  --repo rcourtman/Pulse \
-  --bundle release-build-provenance.sigstore.json \
-  --signer-workflow github.com/rcourtman/Pulse/.github/workflows/build-release-candidate.yml \
-  --source-digest "${SOURCE_SHA}" \
-  --deny-self-hosted-runners \
-  --predicate-type https://slsa.dev/provenance/v1
-```
-
-For an offline target, also run `gh attestation trusted-root >
-trusted_root.jsonl` on the connected trusted machine and transfer that file
-with the asset, bundle, and `release-source-sha.txt`. On the offline target,
-restore `SOURCE_SHA="$(cat release-source-sha.txt)"` and add
-`--custom-trusted-root trusted_root.jsonl` to the verification command. Refresh
-the trusted root whenever importing newly signed material; an old copy cannot
-report later key revocation or rotation.
 
 ## System Requirements
 
@@ -76,7 +33,8 @@ For large multi-cluster estates, long metric or audit retention, or heavy AI Pat
 ## 🚀 Quick Start (Recommended)
 
 The signed-installer commands below require Bash, curl and OpenSSH's
-`ssh-keygen`. Each download keeps certificate verification enabled, follows
+`ssh-keygen`. A minimal Debian or Ubuntu has neither: install them first with
+`apt update && apt install curl openssh-client`. Each download keeps certificate verification enabled, follows
 only HTTPS redirects, allows five seconds to connect and sixty seconds in total,
 and makes no automatic retry. Keep `--disable` first: a local curl configuration
 must not add other URLs, disable TLS verification or change these transfers.
@@ -139,8 +97,8 @@ docker run -d \
   rcourtman/pulse:v6.11.0
 ```
 
-For a new container, continue with [bootstrap-token setup](#step-1-get-the-token)
-in your browser; do not add an example password to the command.
+Then open `http://<your-ip>:7655` and continue with
+[bootstrap-token setup](#step-1-get-the-token) in your browser. Do not add an example password to the command.
 
 ### Docker Compose
 Create a `docker-compose.yml` file:
@@ -161,6 +119,8 @@ services:
 volumes:
   pulse_data:
 ```
+
+Start it with `docker compose up -d`, then open `http://<your-ip>:7655`.
 
 The `PULSE_IMAGE` variable lets paid Docker users switch the same compose file
 to the private Pulse Pro image shown on
@@ -227,6 +187,9 @@ ssh-keygen -Y verify \
 sudo bash install.sh --version "${PULSE_VERSION}"
 )
 ```
+
+If you are already root and the system has no `sudo`, leave `sudo` out of the
+last command. The installer ends with the address to open and the setup token.
 
 > **Note**: This installs the Pulse server. Use the `/install.sh` endpoint from **Settings → Infrastructure → Install on a host** for installing or upgrading `pulse-agent` on monitored hosts.
 
@@ -345,7 +308,7 @@ Pulse is secure by default. On first launch, you must retrieve a **Bootstrap Tok
 |----------|---------|
 | **Docker** | `docker exec pulse /app/pulse bootstrap-token` |
 | **Docker app UIs** (Unraid, Portainer, TrueNAS apps) | Open the Pulse container's console and run `/app/pulse bootstrap-token` |
-| **Kubernetes** | `kubectl exec -it <pod> -- /app/pulse bootstrap-token` |
+| **Kubernetes** | `kubectl -n pulse exec deploy/pulse -- /app/pulse bootstrap-token` |
 | **Systemd** | `sudo pulse bootstrap-token` |
 | **Proxmox LXC** | `pct exec <ctid> -- /usr/local/bin/pulse bootstrap-token` (run on the Proxmox host; the installer prints this command with your container ID at the end of the install) |
 
@@ -623,3 +586,55 @@ Removing the server does not remove agents on monitored hosts. Use each
 agent's [uninstall procedure](UNIFIED_AGENT.md#uninstall), or
 [stop an orphaned agent](TROUBLESHOOTING.md#removed-pulse-server-but-pulse-agent-still-logs-connection-failures),
 so it does not keep retrying the absent server.
+
+---
+
+## Windows code-signing status
+
+Pulse was accepted into the SignPath Foundation open-source programme on
+2026-08-06, and SignPath Foundation issued the production release certificate
+on 2026-12-08. Stable releases from `v6.11.0` onward Authenticode-sign the
+Windows Unified Agent community binaries (`pulse-agent-windows-amd64.exe`,
+`pulse-agent-windows-arm64.exe`, and `pulse-agent-windows-386.exe`) through
+SignPath Foundation. Prerelease builds (`alpha`, `beta`, and `rc`) and
+historical releases prior to `v6.11.0` are not Authenticode-signed and may show
+an Unknown Publisher warning. Published checksums and detached Pulse signatures
+remain mandatory on every release. Test-signed artifacts use an untrusted
+certificate and are never published as production releases.
+
+See the [Code Signing Policy](CODE_SIGNING_POLICY.md) for build provenance,
+approval roles, signing scope, and reporting requirements. Release downloads
+are published on the [GitHub Releases page](https://github.com/rcourtman/Pulse/releases).
+
+## Verify release build provenance
+
+New release packets include `release-build-provenance.sigstore.json`, the
+Sigstore bundle emitted by the hosted workflow that assembled and validated
+the candidate. Verify a downloaded asset against that exact workflow and the
+release source commit with GitHub CLI 2.97.0 or newer:
+
+```bash
+export PULSE_VERSION=vX.Y.Z
+export PULSE_ASSET=pulse-vX.Y.Z-linux-amd64.tar.gz
+gh release download "${PULSE_VERSION}" --repo rcourtman/Pulse \
+  --pattern "${PULSE_ASSET}" \
+  --pattern release-build-provenance.sigstore.json
+SOURCE_SHA="$(gh api "repos/rcourtman/Pulse/releases/tags/${PULSE_VERSION}" \
+  --jq .target_commitish)"
+printf '%s\n' "${SOURCE_SHA}" > release-source-sha.txt
+gh attestation verify "${PULSE_ASSET}" \
+  --repo rcourtman/Pulse \
+  --bundle release-build-provenance.sigstore.json \
+  --signer-workflow github.com/rcourtman/Pulse/.github/workflows/build-release-candidate.yml \
+  --source-digest "${SOURCE_SHA}" \
+  --deny-self-hosted-runners \
+  --predicate-type https://slsa.dev/provenance/v1
+```
+
+For an offline target, also run `gh attestation trusted-root >
+trusted_root.jsonl` on the connected trusted machine and transfer that file
+with the asset, bundle, and `release-source-sha.txt`. On the offline target,
+restore `SOURCE_SHA="$(cat release-source-sha.txt)"` and add
+`--custom-trusted-root trusted_root.jsonl` to the verification command. Refresh
+the trusted root whenever importing newly signed material, because an old copy cannot
+report later key revocation or rotation.
