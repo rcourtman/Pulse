@@ -9107,6 +9107,13 @@ allowed domains and allowed emails separate from group-name parsing.
 `ssoProvidersModel.test.ts` and `SSOProvidersPanel.test.tsx` pin this round
 trip, and browser verification must inspect the saved mapping in the desktop
 and narrow edit dialog.
+Each enabled provider card warns when no group is mapped to `admin`, or when an
+OIDC provider maps one but has a blank Groups Claim and so reads no groups.
+`getSSOAdminAccessNotice` owns that wording. It must say that another role can
+still grant administrator access, and its action opens the provider and focuses
+the field to fill in. The warning is display only: it must not change a
+mapping, a default role or who can sign in. A blank SAML groups attribute is
+not reported, because the provider list may omit it.
 `frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx` must keep
 page-shell titles, descriptions, and lead panel framing aligned instead of
 letting navigation/header labels drift away from the actual settings surface.

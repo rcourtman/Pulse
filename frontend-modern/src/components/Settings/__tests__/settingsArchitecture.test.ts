@@ -319,6 +319,16 @@ describe('settings architecture guardrails', () => {
     expect(editor).not.toContain('sticky');
   });
 
+  it('warns about missing SSO administrators on enabled providers without changing access', () => {
+    expect(ssoProvidersPanelSource).toContain(
+      'when={provider.enabled && getSSOAdminAccessNotice(provider)}',
+    );
+    const notice = ssoProviderPresentationSource.slice(
+      ssoProviderPresentationSource.indexOf('export function getSSOAdminAccessNotice'),
+    );
+    expect(notice).toContain('unless another role gives them that access');
+  });
+
   it('keeps metadata preview recovery on private dialog-owned presentation', () => {
     const start = ssoProvidersStateSource.indexOf('const fetchMetadataPreview =');
     const previewLifecycle = ssoProvidersStateSource.slice(

@@ -29,6 +29,7 @@ import Eye from 'lucide-solid/icons/eye';
 import X from 'lucide-solid/icons/x';
 import { SSOProviderTypeIcon } from './SSOProviderTypeIcon';
 import {
+  getSSOAdminAccessNotice,
   getSSOProviderAddButtonLabel,
   getSSOCertificatePresentation,
   getSSOEndpointUnavailableHint,
@@ -42,9 +43,10 @@ import {
   getSSOProvidersLoadErrorMessage,
   getSSOProviderTypeBadgeClass,
   getSSOProviderTypeLabel,
+  type SSOAdminAccessNotice,
 } from '@/utils/ssoProviderPresentation';
 import { ALERT_EMAIL_REPLY_TO_PLACEHOLDER } from '@/utils/alertEmailPresentation';
-import { getProviderTestSource } from '@/components/Settings/ssoProvidersModel';
+import { getProviderTestSource, type SSOProvider } from '@/components/Settings/ssoProvidersModel';
 import { useSSOProvidersState } from '@/components/Settings/useSSOProvidersState';
 
 // Endpoint labels and values have separate lines so neither a long URL nor
@@ -284,6 +286,16 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
     if (targetBox.top < scrollBox.top || targetBox.bottom > scrollBox.bottom) {
       editorScroll.scrollTop += targetBox.top - scrollBox.top - 12;
     }
+  };
+
+  const openAdminMapping = async (provider: SSOProvider, field: SSOAdminAccessNotice['field']) => {
+    await openEditModal(provider);
+    if (!showModal() || editingProvider()?.id !== provider.id) return;
+    setAdvancedOpen(true);
+    requestAnimationFrame(() => {
+      const id = field === 'groupsClaim' ? 'sso-oidc-groups-claim' : 'sso-group-role-mappings';
+      focusEditorContent(document.getElementById(id) ?? undefined);
+    });
   };
 
   const EditorFields: ParentComponent = (editor) => (
@@ -541,6 +553,20 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
                     >
                       {getSSOProviderDetailsLoadErrorMessage()}
                     </p>
+                  </Show>
+
+                  <Show when={provider.enabled && getSSOAdminAccessNotice(provider)}>
+                    {(notice) => (
+                      <InlineNotice
+                        class="mt-3"
+                        icon={<TriangleAlert />}
+                        actionLabel={canManage() ? notice().actionLabel : undefined}
+                        actionAriaLabel={`${notice().actionLabel} for ${provider.name}`}
+                        actionOnClick={() => void openAdminMapping(provider, notice().field)}
+                      >
+                        {notice().message}
+                      </InlineNotice>
+                    )}
                   </Show>
 
                   {/* OIDC callback info */}
@@ -1203,6 +1229,7 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
                         textareaBaseClass={controlClass('min-h-[60px]')}
                       />
                       <FormTextarea
+                        id="sso-group-role-mappings"
                         label="Group Role Mappings"
                         aria-invalid={editorFeedback()?.field === 'groupRoleMappings' || undefined}
                         aria-describedby={
@@ -1215,7 +1242,7 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
                         onInput={(e) => setForm('groupRoleMappings', e.currentTarget.value)}
                         placeholder="admins=admin, ops=operator"
                         textareaBaseClass={controlClass('break-all py-1.5!')}
-                        help='Roles apply after sign-in checks. Use group=roleId, e.g. "Ops, East"=viewer. Commas or new lines.'
+                        help='Map a group you trust to admin for administrator access. Roles apply after sign-in checks and replace roles given by hand. Use group=roleId, e.g. "Ops, East"=viewer. Commas or new lines.'
                       />
                     </div>
                   </div>
