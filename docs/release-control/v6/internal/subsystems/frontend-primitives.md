@@ -12376,6 +12376,16 @@ Proof: `summaryModel.test.ts`.
 is taller than the tabs on a phone. `Subtabs` and `Button` do not change.
 Proof: `101-summary.spec.ts`.
 
+### One line per host on Summary (24 December 2026)
+
+`features/summary/SummaryRows.tsx` draws a host as one line instead of a card. The line
+is a link, and what runs on the host is a button in the same grid cell, so neither
+control is inside the other. The button uses `aria-expanded`, and the open list is
+labelled with the host's name. Beside a long name the platform wraps out of sight and is
+never cut short. Bars are the shared `ProgressBar` with `getMetricColorClass`, and dots
+are the shared `StatusDot`. No shared component changes.
+Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.
+
 ### Alerts somebody asked for read like the others (24 December 2026)
 
 `features/alerts/helpers.ts` labels the `requested-*` alert types,
