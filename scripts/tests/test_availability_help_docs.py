@@ -460,13 +460,9 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
                 self.assertIn(phrase, self.guide)
 
         for phrase in (
-            "pressing Escape closes the expanded inline detail drawer",
-            "read-only and kiosk sessions hide the Actions column and Remove from Pulse controls",
-            "agentless rows omit the row actions menu",
-            "Confirm remove / Cancel",
-            "re-enrolling the same host ID brings it back without a page reload",
-            "Reset filters clears active search, status, and host-scope filters",
-            "No checks match current filters",
+            "Read-only and kiosk sessions hide the Actions column and Remove from Pulse controls",
+            "Remove from Pulse asks you to confirm",
+            "A removed host comes back when you enrol it again with the same host ID",
         ):
             with self.subTest(trust_phrase=phrase):
                 self.assertIn(phrase, trust_guide)

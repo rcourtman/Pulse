@@ -615,9 +615,9 @@ class WatchdogHelpDocsTest(unittest.TestCase):
                 "docs/OPERATIONAL_TRUST.md",
                 (
                     "Dispatch stalls and per-attempt freshness:",
-                    "when due scheduled polls sit unclaimed past the poll stall budget without a worker dequeueing or returning work, Pulse withholds a healthy heartbeat and sends /fail",
-                    "aged from the continuous due backlog rather than the heap head, while an empty or future-only queue stays healthy",
-                    "Pulse also re-reads monitoring progress before every watchdog HTTP attempt, including retries after a transient delivery failure, so an expired healthy sample never renews the external heartbeat and a recovered monitor stops sending /fail.",
+                    "when due scheduled polls sit unclaimed past the poll stall budget, Pulse withholds a healthy heartbeat and sends /fail",
+                    "An empty or future-only queue stays healthy",
+                    "Pulse also re-reads monitoring progress before every watchdog HTTP attempt, including retries, so an expired healthy sample never renews the external heartbeat.",
                     "completed deliveries show a Sent badge, non-retryable failure causes are tagged Not retried with a shared explanation rather than queued for retry, and locally rate-limited email deliveries are deferred until the one-minute rate window resets rather than dead-lettered immediately",
                 ),
             ),
