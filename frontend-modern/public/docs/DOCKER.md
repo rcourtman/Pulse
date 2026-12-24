@@ -507,7 +507,7 @@ environments and registry credentials private.
 4. Pulse attempts to:
    - Pull the latest image (and require a resolved image ID in `v6.12.0`+)
    - Recheck the live daemon before stopping the original container (`v6.12.0`+): a late shared-network client stops with `docker_network_shared`, and a rename, restart, or changed running state stops with `target_state_changed`
-   - Stop the current container if it was running
+   - Stop the current container if it was running, giving it its own stop timeout to shut down (at least 30 seconds, at most five minutes)
    - Rename the original container with the `_pulse_backup_` suffix
    - Recreate the container from its current inspected configuration, reusing its data mounts, and verify the replacement's image ID matches the pulled image before startup (`v6.12.0`+)
    - Start it only if the original was running, then perform a short runtime check

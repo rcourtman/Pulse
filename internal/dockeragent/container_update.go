@@ -561,8 +561,11 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	// 3. Stop the current container (only if it was running).
 	if wasRunning {
 		reportProgress(fmt.Sprintf("Stopping container %s...", result.ContainerName))
-		stopTimeout := 30 // seconds
-		_, err = dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (struct{}, error) {
+		stopTimeout := updateStopGraceSeconds(current.Config)
+		// The daemon answers only after the container has stopped, so the
+		// call has to outlast the time the container is given.
+		stopCallTimeout := dockerUpdateCallTimeout + time.Duration(stopTimeout)*time.Second
+		_, err = dockerCallWithRetry(ctx, stopCallTimeout, func(callCtx context.Context) (struct{}, error) {
 			err := a.docker.ContainerStop(callCtx, containerID, dockerContainerStopOptions{Timeout: &stopTimeout})
 			return struct{}{}, err
 		})
@@ -770,6 +773,27 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		Msg("Container update completed successfully")
 
 	return result
+}
+
+const (
+	dockerUpdateMinStopGraceSeconds = 30
+	// dockerUpdateMaxStopGraceSeconds keeps a very long or unlimited stop
+	// timeout from using up the time the rest of the update needs.
+	dockerUpdateMaxStopGraceSeconds = 5 * 60
+)
+
+// updateStopGraceSeconds is how long a container gets to shut down before the
+// daemon kills it. A container with a longer stop timeout, such as a database
+// that has to flush to disk, gets its own time.
+func updateStopGraceSeconds(config *containertypes.Config) int {
+	if config == nil || config.StopTimeout == nil {
+		return dockerUpdateMinStopGraceSeconds
+	}
+	if *config.StopTimeout < 0 {
+		// Docker reads a negative timeout as "wait for as long as it takes".
+		return dockerUpdateMaxStopGraceSeconds
+	}
+	return min(max(*config.StopTimeout, dockerUpdateMinStopGraceSeconds), dockerUpdateMaxStopGraceSeconds)
 }
 
 // settleFailedStop decides what a failed stop left behind. The call can fail
