@@ -610,6 +610,16 @@ Queue replay still applies current quiet hours and destination/enable policy.
 original deadlines after config edits, cancellation, pause/channel selection,
 tenant-directory isolation, concurrent timer/stop ownership and storage-error
 silence. Queue schema, drivers and event types are unchanged.
+
+A killed process runs no checkpoint. `internal/notifications/pending_firing_store.go`
+therefore saves each alert in the queue database before it joins the buffer and
+drops the copy once the group is queued, checkpointed, cancelled or paused.
+Processor activation puts leftover copies back in the buffer, except those whose
+occurrence is known to have resolved. Their original deadline is kept between ten
+seconds, so that a recovery can cancel them first, and one grouping window.
+Delivery receipts still decide what each destination has already been sent. A
+kill between queueing a group and dropping its copies can repeat that group.
+`pending_firing_store_test.go` covers each of these ends.
 `TestPendingFiringGroupStopCancelsTimer` checks actual timer/HTTP silence after stop.
 The connected `TestPendingFiringGroupHTTPAcrossRestart` uses actual timer expiry,
 persistent queue reopen, the autonomous sender and two loopback receivers: one

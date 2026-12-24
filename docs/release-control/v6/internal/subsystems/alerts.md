@@ -1733,8 +1733,11 @@ Every pass over a silent agent or Docker host marks its open alerts with
 report that keeps a container's alert open between two restarts. `HeldAt` counts
 as an observation for the sweep and for alert retention, so a held alert stays
 open however long the silence lasts. It is saved, and stripped from every copy
-that leaves the manager. A Docker host still silent after a Pulse restart is not
-known to Pulse until it reports, so its alerts close as `not_checked` a day later. `moved_to_agent` describes a metric
+that leaves the manager. A Docker host still silent after a Pulse restart is known
+only by its open alerts. `HoldSilentDockerHostAlerts` holds those until it reports,
+it or its agent is removed, another host reports its hostname, or 30 days have
+passed since its last report. In the last two cases they close as `not_checked`
+a day later. Hosts Pulse finds inside Proxmox containers are not held. `moved_to_agent` describes a metric
 alert whose resource's linked Pulse agent now owns the metric.
 `releaseCanonicalMetricAlert` is the disabled-threshold release extracted from
 `evaluateCanonicalMetricAlert`: a caller releasing a metric for any other
