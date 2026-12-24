@@ -1095,7 +1095,8 @@ Config directory: `/etc/pulse` (systemd) or `/data` (Docker/Kubernetes)
 ## Schedule and Triggers
 
 The regular checks run every few minutes and use none of your AI budget. Turn them on or off with
-**Everyday checks** in **Settings → Pulse Intelligence → Patrol**. AI checks run on
+**Everyday checks** in **Settings → Pulse Intelligence → Patrol**. They start on, except
+where you had AI turned on and Patrol turned off before you updated. AI checks run on
 their own schedule, which you set under **AI checks** on the same page:
 
 | Interval | Description |
