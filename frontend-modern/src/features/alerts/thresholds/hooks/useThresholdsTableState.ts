@@ -977,6 +977,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         guestsFlat,
         dockerContainersFlat,
         pbsServersWithOverrides,
+        pmgServersWithOverrides,
         storageWithOverrides,
         kubernetesClustersWithOverrides,
         kubernetesNodesWithOverrides,
@@ -992,7 +993,6 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         vmwareDatastoresWithOverrides,
         vmwareNetworksWithOverrides,
       },
-      removeOverride,
     });
 
   const updateGuestBackupFreshness = (

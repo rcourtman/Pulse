@@ -1,7 +1,6 @@
 import { isFeatureAvailable } from '@/utils/featureReleases';
 import type {
   AlertConfig,
-  ActivationState,
   BackupAlertConfig,
   HysteresisThreshold,
   SnapshotAlertConfig,
@@ -189,12 +188,6 @@ export interface AlertsConfigurationSnapshot extends Record<DisableAllKey, boole
 interface BuildAlertsConfigurationPayloadArgs {
   snapshot: AlertsConfigurationSnapshot;
   rawOverridesConfig: AlertConfig['overrides'];
-  alertsActivationState: ActivationState | null;
-  alertsActivationConfig: {
-    enabled?: boolean;
-    activationTime?: string | null;
-    observationWindowHours?: number | null;
-  } | null;
 }
 
 export const ALERT_DOCKER_GAP_VALIDATION_ERROR =
@@ -781,13 +774,13 @@ export function getThresholdsConfigurationValidationIssue(
   return undefined;
 }
 
+// Whether alerting is on and the notification delivery state are not edited
+// here, so a save leaves them out and the server keeps what it has stored.
 export function buildAlertsConfigurationPayload({
   snapshot,
   rawOverridesConfig,
-  alertsActivationState,
-  alertsActivationConfig,
 }: BuildAlertsConfigurationPayloadArgs): {
-  alertConfig?: AlertConfig;
+  alertConfig?: Omit<AlertConfig, 'enabled'>;
   dockerValidationError?: string;
   thresholdValidationError?: string;
   thresholdValidationIssue?: ThresholdsConfigurationValidationIssue;
@@ -861,10 +854,6 @@ export function buildAlertsConfigurationPayload({
       ...(isFeatureAvailable('softwareUpdates')
         ? { packageUpdateMinimum: snapshot.packageUpdateMinimum }
         : {}),
-      enabled: alertsActivationConfig?.enabled ?? true,
-      activationState: alertsActivationState ?? undefined,
-      activationTime: alertsActivationConfig?.activationTime ?? undefined,
-      observationWindowHours: alertsActivationConfig?.observationWindowHours ?? undefined,
       ...disableAllFlags,
       guestDefaults: {
         ...buildHysteresisDefaults(snapshot.guestDefaults, FACTORY_GUEST_DEFAULTS),

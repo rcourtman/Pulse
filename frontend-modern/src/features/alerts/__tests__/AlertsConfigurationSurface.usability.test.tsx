@@ -76,9 +76,6 @@ const baseProps = () => ({
   setOverviewOverrides: vi.fn(),
   hasUnsavedChanges: () => true,
   setHasUnsavedChanges: vi.fn(),
-  alertsActivationState: () => null,
-  alertsActivationConfig: () => null,
-  setAlertsActivationState: vi.fn(),
 });
 
 describe('AlertsConfigurationSurface action accessibility', () => {
