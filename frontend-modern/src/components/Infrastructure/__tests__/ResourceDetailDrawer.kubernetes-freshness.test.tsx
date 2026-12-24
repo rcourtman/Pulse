@@ -86,6 +86,29 @@ const makeK8sNode = (overrides: Partial<Resource> = {}): Resource => ({
   ...overrides,
 });
 
+const makePod = (overrides: Partial<Resource> = {}): Resource => ({
+  id: 'pod:prod-eu:apps:api-0',
+  type: 'pod',
+  name: 'api-0',
+  displayName: 'api-0',
+  platformId: 'prod-eu',
+  platformType: 'kubernetes',
+  sourceType: 'agent',
+  status: 'running',
+  lastSeen: NOW_MS - 60_000,
+  cpu: { current: 17.5 },
+  memory: { total: 1_000, used: 300, free: 700, current: 30 },
+  metricsTarget: { resourceType: 'pod', resourceId: 'prod-eu/apps/api-0' },
+  kubernetes: {
+    clusterId: 'prod-eu',
+    clusterName: 'prod-eu',
+    namespace: 'apps',
+    podName: 'api-0',
+    podPhase: 'Running',
+  },
+  ...overrides,
+});
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW_MS);
@@ -97,25 +120,39 @@ afterEach(() => {
 });
 
 describe('ResourceDetailDrawer Kubernetes freshness', () => {
-  it('shows amber Stale data header dot and live-ticking deferred last-known chart metrics for stale clusters', () => {
+  it('offers no history charts for clusters, nodes and deployments, which have none stored', () => {
+    const resources = [
+      makeK8sCluster({ sourceStatus: { kubernetes: { status: 'stale', lastSeen: isoAgo(25) } } }),
+      makeK8sNode({ sourceStatus: { kubernetes: { status: 'stale', lastSeen: isoAgo(25) } } }),
+      makeK8sNode({
+        type: 'k8s-deployment',
+        metricsTarget: { resourceType: 'k8s-deployment', resourceId: 'prod-eu:deployment:api' },
+        sourceStatus: { kubernetes: { status: 'stale', lastSeen: isoAgo(25) } },
+      }),
+    ];
+    for (const resource of resources) {
+      const { unmount } = render(() => (
+        <ResourceDetailDrawer presentation="table-row" resource={resource} />
+      ));
+      expect(screen.getByRole('img', { name: 'Stale data' })).toHaveClass('bg-amber-500');
+      expect(screen.queryByTestId('k8s-history')).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('defers pod chart metrics with a live-ticking age while its cluster is stale', () => {
     render(() => (
       <ResourceDetailDrawer
         presentation="table-row"
-        resource={makeK8sCluster({
-          sourceStatus: {
-            kubernetes: { status: 'stale', lastSeen: isoAgo(25) },
-          },
+        resource={makePod({
+          sourceStatus: { kubernetes: { status: 'stale', lastSeen: isoAgo(25) } },
         })}
       />
     ));
 
-    expect(screen.getByRole('img', { name: 'Stale data' })).toHaveClass('bg-amber-500');
-
     const history = screen.getByTestId('k8s-history');
-    expect(history).toHaveAttribute('data-current-cpu', '');
     expect(history).toHaveAttribute('data-current-memory', '');
-    expect(history).toHaveAttribute('data-deferred-cpu', '38.5');
-    expect(history).toHaveAttribute('data-deferred-memory', '62.5');
+    expect(history).toHaveAttribute('data-deferred-memory', '30');
     expect(history).toHaveAttribute(
       'data-deferred-cpu-message',
       expect.stringContaining('No Kubernetes report for 25m'),
@@ -128,8 +165,8 @@ describe('ResourceDetailDrawer Kubernetes freshness', () => {
     );
   });
 
-  it('defers metrics and shows Collection error header dot for errored pure k8s nodes and pending-with-error clusters', () => {
-    const { unmount } = render(() => (
+  it('shows the Collection error header dot and reason on nodes, clusters and pod charts', () => {
+    const node = render(() => (
       <ResourceDetailDrawer
         presentation="table-row"
         resource={makeK8sNode({
@@ -143,38 +180,27 @@ describe('ResourceDetailDrawer Kubernetes freshness', () => {
         })}
       />
     ));
-
     expect(screen.getByRole('img', { name: 'Collection error' })).toHaveClass('bg-amber-500');
-    const history = screen.getByTestId('k8s-history');
-    expect(history).toHaveAttribute('data-current-cpu', '');
-    expect(history).toHaveAttribute('data-deferred-cpu', '44');
-    expect(history).toHaveAttribute(
-      'data-deferred-cpu-message',
-      expect.stringContaining('Last Kubernetes report: 18m ago.'),
-    );
+    node.unmount();
 
-    vi.advanceTimersByTime(60_000);
-    expect(screen.getByTestId('k8s-history')).toHaveAttribute(
-      'data-deferred-cpu-message',
-      expect.stringContaining('Last Kubernetes report: 19m ago.'),
-    );
-    unmount();
+    const pending = {
+      kubernetes: { status: 'pending', error: '403 Forbidden: clusterrole missing' },
+    };
+    const cluster = render(() => (
+      <ResourceDetailDrawer
+        presentation="table-row"
+        resource={makeK8sCluster({ sourceStatus: pending })}
+      />
+    ));
+    expect(screen.getByRole('img', { name: 'Collection error' })).toHaveClass('bg-amber-500');
+    cluster.unmount();
 
     render(() => (
       <ResourceDetailDrawer
         presentation="table-row"
-        resource={makeK8sCluster({
-          sourceStatus: {
-            kubernetes: {
-              status: 'pending',
-              error: '403 Forbidden: clusterrole missing',
-            },
-          },
-        })}
+        resource={makePod({ sourceStatus: pending })}
       />
     ));
-
-    expect(screen.getByRole('img', { name: 'Collection error' })).toHaveClass('bg-amber-500');
     expect(screen.getByTestId('k8s-history')).toHaveAttribute('data-current-cpu', '');
     expect(screen.getByTestId('k8s-history')).toHaveAttribute(
       'data-deferred-cpu-message',
@@ -229,34 +255,15 @@ describe('ResourceDetailDrawer Kubernetes freshness', () => {
     );
   });
 
-  it('defers stale pod history metrics and keeps healthy cluster metrics live', () => {
+  it('defers stale pod history metrics and keeps healthy pod metrics live', () => {
     const { unmount } = render(() => (
       <ResourceDetailDrawer
         presentation="table-row"
-        resource={{
-          id: 'pod:prod-eu:apps:api-0',
-          type: 'pod',
-          name: 'api-0',
-          displayName: 'api-0',
-          platformId: 'prod-eu',
-          platformType: 'kubernetes',
-          sourceType: 'agent',
-          status: 'running',
-          lastSeen: NOW_MS - 60_000,
-          cpu: { current: 17.5 },
-          memory: { total: 1_000, used: 300, free: 700, current: 30 },
-          metricsTarget: { resourceType: 'pod', resourceId: 'prod-eu/apps/api-0' },
+        resource={makePod({
           sourceStatus: {
             kubernetes: { status: 'stale', lastSeen: isoAgo(14) },
           },
-          kubernetes: {
-            clusterId: 'prod-eu',
-            clusterName: 'prod-eu',
-            namespace: 'apps',
-            podName: 'api-0',
-            podPhase: 'Running',
-          },
-        }}
+        })}
       />
     ));
 
@@ -268,7 +275,7 @@ describe('ResourceDetailDrawer Kubernetes freshness', () => {
     render(() => (
       <ResourceDetailDrawer
         presentation="table-row"
-        resource={makeK8sCluster({
+        resource={makePod({
           sourceStatus: {
             kubernetes: { status: 'connected', lastSeen: isoAgo(1) },
           },
@@ -277,7 +284,7 @@ describe('ResourceDetailDrawer Kubernetes freshness', () => {
     ));
 
     expect(screen.getByRole('img', { name: 'Online' })).toHaveClass('bg-emerald-500');
-    expect(screen.getByTestId('k8s-history')).toHaveAttribute('data-current-cpu', '38.5');
+    expect(screen.getByTestId('k8s-history')).toHaveAttribute('data-current-cpu', '17.5');
     expect(screen.getByTestId('k8s-history')).toHaveAttribute('data-deferred-cpu', '');
   });
 });

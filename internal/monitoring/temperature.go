@@ -788,7 +788,7 @@ func (tc *TemperatureCollector) parseCPUTemps(chipMap map[string]interface{}, te
 		if strings.Contains(sensorName, "Package id") ||
 			strings.Contains(sensorName, "Tdie") ||
 			strings.Contains(sensorNameLower, "tctl") {
-			if tempVal := extractTempInput(sensorMap); !math.IsNaN(tempVal) {
+			if tempVal := sensors.ExtractTempInput(sensorMap); !math.IsNaN(tempVal) {
 				temp.CPUPackage = tempVal
 				foundPackageTemp = true
 				if tempVal > temp.CPUMax {
@@ -803,7 +803,7 @@ func (tc *TemperatureCollector) parseCPUTemps(chipMap map[string]interface{}, te
 
 		// Look for AMD chiplet temperatures (Tccd1, Tccd2, etc.) as fallback
 		if strings.HasPrefix(sensorName, "Tccd") {
-			if tempVal := extractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
+			if tempVal := sensors.ExtractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
 				chipletTemps = append(chipletTemps, tempVal)
 				if tempVal > temp.CPUMax {
 					temp.CPUMax = tempVal
@@ -819,7 +819,7 @@ func (tc *TemperatureCollector) parseCPUTemps(chipMap map[string]interface{}, te
 		if strings.Contains(sensorNameLower, "cputin") ||
 			strings.Contains(sensorNameLower, "cpu temperature") ||
 			(strings.Contains(sensorNameLower, "temp") && strings.Contains(sensorNameLower, "cpu")) {
-			if tempVal := extractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
+			if tempVal := sensors.ExtractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
 				if !foundPackageTemp {
 					temp.CPUPackage = tempVal
 					foundPackageTemp = true
@@ -837,7 +837,7 @@ func (tc *TemperatureCollector) parseCPUTemps(chipMap map[string]interface{}, te
 		// Look for individual cores
 		if strings.HasPrefix(sensorName, "Core ") {
 			coreNum := extractCoreNumber(sensorName)
-			if tempVal := extractTempInput(sensorMap); !math.IsNaN(tempVal) {
+			if tempVal := sensors.ExtractTempInput(sensorMap); !math.IsNaN(tempVal) {
 				temp.Cores = append(temp.Cores, models.CoreTemp{
 					Core: coreNum,
 					Temp: tempVal,
@@ -877,7 +877,7 @@ func (tc *TemperatureCollector) parseCPUTemps(chipMap map[string]interface{}, te
 
 			// Look for generic temperature sensors (e.g., "temp1" on Raspberry Pi)
 			if strings.HasPrefix(sensorName, "temp") || strings.HasPrefix(sensorName, "Temp") {
-				if tempVal := extractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
+				if tempVal := sensors.ExtractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
 					if temp.CPUPackage <= 0 {
 						temp.CPUPackage = tempVal
 					}
@@ -905,7 +905,7 @@ func (tc *TemperatureCollector) parseNVMeTemps(chipName string, chipMap map[stri
 		if !ok {
 			continue
 		}
-		if tempVal := extractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
+		if tempVal := sensors.ExtractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
 			temp.NVMe = append(temp.NVMe, models.NVMeTemp{
 				Device: device,
 				Temp:   tempVal,
@@ -923,7 +923,7 @@ func (tc *TemperatureCollector) parseNVMeTemps(chipName string, chipMap map[stri
 		if !ok {
 			continue
 		}
-		if tempVal := extractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
+		if tempVal := sensors.ExtractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
 			temp.NVMe = append(temp.NVMe, models.NVMeTemp{
 				Device: device,
 				Temp:   tempVal,
@@ -947,7 +947,7 @@ func (tc *TemperatureCollector) parseGPUTemps(chipName string, chipMap map[strin
 		}
 
 		sensorLower := strings.ToLower(sensorName)
-		tempVal := extractTempInput(sensorMap)
+		tempVal := sensors.ExtractTempInput(sensorMap)
 
 		if math.IsNaN(tempVal) || tempVal <= 0 {
 			continue
@@ -989,7 +989,7 @@ func (tc *TemperatureCollector) parseNouveauGPUTemps(chipName string, chipMap ma
 		}
 
 		sensorLower := strings.ToLower(sensorName)
-		tempVal := extractTempInput(sensorMap)
+		tempVal := sensors.ExtractTempInput(sensorMap)
 
 		if math.IsNaN(tempVal) || tempVal <= 0 {
 			continue
@@ -1009,46 +1009,6 @@ func (tc *TemperatureCollector) parseNouveauGPUTemps(chipName string, chipMap ma
 			Float64("edge", gpuTemp.Edge).
 			Msg("Parsed NVIDIA GPU (nouveau) temperature")
 	}
-}
-
-// extractTempInput extracts temperature value from sensor data
-func extractTempInput(sensorMap map[string]interface{}) float64 {
-	// Look for temp*_input fields
-	for key, val := range sensorMap {
-		if sensors.IsTemperatureInput(key) {
-			switch v := val.(type) {
-			case float64:
-				return v
-			case int:
-				return float64(v)
-			case string:
-				if parsed, ok := parseStringTemperature(v); ok {
-					return parsed
-				}
-			}
-		}
-	}
-	return math.NaN()
-}
-
-func parseStringTemperature(value string) (float64, bool) {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return 0, false
-	}
-
-	parsed, err := strconv.ParseFloat(value, 64)
-	if err != nil {
-		if _, scanErr := fmt.Sscanf(value, "%f", &parsed); scanErr != nil {
-			return 0, false
-		}
-	}
-
-	if math.Abs(parsed) >= 1000 {
-		parsed = parsed / 1000.0
-	}
-
-	return parsed, true
 }
 
 // extractCoreNumber extracts the core number from a sensor name like "Core 0"

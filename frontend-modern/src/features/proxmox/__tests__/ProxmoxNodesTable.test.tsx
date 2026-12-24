@@ -79,12 +79,14 @@ vi.mock('@/components/Workloads/MetricMiniSparkline', () => ({
   MetricMiniSparkline: (props: {
     series: readonly unknown[];
     title?: string;
+    unit?: string;
     valueContent?: JSX.Element;
     valueLabel?: string;
   }) => (
     <div
       data-testid="metric-mini-sparkline"
       data-title={props.title}
+      data-unit={props.unit}
       data-value-label={props.valueLabel}
       data-series-count={props.series.length}
     >
@@ -1156,6 +1158,10 @@ describe('ProxmoxNodesTable', () => {
       'pve-node-1 disk history',
       'pve-node-1 temperature history',
     ]);
+    // Without a unit the chart scales and labels a percentage as a bare number.
+    expect(
+      screen.getAllByTestId('metric-mini-sparkline').map((el) => el.getAttribute('data-unit')),
+    ).toEqual(['%', '%', '%', '°C']);
     expect(screen.queryByTestId('temperature-gauge')).not.toBeInTheDocument();
 
     fireEvent.pointerLeave(row, { pointerType: 'mouse' });
