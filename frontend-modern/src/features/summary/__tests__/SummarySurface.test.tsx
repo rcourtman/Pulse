@@ -167,7 +167,7 @@ describe('SummarySurface', () => {
     expect(contents).toHaveAccessibleName('2 guests, 1 needs you, on alpha');
     fireEvent.click(contents);
     expect(host.queryByText('wiki')).toBeNull();
-    expect(host.getByText(/1 needs you/)).toBeInTheDocument();
+    expect(host.getByTitle(/^payroll: /)).toBeInTheDocument();
     expect(
       within(screen.getByTestId('summary-needs')).getByRole('link', { name: /payroll/ }),
     ).toBeInTheDocument();
@@ -194,13 +194,13 @@ describe('SummarySurface', () => {
     const names = () =>
       screen
         .getAllByTestId('summary-host')
-        .map((row) => row.querySelector('.font-semibold')!.textContent);
+        .map((row) => row.querySelector('.font-semibold')!.firstChild!.textContent);
     expect(names()).toEqual([...ids.slice(0, 11), 'h-29']);
     fireEvent.click(screen.getByRole('button', { name: 'Show 8 more hosts' }));
     expect(names()).toEqual(ids);
   });
 
-  it('shows ten and says how many more there are', () => {
+  it('shows eight and says how many more there are', () => {
     state.alerts = Object.fromEntries(
       Array.from({ length: 13 }, (_, index) => {
         const id = `x-${index}`;
@@ -210,8 +210,8 @@ describe('SummarySurface', () => {
     state.resources = () => estate().filter((item) => item.id !== 'vm-1');
     open();
     const needs = within(screen.getByTestId('summary-needs'));
-    expect(needs.getAllByRole('listitem')).toHaveLength(10);
-    fireEvent.click(needs.getByRole('button', { name: 'Show 3 more, 3 critical' }));
+    expect(needs.getAllByRole('listitem')).toHaveLength(8);
+    fireEvent.click(needs.getByRole('button', { name: 'Show 5 more, 5 critical' }));
     expect(needs.getAllByRole('listitem')).toHaveLength(13);
   });
 
@@ -277,7 +277,7 @@ describe('SummarySurface', () => {
       upkeep: screen.getByTestId('summary-upkeep').querySelector('details')!.open,
       guests: screen.getByRole('button', { name: / on alpha$/ }).getAttribute('aria-expanded'),
     });
-    const folded = { problems: 10, upkeep: false, guests: 'true' };
+    const folded = { problems: 8, upkeep: false, guests: 'true' };
     const opened = { problems: 12, upkeep: true, guests: 'false' };
     open();
     expect(shown()).toEqual(folded);
@@ -306,6 +306,81 @@ describe('SummarySurface', () => {
     const views = within(screen.getByRole('navigation', { name: 'Summary and Map' }));
     expect(views.getByRole('link', { name: 'Summary' })).toHaveAttribute('aria-current', 'page');
     expect(views.getByRole('link', { name: 'Map' })).toHaveAttribute('href', '/map');
+  });
+
+  it('says how many are critical, and colours only the reading that is wrong', () => {
+    state.resources = () => [
+      resource({
+        id: 'node-1',
+        type: 'agent',
+        name: 'alpha',
+        cpu: { current: 85 },
+        memory: { current: 86 },
+      }),
+      resource({ id: 'node-2', type: 'agent', name: 'beta', status: 'offline' }),
+    ];
+    state.alerts = {
+      a: alert('a', { type: 'memory', level: 'warning', resourceId: 'node-1' }),
+      b: alert('b', { type: 'offline', resourceId: 'node-2', resourceName: 'beta' }),
+    };
+    open();
+    const needs = within(screen.getByTestId('summary-needs'));
+    expect(needs.getByRole('heading', { name: '2 things need you' })).toBeInTheDocument();
+    expect(needs.getByText('1 critical.')).toBeInTheDocument();
+    const [alpha] = screen.getAllByTestId('summary-host');
+    const fills = [...alpha.querySelectorAll('.progress-fill')].map((fill) => fill.className);
+    expect(fills[0]).toContain('bg-metric-normal-bg');
+    expect(fills[1]).toContain('bg-metric-warning-bg');
+    // The list names the system that is down, so this only counts it.
+    expect(screen.getByTestId('summary-facts')).toHaveTextContent('1 of 2 reporting');
+  });
+
+  it('marks an app that stopped on its host, and says how much runs well', () => {
+    state.resources = () => [
+      ...estate().filter((item) => item.id !== 'vm-1'),
+      resource({ id: 'vm-3', type: 'vm', name: 'grafana', parentId: 'node-1', status: 'running' }),
+      resource({ id: 'vm-4', type: 'vm', name: 'backup', parentId: 'node-1', status: 'stopped' }),
+    ];
+    state.alerts = {
+      a: alert('a', { type: 'powered-off', resourceId: 'vm-4', resourceName: 'backup' }),
+    };
+    open();
+    fireEvent.click(screen.getByRole('button', { name: / on alpha$/ }));
+    const tiles = [...screen.getByTestId('summary-host').querySelectorAll('button [title]')];
+    expect(tiles.map((tile) => tile.getAttribute('title')!.split(':')[0])).toEqual([
+      'backup',
+      'grafana',
+      'wiki',
+    ]);
+    expect(screen.getByTestId('summary-running')).toHaveTextContent(
+      '1 critical. All 2 guests and apps are running well.',
+    );
+  });
+
+  it('gives a healthy estate a plain all clear', () => {
+    state.resources = () => estate().filter((item) => item.id !== 'vm-1');
+    state.alerts = {};
+    open();
+    expect(screen.getByRole('heading', { name: 'Nothing needs you' })).toBeInTheDocument();
+    expect(screen.getByTestId('summary-running')).toHaveTextContent('running well');
+  });
+
+  it('says how many disks are healthy', () => {
+    const disk = (id: string, health: string) =>
+      resource({
+        id,
+        type: 'physical_disk',
+        name: id,
+        parentId: 'node-1',
+        physicalDisk: { health },
+      } as unknown as Partial<Resource>);
+    state.resources = () => [...estate(), disk('d-1', 'PASSED'), disk('d-2', 'PASSED')];
+    open();
+    expect(screen.getByTestId('summary-facts')).toHaveTextContent('All 2 healthy');
+    cleanup();
+    state.resources = () => [...estate(), disk('d-1', 'PASSED'), disk('d-2', 'UNKNOWN')];
+    open();
+    expect(screen.getByTestId('summary-facts')).toHaveTextContent('Health not reported: 1');
   });
 
   it('is the start page only for someone who asks for it', () => {
