@@ -810,6 +810,7 @@ func (m *Manager) HandleHostOnline(host models.Host) {
 	alertID := canonicalConnectivityStateID(resourceKey)
 
 	m.mu.Lock()
+	delete(m.silentReporters, resourceKey)
 	exists := m.hasActiveAlertNoLock(alertID)
 	// The host was observed online: a healthy observation ends any
 	// in-flight offline confirmation run in the core.
@@ -928,6 +929,10 @@ func (m *Manager) HandleHostTelemetryExpired(host models.Host) {
 	if host.ID == "" {
 		return
 	}
+
+	m.mu.Lock()
+	m.silentReporters[hostResourceID(host.ID)] = host.ID
+	m.mu.Unlock()
 
 	// Expiry interrupts timing, not the separate connectivity confirmation.
 	// Once a linked agent is known to be silent, only Proxmox's readings can

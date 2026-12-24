@@ -2541,6 +2541,8 @@ func (m *Monitor) Start(ctx context.Context, wsHub *websocket.Hub) {
 		go m.retryFailedConnections(ctx)
 	}
 
+	m.expectSilentHostAgents()
+
 	// Do an immediate poll on start.
 	if mock.IsMockEnabled() {
 		if keepRealPolling {

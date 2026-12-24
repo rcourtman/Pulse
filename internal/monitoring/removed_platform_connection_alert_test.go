@@ -267,3 +267,20 @@ func TestAlertsWithoutConnectionResolveWithTheLastPlatformConnection(t *testing.
 	m.publish()
 	m.assertAlertNames(t, "with no connection left")
 }
+
+// A connection deleted while its last inventory is still being published must
+// not make its alerts forget where they came from.
+func TestPlatformConnectionDeletedDuringARefreshResolvesItsAlerts(t *testing.T) {
+	f := newPlatformConnectionFixture(t)
+	m := f.startWithProblems(t)
+	nas, vcenters := maps.Clone(m.nas.cachedRecordsByOrg["default"]), maps.Clone(m.vcenter.cachedRecordsByOrg["default"])
+
+	f.configure(t, "kept")
+	m.nas.syncConnections()
+	m.vcenter.syncConnections()
+	m.nas.cachedRecordsByOrg["default"], m.vcenter.cachedRecordsByOrg["default"] = nas, vcenters
+	m.publish()
+
+	m.observe(t)
+	m.assertAlertNames(t, "after the refresh", platformAlertNames("kept")...)
+}

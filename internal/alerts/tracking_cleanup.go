@@ -164,7 +164,7 @@ func (m *Manager) cleanupStaleMaps() {
 		alertID := effectiveAlertID(alert, storageKey)
 		// A threshold alert holding below its trigger is still observed
 		// even though LastSeen stays at its last breach.
-		if alert != nil && now.Sub(alert.lastObservedAt()) > staleThreshold {
+		if alert != nil && now.Sub(alert.lastObservedAt()) > staleThreshold && !m.reporterIsSilentNoLock(alert) {
 			staleAlerts = append(staleAlerts, alertID)
 		}
 	}
@@ -183,6 +183,7 @@ func (m *Manager) cleanupStaleMaps() {
 		diagnostic := staleAlertDiagnostic{
 			id: alertID, resourceName: alert.ResourceName, lastSeen: alert.LastSeen,
 		}
+		alert.Resolution = &AlertResolution{Reason: AlertResolutionNotChecked}
 		if clearedID, cleared := m.resolveActiveAlertNoLock(alertID); cleared {
 			diagnostic.clearedID = clearedID
 			resolved = append(resolved, diagnostic)

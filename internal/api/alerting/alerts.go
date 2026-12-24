@@ -376,6 +376,11 @@ func (h *AlertHandlers) UpdateAlertConfig(w http.ResponseWriter, r *http.Request
 	notificationMgr.SetInitialNotifyTarget(updatedConfig.Schedule.InitialNotify)
 	notificationMgr.SetNotifyOnResolve(updatedConfig.Schedule.NotifyOnResolve)
 
+	// Delivery is on from here even if the save below fails.
+	if !wasDelivering && deliversAlerts(updatedConfig) {
+		monitor.GetAlertManager().NotifyOpenAlerts()
+	}
+
 	// Save to persistent storage. Failure here used to be swallowed (logged
 	// and reported "success"), which let the in-memory state diverge from
 	// what was actually persisted. On the next restart or config reload,
@@ -385,10 +390,6 @@ func (h *AlertHandlers) UpdateAlertConfig(w http.ResponseWriter, r *http.Request
 		log.Error().Err(err).Msg("Failed to save alert configuration")
 		http.Error(w, fmt.Sprintf("Failed to save alert configuration: %v", err), http.StatusInternalServerError)
 		return
-	}
-
-	if !wasDelivering && deliversAlerts(updatedConfig) {
-		monitor.GetAlertManager().NotifyOpenAlerts()
 	}
 
 	if err := utils.WriteJSONResponse(w, map[string]interface{}{
@@ -429,6 +430,7 @@ func (h *AlertHandlers) ActivateAlerts(w http.ResponseWriter, r *http.Request) {
 	// Update config
 	monitor.GetAlertManager().UpdateConfig(config)
 	monitor.GetNotificationManager().SetEnabled(deliversAlerts(config))
+	monitor.GetAlertManager().NotifyOpenAlerts()
 
 	// Save to persistent storage
 	if err := monitor.GetConfigPersistence().SaveAlertConfig(config); err != nil {
@@ -436,8 +438,6 @@ func (h *AlertHandlers) ActivateAlerts(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
 		return
 	}
-
-	monitor.GetAlertManager().NotifyOpenAlerts()
 
 	log.Info().Msg("Alert notifications activated")
 

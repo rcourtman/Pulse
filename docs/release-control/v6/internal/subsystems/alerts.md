@@ -1716,7 +1716,10 @@ observed to clear. `reading_counts_cache` closes a VM memory
 alert that rested on a reading that may count cache. `docker_host_removed`
 closes the alerts of a Docker host that was removed from Pulse, and
 `agent_removed` those of a removed Pulse agent. `agent_silent` closes a storage
-operation alert whose agent stopped reporting. `moved_to_agent` describes a metric
+operation alert whose agent stopped reporting. `not_checked` closes an alert
+that nothing has checked for 24 hours, in the hourly `cleanupStaleMaps` sweep.
+The sweep leaves the alerts of an agent or Docker host known to be silent alone
+(`reporterIsSilentNoLock`), however long the silence lasts. `moved_to_agent` describes a metric
 alert whose resource's linked Pulse agent now owns the metric.
 `releaseCanonicalMetricAlert` is the disabled-threshold release extracted from
 `evaluateCanonicalMetricAlert`: a caller releasing a metric for any other
@@ -2101,8 +2104,8 @@ An invalid reading, a reading without a value, a configured sensor missing
 from the report, an empty inventory and telemetry expiry interrupt the run and
 hold a firing alert: the inventory carries no completeness state, so absence is
 not evidence of removal. The hold is not indefinite: like any alert, one with
-no observation for 24 hours is auto-resolved by the stale sweep as no longer
-monitored, and retention cleanup applies as usual. Removing, disabling or
+no observation for 24 hours is closed by the stale sweep as `not_checked`,
+unless its agent is known to be silent, and retention cleanup applies as usual. Removing, disabling or
 zeroing the override, switching off the host's or all agents' alerting, and
 removing the host resolve it and drop its pending run; cleanup walks active,
 reducer-pending and intent-pending state as well as configured overrides, so
@@ -3335,7 +3338,8 @@ critical one, through the ordinary delivery policy. Acknowledged alerts are left
 snooze, quiet hours and monitor-only still apply, and a warning sent before a pause is not
 repeated. Notification grouping combines them into one message per window. Before, only
 criticals were sent, and a warning that is not a metric is dispatched only when it fires, so
-it was never announced. `checkRateLimit` takes no hourly slot while delivery is off.
+it was never announced. `checkRateLimit` takes no hourly slot while delivery is off. The
+dispatch comes before the save, because delivery is on in memory even when the save fails.
 Proof: `internal/alerts/delivery_turned_on_test.go`.
 
 ### A deleted Proxmox guest's alerts resolve (24 December 2026)
@@ -3375,6 +3379,8 @@ connections that are no longer enabled: the connection's own alert and every ale
 resource that only that connection reported. While such a resource is in the inventory its
 alerts store the connection in `Alert.Connection` (`truenas:<id>` or `vmware:<id>`), so the
 match survives a restart. A resource with a second source, such as a Pulse agent, stores none.
+A connection missing from the poller's list while its last inventory is still published leaves
+the stored one alone.
 
 A resource that is only missing from the inventory closes nothing here, because apps, VMs and
 the boot pool are best-effort reads. The saved settings decide whether a connection is gone,
@@ -3627,7 +3633,9 @@ unsupported link coverage, and in-flight reports recheck current policy before
 applying their outcome. Newer reports, offline and removal invalidate older
 link updates and removals. Several linked agents contribute the union of their
 coverage; stale alert metadata alone never suppresses a node. The accepted
-short duplicate window remains restart-before-first-report. Manually linked sibling agents retain
+short duplicate window remains restart-before-first-report, and only for an
+agent Pulse has no saved record of: `ExpectSilentHostAgent` treats every saved
+linked agent as silent until its first report. Manually linked sibling agents retain
 their own alerts. Explicit host/inherited disk overrides beat `DiskFillByType`,
 as do direct filesystem overrides. A saved direct filesystem disable revokes
 summary disk ownership without a new agent report. Per-type defaults retain
@@ -3777,7 +3785,12 @@ sends a recovery for one that has passed. Removing the host closes the host's
 and its children's alerts with the `docker_host_removed` resolution, so an
 incident closes without anyone being told the container is healthy.
 `TestDockerHostOfflineKeepsContainerAlertsOpen` in
-`internal/alerts/docker_unobserved_recovery_test.go` pins all of this. `TestDockerContainerRecoveryWindowRestartsAfterReportingLeaseExpires` and
+`internal/alerts/docker_unobserved_recovery_test.go` pins all of this, and
+`internal/alerts/not_checked_alert_test.go` pins the long silence. A container
+that runs only since a moment ago, or waits for its next try, does not end its
+memory-kill or health alert, and a restart count that falls back starts again
+from zero, so a restart loop that goes on after a manual restart is still
+counted. `TestDockerContainerRecoveryWindowRestartsAfterReportingLeaseExpires` and
 `TestDockerContainerSustainedForRunRestartsAfterReportingLeaseExpires` in
 `internal/alerts/docker_telemetry_gap_test.go` pin this.
 Snapshot and backup-age alert evaluation now lives in

@@ -2397,6 +2397,17 @@ func (m *Monitor) recentStandaloneHostContinuityEntries() []config.HostContinuit
 	return m.hostContinuityStore.RecentEntries(m.hostContinuitySince(time.Now().UTC()))
 }
 
+// expectSilentHostAgents tells the alert manager which agents have not reported
+// since Pulse started. It runs before the first Proxmox poll.
+func (m *Monitor) expectSilentHostAgents() {
+	if m.alertManager == nil {
+		return
+	}
+	for _, entry := range m.recentStandaloneHostContinuityEntries() {
+		m.alertManager.ExpectSilentHostAgent(hostFromContinuityEntry(entry))
+	}
+}
+
 // RebuildTokenBindings reconstructs agent-to-token binding maps from the current
 // state of Docker hosts and host agents. This should be called after API tokens
 // are reloaded from disk to ensure bindings remain consistent with the new token set.
@@ -6280,7 +6291,8 @@ func (m *Monitor) evaluateHostAgents(now time.Time) {
 		window := hostAgentHealthWindow(entry.IntervalSeconds)
 		healthy := !entry.LastSeen.IsZero() && now.Sub(entry.LastSeen) <= window
 		m.state.SetConnectionHealth(hostConnectionPrefix+entry.HostID, healthy)
-		if healthy {
+		// The silence may be Pulse's own: it was not running to hear a report.
+		if healthy || now.Sub(m.startTime) <= window {
 			continue
 		}
 		host := hostFromContinuityEntry(entry)

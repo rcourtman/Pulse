@@ -27,7 +27,7 @@ const (
 	NotificationReasonOccurrenceUnavailable       = "occurrence_lifecycle_unavailable"
 	reasonRetainedFailedDeliveries                = "retained_failed_deliveries"
 	reasonRetainedDeadLetterDeliveries            = "retained_dead_letter_deliveries"
-	reasonDeliveriesRetrying                      = "deliveries_retrying"
+	NotificationReasonDeliveriesRetrying          = "deliveries_retrying"
 	reasonQueueStatsUnavailable                   = "queue_stats_unavailable"
 )
 
@@ -69,7 +69,7 @@ func ClassifyQueueHealth(stats map[string]int) DeliveryHealth {
 		reasonCodes = append(reasonCodes, reasonRetainedDeadLetterDeliveries)
 	}
 	if retrying > 0 {
-		reasonCodes = append(reasonCodes, reasonDeliveriesRetrying)
+		reasonCodes = append(reasonCodes, NotificationReasonDeliveriesRetrying)
 	}
 	if unsettled > 0 {
 		reasonCodes = append(reasonCodes, "notification_storage_unsettled")

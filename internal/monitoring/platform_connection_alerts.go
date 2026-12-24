@@ -76,12 +76,19 @@ func (m *Monitor) resolveRemovedPlatformConnectionAlerts(store resourceSourceIDS
 		read, _ := rosters[source].MonitoredConnectionIDs(providers.orgID, false)
 		for resourceID, sourceIDs := range store.SourceIDs(source, ids) {
 			connection := platformConnectionID(source, sourceIDs[0])
-			_, known := read[connection]
+			shared := false
 			for _, other := range sourceIDs[1:] {
-				known = known && platformConnectionID(source, other) == connection
+				shared = shared || platformConnectionID(source, other) != connection
 			}
-			if known {
+			if shared {
+				continue
+			}
+			if _, known := read[connection]; known {
 				present[resourceID] = string(source) + ":" + connection
+			} else {
+				// The connection was deleted after this inventory was read, so
+				// what the alert already remembers still holds.
+				delete(present, resourceID)
 			}
 		}
 	}
@@ -91,7 +98,7 @@ func (m *Monitor) resolveRemovedPlatformConnectionAlerts(store resourceSourceIDS
 	removed := make(map[alerts.PlatformAlertOwner]struct{})
 	for owner := range owners {
 		if _, ok := inventory[owner.ResourceID]; ok {
-			if connection := present[owner.ResourceID]; connection != owner.Connection {
+			if connection, settled := present[owner.ResourceID]; settled && connection != owner.Connection {
 				record[owner.ResourceID] = connection
 			}
 			continue

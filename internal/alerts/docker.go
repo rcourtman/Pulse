@@ -724,6 +724,7 @@ func (m *Manager) HandleDockerHostOnline(host models.DockerHost) {
 	alertID := canonicalConnectivityStateID(resourceID)
 
 	m.mu.Lock()
+	delete(m.silentReporters, resourceID)
 	exists := m.hasActiveAlertNoLock(alertID)
 	// The host was observed online: a healthy observation ends any
 	// in-flight offline confirmation run in the core.
@@ -797,6 +798,10 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 	}
 
 	m.interruptDockerHostContainerUsageMetricRuns(host.ID)
+
+	m.mu.Lock()
+	m.silentReporters[DockerHostResourceID(host.ID)] = host.ID
+	m.mu.Unlock()
 
 	m.mu.RLock()
 	if !m.config.Enabled {
@@ -1134,12 +1139,18 @@ func (m *Manager) checkDockerContainerHealth(host models.DockerHost, container m
 	// persisted value is no longer live health evidence; the runtime-state alert
 	// owns the non-running condition.
 	state := strings.ToLower(strings.TrimSpace(container.State))
+	if state == "restarting" {
+		return // Between two tries it is neither healthy nor stopped.
+	}
 	if state != "" && state != "running" {
 		m.clearDockerContainerHealthAlert(resourceID)
 		return
 	}
 
 	health := strings.ToLower(strings.TrimSpace(container.Health))
+	if health == "starting" && dockerJustRestartedContainer(container) {
+		return
+	}
 	if health == "" || health == "none" || health == "healthy" || health == "starting" {
 		m.clearDockerContainerHealthAlert(resourceID)
 		return
@@ -1251,6 +1262,12 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 		m.dockerRestartTracking[resourceID] = record
 		m.mu.Unlock()
 		return
+	}
+
+	// Docker counts from zero again once the container is restarted by hand or
+	// recreated.
+	if restartCount < record.lastCount {
+		record.lastCount = 0
 	}
 
 	// If restart count increased, track it
@@ -1380,7 +1397,7 @@ func (m *Manager) checkDockerContainerOOMKill(host models.DockerHost, container 
 			Int64("memoryUsage", container.MemoryUsage).
 			Int64("memoryLimit", container.MemoryLimit).
 			Msg("Docker container OOM killed")
-	} else {
+	} else if state != "restarting" && !dockerJustRestartedContainer(container) {
 		// Unknown reports from older agents and explicit false reports both fail
 		// closed. Exit code 137 proves SIGKILL only; it is not OOM evidence.
 		m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-oom-kill"))

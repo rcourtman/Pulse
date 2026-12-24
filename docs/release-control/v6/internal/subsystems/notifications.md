@@ -1379,7 +1379,11 @@ counts cannot be read. It also reports `degraded`, with `deliveries_retrying` an
 `retrying` count, while a pending or sending row has already failed four times.
 Retries now run for about half an hour before a dead letter, so waiting for the
 terminal state called an unreachable destination healthy all that time. The first
-three failures do not degrade health, and delivery or an operator retry clears it.
+three failures do not degrade health, and delivery or an operator retry clears it. A
+given-up delivery that is queued again counts only once it has been tried. While
+anything has been given up on, `deliveries_retrying` does not announce the
+delivery warning again, because the warning's own message to the broken
+destination is one of those retried.
 Proof: `internal/notifications/delivery_health_test.go`. The response
 must expose fixed reason codes and retention metadata rather than raw queue
 errors or notification content.
@@ -1965,7 +1969,8 @@ recovering. `moved_to_agent` means the metric now belongs to the resource's
 linked Pulse agent, `docker_host_removed` and `agent_removed` that the alert's
 Docker host or Pulse agent was removed from Pulse, and `agent_silent` that an
 alert about a rebuild or array check closed because its agent stopped
-reporting. Delivery is unchanged: the close
+reporting. `not_checked` means nothing had checked the alert for 24 hours.
+Delivery is unchanged: the close
 is still queued, gated on the firing receipt and sent, and PagerDuty still
 receives `resolve` for the alert's dedup key. Only the wording changes.
 `resolvedAlertMessage` gives the resolution's summary with the alert named
@@ -2697,8 +2702,9 @@ unchanged. Proof: `internal/notifications/email_template_test.go`.
 
 `notification_queue.db` and its `-wal` and `-shm` files are set to mode 0600 before SQLite
 opens them, because rows hold the destination settings used for a send. A volume that cannot
-store modes logs a warning and still delivers. The built-in Slack, Discord, Mattermost and
-Teams templates pass monitored names and messages through `slackText` or `chatText`, so a name
+store modes logs a warning and still delivers. The built-in Slack, Discord, Mattermost, Gotify
+and Teams templates pass monitored names and messages through `slackText` or `chatText`, so a name
 cannot mention a channel or show a disguised link. Mentions the user configured, Pulse's own
-link and custom templates are unchanged. Proof: `queue_files_test.go` and `chat_text_test.go`
+link and custom templates are unchanged. A refused webhook address is shown to the user, so the
+refusal leaves out the address itself and Pulse's DNS server. Proof: `queue_files_test.go` and `chat_text_test.go`
 in `internal/notifications/`.

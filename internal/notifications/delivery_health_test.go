@@ -132,7 +132,7 @@ func TestDeliveryStillRetryingIsNotHealthy(t *testing.T) {
 	for _, when := range []string{"waiting for the next retry", "during the next retry"} {
 		got := health()
 		if got.Status != DeliveryDegraded || got.Retrying != 1 || got.AttentionRequired != 1 ||
-			len(got.ReasonCodes) != 1 || got.ReasonCodes[0] != reasonDeliveriesRetrying {
+			len(got.ReasonCodes) != 1 || got.ReasonCodes[0] != NotificationReasonDeliveriesRetrying {
 			t.Fatalf("%s: %+v, want one delivery that needs attention", when, got)
 		}
 		fail()

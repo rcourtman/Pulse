@@ -43,6 +43,29 @@ func (m *Manager) markHostAgentSilent(host models.Host) bool {
 	return false
 }
 
+// ExpectSilentHostAgent treats a linked agent as silent until its first report.
+// After a restart Pulse knows such an agent only from its saved record, and the
+// first Proxmox readings would otherwise open a second alert for its problems.
+func (m *Manager) ExpectSilentHostAgent(host models.Host) {
+	if host.ID == "" || m.markHostAgentSilent(host) {
+		return
+	}
+	m.interruptHostUsageMetricRuns(host.ID)
+	m.interruptHostDiskTemperatureRuns(host.ID)
+}
+
+// reporterIsSilentNoLock reports whether alert belongs to a Pulse agent or a
+// Docker host known to have stopped reporting. Such an alert stays open for as
+// long as the silence lasts. Callers must hold m.mu.
+func (m *Manager) reporterIsSilentNoLock(alert *Alert) bool {
+	for resourceID, hostID := range m.silentReporters {
+		if alert.ResourceID == resourceID || strings.HasPrefix(alert.ResourceID, resourceID+"/") || hostRAIDAlertArrayKey(alert, hostID) != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // silentHostAgentUsageAlertNoLock returns a silent agent's open alert for one
 // of its linked node's usage metrics. The node's disk is its root filesystem.
 // Callers must hold m.mu.

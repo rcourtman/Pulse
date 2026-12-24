@@ -4905,6 +4905,10 @@ projections while retaining static topology/health evidence that remains in
 the live last-known host snapshot. After a server restart, durable continuity
 must still expire persisted operation alerts on the same accepted-telemetry
 lease, while the agent's other alerts stay open until it reports or is removed.
+Pulse was not running to hear those reports, so a saved agent's alerts expire no
+earlier than one reporting window after the monitor started. Before the first
+Proxmox poll, `expectSilentHostAgents` names the saved linked agents to the alert
+manager, so a node's first reading does not repeat an alert its dead agent holds.
 Missing telemetry then remains visible through the separate confirmed
 connectivity lifecycle.
 After a restart, a saved agent enrollment without a report in this monitor
