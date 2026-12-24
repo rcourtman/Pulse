@@ -46,10 +46,8 @@ class MapStaleHelpDocsTest(unittest.TestCase):
         self.assertIn("formatBackupAge = (iso?: string, nowMs = getServerNow())", drawer_src)
 
         for phrase in (
-            "Map freshness checks, the `Last sample <age>` pill, and inspector backup ages measure elapsed time against live Pulse server wall time",
-            "same-origin non-cached HTTP `Date` headers and WebSocket `pong` timestamps",
-            "re-evaluating as soon as a server clock sample arrives",
-            "Published releases through `v6.10.0` do not yet include this server-clock anchoring",
+            "The map, its `Last sample <age>` pill and backup ages use the Pulse server's clock",
+            "a wrong clock on your computer cannot make the whole map look stale",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)

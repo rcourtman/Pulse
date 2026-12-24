@@ -84,8 +84,9 @@ post raw API responses or network captures.
   alarms. If you already have access, check vCenter directly for current
   alarms.
 - **Proxmox → Backups:** **Protected at last read** in **Backup health**
-  is a retained total, not proof that scheduled backups are still
-  succeeding. Check which PVE or PBS source is stale in the page banner.
+  counts guests on a source that stopped reporting. It is a retained
+  total, not proof that scheduled backups are still succeeding. Check
+  which PVE or PBS source is stale in the page banner.
   Use **Coverage** for a workload's recorded protection and **By date**
   for the last recorded restore points. Keep any known exceptions with
   those counts. A fresh result from another source does not confirm

@@ -134,6 +134,18 @@ describe('AvailabilityDrawerHistory', () => {
     expect(screen.getByText('No outages')).toBeInTheDocument();
   });
 
+  it.each([
+    [1, false],
+    [2, true],
+  ])('marks revision %i as a config change: %s', async (revision, marked) => {
+    vi.spyOn(AvailabilityHistoryAPI, 'batch').mockResolvedValue(
+      makeHistoryResponse({ revisionBoundaries: [{ revision, at: '2026-11-23T22:00:00Z' }] }),
+    );
+    render(() => <AvailabilityDrawerHistory targetId="target-1" enabled />);
+    expect(await screen.findByTestId('availability-drawer-timeline')).toBeInTheDocument();
+    expect(screen.queryByText('Config changed') !== null).toBe(marked);
+  });
+
   it('shows a calm empty state when no history has been observed yet', async () => {
     vi.spyOn(AvailabilityHistoryAPI, 'batch').mockResolvedValue(
       makeHistoryResponse({

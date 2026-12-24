@@ -1252,6 +1252,9 @@ const getSortIndicator = (
   return direction === 'asc' ? '▲' : '▼';
 };
 
+const LAST_SEEN_HELP =
+  'When Pulse last heard from this machine. After an outage, an agent can still be sending readings it collected earlier.';
+
 const getCompactColumnLabel = (column: AgentMachineColumn): string => {
   switch (column.id) {
     case 'uptime':
@@ -1298,6 +1301,7 @@ const AgentMachineSortableHead: Component<{
             class="-my-3 inline-flex min-h-11 max-w-full items-center gap-1 truncate py-3 uppercase tracking-wider hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 sm:my-0 sm:min-h-0 sm:py-0"
             onClick={() => props.onSort(sortKey())}
             aria-label={`Sort by ${props.column.label}`}
+            title={props.column.id === 'lastSeen' ? LAST_SEEN_HELP : undefined}
           >
             <span class="truncate">
               <Show
@@ -1666,12 +1670,6 @@ export const AgentsMachinesTable: Component<{
             />
           }
         >
-          <Show when={tableState.filtered().some((machine) => !isAgentlessMachine(machine))}>
-            <p class="text-xs text-muted">
-              For Pulse Agent machines, Last seen does not tell you when readings were collected.
-              After an outage, a recent time can reflect a queued report.
-            </p>
-          </Show>
           <PlatformTableShell
             title="Machines"
             tableClass="min-w-full table-fixed text-xs md:min-w-[840px]"

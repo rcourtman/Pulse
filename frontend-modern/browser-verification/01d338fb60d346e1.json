@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "520a151ea806883b9f7beb8837e408050481abf1",
+  "verified_at": "2026-12-24T12:58:41Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/NodeCredentialSlot.tsx",
+    "frontend-modern/src/components/Settings/NodeModalSetupGuideSection.tsx",
+    "frontend-modern/src/components/Settings/nodeModalModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/NodeCredentialSlot.tsx": "083694a4de95fee09ce699e907162ff9f24c11ad9434b3b6665bbfa8740e5872",
+    "frontend-modern/src/components/Settings/NodeModalSetupGuideSection.tsx": "5e30bb8e693ce60e1a26f73a7ab3412a6b569c6e5beace6e6dd204c9a360b9d0",
+    "frontend-modern/src/components/Settings/nodeModalModel.ts": "6bde1e433146d6875dea8580d7d79fb52988082ac4300df8832abfe59b61bda8"
+  },
+  "routes": [
+    "/settings/infrastructure?add=pve"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production builds of the base and of this change with the same stubbed data: one connected PBS server named backup-1. Chromium at 1440x1000 in light, and at 390x844 in dark with touch. No page errors and no overflow in the page or the dialog.",
+    "Connect via API: a notice above the existing choice names backup-1 and says ticking it gives the token less access. The box stays off. The base build shows only the box.",
+    "Manual Token Setup: the same notice and choice sit above the storage command. The base build always shows that command and has no choice there.",
+    "No connected PBS server: the notice is absent (unit test).",
+    "Stubbed evidence only: no real Pulse server, Proxmox node, PBS server or token was used. Host Telemetry Agent uses the same block and was not captured."
+  ],
+  "interactions": [
+    "Ticked and unticked the box with raw mouse clicks on both paths at both widths: it moved less than half a pixel.",
+    "Ticked it in Manual Token Setup: the PVEDatastoreAdmin command and its sentence in the note disappeared."
+  ]
+}

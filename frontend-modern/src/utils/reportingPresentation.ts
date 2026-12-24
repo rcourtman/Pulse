@@ -7,11 +7,11 @@ export function getReportingGenerateSuccessMessage(): string {
 }
 
 export function getReportingGenerateErrorMessage(): string {
-  return 'Failed to generate report';
+  return 'Pulse could not generate the report. Try again. If it keeps failing, check the Pulse server logs.';
 }
 
 export function getReportingCatalogErrorMessage(): string {
-  return 'Failed to load reporting surfaces';
+  return 'Pulse could not load the report options. Retry to load them again.';
 }
 
 export function getReportingInventoryExportSuccessMessage(): string {
@@ -19,7 +19,7 @@ export function getReportingInventoryExportSuccessMessage(): string {
 }
 
 export function getReportingInventoryExportErrorMessage(): string {
-  return 'Failed to generate VM inventory export';
+  return 'Pulse could not generate the VM inventory export. Try again. If it keeps failing, check the Pulse server logs.';
 }
 
 export function formatReportingFilenameDate(date: Date, style: 'utc_yyyymmdd'): string {

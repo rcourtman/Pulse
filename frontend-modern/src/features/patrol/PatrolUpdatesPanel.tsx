@@ -83,7 +83,10 @@ export const PatrolUpdatesPanel: Component = () => {
   const location = useLocation();
   const Name = usePatrolResourceName();
   const now = useRelativeTimeNow();
-  const [subjects, setSubjects] = createSignal<PatrolUpdateSubject[] | null>(null);
+  // A reload with nothing new keeps the rows, and with them an open dialog and the focus.
+  const [subjects, setSubjects] = createSignal<PatrolUpdateSubject[] | null>(null, {
+    equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
   const [draft, setDraft] = createSignal<Draft | null>(null);
   const [progress, setProgress] = createSignal('');
   const [stopping, setStopping] = createSignal('');

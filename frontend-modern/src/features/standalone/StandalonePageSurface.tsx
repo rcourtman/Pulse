@@ -84,12 +84,18 @@ export const StandalonePostureCard: Component<{
     if (props.summary.unknown > 0) {
       return `${props.summary.unknown} ${props.noun}${props.summary.unknown === 1 ? '' : 's'} awaiting status`;
     }
+    if (props.summary.paused) {
+      return props.summary.normal > 0
+        ? `${props.summary.normal} ${props.noun}${props.summary.normal === 1 ? '' : 's'} reporting normally`
+        : `All ${props.noun}s paused`;
+    }
     return `All ${props.summary.total} ${props.noun}${props.summary.total === 1 ? '' : 's'} reporting normally`;
   };
   const tone = (): MetadataBadgeTone => {
     if (props.summary.critical > 0) return 'danger';
     if (props.summary.warning > 0) return 'warning';
     if (props.summary.unknown > 0) return 'info';
+    if (props.summary.normal === 0) return 'muted';
     return 'success';
   };
   const latestUpdate = () =>
@@ -128,6 +134,7 @@ export const StandalonePostureCard: Component<{
           <Show when={props.summary.unknown > 0}>
             <span>{props.summary.unknown} unknown</span>
           </Show>
+          <Show when={props.summary.paused}>{(paused) => <span>{paused()} paused</span>}</Show>
           <span>latest data {latestUpdate()}</span>
         </div>
       </div>

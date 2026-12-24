@@ -17,10 +17,12 @@ const found = vi.hoisted(() => ({
   error: null as string | null,
 }));
 const access = vi.hoisted(() => ({ canManage: true }));
-const build = vi.hoisted(() => ({ summary: false }));
+const build = vi.hoisted(() => ({ summary: false, preview: false, shown: true }));
 
 vi.mock('@/utils/featureReleases', () => ({
   isFeatureAvailable: (feature: string) => feature !== 'summary' || build.summary,
+  isFeatureInPreview: (feature: string) => feature === 'patrolWithoutAI' && build.preview,
+  getFeatureAvailability: () => (build.shown ? 'on' : 'off'),
 }));
 vi.mock('@/api/patrol', () => api);
 vi.mock('@/stores/aiIntelligence', () => ({
@@ -45,6 +47,7 @@ vi.mock('../patrolSessionAccess', () => ({
   sessionCanOpenPatrolSettingsLinks: () => access.canManage,
 }));
 
+import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { describePatrolPresence } from '../patrolPresence';
 import { PatrolHandledPanel, PatrolLogPanel } from '../PatrolLogPanel';
@@ -445,6 +448,26 @@ describe('where Summary lists what needs you', () => {
 });
 
 describe('the Patrol page header', () => {
+  afterEach(() => {
+    build.preview = false;
+    build.shown = true;
+    aiAvailabilityStore.clear();
+  });
+
+  it.each([
+    { ai: false, preview: true, shown: true, tagged: true },
+    { ai: true, preview: true, shown: true, tagged: false },
+    { ai: false, preview: true, shown: false, tagged: false },
+    { ai: false, preview: false, shown: true, tagged: false },
+  ])('AI $ai, in preview $preview, in this build $shown: tagged is $tagged', async (at) => {
+    build.preview = at.preview;
+    build.shown = at.shown;
+    aiAvailabilityStore.setEnabled(at.ai);
+    await show(PatrolPageHeader);
+    expect(screen.getByRole('heading', { level: 1, name: 'Patrol' })).toBeInTheDocument();
+    expect(screen.queryAllByText('Preview')).toHaveLength(at.tagged ? 1 : 0);
+  });
+
   it('says how things are in one sentence, and looks again on request', async () => {
     api.changePatrolRounds.mockResolvedValue(round({ attention: 0, resources: [] }));
     await show(PatrolPageHeader);

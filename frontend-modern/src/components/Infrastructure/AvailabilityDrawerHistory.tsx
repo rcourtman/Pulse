@@ -12,6 +12,7 @@ import ActivityIcon from 'lucide-solid/icons/activity';
 import ClockIcon from 'lucide-solid/icons/clock';
 import {
   AvailabilityHistoryAPI,
+  getAvailabilityConfigChanges,
   type AvailabilityHistoryBucket,
   type AvailabilityHistoryRange,
   type AvailabilityHistoryResponse,
@@ -322,7 +323,7 @@ const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (pr
   );
 
   const revisionBucketIndices = createMemo<Set<number>>(() => {
-    const boundaries = history()?.revisionBoundaries ?? [];
+    const boundaries = getAvailabilityConfigChanges(history());
     const list = buckets();
     const indices = new Set<number>();
     if (boundaries.length === 0 || list.length === 0) return indices;

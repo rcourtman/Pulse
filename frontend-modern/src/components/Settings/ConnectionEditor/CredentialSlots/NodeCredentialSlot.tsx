@@ -85,6 +85,16 @@ export const NodeCredentialSlot: Component<NodeCredentialSlotProps> = (props) =>
     get proxyAgentOptions() {
       return props.proxyAgentOptions;
     },
+    get connectedBackupServers() {
+      return props.settings
+        .pbsNodes()
+        .filter(
+          (node) =>
+            node.status === 'connected' &&
+            !('monitorBackups' in node && node.monitorBackups === false),
+        )
+        .map((node) => node.displayName || node.name);
+    },
     onClose: props.onCancel,
     onSave: handleSave,
     get securityStatus() {

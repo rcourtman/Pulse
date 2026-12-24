@@ -178,6 +178,28 @@ describe('AvailabilityFleetView', () => {
     );
   });
 
+  it('counts edits to a check, not its creation', () => {
+    const boundary = (revision: number) => ({ revision, at: '2026-08-30T10:30:00Z' });
+    render(() => (
+      <AvailabilityFleetView
+        resources={[resource(1), resource(2)]}
+        historyByTarget={
+          new Map([
+            ['target-1', { ...history(1), revisionBoundaries: [boundary(1)] }],
+            ['target-2', { ...history(2), revisionBoundaries: [boundary(1), boundary(2)] }],
+          ])
+        }
+        historyLoading={false}
+      />
+    ));
+    expect(
+      screen.getByRole('button', { name: 'Open details for Service 1' }),
+    ).not.toHaveTextContent(/revision/);
+    expect(screen.getByRole('button', { name: 'Open details for Service 2' })).toHaveTextContent(
+      '1 revision',
+    );
+  });
+
   it('makes each tile a disclosure for the shared drawer, closed by a second click', () => {
     render(() => (
       <AvailabilityFleetView

@@ -346,6 +346,18 @@ agent registration.
 This does not change the watch's thresholds or make this estate gating. The
 observations are synthetic, not an installed LXC memory test.
 
+Its `compare-release-candidate` jobs measure what is about to ship. When a
+published, immutable `-rc.N` release has a higher version than the latest
+stable, they build that tag and stable from source and run the mock, agent and
+Proxmox estates with `main`'s harness, so every candidate meets the same setup.
+With several such candidates, the most recently published one is measured. Each
+summary names both releases and reports memory, CPU and disk writes. The
+evidence is kept as `memory-release-candidate-<estate>`. They run only inside
+this watch, never on a pull request. No release job waits for them, and the
+scheduled issue reporter does not read them, so they cannot hold a release. A
+candidate promoted before the next daily run is not measured, and betas are
+covered only by the `main` comparison. Without a newer candidate the jobs skip.
+
 `dependency-advisory-watch.yml` strictly audits the product frontend on
 `main` every day. A newly disclosed advisory can affect an unchanged lockfile;
 it may only warn on an unrelated pull request, but it fails this watch.

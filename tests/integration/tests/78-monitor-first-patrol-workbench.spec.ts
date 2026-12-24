@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test as base, type Page } from "@playwright/test";
 
+import { buildShowsFeature } from "./feature-release";
 import {
   createAuthenticatedStorageState,
   openPatrolAlertReview,
@@ -653,9 +654,12 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
     await expect(
       desktopNav.getByRole("link", { name: "Proxmox" }),
     ).toBeVisible();
+    // Where Summary lists what needs somebody, Patrol's tab has no count.
     await expect(
       desktopNav.getByRole("link", {
-        name: /Patrol: \d+ things? needs? you in Patrol/,
+        name: (await buildShowsFeature(page, "summary"))
+          ? /^Patrol$/
+          : /Patrol: \d+ things? needs? you in Patrol/,
       }),
     ).toBeVisible();
     await expect(
@@ -843,9 +847,12 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
 
     await primaryNavigationLink(page, /Patrol/).click();
     await expect(page).toHaveURL(/\/patrol$/);
+    const list = (await buildShowsFeature(page, "summary"))
+      ? "What Patrol found"
+      : "Needs you";
     await expect(
       page
-        .getByRole("region", { name: "Needs you" })
+        .getByRole("region", { name: list })
         .getByText("High CPU pressure on pve-main"),
     ).toBeVisible();
     await expect(
