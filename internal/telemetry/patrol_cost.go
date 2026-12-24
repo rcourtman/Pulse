@@ -61,18 +61,6 @@ func AIProviderClassValues() []string {
 	}
 }
 
-// PatrolInputTokenBucketValues is the closed export vocabulary for
-// pulse_intelligence_patrol_input_tokens_bucket_30d.
-func PatrolInputTokenBucketValues() []string {
-	return []string{PatrolTokenBucketZero, PatrolInputTokensUnder1M, PatrolInputTokens1M5M, PatrolInputTokens5M20M, PatrolInputTokens20MPlus}
-}
-
-// PatrolOutputTokenBucketValues is the closed export vocabulary for
-// pulse_intelligence_patrol_output_tokens_bucket_30d.
-func PatrolOutputTokenBucketValues() []string {
-	return []string{PatrolTokenBucketZero, PatrolOutputTokensUnder100K, PatrolOutputTokens100K500K, PatrolOutputTokens500K2M, PatrolOutputTokens2MPlus}
-}
-
 // PatrolInvestigationOutcomeBucketValues lists every outcome bucket in the
 // order the Ping fields are declared.
 func PatrolInvestigationOutcomeBucketValues() []string {

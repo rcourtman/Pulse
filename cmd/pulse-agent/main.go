@@ -2276,27 +2276,3 @@ func applyRemoteSettings(cfg *Config, settings map[string]interface{}, logger *z
 		}
 	}
 }
-
-func remoteDurationSetting(settings map[string]interface{}, key string) (time.Duration, bool) {
-	value, ok := settings[key]
-	if !ok {
-		return 0, false
-	}
-
-	switch typed := value.(type) {
-	case string:
-		parsed, err := time.ParseDuration(typed)
-		if err != nil {
-			return 0, false
-		}
-		return parsed, true
-	case float64:
-		return time.Duration(typed * float64(time.Second)), true
-	case int:
-		return time.Duration(typed) * time.Second, true
-	case int64:
-		return time.Duration(typed) * time.Second, true
-	default:
-		return 0, false
-	}
-}

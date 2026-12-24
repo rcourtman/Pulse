@@ -124,7 +124,7 @@ func TestCollectDisks_DeviceDeduplication(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	disks := collectDisks(ctx, nil)
+	disks := collectDisksWithIncludes(ctx, nil, nil)
 
 	// Should have exactly 2 disks: /volume1 (deduplicated) and /mnt/backup
 	if len(disks) != 2 {
@@ -190,7 +190,7 @@ func TestCollectDisksExcludesFreeBSDFdescfsBeforeUsage(t *testing.T) {
 		}, nil
 	}
 
-	disks := collectDisks(context.Background(), []string{"/var/run/samba/fd"})
+	disks := collectDisksWithIncludes(context.Background(), []string{"/var/run/samba/fd"}, nil)
 	if len(disks) != 1 || disks[0].Mountpoint != "/" {
 		t.Fatalf("excluded fdescfs mount was reported: %+v", disks)
 	}
@@ -227,7 +227,7 @@ func TestCollectDisksSkipsMacOSHiddenMountsBeforeUsage(t *testing.T) {
 		return &godisk.UsageStat{Path: path, Total: 1000, Used: 400, Free: 600, UsedPercent: 40}, nil
 	}
 
-	disks := collectDisks(context.Background(), nil)
+	disks := collectDisksWithIncludes(context.Background(), nil, nil)
 	got := make([]string, 0, len(disks))
 	for _, disk := range disks {
 		got = append(got, disk.Mountpoint)
@@ -270,7 +270,7 @@ func TestCollectDisksReportsHowFullTheWholeMacDiskIs(t *testing.T) {
 	}
 	diskUsage = func(context.Context, string) (*godisk.UsageStat, error) { return reading, nil }
 
-	disks := collectDisks(context.Background(), nil)
+	disks := collectDisksWithIncludes(context.Background(), nil, nil)
 	if len(disks) != 1 {
 		t.Fatalf("disks = %+v, want one", disks)
 	}
@@ -283,7 +283,7 @@ func TestCollectDisksReportsHowFullTheWholeMacDiskIs(t *testing.T) {
 
 	// Space other filesystems hold back is not used space, so they keep their own figures.
 	fstype = "ext4"
-	if got := collectDisks(context.Background(), nil)[0]; got.UsedBytes != systemVolume || got.Usage != 83.5 {
+	if got := collectDisksWithIncludes(context.Background(), nil, nil)[0]; got.UsedBytes != systemVolume || got.Usage != 83.5 {
 		t.Fatalf("ext4 disk = used %d, %.1f%%, want the reading unchanged", got.UsedBytes, got.Usage)
 	}
 }
@@ -293,7 +293,7 @@ func TestCollectDisksAccountsForAllOfARealMacDisk(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("needs a Mac")
 	}
-	for _, disk := range collectDisks(context.Background(), nil) {
+	for _, disk := range collectDisksWithIncludes(context.Background(), nil, nil) {
 		if disk.Mountpoint == "/" {
 			if disk.UsedBytes+disk.FreeBytes != disk.TotalBytes {
 				t.Fatalf("used %d + free %d leaves part of the %d byte disk unexplained", disk.UsedBytes, disk.FreeBytes, disk.TotalBytes)

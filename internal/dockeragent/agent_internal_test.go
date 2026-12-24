@@ -143,9 +143,9 @@ func TestNormalizeTargetsInvalid(t *testing.T) {
 
 func TestNormalizeTargetURL(t *testing.T) {
 	t.Parallel()
-	normalized, err := normalizeTargetURL(" HTTPS://Pulse.EXAMPLE.com:443/api/ ")
+	normalized, err := normalizeTargetURLWithPolicy(" HTTPS://Pulse.EXAMPLE.com:443/api/ ", true, false)
 	if err != nil {
-		t.Fatalf("normalizeTargetURL returned error: %v", err)
+		t.Fatalf("normalizeTargetURLWithPolicy returned error: %v", err)
 	}
 	if normalized != "https://pulse.example.com:443/api" {
 		t.Fatalf("unexpected normalized URL %q", normalized)
@@ -154,9 +154,9 @@ func TestNormalizeTargetURL(t *testing.T) {
 
 func TestNormalizeTargetURLAllowsLocalNetworkHTTP(t *testing.T) {
 	t.Parallel()
-	normalized, err := normalizeTargetURL(" http://10.0.0.5:7655/api/ ")
+	normalized, err := normalizeTargetURLWithPolicy(" http://10.0.0.5:7655/api/ ", true, false)
 	if err != nil {
-		t.Fatalf("normalizeTargetURL returned error: %v", err)
+		t.Fatalf("normalizeTargetURLWithPolicy returned error: %v", err)
 	}
 	if normalized != "http://10.0.0.5:7655/api" {
 		t.Fatalf("unexpected normalized URL %q", normalized)
@@ -165,7 +165,7 @@ func TestNormalizeTargetURLAllowsLocalNetworkHTTP(t *testing.T) {
 
 func TestNormalizeTargetURLRejectsPublicHTTP(t *testing.T) {
 	t.Parallel()
-	if _, err := normalizeTargetURL("http://pulse.example.com:7655/api"); err == nil {
+	if _, err := normalizeTargetURLWithPolicy("http://pulse.example.com:7655/api", true, false); err == nil {
 		t.Fatal("expected public HTTP Pulse target to be rejected")
 	}
 }
@@ -2108,7 +2108,7 @@ func TestSummarizeManualUpdateCheckSkipsUncheckableImages(t *testing.T) {
 		{UpdateStatus: &agentsdocker.UpdateStatus{UpdateAvailable: true, CurrentDigest: "sha256:a"}},
 		{UpdateStatus: &agentsdocker.UpdateStatus{Error: "authentication required"}},
 	}}
-	got := summarizeManualUpdateCheck(report)
+	got := summarizeManualUpdateCheckWithDeferred(report, 0)
 	want := "Container update check completed: 2 checked, 1 updates available, 2 skipped, 1 registry errors"
 	if got != want {
 		t.Fatalf("summary = %q, want %q", got, want)

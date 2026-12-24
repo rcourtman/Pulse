@@ -79,14 +79,6 @@ type proxmoxLXCConfigMount struct {
 	Path   string
 }
 
-// CollectProxmoxLXCFilesystemsLocal runs the bounded, node-local Proxmox LXC
-// filesystem collector with the production system collector. It exists for
-// the root-only typed helper, whose caller cannot supply VMIDs, paths, command
-// names, or arguments.
-func CollectProxmoxLXCFilesystemsLocal(ctx context.Context) *agentshost.ProxmoxLXCInventory {
-	return CollectProxmoxLXCFilesystemsLocalResult(ctx).Inventory
-}
-
 // CollectProxmoxLXCFilesystemsLocalResult exposes applicability and completeness
 // to the fixed local helper provider. It never accepts caller-selected VMIDs,
 // paths, executables, or command arguments.
