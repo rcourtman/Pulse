@@ -9,6 +9,11 @@ import sys
 from pathlib import Path
 
 
+_UNRELEASED_NOTES = (
+    Path(__file__).resolve().parents[2] / "docs" / "releases" / "RELEASE_NOTES_UNRELEASED.md"
+)
+
+
 class ReleaseBodyIntegrityError(ValueError):
     """Raised when release-note Markdown is not safe to publish."""
 
@@ -530,6 +535,46 @@ def sanitize_release_notes(raw_text: str, version: str) -> str:
     return _collapse_blank_lines(text)
 
 
+def unreleased_upgrade_sections(unreleased: str, version: str) -> list[tuple[str, str]]:
+    """The level-three upgrade notes written for this release line, as (heading, Markdown).
+
+    RELEASE_NOTES_UNRELEASED.md outlives each release, so a section ships only with the version it
+    names: `v6.12.0` in its heading or text covers v6.12.0 and its prereleases.
+    """
+    core = _release_core(version)
+    upgrade = re.search(
+        r"(?ms)^## Upgrade notes[ \t]*\n(.*?)(?=^## |\Z)", _normalize_newlines(unreleased)
+    )
+    if core is None or upgrade is None:
+        return []
+    names_release = re.compile(rf"\bv{core[0]}\.{core[1]}\.{core[2]}(?![0-9])")
+    sections = re.findall(r"(?ms)^(### .*?)(?=^### |\Z)", upgrade.group(1))
+    return [
+        (section.splitlines()[0].strip(), section.strip())
+        for section in sections
+        if names_release.search(section)
+    ]
+
+
+def carry_upgrade_notes(notes: str, unreleased: str, version: str) -> str:
+    """Add this release's unreleased upgrade notes under Before you upgrade, once."""
+    present = {line.strip().casefold() for line in notes.splitlines()}
+    carried = [
+        section
+        for heading, section in unreleased_upgrade_sections(unreleased, version)
+        if heading.casefold() not in present
+    ]
+    if not carried:
+        return notes
+    block = "\n\n".join(carried)
+    section = re.search(r"(?ims)^## Before you upgrade[ \t]*\n.*?(?=^## |\Z)", notes)
+    if section is None:
+        return f"{notes.rstrip()}\n\n## Before you upgrade\n\n{block}\n"
+    return _collapse_blank_lines(
+        f"{notes[:section.end()].rstrip()}\n\n{block}\n\n{notes[section.end():]}"
+    )
+
+
 def server_installer_fallback(target: str, docs_version: str) -> str:
     return (
         "On Proxmox community-scripts containers, or if you cannot confirm who installed "
@@ -705,7 +750,11 @@ def main() -> int:
 
         raw_text = Path(args.release_notes_file).read_text(encoding="utf-8")
         validate_release_notes_shape(raw_text, args.version)
-        sanitized = sanitize_release_notes(raw_text, args.version).rstrip("\n")
+        sanitized = carry_upgrade_notes(
+            sanitize_release_notes(raw_text, args.version),
+            _UNRELEASED_NOTES.read_text(encoding="utf-8"),
+            args.version,
+        ).rstrip("\n")
         sections = [sanitized]
         if args.release_visuals_file:
             release_visuals = Path(args.release_visuals_file).read_text(
