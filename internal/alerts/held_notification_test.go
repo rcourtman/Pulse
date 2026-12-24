@@ -94,3 +94,71 @@ func TestOutageHeldByHourlyLimitIsAnnouncedWhenTheHourPasses(t *testing.T) {
 		t.Fatalf("%d notifications once the hour passed with the storage still down, want 3", rig.delivered.Load())
 	}
 }
+
+// A snoozed alert is still polled. Those polls must neither use up the hourly
+// limit, which would keep the alert quiet after the snooze, nor forget that the
+// alert was announced, which would drop its recovery message.
+func TestSnoozedAlertKeepsItsNotificationState(t *testing.T) {
+	snoozed := func(t *testing.T) *steadyAlertRig {
+		rig := newSteadyAlertRig(t, ActivationActive, 5)
+		rig.poll(90)
+		rig.waitFor("first notification", func() bool { return rig.delivered.Load() == 1 })
+		if err := rig.m.SnoozeAlert(rig.activeAlertID(), "operator", time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		rig.ageLastNotification(10)
+		for range 15 {
+			rig.poll(90)
+		}
+		if err := rig.m.UnsnoozeAlert(rig.activeAlertID(), "operator"); err != nil {
+			t.Fatal(err)
+		}
+		return rig
+	}
+
+	t.Run("reminder resumes", func(t *testing.T) {
+		rig := snoozed(t)
+		rig.poll(90)
+		rig.drain()
+		if rig.delivered.Load() != 2 {
+			t.Fatalf("%d notifications after the snooze ended, want 2", rig.delivered.Load())
+		}
+	})
+
+	t.Run("recovery is still announced", func(t *testing.T) {
+		rig := snoozed(t)
+		resolved := make(chan *ResolvedAlert, 1)
+		rig.m.SetResolvedAlertCallback(func(alert *ResolvedAlert) { resolved <- alert })
+		rig.poll(10)
+		select {
+		case alert := <-resolved:
+			if rig.m.ShouldSuppressResolvedNotification(alert.Alert) {
+				t.Fatal("recovery of an announced alert is suppressed as never announced")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("alert did not resolve")
+		}
+	})
+
+	t.Run("critical raised while snoozed is announced afterwards", func(t *testing.T) {
+		rig := newSteadyAlertRig(t, ActivationActive, 0)
+		rig.poll(90)
+		rig.waitFor("first notification", func() bool { return rig.delivered.Load() == 1 })
+		if err := rig.m.SnoozeAlert(rig.activeAlertID(), "operator", time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		rig.poll(99)
+		if level := rig.m.GetActiveAlerts()[0].Level; level != AlertLevelCritical {
+			t.Fatalf("level = %s, want critical", level)
+		}
+		if err := rig.m.UnsnoozeAlert(rig.activeAlertID(), "operator"); err != nil {
+			t.Fatal(err)
+		}
+		rig.m.checkEscalations()
+		rig.m.checkEscalations()
+		rig.drain()
+		if rig.delivered.Load() != 2 {
+			t.Fatalf("%d notifications after the snooze ended, want 2", rig.delivered.Load())
+		}
+	})
+}

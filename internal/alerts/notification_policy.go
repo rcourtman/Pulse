@@ -261,6 +261,7 @@ func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *not
 		return false
 	}
 	if until, snoozed := alertSnoozeUntil(alert, m.policyNow()); snoozed {
+		m.holdNotificationNoLock(canonicalTrackingKeyForAlert(alert))
 		details := map[string]string(nil)
 		if until != nil {
 			details = map[string]string{"until": until.Format(time.RFC3339Nano)}
@@ -454,7 +455,7 @@ func (m *Manager) holdNotificationNoLock(trackingKey string) {
 }
 
 // sendHeldNotifications announces alerts whose notification came due during a
-// flapping pause or over the hourly limit, once that hold has ended. Most
+// flapping pause, a snooze or over the hourly limit, once that hold has ended. Most
 // alerts are dispatched only when they fire, so without this an outage that
 // outlasts the hold would never be announced.
 func (m *Manager) sendHeldNotifications() {

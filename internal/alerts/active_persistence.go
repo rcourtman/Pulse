@@ -807,7 +807,9 @@ func (m *Manager) scheduleRestoredCriticalAlert(alert *Alert, epoch uint64) {
 			var dispatchLogs notificationPolicyDiagnostics
 			m.mu.Lock()
 			if active, ok := m.getActiveAlertNoLock(a.ID); ok && active.StartTime.Equal(a.StartTime) {
-				m.dispatchAlertLocked(active, false, &dispatchLogs)
+				if _, snoozed := alertSnoozeUntil(active, m.policyNow()); !snoozed || active.LastNotified == nil {
+					m.dispatchAlertLocked(active, false, &dispatchLogs)
+				}
 			}
 			m.mu.Unlock()
 			dispatchLogs.emit()
