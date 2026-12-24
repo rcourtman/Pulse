@@ -467,6 +467,9 @@ PULSE_AUTH_PASS='%s'
 		config.Mu.Unlock()
 		unlockEnv()
 
+		// The user name stays: an older .env may not repeat it.
+		retireGeneratedSystemdCredentials(currentAuthUser, hashedPassword, "PULSE_AUTH_PASS")
+
 		log.Info().Msg("Password changed successfully")
 
 		// Invalidate all sessions for the username captured in the successful transaction.
