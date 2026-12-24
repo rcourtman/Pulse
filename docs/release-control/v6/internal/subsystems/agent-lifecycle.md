@@ -12977,3 +12977,10 @@ registration, commands, updates and reporting are unchanged.
 
 `internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
 container's status as unknown. What the node's agent checks and installs is unchanged.
+
+### The Windows token file is limited on every language (24 December 2026)
+
+`scripts/install.ps1` replaces the saved agent token file with a new one, limits it to
+SYSTEM and Administrators by SID, and only then writes the token. Group names are translated
+on localized Windows, so the old command could fail there without saying so. A failure now
+prints a warning and the install continues. Proof: `TestInstallPS1LimitsRuntimeTokenFile`.

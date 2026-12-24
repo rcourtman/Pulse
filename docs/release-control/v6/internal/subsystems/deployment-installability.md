@@ -4943,6 +4943,13 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+### The Windows token file is limited on every language (24 December 2026)
+
+`scripts/install.ps1` replaces the saved agent token file with a new one, limits it to
+SYSTEM and Administrators by SID, and only then writes the token. Group names are translated
+on localized Windows, so the old command could fail there without saying so. A failure now
+prints a warning and the install continues. Proof: `TestInstallPS1LimitsRuntimeTokenFile`.
+
 ### Browser helpers follow Patrol's page (23 December 2026)
 
 `tests/integration/tests/helpers.ts` opens the alert review from Patrol's Overview.

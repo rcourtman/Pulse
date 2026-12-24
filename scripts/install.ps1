@@ -886,12 +886,34 @@ function Write-RuntimeTokenFile {
     }
 
     New-Item -ItemType Directory -Path $StateDir -Force | Out-Null
-    Set-Content -Path $TokenFilePath -Value $Token -NoNewline -Encoding ASCII
-    try {
-        icacls.exe $TokenFilePath /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" | Out-Null
-    } catch {
-        Write-Host "Warning: Failed to tighten token file ACLs: $_" -ForegroundColor Yellow
+    # Start from a new, empty file and limit it before the token goes in. An
+    # existing file could belong to another user, who could open it up again.
+    # SIDs work on every Windows language; group names are translated.
+    $aclError = ""
+    for ($attempt = 1; $attempt -le 10; $attempt++) {
+        # A scanner or backup can hold the old file for a moment.
+        try {
+            if (Test-Path -LiteralPath $TokenFilePath) {
+                Remove-Item -LiteralPath $TokenFilePath -Force -ErrorAction Stop
+            }
+            New-Item -ItemType File -Path $TokenFilePath -ErrorAction Stop | Out-Null
+            $aclError = ""
+            break
+        } catch {
+            $aclError = "$_"
+            Start-Sleep -Milliseconds 200
+        }
     }
+    try {
+        $aclOutput = icacls.exe $TokenFilePath /inheritance:r /grant:r "*S-1-5-18:F" "*S-1-5-32-544:F" 2>&1
+        if ($LASTEXITCODE -ne 0) { $aclError = "$aclError $aclOutput".Trim() }
+    } catch {
+        $aclError = "$_"
+    }
+    if ($aclError) {
+        Write-Host "Warning: Could not limit the token file to administrators. Other users of this computer may be able to read ${TokenFilePath}: $aclError" -ForegroundColor Yellow
+    }
+    Set-Content -Path $TokenFilePath -Value $Token -NoNewline -Encoding ASCII
 }
 
 function Get-ConnectionStateValue {

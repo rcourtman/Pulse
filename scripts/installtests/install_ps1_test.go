@@ -1126,3 +1126,42 @@ func TestNativeLifecycleCollectorsUseCanonicalReleaseRecipe(t *testing.T) {
 		t.Fatal("version-only native collector fixture bypasses canonical executable identity")
 	}
 }
+
+// A token file left by an earlier install, or placed there by another user, can
+// carry any permissions. The installer must replace it with one that only
+// SYSTEM and Administrators can read, on every Windows language.
+func TestInstallPS1LimitsRuntimeTokenFile(t *testing.T) {
+	powerShell := nativeInstallerPowerShell(t)
+	installer, err := filepath.Abs(repoFile("scripts", "install.ps1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const command = `$ErrorActionPreference = 'Stop'
+$tree = [System.Management.Automation.Language.Parser]::ParseFile($env:PULSE_TEST_INSTALLER, [ref]$null, [ref]$null)
+$found = $tree.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Write-RuntimeTokenFile' }, $true)
+. ([scriptblock]::Create($found.Extent.Text))
+$StateDir = $env:PULSE_TEST_STATE_DIR
+$TokenFilePath = Join-Path $StateDir 'token'
+$Token = 'synthetic-token'
+Set-Content -LiteralPath $TokenFilePath -Value 'old'
+icacls.exe $TokenFilePath /grant '*S-1-1-0:F' | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'fixture permissions failed' }
+$output = Write-RuntimeTokenFile 6>&1
+if ("$output" -match 'Warning') { throw "$output" }
+$acl = Get-Acl -LiteralPath $TokenFilePath
+if (-not $acl.AreAccessRulesProtected) { throw 'token file still inherits permissions' }
+$sids = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value } | Sort-Object -Unique)
+if (($sids -join ',') -ne 'S-1-5-18,S-1-5-32-544') { throw "token file is open to other accounts: $sids" }
+$stored = [IO.File]::ReadAllText($TokenFilePath)
+if ($stored -ne $Token) { throw 'token was not stored' }
+[Console]::Out.WriteLine('TOKEN FILE CHECKED')`
+	cmd := nativeInstallerCommand(context.Background(), powerShell, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command)
+	cmd.Env = append(cmd.Environ(), "PULSE_TEST_INSTALLER="+installer, "PULSE_TEST_STATE_DIR="+t.TempDir())
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("token file check failed: %v\n%s", err, output)
+	}
+	if !strings.Contains(string(output), "TOKEN FILE CHECKED") {
+		t.Fatalf("token file check did not finish:\n%s", output)
+	}
+}
