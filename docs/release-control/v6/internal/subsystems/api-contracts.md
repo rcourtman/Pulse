@@ -15946,3 +15946,12 @@ Patrol had a problem with is now in a different state that isn't healthy, such a
 unhealthy container that stopped. Such an entry was sent as `cleared` before. Clients that
 don't know the kind can show it as a plain entry. Proof: `patrol_rounds_test.go`,
 `patrolRounds.test.tsx`.
+
+### Diagnostics follows a connection's disk settings (24 December 2026)
+
+`checkPhysicalDisks` in `internal/api/diagnostics.go` does not call Proxmox when physical
+disk monitoring is off or the connection reads disks only from Pulse Agent
+(`Pulse#4504`). `physicalDisks.testResult` then starts with "Not checked", with
+`nodesChecked` 0 and no node results. Nodes the connection leaves out are skipped and not
+counted. The payload shape is unchanged.
+Proof: `TestCheckPhysicalDisks_FollowsConnectionDiskSettings`.

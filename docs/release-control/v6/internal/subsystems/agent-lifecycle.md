@@ -13053,3 +13053,8 @@ line until the stuck process exits, so stuck processes do not pile up and the sa
 tool still works with other arguments. A stuck `nvidia-smi` is logged
 once, and GPU readings return by themselves. Proof: `internal/hostagent/sysinfo_test.go`,
 `internal/hostagent/agent_sensors_test.go`.
+
+### Diagnostics leaves agent-read disks alone (24 December 2026)
+
+For a connection that reads disks only from Pulse Agent, `internal/api/diagnostics.go` no
+longer asks Proxmox for the disk list. What the agent reads and reports is unchanged.
