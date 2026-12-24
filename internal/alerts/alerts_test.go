@@ -13863,6 +13863,24 @@ func TestCheckZFSPoolHealth(t *testing.T) {
 	})
 }
 
+func TestZFSDeviceAlertsClearWhenThePoolRecovers(t *testing.T) {
+	m := newTestManager(t)
+	check := func(pool models.ZFSPool) bool {
+		pool.Name = "tank"
+		m.checkZFSPoolHealth(models.Storage{ID: "pve1-tank", Name: "tank", Node: "pve1", ZFSPool: &pool})
+		return testHasActiveAlert(t, m, buildCanonicalStateID("pve1-tank/zfs-pool:tank/device:sdb", "pve1-tank/zfs-pool:tank/device:sdb-health"))
+	}
+	if !check(models.ZFSPool{State: "DEGRADED", Scan: "none requested", Devices: []models.ZFSDevice{{Name: "sdb", State: "FAULTED"}}}) {
+		t.Fatal("a faulted device raised no alert")
+	}
+	if !check(models.ZFSPool{State: "ONLINE"}) {
+		t.Fatal("cleared although the pool's details could not be read")
+	}
+	if check(models.ZFSPool{State: "ONLINE", Scan: "resilvered 1.2T with 0 errors"}) {
+		t.Fatal("the alert stayed open after the pool recovered")
+	}
+}
+
 func TestCheckPMGNodeQueues(t *testing.T) {
 	t.Parallel()
 	// t.Parallel()

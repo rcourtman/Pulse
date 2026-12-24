@@ -704,6 +704,18 @@ func TestMatchZFSPoolForStorageKeepsLocalMatches(t *testing.T) {
 			pools:   multiPool,
 			want:    nil,
 		},
+		{
+			name:    "dir storage on ext4 ignores an unrelated sole pool",
+			storage: models.Storage{Name: "local", Type: "dir", Path: "/var/lib/vz"},
+			pools:   map[string]*models.ZFSPool{"tank": tank},
+			want:    nil,
+		},
+		{
+			name:    "dir storage inside a pool mounted elsewhere",
+			storage: models.Storage{Name: "isos", Type: "dir", Path: "/mnt/tank/isos"},
+			pools:   map[string]*models.ZFSPool{"tank": tank},
+			want:    tank,
+		},
 	}
 
 	// A default ext4 install with one extra ZFS pool: LVM storage is never on it.
