@@ -375,6 +375,20 @@ describe('kubernetesPageModel', () => {
     ).toEqual(['newest-created', 'newer-first-seen', 'older']);
   });
 
+  it('orders a repeating event by its last occurrence, not its first', () => {
+    const repeating = makeResource({
+      id: 'repeating',
+      type: 'k8s-event',
+      kubernetes: { firstSeen: '2026-05-24T11:00:00Z', createdAt: '2026-05-24T14:00:00Z' },
+    });
+    const once = makeResource({
+      id: 'once',
+      type: 'k8s-event',
+      kubernetes: { firstSeen: '2026-05-24T13:00:00Z', createdAt: '2026-05-24T13:00:00Z' },
+    });
+    expect([once, repeating].sort(compareKubernetesEvents)).toEqual([repeating, once]);
+  });
+
   describe('mapKubernetesPodStatus', () => {
     it('escalates CrashLoopBackOff to danger regardless of phase', () => {
       const indicator = mapKubernetesPodStatus(

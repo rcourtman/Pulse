@@ -71,11 +71,16 @@ export function mapKubernetesEventSeverity(eventType: string | undefined): Statu
   };
 }
 
+// When an event last happened. An event's createdAt is its last occurrence. A
+// repeating one keeps its first-seen time, which can be an hour old while the
+// problem is still going on, so that is only a fallback.
+export const kubernetesEventObservedAt = (resource: Resource): string =>
+  asTrimmedString(resource.kubernetes?.createdAt) ||
+  asTrimmedString(resource.kubernetes?.eventTime) ||
+  asTrimmedString(resource.kubernetes?.firstSeen);
+
 const parseKubernetesEventObservedTime = (resource: Resource): number => {
-  const observed =
-    asTrimmedString(resource.kubernetes?.eventTime) ||
-    asTrimmedString(resource.kubernetes?.firstSeen) ||
-    asTrimmedString(resource.kubernetes?.createdAt);
+  const observed = kubernetesEventObservedAt(resource);
   if (!observed) return 0;
   const timestamp = Date.parse(observed);
   return Number.isFinite(timestamp) ? timestamp : 0;
