@@ -186,16 +186,11 @@ func DefaultConfig(dataDir string) StoreConfig {
 
 	return StoreConfig{
 		DBPath: dbPath,
-		// The table is clustered by resource, so every commit rewrites the
-		// newest leaf page of each resource it touches: write volume follows
-		// commits per resource, not data size. A 5-second flush committed each
-		// 30-second agent sample on its own, about 1.9 WAL pages per sample
-		// (34x the row data). Holding raw samples for a minute amortizes those
-		// page rewrites over more samples; on an agent-fed install total writes
-		// fell about 70%. Reads stay as fresh as before (see awaitFreshRead).
+		// Keep the one-minute batching and read freshness barriers even with
+		// time clustering. Frequent small commits would still rewrite active
+		// pages. See awaitFreshRead for requests that need newer samples.
 		// The buffer holds a full minute for about 1,000 monitored items
-		// (about 2.5 MB). At 10,000 samples a 900-item fleet filled it every
-		// 30 seconds, and a replay of that fleet's samples wrote 70% more. The
+		// (about 2.5 MB) and forces an early flush on larger fleets. The
 		// flush must stay well inside rawRollupMinAge so a minute is never
 		// rolled up before its samples land; Close still drains the buffer, so
 		// only a crash loses at most one interval.
@@ -387,7 +382,7 @@ type Store struct {
 	shutdownTimeoutNano         atomic.Int64
 	shutdownDeadlineNano        atomic.Int64
 	syncWaitWarnNano            atomic.Int64
-	clusteredMetrics            atomic.Bool
+	layout                      atomic.Uint32
 	startupMaintenanceActive    atomic.Bool
 	startupMaintenanceStartNano atomic.Int64
 	writeTxTimeout              atomic.Int64
@@ -421,6 +416,12 @@ type Store struct {
 	startupHook            func()
 	clusteredMigrationHook func(string)
 }
+
+// On the same agent batches, time blocks write about 103 WAL frames
+// per minute where the resource-first layout wrote 1,030. Scale the
+// former 4,000-frame trigger by that ratio to preserve sync cadence.
+// SQLite's passive checkpoint lets readers keep their current snapshots.
+const metricsCheckpointFrames = 400
 
 // NewStore creates a new metrics store with the given configuration
 func NewStore(config StoreConfig) (*Store, error) {
@@ -466,9 +467,7 @@ func NewStore(config StoreConfig) (*Store, error) {
 			// startup; as a per-connection pragma it replays as a header
 			// write on every new pool connection, which blocks connection
 			// creation behind the active writer (#1601).
-			// Checkpoint less aggressively so high-cardinality installs don't
-			// keep rewriting tiny WAL segments back into the main DB file.
-			"wal_autocheckpoint(4000)",
+			fmt.Sprintf("wal_autocheckpoint(%d)", metricsCheckpointFrames),
 		},
 	}.Encode()
 	rawDB, err := pdb.OpenSQLite(dsn)
@@ -601,11 +600,7 @@ func initializeNewMetricsDB(dbPath, busyTimeoutPragma string) error {
 func (s *Store) initSchema() error {
 	schema := `
 		-- Main metrics table
-		CREATE TABLE IF NOT EXISTS metrics (` + metricsTableColumns + `) WITHOUT ROWID;
-
-		-- Index for retention pruning
-		CREATE INDEX IF NOT EXISTS idx_metrics_tier_time 
-		ON metrics(tier, timestamp);
+		CREATE TABLE IF NOT EXISTS metrics (` + timeBlockTableColumns + `) WITHOUT ROWID;
 
 		-- Metadata table for tracking rollup state
 		CREATE TABLE IF NOT EXISTS metrics_meta (
@@ -619,12 +614,19 @@ func (s *Store) initSchema() error {
 		return fmt.Errorf("failed to create schema: %w", err)
 	}
 
-	clustered, err := metricsTableIsClustered(context.Background(), s.db.DB)
+	layout, err := inspectMetricsLayout(context.Background(), s.db.DB)
 	if err != nil {
 		return fmt.Errorf("inspect metrics physical layout: %w", err)
 	}
-	s.clusteredMetrics.Store(clustered)
-	if !clustered {
+	s.setMetricsLayout(layout)
+	if layout == metricsByTimeBlock {
+		if _, err := s.db.Exec(timeBlockSchema); err != nil {
+			return fmt.Errorf("initialize metrics time blocks: %w", err)
+		}
+	} else if _, err := s.db.Exec("CREATE INDEX IF NOT EXISTS idx_metrics_tier_time ON metrics(tier, timestamp)"); err != nil {
+		return err
+	}
+	if layout == metricsRowID {
 		// Existing rowid stores continue serving on their authoritative index
 		// until deferred maintenance can atomically replace the table.
 		if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_metrics_query_all
@@ -720,12 +722,12 @@ func (s *Store) existingRetiredMetricsIdentityIndexes() (existing []string, anyU
 func (s *Store) migrateMetricsIdentityIndex() error {
 	// Another handle may have completed the physical upgrade while this
 	// store's deferred maintenance was queued. Do not rebuild a redundant tree.
-	clustered, err := metricsTableIsClustered(context.Background(), s.db.DB)
+	layout, err := inspectMetricsLayout(context.Background(), s.db.DB)
 	if err != nil {
 		return fmt.Errorf("inspect metrics layout before identity migration: %w", err)
 	}
-	if clustered {
-		s.clusteredMetrics.Store(true)
+	if layout != metricsRowID {
+		s.setMetricsLayout(layout)
 		return nil
 	}
 	if err := s.replaceMetricsIdentityIndex(); err == nil {
@@ -1765,7 +1767,7 @@ func (s *Store) writeBatch(metrics []bufferedMetric) {
 	if len(metrics) == 0 {
 		return
 	}
-	sortMetricBatchByKey(metrics)
+	sortMetricBatchByKey(metrics, s.metricsLayout())
 	if len(metrics) < inputCount {
 		log.Debug().
 			Int("input_count", inputCount).
@@ -1786,6 +1788,12 @@ func (s *Store) writeBatch(metrics []bufferedMetric) {
 	maxAttempts := s.writeRetryAttempts()
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		retryable, written, rowErrors, firstRowErr, err := s.writeBatchOnce(metrics)
+		// A different Store can finish the swap after this worker has
+		// selected the old conflict target. The failed transaction rolled
+		// back in full. Retry once against the verified primary key.
+		if err != nil && isMetricsConflictTargetError(err) && s.refreshClusteredMetrics(err) {
+			retryable, written, rowErrors, firstRowErr, err = s.writeBatchOnce(metrics)
+		}
 		if err == nil {
 			if rowErrors > 0 {
 				if written > 0 {
@@ -1846,15 +1854,23 @@ func (s *Store) writeBatchOnce(metrics []bufferedMetric) (retryable bool, writte
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	stmt, err := tx.PrepareContext(ctx, `
-		INSERT INTO metrics (resource_type, resource_id, metric_type, value, timestamp, tier)
-		VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT(resource_type, resource_id, metric_type, tier, timestamp)
-		DO UPDATE SET
-			value = excluded.value,
-			min_value = COALESCE(excluded.min_value, min_value),
-			max_value = COALESCE(excluded.max_value, max_value)
-	`)
+	insert := `
+        INSERT INTO metrics (resource_type, resource_id, metric_type, value, timestamp, tier)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(resource_type, resource_id, metric_type, tier, timestamp)`
+	blocked := s.metricsLayout() == metricsByTimeBlock
+	if blocked {
+		insert = `
+            INSERT INTO metrics (resource_type, resource_id, metric_type, value, timestamp, tier, time_block)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(tier, time_block, resource_type, resource_id, timestamp, metric_type)`
+	}
+	stmt, err := tx.PrepareContext(ctx, insert+`
+        DO UPDATE SET
+            value = excluded.value,
+            min_value = COALESCE(excluded.min_value, min_value),
+            max_value = COALESCE(excluded.max_value, max_value)
+    `)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || ctx.Err() != nil {
 			return false, 0, 0, nil, fmt.Errorf("prepare metrics insert timed out: %w", err)
@@ -1864,13 +1880,21 @@ func (s *Store) writeBatchOnce(metrics []bufferedMetric) (retryable bool, writte
 	defer stmt.Close()
 
 	for _, m := range metrics {
-		_, err := stmt.ExecContext(ctx, m.resourceType, m.resourceID, m.metricType, m.value, m.timestamp.Unix(), string(m.tier))
+		ts := m.timestamp.Unix()
+		if blocked {
+			_, err = stmt.ExecContext(ctx, m.resourceType, m.resourceID, m.metricType, m.value, ts, string(m.tier), metricBlock(m.tier, ts))
+		} else {
+			_, err = stmt.ExecContext(ctx, m.resourceType, m.resourceID, m.metricType, m.value, ts, string(m.tier))
+		}
 		if err == nil {
 			written++
 			continue
 		}
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || ctx.Err() != nil {
 			return false, 0, 0, nil, fmt.Errorf("insert metric timed out: %w", err)
+		}
+		if isMetricsConflictTargetError(err) {
+			return false, 0, 0, nil, err
 		}
 		if isRetryableWriteError(err) {
 			return true, 0, 0, nil, fmt.Errorf("insert metric: %w", err)
@@ -1929,9 +1953,7 @@ func coalesceMetricBatch(metrics []bufferedMetric) []bufferedMetric {
 	return coalesced
 }
 
-// sortMetricBatchByKey orders a coalesced batch by the metrics table's primary
-// key (resource_type, resource_id, tier, timestamp, metric_type), which is also
-// the column order of the legacy rowid layout's query index.
+// sortMetricBatchByKey follows the physical key of the active layout.
 //
 // Samples arrive interleaved by report, so a minute's batch touches every
 // series' newest page many times over. One flush on a busy estate dirties more
@@ -1942,8 +1964,16 @@ func coalesceMetricBatch(metrics []bufferedMetric) []bufferedMetric {
 // For 30 agents and 240 containers this cut WAL bytes per minute flush by
 // about 39%, the same as raising the cache to 16 MiB, without the resident
 // memory a larger cache costs (#1803, #1966).
-func sortMetricBatchByKey(metrics []bufferedMetric) {
+func sortMetricBatchByKey(metrics []bufferedMetric, layout metricsLayout) {
 	slices.SortFunc(metrics, func(a, b bufferedMetric) int {
+		if layout == metricsByTimeBlock {
+			if c := cmp.Compare(a.tier, b.tier); c != 0 {
+				return c
+			}
+			if c := cmp.Compare(metricBlock(a.tier, a.timestamp.Unix()), metricBlock(b.tier, b.timestamp.Unix())); c != 0 {
+				return c
+			}
+		}
 		if c := strings.Compare(a.resourceType, b.resourceType); c != 0 {
 			return c
 		}
@@ -2058,17 +2088,17 @@ const queryAllBatchChunkSize = 500
 const maxRetainedNumberedSeries = 4096
 
 // QueryAllBatch retrieves all metric types for multiple resources of the same
-// type in a single query. Returns map[resourceID]map[metricType][]MetricPoint.
-// This avoids N+1 query patterns when loading charts for many resources.
-// Resource IDs are deduplicated and chunked to stay within SQLite limits.
+// type. Returns map[resourceID]map[metricType][]MetricPoint. Resource IDs are
+// deduplicated and chunked to stay within SQLite limits. Each chunk reads
+// a consistent snapshot across its resources and tiers.
 func (s *Store) QueryAllBatch(resourceType string, resourceIDs []string, start, end time.Time, stepSecs int64) (map[string]map[string][]MetricPoint, error) {
 	s.awaitFreshRead(resourceType, resourceIDs, nil)
 	return s.queryBatch(resourceType, resourceIDs, nil, start, end, stepSecs)
 }
 
 // QueryMetricTypesBatch retrieves only the requested metric types for multiple
-// resources of the same type in a single query. Passing no metricTypes falls
-// back to QueryAllBatch semantics.
+// resources of the same type. Passing no metricTypes falls back to
+// QueryAllBatch semantics.
 func (s *Store) QueryMetricTypesBatch(
 	resourceType string,
 	resourceIDs []string,
@@ -2356,7 +2386,9 @@ type retainedQueryShape struct {
 	resources, metrics     int
 	tiers                  [4]Tier
 	aggregate, groupSeries bool
-	valuesOnly, clustered  bool
+	valuesOnly             bool
+	layout                 metricsLayout
+	blocks                 readBlockCounts
 	packedSeries           bool
 	packedKnownMetrics     bool
 	exactWindow            bool
@@ -2375,8 +2407,8 @@ func retainedQuerySecondBounds(start, end time.Time, exactWindow bool) (int64, i
 	return start.Unix(), end.Unix()
 }
 
-func retainedQueryParameters(resourceType string, resourceIDs, metricTypes []string, start, end time.Time, stepSecs int64, tiers []Tier, exactWindow bool) []interface{} {
-	params := make([]interface{}, 0, len(resourceIDs)+len(metricTypes)+len(tiers)+4)
+func retainedQueryParameters(resourceType string, resourceIDs, metricTypes []string, start, end time.Time, stepSecs int64, tiers []Tier, exactWindow bool, blocks readBlockCounts) []interface{} {
+	params := make([]interface{}, 0, len(resourceIDs)+len(metricTypes)+2*len(tiers)+4)
 	params = append(params, resourceType)
 	for _, id := range resourceIDs {
 		params = append(params, id)
@@ -2397,15 +2429,16 @@ func retainedQueryParameters(resourceType string, resourceIDs, metricTypes []str
 	for i, value := range params {
 		params[i] = sql.Named("p"+strconv.Itoa(i+1), value)
 	}
-	return params
+	return blocks.bind(params, tiers, startSec, exactWindow)
 }
 
 func (s *Store) retainedQuerySQL(resourceType string, resourceIDs, metricTypes []string, start, end time.Time, stepSecs int64, tiers []Tier, groupSeries, valuesOnly bool) (string, []interface{}) {
-	return s.retainedQuerySQLForIndex(s.metricsReadIndex(), resourceType, resourceIDs, metricTypes, start, end, stepSecs, tiers, groupSeries, valuesOnly, false)
+	return s.retainedQuerySQLForLayout(s.metricsLayout(), resourceType, resourceIDs, metricTypes, start, end, stepSecs, tiers, groupSeries, valuesOnly, false)
 }
 
-func (s *Store) retainedQuerySQLForIndex(index string, resourceType string, resourceIDs, metricTypes []string, start, end time.Time, stepSecs int64, tiers []Tier, groupSeries, valuesOnly, exactWindow bool) (string, []interface{}) {
-	shape := retainedQueryShape{resources: len(resourceIDs), metrics: len(metricTypes), aggregate: stepSecs > 1, groupSeries: groupSeries, valuesOnly: valuesOnly, clustered: index == clusteredMetricsIndex, exactWindow: exactWindow}
+func (s *Store) retainedQuerySQLForLayout(layout metricsLayout, resourceType string, resourceIDs, metricTypes []string, start, end time.Time, stepSecs int64, tiers []Tier, groupSeries, valuesOnly, exactWindow bool) (string, []interface{}) {
+	shape := retainedQueryShape{resources: len(resourceIDs), metrics: len(metricTypes), aggregate: stepSecs > 1, groupSeries: groupSeries, valuesOnly: valuesOnly, layout: layout, exactWindow: exactWindow}
+	shape.blocks = metricReadBlocks(layout, tiers, start, end, exactWindow)
 	shape.packedSeries = retainedQueryUsesPackedSeries(len(resourceIDs), len(metricTypes), start, end, stepSecs, groupSeries, valuesOnly)
 	shape.packedKnownMetrics = retainedQueryUsesPackedKnownMetrics(len(resourceIDs), len(metricTypes), start, end, stepSecs, groupSeries, valuesOnly)
 	cacheable := len(tiers) <= len(shape.tiers)
@@ -2415,10 +2448,10 @@ func (s *Store) retainedQuerySQLForIndex(index string, resourceType string, reso
 		query := s.readQueryShapes[shape]
 		s.queryMu.Unlock()
 		if query != "" {
-			return query, retainedQueryParameters(resourceType, resourceIDs, metricTypes, start, end, stepSecs, tiers, exactWindow)
+			return query, retainedQueryParameters(resourceType, resourceIDs, metricTypes, start, end, stepSecs, tiers, exactWindow, shape.blocks)
 		}
 	}
-	query, params := retainedQuerySQLWithIndex(index, resourceType, resourceIDs, metricTypes, start, end, stepSecs, tiers, groupSeries, valuesOnly, exactWindow)
+	query, params := retainedQuerySQLWithLayout(layout, resourceType, resourceIDs, metricTypes, start, end, stepSecs, tiers, groupSeries, valuesOnly, exactWindow)
 	if cacheable {
 		s.queryMu.Lock()
 		if len(s.readQueryShapes) < maxRetainedReadStatements {
@@ -2438,7 +2471,7 @@ func (s *Store) retainedQuerySQLForIndex(index string, resourceType string, reso
 // Presence never establishes continuous collection or per-series coverage.
 // Every probe is restricted to the requested identities and timestamp window.
 func retainedQuerySQL(resourceType string, resourceIDs, metricTypes []string, start, end time.Time, stepSecs int64, tiers []Tier, groupSeries, valuesOnly bool) (string, []interface{}) {
-	return retainedQuerySQLWithIndex(metricsIdentityIndex, resourceType, resourceIDs, metricTypes, start, end, stepSecs, tiers, groupSeries, valuesOnly, false)
+	return retainedQuerySQLWithLayout(metricsRowID, resourceType, resourceIDs, metricTypes, start, end, stepSecs, tiers, groupSeries, valuesOnly, false)
 }
 
 // Raw fleet reads return a statement-local resource number instead of decoding
@@ -2480,8 +2513,10 @@ func retainedQueryUsesPackedKnownMetrics(resources, metrics int, start, end time
 		end.Unix() <= (math.MaxInt64-series+1)/series
 }
 
-func retainedQuerySQLWithIndex(index string, resourceType string, resourceIDs, metricTypes []string, start, end time.Time, stepSecs int64, tiers []Tier, groupSeries, valuesOnly, exactWindow bool) (string, []interface{}) {
-	params := retainedQueryParameters(resourceType, resourceIDs, metricTypes, start, end, stepSecs, tiers, exactWindow)
+func retainedQuerySQLWithLayout(layout metricsLayout, resourceType string, resourceIDs, metricTypes []string, start, end time.Time, stepSecs int64, tiers []Tier, groupSeries, valuesOnly, exactWindow bool) (string, []interface{}) {
+	index := layout.index()
+	blocks := metricReadBlocks(layout, tiers, start, end, exactWindow)
+	params := retainedQueryParameters(resourceType, resourceIDs, metricTypes, start, end, stepSecs, tiers, exactWindow, blocks)
 	resourceOrdinals := retainedQueryUsesResourceOrdinals(len(resourceIDs), stepSecs, groupSeries)
 	seriesOrdinals := resourceOrdinals && len(metricTypes) > 1
 	packedSeries := retainedQueryUsesPackedSeries(len(resourceIDs), len(metricTypes), start, end, stepSecs, groupSeries, valuesOnly)
@@ -2552,6 +2587,11 @@ func retainedQuerySQLWithIndex(index string, resourceType string, resourceIDs, m
 		if resourceOrdinals && alias == "m" {
 			clause = alias + ".resource_type = :p1 AND " + alias + ".resource_id = r.resource_id"
 		}
+		if tierIndex < len(blocks) && blocks[tierIndex] > 0 {
+			clause += blocks.scope(alias, tierIndex)
+		} else if layout == metricsByTimeBlock {
+			clause += metricBlockScope(alias+".", fmt.Sprintf(":p%d", tierParam+tierIndex), tierLowerExpr(tiers[tierIndex]), tierUpperExpr(tiers[tierIndex]), tiers[tierIndex])
+		}
 		if len(metricTypes) > 0 {
 			clause += " AND " + alias + ".metric_type IN (" + metricSlots + ")"
 		}
@@ -2614,9 +2654,17 @@ func retainedQuerySQLWithIndex(index string, resourceType string, resourceIDs, m
 			// Name the identity index here too: with a time-major identity
 			// tree the planner otherwise seeks this correlated probe on
 			// (tier, timestamp) alone and walks every resource in the bucket.
+			branch += `
+    SELECT 1 FROM metrics AS h INDEXED BY ` + index + `
+    WHERE h.resource_type = m.resource_type AND h.resource_id = m.resource_id`
+			if j < len(blocks) && blocks[j] > 0 && blocks[j] <= 8 && metricBlockSeconds(preferred) < bucket {
+				// A small request can probe its whole range more cheaply
+				// than enumerating sparse blocks in each coarser bucket.
+				branch += blocks.scope("h", j)
+			} else if layout == metricsByTimeBlock {
+				branch += metricOverlapBlockScope(fmt.Sprintf(":p%d", tierParam+j), preferred, bucket)
+			}
 			branch += fmt.Sprintf(`
-    SELECT 1 FROM metrics AS h INDEXED BY `+index+`
-    WHERE h.resource_type = m.resource_type AND h.resource_id = m.resource_id
     AND h.metric_type = m.metric_type AND h.tier = :p%d
     AND h.timestamp >= MAX(%s, (m.timestamp / %d) * %d)
     AND h.timestamp <= %s AND h.timestamp < (m.timestamp / %d) * %d + %d
@@ -2633,7 +2681,7 @@ func retainedQuerySQLWithIndex(index string, resourceType string, resourceIDs, m
 			aggregate += `, MIN(COALESCE(min_value, value)), MAX(COALESCE(max_value, value))`
 		}
 		query = aggregate + " FROM (" + query + ") GROUP BY " + identityColumns + "bucket_ts ORDER BY " + identityColumns + "bucket_ts ASC"
-	} else if !resourceOrdinals && (groupSeries || !slices.Contains(tiers, TierDaily)) {
+	} else if !resourceOrdinals && (groupSeries || (layout != metricsByTimeBlock && !slices.Contains(tiers, TierDaily))) {
 		orderColumns := identityColumns
 		if !groupSeries {
 			// The identity index is time-major within each resource. Metric
@@ -2716,10 +2764,10 @@ func queryRetainedChunk[T any](s *Store, resourceType string, resourceIDs []stri
 
 func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs []string, metricTypes []string, start, end time.Time, stepSecs int64, exactWindow bool, tiers []Tier, projection retainedProjection[T]) (map[string]map[string][]T, error) {
 	// Keep the index selection fixed for this read snapshot across cutover.
-	index := s.metricsReadIndex()
+	layout := s.metricsLayout()
+	index := layout.index()
 	startSec, endSec := retainedQuerySecondBounds(start, end, exactWindow)
 	var tx *pdb.InstrumentedTx
-	var err error
 	if stepSecs > 1 {
 		// Determine which tiers exist in the same read snapshot used below. An
 		// all-raw series should cost a direct range read, not a UNION and an empty
@@ -2733,13 +2781,12 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 			presenceScope += " AND metric_type IN (" + strings.TrimSuffix(strings.Repeat("?,", len(metricTypes)), ",") + ")"
 		}
 		presenceScope += " AND tier = ? AND timestamp >= ? AND timestamp <= ?"
-		check := "EXISTS (SELECT 1 FROM metrics INDEXED BY " + index + " WHERE " + presenceScope + ")"
+		check := "EXISTS (SELECT 1 FROM metrics INDEXED BY " + index + " WHERE " + presenceScope
 		checks := make([]string, len(tiers))
 		checkParams := make([]interface{}, 0, len(tiers)*(len(resourceIDs)+len(metricTypes)+4))
 		present := make([]bool, len(tiers))
 		checkDestinations := make([]interface{}, len(tiers))
 		for i, tier := range tiers {
-			checks[i] = check
 			checkParams = append(checkParams, resourceType)
 			for _, id := range resourceIDs {
 				checkParams = append(checkParams, id)
@@ -2747,6 +2794,12 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 			for _, metric := range metricTypes {
 				checkParams = append(checkParams, metric)
 			}
+			scope := check
+			if layout == metricsByTimeBlock {
+				n := len(checkParams)
+				scope += metricBlockScope("", fmt.Sprintf("?%d", n+1), fmt.Sprintf("?%d", n+2), fmt.Sprintf("?%d", n+3), tier)
+			}
+			checks[i] = scope + ")"
 			tierEnd := endSec
 			if exactWindow {
 				if upper, ok := exactWindowTierEndSec(tier, startSec, endSec); ok {
@@ -2790,25 +2843,31 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 		}
 		tiers = available
 	}
-	// Fleet results are already ordered by series and time. Stream their
-	// display buckets to avoid SQLite's fleet-wide temporary GROUP BY tree.
-	// Single-resource charts aggregate in SQLite to bound rows crossing Go.
+	// Stream ordered fleet results into display buckets in Go. Single-resource
+	// charts aggregate in SQLite to bound rows crossing into Go.
 	streamBuckets := stepSecs > 1 && len(resourceIDs) > 1
 	queryStep := stepSecs
 	if streamBuckets {
 		queryStep = 0
 	}
-	sqlQuery, params := s.retainedQuerySQLForIndex(index, resourceType, resourceIDs, metricTypes, start, end, queryStep, tiers, streamBuckets, projection.valuesOnly, exactWindow)
-	resourceOrdinals := retainedQueryUsesResourceOrdinals(len(resourceIDs), queryStep, streamBuckets)
-	seriesOrdinals := resourceOrdinals && len(metricTypes) > 1
-	packedSeries := retainedQueryUsesPackedSeries(len(resourceIDs), len(metricTypes), start, end, queryStep, streamBuckets, projection.valuesOnly)
-	packedKnownMetrics := retainedQueryUsesPackedKnownMetrics(len(resourceIDs), len(metricTypes), start, end, queryStep, streamBuckets, projection.valuesOnly)
-	seriesWidth := int64(len(resourceIDs)) * int64(len(metricTypes))
-	knownSlotCount := len(retainedKnownMetrics)
-	knownSeriesWidth := int64(len(resourceIDs)) * int64(knownSlotCount)
-
+	// A block-first key cannot supply the resource prefix of ORDER BY. A
+	// fleet-wide sort can spill the entire history to disk. Rebind one ID
+	// at a time in the same snapshot, omitting that constant from each row.
+	perResource := streamBuckets && layout == metricsByTimeBlock
+	queryIDs := resourceIDs
+	if perResource {
+		queryIDs = resourceIDs[:1]
+	}
+	sqlQuery, params := s.retainedQuerySQLForLayout(layout, resourceType, queryIDs, metricTypes, start, end, queryStep, tiers, streamBuckets, projection.valuesOnly, exactWindow)
 	queryRows := func() (*sql.Rows, error) { return tx.Query(sqlQuery, params...) }
-	if tx == nil {
+	if perResource {
+		statement, err := tx.Prepare(sqlQuery)
+		if err != nil {
+			return nil, fmt.Errorf("prepare streamed metrics query: %w", err)
+		}
+		defer statement.Close()
+		queryRows = func() (*sql.Rows, error) { return statement.Query(params...) }
+	} else if tx == nil {
 		// One SQLite statement already owns a consistent read snapshot. Plain
 		// retained reads need neither a separate presence probe nor a transaction
 		// wrapper. Compile the canonical reconciliation query once per shape.
@@ -2823,8 +2882,46 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 		}
 	}
 
+	result := make(map[string]map[string][]T, len(resourceIDs))
+	for offset := 0; offset < len(resourceIDs); offset += len(queryIDs) {
+		ids := resourceIDs[offset : offset+len(queryIDs)]
+		if perResource {
+			// retainedQueryParameters binds the type first, then the IDs.
+			params[1] = sql.Named("p2", ids[0])
+		}
+		if err := scanRetainedScope(queryRows, result, layout, ids, metricTypes, start, end, stepSecs, streamBuckets, exactWindow, tiers, projection); err != nil {
+			return nil, err
+		}
+	}
+	if hasDockerObservationContract(resourceType) {
+		projectDockerObservations(result)
+	}
+	return result, nil
+}
+
+func scanRetainedScope[T any](
+	queryRows func() (*sql.Rows, error),
+	result map[string]map[string][]T,
+	layout metricsLayout,
+	resourceIDs, metricTypes []string,
+	start, end time.Time,
+	stepSecs int64,
+	streamBuckets, exactWindow bool,
+	tiers []Tier,
+	projection retainedProjection[T],
+) error {
+	startSec, endSec := retainedQuerySecondBounds(start, end, exactWindow)
+	resourceOrdinals := retainedQueryUsesResourceOrdinals(len(resourceIDs), stepSecs, streamBuckets)
+	seriesOrdinals := resourceOrdinals && len(metricTypes) > 1
+	packedSeries := retainedQueryUsesPackedSeries(len(resourceIDs), len(metricTypes), start, end, stepSecs, streamBuckets, projection.valuesOnly)
+	packedKnownMetrics := retainedQueryUsesPackedKnownMetrics(len(resourceIDs), len(metricTypes), start, end, stepSecs, streamBuckets, projection.valuesOnly)
+	seriesWidth := int64(len(resourceIDs)) * int64(len(metricTypes))
+	knownSlotCount := len(retainedKnownMetrics)
+	knownSeriesWidth := int64(len(resourceIDs)) * int64(knownSlotCount)
+
 	// Retry on SQLITE_BUSY
 	var rows *sql.Rows
+	var err error
 	for i := 0; i < 5; i++ {
 		rows, err = queryRows()
 		if err == nil {
@@ -2834,11 +2931,10 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 			time.Sleep(time.Duration(100*(i+1)) * time.Millisecond)
 			continue
 		}
-		return nil, fmt.Errorf("failed to batch query metrics: %w", err)
+		return fmt.Errorf("failed to batch query metrics: %w", err)
 	}
 	defer rows.Close()
 
-	result := make(map[string]map[string][]T, len(resourceIDs))
 	seriesCapacity := estimateRetainedSeriesCapacity(start, end, stepSecs, tiers)
 	// Filtered raw fleets already return a statement-local series number.
 	// Accumulate by that number directly: time-major rows interleave metrics,
@@ -2946,7 +3042,7 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 				resIdx := int(slot / int64(knownSlotCount))
 				metricIdx := int(slot % int64(knownSlotCount))
 				if resIdx < 0 || resIdx >= len(resourceIDs) || metricIdx < 0 || metricIdx >= knownSlotCount {
-					return nil, fmt.Errorf("invalid retained packed known series slot %d", slot)
+					return fmt.Errorf("invalid retained packed known series slot %d", slot)
 				}
 				p.Value = float64(value)
 				p.Timestamp = time.Unix(int64(ts), 0)
@@ -2964,11 +3060,11 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 			}
 			numStr, name, ok := strings.Cut(packedSample.custom, ":")
 			if !ok {
-				return nil, fmt.Errorf("invalid retained custom sample key %q", packedSample.custom)
+				return fmt.Errorf("invalid retained custom sample key %q", packedSample.custom)
 			}
 			encoded, err := strconv.ParseInt(numStr, 10, 64)
 			if err != nil {
-				return nil, fmt.Errorf("invalid retained custom sample ordinal %q: %w", numStr, err)
+				return fmt.Errorf("invalid retained custom sample ordinal %q: %w", numStr, err)
 			}
 			resWidth := int64(len(resourceIDs))
 			ts = retainedInt64(encoded / resWidth)
@@ -2978,7 +3074,7 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 				ts--
 			}
 			if resIdx < 0 || resIdx >= resWidth {
-				return nil, fmt.Errorf("invalid retained custom resource index %d", resIdx)
+				return fmt.Errorf("invalid retained custom resource index %d", resIdx)
 			}
 			resourceID = resourceIDs[resIdx]
 			metricType = name
@@ -2997,14 +3093,14 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 			resourceIndex := resourceNumber
 			if seriesOrdinals {
 				if resourceNumber < 0 || resourceNumber >= retainedInt64(len(resourceIDs)*len(metricTypes)) {
-					return nil, fmt.Errorf("invalid retained series number %d", resourceNumber)
+					return fmt.Errorf("invalid retained series number %d", resourceNumber)
 				}
 				if numberedSeries == nil {
 					resourceID = resourceIDs[resourceNumber/retainedInt64(len(metricTypes))]
 					metricType = metricTypes[resourceNumber%retainedInt64(len(metricTypes))]
 				}
 			} else if resourceIndex < 0 || resourceIndex >= retainedInt64(len(resourceIDs)) {
-				return nil, fmt.Errorf("invalid retained resource number %d for %d resources", resourceIndex, len(resourceIDs))
+				return fmt.Errorf("invalid retained resource number %d for %d resources", resourceIndex, len(resourceIDs))
 			} else {
 				resourceID = resourceIDs[resourceIndex]
 			}
@@ -3048,7 +3144,7 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return err
 	}
 
 	flushBucket()
@@ -3077,9 +3173,9 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 		}
 		metrics[retainedKnownMetrics[number%len(retainedKnownMetrics)]] = points
 	}
-	// Daily rows are moved off their indexed midnight, so a read holding them is
-	// put in order here as well rather than sorted in SQLite.
-	if resourceOrdinals || (stepSecs <= 1 && slices.Contains(tiers, TierDaily)) {
+	// Raw time blocks can interleave tiers. Moving daily averages off
+	// midnight also changes their order. Sort only the detached series.
+	if resourceOrdinals || (stepSecs <= 1 && (layout == metricsByTimeBlock || slices.Contains(tiers, TierDaily))) {
 		for _, metrics := range result {
 			for _, points := range metrics {
 				if !slices.IsSortedFunc(points, projection.compare) {
@@ -3088,10 +3184,7 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 			}
 		}
 	}
-	if hasDockerObservationContract(resourceType) {
-		projectDockerObservations(result)
-	}
-	return result, nil
+	return nil
 }
 
 func estimateRetainedSeriesCapacity(start, end time.Time, stepSecs int64, tiers []Tier) int {
@@ -3415,11 +3508,17 @@ func (s *Store) nextSourceRollupBucket(tier Tier, startBucket, cutoffBucket, buc
 	defer cancel()
 
 	var next sql.NullInt64
-	if err := s.db.QueryRowContext(ctx, `
-		SELECT MIN(timestamp)
-		FROM metrics
-		WHERE tier = ? AND timestamp >= ? AND timestamp < ?
-	`, string(tier), startBucket, cutoffBucket).Scan(&next); err != nil {
+	query := "SELECT MIN(timestamp) FROM metrics WHERE tier = ? AND timestamp >= ? AND timestamp < ?"
+	params := []any{string(tier), startBucket, cutoffBucket}
+	if s.metricsLayout() == metricsByTimeBlock {
+		// A partial first block can contain only points before startBucket.
+		// Seek the first *eligible* block, then aggregate only that block.
+		query = `SELECT MIN(timestamp) FROM metrics WHERE tier = ?1 AND timestamp >= ?2 AND timestamp < ?3
+            AND time_block = (SELECT time_block FROM metrics WHERE tier = ?1 AND time_block BETWEEN ?4 AND ?5
+                AND timestamp >= ?2 AND timestamp < ?3 ORDER BY time_block LIMIT 1)`
+		params = append(params, metricBlock(tier, startBucket), metricBlock(tier, cutoffBucket))
+	}
+	if err := s.db.QueryRowContext(ctx, query, params...).Scan(&next); err != nil {
 		log.Warn().Err(err).Str("tier", string(tier)).Msg("Failed to locate next rollup source window")
 		return 0, false
 	}
@@ -3463,7 +3562,11 @@ func (s *Store) rollupTierWindow(fromTier, toTier Tier, bucketSecs, startTs, end
 		GROUP BY resource_type, resource_id, metric_type, bucket_ts
 	`
 	params := []interface{}{bucketSecs, bucketSecs, string(toTier), string(fromTier), startTs, endTs}
-	if s.clusteredMetrics.Load() {
+	switch s.metricsLayout() {
+	case metricsByTimeBlock:
+		query = timeBlockRollupSQL
+		params = append(params, metricBlockSeconds(fromTier), metricBlockSeconds(toTier))
+	case metricsByResource:
 		query = clusteredMetricsRollupSQL
 	}
 	_, err = tx.ExecContext(ctx, query, params...)
@@ -3500,7 +3603,7 @@ func (s *Store) rollupCandidate(resourceType, resourceID, metricType string, fro
 	defer func() { _ = itx.Rollback() }()
 
 	// Aggregate data into buckets
-	_, err = itx.ExecContext(ctx, `
+	query := `
 		INSERT OR IGNORE INTO metrics (resource_type, resource_id, metric_type, value, min_value, max_value, timestamp, tier)
 		SELECT 
 			resource_type, 
@@ -3515,7 +3618,13 @@ func (s *Store) rollupCandidate(resourceType, resourceID, metricType string, fro
 		WHERE resource_type = ? AND resource_id = ? AND metric_type = ? 
 		AND tier = ? AND timestamp >= ? AND timestamp < ?
 		GROUP BY resource_type, resource_id, metric_type, bucket_ts
-	`, bucketSecs, bucketSecs, string(toTier), resourceType, resourceID, metricType, string(fromTier), startTs, endTs)
+	 `
+	params := []any{bucketSecs, bucketSecs, string(toTier), resourceType, resourceID, metricType, string(fromTier), startTs, endTs}
+	if s.metricsLayout() == metricsByTimeBlock {
+		query = timeBlockRollupSource + " AND resource_type = ?9 AND resource_id = ?10 AND metric_type = ?11" + timeBlockRollupGroup
+		params = []any{bucketSecs, bucketSecs, string(toTier), string(fromTier), startTs, endTs, metricBlockSeconds(fromTier), metricBlockSeconds(toTier), resourceType, resourceID, metricType}
+	}
+	_, err = itx.ExecContext(ctx, query, params...)
 
 	if err != nil {
 		log.Warn().Err(err).
@@ -3582,7 +3691,11 @@ func (s *Store) getMaxTimestampForTier(tier Tier) (int64, bool) {
 	defer cancel()
 
 	var maxTs sql.NullInt64
-	if err := s.db.QueryRowContext(ctx, `SELECT MAX(timestamp) FROM metrics WHERE tier = ?`, string(tier)).Scan(&maxTs); err != nil {
+	query := "SELECT MAX(timestamp) FROM metrics WHERE tier = ?1"
+	if s.metricsLayout() == metricsByTimeBlock {
+		query += " AND time_block = (SELECT MAX(time_block) FROM metrics WHERE tier = ?1)"
+	}
+	if err := s.db.QueryRowContext(ctx, query, string(tier)).Scan(&maxTs); err != nil {
 		log.Warn().Err(err).Str("tier", string(tier)).Msg("Failed to read metrics max timestamp")
 		return 0, false
 	}
@@ -3643,7 +3756,13 @@ func (s *Store) runRetention() {
 		}
 		cutoff := now.Add(-t.retention).Unix()
 		ctx, cancel := s.newMaintContext(maintenanceWriteTimeout)
-		result, err := s.db.ExecContext(ctx, `DELETE FROM metrics WHERE tier = ? AND timestamp < ?`, string(t.tier), cutoff)
+		query := "DELETE FROM metrics WHERE tier = ? AND timestamp < ?"
+		params := []any{string(t.tier), cutoff}
+		if s.metricsLayout() == metricsByTimeBlock {
+			query += " AND time_block <= ?"
+			params = append(params, metricBlock(t.tier, cutoff))
+		}
+		result, err := s.db.ExecContext(ctx, query, params...)
 		cancel()
 		if err != nil {
 			pruneFailed = true

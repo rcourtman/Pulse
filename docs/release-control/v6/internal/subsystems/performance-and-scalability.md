@@ -813,6 +813,9 @@ unchanged.
    1c. `pkg/metrics/identity_index_test.go`
    1d. `pkg/metrics/issue1124_write_amplification_test.go`
    1e. `pkg/metrics/store_write_order_test.go`
+   1f. `pkg/metrics/time_blocks.go`
+   1g. `pkg/metrics/time_blocks_test.go`
+   1h. `pkg/metrics/time_block_migration.go`
 2. `pkg/metrics/store_query_plan_test.go`
 3. `pkg/metrics/store_slo_test.go`
 4. `pkg/metrics/store_additional_test.go`
@@ -2956,44 +2959,33 @@ WAL checkpoints more aggressive again, reopens duplicate-write failures,
 removes the bounded rollup-window checkpointing, or removes the metrics DB
 path/cadence controls must re-prove the metrics-store hot path with the owned
 store tests rather than assuming the earlier vacuum fixes are sufficient.
-Each flush transaction inserts its coalesced batch in that primary-key order
-(resource type, resource id, tier, timestamp, metric type), compared with
-SQLite's BINARY collation and stored Unix seconds. Samples otherwise arrive
-interleaved by report. A minute's batch on a busy estate then dirties more
-pages than the bounded 2000 KiB page cache, so SQLite spills them to the WAL
-mid-transaction and writes them again when later rows land on them. With 30
-agents and 240 containers, key order cut WAL bytes per minute flush from
-about 8.8 MB to 5.3 MB (39%), the same as a 16 MiB cache, without raising
-resident memory (#1803, #1966). Do not insert in arrival order, or raise the
-page cache, to recover that write volume.
+Each flush inserts its coalesced batch in the active table's primary key
+order. Interleaved arrivals can dirty more pages than the 2000 KiB page
+cache holds and spill pages repeatedly to the WAL. Keep SQLite's BINARY
+collation and stored Unix seconds when ordering writes (#1803, #1966).
 `pkg/metrics/store_write_order_test.go` checks that the Go ordering matches
 SQLite's key order for mixed case, prefix and multi-byte identifiers,
 sub-second timestamps and mixed tiers, and that every row is written.
-Metric identity, stored values and every range read share the time-major
-`PRIMARY KEY(resource_type, resource_id, tier, timestamp, metric_type)` of
-`metrics WITHOUT ROWID`. The primary table itself supplies the samples; a
-separate rowid-table lookup per observation is no longer required. Its only
-secondary tree is the `(tier, timestamp)` retention index. Legacy rowid stores
-continue to use `idx_metrics_query_all` until deferred migration commits.
-Reintroducing a second full-width identity index is a
-write-amplification regression even when retained `metrics.db` size looks small:
-every sample would dirty both trees in the WAL and every checkpoint would copy
-both sets of pages back into the main file. The column order is part of the
-invariant. A metric-major tree such as the retired
-`idx_metrics_lookup(resource_type, resource_id, metric_type, tier, timestamp)`
-gives every series its own insertion point once it retains history, so each
-commit rewrites one leaf page per series; the time-major order lets one poll's
-samples for a resource share pages. With one hour of retained history for 480
-series, 30 polls write 25,310 WAL frames under the metric-major layout and 6,022
-under the time-major one (`TestMetricsIdentityIndexSteadyStateWrites` requires
-at most 35%), consistent with a production install measuring about 10.6 KB of
-WAL and checkpoint writes per ~60-byte sample before the change (#1966). The
-accepted cost is on metric-filtered reads, which now scan a resource's other
-metrics in the window: a single-metric 500-node query moved from 45 to 59
-microseconds and the 24-hour 50-disk `smart_temp` batch from about 0.25 to 0.49
-s, while all-metric dashboard reads are unchanged. Ungrouped retained reads,
-including multi-metric filters, must consume that time-major index order
-without a temporary metric sort. Interleaved metric rows must preserve every
+The sole full-width metrics tree is the primary table, `WITHOUT ROWID`.
+Its key is `(tier, time_block, resource_type, resource_id, timestamp, metric_type)`.
+Every raw second and every aggregate keeps its original timestamp, value
+and nullable extrema. The block is the floor of Unix seconds divided by
+60 for raw, 3600 for minute, 86400 for hourly and 2592000 for daily.
+This physical grouping is independent of configured flush and retention
+times. It lets one batch share pages across resources. The previous
+resource-first tree rewrote at least one page per active resource as
+history grew. Its separate retention tree also repeated the full key.
+The partial legacy-host index must stay empty for canonical writes.
+
+Short reads use up to 64 primary key seeks per resource and tier.
+Bind the first block on every call, including cached alert statements.
+Long reads skip empty blocks by seeking the next populated
+block. Preserve the timestamp predicate even on partial blocks. Ungrouped reads avoid a
+temporary SQL sort and order each detached series in memory. The
+steady-state frame budget remains at most 35% of the retired metric-major
+layout. `TestTimeBlockWALFrames` also compares identical minute batches
+with the previous resource-first layout and requires at least a halving.
+Interleaved metric rows must preserve every
 series' timestamp order, tier precedence, values and extrema. Streaming
 display-bucket aggregation retains its required series grouping. The query
 plan guard covers filtered and unfiltered reads across retained windows and
@@ -3023,28 +3015,38 @@ zeroes. This changes neither SQL nor driver behaviour. The compatibility control
 including signed zero, large integers and conversion failures; the native scan
 allocation control and existing full/value, tier, scope and detached-read tests
 remain required. Legacy databases keep
-their existing unique index authoritative while deferred startup maintenance
-copies the eight observation columns into the clustered table. `BEGIN IMMEDIATE`
-serializes writers and independent Store migrations before inspection. Copy,
-old-table removal, rename and retention-index creation commit in one WAL
-transaction; cancellation, crash, insufficient disk space or a conflicting
-replacement table leaves the installed table and observations intact. Readers
-retain their old SQLite snapshots during the copy; queued writes resume after
-commit. The migration checks free filesystem space for three times the used
-database pages plus 16 MiB before copying. Layout migration and auto-vacuum
-share the existing 30-minute rewrite context, canceled when the Store closes.
+their unique index or resource-first primary key while deferred startup
+maintenance copies the eight observation columns and derives the block.
+`BEGIN IMMEDIATE` serializes migrations and writes. Copy at most 4,096
+rows per transaction in the order of the resource-first primary key or
+the rowid table's identity index. Commit the cursor with each chunk.
+Yield the writer lock to pending ingestion between chunks. Mirror inserts,
+updates and deletes into the replacement in their source transaction, including
+mutations behind the cursor. On restart, resume only with the expected
+replacement, cursor and triggers. Readers keep the original table until
+the rename and removal of migration objects commit together. A crash,
+cancellation or conflicting schema must leave every observation intact.
+`TestTimeBlockResumeMirrorsWritesAndDeletes` checks both sides of a cursor
+inside a shared timestamp for both layouts. Before copying, the migration
+requires free space for three times the used pages plus 16 MiB. Layout
+migration and auto-vacuum share the existing 30-minute rewrite context,
+canceled when the Store closes.
 There is no redundant legacy index rebuild before the copy. A database with
 no unique identity index still deduplicates and establishes identity
 synchronously before ingestion starts.
 
-Under the
-time-major layout each commit still rewrites the newest leaf page of every resource
-it touches, so WAL volume follows commits per resource rather than data size:
-with a 5-second buffered flush, an agent-fed install wrote about 1.9 WAL pages
-per 30-second sample. The default buffered flush is therefore 60 seconds with
-a 25,000-row buffer ceiling (`TestDefaultConfigUsesLargerWriteBuffer`); with
-the nightly watch's agent estate on pulse-dev, total process writes fell from
-about 4.9 to 1.4 GiB/day.
+The default buffered flush remains 60 seconds with a 25,000-row ceiling
+(`TestDefaultConfigUsesLargerWriteBuffer`). The November 2026 estimate of
+1.4 GiB/day on agents is historical. Compare matched full runs because
+page churn and checkpoints change as the database fills. Retain
+`synchronous=NORMAL` on each connection. Use SQLite's passive automatic
+checkpoint at 400 WAL frames. The agent replay writes about one tenth
+as many frames per minute as the old 4,000-frame layout. Proxmox
+retains a larger fraction of its original frame rate. Compare WAL
+sync intervals on both estates when
+changing the physical layout or threshold. A reader holding an earlier
+snapshot can still limit checkpoint progress. Keep that reader live
+and resume checkpointing on a subsequent commit.
 The flush must stay well inside `rawRollupMinAge`, because the minute rollup
 never revisits a processed minute (`TestDefaultFlushStaysWellInsideRawRollupAge`).
 Readers keep 5-second freshness: a public `Query*` read whose own series has a
@@ -3095,11 +3097,19 @@ boundaries and mixed-tier chronology. Tier discovery,
 coverage probes and value ranges retain the same scoped snapshot and index
 bounds. These detached raw series explicitly restore stable timestamp order in
 Go before Docker observation projection, without a fleet-wide SQLite sort or
-merge by repeated identity strings. Ordered streamed display buckets retain
-their existing SQL path and allocation bound. The row shape follows the same
+merge by repeated identity strings. Streamed display buckets need series order.
+On the time-block layout they rebind each resource to one prepared statement
+within the tier probe's read transaction. This keeps SQLite from sorting an
+entire fleet's history on disk. A writer between resources cannot split the
+snapshot. Single-resource charts still aggregate in SQL.
+The row shape follows the same
 resource-count, step and grouping inputs as the bounded SQL-template cache.
-Restart recognizes the primary key
-without recreating the legacy index. If an older executable reopens the
+Restart recognizes the primary key without recreating a retention or
+identity index. A compatibility trigger assigns the derived block for
+older writers that omit it. A writer using a pre-migration conflict target
+rolls back and retries the whole batch once after verifying the swap.
+`TestTimeBlockCrashRecovery` checks interruption between chunks, before
+swap commit and after a flush without a clean shutdown. If an older executable reopens the
 row-compatible table and recreates its legacy identity index, deferred
 maintenance removes only the known redundant trees after verifying the primary
 key. `clustered_layout_test.go` covers fresh/reopened schemas, exact stored
@@ -3107,20 +3117,16 @@ nullable bounds and all tiers, metadata, concurrent old snapshots and queued
 writes, cross-Store cached reads, cancellation after swap, crash before commit,
 conflicting replacement tables and primary-table range plans. Historical write
 profiles reconstruct their original rowid tables; `clustered` profiles exercise
-the current production schema. Clustered rollups first discover resource
-identities within the bounded source window through the covering tier/time
-index, then read each resource through its primary-key time range. They must
-not seek the primary table once per source observation through the secondary
-index. Discovery and value reads share the same bound source tier and time
-window. Reuse the ordinary aggregate's binding slots so constructing that
-indexed query does not duplicate argument arrays or boxing per window.
-A statement-local resource number gives the aggregate an integer group
-key without changing stored resource identity, bucket boundaries, nullable
-extrema fallback or `INSERT OR IGNORE` idempotence. It is neither persisted nor
-cached. Legacy rowid databases retain their existing aggregate query until
-physical migration. The clustered rollup plan must preserve covering discovery
-and bounded primary ranges; full-table scans and extra write indexes are not
-accepted substitutes. The
+the current production schema. Rollups on the block layout
+read one bounded source range directly from the primary table. They must
+apply both block and exact timestamp predicates. Retention uses the same
+prefix, including a timestamp check on the cutoff block. Preserve bucket
+boundaries, per-sample nullable extrema fallback, idempotent output and
+checkpoint behavior. Older layouts retain their original bounded queries
+until migration. The resource-first layout discovers identities through
+its covering tier/time index and uses a statement-local resource number
+for grouping. Keep full-table scans and extra write indexes out of rollup
+and ingestion. The
 deterministic issue-1124 profile must continue to attribute writes by logical
 payload, table/index `dbstat` pages, page-cache writes/spills, WAL frames,
 checkpoint frames, process write bytes where the host exposes them, and traced
