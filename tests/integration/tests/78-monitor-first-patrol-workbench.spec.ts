@@ -630,6 +630,12 @@ async function mockMonitorFirstPatrolWorkbench(
 test.describe("Monitor-first Patrol workbench browser contract", () => {
   test.setTimeout(180_000);
 
+  // The shell keeps polling the routes these tests answer. A request still in
+  // a handler when the test ends would otherwise fail a test that has passed.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
   test("legacy infrastructure launch opens the monitor lens before Patrol chrome", async ({
     page,
   }, testInfo) => {

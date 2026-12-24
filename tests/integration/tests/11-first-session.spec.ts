@@ -182,11 +182,12 @@ test.describe.serial("First-session experience", () => {
     ] as const;
 
     const consoleErrors: string[] = [];
-    // The app shell polls Patrol open work and its compact attention summary
-    // on every authenticated route to drive the Patrol nav badge. Those are
-    // cheap reads, not AI invocations, so they are exempt here.
+    // The app shell polls Patrol open work, its compact attention summary and
+    // its last round on every authenticated route to drive the Patrol nav tab
+    // and badge. Those are cheap reads, not AI invocations (rounds run without
+    // AI at all), so they are exempt here.
     const appShellPatrolPolling =
-      /\/api\/ai\/(?:patrol\/(?:findings|attention\/summary)|approvals)(?:\?|$)/;
+      /\/api\/ai\/(?:patrol\/(?:findings|attention\/summary|rounds)|approvals)(?:\?|$)/;
     const aiRequests = trackBrowserRequests(page, /\/api\/ai(\/|$)/);
     page.on("console", (msg) => {
       if (msg.type() === "error") {
