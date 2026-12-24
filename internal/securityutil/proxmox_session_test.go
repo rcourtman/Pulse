@@ -1,7 +1,11 @@
 package securityutil
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"io"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -26,5 +30,22 @@ func TestParseProxmoxSession(t *testing.T) {
 		if !errors.Is(err, ErrInvalidProxmoxSession) || ticket != "" || csrf != "" || strings.Contains(err.Error(), "fixture-sensitive") {
 			t.Fatal("invalid response admitted credentials or exposed their bytes")
 		}
+	}
+}
+
+func TestWrapSignInErrorKeepsOnlyRealRejectionsAsAuthenticationFailures(t *testing.T) {
+	const prefix = "re-authentication failed"
+	for name, err := range map[string]error{
+		"no answer": &url.Error{Op: "Post", URL: "https://pve.invalid", Err: io.EOF},
+		"deadline":  fmt.Errorf("wait for sign-in: %w", context.DeadlineExceeded),
+		"cancelled": context.Canceled,
+	} {
+		if got := WrapSignInError(prefix, err); strings.Contains(got.Error(), "authentication failed") || !errors.Is(got, err) {
+			t.Errorf("%s: %v reads as rejected credentials or lost its cause", name, got)
+		}
+	}
+	rejected := errors.New("status 401")
+	if got := WrapSignInError(prefix, rejected); got.Error() != "re-authentication failed: status 401" || !errors.Is(got, rejected) {
+		t.Errorf("rejection = %v", got)
 	}
 }

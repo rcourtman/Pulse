@@ -321,6 +321,23 @@ func TestRunProbe_ReturnsSortedCandidates(t *testing.T) {
 	}
 }
 
+// A product moved off its default port is still recognised there.
+func TestRunProbe_FindsAProductOnAnotherPort(t *testing.T) {
+	host, port, done := probeTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v2.0/system/product_name" {
+			_, _ = w.Write([]byte(`"TrueNAS"`))
+			return
+		}
+		http.NotFound(w, r)
+	})
+	defer done()
+
+	results, _, unreachable := runProbe(context.Background(), host, port, probeHTTPClient())
+	if len(results) != 1 || results[0].Type != ConnectionTypeTrueNAS || results[0].Port != port || unreachable {
+		t.Fatalf("results = %+v, unreachable = %v, want TrueNAS on port %d", results, unreachable, port)
+	}
+}
+
 func TestRunProbe_TotalBudgetEnforced(t *testing.T) {
 	// Build a dummy target that points nowhere — dial will be slow/timeout.
 	restore := withSingleTarget(t, probeTarget{

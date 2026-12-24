@@ -1519,6 +1519,12 @@ case-conflicting credentials, extra JSON values, incomplete reads and oversized
 tails fail without replacing the retained tuple or advancing PVE generation.
 Validation errors contain no response credentials. A malformed success is not
 a provider credential refusal and does not trigger JSON-to-form fallback.
+A PVE, PBS or PMG password sign-in that got no answer (refused, timed out,
+cancelled or untrusted certificate) is a connection failure, never an
+authentication failure. `WrapSignInError` keeps the authentication label for
+answered refusals only, so test-connection messages, auth-failure counts and
+cluster failover do not blame the credentials.
+`TestPasswordSignInFailureNamesTheRealProblem` covers all three products.
 
 `session_response_admission_test.go` in both client packages exercises these
 controls and eight joined expired readers, zero subsequent API/form requests

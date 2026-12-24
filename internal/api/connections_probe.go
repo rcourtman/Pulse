@@ -145,8 +145,8 @@ var defaultProbeTargets = []probeTarget{
 
 // parseProbeAddress normalizes user input into (host, explicitPort).
 // Accepted forms: "host", "host:port", "ip", "ip:port", "scheme://host[:port]".
-// explicitPort == 0 means "probe all defaults"; otherwise only probe targets
-// that match the given port.
+// explicitPort == 0 means "probe all defaults"; otherwise only that port is
+// probed.
 func parseProbeAddress(raw string) (host string, explicitPort int, err error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -183,18 +183,26 @@ func parseProbeAddress(raw string) (host string, explicitPort int, err error) {
 	return raw, 0, nil
 }
 
-// targetsForPort narrows defaultProbeTargets to only those matching the
-// user's explicit port. Same host can serve PVE on 8006 and PBS on 8007, so
-// zero port means "try them all."
+// targetsForPort picks the fingerprints to try. Zero port means "try them all"
+// on their default ports. A default port narrows to the products that use it,
+// because one host can serve PVE on 8006 and PBS on 8007. Any other port may be
+// any product moved off its default, so every fingerprint is tried there.
 func targetsForPort(port int) []probeTarget {
 	if port == 0 {
 		return defaultProbeTargets
 	}
-	out := make([]probeTarget, 0, 2)
+	out := make([]probeTarget, 0, len(defaultProbeTargets))
 	for _, t := range defaultProbeTargets {
 		if t.Port == port {
 			out = append(out, t)
 		}
+	}
+	if len(out) > 0 {
+		return out
+	}
+	for _, t := range defaultProbeTargets {
+		t.Port = port
+		out = append(out, t)
 	}
 	return out
 }
@@ -245,9 +253,6 @@ func runProbe(ctx context.Context, host string, port int, client *http.Client) (
 	defer cancel()
 
 	targets := targetsForPort(port)
-	if len(targets) == 0 {
-		return []ProbeCandidate{}, time.Since(start), false
-	}
 
 	var connected atomic.Bool
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{

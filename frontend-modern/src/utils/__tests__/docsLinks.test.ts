@@ -1134,4 +1134,12 @@ describe('docsLinks', () => {
       expect(reference).toContain('recommended schedule');
     }
   });
+
+  it('says which ports an address probe tries', () => {
+    for (const reference of ['docs/API.md', 'frontend-modern/public/docs/API.md']) {
+      const text = readFileSync(path.join(repoRoot, reference), 'utf8');
+      expect(text).toContain('explicit default port narrows probing');
+      expect(text).toContain('Any other explicit port is tried for all five.');
+    }
+  });
 });

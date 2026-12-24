@@ -5385,7 +5385,9 @@ a new API state machine, queue contract, or verification-accounting field.
     not the agent payload timestamp. The endpoint must not introduce new
     persisted per-connection state. The probe
     endpoint must remain admin-gated (`RequireAdmin` + `ScopeSettingsWrite`)
-    to block unauthenticated SSRF against internal hosts. That same probe path
+    to block unauthenticated SSRF against internal hosts. An explicit default
+    port narrows the fingerprints to the products that use it; any other
+    explicit port is tried for every product under the same bounds. That same probe path
     must also validate user-supplied addresses before probing, reject metadata,
     link-local, multicast, and unspecified destinations, and pin each outbound
     dial to the permitted IPs from the validating resolution so DNS rebinding
