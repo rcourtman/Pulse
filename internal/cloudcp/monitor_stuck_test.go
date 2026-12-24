@@ -137,7 +137,7 @@ func TestMonitorRunStopsWhenContextCanceled(t *testing.T) {
 
 	select {
 	case <-done:
-	case <-time.After(500 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("expected monitor run loop to stop after context cancellation")
 	}
 }

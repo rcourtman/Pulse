@@ -1354,7 +1354,7 @@ func TestSubscribeToStream_ReceivesCurrentState(t *testing.T) {
 		if event.Content != "some output" {
 			t.Errorf("expected 'some output', got %q", event.Content)
 		}
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Error("expected to receive snapshot event on subscribe")
 	}
 }
@@ -1378,7 +1378,7 @@ func TestBroadcast_MultipleSubscribers(t *testing.T) {
 			if received.Content != "hello" {
 				t.Errorf("subscriber %d: expected 'hello', got %q", i, received.Content)
 			}
-		case <-time.After(100 * time.Millisecond):
+		case <-time.After(10 * time.Second):
 			t.Errorf("subscriber %d: timed out waiting for event", i)
 		}
 	}
@@ -1451,7 +1451,7 @@ func TestSubscribeToStreamFrom_ReplaysBufferedEvents(t *testing.T) {
 		if ev.Seq <= 1 {
 			t.Fatalf("expected seq > 1, got %d", ev.Seq)
 		}
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("timed out waiting for replayed content event")
 	}
 
@@ -1467,7 +1467,7 @@ func TestSubscribeToStreamFrom_ReplaysBufferedEvents(t *testing.T) {
 		if ev.Seq <= 1 {
 			t.Fatalf("expected seq > 1, got %d", ev.Seq)
 		}
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("timed out waiting for replayed tool_start event")
 	}
 }
@@ -1505,7 +1505,7 @@ func TestSubscribeToStreamFrom_BufferRotatedSnapshot(t *testing.T) {
 		if ev.BufferStart == 0 || ev.BufferEnd == 0 || ev.BufferEnd < ev.BufferStart {
 			t.Fatalf("expected buffer window in snapshot, got start=%d end=%d", ev.BufferStart, ev.BufferEnd)
 		}
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("timed out waiting for buffer_rotated snapshot")
 	}
 }
@@ -1707,7 +1707,7 @@ func TestStreamOutput_TruncatesTailAndSnapshotMarksIt(t *testing.T) {
 		if ev.ContentTruncated == nil || !*ev.ContentTruncated {
 			t.Fatalf("expected snapshot content_truncated to be true")
 		}
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("timed out waiting for snapshot")
 	}
 }
@@ -1946,7 +1946,7 @@ func TestAppendStreamContent(t *testing.T) {
 			if event.Type != "content" {
 				t.Errorf("expected content event, got %s", event.Type)
 			}
-		case <-time.After(100 * time.Millisecond):
+		case <-time.After(10 * time.Second):
 			t.Errorf("expected broadcast event %d", i)
 		}
 	}

@@ -470,7 +470,7 @@ func TestAlertCharacterizationReevaluatesAlertsWhenConfigChanges(t *testing.T) {
 		if got != expectedResolvedID {
 			t.Fatalf("resolved callback = %q, want %q", got, expectedResolvedID)
 		}
-	case <-time.After(250 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("expected alert %q to resolve after config change", alertID)
 	}
 

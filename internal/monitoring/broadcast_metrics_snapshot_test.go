@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 
@@ -284,9 +285,26 @@ func BenchmarkBroadcastMetricsSnapshot(b *testing.B) {
 					if mode == "views-clean" {
 						rr.Workloads()
 					}
+					if bulk && (mode == "list-clean" || mode == "views-clean") {
+						// An unchanged registry reuses the first projection. Build it
+						// untimed, or its cost is averaged over however many
+						// iterations the host happened to run.
+						completeProjectionSink = m.buildBroadcastFrontendStateFromSnapshot(graph.State, m.mockModeFence.begin())
+					}
 					b.ReportAllocs()
 					b.ResetTimer()
 					for i := 0; i < b.N; i++ {
+						if encode {
+							// encoding/json keeps its frame-sized buffer in a sync.Pool.
+							// Whether a collection emptied it between iterations moved
+							// B/op by up to 17% on unrelated pull requests. Broadcasts
+							// are seconds apart, so measure the encode that finds none.
+							// A pool survives one collection in its victim cache.
+							b.StopTimer()
+							runtime.GC()
+							runtime.GC()
+							b.StartTimer()
+						}
 						if mode == "cold" || mode == "dirty" {
 							b.StopTimer()
 							if mode == "cold" {

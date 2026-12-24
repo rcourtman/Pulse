@@ -1,7 +1,8 @@
 # CI benchmark evidence
 
 `run-ci-benchmarks.sh` writes `bench-metadata.txt` beside the timing files.
-The workflow uploads all four files even when the regression gate fails.
+The workflow uploads these files, and those of any second set, even when the
+regression gate fails.
 Metadata records the candidate and baseline Git HEAD and committed tree IDs,
 selected Go versions, platform, GOMAXPROCS setting, sample count, duration,
 package list, shard and paired sample start order/timestamps. It deliberately does
@@ -48,6 +49,33 @@ does not control data placement, page alignment or branch predictor effects, and
 the thresholds are unchanged. Released binaries don't use it, so a change that
 only moves code is not measured here. Build a reproduction with the same flag.
 
+A comparison tests hundreds of rows at p<0.05, so unrelated rows cross the
+threshold by chance. When the first comparison is complete and flags rows,
+`check-bench-regression.sh --flagged` writes them to `bench-flagged.txt` and the
+comparison step runs the collector again with `PULSE_BENCH_CONFIRM_ROWS`. That
+collects a second, independent set on the same host: only the flagged top-level
+benchmarks, the same number of alternating paired rounds, written to
+`bench-confirm-*.txt`. `check-bench-regression.sh --confirm` then applies the same
+threshold, p-value and sample rules to it. A row fails when both sets flag the same
+package, benchmark and metric; both measurements are printed either way. A clean
+first comparison ends without a second set. Incomplete first evidence is final. A
+second set that cannot be linked, runs out of budget, cannot place a flagged row in
+its shard, or does not measure every flagged row in full fails the step. It spends
+only what the first set left of `PULSE_BENCH_BUDGET_SECONDS`, recorded as
+`elapsed_seconds=`.
+
+The second set does not rerun the first set's bytes. Function alignment removes one
+layout effect, not all: relinking one tree with functions in another order still
+moved the fastest `TopLevelOwnerIndexResolver/empty/before` sample between 40 and
+50 ns, and two of the first six failures after the alignment change were unrelated
+functions whose ten samples did not overlap. Rerunning those binaries would repeat
+the difference exactly. So both trees are relinked with `-randlayout` for every two
+rounds, using seeds 1 to 5 and one round in each run order per seed, recorded as
+`layout=label,round,seed`. Only linking repeats. A slowdown in the code is in all
+five layouts; one from placement usually is not. A genuine change close to 10% can
+fall either side of the threshold in either set, so confirmation makes such a
+change somewhat less likely to be reported than one set does.
+
 These hashes do not retain binaries or establish equivalent instructions,
 linked data, host state or performance. They make later reconstructions
 checkable; a hash mismatch means they are not the original measured bytes.
@@ -67,7 +95,9 @@ nothing to compare. CI's comparison step passes on that declaration alone,
 says nothing about the skipped packages. Every other empty comparison is
 refused. A benchmark reading files outside that closure at run time
 escapes selection. Unpaired runs use the entire assigned inventory without
-reading dependency closures.
+reading dependency closures. Nothing compares their samples, so CI takes one per
+benchmark on branch pushes: enough to prove that each still runs and to refresh the
+build cache that pull requests restore, not evidence of speed.
 
 CI now partitions that inventory across three isolated hosted jobs using
 `PULSE_BENCH_SHARD=0`, `1` and `2`. Each shard reads dependency closures

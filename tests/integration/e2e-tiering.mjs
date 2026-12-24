@@ -12,7 +12,8 @@ export const QUARANTINED_SPECS = [
 ];
 
 /**
- * Specs that run on every push but do not gate the Core E2E verdict. The
+ * Specs that run twice a day on main, and on release branch pushes, but do
+ * not gate the Core E2E verdict. The
  * stable tier is every non-quarantined spec not listed here.
  *
  * Audit (2026-08-11): the 10 most recent completed main workflow records at
