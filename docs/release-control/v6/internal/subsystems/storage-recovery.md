@@ -10900,3 +10900,10 @@ and recovery data are unchanged. Proof:
 The sign-in recovery session can export and import the default organization's configuration, as a
 local administrator can. Archive contents and import rules are unchanged.
 Proof: `internal/api/router_recovery_test.go`.
+
+### Helpers left by another release are not served (24 December 2026)
+
+`internal/api/unified_agent.go` skips agent helpers and action runners that an older
+release left in `bin/`, and answers `HEAD` for a published agent from its signed release
+metadata. Settings, history, backups and recovery routes are unchanged.
+Proof: `unified_agent_more_test.go`.

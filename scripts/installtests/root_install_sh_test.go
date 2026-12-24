@@ -499,6 +499,9 @@ func TestRootInstallScriptInfersPrivateProArchiveVersion(t *testing.T) {
 		infer_release_from_archive_name /tmp/pulse-v6.0.0-rc.5-linux-amd64.tar.gz
 		infer_release_from_archive_name /tmp/pulse-pro-v6.0.0-rc.5-linux-amd64.tar.gz
 		infer_release_from_archive_name /tmp/pulse-pro-v6.0.0-linux-arm64.tar.gz
+		infer_release_from_archive_name /tmp/pulse-v6.0.0.tar.gz
+		infer_release_from_archive_name /tmp/pulse-v6.0.0-rc.5.tar.gz
+		! infer_release_from_archive_name /tmp/pulse-v6.0.0-darwin-arm64.tar.gz
 	`
 
 	out, err := exec.Command("bash", "-c", script).CombinedOutput()
@@ -507,7 +510,7 @@ func TestRootInstallScriptInfersPrivateProArchiveVersion(t *testing.T) {
 	}
 
 	got := strings.Fields(string(out))
-	want := []string{"v6.0.0-rc.5", "v6.0.0-rc.5", "v6.0.0"}
+	want := []string{"v6.0.0-rc.5", "v6.0.0-rc.5", "v6.0.0", "v6.0.0", "v6.0.0-rc.5"}
 	if len(got) != len(want) {
 		t.Fatalf("versions = %#v, want %#v", got, want)
 	}
@@ -515,6 +518,28 @@ func TestRootInstallScriptInfersPrivateProArchiveVersion(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("versions = %#v, want %#v", got, want)
 		}
+	}
+}
+
+func TestRootInstallScriptFindsServerInCompleteArchive(t *testing.T) {
+	script := `
+		set -euo pipefail
+		uname() { echo aarch64; }
+` + extractRootInstallShellFunction(t, "detect_pulse_architecture") + "\n" + extractRootInstallShellFunction(t, "find_pulse_binary_in_dir") + `
+		mkdir -p "$1/complete/bin" "$1/platform/bin" "$1/linked/bin"
+		touch "$1/complete/bin/pulse" "$1/complete/bin/pulse-linux-amd64" "$1/complete/bin/pulse-linux-arm64"
+		touch "$1/platform/bin/pulse" "$1/linked/bin/pulse"
+		ln -s /bin/sh "$1/linked/bin/pulse-linux-arm64"
+		for kind in complete platform linked; do find_pulse_binary_in_dir "$1/$kind"; done
+	`
+	dir := t.TempDir()
+	out, err := exec.Command("bash", "-c", script, "complete-archive-test", dir).CombinedOutput()
+	if err != nil {
+		t.Fatalf("bash: %v\n%s", err, out)
+	}
+	want := dir + "/complete/bin/pulse-linux-arm64\n" + dir + "/platform/bin/pulse\n" + dir + "/linked/bin/pulse\n"
+	if string(out) != want {
+		t.Fatalf("server binaries = %q, want %q", out, want)
 	}
 }
 

@@ -3553,6 +3553,17 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    worker count. The verified dual-SHA Pro path must stage its five archives
    directly from the precompiled public-agent and Pro-server payloads; it must
    not build, sign, and then discard a complete public release packet first.
+   A public server archive carries the agent, privileged helper and action
+   runner for its own platform only. The in-app updater of the installed
+   version unpacks the whole archive, often into a RAM-backed `/tmp`, so other
+   platforms' agents exhaust a 1 GB container. `validate-release.sh` rejects
+   them. The running server fetches other platforms from the same release, for
+   which every agent, including macOS, is published as a bare signed asset.
+   `pulse-v<version>.tar.gz` stays complete for offline use, and
+   `install.sh --archive` installs the server for the host's platform from it. Pro archives stay
+   complete unless the Pro build sets
+   `PULSE_RELEASE_PLATFORM_ONLY_PRO_ARCHIVES=true` and gives its image build a
+   complete archive of the same agents.
    Container qualification must consume the verified immutable candidate
    archives through `scripts/prepare-release-container-context.sh`, assemble
    the prebuilt runtime, agent, and provider control-plane targets without
@@ -3587,14 +3598,17 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    architecture-bound payload unit; cross-archive deduplication must allow
    those three files to differ while continuing to reject drift in every
    universal agent, installer, and script input.
+   Images keep every agent for use without network access. When the server
+   archives omit them, the preparer adds them from the universal archive of the
+   same candidate and requires files present in both to be identical.
    The container payload must validate the three Windows no-extension aliases
    against their exact `.exe` targets and then omit them, because the image
    recreates those aliases deterministically and the immutable payload
    manifest remains regular-file-only.
    Each alias is a three-member delivery contract: the extensionless binary,
    `.sig`, and `.sshsig` paths must resolve respectively to the signed `.exe`,
-   `.exe.sig`, and `.exe.sshsig` files. Server archives must create those
-   aliases only after signing the complete cross-platform payload, and both
+   `.exe.sig`, and `.exe.sshsig` files. Archives that carry the Windows
+   agents must create those aliases only after signing the payload, and both
    source-built and exact-candidate images must recreate and qualify all three;
    otherwise the download handler rejects the local Windows agent and falls
    through to a release asset with the wrong filename identity.

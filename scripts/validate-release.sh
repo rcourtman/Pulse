@@ -55,8 +55,10 @@ check_tar_entries_nonempty() {
     local extract_dir
     extract_dir="$(mktemp -d "$tmp_root/tar-entries.XXXXXX")"
 
-    if ! tar -xzf "$tarball" -C "$extract_dir" -- "$@"; then
-        error "$(basename "$tarball") is missing one or more required entries"
+    # Unpack everything in the one pass, so callers can also check what an
+    # archive must not contain through extracted_members.
+    if ! extracted_members="$(tar -xzvf "$tarball" -C "$extract_dir")"; then
+        error "$(basename "$tarball") could not be unpacked"
         exit 1
     fi
 
@@ -463,6 +465,8 @@ required_assets=(
     "pulse-v${PULSE_VERSION}-linux-armv6.tar.gz"
     "pulse-v${PULSE_VERSION}-linux-386.tar.gz"
     "pulse-provider-msp-v${PULSE_VERSION}.tar.gz"
+    "pulse-agent-darwin-amd64"
+    "pulse-agent-darwin-arm64"
     "pulse-agent-v${PULSE_VERSION}-darwin-amd64.tar.gz"
     "pulse-agent-v${PULSE_VERSION}-darwin-arm64.tar.gz"
     "pulse-agent-v${PULSE_VERSION}-windows-amd64.zip"
@@ -589,9 +593,6 @@ action_runner_entries=(
 )
 platform_tar_entries=(
     ./bin/pulse
-    "${unified_agent_entries[@]}"
-    "${privileged_helper_entries[@]}"
-    "${action_runner_entries[@]}"
     ./scripts/install-container-agent.sh
     ./scripts/install-docker.sh
     ./scripts/install.sh
@@ -600,7 +601,20 @@ platform_tar_entries=(
 validate_platform_tarball() {
     local arch="$1"
     local tarball="pulse-v${PULSE_VERSION}-${arch}.tar.gz"
-    check_tar_entries_nonempty "$tarball" "${platform_tar_entries[@]}"
+    local unexpected=""
+    check_tar_entries_nonempty "$tarball" \
+        "${platform_tar_entries[@]}" \
+        "./bin/pulse-agent-${arch}" \
+        "./bin/pulse-agent-helper-${arch}" \
+        "./bin/pulse-agent-runner-${arch}" || return 1
+    # Agents for other platforms make in-app updates run out of memory on small
+    # servers, so they must not creep back in.
+    unexpected="$(grep '^\./bin/pulse-agent-' <<<"$extracted_members" \
+        | grep -Ev "^\./bin/pulse-agent-((helper|runner)-)?${arch}(\.sig|\.sshsig)?$" || true)"
+    if [ -n "$unexpected" ]; then
+        error "$tarball contains agent files for other platforms: $unexpected"
+        return 1
+    fi
 }
 validate_universal_tarball() {
     check_tar_entries_nonempty \
@@ -640,7 +654,7 @@ rm -rf "${archive_validation_logs}"
 if [[ "${archive_validation_failed}" != "0" ]]; then
     exit 1
 fi
-success "Platform-specific tarballs contain all required files (including cross-platform unified agents)"
+success "Platform-specific tarballs contain all required files and only their own platform's agents"
 section "Validating universal tarball"
 success "Universal tarball validated (includes cross-platform unified agents)"
 

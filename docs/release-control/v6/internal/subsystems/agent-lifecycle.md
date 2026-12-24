@@ -13278,3 +13278,14 @@ for nothing. Proof: `patrol_updates_test.go`.
 `internal/api/patrol_updates.go` reads `HostPackageUpdateSupportForOrganization` before it offers a
 schedule, and asks the agent for nothing. The refusal at dispatch stays. Proof:
 `patrol_updates_test.go`.
+
+### Agents for other platforms come from the release (24 December 2026)
+
+A public server archive installs only its own platform's agent, helper and action
+runner. For other platforms, the download endpoints in `internal/api/unified_agent.go`
+fetch the bare signed asset of the server's own release, and skip local agents, helpers
+and runners left by another release. Installers first check a download with a `HEAD`
+request limited to 10 or 30 seconds, so the server answers it from the asset's published
+checksum and signatures, without fetching the binary. A server without access to GitHub needs the agents
+from the universal archive once per server update. Docker images carry them all.
+Proof: `unified_agent_more_test.go`, `build_release_assets_test.go`.

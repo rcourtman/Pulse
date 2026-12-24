@@ -3577,6 +3577,11 @@ infer_release_from_archive_name() {
         printf '%s\n' "${BASH_REMATCH[2]}"
         return 0
     fi
+    # The complete archive carries the server and agents for every platform.
+    if [[ "$archive_name" =~ ^pulse-(v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?)\.tar\.gz$ ]]; then
+        printf '%s\n' "${BASH_REMATCH[1]}"
+        return 0
+    fi
 
     return 1
 }
@@ -3602,6 +3607,14 @@ detect_pulse_architecture() {
 
 find_pulse_binary_in_dir() {
     local dir="$1"
+    local arch=""
+
+    # In the complete archive bin/pulse only selects one of these at run time.
+    arch=$(detect_pulse_architecture 2>/dev/null || true)
+    if [[ -n "$arch" && -f "$dir/bin/pulse-linux-$arch" && ! -L "$dir/bin/pulse-linux-$arch" ]]; then
+        printf '%s\n' "$dir/bin/pulse-linux-$arch"
+        return 0
+    fi
 
     # Reject symlinks: a malicious archive could place a symlink at the
     # expected binary path pointing at an arbitrary file outside the

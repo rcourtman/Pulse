@@ -1801,6 +1801,29 @@ or repeat an update to fill the gap.
    automatic updates work. Do not repeat the attempt while its result or
    installed state is uncertain.
 
+**Agents on a different platform from the Pulse server:** a Community server
+installed on Linux carries the agent for its own platform. It fetches agents for
+other platforms from the matching GitHub release when they are needed. If the
+server cannot reach GitHub, use the complete archive `pulse-vX.Y.Z.tar.gz` and
+its `.sshsig` file from that release. It holds the server and the agents for every
+platform. Install or update from it with the server installer of the same release:
+
+```bash
+sudo bash install.sh --archive ./pulse-vX.Y.Z.tar.gz
+```
+
+To keep the running server and only add the other agents, verify the archive and
+unpack them instead:
+
+```bash
+sudo tar -xzf pulse-vX.Y.Z.tar.gz -C /opt/pulse --no-same-owner --wildcards './bin/pulse-agent-*'
+sudo chown -R pulse:pulse /opt/pulse/bin
+```
+
+The second command keeps the files writable for the `pulse` service user, which
+installs later server updates. Repeat both after each server update. Docker images
+and Pulse Pro archives include the agents for every platform.
+
 If a copied manual command failed to download the installer, or stopped at
 preflight or its private prompt, use
 [command preparation checks](#copied-agent-command-fails-before-installation).

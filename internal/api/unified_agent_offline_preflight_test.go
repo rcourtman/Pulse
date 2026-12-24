@@ -56,7 +56,7 @@ func TestFreeBSDOfflineAgentPreflight(t *testing.T) {
 				checksumCache: make(map[string]checksumCacheEntry),
 				installScriptClient: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 					externalAttempts.Add(1)
-					if req.URL.Host != "github.com" || !strings.HasSuffix(req.URL.Path, "/pulse-agent-freebsd-amd64") {
+					if req.URL.Host != "github.com" || !strings.HasSuffix(req.URL.Path, "/pulse-agent-freebsd-amd64.sha256") {
 						t.Errorf("unexpected fallback destination: %s", req.URL)
 					}
 					return nil, errors.New("fixture: server has no external connectivity")

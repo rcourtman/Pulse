@@ -74,6 +74,40 @@ with tarfile.open(archive, "r:gz") as candidate:
 PY
 }
 
+universal_archive="${release_dir}/pulse-v${version}.tar.gz"
+universal_agents_dir=""
+trap '[[ -z "${universal_agents_dir}" ]] || rm -rf "${universal_agents_dir}"' EXIT
+
+# Public server archives carry only their own platform's agent. The image serves
+# agents for every platform without network access, so take the rest from the
+# universal archive of the same release. Files present in both must be identical.
+add_universal_agents() {
+    local target_bin="$1"
+    local agent_file=""
+    local existing=""
+
+    if [[ -z "${universal_agents_dir}" ]]; then
+        if [[ ! -f "${universal_archive}" ]]; then
+            echo "Error: server archives omit other platforms' agents and ${universal_archive} is missing." >&2
+            exit 1
+        fi
+        validate_archive_entries "${universal_archive}"
+        universal_agents_dir="$(mktemp -d "${output_parent}/.universal-agents.XXXXXX")"
+        tar --no-same-owner --no-same-permissions -xzf "${universal_archive}" \
+            -C "${universal_agents_dir}" --wildcards '*bin/pulse-agent-*'
+    fi
+
+    for agent_file in "${universal_agents_dir}"/bin/pulse-agent-*; do
+        existing="${target_bin}/$(basename "${agent_file}")"
+        if [[ ! -e "${existing}" && ! -L "${existing}" ]]; then
+            cp -P --preserve=mode "${agent_file}" "${existing}"
+        elif ! cmp -s "${agent_file}" "${existing}"; then
+            echo "Error: $(basename "${agent_file}") differs between the server and universal archives." >&2
+            exit 1
+        fi
+    done
+}
+
 rm -rf "${output_dir}"
 mkdir -p "${output_dir}/amd64" "${output_dir}/arm64"
 
@@ -85,6 +119,9 @@ for arch in amd64 arm64; do
     fi
     validate_archive_entries "${archive}"
     tar --no-same-owner --no-same-permissions -xzf "${archive}" -C "${output_dir}/${arch}"
+    if [[ ! -e "${output_dir}/${arch}/bin/pulse-agent-windows-amd64.exe" ]]; then
+        add_universal_agents "${output_dir}/${arch}/bin"
+    fi
     for windows_arch in amd64 arm64 386; do
         for suffix in "" .sig .sshsig; do
             alias_path="${output_dir}/${arch}/bin/pulse-agent-windows-${windows_arch}${suffix}"
@@ -148,7 +185,7 @@ if ! diff -qr \
     exit 1
 fi
 
-# The universal agent/script payload is identical in both server archives.
+# The universal agent/script payload is now identical for both architectures.
 # Keep one copy plus the arm64 server and VERSION needed by the multi-arch
 # runtime target so Actions transfers do not carry the same payload twice.
 find "${output_dir}/arm64" -depth -mindepth 1 \

@@ -16101,3 +16101,12 @@ machine Pulse runs on, are unchanged. Routes behind `RequirePermission` and the 
 organization's access admit it too. Action routes still need a role grant. Platform administrator routes do not, and `billingAdmin` now says
 so. Setting up or changing the administrator password ends every recovery session.
 Proof: `internal/api/router_recovery_test.go`.
+
+### Helpers left by another release are not served (24 December 2026)
+
+Server updates replace only the files their archive carries, so helpers and action
+runners for other platforms can stay in `bin/` from an older release with valid
+signatures. `internal/api/unified_agent.go` skips such a file in a published release
+when the agent for the same platform beside it is not this server's version, and
+fetches the matching release asset instead. Routes, headers and the case without an
+agent beside it are unchanged. Proof: `unified_agent_more_test.go`.

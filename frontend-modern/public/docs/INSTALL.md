@@ -28,7 +28,7 @@ Pulse runs as a single Go binary with built-in SQLite history and no external da
 |---|---|---|
 | **CPU** | 1-2 vCPU | `amd64` and `arm64` (plus `armv7`, `armv6`, and `386` Linux archives), suitable for standard x86 hosts, mini PCs, and Raspberry Pi 4/5 class boards |
 | **Memory** | 1 GiB RAM | Fresh idle server uses ~55 MiB RSS and boots in a 512 MiB container. A typical multi-node homelab runs around 200-250 MiB RSS, leaving headroom for spikes and updates |
-| **Disk** | 4 GiB | The `pulse` binary is ~63 MiB, and the full release archive (including bundled cross-platform agent binaries) is ~283 MiB compressed / ~750 MiB unpacked. Keep at least 1.2 GiB free for in-place upgrades and automatic config backups |
+| **Disk** | 4 GiB | The `pulse` binary is ~63 MiB, and the Community release archive for one platform is ~65 MiB compressed / ~160 MiB unpacked. Pulse Pro archives also bundle the agents for every platform (~300 MiB / ~800 MiB). Keep at least 1.2 GiB free for in-place upgrades and automatic config backups |
 
 For large multi-cluster estates, long metric or audit retention, or heavy AI Patrol usage, allocate more RAM and disk accordingly.
 
