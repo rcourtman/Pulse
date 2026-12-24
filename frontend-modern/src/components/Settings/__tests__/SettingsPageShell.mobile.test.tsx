@@ -79,6 +79,56 @@ describe('SettingsPageShell mobile navigation', () => {
     });
   });
 
+  it('keeps Save in reach above the phone navigation while a setting is unsaved', () => {
+    const width = window.innerWidth;
+    window.innerWidth = 390;
+    const saveSettings = vi.fn();
+    const [dirty, setDirty] = createSignal(false);
+    const [mobileMenuOpen, setMobileMenuOpen] = createSignal(false);
+    const [sidebarCollapsed, setSidebarCollapsed] = createSignal(false);
+    const [searchQuery, setSearchQuery] = createSignal('');
+    try {
+      const { container } = render(() => (
+        <SettingsPageShell
+          headerMeta={() => ({ title: 'Network', description: 'Manage network access.' })}
+          hasUnsavedChanges={dirty}
+          activeTabSaveBehavior={() => 'system'}
+          saveSettings={saveSettings}
+          discardChanges={() => undefined}
+          isMobileMenuOpen={mobileMenuOpen}
+          setIsMobileMenuOpen={setMobileMenuOpen}
+          sidebarCollapsed={sidebarCollapsed}
+          setSidebarCollapsed={setSidebarCollapsed}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          filteredTabGroups={() => []}
+          flatTabs={() => tabs}
+          activeTab={() => 'api'}
+          setActiveTab={() => undefined}
+          isPro={() => false}
+        >
+          <div>Panel content</div>
+        </SettingsPageShell>
+      ));
+
+      expect(container.querySelector('[data-settings-unsaved-bar]')).toBeNull();
+      setDirty(true);
+
+      const bar = container.querySelector('[data-settings-unsaved-bar]');
+      expect(bar).toHaveClass(
+        'max-lg:fixed',
+        'max-lg:bottom-[calc(var(--pulse-mobile-nav-height,0px)+0.5rem)]',
+      );
+      // Moves toasts to the top so an error never covers Save.
+      expect(bar).toHaveAttribute('data-fixed-bottom-actions');
+      expect(screen.getByRole('button', { name: 'Save Changes' })).toHaveClass('min-h-11');
+      screen.getByRole('button', { name: 'Save Changes' }).click();
+      expect(saveSettings).toHaveBeenCalledTimes(1);
+    } finally {
+      window.innerWidth = width;
+    }
+  });
+
   it('keeps the narrow content column width-constrained and at rest', () => {
     const [activeTab] = createSignal<SettingsTab>('api');
     const [mobileMenuOpen, setMobileMenuOpen] = createSignal(false);
