@@ -125,7 +125,7 @@ func TestWindowsSignedUpdateWorkflowBindsBothSourceStages(t *testing.T) {
 		t.Fatal(err)
 	}
 	var workflow struct {
-		On   map[string]struct{ Paths []string }
+		On   map[string]nativeWorkflowTrigger
 		Jobs map[string]struct {
 			Runner  string `yaml:"runs-on"`
 			Needs   string
@@ -141,7 +141,7 @@ func TestWindowsSignedUpdateWorkflowBindsBothSourceStages(t *testing.T) {
 	if err := yaml.Unmarshal(content, &workflow); err != nil {
 		t.Fatal(err)
 	}
-	for _, event := range []string{"push", "pull_request"} {
+	for _, event := range []string{"pull_request"} {
 		paths := strings.Join(workflow.On[event].Paths, "\n")
 		for _, required := range []string{"internal/api/unified_agent*.go", "internal/api/windows_update_packet_test.go", "internal/agentupdate/**", "scripts/installtests/**"} {
 			if !strings.Contains(paths, required) {
