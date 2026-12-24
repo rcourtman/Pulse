@@ -1207,6 +1207,18 @@ installer, without a token on the command line. A different server or a new
 token cannot confirm removal of the original record. Retry only after restoring
 that connection; keep certificate verification enabled.
 
+**If the uninstall stops because Pulse could not confirm it**, for example when
+the machine was already removed in Pulse, the server is gone for good, or the
+agent uses plain HTTP, finish it by hand:
+
+1. In Pulse, open **Settings → Infrastructure** and remove the machine if it is
+   still listed.
+2. On the machine, run the `mv` command the uninstaller printed. It sets the
+   saved token aside, usually
+   `sudo mv /var/lib/pulse-agent/token /var/lib/pulse-agent/token.old`.
+3. Run the uninstall again. It now removes only what is on this machine,
+   including the token you set aside.
+
 Credential-free Unix state can still be removed locally, but local cleanup is
 not proof that Pulse removed a server record or revoked every credential.
 

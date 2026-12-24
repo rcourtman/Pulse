@@ -496,11 +496,14 @@ PBS and datastore summaries it never serves to an agent.
 ### Uninstall errors report the service stage actually reached
 
 Missing saved-URL admission says that no service stop or disable was attempted.
-The later server-confirmation refusal instead explains that applicable
-stop/disable steps have already run, retained credentials/service files are
-not running monitoring, and no automatic restart was attempted. It requires
-trusted connectivity and same-instance registration/service-state reconciliation
-before retrying; it must not imply that retained files kept monitoring active.
+A saved plain HTTP URL to another machine is refused at the same early point:
+the lifecycle client never sends the token there, so stopping the agent first
+could not lead to a removal.
+The later server-confirmation refusal says that the agent has been stopped and
+was not restarted, and that its files and saved token were kept; it must not
+imply that retained files kept monitoring active. Both refusals print the
+operator-verified local-only cleanup from the credential removal rule: remove the machine in Pulse, move the named token files aside, rerun
+the uninstall. The installer never moves or deletes them itself.
 
 The existing Unix state fixture asserts both stages. The real-CLI/TLS removal
 controls assert the late message with quiescence-only events and unchanged
@@ -1189,7 +1192,9 @@ agent, real TLS, native manager, published availability or whole #1099 resolutio
 OpenRC removal must observe a complete, diagnostic-free runlevel inventory and
 a matching bounded service status before remote deregistration or local erasure.
 Started services require a successful stop; every configured runlevel, including
-operator-selected levels other than `default`, must be disabled. Independent
+operator-selected levels other than `default`, must be disabled. They are named
+one by one: `rc-update del --all` exits 1 whenever another runlevel lacks the
+service, even though it removed the links. Independent
 inventory and status readback must confirm no runlevel activation and a stopped
 service. A status exit alone is insufficient: the matching colour-free status
 line is required. Failed, empty, duplicate, malformed, diagnostic-bearing or

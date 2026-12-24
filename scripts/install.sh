@@ -900,6 +900,36 @@ collector_credential_state_present() {
     return 1
 }
 
+# The saved token is only removed after Pulse confirms the removal. When Pulse
+# cannot confirm it, tell the operator how to finish by hand.
+log_manual_uninstall_steps() {
+    local candidate=""
+    local rerun="this uninstall command"
+    local -a saved_tokens=()
+
+    [[ -f "${STATE_DIR%/}/install.sh" ]] && rerun="bash ${STATE_DIR%/}/install.sh --uninstall"
+    for candidate in \
+        "${STATE_DIR%/}/runtime.token" \
+        "${RUNTIME_TOKEN_FILE:-}" \
+        "${STATE_DIR%/}/token" \
+        "${PRIVILEGED_HELPER_CREDENTIAL_DIR%/}/token"; do
+        [[ -n "$candidate" && ( -e "$candidate" || -L "$candidate" ) ]] || continue
+        saved_tokens+=("$candidate")
+    done
+    log_info "To finish the removal:"
+    log_info "  1. In Pulse, open Settings > Infrastructure and remove this machine if it is still listed."
+    if [[ ${#saved_tokens[@]} -eq 0 ]]; then
+        log_info "  2. Remove the token from the agent's service definition, then run the uninstall again."
+        return 0
+    fi
+    log_info "  2. On this machine, set the saved token aside:"
+    for candidate in "${saved_tokens[@]}"; do
+        # Not through log_info: it hides the token file's path.
+        printf '[INFO]       mv %s %s.old\n' "$candidate" "$candidate"
+    done
+    log_info "  3. Run: ${rerun}"
+}
+
 uninstall_collector_registration() {
     local uninstall_hostname="${HOSTNAME_OVERRIDE:-}"
     local removed_agent_id=""
@@ -1465,6 +1495,8 @@ read_openrc_agent_removal_runlevels() {
 
 quiesce_openrc_agent_for_removal() {
     local init_path="${1:-/etc/init.d/${AGENT_NAME}}" status="" levels="" observation=""
+    local IFS=$' \t\n'
+    local -a enabled_levels=()
     # A missing script is a no-op only with a complete manager inventory and
     # an independent, successful process-absence read. Unknown is not absent.
     levels=$(read_openrc_agent_removal_runlevels) || return 1
@@ -1483,7 +1515,10 @@ quiesce_openrc_agent_for_removal() {
     if [[ "$levels" != present ]]; then
         # Custom runlevels can restart an installation too; deleting only the
         # installer's default link is not sufficient for destructive removal.
-        LC_ALL=C RC_NOCOLOR=yes timeout -k 1 5 rc-update del "${AGENT_NAME}" --all >/dev/null 2>&1 || return 1
+        # Name each level: "--all" deletes the links but still exits 1 when any
+        # other runlevel does not have the service, which is always the case.
+        read -r -a enabled_levels <<< "${levels#present }"
+        LC_ALL=C RC_NOCOLOR=yes timeout -k 1 5 rc-update del "${AGENT_NAME}" "${enabled_levels[@]}" >/dev/null 2>&1 || return 1
     fi
     levels=$(read_openrc_agent_removal_runlevels) || return 1
     [[ "$levels" == present ]] || return 1
@@ -7202,6 +7237,13 @@ if [[ "$UNINSTALL" == "true" ]]; then
             fail "The saved Pulse URL is missing; local credentials and service files were retained. No service stop or disable was attempted. Restore saved connection state or provide --url for the same trusted Pulse instance before retrying uninstall." "$EXIT_MISSING_ARGS"
         fi
     fi
+    # Pulse's removal request carries the saved token, and it is never sent over
+    # plain HTTP to another machine. Say so while the agent is still running.
+    if [[ "$uninstall_has_credential" == "true" ]] && pulse_url_uses_plain_http "$PULSE_URL" &&
+       ! action_runner_url_uses_loopback_http "$PULSE_URL"; then
+        log_manual_uninstall_steps
+        fail "This agent uses plain HTTP (${PULSE_URL}), so the uninstaller cannot remove it from Pulse for you. Nothing has been changed yet. Follow the steps above." "$EXIT_GENERAL"
+    fi
     uninstall_nas_platform=$(nas_agent_removal_platform || true)
     if [[ -n "$uninstall_nas_platform" ]]; then
         quiesce_nas_agent_for_removal "$uninstall_nas_platform" ||
@@ -7257,11 +7299,13 @@ if [[ "$UNINSTALL" == "true" ]]; then
     # through the same CA/fingerprint/no-proxy transport used by lifecycle
     # migration before any local credential or service state is deleted.
     if [[ "$uninstall_has_credential" == "true" ]]; then
-        log_info "Authenticating Pulse server removal before local teardown..."
+        log_info "Removing this machine from Pulse..."
         if ! uninstall_collector_registration; then
-            fail "Pulse did not durably confirm collector removal; local credentials and service files were retained. Service stop/disable steps have already run where applicable; retained files do not mean monitoring is running. No automatic restart was attempted. Restore trusted server connectivity and reconcile the same-instance registration and stopped/disabled service state before retrying uninstall." "$EXIT_GENERAL"
+            log_info "If Pulse at ${PULSE_URL} is offline, or its certificate is not trusted here, fix that and run the uninstall again."
+            log_manual_uninstall_steps
+            fail "Pulse did not confirm the removal, so the agent's files and saved token were kept. The agent has been stopped and was not restarted. Follow the steps above." "$EXIT_GENERAL"
         fi
-        log_info "Pulse durably removed agent ID: ${AGENT_ID}."
+        log_info "Removed from Pulse (agent ID ${AGENT_ID})."
     elif [[ -n "$PULSE_URL" ]]; then
         log_warn "No local collector credential exists; continuing with local-only removal."
     fi

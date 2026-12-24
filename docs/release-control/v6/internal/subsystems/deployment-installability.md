@@ -125,12 +125,12 @@ performed by these registered installer tests.
 ### Removal refusals distinguish retained files from running services
 
 A missing saved URL with collector credentials refuses before stopping or
-disabling services, and says so. Failure to confirm server removal occurs after
-the applicable service stop/disable steps; its error must retain that ordering,
-state that retained credentials/service files do not establish running
-monitoring, and disclose that no automatic restart was attempted. Recovery
-requires trusted connectivity and reconciliation of the same-instance record
-and stopped/disabled service state before another removal attempt.
+disabling services, and says so. So does a saved plain HTTP URL to another
+machine, because the removal request is never sent there. Failure to confirm
+server removal occurs after the applicable service stop/disable steps; its
+error must say the agent was stopped, was not restarted, and kept its files and
+token. Both print how to finish by hand: remove the machine in Pulse, move the
+named token files aside, run the uninstall again.
 
 The existing Unix state fixture checks both refusal stages without changing
 its synthetic files. `TestAgentInstalledRemovalSavedTransport` exercises the
