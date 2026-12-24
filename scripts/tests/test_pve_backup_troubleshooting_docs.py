@@ -855,8 +855,9 @@ class ProxmoxReplicationFreshnessHelpDocsTest(unittest.TestCase):
         strip = (
             ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupsCoverageStrip.tsx"
         ).read_text(encoding="utf-8")
-        self.assertIn("props.staleNotice ? 'Protected at last read' : 'Protected'", strip)
-        self.assertIn("tone={props.staleNotice ? 'retained' : 'protected'}", strip)
+        self.assertIn('tone="retained"\n                  label="Protected at last read"', strip)
+        self.assertIn("count={retained()}", strip)
+        self.assertIn("still report stay in the green **Protected** row", section)
         self.assertIn("**Protected at last read**", section)
         self.assertIn("so cached totals are not coloured as current success", section)
         self.assertEqual(

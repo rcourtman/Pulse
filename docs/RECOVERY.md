@@ -662,12 +662,13 @@ look like current protection:
   protected verdict indicator to amber and adds `· Stale data` (or `· Poll
   failed` when any affected source reports an explicit collection failure) in
   the header without hiding protected counts, exception groups, or share bars.
-  Its **Protected** row also relabels to **Protected at last read** with an
-  amber indicator and neutral count pill and bar so cached totals are not
-  coloured as current success. **Backup jobs** adds `· Stale data` (or `· Poll
-  failed` for collection failures) in its header while keeping **Last 24h**
-  pills and 14-day bars intact. Header tooltips in both cards tick their
-  silence ages live in lockstep with the top banner.
+  Protected guests on an affected source are counted in their own **Protected
+  at last read** row, with an amber indicator and neutral count pill and bar so
+  cached totals are not coloured as current success. Guests on sources that
+  still report stay in the green **Protected** row. **Backup jobs** adds
+  `· Stale data` (or `· Poll failed` for collection failures) in its header
+  while keeping **Last 24h** pills and 14-day bars intact. Header tooltips in
+  both cards tick their silence ages live in lockstep with the top banner.
 - **Coverage rows and drawers:** Only workloads affected by a stale or failed
   PVE node, PVE connection, or PBS scope show a live-ticking cue beneath their
   posture (`Poll failed · <age>` or `Poll failed`, or `Poll failed` on compact

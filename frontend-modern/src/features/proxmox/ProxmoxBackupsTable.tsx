@@ -836,6 +836,18 @@ export const ProxmoxBackupsTable: Component<{
       ? { ...verdict, headline: 'Guest protection not assessed' }
       : verdict;
   });
+  // Same per-row rule as the Coverage cue, read without the ticking ages.
+  const retainedProtectedCount = createMemo(() => {
+    const sources = baseStaleBackupSources();
+    const workloads = baseStaleWorkloadNotices();
+    if (sources.length === 0 && workloads.size === 0) return 0;
+    return recoveryModel().coverageRows.filter(
+      (row) =>
+        !row.isOrphaned &&
+        row.posture === 'protected' &&
+        getCoverageRowStaleNotice(row, sources, workloads) !== null,
+    ).length;
+  });
   // A protection filter has nothing to match until the first assessment lands.
   const protectionFilterPending = (): boolean =>
     backupVerdict().checking > 0 && (coverageFilter() !== 'all' || exceptionFilter() !== null);
@@ -1430,6 +1442,7 @@ export const ProxmoxBackupsTable: Component<{
                 verdict={backupVerdict()}
                 staleNotice={staleBackupSourcesNotice()}
                 staleKind={staleBackupHeaderKind()}
+                retainedProtected={retainedProtectedCount()}
                 collectionDisabledNotice={disabledCollectionNotice()}
                 isGroupPressed={exceptionGroupPressed}
                 onSelectGroup={selectExceptionGroup}
