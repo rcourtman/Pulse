@@ -2823,6 +2823,15 @@ failure cannot turn that cap into an immediate retry or a past retry timestamp.
 A successful poll still resets the failure count, interval and outstanding
 error, and one connection's failures do not block another connection.
 
+The cap is one minute (`maxPollRetryDelay`), shared by the breaker and the
+transient backoff. It bounds how long a server that has come back is still
+shown offline, so an ordinary reboot does not leave its page stale for minutes.
+`TestReturningServerIsReadAgainWithinAMinute` runs outages of different lengths
+through the ordinary planner, worker, backoff and breaker. A connection that
+refuses Pulse's credentials keeps the older five-minute limit
+(`maxRefusedRetryDelay`), because each retry can be a login attempt that a
+lockout policy counts.
+
 The active queue places a transient retry at the later of its selected
 backoff and the breaker deadline. If a plan or explicit request is already
 due while the breaker still waits, the worker returns that claim to the

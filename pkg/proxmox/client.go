@@ -659,6 +659,9 @@ type authHTTPError struct {
 	body   string
 }
 
+// HTTPStatusCode is the status the server answered the login with.
+func (e *authHTTPError) HTTPStatusCode() int { return e.status }
+
 func (e *authHTTPError) Error() string {
 	if e.status == http.StatusUnauthorized || e.status == http.StatusForbidden {
 		return fmt.Sprintf("authentication failed (status %d): %s", e.status, e.body)
