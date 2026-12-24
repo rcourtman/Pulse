@@ -48,6 +48,9 @@ test.describe("TrueNAS alert resource links", () => {
     page,
     isMobile,
   }) => {
+    // The live socket carries the server's own alerts. They join the one alert
+    // answered below and push it out of the list while the test reads it.
+    await page.routeWebSocket("**/ws*", () => {});
     await page.route("**/api/resources**", async (route) => {
       const requestUrl = new URL(route.request().url());
       if (requestUrl.pathname !== "/api/resources") {
@@ -229,7 +232,9 @@ test.describe("TrueNAS alert resource links", () => {
     // sheet, so a page-wide count can match both surfaces.
     const investigation = isMobile
       ? page.getByTestId("mobile-alert-investigation-scroll")
-      : page.locator("#main");
+      : page
+          .getByRole("heading", { name: "Resource incidents", exact: true })
+          .locator("xpath=..");
     await expect(investigation.getByText("TrueNAS Main").first()).toBeVisible();
     await expect(investigation.getByText("· 1 incident", { exact: true })).toBeVisible();
 
