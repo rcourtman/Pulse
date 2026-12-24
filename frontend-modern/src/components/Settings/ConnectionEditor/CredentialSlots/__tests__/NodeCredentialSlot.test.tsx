@@ -10,8 +10,11 @@ import { NodeCredentialSlot } from '../NodeCredentialSlot';
 const importApprovalRequiredMessage =
   'Approve the import plan before generating setup commands or adding this source.';
 
-const createSettings = (): InfrastructurePlatformSettingsProps =>
+const createSettings = (
+  pbsNodes: Partial<NodeConfigWithStatus>[] = [],
+): InfrastructurePlatformSettingsProps =>
   ({
+    pbsNodes: () => pbsNodes,
     securityStatus: () => null,
     resolveTemperatureMonitoringEnabled: () => true,
     temperatureMonitoringLocked: () => false,
@@ -25,6 +28,28 @@ describe('NodeCredentialSlot', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it('names only connected backup servers that supply backups beside the storage choice', async () => {
+    render(() => (
+      <NodeCredentialSlot
+        nodeType="pve"
+        settings={createSettings([
+          { name: 'pbs-main', status: 'connected' },
+          { name: 'pbs-datastores-only', status: 'connected', monitorBackups: false },
+          { name: 'pbs-down', status: 'disconnected' },
+        ])}
+        onCancel={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    ));
+
+    expect(await screen.findByText(/Pulse reads backups from/)).toHaveTextContent(
+      'Pulse reads backups from pbs-main. Tick the box below',
+    );
+    expect(
+      screen.getByRole('checkbox', { name: 'Pulse reads my backups from a PBS connection' }),
+    ).not.toBeChecked();
   });
 
   it('syncs an untouched mounted editor to a refreshed node snapshot', async () => {
