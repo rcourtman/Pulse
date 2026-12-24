@@ -49,6 +49,7 @@ import (
 // AISettingsHandler handles AI settings endpoints
 type AISettingsHandler struct {
 	stateMu                 sync.RWMutex
+	patrolStops             patrolStops
 	mtPersistence           *config.MultiTenantPersistence
 	mtMonitor               *monitoring.MultiTenantMonitor
 	defaultConfig           *config.Config

@@ -6137,3 +6137,11 @@ and password change remove the copy from the override of the service Pulse runs 
 carries Pulse's own header and `.env` holds the current values. All other lines are kept. The
 official installer runs Pulse as its own user and never had this copy.
 Proof: `TestDropGeneratedSystemdCredentials` in `internal/api/security_setup_fix_test.go`.
+
+### The emergency stop fails closed (24 December 2026)
+
+`internal/api/router.go` asks `patrolChangesStopped` before an action is admitted and again
+before it is sent. It answers stopped while a stop is held in memory, is saved, or can't be
+read. A stop that can't be saved still holds, and the audit event says that a restart ends it.
+Allowing changes again needs a successful save. It holds for one organization.
+Proofs: `patrol_stop_test.go`, `internal/actionlifecycle/service_test.go`.

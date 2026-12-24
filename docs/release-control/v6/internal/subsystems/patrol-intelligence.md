@@ -3391,7 +3391,9 @@ Proof: `stores/__tests__/patrolRounds.test.ts`, `AppLayout.test.tsx`, `patrolRou
 ### Stop all changes (24 December 2026)
 
 **What Patrol keeps updated** offers **Stop all changes** to those who may change Patrol's
-settings, once something has a schedule, behind a confirmation that says it holds for everyone.
+settings, behind a confirmation that says it holds for everyone and what it does not cover.
+The panel shows while changes are stopped even when it lists nothing, and says when the stop
+could not be saved and so ends with a restart.
 While it holds, a notice says so with **Allow changes again**, and **Update now** is gone.
 
 A machine that waits because something else gets the same updates first says that

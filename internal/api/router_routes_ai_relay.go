@@ -904,6 +904,9 @@ func (a *agentCommandAdapter) ExecuteCommand(ctx context.Context, agentID, comma
 	if a.handler.agentServer == nil {
 		return "", "", -1, fmt.Errorf("agent server not available")
 	}
+	if stopped, _ := a.handler.patrolChangesStopped(GetOrgID(ctx)); stopped {
+		return "", "", -1, unifiedresources.ErrActionEmergencyStop
+	}
 	result, execErr := a.handler.agentServer.ExecuteCommand(agentCommandContext(ctx), agentID, agentexec.ExecuteCommandPayload{
 		Command:    command,
 		TargetType: "agent",

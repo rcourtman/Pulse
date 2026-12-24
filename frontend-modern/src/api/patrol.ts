@@ -470,16 +470,24 @@ export interface PatrolUpdateSubject extends PatrolUpdateView {
 
 export async function getPatrolUpdateSubjects(): Promise<{
   subjects: PatrolUpdateSubject[];
-  /** Somebody stopped every change Pulse makes. */
+  /** Somebody stopped every change in this organization. */
   stopped: boolean;
+  /** The stop could not be saved, so a restart of Pulse ends it. */
+  untilRestart: boolean;
 }> {
-  const response = await apiFetchJSON<{ resources?: PatrolUpdateSubject[]; stopped?: boolean }>(
-    '/api/ai/patrol/updates',
-  );
-  return { subjects: arrayOrEmpty(response.resources), stopped: response.stopped === true };
+  const response = await apiFetchJSON<{
+    resources?: PatrolUpdateSubject[];
+    stopped?: boolean;
+    stopped_until_restart?: boolean;
+  }>('/api/ai/patrol/updates');
+  return {
+    subjects: arrayOrEmpty(response.resources),
+    stopped: response.stopped === true,
+    untilRestart: response.stopped_until_restart === true,
+  };
 }
 
-/** Stops every change Pulse makes, for everyone, until it is allowed again. */
+/** Stops every action in this organization, for everyone, until it is allowed again. */
 export async function setPatrolStopped(stopped: boolean): Promise<void> {
   await apiFetchJSON('/api/ai/patrol/stop', {
     method: 'PUT',

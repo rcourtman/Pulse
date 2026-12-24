@@ -769,6 +769,7 @@ describe('docsLinks', () => {
     expect(updateNow).toContain('Returns `402` without Pro');
     // Stopping holds for everyone, so the reference says who may do it.
     expect(apiReference).toContain('- `PUT /api/ai/patrol/stop` (administrator, `settings:write`)');
+    expect(apiReference).toContain('`until_restart` when the stop could not be saved');
     expect(apiReference).toContain('is `installed`, `checked` (looked for');
     expect(apiReference).toContain('`POST /api/ai/chatgpt/complete`');
     // A recovery token is delivered to the data directory, never to the caller.

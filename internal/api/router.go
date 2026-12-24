@@ -784,12 +784,8 @@ func (r *Router) setupRoutes() {
 	}
 	if r.resourceHandlers != nil {
 		r.resourceHandlers.SetActionEmergencyStopChecker(func(orgID string) (bool, error) {
-			orgCtx := context.WithValue(context.Background(), OrgIDContextKey, approval.NormalizeOrgID(orgID))
-			svc := r.aiSettingsHandler.GetAIService(orgCtx)
-			if svc == nil || svc.GetConfig() == nil {
-				return true, nil
-			}
-			return svc.GetConfig().PatrolActionEmergencyStop, nil
+			stopped, _ := r.aiSettingsHandler.patrolChangesStopped(orgID)
+			return stopped, nil
 		})
 		r.aiSettingsHandler.SetResourceStoreProvider(r.resourceHandlers.getStore)
 		r.aiSettingsHandler.SetPolicyMutationCoordinator(r.resourceHandlers.ActionLifecycle().WithPolicyMutation)

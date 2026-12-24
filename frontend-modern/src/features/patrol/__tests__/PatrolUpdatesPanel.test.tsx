@@ -60,7 +60,7 @@ const plan = (overrides: Partial<PatrolUpdatePlan> = {}): PatrolUpdatePlan => ({
 
 const show = async (subjects: PatrolUpdateSubject[], path = '/patrol/protection') => {
   window.history.replaceState(null, '', path);
-  api.getPatrolUpdateSubjects.mockResolvedValue({ subjects, stopped: false });
+  api.getPatrolUpdateSubjects.mockResolvedValue({ subjects, stopped: false, untilRestart: false });
   render(() => (
     <Router>
       <Route path="*" component={PatrolUpdatesPanel} />
@@ -203,16 +203,35 @@ describe('PatrolUpdatesPanel', () => {
     expect(screen.getByText(/carries out no action, for anyone/)).toBeInTheDocument();
     expect(api.setPatrolStopped).not.toHaveBeenCalled();
 
-    api.getPatrolUpdateSubjects.mockResolvedValue({ subjects, stopped: true });
+    api.getPatrolUpdateSubjects.mockResolvedValue({ subjects, stopped: true, untilRestart: false });
     fireEvent.click(screen.getByRole('button', { name: 'Stop all changes' }));
     const allow = await screen.findByRole('button', { name: 'Allow changes again' });
     expect(api.setPatrolStopped).toHaveBeenLastCalledWith(true);
     expect(screen.queryByRole('button', { name: /Update .*now/ })).toBeNull();
 
-    api.getPatrolUpdateSubjects.mockResolvedValue({ subjects, stopped: false });
+    api.getPatrolUpdateSubjects.mockResolvedValue({
+      subjects,
+      stopped: false,
+      untilRestart: false,
+    });
     fireEvent.click(allow);
     expect(await screen.findByRole('button', { name: 'Stop all changes' })).toBeInTheDocument();
     expect(api.setPatrolStopped).toHaveBeenLastCalledWith(false);
+  });
+
+  it('can be allowed again when nothing is listed, and says when a restart ends the stop', async () => {
+    api.getPatrolUpdateSubjects.mockResolvedValue({
+      subjects: [],
+      stopped: true,
+      untilRestart: true,
+    });
+    render(() => (
+      <Router>
+        <Route path="*" component={PatrolUpdatesPanel} />
+      </Router>
+    ));
+    expect(await screen.findByRole('button', { name: 'Allow changes again' })).toBeInTheDocument();
+    expect(screen.getByText(/it ends when Pulse restarts/)).toBeInTheDocument();
   });
 
   it('saves the rest when one of them fails, and names it', async () => {

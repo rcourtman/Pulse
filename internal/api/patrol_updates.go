@@ -424,7 +424,7 @@ func (i *patrolUpdateInstaller) blocked(ctx context.Context, resourceID string, 
 		return "Pulse can't read its action settings right now.", true
 	}
 	if snapshot.EmergencyStop {
-		return "Somebody stopped all changes in Pulse.", false
+		return "Somebody stopped all changes.", false
 	}
 	if _, err := i.permitted(resourceID, target.resource.ID, target.capability, time.Now()); err != nil {
 		return "This is set to never be changed automatically.", false
@@ -764,7 +764,8 @@ func (h *AISettingsHandler) HandlePatrolUpdates(w http.ResponseWriter, r *http.R
 				writeJSONError(w, http.StatusServiceUnavailable, "patrol_updates_unavailable", "Pulse can't read its resources right now.")
 				return
 			}
-			writePatrolObjectiveJSON(w, http.StatusOK, map[string]any{"resources": subjects, "stopped": h.patrolChangesStopped(r)})
+			stopped, untilRestart := h.patrolChangesStopped(GetOrgID(r.Context()))
+			writePatrolObjectiveJSON(w, http.StatusOK, map[string]any{"resources": subjects, "stopped": stopped, "stopped_until_restart": untilRestart})
 			return
 		}
 	case http.MethodPut:
@@ -820,8 +821,8 @@ func (h *AISettingsHandler) HandlePatrolUpdates(w http.ResponseWriter, r *http.R
 			WriteLicenseRequired(w, ai.FeatureAIAutoFix, "Installing updates with Patrol is part of Pulse Pro.")
 			return
 		}
-		if h.patrolChangesStopped(r) {
-			writeJSONError(w, http.StatusConflict, "patrol_changes_stopped", "Somebody stopped all changes in Pulse. Allow them again first.")
+		if stopped, _ := h.patrolChangesStopped(GetOrgID(r.Context())); stopped {
+			writeJSONError(w, http.StatusConflict, "patrol_changes_stopped", "Somebody stopped all changes. Allow them again first.")
 			return
 		}
 		if status.ResourceID != "" {

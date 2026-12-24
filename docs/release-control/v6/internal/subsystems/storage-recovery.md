@@ -2781,8 +2781,8 @@ Automatic admission requires a fresh, resource-bound policy lease and an
 atomic approval-plus-`executing` transition; missing, unreadable, malformed,
 or revoked policy fails closed before any backup, restore, SMART, or other
 storage executor/network call. Human approval remains distinct evidence.
-Emergency stop after `executing` is best-effort cancellation, never recovery
-or rollback proof.
+Emergency stop after an action was sent is best-effort cancellation, never
+recovery or rollback proof.
 
 Action audit recovery preserves the canonical plan-time `policyDecision`
 object inside the existing immutable plan JSON. SQLite reopen and MemoryStore

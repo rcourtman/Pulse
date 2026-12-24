@@ -412,10 +412,11 @@ func (r *Router) patrolActionPolicy(ctx context.Context, orgID string) (PatrolAc
 		return PatrolActionPolicySnapshot{}, nil
 	}
 	effectiveAutonomyLevel := svc.GetEffectivePatrolAutonomyLevel()
+	stopped, _ := r.aiSettingsHandler.patrolChangesStopped(orgID)
 	return PatrolActionPolicySnapshot{
 		EffectiveAutonomyLevel: effectiveAutonomyLevel,
 		FullModeUnlocked:       effectiveAutonomyLevel == config.PatrolAutonomyFull,
-		EmergencyStop:          cfg.PatrolActionEmergencyStop,
+		EmergencyStop:          stopped,
 	}, nil
 }
 

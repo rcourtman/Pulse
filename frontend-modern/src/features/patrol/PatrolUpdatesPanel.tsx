@@ -101,6 +101,7 @@ export const PatrolUpdatesPanel: Component = () => {
   const [stopping, setStopping] = createSignal('');
   const [errors, setErrors] = createSignal<string[]>([]);
   const [stopped, setStopped] = createSignal(false);
+  const [untilRestart, setUntilRestart] = createSignal(false);
 
   // Without permission to read it, or on an older server, nothing is shown.
   const load = () =>
@@ -108,12 +109,18 @@ export const PatrolUpdatesPanel: Component = () => {
       .then((view) => {
         setSubjects(view.subjects);
         setStopped(view.stopped);
+        setUntilRestart(view.untilRestart);
       })
       .catch(() => undefined);
   onMount(() => void load());
   // An update can start, and end, while someone is looking.
   const refresh = window.setInterval(() => {
-    if (!document.hidden && !draft() && !progress() && all().some((subject) => subject.plan)) {
+    if (
+      !document.hidden &&
+      !draft() &&
+      !progress() &&
+      (stopped() || all().some((subject) => subject.plan))
+    ) {
       void load();
     }
   }, PATROL_UPDATES_REFRESH_MS);
@@ -395,7 +402,12 @@ export const PatrolUpdatesPanel: Component = () => {
         fallback={
           <InlineNotice tone="warning" role="status">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <p>All changes are stopped. Pulse installs nothing and carries out no action.</p>
+              <p>
+                All changes are stopped. Pulse installs no updates and carries out no action.
+                {untilRestart()
+                  ? ' Pulse could not save this, so it ends when Pulse restarts. Check that its disk is not full.'
+                  : ''}
+              </p>
               <Show when={sessionCanManagePatrolSettings()}>
                 <Button
                   variant="secondary"
@@ -411,7 +423,7 @@ export const PatrolUpdatesPanel: Component = () => {
           </InlineNotice>
         }
       >
-        <Show when={schedules().length > 0 && sessionCanManagePatrolSettings()}>
+        <Show when={sessionCanManagePatrolSettings()}>
           <Show
             when={asking()}
             fallback={
@@ -428,8 +440,9 @@ export const PatrolUpdatesPanel: Component = () => {
           >
             <div class="flex flex-wrap items-center gap-2">
               <p class="text-sm text-base-content">
-                Pulse then installs nothing and carries out no action, for anyone, until you allow
-                it again. An update that has already begun is finished.
+                Pulse then installs no updates on what it monitors and carries out no action, for
+                anyone, until you allow it again. An update that has already begun is finished. It
+                doesn't cover updating Pulse itself or adding agents.
               </p>
               <Button
                 variant="danger"
@@ -609,7 +622,7 @@ export const PatrolUpdatesPanel: Component = () => {
   );
 
   return (
-    <Show when={all().length > 0}>
+    <Show when={all().length > 0 || stopped()}>
       <section
         aria-labelledby="patrol-updates-title"
         class="rounded-lg border border-border bg-surface"

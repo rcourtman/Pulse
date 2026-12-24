@@ -235,7 +235,8 @@ containers you choose. It is off everywhere until you turn it on.
 - **The guest you chose.** Proxmox can give the ID of a deleted guest to a new
   one. If that happens, or a new Pulse agent starts to answer for a VM or
   container, Patrol installs nothing there until you select **Carry on**. After
-  that, only a backup made since then counts for a new guest.
+  that, only a backup made since then counts for a new guest. If you delete the schedule
+  and make a new one instead, an old backup under the same ID can still count.
 - **When something goes wrong.** A machine that is slow gets a minute to answer. If it
   is too busy, or an update can't start for another reason, nothing is changed and Patrol
   tries again every 10 to 15 minutes, up to 8 times in the same window. If something about
@@ -247,8 +248,11 @@ containers you choose. It is off everywhere until you turn it on.
   under **Needs you** with the reason. Each update Patrol installed or skipped is
   listed by name under **Activity**. Select **Updates** there to see only those.
 - **You can always stop it.** An administrator can select **Stop all changes** under
-  **Your instructions**. Pulse then installs nothing and carries out no action, for
-  anyone, until somebody selects **Allow changes again**. That, and a **never
+  **Your instructions**. Pulse then installs no updates on what it monitors and
+  carries out no action, for anyone, until somebody selects **Allow changes again**.
+  It covers one organization. It doesn't cover updating Pulse itself or adding
+  agents. If Pulse can't save it, for example because its disk is full, it still
+  stops, but only until Pulse restarts, and the page says so. That, and a **never
   automatic** setting on a resource, win over every schedule. It also cancels every
   **Update now** that has not started. The end of the window stops new updates from
   starting. An update that has already begun is always finished, because breaking

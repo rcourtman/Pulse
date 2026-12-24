@@ -3067,9 +3067,9 @@ transport may run only after the lifecycle-owned policy lease has been
 revalidated and the policy approval plus `executing` transition have committed
 atomically; a policy-approved intermediate state is never reusable by an agent.
 Human approvals remain separate lifecycle evidence and are not invalidated by
-later automatic-policy revocation. Emergency stop blocks admission before
-`executing`; cancellation after that boundary is best effort and is not
-rollback proof.
+later automatic-policy revocation. Emergency stop blocks an action until
+it is sent to the agent, also after `executing` was committed and in recovery;
+cancellation after that boundary is best effort and is not rollback proof.
 
 Governed action admission also treats requester and decision identity as
 server-owned lifecycle authority. The authenticated session or owner-bound API

@@ -4389,9 +4389,11 @@ a new API state machine, queue contract, or verification-accounting field.
    a distinct path: automatic-mode, resource-limit, and recurring-window
    changes do not revoke a human decision, while plan drift,
    `NeverAutoRemediate`, and the
-   action emergency stop remain universal. The executing transition is the
-   admission linearization point; a later emergency stop is best-effort
-   cancellation and never claims rollback. Proposals
+   action emergency stop remain universal. The emergency stop is read again
+   right before the executing transition, and once more after the dispatch
+   claim, before anything is sent. An action it stops there ends as not run
+   (`action_emergency_stop`), also in recovery after a restart. Once sent, a
+   later emergency stop is best-effort cancellation and never claims rollback. Proposals
    that populate a capability parameter declared `IsSensitive` are refused
    with `ErrSensitiveParamsRequireOperator` before any audit persistence,
    so secret material never enters model output, investigation stores, or
@@ -15959,6 +15961,13 @@ audit event `patrol_changes_stopped` or `patrol_changes_allowed`. `GET /api/ai/p
 answers `stopped` beside `resources`. `packages` in a run holds "name version", or the image a
 container moved to, and is also set on a failed run. Stopping also withdraws every update that
 was asked for and has not started, and `POST /api/ai/patrol/updates` answers `409` meanwhile.
+
+A stop holds in memory (`patrolStops`) before the request waits for the policy mutation lock,
+and stays when saving fails. The answer then has `until_restart`, and the list
+`stopped_until_restart`. Allowing changes saves first, withdraws requests once more, and ends
+only the stop it found, not a later one. Every reader asks `patrolChangesStopped`, per
+organization. Settings that can't be read count as stopped. The Pro command runner refuses too.
+Agent deployment and `POST /api/updates/apply` are not covered.
 
 A machine that is off and has not reported since Pulse started has a `gap` without a `fix`.
 Proofs: `patrol_stop_test.go`, `patrol_updates_test.go`.

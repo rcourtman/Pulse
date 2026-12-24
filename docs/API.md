@@ -2787,10 +2787,15 @@ Runs a focused investigation for an alert payload (used by the UI).
   - `stale_lists` is set when `waiting` is 0 only because the package lists are
     missing or over a month old.
 - `PUT /api/ai/patrol/stop` (administrator, `settings:write`)
-  - Body: `{"stopped": true}`. While it is set, Pulse starts no action for anyone,
-    whether a person, a schedule or Patrol asks for it. An action that has begun is
+  - Body: `{"stopped": true}`. While it is set, no action starts in the organization,
+    whether a person, a schedule or Patrol asks for it. It takes effect before it is
+    saved, also for an action that is waiting for its agent. It does not cover
+    `POST /api/updates/apply` or agent deployment. Returns `stopped`, and
+    `until_restart` when the stop could not be saved. Allowing changes again answers
+    `500` when it can't be saved, and the stop then stays on. An action that has begun is
     finished, and every **Update now** that has not started is cancelled. The list
-    from `GET /api/ai/patrol/updates` repeats it as `stopped`.
+    from `GET /api/ai/patrol/updates` repeats both, as `stopped` and
+    `stopped_until_restart`. Settings that can't be read count as stopped.
 - `PUT /api/ai/patrol/updates` (`ai:execute`, and permission to approve and
   execute actions, Pro only)
   - Body: `{"resource_id", "days", "start_minute", "end_minute", "timezone",
