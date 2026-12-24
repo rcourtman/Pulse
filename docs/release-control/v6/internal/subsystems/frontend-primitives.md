@@ -1393,6 +1393,8 @@ A current reading from a cache-inclusive Proxmox source (`status-mem`,
 `status-freemem`, `cluster-resources`, `derived-total-minus-used`, the same
 sources and guest kinds the backend marks `MayIncludeCache`) keeps its numbers,
 colour and thresholds;
+the Proxmox Thresholds tab uses `mayIncludeCache` with the server's `current`
+state to name VMs that send no memory alerts;
 the shared presentation adds `mayIncludeCache` and a `cacheNote` saying a high
 percentage alone does not show memory pressure and which fix can supply the
 guest's own figure. A VM row shows a cache cue, a question-mark icon beside
@@ -7704,6 +7706,10 @@ not need a feature-owned reset. Route-owned or multi-facet platform surfaces
 may supply one composite reset, which the toolbar delegates exactly once;
 otherwise the shared `FilterBar` fallback clears its search and inline status
 catalog without forcing every platform table to repeat reset plumbing.
+Its `filters` list is live: a scope filter is offered as soon as the inventory
+gives it a second choice, and stays while a value is set so that value can be
+seen and removed. Pages keep one `FilterDef` object per filter, because chips
+are keyed by it and a new object closes an open value list.
 The compact Add filter variant is the shared `FilterBar` default: the visible
 uppercase field label and labelled-field shell stay hidden while the native
 select retains its accessible `Filter` name. Platform table toolbars and other
@@ -8946,8 +8952,8 @@ load/error section owners plus
 `frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx` instead of
 carrying those panels inline. That card is a route-owned danger surface, not a
 global success badge: degraded retained terminal delivery state and unavailable
-health reads remain visible, while healthy and retry-pending state add no
-banner. Its operator copy stays centralized in
+health reads remain visible, as do deliveries still retrying after four failures,
+while healthy and first-retry state add no banner. Its operator copy stays centralized in
 `frontend-modern/src/utils/alertDestinationsPresentation.ts`. Future
 cleanup should extend the transport hook, config model, override hook, or
 destinations runtime hook based on the true owner, not move config control
@@ -12462,3 +12468,10 @@ lists takes one row, told apart with the shared `isCephType`. Proof:
 Summary's rows look the same. Where a system has several problems, its row now shows one that
 is still happening and counts a recovering one under "and 1 more". The order is decided in
 `features/summary/summaryModel.ts`. Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Subscription management wording (24 December 2026)
+
+`selfHostedBillingPresentation.ts` also owns the text of the permanent
+subscription link in Plans & Billing. The link uses the shared
+`ExternalTextLink`, so it opens in a new tab with the standard `rel`. The
+question in front of it appears only when no license is active on the install.

@@ -400,6 +400,9 @@ test.describe.serial("Workloads Proxmox refresh stability", () => {
     await page.goto("/proxmox/backups", { waitUntil: "domcontentloaded" });
     const serversTable = page.locator('[data-proxmox-backups-table="servers"]');
     await expect(serversTable).toBeVisible({ timeout: 60_000 });
+    // The sections above this table are still loading. When they grow between
+    // the press and the release, the click lands on whatever moved there.
+    await page.waitForLoadState("networkidle");
 
     const disclosure = serversTable.locator("button[aria-controls]").first();
     const summaryRow = disclosure.locator("xpath=ancestor::tr");

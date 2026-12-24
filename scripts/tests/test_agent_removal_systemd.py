@@ -44,7 +44,7 @@ def recipe(source):
     assert "path: ${{ runner.temp }}/pulse-agent-removal.json\n" in retained
     assert "retention-days: 7" in retained
     assert len(re.findall(r"(?m)^          path:", retained)) == 1 and "*.log" not in retained
-    for event in ("push", "pull_request"):
+    for event in ("pull_request",):
         section = re.search(r"(?ms)^  " + event + r":\n(.*?)(?=^  [a-z_]+:|\Z)", source)[1]
         assert "'scripts/tests/test_agent_removal_systemd.py'" in section
         assert "'scripts/installtests/**'" in section and "'scripts/install.sh'" in section

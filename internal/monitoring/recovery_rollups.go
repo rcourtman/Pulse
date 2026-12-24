@@ -118,7 +118,7 @@ func (m *Monitor) checkBackupAlerts(ctx context.Context) {
 	// an evaluation that read them must not land after a mode change.
 	scope := m.mockModeFence.begin()
 	cfg := m.alertManager.GetConfig()
-	if !cfg.Enabled || !cfg.BackupDefaults.Enabled ||
+	if !cfg.Enabled || !cfg.BackupAlertsEnabled() ||
 		(cfg.BackupDefaults.WarningDays <= 0 && cfg.BackupDefaults.CriticalDays <= 0) {
 		// Disabling evaluation is a deliberate policy change, not a read failure.
 		m.alertManager.CheckBackupsWithInventory(nil, nil, nil, nil)

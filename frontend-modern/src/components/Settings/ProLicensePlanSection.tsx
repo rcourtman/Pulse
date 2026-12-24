@@ -11,6 +11,7 @@ import {
   getDockerImageEnvLine,
 } from '@/components/Settings/updatesSettingsModel';
 import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
+import { isHostedModeEnabled } from '@/stores/license';
 import { licenseEntitlementsLoadError } from '@/stores/licenseEntitlements';
 import {
   formatPaymentGraceEnd,
@@ -380,6 +381,19 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
         <p class="mt-1 text-sm text-muted">{props.currentPlanSummary.body}</p>
         <Show when={props.currentPlanSummary.supplementalSummary}>
           {(summary) => <p class="mt-2 text-xs text-muted">{summary()}</p>}
+        </Show>
+        {/* Always here, whatever this install reports: someone can be paying for a
+            plan that is not activated on it. Hosted workspaces are billed in
+            Pulse Account instead. */}
+        <Show when={!isHostedModeEnabled()}>
+          <p class="mt-2 text-xs text-muted" data-testid="manage-subscription">
+            <Show when={!props.hasLicenseDetails}>
+              {SELF_HOSTED_PRO_BILLING_PRESENTATION.manageSubscriptionBody}{' '}
+            </Show>
+            <ExternalTextLink href={PULSE_PRO_MANAGE_BILLING_URL}>
+              {SELF_HOSTED_PRO_BILLING_PRESENTATION.manageSubscriptionActionLabel}
+            </ExternalTextLink>
+          </p>
         </Show>
         <Show when={props.currentPlanSummary.privateRuntimeAction}>
           {(action) => (

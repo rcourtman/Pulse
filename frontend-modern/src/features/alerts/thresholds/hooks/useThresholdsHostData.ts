@@ -81,8 +81,12 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
         uptime: node.uptime,
         cpu: (node.cpu?.current ?? 0) / 100,
         memory: node.memory?.current,
-        hasOverride: hasCustomThresholds || hasNote || Boolean(override?.disableConnectivity),
-        disabled: false,
+        hasOverride:
+          hasCustomThresholds ||
+          hasNote ||
+          Boolean(override?.disabled) ||
+          Boolean(override?.disableConnectivity),
+        disabled: override?.disabled || false,
         disableConnectivity: override?.disableConnectivity || false,
         thresholds: override?.thresholds || {},
         defaults: props.nodeDefaults,

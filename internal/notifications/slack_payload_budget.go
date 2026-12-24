@@ -49,13 +49,13 @@ func slackGroupedMessage(primary string, total int, others []string) string {
 // were omitted when the full list exceeds limit. size measures text as the
 // service will receive it, after the template has escaped it.
 func fitGroupedAlertLines(primary string, total int, others []string, limit, omissionBuffer int, marker string, size func(string) int) string {
-	head := fmt.Sprintf("%s\n\nAll %d alerts:\n", primary, total)
+	head := fmt.Sprintf("%s\n\n%s:\n", primary, moreAlerts(total-1))
 	full := head + strings.Join(others, "\n")
 	if size(full) <= limit {
 		return full
 	}
 
-	omissionHead := fmt.Sprintf("\n\nAll %d alerts:\n", total)
+	omissionHead := fmt.Sprintf("\n\n%s:\n", moreAlerts(total-1))
 	maxPrimary := limit - size(omissionHead) - omissionBuffer
 	if maxPrimary < 0 {
 		maxPrimary = 0
@@ -66,7 +66,7 @@ func fitGroupedAlertLines(primary string, total int, others []string, limit, omi
 			primary, _ = truncateWebhookText(full, keep, marker)
 			keep = keep * maxPrimary / max(size(primary), maxPrimary+1)
 		}
-		head = fmt.Sprintf("%s\n\nAll %d alerts:\n", primary, total)
+		head = fmt.Sprintf("%s\n\n%s:\n", primary, moreAlerts(total-1))
 	}
 
 	used := size(head) + omissionBuffer

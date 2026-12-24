@@ -318,14 +318,13 @@ func (m *Monitor) handleResolvedAlert(resolvedAlert *alerts.ResolvedAlert) {
 		go aiCallback(resolvedAlert.Alert.Clone())
 	}
 
-	// Handle notifications — recovery notifications respect quiet hours.
-	// If the original alert would have been suppressed during quiet hours,
-	// the recovery notification is also suppressed to avoid noise.
+	// Handle notifications. The delivery queue sends a recovery only where the
+	// firing was delivered, and holds it while quiet hours apply.
 	if m.notificationMgr != nil {
 		m.notificationMgr.CancelResolvedAlert(resolvedAlert.Alert)
 		if m.notificationMgr.GetNotifyOnResolve() {
 			if m.alertManager != nil && m.alertManager.ShouldSuppressResolvedNotification(resolvedAlert.Alert) {
-				log.Info().Str("alertID", alertID).Msg("Resolved notification suppressed during quiet hours")
+				log.Info().Str("alertID", alertID).Msg("Resolved notification suppressed by alert policy")
 			} else {
 				// Only occurrence/destination receipts establish who saw the
 				// firing. A pending retry or lost in-memory cooldown marker
@@ -362,7 +361,7 @@ func (m *Monitor) handleAlertEscalated(hub *websocket.Hub, alert *alerts.Alert, 
 		log.Info().
 			Str("alertID", alert.ID).
 			Int("level", level).
-			Msg("Escalated notification suppressed during quiet hours")
+			Msg("Escalated notification suppressed by alert policy")
 		m.broadcastEscalatedAlert(hub, alert)
 		return
 	}
@@ -915,8 +914,8 @@ func (m *Monitor) evaluateMockHostAgents(scope mockModeScope, hosts []models.Hos
 // under the same lock and mode check. Nested Docker-in-LXC hosts are named
 // after their guest's VMID, so a runtime mock config change can drop a host
 // from the estate; it then goes through HandleDockerHostRemoved, as a deleted
-// live host does. pruneStaleDockerAlerts clears the same alerts, but only when
-// something reads state, so an unwatched stack would keep them active.
+// live host does. pruneStaleDockerAlerts would not close its alerts: it acts
+// only on hosts recorded as removed.
 func (m *Monitor) evaluateMockDockerHosts(scope mockModeScope, hosts []models.DockerHost, fixtureRevision uint64) {
 	m.mockHostAgentsMu.Lock()
 	defer m.mockHostAgentsMu.Unlock()
@@ -1004,7 +1003,7 @@ func (m *Monitor) checkMockHostAlerts(host models.Host, nodes []models.Node) {
 // agent monitoring. An explicitly offline fixture is missing fresh container
 // telemetry; its last container states must not be reinterpreted as a fresh
 // batch of independent exits. The host connectivity lifecycle owns that
-// outage and clears child alerts once the offline confirmation floor is met.
+// outage, and container alerts that were already open stay open.
 func (m *Monitor) checkMockDockerHostAlerts(host models.DockerHost) {
 	if strings.EqualFold(strings.TrimSpace(host.Status), "offline") {
 		m.alertManager.HandleDockerHostOffline(host)

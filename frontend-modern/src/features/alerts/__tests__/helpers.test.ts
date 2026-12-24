@@ -146,7 +146,7 @@ describe('alerts helpers', () => {
       const result = createDefaultGrouping();
 
       expect(result.enabled).toBe(true);
-      expect(result.window).toBe(1);
+      expect(result.window).toBe(0.5);
       expect(result.byNode).toBe(true);
       expect(result.byGuest).toBe(false);
     });

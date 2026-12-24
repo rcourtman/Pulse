@@ -153,7 +153,7 @@ class SmokeWorkflowTest(unittest.TestCase):
     def test_existing_required_check_is_fail_closed(self):
         build = job_body(self.source, "scripts-and-build")
         self.assertIn("    needs: [changes, script-smoke, frontend-checks]\n", build)
-        self.assertIn("    if: always() && needs.changes.outputs.code == 'true'\n", build)
+        self.assertIn("    if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}\n", build)
         self.assertEqual(self.source.count(f"    name: {REQUIRED_NAME}\n"), 1)
         self.assertIn("          SMOKE_RESULT: ${{ needs.script-smoke.result }}\n", build)
         self.assertIn("          BACKEND_RESULT: ${{ needs.frontend-checks.result }}\n", build)
@@ -187,7 +187,7 @@ class SmokeWorkflowTest(unittest.TestCase):
         self.assertEqual(verdict["runs-on"], "ubuntu-24.04")
         self.assertEqual(verdict["timeout-minutes"], 5)
         self.assertEqual(verdict["needs"], ["changes", "script-smoke", "frontend-checks"])
-        self.assertEqual(verdict["if"], "always() && needs.changes.outputs.code == 'true'")
+        self.assertEqual(verdict["if"], "${{ !cancelled() && needs.changes.outputs.code == 'true' }}")
         self.assertNotIn("continue-on-error", verdict)
         self.assertEqual([step["name"] for step in verdict["steps"]], [SMOKE_STEP, BACKEND_STEP])
         smoke_step, backend_step = verdict["steps"]

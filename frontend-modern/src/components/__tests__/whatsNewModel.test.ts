@@ -543,12 +543,16 @@ describe('authored release notification packets', () => {
     {
       file: 'RELEASE_NOTES_UNRELEASED.md',
       version: 'unreleased',
-      changes: ['Package update checks are optional'],
-      breakingChanges: ['off by default'],
+      changes: ['Package update checks are optional', 'counts its cached memory as used'],
+      breakingChanges: ['off by default', 'Some Proxmox VMs stop sending memory alerts'],
       upgradeNotes: [
+        'Alerts > Thresholds > Proxmox',
         'Settings > Infrastructure',
         'PULSE_ENABLE_APT_UPDATE_CHECKS=true',
         'restart the agent',
+        'Docker memory may read higher, and new memory alerts may appear',
+        'TrueNAS memory, network and disk readings may jump',
+        'A failed push sync job on Proxmox Backup Server now raises an alert',
         'Actions is now inside Alerts',
         'The Availability tab appears once you have a check',
         'everyday checks start by themselves if you use AI',

@@ -300,8 +300,9 @@ func TestHostDiskTemperatureAlertsClearWhenAgentLeaves(t *testing.T) {
 		if _, exists := testLookupActiveAlert(t, m, canonicalConnectivityStateID(hostResourceID(host.ID))); !exists {
 			t.Fatalf("expected confirmed offline alert, active: %v", alertKeys(m))
 		}
-		if _, exists := testLookupActiveAlert(t, m, hostDiskTempAlertID(host)); exists {
-			t.Fatalf("disk temperature alert stayed beside the offline alert, active: %v", alertKeys(m))
+		// Nobody saw the disk cool down, so its alert stays beside it.
+		if _, exists := testLookupActiveAlert(t, m, hostDiskTempAlertID(host)); !exists {
+			t.Fatalf("disk temperature alert closed while its agent was silent, active: %v", alertKeys(m))
 		}
 	})
 }

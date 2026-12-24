@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "base_sha": "df96f0655d6fe079b9bf469d0e45331c534c3a6d",
+  "verified_at": "2026-12-24T11:59:33Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/memoryObservation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/memoryObservation.ts": "a33a557a6b15a538d57659ec17ab760164ecb93a3b172853883ad94996e67ac0"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Drawer details of a running Linux VM whose memory reading comes from Proxmox, with the note that no memory alerts are sent from it",
+    "No horizontal overflow and no page errors at 1440x900 and 390x844"
+  ],
+  "interactions": [
+    "Filtered the guest list to one VM, opened its drawer and expanded Details to read About this reading"
+  ]
+}

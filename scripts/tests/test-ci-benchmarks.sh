@@ -570,6 +570,149 @@ status=$?
 set -e
 [[ "${status}" == 2 ]]
 
+# A confirmation reruns only the flagged top-level benchmarks: a fresh full set
+# of alternating rounds, relinked in a new function order for every two rounds,
+# recorded beside the first set rather than over it.
+grep -qE '^elapsed_seconds=[0-9]+$' "${metadata}"
+flagged="${WORK_DIR}/flagged.txt"
+cp "${WORK_DIR}/candidate/bench-results.txt" "${WORK_DIR}/first-results.txt"
+flag_row() { printf 'example.test/%s\t%s\t%s\t[%s] %s row\n' "$1" "$2" "$3" "$2" "$3"; }
+run_confirm() {
+  : > "${WORK_DIR}/go.log"
+  : > "${WORK_DIR}/exec.log"
+  PATH="${WORK_DIR}/bin:${PATH}" FAKE_GO_LOG="${WORK_DIR}/go.log" \
+    FAKE_EXEC_LOG="${WORK_DIR}/exec.log" PULSE_BENCH_CONFIRM_ROWS="${flagged}" \
+    PULSE_BENCH_CURRENT_DIR="${WORK_DIR}/candidate" \
+    PULSE_BENCH_BASELINE_DIR="${WORK_DIR}/baseline" PULSE_BENCH_SAMPLE_COUNT=10 \
+    bash "${ROOT_DIR}/scripts/run-ci-benchmarks.sh" 2>&1
+}
+{
+  flag_row internal/monitoring sec/op PMGBackupReadPoll/a/b-4
+  flag_row internal/monitoring B/op PMGBackupReadPoll/a/c-4
+  flag_row internal/monitoring sec/op BroadcastMetricsSnapshot-4
+  flag_row internal/api sec/op Example-4
+} > "${flagged}"
+PULSE_BENCH_BUDGET_SECONDS=3600 run_confirm >/dev/null
+confirm_metadata="${WORK_DIR}/candidate/bench-confirm-metadata.txt"
+cmp -s "${WORK_DIR}/candidate/bench-results.txt" "${WORK_DIR}/first-results.txt"
+grep -qFx 'selection=flagged rows' "${confirm_metadata}"
+grep -qFx 'packages=./internal/api/ ./internal/monitoring/' "${confirm_metadata}"
+grep -qFx 'bench_filter=./internal/api/,^(BenchmarkExample)$' "${confirm_metadata}"
+grep -qFx 'bench_filter=./internal/monitoring/,^(BenchmarkBroadcastMetricsSnapshot|BenchmarkPMGBackupReadPoll)$' "${confirm_metadata}"
+[[ "$(grep -c '^sample=' "${confirm_metadata}")" == 20 ]]
+[[ "$(grep -c '^binary=' "${confirm_metadata}")" == 40 ]]
+for side in baseline results; do
+  [[ "$(grep -c '^Benchmark' "${WORK_DIR}/candidate/bench-confirm-${side}.txt")" == 30 ]]
+done
+mapfile -t compile_calls < "${WORK_DIR}/go.log"
+[[ "${#compile_calls[@]}" == 10 ]]
+for layout in 1 2 3 4 5; do
+  [[ "${compile_calls[2 * layout - 2]}" == "${WORK_DIR}/baseline"$'\t'*"/baseline.${layout}/ -ldflags=-funcalign=64 -randlayout=${layout} ./internal/api/ ./internal/monitoring/" ]]
+  [[ "${compile_calls[2 * layout - 1]}" == "${WORK_DIR}/candidate"$'\t'*"/candidate.${layout}/ -ldflags=-funcalign=64 -randlayout=${layout} ./internal/api/ ./internal/monitoring/" ]]
+  for label in baseline candidate; do
+    grep -qFx "layout=${label},$((2 * layout - 1)),${layout}" "${confirm_metadata}"
+    grep -qFx "layout=${label},$((2 * layout)),${layout}" "${confirm_metadata}"
+  done
+done
+# Five warm-up pairs, then baseline first in odd rounds and candidate in even.
+mapfile -t exec_calls < "${WORK_DIR}/exec.log"
+[[ "${#exec_calls[@]}" == 60 ]]
+for ((round = 1; round <= 10; round++)); do
+  first=baseline; second=candidate
+  if ((round % 2 == 0)); then first=candidate; second=baseline; fi
+  [[ "${exec_calls[16 + 4 * round]}" == "${WORK_DIR}/${first}"* ]]
+  [[ "${exec_calls[18 + 4 * round]}" == "${WORK_DIR}/${second}"* ]]
+done
+
+# It may use only what the first run left of the budget, and it never starts
+# without knowing that, without rows, without a baseline, or with a row it
+# cannot place in this shard.
+refuse_confirm() {
+  local expected="$1" output status=0
+  output="$(run_confirm)" || status=$?
+  if [[ "${status}" == 0 ]] || ! grep -qF "${expected}" <<< "${output}"; then
+    printf 'confirmation should stop with "%s", got %s:\n%s\n' "${expected}" "${status}" "${output}" >&2
+    exit 1
+  fi
+  [[ ! -s "${WORK_DIR}/exec.log" ]]
+}
+cp "${metadata}" "${WORK_DIR}/first-metadata.txt"
+sed -i 's/^elapsed_seconds=.*/elapsed_seconds=1680/' "${metadata}"
+PULSE_BENCH_BUDGET_SECONDS=1680 refuse_confirm 'the first run used 1680s of the 1680s budget'
+sed -i '/^elapsed_seconds=/d' "${metadata}"
+PULSE_BENCH_BUDGET_SECONDS=1680 refuse_confirm 'did not record how much of the budget'
+cp "${WORK_DIR}/first-metadata.txt" "${metadata}"
+PULSE_BENCH_SHARD=2 refuse_confirm '3 of 4 flagged rows belong to a package in shard 2'
+flag_row internal/unknown sec/op Example-4 >> "${flagged}"
+refuse_confirm '4 of 5 flagged rows belong'
+printf '\tsec/op\tExample-4\trow\n' > "${flagged}"
+refuse_confirm '0 of 1 flagged rows belong'
+: > "${flagged}"
+refuse_confirm 'a non-empty list of flagged rows'
+
+# The checker names flagged rows only from complete evidence, and a second set
+# clears or confirms each one by package, metric and benchmark.
+bench_table() {
+  cat <<EOF
+pkg: example.test/$1
+          │ baseline.txt │ candidate.txt  │
+          │ sec/op       │ sec/op vs base │
+Noisy/a-4     100.0n ± 1%  $2
+Steady-4      100.0n ± 1%  101.0n ± 1%  +1.00% (p=0.001 n=10)
+          │ baseline.txt │ candidate.txt  │
+          │ allocs/op    │ allocs/op vs base │
+Noisy/a-4     100.0 ± 0%  $3
+EOF
+}
+slow='112.0n ± 1%  +12.00% (p=0.001 n=10)'
+fine='101.0n ± 1%  ~ (p=0.300 n=10)'
+alloc_more='150.0 ± 0%  +50.00% (p=0.000 n=10)'
+alloc_same='100.0 ± 0%  ~ (p=1.000 n=10) ¹'
+check() { bash "${ROOT_DIR}/scripts/check-bench-regression.sh" "$@" 2>&1; }
+expect_confirm() {
+  local expected="$1" text="$2" output status=0
+  output="$(check --confirm "${flagged}" "${WORK_DIR}/second.txt")" || status=$?
+  if [[ "${status}" != "${expected}" ]] || ! grep -qF -- "${text}" <<< "${output}"; then
+    printf 'expected %s with "%s", got %s:\n%s\n' "${expected}" "${text}" "${status}" "${output}" >&2
+    exit 1
+  fi
+  confirm_output="${output}"
+}
+bench_table one "${fine}" "${alloc_same}" > "${WORK_DIR}/first.txt"
+echo stale > "${flagged}"
+check --flagged "${flagged}" "${WORK_DIR}/first.txt" >/dev/null
+[[ ! -s "${flagged}" ]]
+{ bench_table one "${slow}" "${alloc_same}"; echo 'Lost-4  100.0 ± 1%'; } > "${WORK_DIR}/first.txt"
+echo stale > "${flagged}"
+! check --flagged "${flagged}" "${WORK_DIR}/first.txt" >/dev/null || exit 1
+[[ ! -s "${flagged}" ]]
+
+{ bench_table one "${slow}" "${alloc_same}"; bench_table two "${fine}" "${alloc_more}"; } > "${WORK_DIR}/first.txt"
+! check --flagged "${flagged}" "${WORK_DIR}/first.txt" >/dev/null || exit 1
+[[ "$(cut -f1-3 "${flagged}")" == $'example.test/one\tsec/op\tNoisy/a-4\nexample.test/two\tallocs/op\tNoisy/a-4' ]]
+# Neither row returns. Another row regressing only in the second set has not
+# been confirmed either, whether it differs by metric or by package.
+{ bench_table one "${fine}" "${alloc_more}"; bench_table two "${slow}" "${alloc_same}"; } > "${WORK_DIR}/second.txt"
+expect_confirm 0 'No benchmark regressed in both independent sets'
+grep -qF 'Flagged once and not confirmed' <<< "${confirm_output}"
+# Each metric can confirm on its own, and both measurements are printed.
+{ bench_table one "${fine}" "${alloc_same}"; bench_table two "${fine}" "${alloc_more}"; } > "${WORK_DIR}/second.txt"
+expect_confirm 1 'BENCHMARK REGRESSION DETECTED'
+grep -qF 'first:  [allocs/op] Noisy/a-4' <<< "${confirm_output}"
+grep -qF 'second: [allocs/op] Noisy/a-4' <<< "${confirm_output}"
+{ bench_table one "${slow}" "${alloc_same}"; bench_table two "${fine}" "${alloc_same}"; } > "${WORK_DIR}/second.txt"
+expect_confirm 1 'second: [sec/op] Noisy/a-4'
+# The second set must measure every flagged row in full.
+bench_table one "${fine}" "${alloc_same}" > "${WORK_DIR}/second.txt"
+expect_confirm 1 'Flagged row missing from the confirmation: [allocs/op] Noisy/a-4'
+grep -qF 'BENCHMARK EVIDENCE INSUFFICIENT' <<< "${confirm_output}"
+{ bench_table one '101.0n ± 1%  ~ (p=0.300 n=9)' "${alloc_same}"; bench_table two "${fine}" "${alloc_same}"; } > "${WORK_DIR}/second.txt"
+expect_confirm 1 'Under-sampled benchmark'
+: > "${WORK_DIR}/second.txt"
+expect_confirm 1 'BENCHMARK EVIDENCE INSUFFICIENT'
+: > "${flagged}"
+expect_confirm 1 'no flagged rows to confirm'
+
 cat > "${WORK_DIR}/adequate.txt" <<'EOF'
 Example-4  100.0n ± 1%  111.0n ± 1%  +11.00% (p=0.001 n=10)
 EOF

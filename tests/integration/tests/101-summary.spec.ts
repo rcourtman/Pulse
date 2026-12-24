@@ -349,10 +349,19 @@ test.describe("Summary", () => {
   }) => {
     await asDevelopmentBuild(page);
     await openSummary(page);
+    // Alerts can arrive after the hosts, and a host with one then takes a place
+    // in the short list. List every host so none leaves, and stay with the one
+    // chosen here rather than whichever is first by the next line.
+    await page.getByRole("button", { name: /^Show \d+ more hosts?$/ }).click();
+    const listId = await page
+      .getByTestId("summary-host")
+      .locator("button[aria-expanded]")
+      .first()
+      .getAttribute("aria-controls");
+    expect(listId).toBeTruthy();
     const host = page
       .getByTestId("summary-host")
-      .filter({ has: page.locator("button[aria-expanded]") })
-      .first();
+      .filter({ has: page.locator(`[id="${listId}"]`) });
     const contents = host.locator("button[aria-expanded]");
     if ((await contents.getAttribute("aria-expanded")) === "true")
       await contents.click();

@@ -4258,14 +4258,21 @@ func TestBenchmarkQualificationRetainsProvenance(t *testing.T) {
 	upload := job[start:]
 	for _, required := range []string{
 		"if: always()", "bench-baseline.txt", "bench-results.txt",
-		"bench-comparison.txt", "bench-metadata.txt",
+		"bench-comparison.txt", "bench-metadata.txt", "bench-flagged.txt",
+		"bench-confirm-baseline.txt", "bench-confirm-results.txt",
+		"bench-confirm-comparison.txt", "bench-confirm-metadata.txt",
 	} {
 		if !strings.Contains(upload, required) {
 			t.Fatalf("benchmark upload must retain %q even on failure", required)
 		}
 	}
-	if !strings.Contains(job, "bash scripts/check-bench-regression.sh bench-comparison.txt") {
-		t.Fatal("provenance must not replace the benchmark regression gate")
+	for _, gate := range []string{
+		"bash scripts/check-bench-regression.sh --flagged bench-flagged.txt bench-comparison.txt",
+		"bash scripts/check-bench-regression.sh --confirm bench-flagged.txt bench-confirm-comparison.txt",
+	} {
+		if !strings.Contains(job, gate) {
+			t.Fatalf("provenance must not replace the benchmark regression gate: missing %q", gate)
+		}
 	}
 	// Matrix jobs cannot share an artifact name: a successful sibling must
 	// neither overwrite a failed collection nor hide its source-bound samples.
@@ -4281,7 +4288,7 @@ func TestBenchmarkQualificationRetainsProvenance(t *testing.T) {
 	verdict := workflowJobBlock(t, string(content), "benchmarks-verdict")
 	for _, required := range []string{
 		"name: Benchmarks", "needs: [changes, benchmarks]",
-		"if: always() && needs.changes.outputs.code == 'true'",
+		"if: ${{ !cancelled() && needs.changes.outputs.go_compile == 'true' }}",
 		"SHARD_RESULT: ${{ needs.benchmarks.result }}",
 		`if [ "$SHARD_RESULT" != success ]; then`, "exit 1",
 	} {
@@ -4301,6 +4308,7 @@ func TestPairedBenchmarksStopInsideTheirBudget(t *testing.T) {
 	}
 	job := workflowJobBlock(t, string(content), "benchmarks")
 	step := workflowStepBlock(t, job, "Paired base and candidate benchmarks (pull requests)")
+	compare := workflowStepBlock(t, job, "Compare benchmarks against baseline")
 	value := func(block, pattern, what string) int {
 		t.Helper()
 		match := regexp.MustCompile(pattern).FindStringSubmatch(block)
@@ -4321,6 +4329,13 @@ func TestPairedBenchmarksStopInsideTheirBudget(t *testing.T) {
 	}
 	if stepMinutes >= jobMinutes {
 		t.Fatalf("paired step timeout %dm must end inside the %dm job", stepMinutes, jobMinutes)
+	}
+	// The confirmation spends what the paired step left of this same budget.
+	if shared := value(compare, `(?m)^          PULSE_BENCH_BUDGET_SECONDS: "(\d+)"$`, "confirmation budget"); shared != budget {
+		t.Fatalf("confirmation budget %ds must be the paired budget %ds, not an addition to it", shared, budget)
+	}
+	if minutes := value(compare, `(?m)^        timeout-minutes: (\d+)$`, "comparison step timeout"); budget >= minutes*60 || minutes >= jobMinutes {
+		t.Fatalf("comparison timeout %dm must hold the %ds budget and end inside the %dm job", minutes, budget, jobMinutes)
 	}
 }
 
@@ -4444,7 +4459,7 @@ func TestBackendAPIShardsKeepRequiredCheckExhaustive(t *testing.T) {
 	for _, required := range []string{
 		"name: Backend tests (api)\n",
 		"needs: [changes, test-compile, backend-api]",
-		"if: always()",
+		"if: ${{ !cancelled() }}",
 		"CHANGE_RESULT: ${{ needs.changes.result }}",
 		"CODE_CHANGED: ${{ needs.changes.outputs.code }}",
 		"COMPILE_REQUIRED: ${{ needs.changes.outputs.go_compile }}",

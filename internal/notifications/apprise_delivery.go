@@ -121,12 +121,9 @@ func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time
 	if resolvedAt.IsZero() {
 		resolvedAt = time.Now()
 	}
-	resolvedLabel := resolvedAt.Format(time.RFC3339)
+	resolvedLabel := formatAlertStartTime(resolvedAt)
 
-	title := fmt.Sprintf("Pulse alert resolved: %s", primary.ResourceName)
-	if primary.Resolution.Outcome() != "" {
-		title = fmt.Sprintf("Pulse alert moved: %s", primary.ResourceName)
-	}
+	title := fmt.Sprintf("Pulse alert %s: %s", resolvedAlertVerb(primary), primary.ResourceName)
 	if len(validAlerts) > 1 {
 		title = fmt.Sprintf("Pulse alerts resolved (%d)", len(validAlerts))
 	}
@@ -138,7 +135,14 @@ func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time
 
 	for _, alert := range validAlerts {
 		bodyBuilder.WriteString(fmt.Sprintf("[%s] %s\n", strings.ToUpper(string(alert.Level)), alert.ResourceName))
+		if alert.Type != "" {
+			bodyBuilder.WriteString("Type: " + alertTypeDisplay(alert.Type) + "\n")
+		}
 		if alert.Message != "" {
+			if !strings.HasPrefix(alert.Message, "Resolved: ") && alert.Type != "package-updates" {
+				// "Node 'pve1' is offline" is what the alert said, not the state now.
+				bodyBuilder.WriteString("Alert was: ")
+			}
 			bodyBuilder.WriteString(alert.Message)
 			bodyBuilder.WriteString("\n")
 		}
@@ -148,11 +152,16 @@ func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time
 		}
 		if !alert.StartTime.IsZero() {
 			bodyBuilder.WriteString("Started: ")
-			bodyBuilder.WriteString(alert.StartTime.Format(time.RFC3339))
+			bodyBuilder.WriteString(formatAlertStartTime(alert.StartTime))
 			bodyBuilder.WriteString("\n")
 		}
+		// Alerts in one message can have cleared at different times.
+		clearedAt := resolvedAt
+		if _, known := alert.Metadata[metadataResolvedAt]; known {
+			clearedAt = resolvedTimeFromAlerts([]*alerts.Alert{alert})
+		}
 		bodyBuilder.WriteString("Cleared: ")
-		bodyBuilder.WriteString(resolvedLabel)
+		bodyBuilder.WriteString(formatAlertStartTime(clearedAt))
 		bodyBuilder.WriteString("\n")
 		if alert.Node != "" {
 			bodyBuilder.WriteString("Node: ")
@@ -165,7 +174,7 @@ func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time
 			bodyBuilder.WriteString("\n")
 		}
 		if alert.Threshold != 0 || alert.Value != 0 {
-			bodyBuilder.WriteString(fmt.Sprintf("Last value %.2f (threshold %.2f)\n", alert.Value, alert.Threshold))
+			bodyBuilder.WriteString(fmt.Sprintf("Last value %s (threshold %s)\n", formatMetricValue(alert.Type, alert.Value), formatMetricThreshold(alert.Type, alert.Threshold)))
 		}
 		if link := alertLinkURL(publicURL, alert); link != "" {
 			bodyBuilder.WriteString("View in Pulse: ")

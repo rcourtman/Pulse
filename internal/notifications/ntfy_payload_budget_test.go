@@ -79,7 +79,7 @@ func TestNtfyGroupedFiringFitsMessageLimit(t *testing.T) {
 	}
 	for _, want := range []string{
 		"WARNING: workload-000 on pve-node-a",
-		"All 200 alerts:\n• workload-001 on pve-node-a:",
+		"199 more alerts:\n• workload-001 on pve-node-a:",
 		"more not shown",
 		"Alert Details:",
 		"- Alert Identifier: guest-000-memory",
@@ -235,7 +235,7 @@ func TestNtfyGroupedMessageHugePrimaryKeepsCount(t *testing.T) {
 	if len(got) > 1000 || !utf8.ValidString(got) {
 		t.Fatalf("message is %d bytes, want <= 1000", len(got))
 	}
-	if !strings.Contains(got, "All 3 alerts:") || !strings.Contains(got, "more not shown") && !strings.Contains(got, "• c: y") {
+	if !strings.Contains(got, "2 more alerts:") || !strings.Contains(got, "more not shown") && !strings.Contains(got, "• c: y") {
 		t.Fatalf("count or alerts missing:\n%s", got)
 	}
 }

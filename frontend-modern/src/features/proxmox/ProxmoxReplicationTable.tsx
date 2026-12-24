@@ -541,7 +541,7 @@ function lastSyncFor(job: ReplicationJob, now: number) {
   return { text, summary: `Last synced ${text}` };
 }
 
-type NextSyncTone = 'overdue' | 'imminent' | 'normal' | 'muted' | 'unknown';
+type NextSyncTone = 'overdue' | 'normal' | 'muted' | 'unknown';
 type NextSyncTemporal = 'past' | 'future' | 'none' | 'invalid';
 
 interface NextSyncPresentation {
@@ -552,7 +552,6 @@ interface NextSyncPresentation {
 
 const NEXT_SYNC_TONE_CLASS: Record<NextSyncTone, string> = {
   overdue: 'text-red-600 dark:text-red-300 font-semibold',
-  imminent: 'text-amber-700 dark:text-amber-300',
   normal: '',
   muted: 'text-muted',
   unknown: 'text-muted',
@@ -561,6 +560,7 @@ const NEXT_SYNC_TONE_CLASS: Record<NextSyncTone, string> = {
 // Proxmox starts due syncs from a scheduler that runs once a minute, and Pulse
 // reads the new time on its next poll. A healthy job is therefore past its time
 // for a minute or so on every run, so it reads "due now" until this has passed.
+// Nearing or reaching the time is routine, so only an overdue sync takes a colour.
 const NEXT_SYNC_START_GRACE_MS = 2 * 60_000;
 
 // An overdue next-sync is the one signal that catches a stalled pvesr
@@ -577,7 +577,7 @@ function nextSyncFor(job: ReplicationJob, now: number, unconfirmed = false): Nex
   const remaining = time.ms - now;
   if (remaining < 0) {
     if (!unconfirmed && -remaining < NEXT_SYNC_START_GRACE_MS) {
-      return { text: 'due now', tone: 'imminent', temporal: 'past' };
+      return { text: 'due now', tone: 'normal', temporal: 'past' };
     }
     const overdue = Math.max(1, Math.floor(-remaining / 60_000));
     const age = overdue < 60 ? `${overdue}m` : `${Math.floor(overdue / 60)}h`;
@@ -587,12 +587,7 @@ function nextSyncFor(job: ReplicationJob, now: number, unconfirmed = false): Nex
       : { text: `${age} overdue`, tone: 'overdue', temporal: 'past' };
   }
   const minutes = Math.floor(remaining / 60_000);
-  if (minutes < 60)
-    return {
-      text: `in ${minutes}m`,
-      tone: !unconfirmed && minutes < 5 ? 'imminent' : 'normal',
-      temporal: 'future',
-    };
+  if (minutes < 60) return { text: `in ${minutes}m`, tone: 'normal', temporal: 'future' };
   return {
     text: `in ${Math.floor(minutes / 60)}h ${minutes % 60}m`,
     tone: 'normal',
@@ -619,7 +614,6 @@ export const compactReplicationNextSyncText = (text: string, tone: NextSyncTone)
 
 const NEXT_SYNC_DETAIL_TONE: Record<NextSyncTone, DetailValueTone | undefined> = {
   overdue: 'danger',
-  imminent: 'warning',
   normal: undefined,
   muted: 'muted',
   unknown: 'muted',

@@ -2,9 +2,11 @@ import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import type { Accessor } from 'solid-js';
 
 import { AlertsAPI } from '@/api/alerts';
+import { eventBus } from '@/stores/events';
 import type { AlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
 import type { Alert, AlertDeliveryDiagnosis } from '@/types/api';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { buildAlertHistoryParams } from './alertHistoryModel';
 import type { Override } from './types';
 import { useAlertAcknowledgementState } from './useAlertAcknowledgementState';
 import { useAlertSnoozeState } from './useAlertSnoozeState';
@@ -118,6 +120,28 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
       // Silent degrade: no diagnosis, no delivery line.
     }
   };
+
+  // Alerts that already closed are only in history. Until the first read
+  // succeeds the 24-hour total is unknown rather than the open alerts alone;
+  // a failed refresh keeps the last snapshot.
+  const [recentHistory, setRecentHistory] = createSignal<Alert[] | null>(null);
+  let historyRequestVersion = 0;
+  const refreshRecentHistory = async () => {
+    const requestVersion = ++historyRequestVersion;
+    try {
+      const history = await AlertsAPI.getHistory(buildAlertHistoryParams('24h'));
+      if (diagnosisStateDisposed || requestVersion !== historyRequestVersion) return;
+      setRecentHistory(history ?? []);
+    } catch {
+      // Keep the last snapshot, or the unknown total.
+    }
+  };
+  const unsubscribeOrgSwitched = eventBus.on('org_switched', () => {
+    setRecentHistory(null);
+    void refreshRecentHistory();
+  });
+  onCleanup(unsubscribeOrgSwitched);
+
   const activeAlertIdsKey = createMemo(() =>
     activeAlerts()
       .map((alert) => alert.id)
@@ -128,22 +152,35 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
     // Refresh when the active alert set changes.
     activeAlertIdsKey();
     void refreshDeliveryDiagnoses();
+    void refreshRecentHistory();
   });
   // And once a minute, so time-based holds (cooldown, quiet hours) stay
   // current. This is a server read, so it keeps its own minute rather than
   // following the 30-second clock the ages read.
-  const diagnosisInterval = setInterval(() => void refreshDeliveryDiagnoses(), 60_000);
+  const diagnosisInterval = setInterval(() => {
+    void refreshDeliveryDiagnoses();
+    void refreshRecentHistory();
+  }, 60_000);
   onCleanup(() => {
     clearInterval(diagnosisInterval);
   });
 
   const alertStats = createMemo(() => {
     const alerts = effectiveAlerts();
-    const recent = alerts.filter((alert) => {
+    const isRecent = (alert: Alert) => {
       const ts = new Date(alert.startTime).getTime();
       if (Number.isNaN(ts)) return true;
       const age = now() - ts;
       return age >= 0 && age < 86_400_000;
+    };
+    const history = recentHistory();
+    const active = props.activeAlerts();
+    // History also records the firing in progress. An alert keeps its ID each
+    // time it fires, so the start time tells that firing from earlier ones, as
+    // on the History tab.
+    const closed = history?.filter((alert) => {
+      const open = active[alert.id];
+      return !open || Date.parse(open.startTime) !== Date.parse(alert.startTime);
     });
     const unacknowledged = alerts.filter((alert) => !alert.acknowledged);
     return {
@@ -151,8 +188,7 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
       activeCritical: unacknowledged.filter((alert) => alert.level === 'critical').length,
       activeWarning: unacknowledged.filter((alert) => alert.level === 'warning').length,
       acknowledged: alerts.filter((alert) => alert.acknowledged).length,
-      total24h: recent.length,
-      critical24h: recent.filter((alert) => alert.level === 'critical').length,
+      total24h: closed ? [...alerts, ...closed].filter(isRecent).length : null,
       overrides: props.overrides().length,
     };
   });

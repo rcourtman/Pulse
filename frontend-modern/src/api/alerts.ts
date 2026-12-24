@@ -134,8 +134,9 @@ export class AlertsAPI {
     return apiFetchJSON(`${this.baseUrl}/config`, options) as Promise<AlertConfig>;
   }
 
+  // The server keeps the stored value of every top-level key left out.
   static async updateConfig(
-    config: AlertConfig,
+    config: Partial<AlertConfig>,
     options?: APIContextOptions,
   ): Promise<{ success: boolean }> {
     return apiFetchJSON(`${this.baseUrl}/config`, {

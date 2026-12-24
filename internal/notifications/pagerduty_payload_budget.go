@@ -295,3 +295,7 @@ func fitPagerDutyDedupKey(key string) (string, bool) {
 func truncatePagerDutyText(text string, limit int) (string, bool) {
 	return truncateWebhookText(text, limit, pagerDutyTruncationMarker)
 }
+
+func usesBuiltInPagerDutyBody(webhook WebhookConfig) bool {
+	return webhook.Service == "pagerduty" && strings.TrimSpace(webhook.Template) == ""
+}
