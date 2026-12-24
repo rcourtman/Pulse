@@ -3285,6 +3285,20 @@ alerts follow their own inventories.
 
 Proof: `internal/monitoring/removed_guest_alert_test.go`.
 
+### A removed Proxmox server's availability alerts resolve (24 December 2026)
+
+Removing or renaming a server rebuilds the monitor. Once delivery is wired, the new monitor
+calls `ResolveRemovedConnectionAlerts` with the configured PVE, PBS and PMG connections. It
+resolves, with a recovery, only the connection alert of those three types and the offline
+alert a PBS or PMG server raises about itself. The match is on alert type and exact identity,
+because a datastore resource can have an ID such as `pbs-f611797ee465f279`. A removed server's
+other alerts are not closed here. When all three lists are empty nothing resolves, because an
+unreadable server list also loads as empty. Removing the last server therefore leaves its
+alert open.
+
+Proof: `internal/monitoring/removed_connection_alert_test.go` and
+`internal/alerts/removed_connection_alerts_test.go`.
+
 ### Default thresholds keep a positive trigger's clear below it
 
 PBS, node temperature, agent, Kubernetes, TrueNAS and vSphere global defaults

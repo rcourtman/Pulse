@@ -2333,6 +2333,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 	// reaching notifications. Start rewires the escalation callback with its
 	// WebSocket hub and installs lifecycle projection handling.
 	m.wireExternalAlertCallbacks(nil)
+	m.resolveRemovedConnectionAlerts(cfg)
 
 	return m, nil
 }

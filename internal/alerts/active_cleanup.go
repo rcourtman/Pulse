@@ -429,6 +429,27 @@ func (m *Manager) ResolveRemovedGuestAlerts(instance string, presentVMIDs map[in
 	})
 }
 
+// ResolveRemovedConnectionAlerts resolves the alerts a PVE, PBS or PMG
+// connection raised about its own availability when its ID is not in
+// configured, which holds both the connection IDs ("pbs:name") and the server
+// IDs ("pbs-name"). Other resources can have an ID or type that looks like a
+// server's, so only those two alerts match.
+func (m *Manager) ResolveRemovedConnectionAlerts(configured map[string]struct{}) {
+	m.resolveRemovedAlerts("connection removed", func(alert *Alert) bool {
+		_, known := configured[alert.ResourceID]
+		return !known && isProxmoxConnectionAvailabilityAlert(alert)
+	})
+}
+
+func isProxmoxConnectionAvailabilityAlert(alert *Alert) bool {
+	if connectionType, ok := connectionTypeFromAlert(alert); ok {
+		return connectionType == ConnectionTypePVE || connectionType == ConnectionTypePBS || connectionType == ConnectionTypePMG
+	}
+	resourceType := alertMetadataResourceType(alert)
+	return alert.Type == "offline" && (resourceType == "pbs" || resourceType == "pmg") &&
+		alert.ResourceID == resourceType+"-"+alert.Instance
+}
+
 // resolveRemovedAlerts resolves every active alert whose subject is gone, with
 // a recovery for whoever was told about it.
 func (m *Manager) resolveRemovedAlerts(saveReason string, removed func(*Alert) bool) {
