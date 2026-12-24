@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "e8ec124471d0b0a12bf61b678cd78bc1a1c47004",
+  "verified_at": "2026-12-24T10:29:36Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/KubernetesConfigTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/KubernetesConfigTable.tsx": "b221e1fed860cfb4fcbe496527634a144355ad438b7d005be88d75632364cd29",
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx": "ccd9179708b880b0e75d3ae95e2bd161d063a430355dc4249845bd7356f40f05"
+  },
+  "routes": [
+    "/kubernetes/configuration"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A k3s cluster with 7 namespaces, 11 ConfigMaps, 2 Secrets and 183 service accounts, roles and bindings, nearly all its own. The page opened on the 7 namespaces with one line above them: Hiding 11 ConfigMaps, 2 Secrets, 183 accounts, roles and bindings. On main it opened on 199 rows, 182 of them access objects."
+  ],
+  "interactions": [
+    "Show all 196 listed every row and the button changed to Hide them, which went back to the 7 namespaces.",
+    "Searched for coredns: the line went away and the 4 matching rows showed. Cleared the search: back to 7 rows.",
+    "Chose Access: the line went away and the access rows were listed (the table renders long lists in part, 140 rows at 1440 and 36 at 390).",
+    "No page errors and no sideways overflow at either width."
+  ],
+  "limits": [
+    "The build in the browser came from a working tree that also held the other Kubernetes page changes of the same branch (events, Jobs, pods, omitted values, configuration), not from this commit alone.",
+    "The cluster was k3s in a container whose pods cannot start. Pod, Job and node states were set by patching status through the Kubernetes API and collected by a pulse-agent built from the same tree.",
+    "Light theme and Chromium only."
+  ]
+}

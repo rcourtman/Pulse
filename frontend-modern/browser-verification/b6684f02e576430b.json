@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "53de415d60d68da34c545f116ac269c087a4cc58",
+  "verified_at": "2026-12-24T10:29:29Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerKubernetesModel.ts",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerKubernetesModel.ts": "068d52876e0dde71717181f02f170be0c43c363c9c92e5bbb211f25240422bfb",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "efc0ed4400dcbb7c5ae709ccb1fd99659ec2c324af27129692326bb075d7b745"
+  },
+  "routes": [
+    "/kubernetes/workloads"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Pods set up through the API and compared with kubectl get pods. An init container in a crash loop read Init:CrashLoopBackOff in red with 9 restarts (main: Pending in amber, 0 restarts). An evicted pod read Evicted (main: Failed). A pod held in deletion read Terminating in amber (main: Running in green). A pod no node could take read Unschedulable (main: Pending).",
+    "CrashLoopBackOff, ImagePullBackOff, Pending, Failed and Running pods read as before."
+  ],
+  "interactions": [
+    "Expanded the unschedulable, init crash loop and terminating pods at both widths. Worth checking led with the reason and, for the unschedulable pod, the full scheduler message, which wrapped inside the card at 390.",
+    "No page errors."
+  ],
+  "limits": [
+    "All of these except Evicted need a pulse-agent that reports the reason, which the build used here did.",
+    "The build in the browser came from a working tree that also held the other Kubernetes page changes of the same branch (events, Jobs, pods, omitted values, configuration), not from this commit alone.",
+    "The cluster was k3s in a container whose pods cannot start. Pod, Job and node states were set by patching status through the Kubernetes API and collected by a pulse-agent built from the same tree.",
+    "Light theme and Chromium only."
+  ]
+}
