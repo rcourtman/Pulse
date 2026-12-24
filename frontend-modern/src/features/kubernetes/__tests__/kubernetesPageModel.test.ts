@@ -375,6 +375,20 @@ describe('kubernetesPageModel', () => {
     ).toEqual(['newest-created', 'newer-first-seen', 'older']);
   });
 
+  it('orders a repeating event by its last occurrence, not its first', () => {
+    const repeating = makeResource({
+      id: 'repeating',
+      type: 'k8s-event',
+      kubernetes: { firstSeen: '2026-05-24T11:00:00Z', createdAt: '2026-05-24T14:00:00Z' },
+    });
+    const once = makeResource({
+      id: 'once',
+      type: 'k8s-event',
+      kubernetes: { firstSeen: '2026-05-24T13:00:00Z', createdAt: '2026-05-24T13:00:00Z' },
+    });
+    expect([once, repeating].sort(compareKubernetesEvents)).toEqual([repeating, once]);
+  });
+
   describe('mapKubernetesPodStatus', () => {
     it('escalates CrashLoopBackOff to danger regardless of phase', () => {
       const indicator = mapKubernetesPodStatus(
@@ -453,6 +467,45 @@ describe('kubernetesPageModel', () => {
       ).toEqual({ variant: 'success', label: 'Running' });
     });
 
+    it.each([
+      ['Pending', 'Init:CrashLoopBackOff', 'danger'],
+      ['Pending', 'Unschedulable', 'warning'],
+      ['Running', 'Terminating', 'warning'],
+      ['Failed', 'Evicted', 'danger'],
+    ])('names why a %s pod is stuck: %s', (podPhase, podReason, variant) => {
+      expect(
+        mapKubernetesPodStatus(
+          makeResource({
+            id: 'stuck',
+            type: 'pod',
+            kubernetes: {
+              podPhase,
+              podReason,
+              podContainers: [{ ready: podPhase === 'Running', state: 'running' }],
+            },
+          }),
+        ),
+      ).toEqual({ variant, label: podReason });
+    });
+
+    it('does not call a container that finished its work a failure', () => {
+      expect(
+        mapKubernetesPodStatus(
+          makeResource({
+            id: 'finished-container',
+            type: 'pod',
+            kubernetes: {
+              podPhase: 'Running',
+              podContainers: [
+                { ready: true, state: 'running' },
+                { ready: false, state: 'terminated', reason: 'Completed' },
+              ],
+            },
+          }),
+        ),
+      ).toEqual({ variant: 'warning', label: 'Not ready' });
+    });
+
     it('treats Pending and Failed phases distinctly', () => {
       expect(
         mapKubernetesPodStatus(
@@ -476,6 +529,20 @@ describe('kubernetesPageModel', () => {
   });
 
   describe('mapKubernetesNodeStatus', () => {
+    it('says a node that is both down and cordoned is NotReady', () => {
+      expect(
+        mapKubernetesNodeStatus(
+          makeResource({
+            id: 'down-and-cordoned',
+            type: 'k8s-node',
+            status: 'offline',
+            // The API leaves ready out when it is false.
+            kubernetes: { unschedulable: true },
+          }),
+        ),
+      ).toEqual({ variant: 'danger', label: 'NotReady' });
+    });
+
     it('returns danger when ready is false even if status reports online', () => {
       expect(
         mapKubernetesNodeStatus(
@@ -611,13 +678,30 @@ describe('kubernetesPageModel', () => {
       expect(
         mapKubernetesJobStatus(
           makeResource({ id: 'j-active', type: 'k8s-job', kubernetes: { active: 1 } }),
-        ).variant,
-      ).toBe('warning');
+        ),
+      ).toEqual({ variant: 'success', label: 'Running' });
       expect(
         mapKubernetesJobStatus(
           makeResource({ id: 'j-done', type: 'k8s-job', kubernetes: { succeeded: 1 } }),
         ).variant,
       ).toBe('success');
+    });
+
+    it('reads a Job that completed after a retry as succeeded', () => {
+      expect(
+        mapKubernetesJobStatus(
+          makeResource({
+            id: 'j-retried',
+            type: 'k8s-job',
+            kubernetes: { failed: 1, succeeded: 1, completionTime: '2026-05-24T13:00:00Z' },
+          }),
+        ),
+      ).toEqual({ variant: 'success', label: 'Succeeded' });
+      expect(
+        mapKubernetesJobStatus(
+          makeResource({ id: 'j-retrying', type: 'k8s-job', kubernetes: { failed: 1, active: 1 } }),
+        ),
+      ).toEqual({ variant: 'warning', label: 'Retrying, 1 failed' });
     });
 
     it('treats suspended CronJobs as muted', () => {

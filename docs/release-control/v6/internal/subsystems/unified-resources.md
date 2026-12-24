@@ -3029,7 +3029,8 @@ own status when that is worse, otherwise amber while anything attached needs
 attention (degraded, not down; each container keeps its own severity in the
 expansion), otherwise green. The State words take that tone without a second
 dot, and the table's Healthy / Degraded / Offline chips filter by the same
-verdict. Inside the expansion each attached-container card's state words read
+verdict. The Containers table follows the same rule: a running container counts
+as Healthy only when that dot is green, and otherwise under Attention. Inside the expansion each attached-container card's state words read
 in its own dot's colour ("Unhealthy" red, "12 restarts" amber), as the
 containers table's State words do. A phone row leaves Subnets and Driver, header and cell together, to
 the expansion's Network details.
@@ -5382,8 +5383,9 @@ bring a crashed container back and proposed `update` over `start` in each of
 the four runs where it proposed an action. `dockerContainerUpdateCapability`
 now takes the container's run state: a stopped container's update says it
 stays stopped and that nothing checks the new image runs, and makes no
-rollback promise. A running container's description, and every policy field of
-the capability, are unchanged. Proof: `TestDockerUpdateCapabilitySaysAStoppedContainerStaysStopped`
+rollback promise. A running container's description says the old container is
+kept for a failed replacement and that volume data is not backed up. Every
+policy field of the capability is unchanged. Proof: `TestDockerUpdateCapabilitySaysAStoppedContainerStaysStopped`
 and, through the real registry, executor and Patrol broker,
 `TestPatrolCatalogForACrashedContainerSaysUpdateLeavesItStopped`.
 
@@ -9358,7 +9360,8 @@ top reason is unchanged while surfaces can still tell that a resource stopped
 reporting. That reason, alone under a `stale` verdict or trailing another, is
 the only staleness signal platform tables read, through
 `features/platformPage/resourceStaleness.ts`; tables never derive staleness
-from `lastSeen` themselves. A stale Docker host dims its CPU, memory and
+from `lastSeen` themselves. The age is that of the oldest stale source, not of the
+resource, whose `lastSeen` a sibling source such as Docker can keep fresh. A stale Docker host dims its CPU, memory and
 disk cells and shows the age under Uptime ("No report for 1h" on hover and
 for assistive tech), and its container group header says the same. In
 grouped-by-host mode the containers table drops the Host and Engine
@@ -9404,7 +9407,10 @@ health check, Exited (139) for a crash, Restarting, and muted Exited or Paused
 for a container stopped on purpose, with the full sentence on hover. A health
 status only counts for a running container, because Docker keeps the last one
 on a stopped container (#1724). The State column appears when any row in view
-has one of those states, including an unhealthy running container. A narrow
+has one of those states, including an unhealthy running container. State,
+Restarts and Uptime appear when a live update first needs them and then stay
+until a filter or the layout changes, so a container that restarts and
+recovers cannot shift the other columns out and back. A narrow
 table (under 360 pixels, most phones) has no State column: beside the shared
 40 percent name it cut "Unhealthy" to "Unhe…", so the same words read under
 the container name on every row, and a saved State sort waits for a layout
@@ -10220,6 +10226,11 @@ above the hosts table without its filter toolbar. Nothing renders when
 vCenter reports no signals. The Overview's own model, workload snapshot and
 navigation facets still come from the Overview query; the Health tab keeps
 the filterable table.
+When `/api/resources/timeline` fails, `VmwarePageSurface` must not read the
+errored Solid resources (`activityEvidence()` or `activityTimeline()`) inside
+the tab or page-model memos: the tabs, facets and loaded inventory stay on
+screen, the Activity tab stays reachable, and the Activity tab renders its own
+error state and Refresh action.
 
 ### Correlated guest disks retain the independent agent source
 
@@ -11823,6 +11834,19 @@ finds any other alert's, by the resource's own ids. The alert then stands for th
 resource's Patrol check of the same kind, and one about an app stands for none. Proof:
 `features/summary/__tests__/summaryModel.test.ts`.
 
+### Agents that update themselves are not reported as outdated (24 December 2026)
+
+A server update leaves every agent older until it has updated itself, usually within
+minutes. `agentUpdatesItself` (`features/platformPage/agentVersion.ts`) reads the agent
+facet's `agentUpdate`, now typed on `ResourceAgentMeta`, and `collectOutdatedAgentHosts`
+leaves such an agent out of the platform notices and the Machines marker. An agent is
+still named when its updates are off or failed, when it last looked over two hours ago,
+when an update has run for ten minutes, and when it reports none of this. Settings and
+Agent Doctor are unchanged. Proof: `features/platformPage/agentVersion.test.ts`.
+
+The Machines table explains **Last seen** in its heading's tooltip instead of a line above
+the table. Proof: `AgentsMachinesTable.test.tsx`.
+
 ### One name and one entry for each thing on Summary (24 December 2026)
 
 `features/summary/summaryModel.ts` reads two identities it used to miss. Resources, their
@@ -11836,5 +11860,15 @@ ids and their parents are unchanged.
   the storage stands for both. The two are matched within one cluster on the Map, because
   they can carry different connection names. The pool's health and alerts count for the
   storage.
+
+Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### What is still wrong comes first on Summary (24 December 2026)
+
+`features/summary/summaryModel.ts` orders problems of the same severity by whether they are
+still happening. An open alert whose live reading is back under its level, which
+`getMetricAlertPresentation` calls `latched` or `recovering`, comes after one still above it,
+both within one resource's line and in the list. A reading too old to trust does not count as
+better. Severity still comes first, and no alert is hidden or closed by this.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.

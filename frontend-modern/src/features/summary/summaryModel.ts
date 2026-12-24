@@ -51,6 +51,8 @@ export interface SummaryNeed {
   text: string;
   /** The rest of its problems, worst first. */
   others: string[];
+  /** Already back under its alert level, and open only until it stays there. */
+  easing?: boolean;
   sinceMs?: number;
   href: string;
 }
@@ -218,6 +220,12 @@ const checksOfAlert = (alertType: string): readonly string[] => {
   if (type === 'backup-age') return ['backup'];
   if (type === 'docker-container-update') return ['image'];
   return ['running', 'health'];
+};
+
+/** Better already, going by a reading recent enough to trust. */
+const isEasing = (alert: Alert, nowMs: number): boolean => {
+  const reading = getMetricAlertPresentation(alert, nowMs);
+  return Boolean(reading && !reading.stale && reading.phase !== 'breaching');
 };
 
 const alertText = (alert: Alert, nowMs: number): string =>
@@ -421,6 +429,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       subject,
       ...line,
       ...(isMount.has(id) ? { kind: alert.type } : {}),
+      ...(isEasing(alert, nowMs) ? { easing: true } : {}),
       sinceMs: epoch(alert.startTime),
     });
   }
@@ -562,8 +571,11 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     });
   }
 
+  // What is still wrong comes before what is getting better by itself.
   const byUrgency = (a: Problem, b: Problem): number =>
-    TONE_RANK[a.tone] - TONE_RANK[b.tone] || (b.sinceMs ?? 0) - (a.sinceMs ?? 0);
+    TONE_RANK[a.tone] - TONE_RANK[b.tone] ||
+    Number(a.easing ?? false) - Number(b.easing ?? false) ||
+    (b.sinceMs ?? 0) - (a.sinceMs ?? 0);
   const needs: SummaryNeed[] = [...problems].map(([id, list]) => {
     const [{ kind, ...first }, ...rest] = list.sort(byUrgency);
     const more = rest.filter((problem) => !kind || problem.kind !== kind);

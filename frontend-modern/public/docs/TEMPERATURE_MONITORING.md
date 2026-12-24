@@ -1,10 +1,8 @@
 # Temperature Monitoring
 
 Pulse collects temperatures exposed by the host's existing drivers. For Linux
-hosts, prefer the local agent; SSH is a legacy fallback, not a prerequisite:
-
-- Pulse agent on Proxmox hosts (recommended)
-- SSH-based collection from the Pulse server (fallback or for non-agent hosts)
+hosts, install the Pulse agent on the host (recommended). SSH collection from the
+Pulse server is a legacy fallback for hosts without an agent, not a prerequisite.
 
 If you are upgrading from older releases that used `pulse-sensor-proxy`, see the legacy cleanup section below. The sensor proxy is no longer supported in Pulse.
 
@@ -35,7 +33,7 @@ Notes:
   before changing its setup. A current server does not upgrade every agent.
 - When a Proxmox host has recent usable agent temperature data, Pulse treats the agent as the source of truth and does not also try SSH temperature collection for that host. SMART-only agent reports on hosts without a CPU sensor chip also count as usable agent temperature data.
 - When an NVMe drive reports a 128-bit SMART counter (`media_errors`, `power_on_hours`, `power_cycles`, or `unsafe_shutdowns`) above the 64-bit reporting limit, the agent keeps the drive's SMART temperature, health, wear, and remaining readings instead of dropping the record. Disk Details shows any capped counter as **At or above reporting limit**, and capped media errors still raise `Media errors detected (count at or above reporting limit)`. See [S.M.A.R.T. Disk Health](UNIFIED_AGENT.md#smart-disk-health).
-- Agent temperatures are stamped with the agent's own report time, not the merged Proxmox poll time, and stay valid only while the agent remains inside its reporting lease (6x the agent reporting interval, clamped between 60 seconds and 10 minutes). If the agent stops reporting, Pulse stops carrying its last sensor reading past that lease so stale temperatures do not keep feeding live views, alerts, or History, and falls back to an active sibling cluster sensor reading or configured SSH fallback when available.
+- A temperature is current only while its agent keeps reporting. If the agent goes quiet for 6 times its reporting interval (at least 60 seconds, at most 10 minutes), Pulse stops using its last sensor reading for live views, alerts and History. It then uses a sibling cluster node's reading or the configured SSH fallback when one is available.
 - Pulse matches a Proxmox node to its linked Agent ID first and falls back to an unlinked hostname match only when unambiguous across all Proxmox connections. It never borrows sensors from a same-named node on another connection, a linked guest agent, or an agent manually split from that node.
 
 ### Proxmox cluster peer sensor collection
@@ -64,16 +62,11 @@ the host and cannot be changed by a centralized agent profile. It stops only
 cluster-peer discovery and SSH sensor reads while keeping local host, SMART,
 Ceph, and Proxmox reporting active.
 
-On the Pulse server, sibling readings are keyed by reporting agent ID and node
-name and only serve a Proxmox node that lacks its own fresh agent temperature
-reading. A sibling reading is accepted only when the reporting agent is linked
-to a node in that same Proxmox connection (or another connection with a
-fingerprint-proven view of the same node), and both the reporting agent's own
-last sighting and the cached peer observation remain inside that reporter's
-capped lease (up to the 10-minute maximum health window, without renewing the
-observation time when a later report omits sibling sensors). Unlinked reporters
-never supply peer temperatures, and sibling readings carry node temperatures
-only rather than the peer's full native sensor inventory.
+Pulse uses a sibling's reading only for a Proxmox node that has no fresh agent
+temperature of its own. The agent that sent it must still be reporting, and must be
+linked to a node that Pulse has confirmed is in the same cluster. An agent that is
+not linked to a node never supplies peer temperatures. Sibling readings cover node
+temperatures only, not the peer's full sensor list.
 
 ### Other Linux sensors and fan readings
 
@@ -284,7 +277,7 @@ the exit, relevant redacted error and affected sensor if help is needed.
 
 - If temperatures are unavailable, use the [local reading check](#check-existing-linux-readings-safely) before considering setup changes. An empty reading is not a reason for automatic hardware detection.
 - If a physical disk has no temperature and its health shows **Standby**, the disk was asleep when the agent checked. The agent does not wake a sleeping disk, so the temperature and health verdict return the next time the disk is active. Nothing needs changing.
-- If a physical disk temperature looks muted or stops updating when its reporting agent, Proxmox poller, or TrueNAS source goes quiet or hits a collection error, Pulse retains the last-known reading rather than blanking it or raising a live **Running Hot** verdict. On explicit collection failures, the affected disk row shows **Poll failed** (`Poll failed · <age>` when the last reading age is known) instead of **Stale** or **Stale data** while keeping **Replace Now** or **Needs Attention** visible, and the expanded disk drawer leads with **Poll failed. Retained last-known disk readings.** alongside any reported poll error (or **Stale data. Retained last-known disk readings.** for quiet staleness). The drawer labels the retained value **Last known temperature** and defers temperature and SMART history charts as last-known values until live reporting recovers. Physical-disk staleness checks and `Poll failed · <age>` timestamps are anchored to live server wall time from non-cached HTTP `Date` headers and WebSocket `pong` heartbeats rather than your browser's local clock, so a skewed workstation clock does not falsely show healthy drives as stale or shift retained reading ages.
+- If a disk temperature looks muted or stops updating, Pulse is showing the last known reading because its agent, Proxmox connection or TrueNAS system stopped reporting. **Stale** or **Stale data** means readings stopped arriving. **Poll failed** means the last read failed. Open the disk to see the error. The old reading is labelled **Last known temperature** and never raises a live **Running Hot** verdict. The disk's temperature and SMART history charts wait until reporting recovers. A **Replace Now** or **Needs Attention** verdict stays visible. Check the source that stopped reporting. The label clears by itself when readings resume. Ages are measured against the Pulse server's clock, so a wrong clock on your computer does not change them.
 - If a disk has no temperature and is not in standby, check that `smartctl` is installed and that the agent can run it. Some NAS systems keep `smartctl` outside the service's `PATH`. See [S.M.A.R.T. Disk Health](UNIFIED_AGENT.md#smart-disk-health) for the requirements and the `PULSE_SMARTCTL_PATH` setting.
 - If the unified agent is already reporting temperatures for a Proxmox host, SSH collection is not required for that host.
 - Ensure the SSH key entry is present and restricted to `/usr/local/sbin/pulse-sensors`.

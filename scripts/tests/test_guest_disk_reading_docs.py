@@ -212,19 +212,11 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
     def test_workload_live_ticking_stale_ages_match_workloads_source(self):
         text = self.section()
         for phrase in (
-            "that provider's own `lastSeen` timestamp",
-            "ignoring unset or pre-2000 zero timestamps",
-            "live-ticking `Stale · <age>` cue",
-            "`Collection error · <age>`",
-            "`Collection error` when no age is available",
-            "`error`, `failed`, or `unauthorized` status or an error before a status is established",
-            "explicit `stale` status keeps quiet staleness even if an older error lingers",
-            "healthy rows stay unsubscribed from the clock",
-            "**Readings are stale** warning notice whose silence age ticks live without re-announcing the status region (`aria-live=\"off\"`)",
-            "`Last value received <age> ago.`",
-            "`Last value received before collection failed.`",
-            "`Last value received before polling stopped.`",
-            "keeping active linked-agent disk readings separate",
+            "Readings stopped arriving. The values are the last ones received.",
+            "`Stale · <age>`, **Stale data** or **Readings are stale**",
+            "**Collection error** | The last attempt to read the guest failed.",
+            "The labels clear by themselves when readings resume.",
+            "Disk readings from a linked Pulse Agent stay current even when the Proxmox reading is stale.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
@@ -280,10 +272,10 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
 
         faq = " ".join((ROOT / "docs/FAQ.md").read_text(encoding="utf-8").split())
         for phrase in (
-            "naming up to three failing nodes longest silence first with each node's own Proxmox VE reading age",
-            "distinguishing same-named nodes by connection, cluster, or node ID, or showing `Affected: N guest(s).` when only guests fail",
-            "explicit `error`, `failed`, or `unauthorized` status (or an error before status is established), affected workload rows instead show `Collection error · <age>` / `Collection error`",
-            "deferred History without an age shows `Last value received before collection failed.`",
+            "**Some Proxmox VE collections failed.**",
+            "Node and guest readings may be out of date even if a Pulse agent on the same node is current.",
+            "a **Stale data** or **Collection error** badge on a node means that the guests listed below it show their last known values.",
+            "If only an optional Pulse agent goes quiet, the Proxmox readings stay current.",
         ):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, faq)

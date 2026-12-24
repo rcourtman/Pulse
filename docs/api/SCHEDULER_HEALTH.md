@@ -474,106 +474,129 @@ post-planning work rather than assuming roster reads are stuck. This is not
 part of the Scheduler Health JSON response, and a missing series is not zero.
 
 A worker that releases its queue claim during panic recovery logging stays
-visible under `stage="running"` until
-logging finishes. When a monitor is retired during poll planning, Pulse abandons
-the returned plan once cancellation is observed instead of queuing tasks or
-running post-plan statistics and alert reconciliation, while keeping any
-still-running roster read visible in `pulse_scheduler_poll_planning_age_seconds`
-until it returns. Availability check planning runs in its own single-slot
-detached pass, so a blocked Availability catalog read or synchronous panic
-recovery log write also stays visible in
-`pulse_scheduler_poll_planning_age_seconds` until that pass returns and
-releases its slot, even while ordinary provider poll cycles continue advancing.
-Similarly, if an ordinary poll cycle panics, it retains its cycle slot and both
-progress markers until synchronous panic-recovery logging returns, so excess
-ticks skip once both ordinary slots are occupied and the watchdog's dual-cycle
-stall check still applies.
+visible under `stage="running"` until logging finishes.
+
+When a monitor is retired during poll planning, Pulse abandons the returned
+plan once cancellation is observed instead of queuing tasks or running
+post-plan statistics and alert reconciliation, while keeping any still-running
+roster read visible in `pulse_scheduler_poll_planning_age_seconds` until it
+returns.
+
+Availability check planning runs in its own single-slot detached pass, so a
+blocked Availability catalog read or synchronous panic recovery log write also
+stays visible in `pulse_scheduler_poll_planning_age_seconds` until that pass
+returns and releases its slot, even while ordinary provider poll cycles
+continue advancing.
+
+Similarly, if an ordinary poll cycle panics, it retains its cycle slot and
+both progress markers until synchronous panic-recovery logging returns, so
+excess ticks skip once both ordinary slots are occupied and the watchdog's
+dual-cycle stall check still applies.
+
 On current builds, check `pulse_scheduler_poll_phase_age_seconds` and
 `pulse_scheduler_poll_phase_active` (`planning`, `post_plan`,
 `availability_planning`) to separate occupied ordinary poll cycle slots from a
-detached Availability plan, `pulse_scheduler_availability_roster_reads_total`
-(`result="error"`, `"empty"`, or `"targets"`, process-wide with no workspace or
-target labels) when local Availability readings stop and the phase gauge
-returns to zero (rising `error` means Pulse could not read the saved
-Availability catalog during planning, `empty` means no enabled local checks
-including agent-only setups, `targets` means at least one enabled local check
-was found, and a read does not prove a task was queued or a check ran),
-`pulse_monitor_poll_inflight` (`instance_type`,
-keeping `pbs` and `pmg` polls visible until scheduler accounting, freshness
-accounting, and PBS publication return rather than reporting a contended
-finalizer idle, and counting non-empty executing sequential `truenas` and
-`vmware` platform passes from admission through inventory publication,
-including TrueNAS recovery ingestion and org-level cache rebuild, without
-subtracting canceled work until it returns),
-`pulse_monitor_agent_report_apply_age_seconds` for
-unfinished Host, Docker, or Kubernetes agent report applies,
-`pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic
-connection-alert checks,
-`pulse_monitor_connection_alert_observations_total` (`instance_type`) for
-enabled connections whose periodic connection-alert check returned (pending,
-paused and disabled connections do not count, and a returned check does not
-show that a rule fired or a threshold was evaluated),
-`pulse_monitor_notification_delivery_health_check_age_seconds` for unfinished
-notification delivery-health checks (periodic or immediate after a queue-health
-change, measured from before monitor-lock admission so a check waiting to read
-monitor state before its cadence check also raises the age, while a check that
-skips the queue read on cadence stops being measured when it returns), and `pulse_monitor_poll_errors_total` /
-`pulse_monitor_node_poll_errors_total` (`error_type="timeout"`, covering poll
-context deadlines as well as typed socket or DNS transport timeouts even when
-wrapped as connection or API errors, versus `error_type="canceled"`) to
-separate genuine poll deadlines from explicit shutdown or replacement
-cancellations. For TrueNAS, successful scheduled reads update Prometheus poll
-success, duration, and freshness metrics only after the matching provider's
-inventory batch reaches the org cache (dropping reads whose provider was
-replaced before publication and keeping the original read timestamp and
-duration). For vSphere, `pulse_monitor_vmware_poll_results_total`
-(`result="published"`, `"timeout"`, or `"error"`, process-wide with no
-connection or workspace labels) pairs with
-`pulse_monitor_poll_inflight{instance_type="vmware"}`: `published` counts
-inventory accepted into the cache (even when optional reads are missing),
-`timeout` covers poll deadlines and transport timeouts, `error` covers other
-recorded failures, manual connection tests and canceled or provider-replaced
-passes do not count, and per-vCenter freshness must still be checked per
-connection. For Proxmox Mail Gateway (`instance_type="pmg"`) and Proxmox
-Backup Server (`instance_type="pbs"`), `pulse_monitor_poll_total` uses
-`result="partial"` for a reachable poll that hit downstream read failures.
-The `pulse_monitor_poll_last_success_timestamp` and
+detached Availability plan. These metrics cover other paths:
+
+- `pulse_scheduler_availability_roster_reads_total` (`result="error"`,
+  `"empty"`, or `"targets"`, process-wide with no workspace or target labels)
+  when local Availability readings stop and the phase gauge returns to zero
+  (rising `error` means Pulse could not read the saved Availability catalog
+  during planning, `empty` means no enabled local checks including agent-only
+  setups, `targets` means at least one enabled local check was found, and a
+  read does not prove a task was queued or a check ran)
+- `pulse_monitor_poll_inflight` (`instance_type`, keeping `pbs` and `pmg`
+  polls visible until scheduler accounting, freshness accounting, and PBS
+  publication return rather than reporting a contended finalizer idle, and
+  counting non-empty executing sequential `truenas` and `vmware` platform
+  passes from admission through inventory publication, including TrueNAS
+  recovery ingestion and org-level cache rebuild, without subtracting canceled
+  work until it returns)
+- `pulse_monitor_agent_report_apply_age_seconds` for unfinished Host, Docker,
+  or Kubernetes agent report applies
+- `pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic
+  connection-alert checks
+- `pulse_monitor_connection_alert_observations_total` (`instance_type`) for
+  enabled connections whose periodic connection-alert check returned (pending,
+  paused and disabled connections do not count, and a returned check does not
+  show that a rule fired or a threshold was evaluated)
+- `pulse_monitor_notification_delivery_health_check_age_seconds` for
+  unfinished notification delivery-health checks (periodic or immediate after
+  a queue-health change, measured from before monitor-lock admission so a
+  check waiting to read monitor state before its cadence check also raises the
+  age, while a check that skips the queue read on cadence stops being measured
+  when it returns)
+- `pulse_monitor_poll_errors_total` / `pulse_monitor_node_poll_errors_total`
+  (`error_type="timeout"`, covering poll context deadlines as well as typed
+  socket or DNS transport timeouts even when wrapped as connection or API
+  errors, versus `error_type="canceled"`) to separate genuine poll deadlines
+  from explicit shutdown or replacement cancellations.
+
+For TrueNAS, successful scheduled reads update Prometheus poll success,
+duration, and freshness metrics only after the matching provider's inventory
+batch reaches the org cache (dropping reads whose provider was replaced before
+publication and keeping the original read timestamp and duration).
+
+For vSphere, `pulse_monitor_vmware_poll_results_total` (`result="published"`,
+`"timeout"`, or `"error"`, process-wide with no connection or workspace
+labels) pairs with `pulse_monitor_poll_inflight{instance_type="vmware"}`:
+`published` counts inventory accepted into the cache (even when optional reads
+are missing), `timeout` covers poll deadlines and transport timeouts, `error`
+covers other recorded failures, manual connection tests and canceled or
+provider-replaced passes do not count, and per-vCenter freshness must still be
+checked per connection.
+
+For Proxmox Mail Gateway (`instance_type="pmg"`) and Proxmox Backup Server
+(`instance_type="pbs"`), `pulse_monitor_poll_total` uses `result="partial"`
+for a reachable poll that hit downstream read failures. The
+`pulse_monitor_poll_last_success_timestamp` and
 `pulse_monitor_poll_staleness_seconds` gauges still track successful contact.
 A partial poll does not count as `success` or `error` or increment
-`pulse_monitor_poll_errors_total`. Include both
-`success` and `partial` when measuring reachability. For both providers,
-Scheduler Health records the outstanding `partial` read error alongside
-`lastSuccess`. A clean foreground poll clears the error.
-Once cancellation is observed, the retired planner also stops
-starting further provider roster or cadence reads between providers without
-pretending to cancel a callback already in flight. Under `POLL_TASK_WORKERS`,
-a confirmed removal also retires a claim still waiting for a process worker
-slot (`stage="waiting_for_slot"`): the dispatcher releases that claim without
-starting provider setup or changing the concurrency cap and moves on to
-another due target, preserving any explicit replacement's due time while an
-already-admitted `stage="running"` poll keeps its claim until it returns. Both local per-monitor workers and the process dispatcher also check claim
-retirement at the execution boundary before provider setup, so retirement after
-dequeue or slot admission skips starting an obsolete poll while keeping the
-replacement's own due time. When an already-admitted `stage="running"` poll
-returns after its monitor context or queue claim was retired, the worker
-releases its process-wide slot without starting another provider cadence read to
-plan a successor while still preserving any explicit replacement's due time.
+`pulse_monitor_poll_errors_total`. Include both `success` and `partial` when
+measuring reachability. For both providers, Scheduler Health records the
+outstanding `partial` read error alongside `lastSuccess`. A clean foreground
+poll clears the error.
+
+Once cancellation is observed, the retired planner also stops starting further
+provider roster or cadence reads between providers without pretending to
+cancel a callback already in flight.
+
+Under `POLL_TASK_WORKERS`, a confirmed removal also retires a claim still
+waiting for a process worker slot (`stage="waiting_for_slot"`): the dispatcher
+releases that claim without starting provider setup or changing the
+concurrency cap and moves on to another due target, preserving any explicit
+replacement's due time while an already-admitted `stage="running"` poll keeps
+its claim until it returns.
+
+Both local per-monitor workers and the process dispatcher also check claim
+retirement at the execution boundary before provider setup, so retirement
+after dequeue or slot admission skips starting an obsolete poll while keeping
+the replacement's own due time.
+
+When an already-admitted `stage="running"` poll returns after its monitor
+context or queue claim was retired, the worker releases its process-wide slot
+without starting another provider cadence read to plan a successor while still
+preserving any explicit replacement's due time.
+
 Proxmox offline-grace logging, monitoring cache expiry logging, and History
 expiry logging release their shared locks before writing diagnostics, and
 opportunistic removed-agent tombstone expiry defers cleanup when another host
 report or lifecycle operation already holds the lock, so a blocked log sink or
 busy sweep does not stall peer polling, host reports, or History reads and
-writes. PBS poll setup also releases the shared config read lock before logging
-the copied instance scope, so a stalled log sink does not block configuration
-writers or queue unrelated configuration readers. Alert evaluation, lifecycle
-projection replay, alert persistence/policy/history, and alert event-log paths
-likewise release their shared locks before writing diagnostics (and raise
-dead-man persistence alerts before logging), while notification queue,
-delivery-continuity, and webhook rate-limit/allowlist paths release their
-shared locks and per-alert delivery gates before logging. Config watcher `.env`
-reloads also hash plaintext `PULSE_AUTH_PASS` outside `config.Mu`, and
-API-token reloads release shared config and watcher locks during retry backoff
-while re-checking root-import state on each attempt.
+writes. PBS poll setup also releases the shared config read lock before
+logging the copied instance scope, so a stalled log sink does not block
+configuration writers or queue unrelated configuration readers.
+
+Alert evaluation, lifecycle projection replay, alert
+persistence/policy/history, and alert event-log paths likewise release their
+shared locks before writing diagnostics (and raise dead-man persistence alerts
+before logging), while notification queue, delivery-continuity, and webhook
+rate-limit/allowlist paths release their shared locks and per-alert delivery
+gates before logging.
+
+Config watcher `.env` reloads also hash plaintext `PULSE_AUTH_PASS` outside
+`config.Mu`, and API-token reloads release shared config and watcher locks
+during retry backoff while re-checking root-import state on each attempt.
 
 If no result advanced, read `retry.after` beside the later snapshot's
 `updatedAt`. For an `open` or `half_open` breaker, `retryAt` is the earliest

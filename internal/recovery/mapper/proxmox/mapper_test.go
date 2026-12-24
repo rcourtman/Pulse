@@ -232,6 +232,27 @@ func TestFromPVEBackupTasksWarningExitStatus(t *testing.T) {
 	}
 }
 
+// PVE stores a failed task's own error message as its status, with no common
+// prefix, and its own task list shows every such message as an error.
+func TestFromPVEBackupTasksFailureMessageIsFailed(t *testing.T) {
+	for status, want := range map[string]recovery.Outcome{
+		"job errors": recovery.OutcomeFailed,
+		"can't lock file '/var/run/vzdump.lock' - got timeout": recovery.OutcomeFailed,
+		"storage 'nas-backup' is not online":                   recovery.OutcomeFailed,
+		"interrupted by signal":                                recovery.OutcomeFailed,
+		"unexpected status":                                    recovery.OutcomeFailed,
+		"unknown":                                              recovery.OutcomeUnknown,
+		"":                                                     recovery.OutcomeUnknown,
+		"OK":                                                   recovery.OutcomeSuccess,
+		"WARNINGS: 2":                                          recovery.OutcomeWarning,
+	} {
+		points := FromPVEBackupTasks([]models.BackupTask{{ID: "job", Instance: "site", Status: status}}, nil)
+		if len(points) != 1 || points[0].Outcome != want {
+			t.Errorf("status %q: outcome = %+v, want %q", status, points, want)
+		}
+	}
+}
+
 func TestFromPVEBackupTasksWithEvidenceUsesGuestObservationForRunning(t *testing.T) {
 	ingested := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
 	started := ingested.Add(-time.Hour)

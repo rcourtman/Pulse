@@ -52,6 +52,11 @@ func statusFromStorage(storage models.Storage) ResourceStatus {
 	if status, ok := statusFromStorageState(storage.Status); ok {
 		return status
 	}
+	switch strings.ToLower(strings.TrimSpace(storage.Status)) {
+	case "disabled", "unknown":
+		// Switched off on purpose, or never read. Neither is an outage.
+		return StatusUnknown
+	}
 	if !storage.Active {
 		return StatusOffline
 	}
@@ -310,21 +315,31 @@ func statusFromKubernetesDaemonSet(daemonSet models.KubernetesDaemonSet) Resourc
 }
 
 func statusFromKubernetesJob(job models.KubernetesJob) ResourceStatus {
+	// A Job keeps its failed-pod count after a retry succeeds, so completion
+	// decides before failures do. While pods are active the Job is working, and
+	// a failure means it is on a retry, not that it gave up.
+	if job.CompletionTime != nil {
+		return StatusOnline
+	}
+	if job.Active > 0 {
+		if job.Failed > 0 {
+			return StatusWarning
+		}
+		return StatusOnline
+	}
 	if job.Failed > 0 {
 		return StatusOffline
 	}
 	if job.Succeeded > 0 {
 		return StatusOnline
 	}
-	if job.Active > 0 {
-		return StatusWarning
-	}
 	return StatusUnknown
 }
 
 func statusFromKubernetesCronJob(cronJob models.KubernetesCronJob) ResourceStatus {
+	// Suspending a CronJob is a choice, like scaling a Deployment to 0.
 	if cronJob.Suspend {
-		return StatusWarning
+		return StatusUnknown
 	}
 	return StatusOnline
 }

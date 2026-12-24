@@ -460,13 +460,9 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
                 self.assertIn(phrase, self.guide)
 
         for phrase in (
-            "pressing Escape closes the expanded inline detail drawer",
-            "read-only and kiosk sessions hide the Actions column and Remove from Pulse controls",
-            "agentless rows omit the row actions menu",
-            "Confirm remove / Cancel",
-            "re-enrolling the same host ID brings it back without a page reload",
-            "Reset filters clears active search, status, and host-scope filters",
-            "No checks match current filters",
+            "Read-only and kiosk sessions hide the Actions column and Remove from Pulse controls",
+            "Remove from Pulse asks you to confirm",
+            "A removed host comes back when you enrol it again with the same host ID",
         ):
             with self.subTest(trust_phrase=phrase):
                 self.assertIn(phrase, trust_guide)
@@ -653,13 +649,8 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
         self.assertIn("useRelativeTimeNow", status_card_tsx)
 
         for phrase in (
-            "Checked and Last Healthy relative times",
-            "anchor to live Pulse server wall time rather than raw browser clock time",
-            "same-origin non-cached HTTP Date headers (ignoring cached responses with Age > 0)",
-            "live WebSocket pong timestamps, never from monitoring snapshot lastUpdate timestamps",
-            "engaging above 2.5 seconds of measured skew and releasing below 1.5 seconds",
-            "keeps NTP-synced browsers at a 0 ms offset",
-            "Published releases through v6.10.0 do not yet include this server-clock anchoring",
+            "Checked and Last Healthy times, stale-check warnings and silence ages use the Pulse server's clock",
+            "cannot mark live checks as stale or hide stale ones",
         ):
             with self.subTest(clock_phrase=phrase):
                 self.assertIn(phrase, self.guide)

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "f4780027893ccf13e2e7ed39933d2b4f152c0c0e",
+  "verified_at": "2026-12-24T10:55:36Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "c548aea7f80a576595060f03a74166daf82975c280f7febd22a7739999c1069c",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts": "82a19bb4b1d0abcd52556c6ae99f40db04048a634fb2a365afa49f79cbf5c83f"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "one offline node with guests"
+  ],
+  "interactions": [
+    "load the overview and compare the notice with the offline node row"
+  ]
+}

@@ -1028,7 +1028,7 @@ function KubernetesConfiguration(props: { model: KubernetesPageModel }) {
               emptyDescription="Namespaces, ConfigMaps, Secrets, and ServiceAccounts appear here once the agent can read cluster configuration inventory."
               showToolbar={false}
               externalSearch={toolbar.search}
-              showRoutineMetadataOnly={category() === 'config'}
+              showRoutineConfig={category() !== 'all'}
             />
           </Show>
           <Show

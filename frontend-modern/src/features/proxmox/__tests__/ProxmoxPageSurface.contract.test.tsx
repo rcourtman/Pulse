@@ -415,11 +415,17 @@ describe('ProxmoxPageSurface contract', () => {
 
     const offline = () => screen.queryByTestId('pve-overview-offline-notice');
     expect(offline()).toHaveTextContent('pve1 is offline.');
-    expect(offline()).toHaveTextContent('Last Proxmox VE reading: pve1 2 hours ago.');
+    // The node is already named above, so the reading does not name it again.
+    expect(offline()).toHaveTextContent('Current readings for its guests are not available.');
+    expect(offline()).toHaveTextContent('Last Proxmox VE reading: 2 hours ago.');
     expect(screen.queryByTestId('pve-overview-stale-notice')).not.toBeInTheDocument();
 
     setSnapshot([node('pve1', 'offline'), node('pve2', 'offline'), node('pve3', 'online')]);
     expect(offline()).toHaveTextContent('2 Proxmox VE nodes are offline.');
+    expect(offline()).toHaveTextContent('Current readings for their guests are not available.');
+    expect(offline()).toHaveTextContent(
+      'Last Proxmox VE reading: pve1 2 hours ago and pve2 2 hours ago.',
+    );
     expect(screen.getByTestId('pve-overview-stale-detail')).toHaveTextContent(
       'Last Proxmox VE reading: pve3 2 hours ago.',
     );
@@ -849,6 +855,44 @@ describe('ProxmoxPageSurface contract', () => {
     expect(mockBackupsTableProps).toHaveBeenCalledWith(
       expect.objectContaining({ workloads: [guest], servers: [guest, agent, server] }),
     );
+  });
+
+  it('waits for the guest list before judging backups when the backup servers arrive first', () => {
+    mockPathname.mockReturnValue('/proxmox/backups');
+    const guest = makeResource({ id: 'vm-100', type: 'vm', proxmox: { vmid: 100 } });
+    const server = makeResource({
+      id: 'pbs-1',
+      type: 'pbs',
+      platformType: 'proxmox-pbs',
+      sources: ['pbs'],
+    });
+    const [guestsRead, setGuestsRead] = createSignal(false);
+    mockUseUnifiedResources.mockImplementation(({ cacheKey }: { cacheKey: string }) =>
+      cacheKey === 'proxmox-overview'
+        ? {
+            resources: () => (guestsRead() ? [guest] : []),
+            hasSnapshot: guestsRead,
+            loading: () => !guestsRead(),
+            error: () => undefined,
+            refetch: vi.fn(),
+          }
+        : {
+            resources: () => (cacheKey === 'proxmox-backups-shell' ? [server] : []),
+            hasSnapshot: () => true,
+            loading: () => false,
+            error: () => undefined,
+            refetch: vi.fn(),
+          },
+    );
+    renderSurface();
+
+    // Without the guests every listed backup would read as unmatched.
+    expect(screen.getByTestId('platform-table-loading-state')).toBeInTheDocument();
+    expect(screen.queryByTestId('backups-table')).not.toBeInTheDocument();
+
+    setGuestsRead(true);
+    expect(screen.getByTestId('backups-table')).toBeInTheDocument();
+    expect(mockBackupsTableProps.mock.lastCall?.[0].workloads).toEqual([guest]);
   });
 
   it.each(['workloads', 'servers'] as const)(

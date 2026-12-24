@@ -137,11 +137,10 @@ class KubernetesClusterHealthHelpDocsTest(unittest.TestCase):
 
         normalized = " ".join(faq_doc.split())
         for phrase in (
-            "adding the live last-reading age from the Kubernetes source's own last report without borrowing an unrelated host-agent or health-telemetry age",
-            "compact inline **Stale data**, **Collection error**, or **Collection degraded** cue (without duplicating an existing **Stale data**, **Collection error**, or **Collection degraded** status label)",
-            "`Kubernetes collection error — showing the last report received.`",
-            "`Kubernetes collection is degraded — showing the last report received.`",
-            "appending `Last Kubernetes report: <age> ago.` when the Kubernetes source has a recorded report time",
+            "The age beside it (`Stale · <age>`) is the age of the last reading.",
+            "**Collection error** or **Poll failed**: Pulse tried and got an error",
+            "**Collection degraded** in Kubernetes: part of the collection is failing.",
+            "A more serious state, such as **Critical**, **Failed** or **Degraded**, stays visible beside these labels.",
         ):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, normalized)
@@ -162,10 +161,9 @@ class KubernetesClusterHealthHelpDocsTest(unittest.TestCase):
         self.assertIn("getServerNow()", summary_src)
 
         for phrase in (
-            "**Server-anchored silence ages.**",
-            "compare timestamps against live Pulse server wall time",
-            "same-origin non-cached HTTP `Date` headers and WebSocket `pong` timestamps",
-            "Published releases through `v6.10.0` do not yet include this server-clock anchoring",
+            "**Ages use the Pulse server's clock.**",
+            "Banner ages, row badges and drawer notices do not depend on the clock of the computer you are viewing from",
+            "a wrong clock there does not inflate or hide Kubernetes staleness",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)

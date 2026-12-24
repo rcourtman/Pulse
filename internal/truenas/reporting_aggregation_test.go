@@ -169,7 +169,7 @@ func TestReportingHistorySupportsSCALE2504Aggregations(t *testing.T) {
 			end := responseEnd.Load()
 			assertRawReportingSeries(t, history["cpu"], end, func(i int) float64 { return float64(10 + i%20) })
 			assertRawReportingSeries(t, history["memory"], end, func(i int) float64 { return float64(3+i%2) / 16 * 100 })
-			for key, value := range map[string]float64{"netin": 4096, "netout": 2048, "diskread": 8192, "diskwrite": 4096} {
+			for key, value := range map[string]float64{"netin": 4096 * 125, "netout": 2048 * 125, "diskread": 8192, "diskwrite": 4096} {
 				assertRawReportingSeries(t, history[key], end, func(int) float64 { return value })
 			}
 		})
@@ -254,7 +254,7 @@ func TestRESTReportingDefaultAggregationsPreserveSamples(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if system.CPUPercent != 29 || system.MemoryTotalBytes != 16<<30 || system.ARCSizeBytes != 1<<30 || system.NetInRate != 4096 || system.DiskWriteRate != 4096 {
+				if system.CPUPercent != 29 || system.MemoryTotalBytes != 16<<30 || system.ARCSizeBytes != 1<<30 || system.NetInRate != 4096*125 || system.DiskWriteRate != 4096 {
 					t.Fatalf("latest raw telemetry changed: %+v", system)
 				}
 			} else {

@@ -36,8 +36,9 @@ features: eligibility comes from the installed build itself, not the channel
 setting.
 
 A beta does not become stable directly. It must be followed by a qualified RC.
-Choosing Preview does not make a beta production-qualified. Pulse's unattended
-systemd updater remains Stable-only. See [Automatic updates](AUTO_UPDATE.md) for
+Choosing Preview does not make a beta production-qualified. Unattended
+updates install Stable releases unless you select the Preview channel and then
+turn on **Automatic Updates** for it. See [Automatic updates](AUTO_UPDATE.md) for
 deployment-specific update behaviour.
 
 ### Scheduled betas

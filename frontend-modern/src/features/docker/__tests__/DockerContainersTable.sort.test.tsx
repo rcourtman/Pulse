@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
-import type { JSX } from 'solid-js';
+import { createSignal, type JSX } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -399,6 +399,43 @@ describe('DockerContainersTable grouped sorting', () => {
 });
 
 describe('DockerContainersTable user sorting', () => {
+  it('keeps a column that live data added until a filter changes', async () => {
+    window.history.replaceState(null, '', '/');
+    const alpha = (docker: Resource['docker'] = {}) =>
+      makeContainer({ id: 'alpha', host: 'host-a', docker: { uptimeSeconds: 3600, ...docker } });
+    const bravo = makeContainer({ id: 'bravo', host: 'host-a', docker: { uptimeSeconds: 3600 } });
+    const [resources, setResources] = createSignal<Resource[]>([alpha(), bravo]);
+    render(() => (
+      <Router>
+        <Route
+          path="/"
+          component={() => (
+            <DockerContainersTable
+              resources={resources()}
+              emptyIcon={<span />}
+              emptyTitle="No containers"
+              emptyDescription="No containers"
+              showToolbar
+            />
+          )}
+        />
+      </Router>
+    ));
+    const headers = () => screen.getAllByRole('columnheader').map((header) => header.textContent);
+    const calm = headers();
+    expect(calm.some((label) => label?.includes('State'))).toBe(false);
+
+    setResources([alpha({ health: 'starting' }), bravo]);
+    const checking = headers();
+    expect(checking.some((label) => label?.includes('State'))).toBe(true);
+
+    setResources([alpha({ health: 'healthy' }), bravo]);
+    expect(headers()).toEqual(checking);
+
+    fireEvent.input(screen.getByPlaceholderText(/search/i), { target: { value: 'bravo' } });
+    await waitFor(() => expect(headers()).toEqual(calm));
+  });
+
   it('sorts within host groups without changing the group order', () => {
     const { container } = renderTable();
 
