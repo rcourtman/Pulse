@@ -12424,3 +12424,10 @@ dot and its link do not change. Proof: `features/summary/__tests__/summaryModel.
 with the shared `Button`. It stacks on a phone. The sortable **Last seen** heading in
 `AgentsMachinesTable.tsx` carries its explanation as a `title`. No primitive changed.
 Proof: `PatrolWatchStrip.test.tsx` and `AgentsMachinesTable.test.tsx`.
+
+### One name and one entry for each thing on Summary (24 December 2026)
+
+Summary's rows, dots and bars are unchanged. `features/summary/summaryModel.ts` decides
+what they say: a host goes by one name in every row, and a Ceph pool that Proxmox also
+lists takes one row, told apart with the shared `isCephType`. Proof:
+`features/summary/__tests__/summaryModel.test.ts`.

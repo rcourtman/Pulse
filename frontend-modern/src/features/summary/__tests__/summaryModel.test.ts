@@ -603,6 +603,47 @@ describe('buildSummaryModel', () => {
     expect(model.checks).toEqual({ total: 2, answering: 1 });
   });
 
+  it('lists a Ceph pool once, though Ceph and Proxmox both report it', () => {
+    const inCluster = { clusterId: 'homelab', proxmox: { isClusterMember: true } };
+    const node = (id: string) =>
+      resource({ id, type: 'agent', name: id, ...inCluster } as unknown as Named);
+    const store = (id: string, name: string, type: string, extra: object = {}) =>
+      resource({
+        id,
+        type: 'storage',
+        name,
+        clusterId: 'homelab',
+        storage: { type, shared: true, isCeph: true },
+        // Ceph's own entry carries the connection's name, not the cluster's.
+        proxmox: type === 'ceph' ? { nodeName: 'cluster', instance: 'pve-a' } : { nodeName: 'n-1' },
+        disk: { current: 91, total: 100, used: 91 },
+        ...extra,
+      } as unknown as Named);
+    const rows = [
+      node('n-1'),
+      node('n-2'),
+      store('ceph-vms', 'vms', 'ceph'),
+      store('mount-vms', 'vms', 'rbd'),
+      store('ceph-mgr', '.mgr', 'ceph', { disk: { current: 1, total: 100, used: 1 } }),
+    ];
+    const both = build(rows, {
+      alerts: [
+        alert({ id: 'a', type: 'usage', resourceId: 'ceph-vms', resourceName: 'vms' }),
+        alert({ id: 'b', type: 'usage', resourceId: 'mount-vms', resourceName: 'vms' }),
+      ],
+      rounds: round({ 'ceph-vms': [['disk', '91% full.']] }),
+    });
+    expect(both.pools.map((pool) => pool.id)).toEqual(['mount-vms', 'ceph-mgr']);
+    expect(both.needs.map((need) => [need.id, need.others])).toEqual([['mount-vms', []]]);
+    // Only Ceph knows it is degraded: the one line left still says so.
+    rows[2] = store('ceph-vms', 'vms', 'ceph', {
+      health: { verdict: 'critical', reasons: [{ code: 'degraded', summary: 'Ceph is degraded' }] },
+    });
+    const model = build(rows);
+    expect(model.needs.map((need) => [need.id, need.tone])).toEqual([['mount-vms', 'critical']]);
+    expect(model.pools[0]).toMatchObject({ id: 'mount-vms', tone: 'critical' });
+  });
+
   it('lists the fullest storage first, whatever is wrong with the rest', () => {
     const pool = (id: string, used: number): Resource =>
       resource({
@@ -685,6 +726,36 @@ describe('buildSummaryModel', () => {
     expect(model.hosts[0].name).toBe('Attic');
     const places = Object.fromEntries(model.needs.map((need) => [need.id, need.where]));
     expect(places).toEqual({ 'vm-1': 'Attic', 'vm-2': 'Attic', 'node-1': undefined });
+  });
+
+  it('calls a host by its name when an alert only knows its hostname', () => {
+    const named = (id: string, displayName: string, hostname: string) =>
+      resource({ id, type: 'agent', name: hostname, displayName, identity: { hostname } });
+    const service = resource({ id: 'svc-1', type: 'docker-service', name: 'web' });
+    const rows = [named('h-1', 'Attic', 'ops-01'), named('h-2', 'Cellar', 'ops-02'), service];
+    const says = (hosts: Resource[], partial: Partial<Alert>) =>
+      build(hosts, { alerts: [alert({ id: 'a', resourceId: 'x', ...partial })] }).needs.map(
+        (need) => [need.subject, need.where, need.text],
+      );
+    // On it: a service has no parent to look up, only the hostname it reported.
+    const web = {
+      resourceId: 'svc-1',
+      resourceName: 'web',
+      node: 'OPS-01',
+      message: 'web is slow',
+    };
+    expect(says(rows, web)).toEqual([['web', 'Attic', 'Slow']]);
+    // The host itself, whose alert still words it by its hostname.
+    const host = { resourceName: 'ops-01', node: 'ops-01', message: 'ops-01 is offline' };
+    expect(says(rows, host)).toEqual([['Attic', undefined, 'Offline']]);
+    // A guest keeps its own name, whatever a host's hostname is.
+    const guest = resource({ id: 'vm-9', type: 'vm', name: 'ops-01', parentId: 'h-2' });
+    expect(says([...rows, guest], { resourceId: 'vm-9', resourceName: 'ops-01' })[0][0]).toBe(
+      'ops-01',
+    );
+    // Two hosts with one hostname: saying either could be wrong.
+    const twin = named('h-3', 'Shed', 'ops-01');
+    expect(says([...rows, twin], web)).toEqual([['web', 'OPS-01', 'Slow']]);
   });
 
   it('does not repeat where things are when there is only one host', () => {

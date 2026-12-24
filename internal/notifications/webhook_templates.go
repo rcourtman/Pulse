@@ -34,11 +34,11 @@ func GetWebhookTemplates() []WebhookTemplate {
 				{{if .Mention}}"content": "{{.Mention | jsonString}}",{{end}}
 				"embeds": [{
 					"title": "Pulse Alert: {{.Level | title | jsonString}}",
-					"description": "{{.Message | jsonString}}",
+					"description": "{{.Message | chatText | jsonString}}",
 					"color": {{if eq .Level "critical"}}15158332{{else if eq .Level "warning"}}15105570{{else}}3447003{{end}},
 					"fields": [
-						{"name": "Resource", "value": "{{.ResourceName | jsonString}}", "inline": true},
-						{"name": "Node", "value": "{{.Node | jsonString}}", "inline": true},
+						{"name": "Resource", "value": "{{.ResourceName | chatText | jsonString}}", "inline": true},
+						{"name": "Node", "value": "{{.Node | chatText | jsonString}}", "inline": true},
 						{"name": "Type", "value": "{{.Type | title | jsonString}}", "inline": true},
 						{"name": "Value", "value": "{{.ValueFormatted | jsonString}}", "inline": true},
 						{"name": "Threshold", "value": "{{.ThresholdFormatted | jsonString}}", "inline": true},
@@ -54,12 +54,12 @@ func GetWebhookTemplates() []WebhookTemplate {
 				"username": "Pulse Monitoring",
 				{{if .Mention}}"content": "{{.Mention | jsonString}}",{{end}}
 				"embeds": [{
-					"title": "Resolved: {{.ResourceName | jsonString}}",
-					"description": "{{.Message | jsonString}}",
+					"title": "Resolved: {{.ResourceName | chatText | jsonString}}",
+					"description": "{{.Message | chatText | jsonString}}",
 					"color": {{if .NotRecovered}}3447003{{else}}3066993{{end}},
 					"fields": [
-						{"name": "Resource", "value": "{{.ResourceName | jsonString}}", "inline": true},
-						{"name": "Node", "value": "{{.Node | jsonString}}", "inline": true},
+						{"name": "Resource", "value": "{{.ResourceName | chatText | jsonString}}", "inline": true},
+						{"name": "Node", "value": "{{.Node | chatText | jsonString}}", "inline": true},
 						{"name": "Type", "value": "{{.Type | title | jsonString}}", "inline": true},
 						{"name": "Duration", "value": "{{.Duration | jsonString}}", "inline": true},
 						{"name": "Resolved At", "value": "{{.ResolvedAt | jsonString}}", "inline": true}
@@ -105,7 +105,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 			Method:             "POST",
 			Headers:            map[string]string{"Content-Type": "application/json"},
 			PayloadTemplate: `{
-				"text": "{{if .Mention}}{{.Mention | jsonString}} {{end}}Pulse Alert: {{.Level | title | jsonString}} - {{.ResourceName | jsonString}}",
+				"text": "{{if .Mention}}{{.Mention | jsonString}} {{end}}Pulse Alert: {{.Level | title | jsonString}} - {{.ResourceName | slackText | jsonString}}",
 				"blocks": [
 					{{if .Mention}}{
 						"type": "section",
@@ -126,14 +126,14 @@ func GetWebhookTemplates() []WebhookTemplate {
 						"type": "section",
 						"text": {
 							"type": "mrkdwn",
-							"text": "{{.Message | jsonString}}"
+							"text": "{{.Message | slackText | jsonString}}"
 						}
 					},
 					{
 						"type": "section",
 						"fields": [
-							{"type": "mrkdwn", "text": "*Resource:*\n{{.ResourceName | jsonString}}"},
-							{"type": "mrkdwn", "text": "*Node:*\n{{.Node | jsonString}}"},
+							{"type": "mrkdwn", "text": "*Resource:*\n{{.ResourceName | slackText | jsonString}}"},
+							{"type": "mrkdwn", "text": "*Node:*\n{{.Node | slackText | jsonString}}"},
 							{"type": "mrkdwn", "text": "*Type:*\n{{.Type | title | jsonString}}"},
 							{"type": "mrkdwn", "text": "*Value:*\n{{.ValueFormatted | jsonString}}"},
 							{"type": "mrkdwn", "text": "*Threshold:*\n{{.ThresholdFormatted | jsonString}}"},
@@ -145,14 +145,14 @@ func GetWebhookTemplates() []WebhookTemplate {
 						"elements": [
 							{
 								"type": "mrkdwn",
-								"text": "{{if .AlertURL}}View in <{{.AlertURL | jsonString}}|Pulse> | {{end}}Alert Identifier: {{.ID | jsonString}}"
+								"text": "{{if .AlertURL}}View in <{{.AlertURL | jsonString}}|Pulse> | {{end}}Alert Identifier: {{.ID | slackText | jsonString}}"
 							}
 						]
 					}
 				]
 			}`,
 			ResolvedPayloadTemplate: `{
-				"text": "{{if .Mention}}{{.Mention | jsonString}} {{end}}Resolved: {{.ResourceName | jsonString}}",
+				"text": "{{if .Mention}}{{.Mention | jsonString}} {{end}}Resolved: {{.ResourceName | slackText | jsonString}}",
 				"blocks": [
 					{{if .Mention}}{
 						"type": "section",
@@ -173,14 +173,14 @@ func GetWebhookTemplates() []WebhookTemplate {
 						"type": "section",
 						"text": {
 							"type": "mrkdwn",
-							"text": "{{.Message | jsonString}}"
+							"text": "{{.Message | slackText | jsonString}}"
 						}
 					},
 					{
 						"type": "section",
 						"fields": [
-							{"type": "mrkdwn", "text": "*Resource:*\n{{.ResourceName | jsonString}}"},
-							{"type": "mrkdwn", "text": "*Node:*\n{{.Node | jsonString}}"},
+							{"type": "mrkdwn", "text": "*Resource:*\n{{.ResourceName | slackText | jsonString}}"},
+							{"type": "mrkdwn", "text": "*Node:*\n{{.Node | slackText | jsonString}}"},
 							{"type": "mrkdwn", "text": "*Type:*\n{{.Type | title | jsonString}}"},
 							{"type": "mrkdwn", "text": "*Duration:*\n{{.Duration | jsonString}}"},
 							{"type": "mrkdwn", "text": "*Resolved At:*\n{{.ResolvedAt | jsonString}}"}
@@ -191,7 +191,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 						"elements": [
 							{
 								"type": "mrkdwn",
-								"text": "Alert Identifier: {{.ID | jsonString}}"
+								"text": "Alert Identifier: {{.ID | slackText | jsonString}}"
 							}
 						]
 					}
@@ -213,14 +213,14 @@ func GetWebhookTemplates() []WebhookTemplate {
 				"@type": "MessageCard",
 				"@context": "http://schema.org/extensions",
 				"themeColor": "{{if eq .Level "critical"}}FF0000{{else if eq .Level "warning"}}FFA500{{else}}00FF00{{end}}",
-				"summary": "Pulse Alert: {{.Level | title | jsonString}} - {{.ResourceName | jsonString}}",
+				"summary": "Pulse Alert: {{.Level | title | jsonString}} - {{.ResourceName | chatText | jsonString}}",
 				{{if .Mention}}"text": "{{.Mention | jsonString}}",{{end}}
 				"sections": [{
 					"activityTitle": "Pulse Alert: {{.Level | title | jsonString}}",
-					"activitySubtitle": "{{.Message | jsonString}}",
+					"activitySubtitle": "{{.Message | chatText | jsonString}}",
 					"facts": [
-						{"name": "Resource", "value": "{{.ResourceName | jsonString}}"},
-						{"name": "Node", "value": "{{.Node | jsonString}}"},
+						{"name": "Resource", "value": "{{.ResourceName | chatText | jsonString}}"},
+						{"name": "Node", "value": "{{.Node | chatText | jsonString}}"},
 						{"name": "Type", "value": "{{.Type | title | jsonString}}"},
 						{"name": "Value", "value": "{{.ValueFormatted | jsonString}}"},
 						{"name": "Threshold", "value": "{{.ThresholdFormatted | jsonString}}"},
@@ -242,14 +242,14 @@ func GetWebhookTemplates() []WebhookTemplate {
 				"@type": "MessageCard",
 				"@context": "http://schema.org/extensions",
 				"themeColor": "{{if .NotRecovered}}0076D7{{else}}2DC72D{{end}}",
-				"summary": "Resolved: {{.ResourceName | jsonString}}",
+				"summary": "Resolved: {{.ResourceName | chatText | jsonString}}",
 				{{if .Mention}}"text": "{{.Mention | jsonString}}",{{end}}
 				"sections": [{
-					"activityTitle": "Resolved: {{.ResourceName | jsonString}}",
-					"activitySubtitle": "{{.Message | jsonString}}",
+					"activityTitle": "Resolved: {{.ResourceName | chatText | jsonString}}",
+					"activitySubtitle": "{{.Message | chatText | jsonString}}",
 					"facts": [
-						{"name": "Resource", "value": "{{.ResourceName | jsonString}}"},
-						{"name": "Node", "value": "{{.Node | jsonString}}"},
+						{"name": "Resource", "value": "{{.ResourceName | chatText | jsonString}}"},
+						{"name": "Node", "value": "{{.Node | chatText | jsonString}}"},
 						{"name": "Type", "value": "{{.Type | title | jsonString}}"},
 						{"name": "Duration", "value": "{{.Duration | jsonString}}"},
 						{"name": "Resolved At", "value": "{{.ResolvedAt | jsonString}}"}
@@ -333,20 +333,20 @@ func GetWebhookTemplates() []WebhookTemplate {
 							},
 							{
 								"type": "TextBlock",
-								"text": "{{.Message | jsonString}}",
+								"text": "{{.Message | chatText | jsonString}}",
 								"wrap": true,
 								"spacing": "Small"
 							},
 							{
 								"type": "FactSet",
 								"facts": [
-									{"title": "Resource", "value": "{{.ResourceName | jsonString}}"},
-									{"title": "Node", "value": "{{.Node | jsonString}}"},
+									{"title": "Resource", "value": "{{.ResourceName | chatText | jsonString}}"},
+									{"title": "Node", "value": "{{.Node | chatText | jsonString}}"},
 									{"title": "Type", "value": "{{.Type | title | jsonString}}"},
 									{"title": "Current Value", "value": "{{.ValueFormatted | jsonString}}"},
 									{"title": "Threshold", "value": "{{.ThresholdFormatted | jsonString}}"},
 									{"title": "Duration", "value": "{{.Duration | jsonString}}"},
-									{"title": "Alert Identifier", "value": "{{.ID | jsonString}}"}
+									{"title": "Alert Identifier", "value": "{{.ID | chatText | jsonString}}"}
 								]
 							}
 						]{{if .AlertURL}},
@@ -369,26 +369,26 @@ func GetWebhookTemplates() []WebhookTemplate {
 						"body": [
 							{
 								"type": "TextBlock",
-								"text": "Resolved: {{.ResourceName | jsonString}}",
+								"text": "Resolved: {{.ResourceName | chatText | jsonString}}",
 								"weight": "Bolder",
 								"size": "Large",
 								"color": "{{if .NotRecovered}}Accent{{else}}Good{{end}}"
 							},
 							{
 								"type": "TextBlock",
-								"text": "{{.Message | jsonString}}",
+								"text": "{{.Message | chatText | jsonString}}",
 								"wrap": true,
 								"spacing": "Small"
 							},
 							{
 								"type": "FactSet",
 								"facts": [
-									{"title": "Resource", "value": "{{.ResourceName | jsonString}}"},
-									{"title": "Node", "value": "{{.Node | jsonString}}"},
+									{"title": "Resource", "value": "{{.ResourceName | chatText | jsonString}}"},
+									{"title": "Node", "value": "{{.Node | chatText | jsonString}}"},
 									{"title": "Type", "value": "{{.Type | title | jsonString}}"},
 									{"title": "Duration", "value": "{{.Duration | jsonString}}"},
 									{"title": "Resolved At", "value": "{{.ResolvedAt | jsonString}}"},
-									{"title": "Alert Identifier", "value": "{{.ID | jsonString}}"}
+									{"title": "Alert Identifier", "value": "{{.ID | chatText | jsonString}}"}
 								]
 							}
 						]
@@ -519,12 +519,12 @@ View in Pulse: {{.AlertURL}}`,
 			PayloadTemplate: `{
 				"username": "Pulse Monitoring",
 				"icon_url": "https://raw.githubusercontent.com/rcourtman/Pulse/main/frontend-modern/public/android-chrome-192x192.png",
-				"text": "{{if eq .Level "critical"}}:rotating_light: **CRITICAL ALERT**{{else if eq .Level "warning"}}:warning: **WARNING ALERT**{{else}}:information_source: **INFO**{{end}}\n\n**{{.ResourceName | jsonString}}** on **{{.Node | jsonString}}**\n\n{{.Message | jsonString}}\n\n| Detail | Value |\n|:-------|:------|\n| Resource | {{.ResourceName | jsonString}} |\n| Node | {{.Node | jsonString}} |\n| Type | {{.Type | title | jsonString}} |\n| Current | {{.ValueFormatted | jsonString}} |\n| Threshold | {{.ThresholdFormatted | jsonString}} |\n| Duration | {{.Duration | jsonString}} |\n| Alert Identifier | {{.ID | jsonString}} |{{if .AlertURL}}\n\n[View in Pulse]({{.AlertURL | jsonString}}){{end}}"
+				"text": "{{if eq .Level "critical"}}:rotating_light: **CRITICAL ALERT**{{else if eq .Level "warning"}}:warning: **WARNING ALERT**{{else}}:information_source: **INFO**{{end}}\n\n**{{.ResourceName | chatText | jsonString}}** on **{{.Node | chatText | jsonString}}**\n\n{{.Message | chatText | jsonString}}\n\n| Detail | Value |\n|:-------|:------|\n| Resource | {{.ResourceName | chatText | jsonString}} |\n| Node | {{.Node | chatText | jsonString}} |\n| Type | {{.Type | title | jsonString}} |\n| Current | {{.ValueFormatted | jsonString}} |\n| Threshold | {{.ThresholdFormatted | jsonString}} |\n| Duration | {{.Duration | jsonString}} |\n| Alert Identifier | {{.ID | chatText | jsonString}} |{{if .AlertURL}}\n\n[View in Pulse]({{.AlertURL | jsonString}}){{end}}"
 			}`,
 			ResolvedPayloadTemplate: `{
 				"username": "Pulse Monitoring",
 				"icon_url": "https://raw.githubusercontent.com/rcourtman/Pulse/main/frontend-modern/public/android-chrome-192x192.png",
-				"text": "{{if .Mention}}{{.Mention | jsonString}}\n\n{{end}}{{if .NotRecovered}}:arrow_right:{{else}}:white_check_mark:{{end}} **RESOLVED**\n\n**{{.ResourceName | jsonString}}** on **{{.Node | jsonString}}**\n\n{{.Message | jsonString}}\n\n| Detail | Value |\n|:-------|:------|\n| Resource | {{.ResourceName | jsonString}} |\n| Node | {{.Node | jsonString}} |\n| Type | {{.Type | title | jsonString}} |\n| Duration | {{.Duration | jsonString}} |\n| Resolved At | {{.ResolvedAt | jsonString}} |\n| Alert Identifier | {{.ID | jsonString}} |"
+				"text": "{{if .Mention}}{{.Mention | jsonString}}\n\n{{end}}{{if .NotRecovered}}:arrow_right:{{else}}:white_check_mark:{{end}} **RESOLVED**\n\n**{{.ResourceName | chatText | jsonString}}** on **{{.Node | chatText | jsonString}}**\n\n{{.Message | chatText | jsonString}}\n\n| Detail | Value |\n|:-------|:------|\n| Resource | {{.ResourceName | chatText | jsonString}} |\n| Node | {{.Node | chatText | jsonString}} |\n| Type | {{.Type | title | jsonString}} |\n| Duration | {{.Duration | jsonString}} |\n| Resolved At | {{.ResolvedAt | jsonString}} |\n| Alert Identifier | {{.ID | chatText | jsonString}} |"
 			}`,
 			Instructions: "1. In Mattermost, go to Integrations > Incoming Webhooks\n2. Create a new webhook and select the channel\n3. Copy the webhook URL and paste it here\n\nNote: This template uses Markdown formatting which is fully supported by Mattermost.",
 		},

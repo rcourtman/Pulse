@@ -11835,3 +11835,19 @@ Agent Doctor are unchanged. Proof: `features/platformPage/agentVersion.test.ts`.
 
 The Machines table explains **Last seen** in its heading's tooltip instead of a line above
 the table. Proof: `AgentsMachinesTable.test.tsx`.
+
+### One name and one entry for each thing on Summary (24 December 2026)
+
+`features/summary/summaryModel.ts` reads two identities it used to miss. Resources, their
+ids and their parents are unchanged.
+
+- Some alerts have no parent to look up and only report a hostname, such as those about a
+  Swarm service. The hostname is now matched to the host's own, so the problem uses the
+  name that host has in the list. Where two hosts share a hostname, the reported one stays.
+- A Ceph pool arrives once from Ceph (`StorageFromCephPool`) and once as the Proxmox
+  storage that mounts it. As in `consolidateCephClusterPoolRecords` on the Storage page,
+  the storage stands for both. The two are matched within one cluster on the Map, because
+  they can carry different connection names. The pool's health and alerts count for the
+  storage.
+
+Proof: `features/summary/__tests__/summaryModel.test.ts`.
