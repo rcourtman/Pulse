@@ -24,11 +24,6 @@ type ToolResult struct {
 	IsError           bool           `json:"isError,omitempty"`
 }
 
-// EmptyToolResult returns a result with initialized collection fields.
-func EmptyToolResult() ToolResult {
-	return ToolResult{}.NormalizeCollections()
-}
-
 // NormalizeCollections returns an independent tool result with stable empty
 // collections.
 func (r ToolResult) NormalizeCollections() ToolResult {
@@ -83,12 +78,6 @@ func NewToolJSONResultWithIsError(data any, isError bool) ToolResult {
 		result.StructuredContent = structured
 	}
 	return result.NormalizeCollections()
-}
-
-// NewToolHTTPTextResult wraps an upstream Pulse HTTP response body as the tool
-// content result while preserving non-2xx status as isError=true.
-func NewToolHTTPTextResult(body []byte, statusCode int) ToolResult {
-	return newToolTextResultFromBody(body, statusCode < 200 || statusCode >= 300)
 }
 
 // NewCapabilityHTTPToolResult wraps a manifest capability HTTP response as a
