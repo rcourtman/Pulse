@@ -1184,7 +1184,9 @@ describe('AgentsMachinesTable', () => {
 
     expect(deleteAgentMock).not.toHaveBeenCalled();
     expect(screen.getByText('Click again to confirm')).toBeInTheDocument();
-    expect(screen.getByText(/Pulse will forget this machine/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Pulse will forget this machine and any Docker containers on it\./),
+    ).toBeInTheDocument();
 
     await fireEvent.click(
       screen.getByRole('menuitem', { name: 'Confirm remove Removable Machine from Pulse' }),
