@@ -17,7 +17,8 @@ vi.mock('@/contexts/appRuntime', async (importOriginal) => ({
   useWebSocket: () => ({ activeAlerts: {} }),
 }));
 
-vi.mock('@/api/availabilityHistory', () => ({
+vi.mock('@/api/availabilityHistory', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/availabilityHistory')>()),
   AvailabilityHistoryAPI: { batch: vi.fn(async () => ({ targets: [] })) },
 }));
 

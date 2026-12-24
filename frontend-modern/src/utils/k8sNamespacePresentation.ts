@@ -34,7 +34,7 @@ export function getK8sNamespacesLoadingState() {
 export function getK8sNamespacesFailureState(message?: string | null) {
   return {
     title: 'Failed to load namespaces',
-    description: message || 'Unknown error',
+    description: `${message || 'Pulse did not say why'}. Close these details and open them again to retry.`,
   } as const;
 }
 

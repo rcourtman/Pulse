@@ -1,4 +1,5 @@
 import { apiFetchJSON } from '@/utils/apiClient';
+import { arrayOrEmpty } from '@/api/responseUtils';
 
 const AVAILABILITY_HISTORY_PATH = '/api/availability-history';
 const MAX_TARGETS_PER_REQUEST = 200;
@@ -64,7 +65,9 @@ export interface AvailabilityHistoryTarget {
 export const getAvailabilityConfigChanges = (
   history: AvailabilityHistoryTarget | null | undefined,
 ): AvailabilityRevisionBoundary[] =>
-  (history?.revisionBoundaries ?? []).filter((boundary) => boundary.revision > 1);
+  arrayOrEmpty<AvailabilityRevisionBoundary>(history?.revisionBoundaries).filter(
+    (boundary) => boundary.revision > 1,
+  );
 
 export interface AvailabilityHistoryResponse {
   start: string;
