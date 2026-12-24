@@ -162,6 +162,10 @@ type Alert struct {
 	// firing are not counted again. A new firing is a new Alert and starts
 	// unset. Not persisted: after a restart a restored alert counts once.
 	flappingCounted bool
+	// notificationHeld is set while a notification for this firing waits for a
+	// flapping pause or the hourly limit to end. sendHeldNotifications
+	// delivers it. Not persisted.
+	notificationHeld bool
 }
 
 // lastObservedAt is when the alert's condition was last evaluated. A

@@ -335,6 +335,7 @@ func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *not
 		}
 	}
 	if suppress {
+		m.holdNotificationNoLock(trackingKey)
 		diagnostics.add("Alert suppressed due to flapping", log.Debug().
 			Str("alertID", alert.ID).
 			Str("trackingKey", trackingKey))
@@ -446,16 +447,53 @@ func callAlertSubscribers(snapshot *Alert, callbacks []func(*Alert), panicMessag
 	}
 }
 
+func (m *Manager) holdNotificationNoLock(trackingKey string) {
+	if active, exists := m.getActiveAlertNoLock(trackingKey); exists {
+		active.notificationHeld = true
+	}
+}
+
+// sendHeldNotifications announces alerts whose notification came due during a
+// flapping pause or over the hourly limit, once that hold has ended. Most
+// alerts are dispatched only when they fire, so without this an outage that
+// outlasts the hold would never be announced.
+func (m *Manager) sendHeldNotifications() {
+	var diagnostics notificationPolicyDiagnostics
+	defer diagnostics.emit()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.config.Enabled || m.config.ActivationState != ActivationActive {
+		return
+	}
+	now := time.Now()
+	for _, alert := range m.activeAlerts {
+		if alert == nil || !alert.notificationHeld || alert.Acknowledged {
+			continue
+		}
+		if _, snoozed := alertSnoozeUntil(alert, m.policyNow()); snoozed {
+			continue
+		}
+		trackingKey := canonicalTrackingKeyForAlert(alert)
+		if now.Before(m.suppressedUntil[trackingKey]) || !m.checkRateLimit(trackingKey) {
+			continue
+		}
+		alert.notificationHeld = false
+		m.dispatchAlertLocked(alert, true, &diagnostics)
+	}
+}
+
 func (m *Manager) recordAlertNotifiedNoLock(alert *Alert, notifiedAt time.Time) {
 	if alert == nil {
 		return
 	}
 
 	setAlertLastNotified(alert, notifiedAt)
+	alert.notificationHeld = false
 
 	if trackingKey := canonicalTrackingKeyForAlert(alert); trackingKey != "" {
 		if active, exists := m.getActiveAlertNoLock(trackingKey); exists && active != nil {
 			setAlertLastNotified(active, notifiedAt)
+			active.notificationHeld = false
 			return
 		}
 	}
@@ -1217,6 +1255,7 @@ func (m *Manager) checkRateLimit(alertID string) bool {
 
 	// Check if we've hit the limit
 	if len(recentAlerts) >= m.config.Schedule.MaxAlertsHour {
+		m.holdNotificationNoLock(alertID)
 		return false
 	}
 

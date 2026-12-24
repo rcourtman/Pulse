@@ -3253,6 +3253,18 @@ controls in `internal/alerts/flapping_threshold_test.go` exercise both sweeps,
 drained and retained windows, dispatch callbacks and delivery diagnosis. These
 modeled-time controls are not installed notification-destination acceptance.
 
+### A notification held by flapping or the hourly limit is sent afterwards
+
+Most alert families dispatch only when they fire or rise to critical, so a
+firing refused by a flapping pause or the hourly limit marks the active alert
+(`Alert.notificationHeld`, not persisted). The one-minute alert worker
+dispatches it through the ordinary delivery policy once the hold has ended, if
+the alert is still active and is neither acknowledged nor snoozed. An alert
+that clears first is never announced, and neither is its recovery.
+`TestOutageThatOutlastsFlappingPauseIsAnnounced` and
+`TestOutageHeldByHourlyLimitIsAnnouncedWhenTheHourPasses` in
+`internal/alerts/held_notification_test.go` drive real storage outages.
+
 ### Default thresholds keep a positive trigger's clear below it
 
 PBS, node temperature, agent, Kubernetes, TrueNAS and vSphere global defaults
