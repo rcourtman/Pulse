@@ -26,7 +26,6 @@ function fieldGuidance(form, id) {
 
 for (const [name, summary, evidence] of [
   ["bug_report.yml", "bug_description", "logs"],
-  ["v6_rc_feedback.yml", "summary", "evidence"],
 ]) {
   test(`specialist intake guidance stays optional and beside its input: ${name}`, () => {
     const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE", name), "utf8");
@@ -505,10 +504,8 @@ test("feedback classification follows visible selected text, not link destinatio
   }
 });
 
-test("feedback classification accepts each form choice and legacy bug selections", () => {
-  const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE/v6_rc_feedback.yml"), "utf8");
-  const field = form.split("    id: feedback_type\n")[1].split("  - type: ")[0];
-  const selections = [...field.matchAll(/^        - (.+)$/gm)].map(match => match[1]);
+// The pre-release form is gone, but reports made with it can still be edited.
+test("feedback classification accepts each retired form choice and legacy bug selections", () => {
   const expected = {
     "Bug / regression": "bug",
     "Upgrade / migration issue": "bug",
@@ -517,7 +514,6 @@ test("feedback classification accepts each form choice and legacy bug selections
     "Documentation issue": "documentation",
     "Other actionable feedback": "enhancement",
   };
-  assert.deepEqual(selections.sort(), Object.keys(expected).sort());
   for (const [selection, label] of Object.entries({ ...expected, Bug: "bug", Regression: "bug" })) {
     for (const value of [selection, selection.toUpperCase(), `**${selection}**`,
       `\`${selection}\``, `[${selection}](https://example.invalid/context)`]) {
@@ -1421,7 +1417,10 @@ test("copied topic headings outside genuine fields cannot become later declarati
 });
 
 function topicBoundaryFields() {
-  const fields = new Set(["Additional context"]);
+  const fields = new Set(["Additional context",
+    // Headings from the retired pre-release form, still present in its reports.
+    "Feedback type", "Running Pulse container image tag or digest", "Install path", "License tier",
+    "What happened?", "Steps or original sequence / usage context", "What did you expect instead?"]);
   const directory = path.resolve(__dirname, "../ISSUE_TEMPLATE");
   for (const name of fs.readdirSync(directory).filter(name => /\.ya?ml$/.test(name))) {
     const form = fs.readFileSync(path.join(directory, name), "utf8");
@@ -1944,7 +1943,6 @@ test("every actionable issue form exposes the decomposition signal", () => {
   for (const name of [
     "bug_report.yml",
     "feature_request.yml",
-    "v6_rc_feedback.yml",
   ]) {
     const form = fs.readFileSync(path.join(templateDir, name), "utf8");
     assert.match(form, /id: additional_topics/);
@@ -1956,9 +1954,9 @@ test("every actionable issue form exposes the decomposition signal", () => {
   }
 });
 
-test("bug and pre-release forms accept truthful evidence for installs that never started", () => {
+test("the bug form accepts truthful evidence for installs that never started", () => {
   const templateDir = path.resolve(__dirname, "../ISSUE_TEMPLATE");
-  for (const name of ["bug_report.yml", "v6_rc_feedback.yml"]) {
+  for (const name of ["bug_report.yml"]) {
     const form = fs.readFileSync(path.join(templateDir, name), "utf8");
     assert.match(form, /id: pulse_version[\s\S]*?failed install[\s\S]*?"unknown"/);
     assert.match(form, /id: installer_source[\s\S]*?Installer or helper source[\s\S]*?required: false/);
@@ -1967,8 +1965,8 @@ test("bug and pre-release forms accept truthful evidence for installs that never
   }
 });
 
-test("both bug forms keep an optional failed-upgrade timeline without unsafe collection", () => {
-  for (const name of ["bug_report.yml", "v6_rc_feedback.yml"]) {
+test("the bug form keeps an optional failed-upgrade timeline without unsafe collection", () => {
+  for (const name of ["bug_report.yml"]) {
     const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE", name), "utf8");
     const timeline = fieldGuidance(form, "upgrade_context");
     assert.ok(timeline, name);
@@ -1999,9 +1997,9 @@ test("both bug forms keep an optional failed-upgrade timeline without unsafe col
   }
 });
 
-test("bug and pre-release forms accept unsafe one-off failures without a second run", () => {
+test("the bug form accepts unsafe one-off failures without a second run", () => {
   const templateDir = path.resolve(__dirname, "../ISSUE_TEMPLATE");
-  for (const name of ["bug_report.yml", "v6_rc_feedback.yml"]) {
+  for (const name of ["bug_report.yml"]) {
     const form = fs.readFileSync(path.join(templateDir, name), "utf8");
     assert.match(form, /do not repeat/i);
     assert.match(form, /original sequence/i);
@@ -2010,20 +2008,7 @@ test("bug and pre-release forms accept unsafe one-off failures without a second 
   }
 });
 
-test("pre-release evidence keeps screenshots visible and asks only running containers for image identity", () => {
-  const form = fs.readFileSync(
-    path.resolve(__dirname, "../ISSUE_TEMPLATE/v6_rc_feedback.yml"),
-    "utf8"
-  );
-  assert.match(form, /id: image_ref[\s\S]*?For a running Docker, Compose, or Kubernetes container/);
-  assert.match(form, /id: image_ref[\s\S]*?Leave blank for LXC, bare metal, and failed installs/);
-  assert.match(form, /for a running container I also gave its Pulse image tag or digest/);
-  const evidenceField = form.split("    id: evidence\n")[1].split("  - type: checkboxes\n")[0];
-  assert.match(evidenceField, /Attach screenshots or paste relevant redacted logs/);
-  assert.doesNotMatch(evidenceField, /render:/);
-});
-
-for (const name of ["bug_report.yml", "v6_rc_feedback.yml"]) {
+for (const name of ["bug_report.yml"]) {
   test(`report intake collection safety: ${name}`, () => {
     const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE", name), "utf8");
     const introduction = form.split("  - type: markdown\n")[1].split("  - type: ")[0];
@@ -2035,7 +2020,7 @@ for (const name of ["bug_report.yml", "v6_rc_feedback.yml"]) {
   });
 }
 
-for (const name of ["bug_report.yml", "v6_rc_feedback.yml"]) {
+for (const name of ["bug_report.yml"]) {
   test(`report intake excludes unreleased branch-tip guidance: ${name}`, () => {
     const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE", name), "utf8");
     // Safety instructions must remain self-contained for installed versions.
@@ -2049,7 +2034,6 @@ for (const name of ["bug_report.yml", "v6_rc_feedback.yml"]) {
 
 for (const [name, field] of [
   ["bug_report.yml", "logs"],
-  ["v6_rc_feedback.yml", "evidence"],
   ["feature_request.yml", "additional_context"],
 ]) {
   test(`report intake privacy at attachment point: ${name}`, () => {
@@ -2070,7 +2054,6 @@ for (const [name, field] of [
 
 for (const [name, field] of [
   ["bug_report.yml", "logs"],
-  ["v6_rc_feedback.yml", "evidence"],
 ]) {
   const evidenceField = () => {
     const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE", name), "utf8");
@@ -4740,19 +4723,7 @@ for (const action of ["opened", "edited", "reopened"]) {
   });
 }
 
-test("v6 pre-release feedback license tier includes Business", () => {
-  const form = fs.readFileSync(
-    path.resolve(__dirname, "../ISSUE_TEMPLATE/v6_rc_feedback.yml"),
-    "utf8"
-  );
-  const field = form.split("    id: license_tier\n")[1].split("  - type: ")[0];
-  const selections = [...field.matchAll(/^        - (.+)$/gm)].map(match => match[1]);
-  assert.ok(selections.includes("Business"), "license_tier must include Business");
-  assert.ok(selections.includes("Pro+"), "license_tier must retain Pro+");
-  assert.ok(selections.includes("Enterprise"), "license_tier must retain Enterprise");
-});
-
-for (const name of ["bug_report.yml", "v6_rc_feedback.yml"]) {
+for (const name of ["bug_report.yml"]) {
   test(`failed upgrade guidance covers optional LXC tmpfs and agent auto-update AV cues: ${name}`, () => {
     const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE", name), "utf8");
     const guidance = fieldGuidance(form, "upgrade_context");

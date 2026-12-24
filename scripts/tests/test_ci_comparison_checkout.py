@@ -153,9 +153,8 @@ class ComparisonCheckoutTest(unittest.TestCase):
         self.head = self.git(self.repo, "rev-parse", "HEAD")
         self.assertEqual(self.classify(receipt_base), NO_CHECKS)
 
-    def test_two_intake_forms_and_their_locked_tests_use_triage_on_main(self):
+    def test_the_bug_form_and_its_locked_tests_use_triage_on_main(self):
         self.write(".github/ISSUE_TEMPLATE/bug_report.yml", "name: Bug report\n")
-        self.write(".github/ISSUE_TEMPLATE/v6_rc_feedback.yml", "name: Preview feedback\n")
         self.write(".github/scripts/issue-version-triage.test.cjs", "// changed form test\n")
         self.commit()
         self.checkout()
@@ -181,10 +180,10 @@ class ComparisonCheckoutTest(unittest.TestCase):
 
     def test_a_rename_into_intake_cannot_hide_a_product_deletion(self):
         self.write("internal/fixture.go", "package fixture\n")
-        self.write(".github/ISSUE_TEMPLATE/bug_report.yml", "name: Bug report\n")
         base = self.commit()
+        (self.seed / ".github/ISSUE_TEMPLATE").mkdir(parents=True, exist_ok=True)
         (self.seed / "internal/fixture.go").rename(
-            self.seed / ".github/ISSUE_TEMPLATE/v6_rc_feedback.yml")
+            self.seed / ".github/ISSUE_TEMPLATE/bug_report.yml")
         self.commit()
         self.checkout()
         self.run_prepare(base)

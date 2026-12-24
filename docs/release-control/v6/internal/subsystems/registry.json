@@ -4941,7 +4941,6 @@
       ],
       "owned_files": [
         ".dockerignore",
-        ".github/ISSUE_TEMPLATE/v6_rc_feedback.yml",
         ".github/PULL_REQUEST_TEMPLATE.md",
         ".github/scripts/check-demo-reachability.sh",
         ".github/scripts/demo-runtime-transaction.py",
@@ -5268,7 +5267,6 @@
               "docs/releases/"
             ],
             "match_files": [
-              ".github/ISSUE_TEMPLATE/v6_rc_feedback.yml",
               ".github/scripts/check-demo-reachability.sh",
               ".github/scripts/recover-demo-runtime.sh",
               ".github/scripts/resolve-demo-runtime-profile.sh",
