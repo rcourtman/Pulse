@@ -1044,6 +1044,9 @@ Restart-loop detection counts restarts inside its window. Docker sets the
 count back to 0 when a person starts or restarts a container, so a lower count
 from an inspected container means that many restarts since, not none until it
 passes the old total.
+A container that Docker keeps restarting is not stopped, so an OOM kill there
+raises no alert of its own. The restart-loop alert names it as the cause when
+an OOM kill was reported inside the loop's window.
 Backup-age alert attribution of an unlinked recovery rollup treats the
 subject ref's namespace field as a connection label, not a PBS namespace: it
 may match a candidate guest's instance or node only by exact normalized

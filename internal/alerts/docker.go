@@ -17,6 +17,7 @@ import (
 type dockerRestartRecord struct {
 	count       int
 	lastCount   int
+	oomKilledAt time.Time               // Last report that found it stopped by an OOM kill
 	increases   []dockerRestartIncrease // Track restart-count increases for loop detection
 	lastChecked time.Time
 }
@@ -1207,6 +1208,9 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 	if restartCount < record.lastCount && container.StartedAt != nil {
 		record.lastCount = 0
 	}
+	if container.OOMKilled != nil && *container.OOMKilled {
+		record.oomKilledAt = now
+	}
 
 	// If restart count increased, track it
 	if restartCount > record.lastCount {
@@ -1226,6 +1230,7 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 	}
 	record.increases = recentIncreases
 	record.lastChecked = now
+	oomKilled := record.oomKilledAt.After(cutoff)
 
 	m.mu.Unlock()
 
@@ -1245,6 +1250,15 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 		metadata["restartCount"] = container.RestartCount
 		metadata["recentRestarts"] = recentCount
 
+		// The OOM kill alert covers a container that stays stopped. One that
+		// Docker restarts would raise and clear it on every restart, so the
+		// loop alert names the cause instead.
+		cause := "restart loop detected"
+		if oomKilled {
+			cause = "restart loop, killed for running out of memory"
+			metadata["oomKilled"] = true
+		}
+
 		_, _ = m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
 			Spec: spec,
 			Evidence: alertspecs.AlertEvidence{
@@ -1261,8 +1275,8 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 			ResourceName: containerName,
 			Node:         nodeName,
 			Instance:     instanceName,
-			Message:      fmt.Sprintf("Docker container '%s' has restarted %d times in the last %d minutes (restart loop detected)", containerName, recentCount, timeWindow/60),
-			Summary:      fmt.Sprintf("Restarted %d times in the last %d minutes (restart loop detected)", recentCount, timeWindow/60),
+			Message:      fmt.Sprintf("Docker container '%s' has restarted %d times in the last %d minutes (%s)", containerName, recentCount, timeWindow/60, cause),
+			Summary:      fmt.Sprintf("Restarted %d times in the last %d minutes (%s)", recentCount, timeWindow/60, cause),
 			Metadata:     metadata,
 			AddToRecent:  true,
 			AddToHistory: true,

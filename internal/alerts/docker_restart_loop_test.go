@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -48,4 +49,29 @@ func TestDockerRestartLoopAfterCountReset(t *testing.T) {
 			t.Fatalf("unexpected alert: %s", alert.Message)
 		}
 	})
+}
+
+func TestDockerRestartLoopNamesOOMKill(t *testing.T) {
+	started := time.Now()
+	yes, no := true, false
+	container := models.DockerContainer{ID: "app", Name: "app", State: "restarting", Status: "Restarting (137) 1 second ago", ExitCode: 137, StartedAt: &started}
+
+	// Docker clears the flag as soon as the container starts again, so the
+	// cause has to survive the reports that catch it running.
+	m := newTestManager(t)
+	container.OOMKilled = &yes
+	reportRestartCounts(m, container, 0, 5)
+	container.State, container.Status, container.ExitCode, container.OOMKilled = "running", "Up 1 second", 0, &no
+	alert := reportRestartCounts(m, container, 6)
+	if alert == nil {
+		t.Fatal("expected a restart loop alert")
+	}
+	if !strings.Contains(alert.Message, "out of memory") || !strings.Contains(alert.Summary, "out of memory") {
+		t.Fatalf("alert does not name the OOM kill: %q / %q", alert.Message, alert.Summary)
+	}
+
+	other := reportRestartCounts(newTestManager(t), container, 0, 5)
+	if other == nil || strings.Contains(other.Message, "memory") {
+		t.Fatalf("a loop without an OOM kill must not blame memory: %+v", other)
+	}
 }
