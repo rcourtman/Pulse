@@ -949,3 +949,45 @@ func TestReportingRatesConvertNativeUnitsToBytes(t *testing.T) {
 		})
 	}
 }
+
+// SCALE 23.10 to 24.10 report memory and ARC in mebibytes. Read as bytes, a
+// healthy 32 GiB system showed 8192 bytes free and 100% memory used.
+func TestNetdataMemoryGraphsAreReadInMebibytes(t *testing.T) {
+	const at, gib = 1789000060, int64(1) << 30
+	graph := func(name string, legend []string, row ...any) trueNASReportingGetDataResponse {
+		return trueNASReportingGetDataResponse{Name: name, Legend: append([]string{"time"}, legend...), Start: at, End: at, Data: []any{append([]any{at}, row...)}}
+	}
+	// 12 GiB of ARC: Netdata counts the 11 it can shrink as cached, 1 as used.
+	arc := graph("arcsize", []string{"arc_size"}, 12288.)
+	ram := graph("memory", []string{"free", "used", "cached", "buffers"}, 8192., 9216., 14336., 1024.)
+	ram.Data = append([]any{[]any{at - 1, 0., 0., 0., 0.}}, ram.Data...)
+	for name, tc := range map[string]struct {
+		graphs []trueNASReportingGetDataResponse
+		arc    int64
+	}{
+		"with ARC":    {[]trueNASReportingGetDataResponse{ram, arc}, 12 * gib},
+		"without ARC": {[]trueNASReportingGetDataResponse{ram}, 0},
+	} {
+		history := parseSystemMetricHistory(tc.graphs)
+		system := systemInfoFromMetricHistory(history)
+		system.MemoryTotalBytes = 32 * gib
+		if system.ARCSizeBytes != tc.arc {
+			t.Fatalf("%s: ARC = %d, want %d", name, system.ARCSizeBytes, tc.arc)
+		}
+		if used := trueNASEffectiveMemoryUsed(*system); used != 9*gib {
+			t.Fatalf("%s: used = %d, want 9 GiB", name, used)
+		}
+		points := systemMemoryPercentHistory(history, 32*gib)
+		if len(points) != 1 || points[0].Value != 28.125 {
+			t.Fatalf("%s: history = %+v, want only the same 28.125%%", name, points)
+		}
+	}
+
+	// Other releases name the same ARC column but answer in bytes.
+	history := parseSystemMetricHistory([]trueNASReportingGetDataResponse{
+		graph("memory", []string{"available"}, float64(12*gib)), graph("arcsize", []string{"arc_size"}, float64(12*gib)),
+	})
+	if system := systemInfoFromMetricHistory(history); system.MemoryAvailableBytes != 12*gib || system.ARCSizeBytes != 12*gib {
+		t.Fatalf("bytes were converted: available = %d, ARC = %d", system.MemoryAvailableBytes, system.ARCSizeBytes)
+	}
+}

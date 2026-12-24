@@ -3570,6 +3570,11 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 		"netin": {}, "netout": {}, "diskread": {}, "diskwrite": {},
 	}
 	seen := make(map[string]bool)
+	netdataMemory := hasNetdataMemoryGraph(responses)
+	var netdataARC map[int64]float64
+	if netdataMemory {
+		netdataARC = netdataARCBytes(responses)
+	}
 	for _, response := range responses {
 		name := response.graphName()
 		switch name {
@@ -3605,6 +3610,9 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 				if !reportingMemoryRowValid(values, response.Legend) {
 					continue
 				}
+				if netdataMemory {
+					values = netdataMemoryBytes(values, netdataARC[timestamp.Unix()])
+				}
 				if value, ok := parseSystemMemoryPercent(values); ok {
 					history.MemoryPercent = appendTimeSeriesPoint(history.MemoryPercent, timestamp, value)
 				}
@@ -3619,6 +3627,9 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 				}
 			case "arcsize":
 				if value, ok := pickReportingValue(values, "arc_size", "size", "arcsize", "arcsize_value"); ok && value >= 0 {
+					if netdataMemory {
+						value *= bytesPerMebibyte
+					}
 					history.ARCSizeBytes = appendTimeSeriesPoint(history.ARCSizeBytes, timestamp, value)
 				}
 			case "cputemp":
