@@ -1469,6 +1469,40 @@ it('keeps restore points inspectable without guessing coverage when the workload
   expect(apiFetchJSONMock).not.toHaveBeenCalled();
 });
 
+it('counts guests with PBS backups and names unmatched groups as groups', async () => {
+  const point = pbsPayload.data.backups[0];
+  // Two backups of one live guest, and three of a guest that no longer exists.
+  mockBackupAPIs('protected', {
+    ...pbsPayload,
+    data: {
+      backups: [
+        point,
+        { ...point, id: 'older-112', backupTime: '2026-05-24T01:34:25Z' },
+        ...['23', '24', '25'].map((day) => ({
+          ...point,
+          id: `retired-913-${day}`,
+          vmid: '913',
+          guestInstance: '',
+          backupTime: `2026-05-${day}T01:34:25Z`,
+        })),
+      ],
+    },
+  });
+  renderInRouter(() => (
+    <ProxmoxBackupsTable
+      emptyIcon={<span />}
+      workloads={[workloadResource]}
+      servers={[pbsServerResource]}
+    />
+  ));
+
+  expect(
+    await screen.findByRole('button', { name: /1 unmatched backup group/i }),
+  ).toBeInTheDocument();
+  const health = document.querySelector('[data-coverage-strip]');
+  expect(health).toHaveTextContent('1 target with PBS backups · 1 unmatched backup group');
+});
+
 it('does not count unassessed guest matches as unmatched during a workload retry', async () => {
   const point = pbsPayload.data.backups[0];
   mockBackupAPIs('protected', {

@@ -821,6 +821,9 @@ export const ProxmoxBackupsTable: Component<{
   const orphanedTotalCount = createMemo(
     () => recoveryModel().coverageRows.filter((row) => row.isOrphaned).length,
   );
+  // One group can hold many backups of the same unmatched guest.
+  const unmatchedSummary = () =>
+    `${orphanedTotalCount()} unmatched backup ${orphanedTotalCount() === 1 ? 'group' : 'groups'}`;
   const unassessedMatchingSummary = () => {
     const count = orphanedTotalCount();
     return count > 0
@@ -1423,14 +1426,15 @@ export const ProxmoxBackupsTable: Component<{
                     </Show>
                     <Show when={recoveryModel().coverageSummary.withPBS > 0}>
                       {' · '}
-                      {recoveryModel().coverageSummary.withPBS} with{' '}
+                      {recoveryModel().coverageSummary.withPBS}{' '}
+                      {recoveryModel().coverageSummary.withPBS === 1 ? 'target' : 'targets'} with{' '}
                       {getProxmoxBackupSourcePresentation('pbs').filterLabel}
                     </Show>
                     <Show when={workloadInventoryUnavailable() || orphanedTotalCount() > 0}>
                       {' · '}
                       {workloadInventoryUnavailable()
                         ? unassessedMatchingSummary()
-                        : `${orphanedTotalCount()} unmatched`}
+                        : unmatchedSummary()}
                     </Show>
                     <Show when={restorePointListIssue()?.kind === 'protection-pending'}>
                       <span class="block">
@@ -1698,7 +1702,7 @@ export const ProxmoxBackupsTable: Component<{
                     <span>
                       {workloadInventoryUnavailable()
                         ? unassessedMatchingSummary()
-                        : `${orphanedTotalCount()} unmatched ${orphanedTotalCount() === 1 ? 'backup' : 'backups'}`}
+                        : unmatchedSummary()}
                     </span>
                   </span>
                   <span class="w-full text-[11px] text-muted sm:w-auto">
