@@ -1,6 +1,7 @@
 import type { ResourceType as MetricsHistoryResourceType } from '@/api/charts';
 import {
-  GPU_METRICS_HISTORY_GROUPS,
+  DOCKER_RUNTIME_METRICS_HISTORY_GROUPS,
+  getGPUMetricsHistoryGroups,
   HOST_METRICS_HISTORY_GROUPS,
 } from '@/components/shared/hostMetricsHistoryModel';
 import type {
@@ -124,8 +125,9 @@ const getBaseMetricsHistoryGroups = (
 ): GuestDrawerHistoryGroupConfig[] => {
   switch (resourceType) {
     case 'agent':
-    case 'docker-host':
       return HOST_METRICS_HISTORY_GROUPS;
+    case 'docker-host':
+      return DOCKER_RUNTIME_METRICS_HISTORY_GROUPS;
     case 'node':
       return NODE_METRICS_HISTORY_GROUPS;
     case 'storage':
@@ -142,14 +144,17 @@ export const getResourceMetricsHistoryGroups = (
 ): GuestDrawerHistoryGroupConfig[] => {
   const target = getResourceMetricsHistoryTarget(resource);
   const baseGroups = getBaseMetricsHistoryGroups(target?.resourceType);
-  const supportsGPUHistory =
-    target?.resourceType === 'agent' ||
-    target?.resourceType === 'docker-host' ||
-    target?.resourceType === 'node';
-  return supportsGPUHistory && (resource.agent?.sensors?.gpu?.length ?? 0) > 0
-    ? [...baseGroups, ...GPU_METRICS_HISTORY_GROUPS]
+  const supportsGPUHistory = target?.resourceType === 'agent' || target?.resourceType === 'node';
+  return supportsGPUHistory
+    ? [...baseGroups, ...getGPUMetricsHistoryGroups(resource.agent?.sensors?.gpu)]
     : baseGroups;
 };
+
+// The Kubernetes agent's readings are stored per pod. Clusters, nodes and
+// deployments have a target but nothing is ever recorded against it, so their
+// charts would stay empty. A node that also runs a host agent is charted as
+// that machine.
+const TARGETS_WITHOUT_HISTORY = new Set(['k8s-cluster', 'k8s-node', 'k8s-deployment']);
 
 export const getResourceMetricsHistoryTarget = (
   resource: Resource,
@@ -159,6 +164,7 @@ export const getResourceMetricsHistoryTarget = (
   // TrueNAS host history can still be returning useful data after one tick.
   // Keep the host's read and poll independently of disk/VM history.
   const readTiming = isTrueNASSystemResource(resource) ? { pollAfterRead: true } : undefined;
+  if (metricsType && TARGETS_WITHOUT_HISTORY.has(metricsType)) return null;
   if (metricsType && metricsId) {
     return {
       resourceType: metricsType as MetricsHistoryResourceType,
@@ -175,9 +181,7 @@ export const getResourceMetricsHistoryTarget = (
   return null;
 };
 
-// Any resource that resolves a metrics history target can chart history —
-// the backend stores and serves series for every type resolveMetricsTarget
-// hands out. Each target type selects the catalog that matches the metrics
+// Any resource that resolves a metrics history target can chart history. Each target type selects the catalog that matches the metrics
 // actually persisted for it; storage and physical disks must not inherit the
 // CPU/network workload catalog merely because they use the shared renderer.
 // Gating on type === 'agent' silently hid history for Docker containers

@@ -45,6 +45,22 @@ export const patrolPresenceFor = (resourceId: string): PatrolPresence | null =>
   );
 
 /**
+ * The same for something drawn once that stands for several resources. What needs
+ * somebody on any one of them is said before what is well on another, and nothing
+ * is called well while Patrol could not check one of them.
+ */
+export const patrolPresenceForAny = (resourceIds: readonly string[]): PatrolPresence | null => {
+  const found = resourceIds
+    .map(patrolPresenceFor)
+    .filter((presence): presence is PatrolPresence => presence !== null);
+  const first = found.find((presence) => presence.tone === 'attention') ?? found[0] ?? null;
+  const unchecked = resourceIds.some(
+    (id) => patrolRoundsStore.forResource(id)?.state === 'unknown',
+  );
+  return first?.tone === 'round' && unchecked ? null : first;
+};
+
+/**
  * True where a resource's drawer has a Patrol tab: Patrol looks after it, or this
  * session may ask it to.
  */

@@ -11727,10 +11727,10 @@ Proxmox-listed interface without agent data keeps it unset.
 
 `models.HostLibvirtDomain.MemoryUsage()` prefers guest-side virtio-balloon
 consumption (`MemoryAvailableBytes - MemoryUsableBytes`, or
-`MemoryAvailableBytes - MemoryUnusedBytes` when `usable` is absent) over raw
-host allocation (`MemoryCurrentBytes / MemoryMaximumBytes`), preventing fixed-
-memory KVM guests from reporting 100% RAM usage when `balloon.current` equals
-`balloon.maximum`. `shutoff` domains report zero used bytes against their
+`MemoryAvailableBytes - MemoryUnusedBytes` when `usable` is absent). Host
+allocation (`MemoryCurrentBytes / MemoryMaximumBytes`) is not usage: without a
+guest reading the domain reports its size with memory use unavailable, and no
+memory history is written. `shutoff` domains report zero used bytes against their
 configured maximum and skip writing live memory history samples in
 `writeLibvirtDomainMetrics`. `normalizeAgentLibvirtInventory` copies and clamps
 the optional balloon fields onto `models.HostLibvirtDomain`. Verified by

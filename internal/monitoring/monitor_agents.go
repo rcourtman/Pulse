@@ -3363,18 +3363,17 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		now := time.Now()
 		hostMetricKey := fmt.Sprintf("dockerHost:%s", host.ID)
 
-		// Record host Disk usage (use first disk or calculate total)
-		var hostDiskPercent float64
-		if len(host.Disks) > 0 {
-			hostDiskPercent = host.Disks[0].Usage
-		}
+		// A host that reports no readable filesystem has unknown disk usage.
+		hostDiskPercent, hasHostDiskUsage := unifiedresources.HostDiskUsagePercent(host.Disks)
 
 		if m.metricsHistory != nil {
 			m.metricsHistory.AddGuestMetric(hostMetricKey, "cpu", host.CPUUsage, now)
 			if host.Memory.HasKnownUsage() {
 				m.metricsHistory.AddGuestMetric(hostMetricKey, "memory", host.Memory.Usage, now)
 			}
-			m.metricsHistory.AddGuestMetric(hostMetricKey, "disk", hostDiskPercent, now)
+			if hasHostDiskUsage {
+				m.metricsHistory.AddGuestMetric(hostMetricKey, "disk", hostDiskPercent, now)
+			}
 		}
 
 		if m.metricsStore != nil {
@@ -3382,7 +3381,9 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			if host.Memory.HasKnownUsage() {
 				m.metricsStore.Write("dockerHost", host.ID, "memory", host.Memory.Usage, now)
 			}
-			m.metricsStore.Write("dockerHost", host.ID, "disk", hostDiskPercent, now)
+			if hasHostDiskUsage {
+				m.metricsStore.Write("dockerHost", host.ID, "disk", hostDiskPercent, now)
+			}
 		}
 
 		// Use a prefixed key (docker:<metric ID>) to distinguish from Proxmox containers.
