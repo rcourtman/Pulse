@@ -1123,7 +1123,7 @@ describe('docsLinks', () => {
     runtimeDocsLinkScanTimeoutMs,
   );
 
-  it('ships the Patrol cost preview and model guidance contract', () => {
+  it('ships the Patrol cost preview, model guidance and address probe contracts', () => {
     const apiReference = readFileSync(path.join(repoRoot, 'docs', 'API.md'), 'utf8');
     const shippedApiReference = readFileSync(
       path.join(frontendRoot, 'public', 'docs', 'API.md'),
@@ -1133,14 +1133,8 @@ describe('docsLinks', () => {
       expect(reference).toContain('`GET /api/ai/patrol/cost-preview`');
       expect(reference).toContain('`GET /api/ai/patrol/model-guidance`');
       expect(reference).toContain('recommended schedule');
-    }
-  });
-
-  it('says which ports an address probe tries', () => {
-    for (const reference of ['docs/API.md', 'frontend-modern/public/docs/API.md']) {
-      const text = readFileSync(path.join(repoRoot, reference), 'utf8');
-      expect(text).toContain('explicit default port narrows probing');
-      expect(text).toContain('Any other explicit port is tried for all five.');
+      expect(reference).toContain('explicit default port narrows probing');
+      expect(reference).toContain('Any other explicit port is tried for all five.');
     }
   });
 });
