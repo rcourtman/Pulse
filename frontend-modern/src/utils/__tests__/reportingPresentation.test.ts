@@ -13,9 +13,13 @@ describe('reportingPresentation', () => {
     expect(getReportingGenerateSelectionRequiredMessage()).toBe(
       'Please select at least one resource',
     );
-    expect(getReportingCatalogErrorMessage()).toBe('Failed to load reporting surfaces');
+    expect(getReportingCatalogErrorMessage()).toBe(
+      'Pulse could not load the report options. Retry to load them again.',
+    );
     expect(getReportingGenerateSuccessMessage()).toBe('Report generated successfully');
-    expect(getReportingGenerateErrorMessage()).toBe('Failed to generate report');
+    expect(getReportingGenerateErrorMessage()).toBe(
+      'Pulse could not generate the report. Try again. If it keeps failing, check the Pulse server logs.',
+    );
   });
 
   it('prefers backend attachment filenames and falls back locally when needed', () => {
