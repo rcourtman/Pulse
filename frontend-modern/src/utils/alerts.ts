@@ -77,7 +77,7 @@ export const getUnifiedResourceAlertStyles = (
   );
 };
 
-function getAlertStylesForAlerts(alertsForResource: Alert[]) {
+export function getAlertStylesForAlerts(alertsForResource: Alert[]) {
   const unacknowledgedAlerts = alertsForResource.filter((alert) => !alert.acknowledged);
   const acknowledgedAlerts = alertsForResource.filter((alert) => alert.acknowledged);
 
