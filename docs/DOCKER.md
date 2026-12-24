@@ -507,7 +507,7 @@ environments and registry credentials private.
 4. Pulse attempts to:
    - Pull the latest image (and require a resolved image ID in `v6.12.0`+)
    - Recheck the live daemon before stopping the original container (`v6.12.0`+): a late shared-network client stops with `docker_network_shared`, and a rename, restart, or changed running state stops with `target_state_changed`
-   - Stop the current container if it was running
+   - Stop the current container if it was running, giving it its own stop timeout to shut down (at least 30 seconds, at most five minutes)
    - Rename the original container with the `_pulse_backup_` suffix
    - Recreate the container from its current inspected configuration, reusing its data mounts, and verify the replacement's image ID matches the pulled image before startup (`v6.12.0`+)
    - Start it only if the original was running, then perform a short runtime check
@@ -541,7 +541,8 @@ In the Docker host drawer, **Check updates** (and **Update all** when shown) req
   A failed banner does not prove that the original container is running or that
   no change occurred.
 - **Limited verification**: the running replacement is inspected after a short
-  wait and rejected if stopped or explicitly unhealthy. A missing healthcheck
+  wait and rejected if stopped, restarting over and over or explicitly
+  unhealthy. A missing healthcheck
   or a `starting` health status is not proof that the application is ready.
 - **Inspected configuration**: Pulse reuses container settings and mounts; it
   does not reconcile your deployment manager or roll back application data

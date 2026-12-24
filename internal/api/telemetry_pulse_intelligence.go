@@ -440,7 +440,7 @@ func pulseIntelligenceApprovedActionRefusalCategory(reason string) string {
 	case "action_dry_run_only", "action_execution_unavailable", "agent_capability_unavailable":
 		return "capability"
 	case "target_state_changed", "target_precondition_failed", "package_inventory_changed", "cleanup_inventory_changed",
-		"image_unchanged":
+		"image_unchanged", "docker_unnamed_volume", "docker_removed_on_stop":
 		return "target_changed"
 	case "target_inspection_unavailable", "package_manager_busy", "package_index_refresh_failed",
 		"package_preflight_failed", "package_preflight_timed_out", "package_manager_unhealthy", "cleanup_preflight_failed",

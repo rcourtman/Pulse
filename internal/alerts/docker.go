@@ -17,6 +17,7 @@ import (
 type dockerRestartRecord struct {
 	count       int
 	lastCount   int
+	oomKilledAt time.Time               // Last report that found it stopped by an OOM kill
 	increases   []dockerRestartIncrease // Track restart-count increases for loop detection
 	lastChecked time.Time
 }
@@ -932,6 +933,8 @@ func (m *Manager) checkDockerContainerState(host models.DockerHost, container mo
 		return
 	}
 
+	condition := describeDockerContainerState(container)
+	summary := strings.TrimPrefix(strings.TrimPrefix(condition, "is "), "was ")
 	_, _ = m.evaluateCanonicalLifecycleAlert(canonicalLifecycleAlertParams{
 		Spec: spec,
 		Evidence: alertspecs.AlertEvidence{
@@ -947,13 +950,40 @@ func (m *Manager) checkDockerContainerState(host models.DockerHost, container mo
 		ResourceName:  containerName,
 		Node:          nodeName,
 		Instance:      instanceName,
-		Message:       fmt.Sprintf("Docker container '%s' is %s", containerName, strings.TrimSpace(container.Status)),
-		Summary:       capitalizeFirst(strings.TrimSpace(container.Status)),
+		Message:       fmt.Sprintf("Docker container '%s' %s", containerName, condition),
+		Summary:       capitalizeFirst(summary),
 		Metadata:      dockerContainerAlertMetadata(host, container, containerName),
 		AddToRecent:   true,
 		AddToHistory:  true,
 		DispatchAsync: true,
 	})
+}
+
+// describeDockerContainerState words a state alert from the state itself.
+// Docker's status line counts ("Exited (137) 4 minutes ago", "Up 2 hours
+// (Paused)"), so it is out of date in history and notifications, and the agent
+// sends it empty when the state changed while the container was being read.
+func describeDockerContainerState(container models.DockerContainer) string {
+	switch state := strings.ToLower(strings.TrimSpace(container.State)); state {
+	case "exited":
+		return fmt.Sprintf("exited with code %d", container.ExitCode)
+	case "restarting":
+		if container.OOMKilled != nil && *container.OOMKilled {
+			return "is restarting after running out of memory"
+		}
+		return fmt.Sprintf("is restarting after exiting with code %d", container.ExitCode)
+	case "created":
+		return "was created but has not started"
+	case "removing":
+		return "is being removed"
+	case "":
+		if status := strings.TrimSpace(container.Status); status != "" {
+			return "is " + status
+		}
+		return "is in an unknown state"
+	default:
+		return "is " + state
+	}
 }
 
 // dockerFinishedJobMaxRun is the longest a container may have run and still
@@ -1201,6 +1231,16 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 		return
 	}
 
+	// Docker starts the count again at 0 when someone starts or restarts the
+	// container, so a lower count is that many restarts since. A report without
+	// a start time carries no inspected count and says nothing about restarts.
+	if restartCount < record.lastCount && container.StartedAt != nil {
+		record.lastCount = 0
+	}
+	if container.OOMKilled != nil && *container.OOMKilled {
+		record.oomKilledAt = now
+	}
+
 	// If restart count increased, track it
 	if restartCount > record.lastCount {
 		record.increases = append(record.increases, dockerRestartIncrease{at: now, count: restartCount - record.lastCount})
@@ -1219,6 +1259,7 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 	}
 	record.increases = recentIncreases
 	record.lastChecked = now
+	oomKilled := record.oomKilledAt.After(cutoff)
 
 	m.mu.Unlock()
 
@@ -1238,6 +1279,15 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 		metadata["restartCount"] = container.RestartCount
 		metadata["recentRestarts"] = recentCount
 
+		// The OOM kill alert covers a container that stays stopped. One that
+		// Docker restarts would raise and clear it on every restart, so the
+		// loop alert names the cause instead.
+		cause := "restart loop detected"
+		if oomKilled {
+			cause = "restart loop, killed for running out of memory"
+			metadata["oomKilled"] = true
+		}
+
 		_, _ = m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
 			Spec: spec,
 			Evidence: alertspecs.AlertEvidence{
@@ -1254,8 +1304,8 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 			ResourceName: containerName,
 			Node:         nodeName,
 			Instance:     instanceName,
-			Message:      fmt.Sprintf("Docker container '%s' has restarted %d times in the last %d minutes (restart loop detected)", containerName, recentCount, timeWindow/60),
-			Summary:      fmt.Sprintf("Restarted %d times in the last %d minutes (restart loop detected)", recentCount, timeWindow/60),
+			Message:      fmt.Sprintf("Docker container '%s' has restarted %d times in the last %d minutes (%s)", containerName, recentCount, timeWindow/60, cause),
+			Summary:      fmt.Sprintf("Restarted %d times in the last %d minutes (%s)", recentCount, timeWindow/60, cause),
 			Metadata:     metadata,
 			AddToRecent:  true,
 			AddToHistory: true,
