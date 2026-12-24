@@ -554,6 +554,28 @@ describe('ThresholdsTable navigation and redirection', () => {
     expect(table.getByTestId('group-header-1')).toHaveTextContent('pve (office)');
   });
 
+  it('heads storage read before live data with the full name of each site', async () => {
+    setPathname('/alerts/thresholds/proxmox');
+    const local = (instance: string) => ({
+      id: `${instance}-local`,
+      name: 'local',
+      type: 'storage',
+      status: 'online',
+      proxmox: { nodeName: 'pve', instance },
+    });
+
+    render(() => (
+      <ThresholdsTable
+        {...(baseProps() as any)}
+        storage={[local('pve.home.lan'), local('pve.office.lan')]}
+      />
+    ));
+
+    const table = within(await screen.findByTestId('section-Storage Devices'));
+    expect(table.getByTestId('group-header-0')).toHaveTextContent('pve.home.lan');
+    expect(table.getByTestId('group-header-1')).toHaveTextContent('pve.office.lan');
+  });
+
   it('says Disk temperature by type covers agent, TrueNAS and Proxmox disks', async () => {
     setPathname('/alerts/thresholds/systems');
     const host: Agent = {

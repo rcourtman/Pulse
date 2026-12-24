@@ -14,9 +14,9 @@ import {
   agentDiskResourceId,
   buildAgentHeaderMeta,
   buildMachineQualifiers,
+  buildThresholdsNodeNames,
   createOverridesMap,
   findOverrideByCandidates,
-  getFriendlyAlertNodeName,
   hasThresholdDiff,
   hostActionId,
   hostOverrideIdCandidates,
@@ -41,6 +41,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
     const search = searchTerm().toLowerCase();
     const overridesMap = createOverridesMap(props.overrides());
 
+    const nameOf = buildThresholdsNodeNames(props.nodes ?? []);
     const nodes = (props.nodes ?? []).map((node) => {
       const override = overridesMap.get(node.id);
       const data = platformData(node);
@@ -54,8 +55,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
       const note = typeof override?.note === 'string' ? override.note : undefined;
       const hasNote = Boolean(note && note.trim().length > 0);
 
-      const originalDisplayName = getAlertResourceDisplayLabel(node);
-      const friendlyName = getFriendlyAlertNodeName(originalDisplayName, clusterName);
+      const { rawName: originalDisplayName, name: friendlyName } = nameOf(node);
       const rawName = node.name;
       const sanitizedName = friendlyName || originalDisplayName || rawName.split('.')[0] || rawName;
       const guestUrlValue = typeof data?.guestURL === 'string' ? data.guestURL.trim() : '';

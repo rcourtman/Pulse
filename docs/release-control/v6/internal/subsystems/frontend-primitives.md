@@ -11200,6 +11200,11 @@ Verification connects `useThresholdsGuestData.test.ts`, both layouts in
 `guest-filesystem-thresholds.cjs`. Presentation proof is not native guest
 recovery, thaw/writes/liveness, alert delivery or installed/released acceptance.
 
+### Same-named Proxmox nodes on the overview (24 December 2026)
+
+The Nodes table under `frontend-modern/src/features/` keeps its VM and container badges. Two
+nodes with one name now each count only the guests of their own connection (`Pulse#891`).
+
 ### Canonical History follows the filesystem producer (12 October 2026)
 
 On Proxmox VMs and system containers, canonical History uses the same

@@ -133,6 +133,57 @@ describe('Proxmox nodes that share a name on Alert Thresholds', () => {
     expect(meta['pve (10.0.2.5)'].displayName).toBe('pve (10.0.2.5)');
   });
 
+  // A shortened name must not make two sites read alike.
+  it('keeps full names on headers and rows when shortening makes them the same', () => {
+    const node = (id: string, displayName: string) =>
+      ({ id, name: 'pve', displayName, type: 'agent', status: 'online' }) as unknown as Resource;
+    const readNames = (nodes: Resource[]) =>
+      createRoot((dispose) => {
+        const inputs = {
+          editingId: () => null,
+          searchTerm: () => '',
+          props: { allGuests: () => [], overrides: () => [], nodes, nodeDefaults: {} },
+        } as unknown as ThresholdsDataInputs;
+        const meta = useThresholdsGuestData(inputs).guestGroupHeaderMeta();
+        const rows = useThresholdsHostData(inputs).nodesWithOverrides();
+        dispose();
+        return {
+          headers: nodes.map(({ displayName }) => meta[displayName].displayName),
+          rows: rows.map(({ name }) => name),
+        };
+      });
+
+    const names = ['pve.home.lan', 'pve.office.lan'];
+    expect(readNames([node('n1', names[0]), node('n2', names[1])])).toEqual({
+      headers: names,
+      rows: names,
+    });
+    expect(readNames([node('n1', names[0])])).toEqual({ headers: ['pve'], rows: ['pve'] });
+  });
+
+  // Until live data arrives, a storage row names its node only under `proxmox`.
+  it('groups storage by node before live data arrives', () => {
+    const served = (id: string, instance: string) =>
+      ({
+        id,
+        name: 'local',
+        type: 'storage',
+        status: 'online',
+        proxmox: { nodeName: 'pve', instance },
+      }) as unknown as Resource;
+
+    expect(Object.keys(read({ storage: [served('s1', 'home')] }).storageGroupedByNode())).toEqual([
+      'pve',
+    ]);
+    expect(
+      Object.keys(
+        read({
+          storage: [served('s1', 'pve.home.lan'), served('s2', 'pve.office.lan')],
+        }).storageGroupedByNode(),
+      ).sort(),
+    ).toEqual(['pve.home.lan', 'pve.office.lan']);
+  });
+
   const sameNamed = [
     storage('s1', 'pve', 'home'),
     storage('s2', 'pve', 'office'),

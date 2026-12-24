@@ -15409,6 +15409,16 @@ the existing four readiness checks unchanged.
 `internal/api/update_readiness_test.go` and
 `internal/updates/ephemeral_data_test.go` verify this contract.
 
+### A shared name does not join two sites' agents (24 December 2026)
+
+In `systems[]` of `/api/connections`, an agent that matches a connection only by name is
+not attached when that connection's own host already has an agent, from a link or a shared
+address (`Pulse#891`). It keeps a row of its own. Agents that share the connection's IP
+address attach first, so the order of agent IDs does not matter. An agent on another
+cluster member does not count as the connection's own. The payload's shape is unchanged.
+Proof: `TestResolveAgentAttachmentsKeepsSameNamedMachineOffAnotherSitesConnection`,
+`TestPrimariesWithHostAgentIgnoresOtherClusterMembers`.
+
 ### Notification health reports Apprise destination status (21 November 2026)
 
 `GET /api/notifications/health` (`internal/api/alerting/notifications.go`)

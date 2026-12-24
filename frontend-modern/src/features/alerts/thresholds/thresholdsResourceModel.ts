@@ -128,7 +128,7 @@ const NAME_WITH_PARENTHETICAL = /^(.+?)\s*\(([^()]+)\)$/;
 
 // A node row shows its cluster on its own, so `Prod (pve1)` and `pve1 (Prod)` drop
 // the cluster's half. Any other parenthetical or cluster word is part of the name.
-export const getFriendlyNodeName = (value: string, clusterName?: string): string => {
+const getFriendlyNodeName = (value: string, clusterName?: string): string => {
   if (!value) return value;
 
   const name = value.trim();
@@ -146,8 +146,32 @@ export const getFriendlyNodeName = (value: string, clusterName?: string): string
   return getFriendlyHostName(name);
 };
 
-export const getFriendlyAlertNodeName = (value: string, clusterName?: string): string =>
-  getFriendlyNodeName(value, clusterName);
+type ResourceNamer = (resource: Resource) => { rawName: string; name: string };
+
+/** Names each resource by its short name, unless that makes two of them read alike. */
+const buildDistinctNames = (
+  resources: readonly Resource[],
+  shorten: (rawName: string, resource: Resource) => string,
+): ResourceNamer => {
+  const namesFor = (resource: Resource) => {
+    const rawName = getAlertResourceDisplayLabel(resource);
+    return { rawName, name: shorten(rawName, resource) };
+  };
+  const rawNamesByName = new Map<string, Set<string>>();
+  for (const resource of resources) {
+    const { rawName, name } = namesFor(resource);
+    rawNamesByName.set(name, (rawNamesByName.get(name) ?? new Set()).add(rawName));
+  }
+  return (resource) => {
+    const { rawName, name } = namesFor(resource);
+    return { rawName, name: (rawNamesByName.get(name)?.size ?? 0) > 1 ? rawName : name };
+  };
+};
+
+export const buildThresholdsNodeNames = (nodes: readonly Resource[]): ResourceNamer =>
+  buildDistinctNames(nodes, (rawName, node) =>
+    getFriendlyNodeName(rawName, platformData(node)?.clusterName as string | undefined),
+  );
 
 interface ThresholdsDockerHostLabel {
   /** The host's full name. */
@@ -166,19 +190,10 @@ export const buildThresholdsDockerHostLabels = (
   hosts: readonly Resource[],
 ): ((host: Resource) => ThresholdsDockerHostLabel) => {
   const identities = buildDockerHostIdentities(hosts);
-  const rawNamesByFriendlyName = new Map<string, Set<string>>();
-  for (const host of hosts) {
-    const rawName = getAlertResourceDisplayLabel(host);
-    const friendlyName = getFriendlyHostName(rawName);
-    const rawNames = rawNamesByFriendlyName.get(friendlyName) ?? new Set<string>();
-    rawNames.add(rawName);
-    rawNamesByFriendlyName.set(friendlyName, rawNames);
-  }
+  const nameOf = buildDistinctNames(hosts, getFriendlyHostName);
 
   return (host) => {
-    const rawName = getAlertResourceDisplayLabel(host);
-    const friendlyName = getFriendlyHostName(rawName);
-    const name = (rawNamesByFriendlyName.get(friendlyName)?.size ?? 0) > 1 ? rawName : friendlyName;
+    const { rawName, name } = nameOf(host);
     const qualifier = getDockerHostRowName(host, identities).qualifier ?? undefined;
     return {
       rawName,
@@ -190,13 +205,12 @@ export const buildThresholdsDockerHostLabels = (
   };
 };
 
-export function buildNodeHeaderMeta(node: Resource) {
+export function buildNodeHeaderMeta(node: Resource, nameOf: ResourceNamer) {
   const data = platformData(node);
   const clusterName = (data?.clusterName as string | undefined) ?? undefined;
   const isClusterMember = (data?.isClusterMember as boolean | undefined) ?? Boolean(node.clusterId);
 
-  const originalDisplayName = getAlertResourceDisplayLabel(node);
-  const friendlyName = getFriendlyAlertNodeName(originalDisplayName, clusterName);
+  const { rawName: originalDisplayName, name: friendlyName } = nameOf(node);
 
   const guestUrlValue = typeof data?.guestURL === 'string' ? data.guestURL.trim() : '';
   const hostValue = typeof data?.host === 'string' ? data.host.trim() : '';
@@ -375,8 +389,13 @@ export const storageCoords = (resource: Resource): { node: string; instance: str
     return { node, instance };
   }
   return {
-    node: (data?.node as string | undefined) || '',
-    instance: (data?.instance as string | undefined) || resource.platformId || '',
+    // `/api/resources` names a Proxmox storage's node and connection only here.
+    node: (data?.node as string | undefined) || resource.proxmox?.nodeName || '',
+    instance:
+      (data?.instance as string | undefined) ||
+      resource.proxmox?.instance ||
+      resource.platformId ||
+      '',
   };
 };
 
@@ -402,8 +421,8 @@ export const buildStorageNodeLabels = (
     const { node, instance } = storageCoords(resource);
     const connection = connectionFor(resource, instance);
     if (!connection || (connectionsByNode.get(node)?.size ?? 0) < 2) return node;
-    // A second connection added with a used name is saved as `pve (10.0.2.5)`.
-    return connection === node || connection.startsWith(`${node} (`)
+    // `pve (10.0.2.5)`, as Pulse saves a used name, and `pve.home.lan` name the node already.
+    return connection === node || [' (', '.'].some((next) => connection.startsWith(node + next))
       ? connection
       : `${node} (${connection})`;
   };

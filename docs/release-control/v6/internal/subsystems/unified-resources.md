@@ -10815,6 +10815,13 @@ asks the page to refresh after checks are added. A new check is linked to its
 container's canonical resource ID when it is created, so it projects onto that
 container like any explicit link.
 
+### A Proxmox node name is not a provider (24 December 2026)
+
+`canonicalIdentity.platformId` holds the node name for Proxmox VE rows, so two standalone
+hosts that both call their node `pve` share it (`Pulse#891`). `isProxmoxChildOfNode` and the
+node search in `proxmoxPageModel.ts` ignore a `platformId` that equals the row's node name.
+Ownership comes from `parentId`, then the node name within the same connection or cluster.
+
 ### Availability recovery replaces complete check records (10 October 2026)
 
 A present availability summary, its platformData mirror and plural check set

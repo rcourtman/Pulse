@@ -955,6 +955,60 @@ func TestDirectPlatformHostAttachmentSupportsSingleHostAPISources(t *testing.T) 
 	})
 }
 
+// Two sites can both name a machine px1. The second machine's agent must keep a
+// row of its own when only its name matches the first site's connection (#891).
+func TestResolveAgentAttachmentsKeepsSameNamedMachineOffAnotherSitesConnection(t *testing.T) {
+	monitor, err := monitoring.New(&config.Config{DataPath: t.TempDir()})
+	if err != nil {
+		t.Fatalf("monitoring.New: %v", err)
+	}
+	t.Cleanup(func() { monitor.Stop() })
+
+	agent := func(id, ip string) Connection {
+		return Connection{
+			ID: "agent:" + id, Type: ConnectionTypeAgent, Name: "px1", Address: "px1",
+			HostAliases: []string{"px1", ip}, Enabled: true,
+		}
+	}
+	pve := Connection{
+		ID: "pve:px1", Type: ConnectionTypePVE, Name: "px1", Address: "https://10.0.1.5:8006",
+		HostAliases: []string{"px1", "10.0.1.5"}, Enabled: true,
+	}
+	// The other site's agent sorts first, so order cannot decide the result.
+	connections := []Connection{pve, agent("a-other-site", "10.0.2.224"), agent("b-own", "10.0.1.5")}
+
+	attached := make(map[string]string)
+	for _, system := range buildConnectionSystems(connections, monitor) {
+		for _, component := range system.Components {
+			attached[component.ConnectionID] = system.ID
+		}
+	}
+	want := map[string]string{
+		"pve:px1":            "pve:px1",
+		"agent:b-own":        "pve:px1",
+		"agent:a-other-site": "agent:a-other-site",
+	}
+	if !reflect.DeepEqual(attached, want) {
+		t.Fatalf("systems = %v, want %v", attached, want)
+	}
+}
+
+// Another member's agent does not stand for the machine a cluster connection
+// points at, so that machine's own agent still attaches by name.
+func TestPrimariesWithHostAgentIgnoresOtherClusterMembers(t *testing.T) {
+	connections := map[string]Connection{
+		"pve:pve1":   {ID: "pve:pve1", Type: ConnectionTypePVE, Name: "pve1", Address: "https://pve1:8006"},
+		"agent:pve1": {ID: "agent:pve1", Type: ConnectionTypeAgent, Name: "pve1"},
+		"agent:pve2": {ID: "agent:pve2", Type: ConnectionTypeAgent, Name: "pve2"},
+	}
+	if taken := primariesWithHostAgent(map[string]string{"agent:pve2": "pve:pve1"}, connections); taken["pve:pve1"] {
+		t.Fatal("an agent on pve2 was taken for the agent on pve1")
+	}
+	if taken := primariesWithHostAgent(map[string]string{"agent:pve1": "pve:pve1"}, connections); !taken["pve:pve1"] {
+		t.Fatal("the agent on pve1 was not recognised")
+	}
+}
+
 // One vCenter connection spans many ESXi hosts, so vSphere host resources
 // compose as members of their owning vmware connection the way Proxmox
 // cluster nodes compose under their cluster source. Resources pointing at an

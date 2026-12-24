@@ -10323,6 +10323,12 @@ Admitting two same-named machines to the command server changes which session a
 command in `internal/api/` reaches. It reads and writes no backup, restore or storage
 data, and opens no new storage or recovery path.
 
+### Agent rows in Settings do not affect storage (24 December 2026)
+
+`internal/api/connections_grouping.go` changes which connection row an agent is listed
+under when two machines share a name (`Pulse#891`). Storage, backup and recovery routes
+and their data are unchanged.
+
 ### Notification authority and recovery (6 November 2026)
 
 Organization managers may now configure alert destinations in their own organization.
