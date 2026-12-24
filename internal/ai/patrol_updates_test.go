@@ -255,19 +255,40 @@ func TestPatrolStopsAfterAFailedUpdateUntilSavedAgain(t *testing.T) {
 	}
 }
 
-func TestPatrolTriesASkippedUpdateAFewTimes(t *testing.T) {
+func TestPatrolTriesASkippedUpdateThroughTheWindow(t *testing.T) {
 	h := newUpdateHarness(t, nil)
+	start := h.now
+	var tried []int
 	h.installer.run = func(PatrolUpdateRequest) PatrolUpdateRun {
-		return PatrolUpdateRun{State: PatrolUpdateSkipped, Summary: "The package manager is busy."}
+		tried = append(tried, int(h.now.Sub(start).Minutes()))
+		return PatrolUpdateRun{State: PatrolUpdateSkipped, Summary: "The machine took too long to answer."}
 	}
-	for range 10 {
-		h.sweep(patrolUpdateRetryAfter)
+	for range 6 * 60 {
+		h.sweep(time.Minute)
 	}
-	if len(h.installer.requests) != patrolUpdateMaxAttempts {
-		t.Fatalf("tried %d times", len(h.installer.requests))
+	// A window from three to five gets its last try well into the second hour.
+	if last := len(tried) - 1; len(tried) != patrolUpdateMaxAttempts || tried[1]-tried[0] > 12 || tried[last] < 90 || tried[last] >= 120 {
+		t.Fatalf("tried after %v minutes", tried)
 	}
 	if plan, _ := h.plans.Get("pihole"); plan.Stopped || len(h.open()) != 0 {
 		t.Fatal("an update that changed nothing is not a failure")
+	}
+}
+
+func TestPatrolInstallsOnceABusyMachineIsFree(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	start, install := h.now, h.installer.run
+	h.installer.run = func(request PatrolUpdateRequest) PatrolUpdateRun {
+		if h.now.Sub(start) < time.Hour {
+			return PatrolUpdateRun{State: PatrolUpdateSkipped, Summary: "The machine took too long to answer."}
+		}
+		return install(request)
+	}
+	for range 2 * 60 / 5 {
+		h.sweep(5 * time.Minute)
+	}
+	if plan, _ := h.plans.Get("pihole"); plan.LastRun == nil || plan.LastRun.State != PatrolUpdateInstalled {
+		t.Fatalf("last run = %+v", plan.LastRun)
 	}
 }
 

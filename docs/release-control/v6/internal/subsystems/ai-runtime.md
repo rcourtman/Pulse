@@ -9474,3 +9474,13 @@ before this change, and a problem that is still there comes back as an alert.
 
 Proofs: `internal/ai/patrol_watches_test.go`, `internal/ai/patrol_apps_test.go`,
 `internal/ai/findings_alert_mirror_test.go`.
+
+### Skipped updates are tried through the window (24 December 2026)
+
+A try that changed nothing is repeated after 10 minutes twice, then every 15 minutes, up
+to 8 tries in one window (`patrolUpdateMaxAttempts`). Three tries ended after about half
+an hour, so a machine that was busy with its backups was left for another day. A failed
+update still stops the schedule, and nothing starts after the window closes.
+
+Proofs: `TestPatrolTriesASkippedUpdateThroughTheWindow` and
+`TestPatrolInstallsOnceABusyMachineIsFree` in `internal/ai/patrol_updates_test.go`.

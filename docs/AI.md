@@ -222,11 +222,12 @@ containers you choose. It is off everywhere until you turn it on.
   update can't reach all of them at once.
 - **Backups first.** For a VM or LXC container you can require a recent backup.
   Without one Patrol installs nothing and says so.
-- **When something goes wrong.** If nothing was changed, Patrol tries up to 3 times
-  in the same window. If something about the machine changed since Patrol planned the
-  update, it plans again. A
-  machine that is slow gets a minute to answer. If an update fails partway, Patrol tells you and stops
-  updating that machine until you save the schedule again.
+- **When something goes wrong.** A machine that is slow gets a minute to answer. If it
+  is too busy, or an update can't start for another reason, nothing is changed and Patrol
+  tries again every 10 to 15 minutes, up to 8 times in the same window. If something about
+  the machine changed since Patrol planned the update, it plans again. If an update fails
+  partway, Patrol tells you and stops updating that machine until you save the schedule
+  again.
 - **When a schedule can't run.** If Patrol can't do what you asked, for example
   because commands were turned off or there was no recent backup, it is listed
   under **Needs you** with the reason. Each update Patrol installed or skipped is
