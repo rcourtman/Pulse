@@ -4,7 +4,7 @@
  * Note: These tests focus on the logic and type conversions rather than
  * reactive behavior, which requires a full SolidJS testing environment.
  */
-import { createRoot } from 'solid-js';
+import { createRoot, onCleanup } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import type { Resource, ResourceStatus } from '@/types/resource';
 
@@ -42,6 +42,47 @@ function createMockResource(overrides: Partial<Resource> = {}): Resource {
     ...overrides,
   };
 }
+
+describe('useResources - shared copy', () => {
+  it('gives every mounted reader one copy and releases it with the last', () => {
+    useUnifiedResourcesMock.mockClear();
+    const released = vi.fn();
+    useUnifiedResourcesMock.mockImplementation(() => {
+      onCleanup(released);
+      return {
+        resources: () => [],
+        refetch: vi.fn(async () => []),
+        mutate: vi.fn((next: unknown) => next),
+        loading: () => false,
+        error: () => undefined,
+      };
+    });
+    const mount = () => createRoot((dispose) => ({ dispose, value: useResources() }));
+
+    const first = mount();
+    const second = mount();
+    expect(useUnifiedResourcesMock).toHaveBeenCalledTimes(1);
+    expect(second.value.resources).toBe(first.value.resources);
+
+    first.dispose();
+    expect(released).not.toHaveBeenCalled();
+    second.dispose();
+    expect(released).toHaveBeenCalledTimes(1);
+
+    mount().dispose();
+    expect(useUnifiedResourcesMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a reader that retains read errors on its own copy', () => {
+    useUnifiedResourcesMock.mockClear();
+    createRoot((dispose) => {
+      useResources();
+      useResources(undefined, { retainReadError: true });
+      expect(useUnifiedResourcesMock).toHaveBeenCalledTimes(2);
+      dispose();
+    });
+  });
+});
 
 describe('useResources - Resource Filtering Logic', () => {
   it('races the websocket snapshot with canonical REST hydration for all-resource consumers', () => {
