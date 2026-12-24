@@ -316,6 +316,30 @@ describe('TrueNASPageSurface contract', () => {
     expect(collectionNotice()).not.toBeInTheDocument();
   });
 
+  it('says collection failed when the readings went stale because TrueNAS refused the key', () => {
+    const error = 'TrueNAS refused the sign-in or API key';
+    const nas = makeResource({ id: 'nas', type: 'agent' });
+    const [resources, setRows] = createSignal<Resource[]>([
+      { ...nas, sourceStatus: { truenas: { status: 'stale', error } } },
+    ]);
+    mockUseUnifiedResources.mockReturnValue({
+      resources,
+      loading: () => false,
+      error: () => null,
+      refetch: vi.fn(),
+    });
+    render(() => <TrueNASPageSurface />);
+
+    expect(screen.getByTestId('truenas-overview-collection-notice')).toHaveTextContent(
+      'TrueNAS collection failed',
+    );
+    expect(screen.queryByTestId('truenas-overview-stale-notice')).not.toBeInTheDocument();
+
+    // One failed poll does not make readings that are still current a problem.
+    setRows([{ ...nas, sourceStatus: { truenas: { status: 'online', error } } }]);
+    expect(screen.queryByTestId('truenas-overview-collection-notice')).not.toBeInTheDocument();
+  });
+
   it('names stale systems with the age of their last TrueNAS reading and keeps it ticking', () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 11, 4, 12, 0, 0));

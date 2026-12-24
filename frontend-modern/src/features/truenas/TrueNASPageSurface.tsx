@@ -75,12 +75,13 @@ const truenasIcon = () => <TrueNASIcon class="h-6 w-6 text-slate-400" />;
 type TrueNASReadingWarning = 'stale' | 'collection';
 
 const getTrueNASReadingWarning = (resource: Resource): TrueNASReadingWarning | null => {
-  if (!getTrueNASStaleNotice(resource)) return null;
-  const rawStatus = getResourceSourceStatus(resource, TRUENAS_PLATFORM_FILTER)?.status;
-  const status = typeof rawStatus === 'string' ? rawStatus.trim().toLowerCase() : '';
+  const notice = getTrueNASStaleNotice(resource);
+  if (!notice) return null;
   // An explicit failure is actionable; elapsed time alone does not establish
   // a failed poll. Keep ordinary pending discovery quiet.
-  if (status === 'error' || status === 'failed' || status === 'unauthorized') return 'collection';
+  if (notice.kind === 'collection-error') return 'collection';
+  const rawStatus = getResourceSourceStatus(resource, TRUENAS_PLATFORM_FILTER)?.status;
+  const status = typeof rawStatus === 'string' ? rawStatus.trim().toLowerCase() : '';
   if (status === 'pending' && !getResourceStaleness(resource)) return null;
   return 'stale';
 };

@@ -313,9 +313,10 @@ func (p *TrueNASPoller) syncConnectionsWithLogger(logger *zerolog.Logger) {
 			if exists && !trueNASProviderConfigChanged(previousConfig, instance) {
 				if p.effectiveRuntimePollInterval(previousConfig) != p.effectiveRuntimePollInterval(instance) {
 					if existingRecords := p.cachedRecordsByOrg[orgID][connID]; len(existingRecords) > 0 {
-						p.cachedRecordsByOrg[orgID][connID] = withTrueNASRecordCadence(
+						p.cachedRecordsByOrg[orgID][connID] = withTrueNASRecordPollState(
 							existingRecords,
 							trueNASExpectedUpdateIntervalSeconds(p.effectiveRuntimePollInterval(instance)),
+							p.ensureConnectionRuntimeStatusLocked(orgID, connID).lastError.sourceError(),
 						)
 					}
 				}
@@ -639,6 +640,7 @@ func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) map[string]*tru
 	providers := p.providersByOrg[orgID]
 	providersByConnection := make(map[string]*truenas.Provider, len(providers))
 	expectedIntervalByConn := make(map[string]int64, len(providers))
+	pollErrorByConn := make(map[string]string, len(providers))
 	for connectionID, provider := range providers {
 		if provider == nil {
 			continue
@@ -646,6 +648,7 @@ func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) map[string]*tru
 		providersByConnection[connectionID] = provider
 		expectedIntervalByConn[connectionID] = trueNASExpectedUpdateIntervalSeconds(
 			p.effectiveRuntimePollInterval(p.configsByOrg[orgID][connectionID]))
+		pollErrorByConn[connectionID] = p.ensureConnectionRuntimeStatusLocked(orgID, connectionID).lastError.sourceError()
 	}
 	p.mu.Unlock()
 
@@ -656,9 +659,10 @@ func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) map[string]*tru
 			delete(providersByConnection, connectionID)
 			continue
 		}
-		recordsByConnection[connectionID] = withTrueNASRecordCadence(
+		recordsByConnection[connectionID] = withTrueNASRecordPollState(
 			provider.RecordsFromSnapshot(snapshot),
 			expectedIntervalByConn[connectionID],
+			pollErrorByConn[connectionID],
 		)
 	}
 
@@ -774,41 +778,49 @@ func trueNASExpectedUpdateIntervalSeconds(interval time.Duration) int64 {
 	return int64((interval + time.Second - 1) / time.Second)
 }
 
-// withTrueNASRecordCadence returns a fresh record slice whose SourceTrueNAS
-// sighting carries the connection's effective poll cadence so slower TrueNAS
+// withTrueNASRecordPollState returns a fresh record slice whose SourceTrueNAS
+// sighting carries the connection's effective poll cadence, so slower TrueNAS
 // connections stay fresh between scheduled polls without relaxing the fleet
-// default or mutating slices held by concurrent readers.
-func withTrueNASRecordCadence(
+// default, and why its last poll failed, so a retained reading that goes stale
+// can say so. It never mutates slices held by concurrent readers.
+func withTrueNASRecordPollState(
 	records []unifiedresources.IngestRecord,
 	expectedIntervalSeconds int64,
+	pollError string,
 ) []unifiedresources.IngestRecord {
-	if len(records) == 0 {
-		return records
-	}
 	stamped := make([]unifiedresources.IngestRecord, len(records))
 	for i, record := range records {
-		if expectedIntervalSeconds > 0 {
-			sourceStatus := make(map[unifiedresources.DataSource]unifiedresources.SourceStatus, len(record.Resource.SourceStatus)+1)
-			for k, v := range record.Resource.SourceStatus {
-				sourceStatus[k] = v
-			}
-			entry := sourceStatus[unifiedresources.SourceTrueNAS]
-			entry.ExpectedUpdateIntervalSeconds = expectedIntervalSeconds
-			sourceStatus[unifiedresources.SourceTrueNAS] = entry
-			record.Resource.SourceStatus = sourceStatus
-		} else if len(record.Resource.SourceStatus) > 0 {
-			sourceStatus := make(map[unifiedresources.DataSource]unifiedresources.SourceStatus, len(record.Resource.SourceStatus))
-			for k, v := range record.Resource.SourceStatus {
-				if k == unifiedresources.SourceTrueNAS {
-					v.ExpectedUpdateIntervalSeconds = 0
-				}
-				sourceStatus[k] = v
-			}
-			record.Resource.SourceStatus = sourceStatus
+		sourceStatus := make(map[unifiedresources.DataSource]unifiedresources.SourceStatus, len(record.Resource.SourceStatus)+1)
+		for k, v := range record.Resource.SourceStatus {
+			sourceStatus[k] = v
 		}
+		entry := sourceStatus[unifiedresources.SourceTrueNAS]
+		entry.ExpectedUpdateIntervalSeconds = expectedIntervalSeconds
+		entry.Error = pollError
+		sourceStatus[unifiedresources.SourceTrueNAS] = entry
+		record.Resource.SourceStatus = sourceStatus
 		stamped[i] = record
 	}
 	return stamped
+}
+
+// sourceError is the reason shown beside the connection's resources. The raw
+// message can name hosts and quote the appliance, so it stays on the
+// connection, where only administrators read it.
+func (e *TrueNASConnectionPollError) sourceError() string {
+	if e == nil {
+		return ""
+	}
+	switch internalerrors.ErrorType(e.Category) {
+	case internalerrors.ErrorTypeAuth:
+		return "TrueNAS refused the sign-in or API key"
+	case internalerrors.ErrorTypeTimeout:
+		return "TrueNAS did not answer in time"
+	case internalerrors.ErrorTypeConnection:
+		return "Pulse could not connect to TrueNAS"
+	default:
+		return "the last check of TrueNAS failed"
+	}
 }
 
 func (p *TrueNASPoller) recordConnectionSuccessLocked(
@@ -859,6 +871,13 @@ func (p *TrueNASPoller) recordConnectionFailureLocked(
 		At:       timePointerIfSet(at),
 		Message:  strings.TrimSpace(err.Error()),
 		Category: category,
+	}
+	if records := p.cachedRecordsByOrg[orgID][connID]; len(records) > 0 {
+		p.cachedRecordsByOrg[orgID][connID] = withTrueNASRecordPollState(
+			records,
+			trueNASExpectedUpdateIntervalSeconds(p.effectiveRuntimePollInterval(instance)),
+			status.lastError.sourceError(),
+		)
 	}
 }
 

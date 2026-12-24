@@ -1260,6 +1260,40 @@ func TestTrueNASPollerAuthFailure(t *testing.T) {
 	}
 }
 
+// A key that is revoked after Pulse has read the appliance leaves the last
+// readings in place. They must carry why the poll fails, or the page can only
+// say that TrueNAS went quiet.
+func TestTrueNASPollerRefusedKeyIsCarriedOnRetainedRecords(t *testing.T) {
+	poller := NewTrueNASPoller(nil, time.Minute, nil)
+	instance := config.TrueNASInstance{ID: "nas", Name: "nas", Host: "nas.example"}
+	collectedAt := time.Now().UTC()
+	poller.cachedRecordsByOrg["default"] = map[string][]unifiedresources.IngestRecord{
+		"nas": {{
+			SourceID: "system:nas",
+			Resource: unifiedresources.Resource{Type: unifiedresources.ResourceTypeAgent, Name: "nas", LastSeen: collectedAt},
+		}},
+	}
+	before := poller.GetCurrentRecordsForOrg("default")
+
+	refused := &truenas.APIError{StatusCode: http.StatusUnauthorized, Method: "GET", Path: "/system/info", Body: "key abc123 at nas.example"}
+	poller.recordConnectionFailureLocked("default", "nas", instance, refused, collectedAt.Add(time.Minute))
+
+	if got := before[0].Resource.SourceStatus[unifiedresources.SourceTrueNAS].Error; got != "" {
+		t.Fatalf("a record slice already handed out was changed: %q", got)
+	}
+	rr := unifiedresources.NewRegistry(nil)
+	rr.IngestRecords(unifiedresources.SourceTrueNAS, poller.GetCurrentRecordsForOrg("default"))
+	rr.MarkStale(collectedAt.Add(10*time.Minute), nil)
+	resources := rr.List()
+	if len(resources) != 1 {
+		t.Fatalf("resources = %d, want 1", len(resources))
+	}
+	status := resources[0].SourceStatus[unifiedresources.SourceTrueNAS]
+	if status.Status != "stale" || status.Error != "TrueNAS refused the sign-in or API key" {
+		t.Fatalf("source status = %+v, want stale with the refused key", status)
+	}
+}
+
 func TestTrueNASPollerStaleDataRecovery(t *testing.T) {
 	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
