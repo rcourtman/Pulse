@@ -186,6 +186,20 @@ describe('updateStore', () => {
     expect(updateStore.lastError()).toBeNull();
   });
 
+  it('retries when Pulse did not answer', async () => {
+    const { PulseUnreachableError } = await import('@/utils/apiClient');
+    mockGetVersion.mockResolvedValue(baseVersionInfo);
+    mockCheckForUpdates
+      .mockRejectedValueOnce(new PulseUnreachableError('GET', new TypeError('Load failed')))
+      .mockResolvedValueOnce(baseUpdateInfo);
+
+    const updateStore = await loadUpdateStore();
+    await updateStore.checkForUpdates(true);
+
+    expect(mockCheckForUpdates).toHaveBeenCalledTimes(2);
+    expect(updateStore.lastError()).toBeNull();
+  });
+
   it('keeps cached update visibility when live checks fail', async () => {
     localStorage.setItem(
       STORAGE_KEYS.UPDATES,

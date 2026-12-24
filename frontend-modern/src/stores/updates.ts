@@ -224,6 +224,7 @@ const sleep = (ms: number): Promise<void> =>
   });
 
 const isTransientUpdateCheckError = (error: unknown): boolean => {
+  if (error instanceof Error && error.name === 'PulseUnreachableError') return true;
   const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
   if (!message) {
     return false;
