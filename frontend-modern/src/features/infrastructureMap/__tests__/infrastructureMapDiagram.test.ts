@@ -824,8 +824,8 @@ describe('layoutServiceDiagram', () => {
     const scene = sceneOf(estate(), 1400);
     const tile = ofKind(scene, 'hit')[0];
     const markup = renderMapSceneBody(scene, MAP_PAGE_PALETTES.dark, () => null, {
-      patrolFor: (id) =>
-        id === tile.hit.id
+      patrolFor: (hit) =>
+        hit.id === tile.hit.id
           ? { tone: 'attention', label: 'Patrol: 1 of 1 watch needs attention' }
           : null,
     });

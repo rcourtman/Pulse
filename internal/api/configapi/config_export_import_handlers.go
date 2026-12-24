@@ -429,7 +429,7 @@ func (h *ConfigHandlers) handleImportConfig(w http.ResponseWriter, r *http.Reque
 	auditDetail, message := "Configuration imported", "Configuration imported successfully"
 	if keepAccessCredentials {
 		auditDetail += " (API tokens and SSO settings kept)"
-		message += ". API tokens and SSO settings were left unchanged: restoring them needs an instance administrator sign-in or a full-access API token that is not bound to any non-default organization."
+		message += ". API tokens and SSO settings were left unchanged: restoring them needs an instance administrator sign-in or a full-access API token that has no expiry and is not bound to any non-default organization."
 	}
 	deps.AuditEvent(apicontext.OrgID(r.Context()), "config_imported", importUser, deps.ClientIP(r), r.URL.Path, true,
 		auditDetail)

@@ -354,7 +354,10 @@ func TestRegistryProjectsAndDeduplicatesXCPNGPoolVMs(t *testing.T) {
 	}
 	if projected.Metrics == nil ||
 		projected.Metrics.Memory == nil ||
-		projected.Metrics.Memory.Percent != 50 {
+		projected.Metrics.Memory.Used != nil ||
+		projected.Metrics.Memory.Total == nil ||
+		*projected.Metrics.Memory.Total != 8<<30 ||
+		projected.Metrics.Memory.Observation.State != "unavailable" {
 		t.Fatalf("XCP-ng VM memory = %+v", projected.Metrics)
 	}
 	if projected.ParentID == nil {

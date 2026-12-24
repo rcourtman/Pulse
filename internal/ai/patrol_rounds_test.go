@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
@@ -55,6 +57,36 @@ func roundContainer() unifiedresources.Resource {
 				Packages: []unifiedresources.AgentPackageUpdate{{Name: "openssl", Security: true}, {Name: "curl"}},
 			},
 		},
+	}
+}
+
+func TestPatrolRoundTellsDisksWithTheSameNameApart(t *testing.T) {
+	storage := func(id, name, on string) unifiedresources.Resource {
+		return unifiedresources.Resource{
+			ID: id, Name: name, ParentName: on, Type: unifiedresources.ResourceTypeStorage, Status: unifiedresources.StatusOnline,
+			Storage: &unifiedresources.StorageMeta{Type: "dir"},
+		}
+	}
+	shared := storage("e", "local", "")
+	shared.Proxmox = &unifiedresources.ProxmoxData{Instance: "home", NodeName: "shared"}
+	h := newRoundHarness(t, storage("a", "local", "pve1"), storage("b", "local", "pve2"), storage("c", "tank", "pve1"), storage("d", "local", ""), shared)
+	var names []string
+	for _, looked := range h.round(0).Resources {
+		names = append(names, looked.Name)
+	}
+	if got := strings.Join(names, ", "); got != "local, local on home, local on pve1, local on pve2, tank" {
+		t.Errorf("names: %s", got)
+	}
+
+	disk := func(id, device string) unifiedresources.Resource {
+		return unifiedresources.Resource{
+			ID: id, Name: "MX500", ParentName: "pve1", Type: unifiedresources.ResourceTypePhysicalDisk, Status: unifiedresources.StatusOnline,
+			PhysicalDisk: &unifiedresources.PhysicalDiskMeta{DevPath: device},
+		}
+	}
+	looked := newRoundHarness(t, disk("a", "/dev/sda"), disk("b", "/dev/sdb")).round(0).Resources
+	if looked[0].Name != "MX500 on pve1, sda" || looked[1].Name != "MX500 on pve1, sdb" {
+		t.Errorf("two in one machine: %q, %q", looked[0].Name, looked[1].Name)
 	}
 }
 
@@ -222,8 +254,8 @@ func TestPatrolLogFollowsProblems(t *testing.T) {
 	h.round(time.Hour)
 	h.resources[0].Status = unifiedresources.StatusOnline
 	h.round(time.Hour)
-	h.patrol.logUpdate("app", PatrolUpdateRun{At: h.now, State: PatrolUpdateInstalled, Summary: "Installed 3 updates."})
-	h.patrol.logUpdate("app", PatrolUpdateRun{At: h.now, State: PatrolUpdateChecked})
+	h.patrol.logUpdate("app", "", PatrolUpdateRun{At: h.now, State: PatrolUpdateInstalled, Summary: "Installed 3 updates."})
+	h.patrol.logUpdate("app", "", PatrolUpdateRun{At: h.now, State: PatrolUpdateChecked})
 
 	var got []string
 	for _, entry := range h.patrol.Log() {
@@ -380,5 +412,108 @@ func TestPatrolRoundLooksAtANodeAndItsAgentOnce(t *testing.T) {
 	}
 	if check := h.check(round.Resources[0].ResourceID, PatrolRoundSecurity); check.State != PatrolRoundOK {
 		t.Fatalf("updates = %+v", check)
+	}
+}
+
+func TestPatrolRoundNamesFailedDisksAndPools(t *testing.T) {
+	disk := func(id, health string) unifiedresources.Resource {
+		return unifiedresources.Resource{
+			ID: id, Name: id, Type: unifiedresources.ResourceTypePhysicalDisk, Status: unifiedresources.StatusWarning,
+			PhysicalDisk: &unifiedresources.PhysicalDiskMeta{
+				Health: health,
+				Risk: unifiedresources.PhysicalDiskRiskFromAssessment(
+					storagehealth.AssessPhysicalDisk(models.PhysicalDisk{Model: "WD Red", Type: "sata", Health: health, Wearout: -1})),
+			},
+		}
+	}
+	storage := func(id string, assessment storagehealth.Assessment) unifiedresources.Resource {
+		return unifiedresources.Resource{
+			ID: id, Name: id, Type: unifiedresources.ResourceTypeStorage, Status: unifiedresources.StatusWarning,
+			Storage: &unifiedresources.StorageMeta{Risk: unifiedresources.StorageRiskFromAssessment(assessment)},
+		}
+	}
+	h := newRoundHarness(t,
+		disk("failed-disk", "FAILED"),
+		disk("good-disk", "PASSED"),
+		storage("faulted-pool", storagehealth.AssessZFSPool(models.ZFSPool{
+			Name: "tank", State: "DEGRADED", Devices: []models.ZFSDevice{{Name: "sdb2", State: "FAULTED"}},
+		})),
+		storage("full-datastore", storagehealth.AssessPBSDatastore(models.PBSDatastore{Name: "vault", Status: "available", Usage: 97})),
+		storage("syncing-array", storagehealth.Assessment{Level: storagehealth.RiskWarning, Reasons: []storagehealth.Reason{
+			{Code: "unraid_sync_active", Severity: storagehealth.RiskWarning, Summary: "Unraid parity check is running"},
+		}}),
+	)
+	h.round(0)
+	for id, want := range map[string]struct {
+		state PatrolRoundState
+		says  string
+	}{
+		"failed-disk":    {PatrolRoundAttention, "FAILED"},
+		"good-disk":      {PatrolRoundOK, "No sign of trouble."},
+		"faulted-pool":   {PatrolRoundAttention, "sdb2 is FAULTED"},
+		"full-datastore": {PatrolRoundOK, "No sign of trouble."},
+		"syncing-array":  {PatrolRoundNote, "parity check is running"},
+	} {
+		if got := h.check(id, PatrolRoundHealth); got.State != want.state || !strings.Contains(got.Summary, want.says) {
+			t.Errorf("%s: got %s %q, want %s mentioning %q", id, got.State, got.Summary, want.state, want.says)
+		}
+	}
+}
+
+func TestPatrolRoundSeesANodeKubernetesCallsNotReady(t *testing.T) {
+	node := func(id string, ready bool) unifiedresources.Resource {
+		return unifiedresources.Resource{
+			ID: id, Name: id, Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusWarning,
+			Agent:      &unifiedresources.AgentData{},
+			Kubernetes: &unifiedresources.K8sData{NodeName: id, Ready: ready},
+		}
+	}
+	h := newRoundHarness(t, node("down", false), node("cordoned", true))
+	h.round(0)
+	if check := h.check("down", PatrolRoundRunning); check.State != PatrolRoundAttention {
+		t.Errorf("not ready: %+v", check)
+	}
+	if check := h.check("cordoned", PatrolRoundRunning); check.State != PatrolRoundOK {
+		t.Errorf("cordoned: %+v", check)
+	}
+}
+
+func TestPatrolRoundDiskCountsReservedSpaceAsUsed(t *testing.T) {
+	h := newRoundHarness(t, unifiedresources.Resource{
+		ID: "nas", Name: "nas", Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusOnline,
+		// df says 94% here, because ext4 keeps 5% back for root.
+		Agent: &unifiedresources.AgentData{Disks: []unifiedresources.DiskInfo{{Mountpoint: "/", Total: 1000, Used: 893, Free: 57, Usage: 94}}},
+	})
+	h.round(0)
+	if check := h.check("nas", PatrolRoundDisk); check.State != PatrolRoundAttention || !strings.Contains(check.Summary, "94% full") {
+		t.Fatalf("disk: %+v", check)
+	}
+}
+
+func TestPatrolLogDoesNotCallAStoppedContainerFineAgain(t *testing.T) {
+	container := unifiedresources.Resource{
+		ID: "web", Name: "web", Type: unifiedresources.ResourceTypeAppContainer, Status: unifiedresources.StatusOnline,
+		Docker: &unifiedresources.DockerData{ContainerState: "running"},
+	}
+	h := newRoundHarness(t, container)
+	h.round(0)
+	last := func() PatrolLogEntry {
+		t.Helper()
+		if len(h.patrol.rounds.log) == 0 {
+			t.Fatal("nothing was logged")
+		}
+		return h.patrol.rounds.log[len(h.patrol.rounds.log)-1]
+	}
+
+	h.resources[0].Docker.Health = "unhealthy"
+	h.round(5 * time.Minute)
+	if last().Kind != PatrolLogProblem {
+		t.Fatalf("unhealthy: %+v", last())
+	}
+	h.resources[0].Docker.ContainerState, h.resources[0].Docker.Health = "exited", ""
+	h.resources[0].Status = unifiedresources.StatusOffline
+	h.round(5 * time.Minute)
+	if got := last(); got.Kind != PatrolLogChanged || got.Summary != "Not running." {
+		t.Fatalf("stopped: %+v", got)
 	}
 }

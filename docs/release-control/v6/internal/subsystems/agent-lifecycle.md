@@ -879,6 +879,10 @@ installation, service-start diagnosis or installed recovery.
 A manual container update check counts a `local image` status as skipped,
 alongside `digest-pinned image`, rather than as a checked image with a
 registry error. No agent authority or transport changes.
+On Docker's containerd image store a RepoDigest does not prove a registry holds
+the image, so the agent reads the recorded build and pull origin instead. A
+running image that lost its tag to a newer pull is still compared, by its own
+manifest digest.
 `TestSummarizeManualUpdateCheckSkipsUncheckableImages` covers the summary.
 
 
@@ -891,6 +895,15 @@ Readback never manufactures a mutation acknowledgement or extends a canceled
 operation. Fixed, non-sensitive timeout/cancellation/unknown messages survive
 receipt sanitization. `docker_lifecycle_test.go` covers lost acknowledgement,
 health recovery, cancellation, exactly-once mutation and receipt redaction.
+
+A container in a restart loop advertises stop only. For a stop, the agent
+accepts the reviewed container ID in either the running or the restarting
+state, whatever its latest start time, because a loop changes both between the
+review and the dispatch. Start and restart still need the exact reviewed state
+and start time. A plan whose reported state changed before approval is still
+refused as drifted and needs a new review.
+`TestDockerLifecycleStopEndsRestartLoop` covers both states, a replaced
+container and the unchanged restart rule.
 
 
 ### Verified agent actions remain attached to their originating occurrence
@@ -3073,9 +3086,9 @@ transport may run only after the lifecycle-owned policy lease has been
 revalidated and the policy approval plus `executing` transition have committed
 atomically; a policy-approved intermediate state is never reusable by an agent.
 Human approvals remain separate lifecycle evidence and are not invalidated by
-later automatic-policy revocation. Emergency stop blocks admission before
-`executing`; cancellation after that boundary is best effort and is not
-rollback proof.
+later automatic-policy revocation. Emergency stop blocks an action until
+it is sent to the agent, also after `executing` was committed and in recovery;
+cancellation after that boundary is best effort and is not rollback proof.
 
 Governed action admission also treats requester and decision identity as
 server-owned lifecycle authority. The authenticated session or owner-bound API
@@ -5735,6 +5748,15 @@ original. One still `starting` at the cap is kept. Reaching the cap during an
 inspect ends the wait and does not fail the update. The cap is the per-Agent
 `healthSettleCap` seam (zero means 3 minutes), not a package global.
 
+Success also requires staying up. After the 5s check, and after health settles,
+a running replacement must pass one 15s interval without a restart. One restart
+starts the wait again, including the health wait, because some images restart
+themselves to finish an upgrade. A second restart at any point, or a replacement
+that stops, is rolled back. Restarts before the 5s check are forgiven if none
+follow. A replacement still `starting` when a
+wait ends without a restart skips the 15s interval, but
+its restarts during the wait still count.
+
 Verification: `TestDockerContainerUpdateAgentReadbackMustSupportRunningClaim`
 asserts both verification outcomes and unchanged successful execution.
 `TestDockerContainerActionExecutorDispatchesTypedUpdate` retains typed-only
@@ -8384,6 +8406,12 @@ agent truth, effective enforcement, and bounded reason separately so lifecycle
 surfaces can show desired-disabled/applied-enabled and
 desired-enabled/applied-disabled as drift or attention, and no-report cases as
 pending or unknown rather than in-sync.
+
+The Kubernetes agent keeps its report bounded. When a kind exceeds its limit it
+sends what an operator most needs to see, not the first items the API lists.
+For pods, live problems come first, then a share for failed pods, then healthy
+ones, so that leftover evicted pods cannot crowd out the rest. The agent also
+reports why a pod is stuck, such as a failing init container or no node to run on.
 
 Routine config polling is not a per-poll audit event:
 `/api/agents/agent/{id}/config` audits every failed fetch, and a successful one
@@ -12918,7 +12946,41 @@ Proof: `container_package_updates_test.go`, `typed_action_command_test.go`.
 
 The `/api/ai/chatgpt` routes change only which model provider the server uses. No
 agent registers, reports or runs anything differently, and no agent ever receives
-the sign-in.
+the sign-in. Deleting an organization ends its sign-in after its agents' credentials are
+revoked, and leaves the order of that revocation as it was.
+
+### A changed address needs its secret again (24 December 2026)
+
+The TrueNAS, vCenter and SSO provider handlers in `internal/api/` no longer reuse a saved
+secret for a changed address. Agent registration, commands, updates and reporting are unchanged.
+
+### Agent credentials and token limits (24 December 2026)
+
+A token created by an expiring token now expires with it. This does not apply to install
+commands, deploy enrollment or action runner activation, which still issue a lasting agent
+credential. Docker command acknowledgements must use the token the agent reports with.
+Proof: `TestExpiringTokenStillIssuesLastingAgentInstallToken` and
+`TestDockerCommandAckNeedsTheHostsOwnToken` in `internal/api/token_and_role_checks_test.go`.
+
+### Expansions, container top and guest log reads need approval (24 December 2026)
+
+The default policy in `internal/agentexec/policy.go` no longer approves a command
+whose unquoted or double-quoted text holds a `$`, for every program. A `$` in single
+quotes or after a backslash is literal and stays approved. The words after the
+container name in `docker top` and `podman top` pass the `ps` argument check, so they
+cannot print process environments. `pvesh get` on `scan` and `query-url-metadata`
+needs approval, because the node contacts an address the caller chooses.
+`Server.ExecuteCommand` evaluates a command for its target when it decides whether to
+consume an approval, so a guest log read consumes one and carries a grant. The reads
+Pulse builds itself keep running without approval. Proof: `policy_test.go`,
+`policy_args_test.go`, `server_websocket_test.go`.
+
+### The Windows token file is limited on every language (24 December 2026)
+
+`scripts/install.ps1` replaces the saved agent token file with a new one, limits it to
+SYSTEM and Administrators by SID, and only then writes the token. Group names are translated
+on localized Windows, so the old command could fail there without saying so. A failure now
+prints a warning and the install continues. Proof: `TestInstallPS1LimitsRuntimeTokenFile`.
 
 ### Patrol reasoning effort setting unchanged for agents (23 December 2026)
 
@@ -13059,3 +13121,26 @@ line until the stuck process exits, so stuck processes do not pile up and the sa
 tool still works with other arguments. A stuck `nvidia-smi` is logged
 once, and GPU readings return by themselves. Proof: `internal/hostagent/sysinfo_test.go`,
 `internal/hostagent/agent_sensors_test.go`.
+
+### Which machines Patrol leaves alone (24 December 2026)
+
+`internal/api/patrol_updates.go` refuses scheduled updates for Proxmox Backup Server, Mail
+Gateway and VE also when the agent runs inside a guest, and when the waiting packages show
+that a machine runs one. When more than one reporting agent is linked to a guest, Patrol
+updates through none of them. What agents report and how they install are unchanged.
+Proof: `patrol_updates_safety_test.go`.
+
+### When an agent's machine changes or goes quiet (24 December 2026)
+
+A schedule for a guest that is updated through its node pauses when an agent starts to answer
+for that guest, because agents are linked to guests by name (`internal/api/patrol_updates.go`).
+A machine whose agent stopped reporting gets a reason that says it may be off. The emergency
+stop in `internal/api/patrol_stop.go` sends agents nothing new and leaves a running command
+alone. What agents report and how they install are unchanged.
+Proofs: `patrol_updates_safety_test.go`, `patrol_stop_test.go`.
+
+### Update checks are asked for before commands (24 December 2026)
+
+When an agent has both update checks and commands off, `internal/api/patrol_updates.go` offers
+to turn on the checks first. Commands follow only for somebody who wants Patrol to install.
+What an agent allows by default is unchanged. Proof: `patrol_updates_test.go`.

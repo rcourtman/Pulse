@@ -1,10 +1,12 @@
-import type { PatrolObjective, PatrolRoundResource } from '@/api/patrol';
-import { aiIntelligenceStore } from '@/stores/aiIntelligence';
+import type { PatrolObjective, PatrolRoundResource, PatrolRounds } from '@/api/patrol';
+import { aiIntelligenceStore, type UnifiedFinding } from '@/stores/aiIntelligence';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { patrolIsOffered, summaryListsNeeds } from '@/stores/patrolAvailability';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { patrolWatchStore } from '@/stores/patrolWatches';
 import { sessionCanExecuteAI } from '@/stores/sessionCapabilities';
+import { patrolLooks } from '@/utils/patrolPagePresentation';
+import { listPatrolNeeds, type PatrolNeed } from './patrolNeeds';
 import { summarizePatrolWatches } from './patrolWatchPresentation';
 
 export interface PatrolPresence {
@@ -45,6 +47,22 @@ export const patrolPresenceFor = (resourceId: string): PatrolPresence | null =>
   );
 
 /**
+ * The same for something drawn once that stands for several resources. What needs
+ * somebody on any one of them is said before what is well on another, and nothing
+ * is called well while Patrol could not check one of them.
+ */
+export const patrolPresenceForAny = (resourceIds: readonly string[]): PatrolPresence | null => {
+  const found = resourceIds
+    .map(patrolPresenceFor)
+    .filter((presence): presence is PatrolPresence => presence !== null);
+  const first = found.find((presence) => presence.tone === 'attention') ?? found[0] ?? null;
+  const unchecked = resourceIds.some(
+    (id) => patrolRoundsStore.forResource(id)?.state === 'unknown',
+  );
+  return first?.tone === 'round' && unchecked ? null : first;
+};
+
+/**
  * True where a resource's drawer has a Patrol tab: Patrol looks after it, or this
  * session may ask it to.
  */
@@ -63,17 +81,24 @@ export const showsPatrolTab = (): boolean =>
   patrolRoundsStore.asked() ||
   (!summaryListsNeeds() && patrolRoundsStore.on());
 
+/** Patrol's open findings. */
+export const activePatrolFindings = (): UnifiedFinding[] =>
+  aiIntelligenceStore.patrolFindings.filter((finding) => finding.status === 'active');
+
+/** Patrol's last round, where Patrol itself lists what it found and has looked. */
+export const listedPatrolRound = (): PatrolRounds | null => {
+  const rounds = patrolRoundsStore.rounds();
+  return rounds && !summaryListsNeeds() && patrolLooks(rounds) ? rounds : null;
+};
+
 /**
- * How many things need somebody, from Patrol's rounds and its findings together.
- * Something both of them noticed counts once.
+ * What needs somebody, as Patrol's page lists it. The number on its tab and the
+ * page's first sentence count these rows, so all three always agree.
  */
-export const countPatrolNeedsYou = (): number =>
-  new Set([
-    ...(patrolRoundsStore.rounds()?.resources ?? [])
-      .filter((resource) => resource.state === 'attention')
-      .map((resource) => resource.resource_id),
-    ...aiIntelligenceStore.patrolOpenWorkSubjects,
-  ]).size;
+export const patrolNeeds = (): PatrolNeed[] =>
+  listPatrolNeeds(listedPatrolRound(), activePatrolFindings());
+
+export const countPatrolNeedsYou = (): number => patrolNeeds().length;
 
 /** Keeps what `patrolPresenceFor` reads fresh while the caller is on screen. */
 export function usePatrolPresence(): void {

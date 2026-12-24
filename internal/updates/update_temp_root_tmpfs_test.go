@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	godisk "github.com/shirou/gopsutil/v4/disk"
+	gomem "github.com/shirou/gopsutil/v4/mem"
 )
 
 // stubUpdateDiskUsage replaces the disk usage probe with one keyed by cleaned path.
@@ -23,6 +24,37 @@ func stubUpdateDiskUsage(t *testing.T, byPath map[string]godisk.UsageStat, fallb
 		return &stat, nil
 	}
 	t.Cleanup(func() { updateDiskUsage = original })
+	stubUpdateMemoryAvailable(t, 64<<30)
+}
+
+func stubUpdateMemoryAvailable(t *testing.T, available uint64) {
+	t.Helper()
+	original := updateMemoryUsage
+	updateMemoryUsage = func(context.Context) (*gomem.VirtualMemoryStat, error) {
+		return &gomem.VirtualMemoryStat{Available: available}, nil
+	}
+	t.Cleanup(func() { updateMemoryUsage = original })
+}
+
+// A 1 GiB container with a nearly full disk: its tmpfs reports the host's
+// space, but unpacking there takes the memory Pulse is running in.
+func TestPrepareUpdateExtractionDirRefusesTmpfsWithoutEnoughMemory(t *testing.T) {
+	dataDir := t.TempDir()
+	t.Setenv("PULSE_DATA_DIR", dataDir)
+	t.Chdir(t.TempDir())
+	stubUpdateDiskUsage(t, map[string]godisk.UsageStat{
+		"/tmp": {Fstype: "tmpfs", Free: 16 << 30},
+	}, godisk.UsageStat{Fstype: "ext4", Free: 590 << 20})
+	stubUpdateMemoryAvailable(t, 700<<20)
+
+	_, cleanupDir, err := (&Manager{}).prepareUpdateExtractionDir(context.Background(), dataDir, 797<<20)
+	if err == nil {
+		_ = os.RemoveAll(cleanupDir)
+		t.Fatalf("extraction was staged in memory at %q", cleanupDir)
+	}
+	if !strings.Contains(err.Error(), "insufficient disk space") {
+		t.Fatalf("error = %v, want a disk space error", err)
+	}
 }
 
 // #5422: a 1 GiB Proxmox LXC whose tmpfs /tmp reports the host's 16 GiB while

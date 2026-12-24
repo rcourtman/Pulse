@@ -2551,7 +2551,13 @@ func (m *Monitor) FetchDockerCommandForHost(hostID string) (map[string]any, *mod
 
 // AcknowledgeDockerHostCommand updates the lifecycle status for a docker host command.
 func (m *Monitor) AcknowledgeDockerHostCommand(commandID, hostID, status, message string) (models.DockerHostCommandStatus, string, bool, error) {
-	return m.acknowledgeDockerCommand(commandID, hostID, status, message)
+	return m.acknowledgeDockerCommand(commandID, hostID, status, message, "")
+}
+
+// AcknowledgeDockerHostCommandWithToken is AcknowledgeDockerHostCommand for a
+// caller using an API token, which must be the one the host reports with.
+func (m *Monitor) AcknowledgeDockerHostCommandWithToken(commandID, hostID, status, message, tokenID string) (models.DockerHostCommandStatus, string, bool, error) {
+	return m.acknowledgeDockerCommand(commandID, hostID, status, message, tokenID)
 }
 
 // supersedeStaleDockerHostDuplicates reaps leftover Docker host records for
@@ -3357,18 +3363,17 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		now := time.Now()
 		hostMetricKey := fmt.Sprintf("dockerHost:%s", host.ID)
 
-		// Record host Disk usage (use first disk or calculate total)
-		var hostDiskPercent float64
-		if len(host.Disks) > 0 {
-			hostDiskPercent = host.Disks[0].Usage
-		}
+		// A host that reports no readable filesystem has unknown disk usage.
+		hostDiskPercent, hasHostDiskUsage := unifiedresources.HostDiskUsagePercent(host.Disks)
 
 		if m.metricsHistory != nil {
 			m.metricsHistory.AddGuestMetric(hostMetricKey, "cpu", host.CPUUsage, now)
 			if host.Memory.HasKnownUsage() {
 				m.metricsHistory.AddGuestMetric(hostMetricKey, "memory", host.Memory.Usage, now)
 			}
-			m.metricsHistory.AddGuestMetric(hostMetricKey, "disk", hostDiskPercent, now)
+			if hasHostDiskUsage {
+				m.metricsHistory.AddGuestMetric(hostMetricKey, "disk", hostDiskPercent, now)
+			}
 		}
 
 		if m.metricsStore != nil {
@@ -3376,7 +3381,9 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			if host.Memory.HasKnownUsage() {
 				m.metricsStore.Write("dockerHost", host.ID, "memory", host.Memory.Usage, now)
 			}
-			m.metricsStore.Write("dockerHost", host.ID, "disk", hostDiskPercent, now)
+			if hasHostDiskUsage {
+				m.metricsStore.Write("dockerHost", host.ID, "disk", hostDiskPercent, now)
+			}
 		}
 
 		// Use a prefixed key (docker:<metric ID>) to distinguish from Proxmox containers.

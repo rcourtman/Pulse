@@ -1,7 +1,6 @@
 package unifiedresources
 
 import (
-	"math"
 	"sort"
 	"strings"
 	"time"
@@ -69,15 +68,9 @@ func resourceFromHostXCPNGVM(host models.Host, vm models.HostXCPNGVM) (Resource,
 	}
 	var metrics *ResourceMetrics
 	if vm.MemoryStaticMax > 0 {
-		used := max(int64(0), min(vm.MemoryActual, vm.MemoryStaticMax))
-		total := vm.MemoryStaticMax
-		metrics = &ResourceMetrics{Memory: &MetricValue{
-			Used:    &used,
-			Total:   &total,
-			Percent: math.Max(0, math.Min(100, float64(used)/float64(total)*100)),
-			Unit:    "bytes",
-			Source:  SourceAgent,
-		}}
+		// memory-actual is what the host allocated, not what the guest uses,
+		// so it reads 100% on any running VM that is not ballooned down.
+		metrics = &ResourceMetrics{Memory: memorySizeWithoutUsage(vm.MemoryStaticMax)}
 	}
 	return Resource{
 		SourceStatus: hostReportSourceStatus(host),

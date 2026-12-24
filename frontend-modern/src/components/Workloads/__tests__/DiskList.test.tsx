@@ -7,16 +7,16 @@ import { createSignal } from 'solid-js';
 import { guestDiskDeferrals } from '../__fixtures__/guestDiskDeferrals';
 
 function makeDisk(overrides: Partial<Disk> = {}): Disk {
-  return {
+  const disk = {
     total: 107374182400, // 100 GB
     used: 53687091200, // 50 GB
     free: 53687091200,
-    usage: 50,
     mountpoint: '/',
     type: 'ext4',
     device: '/dev/sda1',
     ...overrides,
   };
+  return { usage: (disk.used / disk.total) * 100, ...disk };
 }
 
 /** Select the progress bar fill element (the absolutely-positioned inner div with an inline width style). */
@@ -227,6 +227,10 @@ describe('DiskList', () => {
     it('derives usage percent through the canonical disk-list model', () => {
       const disk = makeDisk({ used: 26843545600, total: 107374182400 });
       expect(getWorkloadsDiskUsagePercent(disk)).toBe(25);
+    });
+
+    it('uses the percentage a linked agent reports for a filesystem with reserved space', () => {
+      expect(getWorkloadsDiskUsagePercent(makeDisk({ usage: 53 }))).toBe(53);
     });
 
     it('calculates usage percent correctly', () => {

@@ -252,13 +252,12 @@ func (h *VMwareHandlers) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		decode:       decodeVMwareInstanceRequest,
 		setID:        func(inst *config.VMwareVCenterInstance, id string) { inst.ID = id },
 		normalize:    normalizeVMwareInstance,
-		preserve: func(updated *config.VMwareVCenterInstance, stored config.VMwareVCenterInstance) {
-			updated.PreserveMaskedSecrets(stored)
-		},
-		validate:    func(inst config.VMwareVCenterInstance) error { return inst.Validate() },
-		destination: func(inst config.VMwareVCenterInstance) string { return inst.Host },
-		redacted:    func(inst config.VMwareVCenterInstance) any { return inst.Redacted() },
-		save:        persistence.SaveVMwareConfig,
+		masked:       func(inst config.VMwareVCenterInstance) config.VMwareVCenterInstance { return inst.Redacted() },
+		preserve:     preserveVMwareSecrets,
+		validate:     func(inst config.VMwareVCenterInstance) error { return inst.Validate() },
+		destination:  func(inst config.VMwareVCenterInstance) string { return inst.Host },
+		redacted:     func(inst config.VMwareVCenterInstance) any { return inst.Redacted() },
+		save:         persistence.SaveVMwareConfig,
 	})
 }
 
@@ -345,7 +344,7 @@ func (h *VMwareHandlers) HandlePreviewSavedConnection(w http.ResponseWriter, r *
 			continue
 		}
 
-		payload, hasPayload, ok := decodeOptionalVMwareInstanceRequest(w, r, current)
+		payload, hasPayload, ok := decodeOptionalVMwareInstanceRequest(w, r, current.Redacted())
 		if !ok {
 			return
 		}
@@ -353,7 +352,10 @@ func (h *VMwareHandlers) HandlePreviewSavedConnection(w http.ResponseWriter, r *
 		if hasPayload {
 			payload.ID = connectionID
 			normalizeVMwareInstance(&payload)
-			payload.PreserveMaskedSecrets(current)
+			if err := preserveVMwareSecrets(&payload, current); err != nil {
+				writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
+				return
+			}
 			if err := payload.Validate(); err != nil {
 				writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
 				return
@@ -464,14 +466,17 @@ func (h *VMwareHandlers) HandleTestSavedConnection(w http.ResponseWriter, r *htt
 			continue
 		}
 		normalizeVMwareInstance(&instance)
-		payload, hasPayload, ok := decodeOptionalVMwareInstanceRequest(w, r, instance)
+		payload, hasPayload, ok := decodeOptionalVMwareInstanceRequest(w, r, instance.Redacted())
 		if !ok {
 			return
 		}
 		if hasPayload {
 			payload.ID = connectionID
 			normalizeVMwareInstance(&payload)
-			payload.PreserveMaskedSecrets(instance)
+			if err := preserveVMwareSecrets(&payload, instance); err != nil {
+				writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
+				return
+			}
 			if err := payload.Validate(); err != nil {
 				writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
 				return
@@ -604,6 +609,30 @@ func (h *VMwareHandlers) testConnectionInstance(
 		return nil, false, err
 	}
 	return summary, false, nil
+}
+
+// preserveVMwareSecrets restores a masked password, but only for the address it
+// was saved for. An omitted password arrives masked.
+func preserveVMwareSecrets(updated *config.VMwareVCenterInstance, stored config.VMwareVCenterInstance) error {
+	reused := config.IsVMwareSensitiveMask(updated.Password) && stored.Password != ""
+	updated.PreserveMaskedSecrets(stored)
+	if !reused {
+		return nil
+	}
+	storedAddress, storedErr := vmware.EndpointIdentity(stored.Host, stored.Port)
+	updatedAddress, updatedErr := vmware.EndpointIdentity(updated.Host, updated.Port)
+	if storedErr != nil || updatedErr != nil {
+		// An address that cannot be read matches only the same settings, so an
+		// old broken one can still be renamed or disabled. A stored port of zero
+		// means the default, which the update already carries.
+		stored.ApplyDefaults()
+		if strings.TrimSpace(stored.Host) == updated.Host && stored.Port == updated.Port {
+			return nil
+		}
+	} else if storedAddress == updatedAddress {
+		return nil
+	}
+	return errVMwareAddressNeedsSecret
 }
 
 func normalizeVMwareInstance(instance *config.VMwareVCenterInstance) {

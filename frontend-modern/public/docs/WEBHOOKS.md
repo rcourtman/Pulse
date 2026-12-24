@@ -88,6 +88,8 @@ For generic webhooks, use Go templates to format the JSON payload.
 
 **Template helpers:** `title`, `upper`, `lower`, `printf`, `urlquery`/`urlencode`, `urlpath`/`pathescape`, `jsonString`, `html` (escapes `<`, `>`, `&` and quotes for receivers that parse HTML)
 
+**Template limits:** a rendered body or URL can be up to 1 MiB. Pulse also stops a custom template that loops too many times, builds too much text or calls itself, and reports a configuration error instead of sending. Ordinary templates, including loops over `{{.Alerts}}`, stay below these limits.
+
 `jsonString` is the safe way to embed string values inside a JSON payload — it escapes quotes, backslashes, and control characters without wrapping the value in surrounding quotes, so you can write `"text": "{{.Message | jsonString}}"` and stay valid JSON even when the message contains `"` or newlines. Pulse's shipped templates use it extensively; prefer it over manual escaping in custom templates.
 
 **Service-specific notes:**

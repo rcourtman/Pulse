@@ -125,7 +125,7 @@ func logAuthDenial(r *http.Request, identity, message string, fields map[string]
 	if r != nil {
 		event = event.
 			Str("ip", r.RemoteAddr).
-			Str("path", r.URL.Path).
+			Str("path", loggablePath(r.URL.Path)).
 			Str("method", r.Method)
 	}
 	if identity != "" {
@@ -145,7 +145,7 @@ func logAuthDenial(r *http.Request, identity, message string, fields map[string]
 		Int("denials", count).
 		Dur("window", authDenialWindow)
 	if r != nil {
-		warn = warn.Str("ip", GetClientIP(r)).Str("path", r.URL.Path)
+		warn = warn.Str("ip", GetClientIP(r)).Str("path", loggablePath(r.URL.Path))
 	}
 	if identity != "" {
 		warn = warn.Str("username", identity)

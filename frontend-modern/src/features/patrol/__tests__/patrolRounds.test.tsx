@@ -33,7 +33,6 @@ vi.mock('@/stores/aiIntelligence', () => ({
     get patrolFindingsError() {
       return found.error;
     },
-    patrolOpenWorkSubjects: [],
     patrolPendingApprovals: [],
     approvalsReadState: 'ready',
   },
@@ -472,7 +471,7 @@ describe('the Patrol page header', () => {
     api.changePatrolRounds.mockResolvedValue(round({ attention: 0, resources: [] }));
     await show(PatrolPageHeader);
     const status = screen.getByTestId('patrol-status');
-    expect(status).toHaveTextContent('Patrol checked 4 things. 2 need you.');
+    expect(status).toHaveTextContent('Patrol checked 4 things. 2 things need you.');
     fireEvent.click(screen.getByRole('button', { name: 'Look now' }));
     await waitFor(() =>
       expect(status).toHaveTextContent('Patrol checked 4 things. Nothing needs you.'),
@@ -564,13 +563,56 @@ describe('the log', () => {
         check: 'disk',
         summary: '60% full.',
       },
+      {
+        at: '2026-12-23T08:00:00Z',
+        kind: 'changed',
+        name: 'nginx',
+        check: 'running',
+        summary: 'Not running.',
+      },
       { at: '2026-12-22T09:00:00Z', kind: 'started' },
     ]);
     await show(PatrolLogPanel);
     const items = within(await screen.findByTestId('patrol-log')).getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Pi-hole: Updated 3 packages.');
     expect(items[1]).toHaveTextContent('Plex: Fine again. 60% full.');
-    expect(items[2]).toHaveTextContent('Patrol made its first round.');
+    expect(items[2]).toHaveTextContent('nginx: Not running.');
+    expect(items[2]).not.toHaveTextContent('Fine again');
+    expect(items[3]).toHaveTextContent('Patrol made its first round.');
+  });
+});
+
+describe('the updates in the log', () => {
+  const entry = (kind: string, name: string) => ({
+    at: '2026-12-23T10:00:00Z',
+    kind,
+    name,
+    summary: `${kind}.`,
+  });
+
+  it('can be shown alone', async () => {
+    api.getPatrolLog.mockResolvedValue([
+      entry('updated', 'Pi-hole'),
+      entry('problem', 'Plex'),
+      entry('failed', 'Radarr'),
+    ]);
+    await show(PatrolLogPanel);
+    const log = within(await screen.findByTestId('patrol-log'));
+    expect(log.getAllByRole('listitem')).toHaveLength(3);
+    fireEvent.click(log.getByRole('button', { name: 'Updates' }));
+    expect(log.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      expect.stringContaining('Pi-hole'),
+      expect.stringContaining('Radarr'),
+    ]);
+    fireEvent.click(log.getByRole('button', { name: 'Everything' }));
+    expect(log.getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  it('need no filter when there is nothing else', async () => {
+    api.getPatrolLog.mockResolvedValue([entry('updated', 'Pi-hole')]);
+    await show(PatrolLogPanel);
+    await screen.findByTestId('patrol-log');
+    expect(screen.queryByRole('button', { name: 'Updates' })).toBeNull();
   });
 });
 

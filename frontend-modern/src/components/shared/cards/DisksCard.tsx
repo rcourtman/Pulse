@@ -1,5 +1,6 @@
 import { Component, For, Show } from 'solid-js';
 import { Disk } from '@/types/api';
+import { getFilesystemByteUsagePercent } from '@/utils/filesystemByteUsage';
 import { formatBytes, type NormalizedDisk } from '@/utils/format';
 import { getMetricColorRgba, getMetricTextColorClass } from '@/utils/metricThresholds';
 import { InfoCardFrame, InfoCardKeyValueRow } from '@/components/shared/InfoCardFrame';
@@ -84,7 +85,7 @@ export const DisksCard: Component<DisksCardProps> = (props) => {
           {(disk) => {
             const total = disk.total ?? 0;
             const used = disk.used ?? 0;
-            const usagePercent = total > 0 ? (used / total) * 100 : 0;
+            const usagePercent = getFilesystemByteUsagePercent(disk) ?? 0;
             const barColor = getMetricColorRgba(usagePercent, 'disk');
             const textColor = getMetricTextColorClass(usagePercent, 'disk');
             return (
