@@ -1063,6 +1063,10 @@ instead of asserting an update against evidence for the previous image (#2048).
 An index or platform match is sufficient and needs no refetch. Old/new replicas
 share the latest comparison and bounded local-digest history (64 digests), not a
 cache per container. Reordering or duplicating RepoDigests does not invalidate it.
+On Docker's containerd image store an image recorded only as built on the host
+reports `local image` when its name has no registry or owner, whatever
+RepoDigests it lists. Other built images are still checked, because a build that
+pushes in one step records no push. An image with no RepoDigests left is compared by its own manifest digest.
 
 The first replacement can refresh immediately; further mismatching unseen local
 images share one refresh per minute per reference/platform, with an in-flight

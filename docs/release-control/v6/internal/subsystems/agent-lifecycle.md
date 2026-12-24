@@ -879,6 +879,10 @@ installation, service-start diagnosis or installed recovery.
 A manual container update check counts a `local image` status as skipped,
 alongside `digest-pinned image`, rather than as a checked image with a
 registry error. No agent authority or transport changes.
+On Docker's containerd image store a RepoDigest does not prove a registry holds
+the image, so the agent reads the recorded build and pull origin instead. A
+running image that lost its tag to a newer pull is still compared, by its own
+manifest digest.
 `TestSummarizeManualUpdateCheckSkipsUncheckableImages` covers the summary.
 
 
