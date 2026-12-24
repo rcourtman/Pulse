@@ -2248,6 +2248,12 @@ An explicit command-enabled install is `command-capable`; an already-installed
 service with no marker remains `legacy` during the compatibility window so an
 upgrade does not silently revoke an existing operator choice. Installers must
 persist the marker in the service command line and recover it during updates.
+When root or a Windows administrator names the command option in the installer
+run itself, that run raises a recovered `monitoring-only` marker to
+`command-capable`; this is what **Enable remote commands** copies. A saved
+command option, remote configuration or an update without the option never
+does. A ceiling named in the same run still conflicts, and a least-privilege
+collector is refused before anything is replaced.
 The reported privilege projection carries this local ceiling independently of
 the current `commandsEnabled` state and the server-issued credential scope.
 The host telemetry module owns lossless physical-disk report assembly. Linux
@@ -5004,6 +5010,9 @@ those checks without them. Administrator sessions keep the complete read.
    active members occupy roles 24 and 25 has two configured members, not 22
    failed disks; ordinary in-range degraded maps such as `[4/3] [UUU_]` retain
    their missing-member semantics (#1688).
+   Agents keep reporting md arrays in `diskIO` beside their members. The member
+   list lets the server leave an array out of the host disk rate, which
+   otherwise counts its I/O twice; monitoring owns that rule.
    Server-side lifecycle admission must preserve that same continuity across
    Pulse restart and upgrade. When a standalone host comes back with the same
    durable machine/report identity and token continuity, the shared admission
@@ -6113,7 +6122,7 @@ Only an unstamped Linux development collector with local APT permission inspects
 
 Installed kernel inventory is a separate Linux development permission. Set `PULSE_ENABLE_KERNEL_INVENTORY=true` or `--enable-kernel-inventory` locally alongside APT opt-in and restart the collector. Explicit denial wins. Set the inventory variable to `false` and restart to revoke only this permission. With both permissions, each successful uncached APT simulation allows one set of fixed `/usr/bin/dpkg-query` status and file list queries at the collector's current privileges, at most once per 30-minute cache period. The inventory has a 10-second limit within the shared inspection budget and checks at most 32 versioned candidates. No action runner or remote setting can grant consent.
 
-APT checks default to off on agent upgrade. This is a normal monitoring choice. Settings > Infrastructure explains the transition and both local choices without a global warning. Opening help never changes agent permissions. The collector reports permission separately from package results. The installed collector test covers default denial, temporary permission and revocation on both monitoring profiles.
+Settings and the Software updates guide offer one root command per choice. It writes a systemd drop-in that sorts after `override.conf`, reloads systemd and restarts the collector. Pulse never runs it. APT checks default to off on agent upgrade. This is a normal monitoring choice. Settings > Infrastructure explains the transition and both local choices without a global warning. Opening help never changes agent permissions. The collector reports permission separately from package results. The installed collector test covers default denial, temporary permission and revocation on both monitoring profiles.
 
 - Server update coordination touchpoint (2026-11-30): `internal/api/router.go`, `internal/api/system_settings.go`, and `internal/api/configapi/config_system_handlers.go` wire Pulse Pro update capability detection, `SetUpdateRestartHook`, and `StartProAutoUpdater` without altering agent registration, transport, or host-agent lifecycle behavior.
 
@@ -6906,6 +6915,11 @@ checks that used to work anonymously keep working, and
 `--disable-registry-credentials` / `PULSE_DISABLE_REGISTRY_CREDENTIALS`
 keeps detection anonymous-only without reading the store or executing
 helpers.
+
+Host-local `--disable-*` options saved in the service arguments, including
+`--disable-registry-credentials` and `--disable-auto-update`, must survive an
+agent update. The installers read them from the installed service and write them
+back, so an update cannot turn credential reads or automatic updates on again.
 
 ### Docker Hub image aliases use the manifest API
 

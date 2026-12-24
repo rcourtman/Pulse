@@ -10602,6 +10602,104 @@ func agentStartupObservationExit(ok bool) int {
 	return 1
 }
 
+// An owner who switched something off in the service arguments must not have an
+// update switch it back on, and an update must not add an opt-out.
+func TestInstallSHKeepsServiceOptOutsAcrossUpdates(t *testing.T) {
+	t.Parallel()
+	optOuts := []string{
+		"--disable-auto-update",
+		"--disable-docker-update-checks",
+		"--disable-registry-credentials",
+		"--disable-ceph",
+		"--disable-cluster-peer-sensors",
+	}
+	var singleDash, off []string
+	for _, optOut := range optOuts {
+		singleDash = append(singleDash, optOut[1:]+"=true")
+		off = append(off, optOut+"=false")
+	}
+	for _, tc := range []struct {
+		name  string
+		saved []string
+		want  int
+	}{
+		{"set", optOuts, 1},
+		{"single dash with a value", singleDash, 1},
+		{"set to false", off, 0},
+		{"absent", []string{"--enable-host"}, 0},
+	} {
+		script := `
+		fail() { echo "FAIL:$1"; exit 99; }
+		set -u
+		PULSE_URL=""
+		PULSE_TOKEN=""
+		INTERVAL="30s"
+		INTERVAL_EXPLICIT="false"
+		ENABLE_HOST="true"
+		HOST_EXPLICIT="false"
+		ENABLE_DOCKER=""
+		DOCKER_EXPLICIT="false"
+		ENABLE_KUBERNETES=""
+		KUBERNETES_EXPLICIT="false"
+		KUBECONFIG_PATH=""
+		ENABLE_PROXMOX=""
+		PROXMOX_EXPLICIT="false"
+		PROXMOX_TYPE=""
+		INSECURE="false"
+		SERVER_FINGERPRINT=""
+		OBSERVERS_FILE=""
+		ENABLE_COMMANDS="false"
+		COMMAND_AUTHORITY=""
+		ENROLL="false"
+		HEALTH_ADDR=""
+		HEALTH_ADDR_SET="false"
+		AGENT_ID=""
+		HOSTNAME_OVERRIDE=""
+		REPORT_IP=""
+		STATE_DIR="/var/lib/pulse-agent"
+		CURL_CA_BUNDLE=""
+		KUBE_INCLUDE_ALL_PODS="false"
+		KUBE_INCLUDE_ALL_DEPLOYMENTS="false"
+		DISK_EXCLUDES=()
+		DISK_INCLUDES=()
+		RUNTIME_TOKEN_FILE="/var/lib/pulse-agent/token"
+` + extractInstallShellFunction(t, "strip_recovered_arg_quotes") + `
+` + extractInstallShellFunction(t, "normalize_recovered_agent_arg_key") + `
+` + extractInstallShellFunction(t, "apply_recovered_agent_arg_value") + `
+` + extractInstallShellFunction(t, "recovered_connection_state_ready") + `
+` + extractTokenRecoveryShellFunctions(t) + `
+` + extractInstallShellFunction(t, "recover_connection_state_from_arg_stream") + `
+` + extractInstallShellFunction(t, "build_exec_arg_items") + `
+` + extractInstallShellFunction(t, "join_exec_arg_items") + `
+` + extractInstallShellFunction(t, "build_exec_args") + `
+		saved_args() { cat <<'ARGS'
+/usr/local/bin/pulse-agent
+--url
+http://192.168.2.96:7655
+--token
+deadbeef
+--enable-docker
+` + strings.Join(tc.saved, "\n") + `
+ARGS
+		}
+		# The installer can read the running process and then the service file.
+		recover_connection_state_from_arg_stream < <(saved_args)
+		recover_connection_state_from_arg_stream < <(saved_args)
+		build_exec_args
+		printf 'EXEC_ARGS=%s\n' "$EXEC_ARGS"
+	`
+		out, err := exec.Command("bash", "-c", script).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: bash: %v\n%s", tc.name, err, out)
+		}
+		for _, optOut := range optOuts {
+			if got := strings.Count(string(out), optOut); got != tc.want {
+				t.Errorf("%s: updated service carries %s %d times, want %d:\n%s", tc.name, optOut, got, tc.want, out)
+			}
+		}
+	}
+}
+
 // Failure logs are a local opt-in. An update or reinstall must keep the
 // owner's choice without being told again, and --disable-failure-logs must be
 // able to take it back, or the only way off would be to edit the service file.
@@ -10805,5 +10903,75 @@ func TestInstallSHFailureLogsFlagsNameTheChoice(t *testing.T) {
 		if !strings.Contains(script, needle) {
 			t.Fatalf("install.sh is missing %q", needle)
 		}
+	}
+}
+
+// The command Pulse copies from "Enable remote commands" is an update with
+// --enable-commands. Agents installed for monitoring only saved that ceiling,
+// and the installer used to refuse the very command meant to change it.
+func TestInstallSHEnableCommandsChangesASavedMonitoringOnlyAgent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell installer")
+	}
+	source, err := installShellSource()
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := strings.Index(source, "# --- Parse Arguments ---")
+	end := strings.Index(source, `if [[ "$RETARGET_ONLY" == "true" && -z "$PULSE_URL" ]]; then`)
+	if start < 0 || end < start {
+		t.Fatal("could not find the argument parser in install.sh")
+	}
+	script := `set -euo pipefail
+AGENT_NAME=pulse-agent
+LEAST_PRIVILEGE_USER=pulse-agent
+EXIT_MISSING_ARGS=2
+UPDATE_ONLY=false
+ENABLE_COMMANDS=false
+COMMAND_AUTHORITY=""
+COMMAND_AUTHORITY_SOURCE=""
+fail() { echo "FAILED: $1"; exit 1; }
+log_info() { :; }
+` + extractInstallShellFunction(t, "resolve_command_authority_profile") + "\n" + source[start:end] + `
+# What update recovery does with the saved service arguments.
+if [[ "$UPDATE_ONLY" == "true" && -z "$COMMAND_AUTHORITY_SOURCE" && -n "$SAVED_AUTHORITY" ]]; then
+    COMMAND_AUTHORITY="$SAVED_AUTHORITY"
+    COMMAND_AUTHORITY_SOURCE="recovered"
+fi
+if [[ "$SAVED_COMMANDS" == "true" ]]; then ENABLE_COMMANDS="true"; fi
+resolve_command_authority_profile
+echo "$COMMAND_AUTHORITY/$ENABLE_COMMANDS"
+`
+	const conflict = "FAILED: --enable-commands conflicts with --command-authority monitoring-only"
+	for _, tc := range []struct {
+		name, args, saved, unit, want string
+		savedCommands                 bool
+	}{
+		{name: "the copied command", args: "--update --enable-commands", saved: "monitoring-only", want: "command-capable/true"},
+		{name: "an ordinary update keeps the ceiling", args: "--update", saved: "monitoring-only", want: "monitoring-only/false"},
+		{name: "a saved option is not consent", args: "--update", saved: "monitoring-only", savedCommands: true, want: conflict},
+		{name: "a ceiling named in this run wins", args: "--update --enable-commands --command-authority monitoring-only", saved: "monitoring-only", want: conflict},
+		{name: "least privilege is refused", args: "--update --enable-commands", saved: "monitoring-only", unit: "User=pulse-agent\n", want: "FAILED: This agent runs the least-privilege profile; --enable-commands requires reinstalling the root profile first"},
+		{name: "root service", args: "--update --enable-commands", saved: "monitoring-only", unit: "User=root\n", want: "command-capable/true"},
+		{name: "a command-capable agent is unchanged", args: "--update --enable-commands", saved: "command-capable", want: "command-capable/true"},
+		{name: "legacy stays legacy", args: "--update --enable-commands", saved: "legacy", want: "legacy/true"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			unit := filepath.Join(t.TempDir(), "pulse-agent.service")
+			if err := os.WriteFile(unit, []byte("[Service]\n"+tc.unit), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			savedCommands := "false"
+			if tc.savedCommands {
+				savedCommands = "true"
+			}
+			cmd := exec.Command("bash", append([]string{"-c", script, "install.sh"}, strings.Fields(tc.args)...)...)
+			cmd.Env = append(os.Environ(), "PULSE_AGENT_SYSTEMD_UNIT_PATH="+unit,
+				"SAVED_AUTHORITY="+tc.saved, "SAVED_COMMANDS="+savedCommands)
+			out, _ := cmd.CombinedOutput()
+			if got := strings.TrimSpace(string(out)); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

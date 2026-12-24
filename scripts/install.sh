@@ -129,6 +129,7 @@ AGENT_ID=""
 HOSTNAME_OVERRIDE=""
 REPORT_IP=""
 ENABLE_COMMANDS="false"
+ENABLE_COMMANDS_EXPLICIT="false" # true once this run named --enable-commands, as opposed to recovering it from the service
 ENABLE_FAILURE_LOGS="false"   # Report a failed container's last log lines (opt-in)
 FAILURE_LOGS_EXPLICIT="false" # true once this run named the choice, so a recovered service argument cannot override it
 COMMAND_AUTHORITY="${PULSE_COMMAND_AUTHORITY:-}"
@@ -141,6 +142,7 @@ HEALTH_ADDR_SET="false"
 if [[ -n "${PULSE_HEALTH_ADDR+x}" ]]; then
     HEALTH_ADDR_SET="true"
 fi
+KEPT_OPT_OUTS=""  # --disable-* options found on the installed service
 ENROLL="false"
 KUBECONFIG_PATH=""  # Path to kubeconfig file for Kubernetes monitoring
 KUBE_INCLUDE_ALL_PODS="false"
@@ -5380,6 +5382,7 @@ build_exec_arg_items() {
     if [[ -n "$OBSERVERS_FILE" ]]; then EXEC_ARG_ITEMS+=(--observers-file "$OBSERVERS_FILE"); fi
     if [[ "$ENABLE_COMMANDS" == "true" ]]; then EXEC_ARG_ITEMS+=(--enable-commands); fi
     if [[ "${ENABLE_FAILURE_LOGS:-false}" == "true" ]]; then EXEC_ARG_ITEMS+=(--enable-failure-logs); fi
+    for opt_out in ${KEPT_OPT_OUTS:-}; do EXEC_ARG_ITEMS+=("$opt_out"); done
     EXEC_ARG_ITEMS+=(--command-authority "${COMMAND_AUTHORITY:-legacy}")
     if [[ "$HEALTH_ADDR_SET" == "true" ]]; then EXEC_ARG_ITEMS+=(--health-addr "$HEALTH_ADDR"); fi
     if [[ "$ENROLL" == "true" ]]; then EXEC_ARG_ITEMS+=(--enroll); fi
@@ -5757,6 +5760,19 @@ update_connection_state_incomplete() {
 }
 
 resolve_command_authority_profile() {
+    # Fresh monitoring installs record monitoring-only, and an update reads it
+    # back. Root naming --enable-commands on this host is the local consent that
+    # record waits for, so it replaces the saved ceiling. A ceiling named in
+    # this run still conflicts, and a least-privilege collector is never raised.
+    if [[ "$COMMAND_AUTHORITY" == "monitoring-only" && "$COMMAND_AUTHORITY_SOURCE" == "recovered" &&
+          "${ENABLE_COMMANDS_EXPLICIT:-false}" == "true" ]]; then
+        if grep -q "^User=${LEAST_PRIVILEGE_USER}\$" "${PULSE_AGENT_SYSTEMD_UNIT_PATH:-/etc/systemd/system/${AGENT_NAME}.service}" 2>/dev/null; then
+            fail "This agent runs the least-privilege profile; --enable-commands requires reinstalling the root profile first" "$EXIT_MISSING_ARGS"
+        fi
+        log_info "Changing this agent from monitoring-only to command-capable because this run asked for --enable-commands."
+        COMMAND_AUTHORITY="command-capable"
+    fi
+
     if [[ -z "$COMMAND_AUTHORITY" ]]; then
         if [[ "$ENABLE_COMMANDS" == "true" ]]; then
             COMMAND_AUTHORITY="command-capable"
@@ -5906,6 +5922,21 @@ recover_connection_state_from_arg_stream() {
             --kube-include-all-deployments|-kube-include-all-deployments)
                 KUBE_INCLUDE_ALL_DEPLOYMENTS="true"
                 RECOVERED_AGENT_ARG_STATE="true"
+                ;;
+            *)
+                # Opt-outs the owner added to the service by hand. This
+                # installer has no option for them, so an update that dropped
+                # one would turn the behaviour back on without saying so.
+                value="${arg#-}"
+                value="--${value#-}"
+                value="${value%=true}"
+                case "$value" in
+                    --disable-auto-update|--disable-docker-update-checks|--disable-registry-credentials|--disable-ceph|--disable-cluster-peer-sensors)
+                        # The process and the service file can both be read.
+                        [[ " ${KEPT_OPT_OUTS:-} " == *" $value "* ]] || KEPT_OPT_OUTS="${KEPT_OPT_OUTS:-} $value"
+                        RECOVERED_AGENT_ARG_STATE="true"
+                        ;;
+                esac
                 ;;
         esac
     done
@@ -6684,7 +6715,7 @@ while [[ $# -gt 0 ]]; do
         --cacert) CURL_CA_BUNDLE="$2"; shift 2 ;;
         --server-fingerprint) SERVER_FINGERPRINT="$2"; shift 2 ;;
         --observers-file) OBSERVERS_FILE="$2"; shift 2 ;;
-        --enable-commands) ENABLE_COMMANDS="true"; shift ;;
+        --enable-commands) ENABLE_COMMANDS="true"; ENABLE_COMMANDS_EXPLICIT="true"; shift ;;
         --enable-failure-logs) ENABLE_FAILURE_LOGS="true"; FAILURE_LOGS_EXPLICIT="true"; shift ;;
         --disable-failure-logs) ENABLE_FAILURE_LOGS="false"; FAILURE_LOGS_EXPLICIT="true"; shift ;;
         --command-authority) COMMAND_AUTHORITY="$2"; COMMAND_AUTHORITY_SOURCE="explicit"; shift 2 ;;

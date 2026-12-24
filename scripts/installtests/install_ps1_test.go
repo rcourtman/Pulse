@@ -602,10 +602,46 @@ func TestInstallPS1PreservesCommandExecutionParity(t *testing.T) {
 		`$CommandAuthority = 'monitoring-only'`,
 		`$CommandAuthority = 'legacy'`,
 		`$CommandAuthority = 'command-capable'`,
+		`if ($CommandAuthority -eq 'monitoring-only' -and $EnableCommands -and $EnableCommandsExplicit) {`,
 	}
 	for _, needle := range required {
 		if !strings.Contains(script, needle) {
 			t.Fatalf("install.ps1 missing command-execution parity: %s", needle)
+		}
+	}
+}
+
+// The Windows installer rebuilds the service arguments on every run, so it has
+// to carry the opt-outs an owner added to the service by hand.
+func TestInstallPS1KeepsServiceOptOuts(t *testing.T) {
+	t.Parallel()
+	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
+	if err != nil {
+		t.Fatalf("read install.ps1: %v", err)
+	}
+	script := string(content)
+	if !strings.Contains(script, "\n$ServiceArgs += $KeptOptOuts\n") {
+		t.Fatal("install.ps1 does not write the kept opt-outs")
+	}
+	found := regexp.MustCompile(`\$KeptOptOuts = @\((.*) \|\s+Where-Object \{ \$ExistingServicePath -match \('(.*)' \+ \$_ \+ '(.*)'\) \} \|\s+ForEach-Object \{ "--\$_" \}\)`).FindStringSubmatch(script)
+	if found == nil {
+		t.Fatal("install.ps1 does not read the opt-outs from the installed service")
+	}
+	for _, name := range []string{"disable-auto-update", "disable-docker-update-checks", "disable-registry-credentials"} {
+		if !strings.Contains(found[1], "'"+name+"'") {
+			t.Errorf("install.ps1 does not keep --%s", name)
+		}
+		pattern := regexp.MustCompile(found[2] + name + found[3])
+		for argument, want := range map[string]bool{
+			"--" + name:            true,
+			"-" + name + "=true":   true,
+			"--" + name + "=false": false,
+			"--" + name + "-other": false,
+			"--enable-docker":      false,
+		} {
+			if got := pattern.MatchString(`"C:\Pulse\pulse-agent.exe" --enable-host ` + argument + ` --log-file "C:\Pulse\agent.log"`); got != want {
+				t.Errorf("%s: opt-out read as %t, want %t", argument, got, want)
+			}
 		}
 	}
 }

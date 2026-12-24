@@ -6127,3 +6127,13 @@ unchanged. Nothing is recorded in mock mode or while telemetry is off. Proofs:
 `internal/config/infrastructure_map_activity_tally_test.go`,
 `internal/api/telemetry_page_activity_test.go` and
 `internal/telemetry/summary_test.go`.
+
+### Root-run setup keeps the sign-in in `.env` only (24 December 2026)
+
+Quick setup under systemd as root no longer copies the user name and password hash into
+the unit's `override.conf`, which any local user could read. On units that do not name `.env`
+as an `EnvironmentFile`, that copy also won over `.env` after a password change. Quick setup
+and password change remove the copy from the override of the service Pulse runs in, if it
+carries Pulse's own header and `.env` holds the current values. All other lines are kept. The
+official installer runs Pulse as its own user and never had this copy.
+Proof: `TestDropGeneratedSystemdCredentials` in `internal/api/security_setup_fix_test.go`.
