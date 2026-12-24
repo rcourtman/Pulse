@@ -1885,7 +1885,7 @@ func (g *PDFGenerator) GenerateMulti(data *MultiReportData) ([]byte, error) {
 	}
 
 	// Add page numbers to all pages except cover
-	g.addMultiPageNumbers(pdf)
+	g.addPageNumbers(pdf)
 
 	// Output to buffer
 	var buf bytes.Buffer
@@ -2745,31 +2745,6 @@ func (g *PDFGenerator) drawChartOverlay(pdf *fpdf.Fpdf, overlayPoints []MetricDa
 			pdf.Line(prevX, prevY, xPos, yPos)
 		}
 		prevX, prevY = xPos, yPos
-	}
-}
-
-// addMultiPageNumbers adds page numbers to all pages except the first (cover).
-func (g *PDFGenerator) addMultiPageNumbers(pdf *fpdf.Fpdf) {
-	pdf.SetAutoPageBreak(false, 0)
-
-	totalPages := pdf.PageCount()
-
-	for i := 2; i <= totalPages; i++ {
-		pdf.SetPage(i)
-		pageWidth, pageHeight := pdf.GetPageSize()
-
-		pdf.SetY(pageHeight - 15)
-		pdf.SetFont("Arial", "", 8)
-		pdf.SetTextColor(colorTextMuted[0], colorTextMuted[1], colorTextMuted[2])
-
-		pageNum := i - 1
-		totalContent := totalPages - 1
-		pdf.CellFormat(0, 5, fmt.Sprintf("Page %d of %d", pageNum, totalContent), "", 0, "C", false, 0, "")
-
-		// Bottom line
-		pdf.SetDrawColor(colorGridLine[0], colorGridLine[1], colorGridLine[2])
-		pdf.SetLineWidth(0.3)
-		pdf.Line(20, pageHeight-20, pageWidth-20, pageHeight-20)
 	}
 }
 
