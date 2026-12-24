@@ -353,11 +353,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         truenas = norm(doc_text("docs/TRUENAS.md"))
         for phrase in (
             "**Health Alerts** on **TrueNAS → Overview** (`/truenas/overview`)",
-            "**Critical**, **Warning**, and **Info** severity indicators",
-            "show an amber **Stale data** cue beneath the affected resource name when polling is quiet",
-            "or **Collection error** (`Collection error · <age>` when report age is known, without borrowing an unrelated impaired source's staleness age) when TrueNAS explicitly reports `error`, `failed`, or `unauthorized`",
-            "match stale labels and collection-error text in search",
-            "`This alert reflects the last report received and may no longer be current.`",
+            "Rows keep their **Critical**, **Warning** or **Info** severity when TrueNAS stops reporting",
+            "and add **Stale data** or **Collection error**",
+            "health alerts may be missing or out of date",
         ):
             with self.subTest(doc="TRUENAS.md", phrase=phrase):
                 self.assertIn(phrase, truenas)
@@ -522,8 +520,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         )
         for phrase in (
             "**TrueNAS → Protection** (`/truenas/protection`)",
-            "**Stale data** indicators (**Stale** on phones for stale **Healthy** rows)",
-            "move out of **Healthy** and **Running** into **Attention** and the dynamic **Stale** filter chip",
+            "Affected rows say **Stale data** (**Stale** on phones)",
+            "move out of **Healthy** and **Running** into **Attention**",
             "[Read TrueNAS protection evidence](TRUENAS.md#read-truenas-protection-evidence)",
         ):
             with self.subTest(doc="RECOVERY.md", phrase=phrase):
@@ -739,11 +737,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             )[0]
         )
         for phrase in (
-            "switch from **Healthy** to amber **Stale** (leaving the **Healthy** filter and joining **Attention** and **Warning**)",
-            "**Replace Now** and **Needs Attention** verdicts stay visible with an inline amber **Stale data** cue beneath the disk name",
-            "Stale temperatures and SSD **Life remaining** values render as muted last-known readings without triggering **Running Hot**",
-            "`Stale data. Retained last-known disk readings.`",
-            "deferring temperature and SMART history charts as last-known values until live polling recovers",
+            "keeps the old temperature and marks the disk **Stale data** or **Collection error**",
+            "A cool disk can still have a SMART fault",
+            "a last known reading is never current heat",
+            "a retained **last known** temperature is not a current reading, and no temperature is not zero",
         ):
             with self.subTest(doc="TRUENAS.md", phrase=phrase):
                 self.assertIn(phrase, truenas_disk)
@@ -826,23 +823,19 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         )
         for phrase in (
             "**Proxmox → Backups** (`/proxmox/backups`)",
-            "optional stale host agent on a Proxmox host does not mark backup telemetry stale",
-            "**Some Proxmox backup readings are stale.** `Protection status, job counts, and restore points show the last values received before polling stopped.`",
-            "live-ticking detail line (`Last backup reading: ...`) naming up to three quiet PVE nodes or PBS servers, longest silence first",
-            "disambiguating namesake sources with `(<instance>)` or `(PBS)` / `(PVE)`",
-            "`more source` / `more sources`",
-            "without re-announcing the status region",
-            "Failed collections date their last backup reading only from the provider's own `lastSeen` timestamp, never from a linked host agent, and show `(no reading time reported)` when no provider timestamp is present.",
-            "keeps `(reported stale age: <age>)` visible (and can name one extra source when its longer gap would otherwise be hidden) until the provider clock catches up.",
-            "stays visible while **Backup servers** remain mounted during inventory failures or loading",
-            "**Backup health** switches a green protected verdict indicator to amber and adds `· Stale data` (or `· Poll failed` when any affected source reports an explicit collection failure)",
-            "**Backup jobs** adds `· Stale data` (or `· Poll failed` for collection failures) in its header while keeping **Last 24h** pills and 14-day bars intact",
-            "`Poll failed · <age>` or `Poll failed`, or `Poll failed` on compact phone layouts",
-            "`Stale · <age>` or `Stale data`, or `Stale` on compact phone layouts",
-            "Unaffected fresh siblings stay untouched",
-            "`Poll failed.` for explicit collection failures or `Readings are stale.` for quiet staleness (`protection status and restore points show the last values received.`)",
-            "`Poll failed.` for explicit collection failures or `Source telemetry is stale.` for quiet staleness (`newer backups or prunes may not appear yet.`)",
-            "Search in both **Coverage** and **By date** matches `poll failed` and `collection error` for failed-poll rows, `stale` / `stale data` across non-fresh rows, stale details, and recorded source error text",
+            "A quiet optional host agent does not make backups stale while the PVE or PBS API still answers.",
+            "**Some Proxmox backup readings are stale.** | Readings stopped arriving without a reported error.",
+            "Each one names up to three sources after `Last backup reading:`: sources Pulse has never read first, then the longest silence.",
+            "The time is always the PVE or PBS source's own last reading. `(no reading time reported)` means Pulse has none.",
+            "`(reported stale age: <age>)` means Pulse recorded a longer gap than the latest reading suggests.",
+            "disappears when its sources recover",
+            "**Backup health** and **Backup jobs** add `· Poll failed` or `· Stale data`.",
+            "A green **Protected** row becomes **Protected at last read** in amber.",
+            "**Coverage** and **By date** rows from the affected source show **Poll failed** or **Stale data**, with the age when known.",
+            "The old backups, jobs and counts are history, not proof of current protection.",
+            "Rows from other sources are not changed.",
+            "Expand a row to read the reason.",
+            "To list the affected rows, search for `poll failed` or `stale`.",
             "[Stale PBS readings and unread datastore capacity](PBS.md#stale-pbs-readings-and-unread-datastore-capacity)",
             "VM_DISK_MONITORING.md#backup-safety",
         ):
@@ -856,9 +849,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             )[0]
         )
         for phrase in (
-            "**Page-wide Proxmox Backups cues:**",
-            "shares its PBS poll-staleness check with the rest of **Proxmox → Backups** (`/proxmox/backups`)",
-            "`· Poll failed` (for collection failures) or `· Stale data` header cues on **Backup health** and **Backup jobs**",
+            "The same problem is flagged across the whole **Proxmox → Backups** page",
+            "starting with sources Pulse has never read, then the longest silence",
             "[Stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry)",
         ):
             with self.subTest(doc="PBS.md", phrase=phrase):
@@ -1388,9 +1380,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         )
         for phrase in (
             "**Some TrueNAS readings are stale**",
-            "`An online Pulse agent does not confirm that TrueNAS is still updating. Health alerts may be missing or still reflect an earlier poll.`",
+            "health alerts may be missing or out of date. An online Pulse agent does not confirm that TrueNAS is still updating.",
             "**TrueNAS collection failed**",
-            "Both warnings can appear together for different readings.",
+            "Both warnings can appear together for different systems.",
             "[compare the last attempt and successful refresh](#stale-truenas-data)",
         ):
             with self.subTest(doc="TRUENAS.md", phrase=phrase):
@@ -1568,11 +1560,11 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             )[0]
         )
         for phrase in (
-            "Retained datastore job results are labelled **Last report** in the desktop **Jobs** and narrow **State** columns",
-            "**Service connection health in the detail drawer:**",
-            "shows green **Healthy** only for an explicit `healthy` or `online` state",
-            "An `unhealthy` connection renders red **Unhealthy** (distinct from **Offline**)",
-            "unrecognised or qualified states stay neutral rather than being certified healthy",
+            "**Last report** beside a job | The job result is from the last good read.",
+            "**Service health in the server's details:**",
+            "green **Healthy** appears only when the state is `healthy` or `online`.",
+            "**Unhealthy** is not the same as **Offline**.",
+            "Any other state is shown without a colour verdict.",
         ):
             with self.subTest(doc="PBS.md", phrase=phrase):
                 self.assertIn(phrase, pbs_section)
@@ -1584,7 +1576,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "Non-healthy rows name their state (such as **Offline** or the active alert or degraded state) as text directly beneath the instance name",
             "only an explicit `healthy` or `online` state shows green **Healthy**, keeping **Unhealthy** red and distinct from **Offline**",
-            "Non-healthy state text beneath the instance name also stays visible alongside **Readings stale**",
+            "**Offline** gateways stay under **Offline**",
         ):
             with self.subTest(doc="MAIL_GATEWAY.md", phrase=phrase):
                 self.assertIn(phrase, pmg_view)
@@ -1636,20 +1628,20 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
     def test_zfs_vm_disk_and_truenas_disk_help_document_storage_stale_banners(self):
         zfs = norm(doc_text("docs/ZFS_MONITORING.md"))
         for phrase in (
-            "**Storage → Pools** shows a filter-aware warning banner above the table",
+            "Affected pools show **Stale** or **Stale data**.",
             "**Some storage pool readings are stale.**",
-            "`Capacity, usage, and health for affected pools show the last successful poll, not current conditions.`",
-            "hiding automatically when filters narrow to current-only pools or live reporting recovers",
+            "Capacity, usage and health are then from the last good poll.",
+            "The warnings clear by themselves when readings resume.",
         ):
             with self.subTest(doc="ZFS_MONITORING.md", phrase=phrase):
                 self.assertIn(phrase, zfs)
 
         vm_disk = norm(doc_text("docs/VM_DISK_MONITORING.md"))
         for phrase in (
-            "On **Storage → Physical Disks**, any visible stale disk triggers a filter-aware warning banner above the table",
+            "**Proxmox → Storage → Physical Disks** | **Stale**, with the banner **Some physical disk readings are stale.**",
             "**Some physical disk readings are stale.**",
-            "`SMART health, temperature, and wear for affected disks show the last successful poll, not current conditions.`",
-            "hiding automatically when filters narrow to current-only disks or live reporting recovers",
+            "SMART health, temperature and wear are from the last good poll.",
+            "The labels clear by themselves when readings resume.",
         ):
             with self.subTest(doc="VM_DISK_MONITORING.md", phrase=phrase):
                 self.assertIn(phrase, vm_disk)
@@ -1660,10 +1652,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             .split("## Multiple TrueNAS Systems", 1)[0]
         )
         for phrase in (
-            "**Storage → Physical Disks** shows a filter-aware warning banner above the table whenever visible disks are stale",
-            "**Some physical disk readings are stale.**",
-            "`SMART health, temperature, and wear for affected disks show the last successful poll, not current conditions.`",
-            "hiding automatically when filters narrow to current-only disks or live polling recovers",
+            "When TrueNAS stops updating, **TrueNAS → Storage** keeps the old temperature",
+            "marks the disk **Stale data** or **Collection error**",
+            "a last known reading is never current heat",
+            "[Stale TrueNAS data](#stale-truenas-data)",
         ):
             with self.subTest(doc="TRUENAS.md", phrase=phrase):
                 self.assertIn(phrase, truenas_disk)
@@ -1688,10 +1680,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             .split("\n## ", 1)[0]
         )
         for phrase in (
-            "a filter-aware warning banner appears above the table",
+            "Banner above the table",
             "**Some replication job readings are stale.**",
-            "`Affected status, sync times, duration, and failure counts reflect the last successful Proxmox poll, not current conditions.`",
-            "hiding automatically when active filters narrow to current-only jobs or when live polling recovers",
+            "Status, sync times, duration and failure counts are then the last values received.",
+            "The warnings clear by themselves when polling resumes.",
         ):
             with self.subTest(doc="RECOVERY.md", phrase=phrase):
                 self.assertIn(phrase, recovery)
@@ -1774,12 +1766,12 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             .split("### Disabling TrueNAS integration", 1)[0]
         )
         for phrase in (
-            "**TrueNAS → Storage** (`/truenas/storage`) separates explicit collection failures from silent staleness with two independent, filter-aware warning banners above the table",
+            "**TrueNAS → Storage** (`/truenas/storage`)",
             "**Some TrueNAS storage readings are stale.**",
-            "`Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll, not current conditions.`",
+            "The figures on the affected rows are then from the last good poll, not current conditions.",
             "**Some TrueNAS storage collections failed.**",
-            "`Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll because Pulse could not refresh TrueNAS storage data. Check the affected TrueNAS connections in Settings.`",
-            "hiding independently when active status, storage type, or search filters narrow to current-only items or when live readings recover",
+            "Check that connection in **Settings → Infrastructure**",
+            "The banners cover only the rows on screen",
         ):
             with self.subTest(doc="TRUENAS.md", phrase=phrase):
                 self.assertIn(phrase, truenas)
@@ -1807,10 +1799,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             .split("\n## ", 1)[0]
         )
         for phrase in (
-            "**Proxmox → Mail Gateway** (`/proxmox/mail`) shows a filter-aware warning banner above the table whenever any displayed gateway has stale PMG readings",
+            "**Proxmox → Mail Gateway** (`/proxmox/mail`) then shows a banner above the table",
             "**Some Mail Gateway readings are stale.**",
-            "`Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful Mail Gateway poll, not current conditions.`",
-            "hiding automatically when active status or search filters narrow to current-only gateways or when live readings recover",
+            "Figures are from the last good poll, not current conditions.",
+            "The banner covers only the rows on screen.",
         ):
             with self.subTest(doc="MAIL_GATEWAY.md", phrase=phrase):
                 self.assertIn(phrase, pmg)
@@ -2161,10 +2153,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
     def test_temperature_monitoring_guide_documents_stale_and_poll_failed_disk_temperatures(self):
         doc = norm(doc_text("docs/TEMPERATURE_MONITORING.md"))
         for phrase in (
-            "retains the last-known reading rather than blanking it or raising a live **Running Hot** verdict",
-            "the affected disk row shows **Poll failed** (`Poll failed · <age>` when the last reading age is known) instead of **Stale** or **Stale data** while keeping **Replace Now** or **Needs Attention** visible",
-            "leads with **Poll failed. Retained last-known disk readings.** alongside any reported poll error (or **Stale data. Retained last-known disk readings.** for quiet staleness)",
-            "The drawer labels the retained value **Last known temperature** and defers temperature and SMART history charts as last-known values until live reporting recovers.",
+            "The old reading is labelled **Last known temperature** and never raises a live **Running Hot** verdict.",
+            "**Poll failed** means the last read failed. Open the disk to see the error.",
+            "A **Replace Now** or **Needs Attention** verdict stays visible.",
+            "The disk's temperature and SMART history charts wait until reporting recovers.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, doc)

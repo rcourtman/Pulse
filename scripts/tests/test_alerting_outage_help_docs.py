@@ -509,9 +509,9 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         self.assertEqual(vm_doc, vm_mirror)
         vm_norm = " ".join(vm_doc.split())
         for phrase in (
-            "Linked physical disks shown in a guest drawer follow the same freshness rules when their host agent or Proxmox source stops updating.",
-            "Clear stale disks switch from **Healthy** to an amber **Stale** verdict, while **Replace Now** and **Needs Attention** disks keep their fault verdict beside an inline amber **Stale data** cue.",
-            "Retained temperatures stay muted as last-known values without triggering live **Running Hot**, and opening the disk drawer displays an inline stale-readings warning and defers temperature and SMART history charts until live reporting recovers.",
+            "Disk readings from a linked Pulse Agent stay current even when the Proxmox reading is stale.",
+            "A disk marked **Replace Now** or **Needs Attention** keeps that verdict when its readings go stale.",
+            "An old temperature never counts as **Running Hot**, and the disk's temperature and SMART charts wait until fresh readings arrive.",
         ):
             with self.subTest(doc="VM_DISK_MONITORING.md", phrase=phrase):
                 self.assertIn(phrase, vm_norm)
@@ -523,7 +523,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         self.assertEqual(zfs_doc, zfs_mirror)
         zfs_norm = " ".join(zfs_doc.split())
         for phrase in (
-            "When a linked physical disk's host agent or Proxmox source goes stale, pool member details keep its retained temperature muted as a last-known reading without triggering live **Running Hot**, and clear the stale cue automatically once live reporting resumes.",
+            "An old disk temperature never counts as **Running Hot**.",
         ):
             with self.subTest(doc="ZFS_MONITORING.md", phrase=phrase):
                 self.assertIn(phrase, zfs_norm)
@@ -1302,7 +1302,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
                 self.assertIn(phrase, adaptive_doc)
 
         self.assertIn(
-            '`pulse_monitor_poll_inflight{instance_type="pbs"}` incremented until scheduler accounting, freshness accounting, and PBS publication return, so a poll waiting in finalization does not appear idle.',
+            "`pulse_monitor_poll_inflight{instance_type=\"pbs\"}` stays raised until a poll has completely finished.",
             pbs_norm,
         )
         self.assertIn(

@@ -29,12 +29,9 @@ class PhysicalDiskStaleHelpDocsTest(unittest.TestCase):
     def test_zfs_monitoring_documents_backend_health_disk_staleness_and_availability_exclusion(self) -> None:
         text = normalized_text("docs/ZFS_MONITORING.md")
         for phrase in (
-            "When a linked physical disk's host agent or Proxmox source goes stale, pool member details keep its retained temperature muted as a last-known reading without triggering live **Running Hot**, and clear the stale cue automatically once live reporting resumes.",
-            "The same stale qualification applies when backend health reports stale disk telemetry, while an availability-only probe stall does not mark a linked physical disk stale as long as its primary agent or Proxmox telemetry source remains online.",
-            "While the pool itself is still current, its drawer also names those disks in one **Disk data** row under **Worth checking**",
-            "hovering a stale member disk adds the same **Stale data:** reason.",
-            "When a linked physical disk instead reports an explicit collection failure, both the **Disk data** row under **Worth checking** (falling back to `Poll failed. Retained last-known disk readings.` when all affected disks failed with differing details) and hovering that member disk lead with **Poll failed.** instead of **Stale data:**.",
-            "A stale pool leaves that row out, because its **State** reason already covers every disk.",
+            "An old disk temperature never counts as **Running Hot**.",
+            "A failed availability check alone does not make a disk stale.",
+            "A pool can be current while one of its disks is not. The pool's details then list those disks in a **Disk data** row under **Worth checking**.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
@@ -96,9 +93,7 @@ class PhysicalDiskStaleHelpDocsTest(unittest.TestCase):
 
         text = normalized_text("docs/ZFS_MONITORING.md")
         for phrase in (
-            "live-ticking detail line naming up to three affected storage sources longest silence first",
-            "naming shared cluster pools by pool name instead of `Shared`",
-            "showing each source's last reading age, and counting any additional stale sources",
+            "Each banner names up to three sources: those Pulse has never read first, then the longest silence.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
@@ -130,21 +125,17 @@ class PhysicalDiskStaleHelpDocsTest(unittest.TestCase):
         vm_disk_mirror = (ROOT / "frontend-modern/public/docs/VM_DISK_MONITORING.md").read_bytes()
         self.assertEqual(vm_disk_mirror, (ROOT / "docs/VM_DISK_MONITORING.md").read_bytes())
         for phrase in (
-            "live-ticking silence age (`Stale · <age>` on desktop, stacked `Stale` and `<age>` on mobile, or `Stale data · <age>` on faulted rows)",
-            "rejecting pre-2000 zero timestamps and falling back to backend `telemetry_stale` age when unset",
-            'stale refresh age ticks live inside `aria-live="off"` within the status notice',
-            'wrap their live-ticking silence ages in `aria-live="off"`',
+            "**Stale**, with the banner **Some physical disk readings are stale.**",
+            "The labels clear by themselves when readings resume.",
         ):
             with self.subTest(doc="VM_DISK_MONITORING.md", phrase=phrase):
                 self.assertIn(phrase, vm_disk)
 
         zfs = normalized_text("docs/ZFS_MONITORING.md")
         for phrase in (
-            "compact live-ticking silence age (`Stale · <age>`)",
-            "`Stale data · <age>` when an age is known",
-            "rejecting pre-2000 zero timestamps and honouring backend `telemetry_stale` age when no timestamp is present",
-            "with its refresh age ticking live",
-            "with the refresh age ticking live while the drawer is open",
+            "Affected pools show **Stale** or **Stale data**.",
+            "A **Degraded**, **Faulted** or **Offline** pool keeps that state, and an open alert stays visible.",
+            "The warnings clear by themselves when readings resume.",
         ):
             with self.subTest(doc="ZFS_MONITORING.md", phrase=phrase):
                 self.assertIn(phrase, zfs)
@@ -175,9 +166,9 @@ class PhysicalDiskStaleHelpDocsTest(unittest.TestCase):
         zfs = normalized_text("docs/ZFS_MONITORING.md")
         for phrase in (
             "**Some storage pool collections failed.**",
-            "`Capacity, usage, and health for affected pools show the last successful poll because Pulse could not refresh storage data.`",
-            "keeping collection-failure precedence across merged records and Ceph pool consolidation so a stale source cannot hide a collection failure",
-            "each clears independently when filtered out or when live updates recover",
+            "Capacity, usage and health are then from the last good poll.",
+            "The last attempt to read storage failed. Affected pools show **Poll failed**.",
+            "The warnings clear by themselves when readings resume.",
         ):
             with self.subTest(doc="ZFS_MONITORING.md", phrase=phrase):
                 self.assertIn(phrase, zfs)
@@ -185,11 +176,11 @@ class PhysicalDiskStaleHelpDocsTest(unittest.TestCase):
         vm_disk = normalized_text("docs/VM_DISK_MONITORING.md")
         for phrase in (
             "**Some physical disk collections failed.**",
-            "`SMART health, temperature, and wear for affected disks show the last successful poll because Pulse could not refresh disk data.`",
-            "so a stale source cannot hide a collection failure",
-            "Both banners can appear together with independent live-ticking detail lines and clear independently when filtered out or when live updates recover.",
-            "When a disk reports an explicit collection failure, the affected disk row and linked guest physical disk show **Poll failed** instead of **Stale** or **Stale data**",
-            "the expanded disk drawer leads with **Poll failed.** and the reported poll error.",
+            "SMART health, temperature and wear are from the last good poll.",
+            "Pulse could not refresh the disk data. Open the disk to read the error.",
+            "The labels clear by themselves when readings resume.",
+            "A disk marked **Replace Now** or **Needs Attention** keeps that verdict when its readings go stale.",
+            "**Poll failed**, with the banner **Some physical disk collections failed.**",
         ):
             with self.subTest(doc="VM_DISK_MONITORING.md", phrase=phrase):
                 self.assertIn(phrase, vm_disk)
@@ -220,11 +211,8 @@ class PhysicalDiskStaleHelpDocsTest(unittest.TestCase):
         self.assertEqual(vm_disk_mirror, (ROOT / "docs/VM_DISK_MONITORING.md").read_bytes())
 
         for phrase in (
-            "Across **Workloads**, **Storage → Physical Disks**, and **Machines** (`/standalone/machines`), those live-ticking silence ages anchor to live Pulse server wall time rather than raw browser clock time.",
-            "same-origin non-cached HTTP `Date` headers (ignoring responses with `Age > 0`) and live WebSocket `pong` timestamps, never monitoring snapshot `lastUpdate` timestamps.",
-            "engaging above 2.5 seconds of measured skew and releasing below 1.5 seconds",
-            "keeps NTP-synced browsers at a `0 ms` offset",
-            "Published releases through `v6.10.0` do not yet include this server-clock anchoring.",
+            "Ages are measured against the Pulse server's clock, so a wrong clock on your computer does not change them.",
+            "Releases up to v6.10.0 used the browser's clock.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, vm_disk)
