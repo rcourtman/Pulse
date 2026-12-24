@@ -719,7 +719,7 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                               hideWhenRowTappableOnMobile={false}
                               onAction={() => toggleExpanded(target())}
                             />
-                            <span class="truncate text-sm font-medium text-base-content">
+                            <span class="min-w-0 text-sm font-medium text-base-content max-sm:whitespace-normal max-sm:wrap-anywhere sm:truncate">
                               {target().displayName}
                             </span>
                           </div>
