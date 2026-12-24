@@ -1634,8 +1634,10 @@ local controls do not establish hosted queue-time improvement or publication.
 ### Native helper verification follows helper-only changes
 
 Unified Agent Native Verification admits helper command, protocol, shared
-filesystem-prober and update-signature changes on both PRs and main, alongside
-the existing host wire paths. Its x64 and ARM64 Linux jobs run the full five
+filesystem-prober and update-signature changes on pull requests, alongside the
+existing host wire paths. `main` runs the whole matrix once a day, before the
+usual afternoon beta cut, instead of repeating it after every merge; that run
+catches a break that appears only once merged changes are combined. Its x64 and ARM64 Linux jobs run the full five
 helper-boundary packages with race detection and uncached, bounded tests, then
 build the actual helper command. A failing test or build is not advisory.
 `TestNativeHelperWorkflowCoversChangedSourceAndLinuxBoundaries` rejects each
@@ -9927,7 +9929,10 @@ the integration panel. New cross-language test dependencies belong here too.
 Frontend build, lint, type checking, the full unit suite, real-embed runtime,
 script smoke and browser evidence retain their usual checks. Dependency,
 shared TypeScript, installer and CI edits take their existing validation paths.
-Full Go runtime and benchmark coverage still run on the main push.
+Full Go runtime coverage still runs on the main push. Benchmarks run wherever
+Go test compilation does, on pull requests and on the main push: a change with
+no Go, module, benchmark-script or Build and Test input cannot move a Go
+benchmark, so both benchmark jobs are skipped together.
 
 Both backend matrices admit only three explicit classifier/compiler tuples:
 code=true/compile=true/success, code=true/compile=false/skipped, or
@@ -9939,14 +9944,15 @@ triage-only changes still expand those named checks and accept the deliberately
 skipped compiler. Frontend and independent secret-scan work do not wait for
 compilation; their existing audit rules remain unchanged.
 
-Post-merge pushes to `main` run at most three of the five API shards and four
-of the eight Core E2E browser shards concurrently. GitHub schedules the
-remaining shards as slots free up. This limits competition with open PRs on
-the shared hosted runners. Pull requests to `main` partition the full stable
-browser inventory across four runners so fewer jobs repeat browser setup.
-Playwright uses the expanded matrix size as its shard count. Branch pushes,
-release PRs and manual runs use eight browser partitions. Non-PR runs also
-exercise the probation tier. The five slots in the API matrix can run
+Post-merge pushes to `main` run at most three of the five API shards
+concurrently. GitHub schedules the remaining shards as slots free up. This
+limits competition with open PRs on the shared hosted runners. Pull requests
+and pushes to `main` partition the full stable browser inventory across four
+runners so fewer jobs repeat browser setup, and unit-test-only changes do not
+start the browsers. Playwright uses the expanded matrix size as its shard
+count. Release branch pushes, release PRs, manual runs and the twice-daily
+scheduled run on `main` use eight browser partitions, at most four at once for
+the scheduled run, and also exercise the probation tier, which gates nothing. The five slots in the API matrix can run
 concurrently on full-suite PRs, including the rest-2 worker on PRs to main.
 
 The API aggregate also requires successful classification and every expanded

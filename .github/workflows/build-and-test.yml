@@ -1634,7 +1634,9 @@ jobs:
   benchmarks:
     name: Benchmarks (shard ${{ matrix.shard }})
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.component_only != 'true'
+    # A change that no Go build can see has no benchmark to compare. It still
+    # took three runners from the shared limit to say so.
+    if: needs.changes.outputs.go_compile == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:
@@ -1817,7 +1819,7 @@ jobs:
   benchmarks-verdict:
     name: Benchmarks
     needs: [changes, benchmarks]
-    if: always() && needs.changes.outputs.code == 'true' && needs.changes.outputs.component_only != 'true'
+    if: always() && needs.changes.outputs.go_compile == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

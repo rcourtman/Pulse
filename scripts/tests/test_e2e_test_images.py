@@ -308,8 +308,9 @@ class E2EImageWorkflowTest(unittest.TestCase):
     def test_browser_commands_partition_the_entire_selected_matrix(self):
         consumer = job_block(WORKFLOW.read_text(), "e2e")
         selector = re.search(
-            r"shard: \$\{\{ fromJSON\(github.event_name == 'pull_request' && "
-            r"github.base_ref == 'main' && '([^']+)' \|\| '([^']+)'\) \}\}",
+            r"shard: \$\{\{ fromJSON\(\(\(github.event_name == 'pull_request' && "
+            r"github.base_ref == 'main'\) \|\| \(github.event_name == 'push' && "
+            r"github.ref == 'refs/heads/main'\)\) && '([^']+)' \|\| '([^']+)'\) \}\}",
             consumer,
         )
         self.assertIsNotNone(selector)
