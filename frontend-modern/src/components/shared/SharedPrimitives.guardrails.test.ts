@@ -814,8 +814,12 @@ describe('shared primitive guardrails', () => {
     expect(settingsPanelSource).toContain('px-2.5 py-2 sm:px-6 sm:py-4');
     expect(settingsPanelSource).toContain("'p-2.5 sm:p-6'");
     expect(settingsPanelSource).toContain("'space-y-3 sm:space-y-6'");
-    expect(featureGateSectionSource).toContain('flex items-center gap-2.5 sm:gap-4');
-    expect(featureGateSectionSource).toContain('line-clamp-2 text-[11px]');
+    expect(featureGateSectionSource).toContain('gap-2.5 sm:flex-row sm:items-center sm:gap-4');
+    // Phones have no hover to reveal a cut-off sentence, so only wider
+    // screens clamp the explanation.
+    expect(featureGateSectionSource).toContain('text-[11px] leading-snug');
+    expect(featureGateSectionSource).toContain('sm:line-clamp-2');
+    expect(featureGateSectionSource).not.toMatch(/(?<!:)line-clamp/);
   });
 
   it('keeps object drawers operator-first across platform implementations', () => {
