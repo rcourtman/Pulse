@@ -689,7 +689,8 @@ func TestHandleMetricsHistory_PresetRangeNeverDatesAReadingInTheFuture(t *testin
 			t.Fatalf("maxPoints=%d returned no points", maxPoints)
 		}
 		for i, point := range points {
-			if point.Timestamp > response.End {
+			// Up to a minute is allowed, so that short buckets keep a fixed time.
+			if point.Timestamp > response.End+time.Minute.Milliseconds() {
 				t.Errorf("maxPoints=%d: point %d is dated %s after the window ends", maxPoints, i,
 					time.Duration(point.Timestamp-response.End)*time.Millisecond)
 			}

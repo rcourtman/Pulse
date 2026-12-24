@@ -322,6 +322,16 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 	historyMaxPoints := chartapi.ParseWorkloadMaxPoints(query.Get("maxPoints"))
 	startMs := start.UnixMilli()
 	endMs := end.UnixMilli()
+	// A bucket is stamped at its midpoint, and the newest one is still filling,
+	// so on a long range its time can be hours ahead of now. No reading was
+	// taken after the window ends. Seconds of lead are left alone: moving those
+	// would give a stored reading a new time on every request.
+	withinWindow := func(tsMs int64) int64 {
+		if hasCustomWindow || tsMs-endMs > time.Minute.Milliseconds() {
+			return min(tsMs, endMs)
+		}
+		return tsMs
+	}
 	strictBudgetBucketSecs := func(firstTs, lastTs, initialBucket int64) int64 {
 		b := initialBucket
 		if b < 2 {
@@ -436,9 +446,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 			if hasCustomWindow && tsMs < startMs {
 				tsMs = startMs
 			}
-			// The newest bucket is still filling, so its midpoint can be hours
-			// ahead of now. No reading was taken after the window ends.
-			tsMs = min(tsMs, endMs)
+			tsMs = withinWindow(tsMs)
 			apiPoints = append(apiPoints, metricsHistoryPoint{
 				Timestamp: tsMs,
 				Value:     b.sum / float64(b.count),
@@ -455,8 +463,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 		apiPoints := make([]metricsHistoryPoint, len(points))
 		for i, p := range points {
 			apiPoints[i] = metricsHistoryPoint{
-				// A bucket is stamped at its midpoint; see buildHistoryPoints.
-				Timestamp: min(p.Timestamp.UnixMilli(), endMs),
+				Timestamp: withinWindow(p.Timestamp.UnixMilli()),
 				Value:     p.Value,
 				Min:       p.Min,
 				Max:       p.Max,
