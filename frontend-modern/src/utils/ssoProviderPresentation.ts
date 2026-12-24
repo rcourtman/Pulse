@@ -15,6 +15,18 @@ export interface SSOProviderSummaryLike {
   samlMetadataUrl?: string;
 }
 
+interface SSOAdminMappingLike {
+  type: SSOProviderType;
+  groupsClaim?: string;
+  groupRoleMappings?: Record<string, string>;
+}
+
+export interface SSOAdminAccessNotice {
+  message: string;
+  actionLabel: string;
+  field: 'groupRoleMappings' | 'groupsClaim';
+}
+
 export function getSSOProviderTypeLabel(type: SSOProviderType): string {
   return type === 'oidc' ? 'OIDC' : 'SAML';
 }
@@ -208,6 +220,37 @@ export function getSSOProviderSummary(provider: SSOProviderSummaryLike): string 
   }
 
   return provider.samlIdpEntityId || provider.samlMetadataUrl || '';
+}
+
+// Sign-in alone never grants administrator access. Report only what the saved
+// settings prove: a custom or hand-assigned role can still grant that access.
+export function getSSOAdminAccessNotice(
+  provider: SSOAdminMappingLike,
+): SSOAdminAccessNotice | null {
+  // OIDC reads no groups at all without a claim name. SAML can take its
+  // attribute from settings the provider list does not carry.
+  const readsNoGroups = provider.type === 'oidc' && !provider.groupsClaim?.trim();
+  const mapsAdmin = Object.entries(provider.groupRoleMappings ?? {}).some(
+    ([group, role]) => group.trim() !== '' && role === 'admin',
+  );
+  if (!mapsAdmin) {
+    return {
+      message: `No group is mapped to the admin role. People who sign in here do not become administrators unless another role gives them that access. In Group Role Mappings, add a group you trust, for example pulse-admins=admin.${
+        readsNoGroups ? ' Fill in Groups Claim too, or Pulse cannot see anyone’s groups.' : ''
+      }`,
+      actionLabel: 'Map an administrator group',
+      field: 'groupRoleMappings',
+    };
+  }
+  if (readsNoGroups) {
+    return {
+      message:
+        'A group is mapped to the admin role, but Groups Claim is blank, so Pulse cannot see anyone’s groups. Enter the claim your identity provider sends groups in, often groups.',
+      actionLabel: 'Set Groups Claim',
+      field: 'groupsClaim',
+    };
+  }
+  return null;
 }
 
 export function getSSOProviderCardClass(enabled: boolean): string {

@@ -93,13 +93,14 @@ class CloudMigrationDocsTest(unittest.TestCase):
     def test_cloud_availability_matches_docs_index_without_unscheduled_promises(self):
         text = " ".join(guide().split())
         docs_index = " ".join((ROOT / "docs/README.md").read_text(encoding="utf-8").split())
-        self.assertIn("Pulse Cloud is not generally available.", docs_index)
-        self.assertIn("Pulse Cloud is not generally available.", text)
-        self.assertIn("Ordinary self-hosted Pulse remains the primary installation path", text)
+        for doc in (docs_index, text):
+            self.assertIn("Pulse Cloud is open to managed service providers", doc)
+            self.assertIn("It is not generally available for individual installations", doc)
+        self.assertIn("To monitor your own systems, [install Pulse yourself](INSTALL.md).", text)
         self.assertIn("Custom domains are not supported.", text)
         self.assertNotIn("planned for a future release", text)
         self.assertIn("capped at Scale (40 client workspaces)", text)
-        self.assertIn("**Pulse Cloud hosted MSP** is live with a 14-day free trial", text)
+        self.assertIn("with a [14-day free trial](https://cloud.pulserelay.pro/cloud/msp/signup)", text)
         self.assertIn("cloud.pulserelay.pro/cloud/msp/signup", text)
         self.assertIn("cloud.pulserelay.pro/portal", text)
         self.assertIn("with no larger MSP plan today.", text)

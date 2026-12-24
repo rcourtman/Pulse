@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
-import type { JSX } from 'solid-js';
+import { createSignal, type JSX } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -399,6 +399,43 @@ describe('DockerContainersTable grouped sorting', () => {
 });
 
 describe('DockerContainersTable user sorting', () => {
+  it('keeps a column that live data added until a filter changes', async () => {
+    window.history.replaceState(null, '', '/');
+    const alpha = (docker: Resource['docker'] = {}) =>
+      makeContainer({ id: 'alpha', host: 'host-a', docker: { uptimeSeconds: 3600, ...docker } });
+    const bravo = makeContainer({ id: 'bravo', host: 'host-a', docker: { uptimeSeconds: 3600 } });
+    const [resources, setResources] = createSignal<Resource[]>([alpha(), bravo]);
+    render(() => (
+      <Router>
+        <Route
+          path="/"
+          component={() => (
+            <DockerContainersTable
+              resources={resources()}
+              emptyIcon={<span />}
+              emptyTitle="No containers"
+              emptyDescription="No containers"
+              showToolbar
+            />
+          )}
+        />
+      </Router>
+    ));
+    const headers = () => screen.getAllByRole('columnheader').map((header) => header.textContent);
+    const calm = headers();
+    expect(calm.some((label) => label?.includes('State'))).toBe(false);
+
+    setResources([alpha({ health: 'starting' }), bravo]);
+    const checking = headers();
+    expect(checking.some((label) => label?.includes('State'))).toBe(true);
+
+    setResources([alpha({ health: 'healthy' }), bravo]);
+    expect(headers()).toEqual(checking);
+
+    fireEvent.input(screen.getByPlaceholderText(/search/i), { target: { value: 'bravo' } });
+    await waitFor(() => expect(headers()).toEqual(calm));
+  });
+
   it('sorts within host groups without changing the group order', () => {
     const { container } = renderTable();
 
@@ -496,5 +533,62 @@ describe('DockerContainersTable user sorting', () => {
       'bravo',
       'yankee',
     ]);
+  });
+});
+
+describe('DockerContainersTable host filter', () => {
+  const alpha = makeContainer({ id: 'alpha', host: 'host-a' });
+  const bravo = makeContainer({ id: 'bravo', host: 'host-b' });
+  const charlie = makeContainer({ id: 'charlie', host: 'host-c' });
+  const addFilter = () => screen.queryByRole('combobox', { name: 'Filter' });
+
+  it('follows the second host as it arrives and leaves', () => {
+    const [rows, setRows] = createStore([alpha]);
+    renderTable(rows, true);
+    expect(addFilter()).not.toBeInTheDocument();
+
+    setRows([alpha, bravo]);
+    expect(addFilter()).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Host: host-b' })).toBeInTheDocument();
+
+    setRows(reconcile([alpha]));
+    expect(addFilter()).not.toBeInTheDocument();
+  });
+
+  it('keeps an open value list and its typed query through resource updates', async () => {
+    const [rows, setRows] = createStore([alpha, bravo]);
+    renderTable(rows, true);
+    fireEvent.change(addFilter()!, {
+      target: {
+        value: screen.getByRole<HTMLOptionElement>('option', { name: 'Host: host-a' }).value,
+      },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /^Host:/ }));
+    const query = screen.getByRole('textbox', { name: 'Filter Host values' });
+    fireEvent.input(query, { target: { value: 'host-' } });
+
+    setRows([alpha, bravo, charlie]);
+
+    expect(screen.getByRole('textbox', { name: 'Filter Host values' })).toBe(query);
+    expect(query).toHaveValue('host-');
+    expect(screen.getByRole('option', { name: 'host-c' })).toBeInTheDocument();
+  });
+
+  it('keeps a selected host removable when it is the only host left', async () => {
+    const [rows, setRows] = createStore([alpha, bravo]);
+    const { container } = renderTable(rows, true);
+    fireEvent.change(addFilter()!, {
+      target: {
+        value: screen.getByRole<HTMLOptionElement>('option', { name: 'Host: host-a' }).value,
+      },
+    });
+    await screen.findByRole('button', { name: 'Remove Host filter' });
+
+    setRows(reconcile([bravo]));
+    expect(visibleRowOrder(container)).not.toContain('bravo');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Host filter' }));
+    await waitFor(() => expect(visibleRowOrder(container)).toContain('bravo'));
+    expect(addFilter()).not.toBeInTheDocument();
   });
 });

@@ -2395,6 +2395,19 @@ func TestResourceFromPBSDatastoreRaisesIncidentForFailedSync(t *testing.T) {
 	}
 }
 
+// A push job copies the datastore out, so the message must not say it copies in.
+func TestResourceFromPBSDatastorePushSyncNamesItsTarget(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 20, 6, 0, 0, 0, time.UTC)
+	sync := pbsJobEvidence("s-push", "sync", "main", "critical", now.Add(-time.Hour))
+	sync.Remote, sync.SyncDirection = "offsite", "push"
+	instance := models.PBSInstance{ID: "pbs-1", Name: "pbs-main", LastSeen: now, JobHealthEvidence: []models.PBSJobHealthEvidence{sync}}
+	main, _ := resourceFromPBSDatastore(instance, models.PBSDatastore{Name: "main", Status: "available", Total: 100, Used: 10})
+	if len(main.Incidents) != 1 || main.Incidents[0].Summary != "Sync job s-push failed on datastore main (copying to offsite)" {
+		t.Fatalf("incidents = %+v", main.Incidents)
+	}
+}
+
 func TestHostReportCadenceFollowsEachResource(t *testing.T) {
 	t.Parallel()
 	now := time.Now().UTC()

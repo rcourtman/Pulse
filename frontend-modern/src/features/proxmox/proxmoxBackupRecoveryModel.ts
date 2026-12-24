@@ -122,6 +122,7 @@ export interface ProxmoxBackupRecoveryModel {
     unprotected: number;
     unknown: number;
     excluded: number;
+    /** Backup targets, so unmatched groups are left out. */
     withPBS: number;
     /** Completed restore points only; completion is not a successful restore or thaw. */
     recoverableArtifacts: number;
@@ -926,10 +927,12 @@ export function buildProxmoxBackupRecoveryModel(
       unprotected: coverageRows.filter((row) => row.posture === 'unprotected').length,
       unknown: coverageRows.filter((row) => row.posture === 'unknown').length,
       excluded: coverageRows.filter((row) => row.posture === 'excluded').length,
-      withPBS: coverageRows.filter((row) =>
-        row.artifacts.some(
-          (artifact) => artifact.sourceKind === 'pbs' && isCompletedRecoveryArtifact(artifact),
-        ),
+      withPBS: coverageRows.filter(
+        (row) =>
+          !row.isOrphaned &&
+          row.artifacts.some(
+            (artifact) => artifact.sourceKind === 'pbs' && isCompletedRecoveryArtifact(artifact),
+          ),
       ).length,
       recoverableArtifacts: completedArtifacts.length,
       runningArtifacts: artifacts.filter((artifact) => artifact.running).length,

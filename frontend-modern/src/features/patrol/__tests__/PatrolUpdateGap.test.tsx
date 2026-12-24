@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PatrolUpdateStatus } from '@/api/patrol';
@@ -16,9 +16,6 @@ vi.mock('@/components/shared/EnableRemoteCommandsDialog', () => ({
   default: (props: { target: { hostName: string }; onClose: () => void }) => (
     <button onClick={() => props.onClose()}>Commands on {props.target.hostName}</button>
   ),
-}));
-vi.mock('@/features/softwareUpdates/UpdateSetupDialog', () => ({
-  default: () => <p>Update checks guide</p>,
 }));
 
 import { PatrolUpdateGap } from '../PatrolUpdateGap';
@@ -53,10 +50,20 @@ describe('PatrolUpdateGap', () => {
     expect(changed).toHaveBeenCalledOnce();
   });
 
-  it('shows how to turn on update checks', async () => {
-    show({ fix: 'update_checks', fix_host_id: 'agent:pve' });
+  it('shows how to turn on update checks, without the unreleased Software updates page', async () => {
+    const changed = vi.fn();
+    show({ fix: 'update_checks', fix_host_id: 'agent:pve' }, changed);
     fireEvent.click(screen.getByRole('button', { name: 'Turn on update checks' }));
-    expect(await screen.findByText('Update checks guide')).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: 'Turn on update checks' });
+    for (const button of within(dialog).getAllByRole('button', { expanded: false })) {
+      fireEvent.click(button);
+    }
+    expect(dialog).toHaveTextContent('PULSE_ENABLE_APT_UPDATE_CHECKS=');
+    // Parts of the Software updates guide itself, not of the shared instructions.
+    expect(dialog).not.toHaveTextContent(/connect each machine|container images|this guide/i);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(changed).toHaveBeenCalledOnce();
   });
 
   it('leads to the agent installer', () => {

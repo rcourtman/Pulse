@@ -93,6 +93,13 @@ func matchZFSPoolForStorage(storage models.Storage, zfsPoolMap map[string]*model
 	if isInherentlySharedStorageType(storage.Type) {
 		return nil
 	}
+	// LVM and btrfs storage has its own volume manager. A default ext4 install
+	// with one extra ZFS pool would otherwise show local-lvm as degraded
+	// whenever that unrelated pool is.
+	switch strings.ToLower(strings.TrimSpace(storage.Type)) {
+	case "lvm", "lvmthin", "btrfs":
+		return nil
+	}
 
 	normalizedPools := make(map[string]*models.ZFSPool, len(zfsPoolMap))
 	var solePool *models.ZFSPool
@@ -702,7 +709,10 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 
 	// Record metrics and check alerts for all storage devices
 	for _, storage := range allStorage {
-		if m.metricsHistory != nil && !shouldSkipNativeMockStateMetricWrites() {
+		// PVE reports zero capacity for a storage it could not activate, and a
+		// retained row was not read in this poll. Neither is a usage reading.
+		capacityRead := storage.Total > 0 && storage.LastSeen.Equal(startTime)
+		if capacityRead && m.metricsHistory != nil && !shouldSkipNativeMockStateMetricWrites() {
 			timestamp := time.Now()
 			m.metricsHistory.AddStorageMetric(storage.ID, "usage", storage.Usage, timestamp)
 			m.metricsHistory.AddStorageMetric(storage.ID, "used", float64(storage.Used), timestamp)

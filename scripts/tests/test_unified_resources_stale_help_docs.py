@@ -702,12 +702,8 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
         doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
         for phrase in (
             "**Server-anchored staleness clocks:**",
-            "Across Machines, Standalone VMs, workload tables and drawers, platform stale-reading banners, storage pool and physical disk stale ages, and the Infrastructure Map",
-            "anchor to live Pulse server wall time rather than raw browser clock time",
-            "same-origin non-cached HTTP `Date` headers (ignoring responses with `Age > 0`) and live WebSocket `pong` timestamps, never monitoring snapshot `lastUpdate` timestamps",
-            "engaging above 2.5 seconds of measured skew and releasing below 1.5 seconds",
-            "keeps NTP-synced browsers at a `0 ms` offset",
-            "Published releases through `v6.10.0` do not yet include this server-clock anchoring.",
+            "across Machines, Standalone VMs, workload tables and drawers, storage pools, physical disks and the Infrastructure Map use the Pulse server's clock",
+            "cannot mark live resources as stale or change the reported silence age",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, doc)

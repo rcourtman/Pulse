@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "39bc7ba239cce02346486139ca05b55195db450f",
+  "verified_at": "2026-12-24T10:23:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsCoverageStrip.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsCoverageStrip.tsx": "549a4f731a65c441c13b3767d0af87326fa2b9935791fef1c8f18011eed9a5e3",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "9950c0057299c6e65ffa90a084a3865167e94fbbd5db82f04aab4c71e0af0385"
+  },
+  "routes": [
+    "/proxmox/backups/coverage",
+    "/proxmox/backups/date"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "Vite dev server of this branch in front of a mock backend with 929 guests and one stale Proxmox node (pve22). Same script run against the main build on the same backend.",
+    "Before: main showed Protected at last read 457 (49%) and no current protected row. After: Protected 448 in green and Protected at last read 9 in grey, at both widths, with the stale banner, the 457 / 929 header total and the red header dot unchanged.",
+    "No horizontal overflow at either width; desktop card screenshot inspected."
+  ],
+  "interactions": [
+    "Open Coverage and read the Backup health rows at both widths.",
+    "At desktop, search for stale and choose the Protected filter: the table lists 9 of 932 targets, matching the new row.",
+    "Open By date at both widths and read the same row."
+  ]
+}

@@ -20129,14 +20129,14 @@ func TestContract_AgentSubstrateDocReflectsCurrentMCPOnboarding(t *testing.T) {
 	doc := string(source)
 	normalized := strings.Join(strings.Fields(doc), " ")
 	for _, required := range []string{
-		"Settings, then API Access, then Agent integrations",
+		"Settings, then Pulse Intelligence, then External agents",
 		"lists the declared capabilities by category",
 		"surface contract and affordance badges",
 		"method, path, scope, and stable error codes",
 		"client-ready `pulse-mcp` configuration snippets",
 		"OpenCode's native `opencode.json` shape",
 		"`mcpServers` shape used by Claude-style clients",
-		"API tokens are minted on the same tab",
+		"To start read-only, create a token there with only `monitoring:read` instead.",
 		"`cmd/pulse-mcp`",
 		"projects each manifest capability into one MCP tool",
 		"`--emit-notifications`",

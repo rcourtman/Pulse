@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "a5b0a683139c9a9ac2ce459a09b83597cd00b47b",
+  "verified_at": "2026-12-24T12:56:40Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/SSOProvidersPanel.tsx",
+    "frontend-modern/src/utils/ssoProviderPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/SSOProvidersPanel.tsx": "fcf3265dac40d0ceabf947db8f767b7f0d2551a1d570f56359ba50025d02c9ad",
+    "frontend-modern/src/utils/ssoProviderPresentation.ts": "daa7443813fbe34de274e82d93fe89da9d5f5de67696afaf66c774814979aacb"
+  },
+  "routes": [
+    "/settings/security-sso"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production builds of the base and of this change with the same stubbed provider list. Chromium at 1440x1000 in light, and at 390x844 in dark with touch. No page errors and no page-level horizontal overflow.",
+    "Enabled OIDC provider with no mappings: the card warns that no group is mapped to the admin role and says to fill in Groups Claim too. The base build shows nothing.",
+    "Enabled OIDC provider that maps an admin group but has a blank Groups Claim: the card says the claim is blank.",
+    "Enabled OIDC provider with an admin mapping and a claim, and a switched-off provider: no warning.",
+    "Stubbed evidence only: no real Pulse server or identity provider was used. SAML cards are covered by unit tests, not in the browser."
+  ],
+  "interactions": [
+    "Chose Map an administrator group: the provider dialog opened with advanced options shown and focus on Group Role Mappings, visible at both widths.",
+    "Chose Set Groups Claim: focus landed on Groups Claim, visible at both widths."
+  ]
+}

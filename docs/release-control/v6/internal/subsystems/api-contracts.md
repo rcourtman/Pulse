@@ -3871,7 +3871,10 @@ payload shape change when the portal presents compact client rows.
     `backupsFromPBS` boolean for `type:"pve"` only and answers 400 for any other
     type before it mints a token; it appends `--proxmox-backups-from-pbs` to the
     command, and an absent or false value leaves the command unchanged. The
-    Proxmox VE dialog sends that field and `backupPerms` from one choice. PBS
+    Proxmox VE dialog sends that field and `backupPerms` from one choice.
+    Manual Token Setup shows the same choice but sends neither field: it only
+    hides the `/storage` command from the copied steps. The dialog finds
+    connected PBS servers in the node list it already loads, not a new request. PBS
     scripts must grant `Audit` to both `pulse-monitor@pbs` and the
     concrete token id. Browser/runtime setup callers must not fork this into
     token-shared, token-unprivileged, or user-only ACL variants. For PVE,

@@ -212,8 +212,7 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
         doc = normalized(alerting_doc)
         for token in (
             "local SMTP send rate limit defaulting to **60 emails per minute** when unset",
-            "stops immediately in the transport layer with `rate_limited` and hands the queue the one-minute window reset (rounded up to a whole second) as the retry delay",
-            "published releases through v6.10.0 do not yet include this window-reset deferral",
+            "the delivery stops with `rate_limited` and the queue sends it again when the next minute starts, rather than spending its retries within the same minute",
             "**Rate limited:** either the destination provider asked Pulse to slow down, or the delivery hit Pulse's own local per-minute send cap (**60 emails per minute** by default for SMTP, or **10 requests per minute** per webhook URL)",
             "Queued SMTP bursts past the local cap defer to the one-minute window reset (rounded up to a whole second), and webhooks retry through the queue.",
         ):
@@ -430,7 +429,7 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
 
         for token in (
             "When a session can open **Alerts → Thresholds** or **Alerts → Schedule** without alert-policy write capability, Pulse shows an inline notice that distinguishes a read-only session from one missing `monitoring:write`.",
-            "Saved thresholds, **Alert Delay (s)** disclosure panels, overrides, notes, and schedule settings stay readable while inputs, tag filters, **Reset defaults**, bulk-edit controls, row Edit/Timer/Revert actions, pair-validation quick-fix buttons, and schedule controls are disabled or hidden.",
+            "Saved thresholds, **Alert Delay (s)** disclosure panels, overrides, notes, and schedule settings stay readable while inputs, tag filters, **Reset to factory defaults**, bulk-edit controls, row Edit/Timer/Revert actions, pair-validation quick-fix buttons, and schedule controls are disabled or hidden.",
         ):
             with self.subTest(doc="ALERTING.md", token=token):
                 self.assertIn(token, alerting_text)

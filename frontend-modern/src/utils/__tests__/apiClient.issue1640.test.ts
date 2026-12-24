@@ -18,14 +18,14 @@ const NGINX_GATEWAY_TIMEOUT = [
 describe('apiErrorFromResponse never surfaces raw HTML (#1640)', () => {
   it('replaces an HTML proxy error page with a generic status message', async () => {
     const error = await apiErrorFromResponse(new Response(NGINX_GATEWAY_TIMEOUT, { status: 504 }));
-    expect(error.message).toBe('Request failed with status 504');
+    expect(error.message).toMatch(/did not confirm this request \(status 504\)/);
     expect(error.message).not.toContain('<');
     expect(error.status).toBe(504);
   });
 
   it('replaces a long non-JSON body with a generic status message', async () => {
     const error = await apiErrorFromResponse(new Response('x'.repeat(500), { status: 502 }));
-    expect(error.message).toBe('Request failed with status 502');
+    expect(error.message).toMatch(/did not confirm this request \(status 502\)/);
   });
 
   it('keeps a short plain-text body as the message', async () => {
@@ -44,7 +44,7 @@ describe('apiErrorFromResponse never surfaces raw HTML (#1640)', () => {
         status: 504,
       }),
     );
-    expect(markup.message).toBe('Request failed with status 504');
+    expect(markup.message).toMatch(/did not confirm this request \(status 504\)/);
   });
 
   it('still prefers a JSON error payload over any fallback handling', async () => {

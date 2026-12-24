@@ -97,7 +97,7 @@ class ConfigurationAuthDocsTest(unittest.TestCase):
         for expected in ("Never overwrite an existing authentication file",
                          "Do not source it", "leave PULSE_AUTH_USER and PULSE_AUTH_PASS unset",
                          "API_TOKEN and API_TOKENS are ignored in v6",
-                         "Settings > API Access", "complete bcrypt hash",
+                         "Settings > Security > API Access", "complete bcrypt hash",
                          "does not remove a", "plaintext password from Docker's environment"):
             self.assertIn(expected, text)
         # The template sends readers to existing, source-verified recipes;

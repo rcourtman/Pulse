@@ -1,171 +1,24 @@
 # Upgrade to Pulse v6
 
-This guide covers the v5-to-v6 migration and its compatibility changes. For
-updates within v6, use [Updating Pulse](AUTO_UPDATE.md); the historical packets
-below are context, not an instruction to install an old version or downgrade.
+This guide covers moving from Pulse v5 to v6, and what changes when you do. For
+updates within v6, use [Updating Pulse](AUTO_UPDATE.md).
+
 Choose an actually [published software release](https://github.com/rcourtman/Pulse/releases),
-not a draft, source tag or Helm-chart asset. Keep the existing runtime edition:
-public Community downloads do not replace a private Pro build.
+not a draft, source tag or Helm-chart asset. The notes for every release are on
+that page. Keep the existing runtime edition: public Community downloads do not
+replace a private Pro build.
+
+For the current v6 beta packet, see:
+
+- `docs/releases/RELEASE_NOTES_v6.12.0-beta.1.md`
+- `docs/releases/V6_CHANGELOG_v6.12.0-beta.1.md`
 
 For the current stable v6 packet, see:
 
 - `docs/releases/RELEASE_NOTES_v6.11.0.md`
 - `docs/releases/V6_CHANGELOG_v6.11.0.md`
 
-For the preceding stable v6 packet, see:
-
-- `docs/releases/RELEASE_NOTES_v6.10.0.md`
-- `docs/releases/V6_CHANGELOG_v6.10.0.md`
-
-For the earlier stable v6 packet, see:
-
-- `docs/releases/RELEASE_NOTES_v6.9.0.md`
-- `docs/releases/V6_CHANGELOG_v6.9.0.md`
-
-For the earlier stable v6 packet, see:
-
-- `docs/releases/RELEASE_NOTES_v6.8.0.md`
-- `docs/releases/V6_CHANGELOG_v6.8.0.md`
-
-For the earlier stable v6 packet, see:
-
-- `docs/releases/RELEASE_NOTES_v6.7.0.md`
-- `docs/releases/V6_CHANGELOG_v6.7.0.md`
-
-For the earlier stable v6 packet, see:
-
-- `docs/releases/RELEASE_NOTES_v6.6.0.md`
-- `docs/releases/V6_CHANGELOG_v6.6.0.md`
-
-For the earlier stable v6 packet, see:
-
-- `docs/releases/RELEASE_NOTES_v6.5.0.md`
-- `docs/releases/V6_CHANGELOG_v6.5.0.md`
-
-For the earlier stable v6 packet, see:
-
-- `docs/releases/RELEASE_NOTES_v6.4.1.md`
-- `docs/releases/V6_CHANGELOG_v6.4.1.md`
-
-For the earlier stable v6 packet, see:
-
-- `docs/releases/RELEASE_NOTES_v6.4.0.md`
-- `docs/releases/V6_CHANGELOG_v6.4.0.md`
-
-The `v6.4.2` packet was tagged but never published; its changes ship through the v6.4.3 candidate line:
-
-- `docs/releases/RELEASE_NOTES_v6.4.2.md`
-- `docs/releases/V6_CHANGELOG_v6.4.2.md`
-
-For the earlier stable v6 packet, see:
-
-- `docs/releases/RELEASE_NOTES_v6.3.2.md`
-- `docs/releases/V6_CHANGELOG_v6.3.2.md`
-
-For the preceding v6.4 release candidate packet, see:
-
-- `docs/releases/RELEASE_NOTES_v6.4.0-rc.13.md`
-- `docs/releases/V6_CHANGELOG_v6.4.0-rc.13.md`
-
-For the earlier stable v6 packet, see:
-
-- `docs/releases/RELEASE_NOTES_v6.3.1.md`
-- `docs/releases/V6_CHANGELOG_v6.3.1.md`
-
-For the earlier v6.4 release candidate packet, see:
-
-- `docs/releases/RELEASE_NOTES_v6.4.0-rc.12.md`
-- `docs/releases/V6_CHANGELOG_v6.4.0-rc.12.md`
-
-For earlier v6.4 release candidate packets, see:
-- `docs/releases/RELEASE_NOTES_v6.4.0-rc.11.md`
-- `docs/releases/V6_CHANGELOG_v6.4.0-rc.11.md`
-- `docs/releases/RELEASE_NOTES_v6.4.0-rc.10.md`
-- `docs/releases/V6_CHANGELOG_v6.4.0-rc.10.md`
-- `docs/releases/RELEASE_NOTES_v6.4.0-rc.9.md`
-- `docs/releases/V6_CHANGELOG_v6.4.0-rc.9.md`
-
-- `docs/releases/RELEASE_NOTES_v6.4.0-rc.8.md`
-- `docs/releases/V6_CHANGELOG_v6.4.0-rc.8.md`
-- `docs/releases/RELEASE_NOTES_v6.4.0-rc.7.md`
-- `docs/releases/V6_CHANGELOG_v6.4.0-rc.7.md`
-- `docs/releases/RELEASE_NOTES_v6.4.0-rc.6.md`
-- `docs/releases/V6_CHANGELOG_v6.4.0-rc.6.md`
-
-- `docs/releases/RELEASE_NOTES_v6.4.0-rc.5.md`
-- `docs/releases/V6_CHANGELOG_v6.4.0-rc.5.md`
-- `docs/releases/RELEASE_NOTES_v6.4.0-rc.4.md`
-- `docs/releases/V6_CHANGELOG_v6.4.0-rc.4.md`
-- `docs/releases/RELEASE_NOTES_v6.4.0-rc.3.md`
-- `docs/releases/V6_CHANGELOG_v6.4.0-rc.3.md`
-- `docs/releases/RELEASE_NOTES_v6.4.0-rc.2.md`
-- `docs/releases/V6_CHANGELOG_v6.4.0-rc.2.md`
-- `docs/releases/RELEASE_NOTES_v6.4.0-rc.1.md`
-- `docs/releases/V6_CHANGELOG_v6.4.0-rc.1.md`
-
-For earlier stable v6.2 packets, see:
-
-- `docs/releases/RELEASE_NOTES_v6.2.1.md`
-- `docs/releases/V6_CHANGELOG_v6.2.1.md`
-
-For historical v6.3 release candidate packets, see:
-
-- `docs/releases/RELEASE_NOTES_v6.3.0-rc.6.md`
-- `docs/releases/V6_CHANGELOG_v6.3.0-rc.6.md`
-
-- `docs/releases/RELEASE_NOTES_v6.2.0.md`
-- `docs/releases/V6_CHANGELOG_v6.2.0.md`
-
-For historical v6.2 support release candidate packets, see:
-
-- `docs/releases/RELEASE_NOTES_v6.2.2-rc.2.md`
-- `docs/releases/V6_CHANGELOG_v6.2.2-rc.2.md`
-- `docs/releases/RELEASE_NOTES_v6.2.2-rc.1.md`
-- `docs/releases/V6_CHANGELOG_v6.2.2-rc.1.md`
-- `docs/releases/RELEASE_NOTES_v6.2.0-rc.11.md`
-- `docs/releases/V6_CHANGELOG_v6.2.0-rc.11.md`
-
-- `docs/releases/RELEASE_NOTES_v6.2.0-rc.10.md`
-- `docs/releases/V6_CHANGELOG_v6.2.0-rc.10.md`
-- `docs/releases/RELEASE_NOTES_v6.2.0-rc.9.md`
-- `docs/releases/V6_CHANGELOG_v6.2.0-rc.9.md`
-- `docs/releases/RELEASE_NOTES_v6.2.0-rc.8.md`
-- `docs/releases/V6_CHANGELOG_v6.2.0-rc.8.md`
-- `docs/releases/RELEASE_NOTES_v6.2.0-rc.7.md`
-- `docs/releases/V6_CHANGELOG_v6.2.0-rc.7.md`
-- `docs/releases/RELEASE_NOTES_v6.2.0-rc.6.md`
-- `docs/releases/V6_CHANGELOG_v6.2.0-rc.6.md`
-- `docs/releases/RELEASE_NOTES_v6.2.0-rc.5.md`
-- `docs/releases/V6_CHANGELOG_v6.2.0-rc.5.md`
-- `docs/releases/RELEASE_NOTES_v6.2.0-rc.4.md`
-- `docs/releases/V6_CHANGELOG_v6.2.0-rc.4.md`
-- `docs/releases/RELEASE_NOTES_v6.2.0-rc.3.md`
-- `docs/releases/V6_CHANGELOG_v6.2.0-rc.3.md`
-- `docs/releases/RELEASE_NOTES_v6.2.0-rc.2.md`
-- `docs/releases/V6_CHANGELOG_v6.2.0-rc.2.md`
-- `docs/releases/RELEASE_NOTES_v6.2.0-rc.1.md`
-- `docs/releases/V6_CHANGELOG_v6.2.0-rc.1.md`
-
-For earlier stable v6 packets and rollout references, see:
-
-- `docs/releases/RELEASE_NOTES_v6.1.2.md`
-- `docs/releases/V6_CHANGELOG_v6.1.2.md`
-
-- `docs/releases/RELEASE_NOTES_v6.1.1.md`
-- `docs/releases/V6_CHANGELOG_v6.1.1.md`
-- `docs/releases/RELEASE_NOTES_v6.1.0.md`
-- `docs/releases/V6_CHANGELOG_v6.1.0.md`
-- `docs/releases/RELEASE_NOTES_v6.0.5.md`
-- `docs/releases/V6_CHANGELOG_v6.0.5.md`
-- `docs/releases/RELEASE_NOTES_v6.0.4.md`
-- `docs/releases/V6_CHANGELOG_v6.0.4.md`
-- `docs/releases/RELEASE_NOTES_v6.0.3.md`
-- `docs/releases/V6_CHANGELOG_v6.0.3.md`
-- `docs/releases/RELEASE_NOTES_v6.md`
-- `docs/releases/V6_CHANGELOG.md`
-
-The published GitHub release is the authority for what users can install as
-stable. The v6.0.0 cutover recorded v5.1.35 as its rollback target; that
+Older release notes name v5.1.35 as the version to return to from v6.0.0. That
 historical choice is not a safe downgrade procedure for a current installation.
 
 ## Before You Upgrade
@@ -182,27 +35,26 @@ historical choice is not a safe downgrade procedure for a current installation.
 - Choose a maintenance window: updates interrupt monitoring and alert delivery.
   Arrange independent coverage. Do not update during a backup, freeze/thaw or
   an unresponsive-workload incident; use the [backup safety precaution](VM_DISK_MONITORING.md#backup-safety)
-  before restoring paused monitoring. When rebooting a host that runs Pulse
-  itself, active `resource_and_descendants` maintenance windows on current
-  builds publish missing Proxmox VE/PBS poll resources before alert evaluation
-  and resolve unpublished Docker container ancestry across host continuity and
-  linked Proxmox VMs or nodes so startup alerts stay suppressed.
+  before restoring paused monitoring. If you reboot a host that runs Pulse
+  itself, an active `resource_and_descendants` maintenance window keeps startup
+  alerts suppressed for the Proxmox VE, PBS and Docker resources it covers.
 - Open **Settings → System → Updates** and review the upgrade checks on the
-  update plan (`GET /api/updates/plan`). Alongside the server update path and
-  agent continuity checks, Pulse checks `agent-migration-security` (warning
-  when v5 or legacy agents still need a first-hop automatic migration over
-  HTTPS or a trusted local network before v6 signature and self-test checks
-  apply), `agent-token-scopes` (blocking readiness when registered agents have
-  no loaded `agent:report` token or all loaded agent reporting tokens are
-  expired, and warning when any expires within 14 days), and on Docker
-  deployments `container-data-persistence` (warning when `/proc/self/mountinfo`
-  shows the data directory is on the container root filesystem). If
-  `GET /api/updates/plan` cannot be loaded, the update banner shows **Update
+  update plan (`GET /api/updates/plan`). Besides the server update path and
+  agent continuity, Pulse checks:
+  - `agent-migration-security`: warns when v5 or legacy agents still need a
+    first-hop automatic migration. Keep that first update on HTTPS or a trusted
+    local network, because v6 signature and self-test checks apply only after it.
+  - `agent-token-scopes`: blocks the update when registered agents have no loaded
+    `agent:report` token, or when all of those tokens have expired. It warns when
+    any expires within 14 days.
+  - `container-data-persistence` (Docker only): warns when `/proc/self/mountinfo`
+    shows the data directory is on the container root filesystem.
+
+  If `GET /api/updates/plan` cannot be loaded, the update banner shows **Update
   check incomplete** and **Could not load update instructions or upgrade
-  checks** with an inline **Retry** button so you can re-fetch the plan without
-  reloading. These checks
-  describe the currently reported fleet and server update path, not every
-  installed agent's continuity or convergence.
+  checks**. Select **Retry** to load the plan again. These checks describe the
+  agents that currently report and the server update path. They do not prove that
+  every installed agent will carry on or upgrade.
 - If the instance uses SSO without a configured local administrator, verify the
   trusted IdP group's existing built-in `admin` mapping before upgrading. SSO
   authentication alone does not grant instance-administrator access; an unmapped,
@@ -309,17 +161,20 @@ command, URL or report.
   release or a completed download. `GET /api/version` reports the server version;
   a valid signature is not completed installation or healthy operation.
 - Observe ordinary polling, current readings and their original source/time.
+
   An amber **Updates stalled** badge in the header means `GET /api/health`
   reported `websocketStateStalled: true` on a standalone server (the backend is
   reachable, but live dashboard state updates are stalled), and **Waiting for
-  data** means the WebSocket connected before the first snapshot arrived. If
-  the **Connecting to Pulse** screen waits longer than 10 seconds before the
+  data** means the WebSocket connected before the first snapshot arrived.
+
+  If the **Connecting to Pulse** screen waits longer than 10 seconds before the
   workspace opens, it checks `GET /api/health` itself and distinguishes a
   stalled state build (`The Pulse server is responding, but preparing dashboard
   data has been stalled for at least 30 seconds.`) from an unanswered health
   check (`Pulse did not answer its health check. The server may be stopped,
   still starting or unreachable from this browser.`), with **Open
   troubleshooting guide** linked to the static `/docs/TROUBLESHOOTING.md` file.
+
   A green connection badge or response from `/api/health` does not prove every
   collector recovered. Check for explicit **Collection error** or **Poll
   failed** badges across Proxmox, TrueNAS, vSphere, Docker, and Kubernetes
@@ -331,20 +186,20 @@ command, URL or report.
   resource identity. A successful Test does not prove ordinary delivery; do not
   send a Test, trigger an alert or replay a queue just to complete this checklist.
 - Check agents individually where used. A current server does not prove that
-  every installed agent upgraded, authenticated or resumed reporting. If
-  `/api/auto-register` requests pile up after an upgrade on a fleet whose short
-  hostnames do not resolve on the Pulse host, current builds resolve configured
-  hostnames in bounded parallel lookups outside the registration lock (2-second
-  timeout per lookup, dropping cancelled waiters), while on `v6.10.0` adding
-  those hostnames to DNS or `/etc/hosts` prevents the queue from backing up. On Windows,
-  if an agent's automatic update fails with `downloaded executable --version failed`
+  every installed agent upgraded, authenticated or resumed reporting.
+- If agents are slow to register after an upgrade, check whether their short
+  hostnames resolve on the Pulse host. On `v6.10.0`, `/api/auto-register` requests
+  can queue behind failed lookups: add those hostnames to DNS or `/etc/hosts`.
+  Later versions limit each lookup to 2 seconds and do not hold up other agents.
+- On Windows, if an agent's automatic update fails with `downloaded executable --version failed`
   and `Access is denied` on a `pulse-agent-*.tmp` or `pulse-agent-*.exe` path,
   keep endpoint protection and TLS verification enabled and follow
   [Windows agent update recovery](UNIFIED_AGENT.md#agent-not-updating) (using
   **Settings → Infrastructure → Agent Doctor** so `install.ps1` prepares a `.exe`
   binary while keeping the saved agent ID and hostname, and trusting any private
   or self-signed HTTPS certificate in the Windows **Local Machine** Trusted Root
-  Certification Authorities store). On Linux, upgrading from an older agent that
+  Certification Authorities store).
+- On Linux, upgrading from an older agent that
   checked for pending APT packages automatically turns APT checks off by default
   until you opt in locally on that machine (`PULSE_ENABLE_APT_UPDATE_CHECKS=true`
   in the agent service environment or `--enable-apt-update-checks`, then
@@ -396,7 +251,7 @@ small systemd host stalled immediately after `Checksum verification passed`
 that `In progress` row does not prove an updater is still running, and once
 Pulse starts again the interrupted attempt is listed as `Failed` because Pulse
 stopped before it finished. Check `systemctl is-active pulse` and
-`df -hT / /tmp /var/lib/pulse`, then stop Pulse before completing a manual CLI
+`df -hT / /tmp /etc/pulse`, then stop Pulse before completing a manual CLI
 update rather than retrying the in-app button while Pulse is live.
 
 An older binary may not understand newer data. Use the
@@ -482,21 +337,17 @@ A v5 agent can be missing from v6
 Reporting until it has upgraded, authenticated, and sent its first v6 report.
 
 For agents already visible to v6, open an outdated-agent notice or **Agent
-Doctor** at `/settings/infrastructure/agent-doctor` (legacy
-`/settings/infrastructure?agentDoctor=1` links still open the same page). It
+Doctor** at `/settings/infrastructure/agent-doctor`. It
 shows per-host commands for the operator to copy and run. It does not remotely
 execute fleet updates. Agent
 self-update and manual update both still depend on valid authentication, a
 reachable trusted update channel, and accepted release signing keys.
 
-Early v6 prerelease agents could report successfully to a private plain-HTTP
-Pulse URL while their separate updater rejected that same URL before making a
-version request. Such an agent cannot download the release that fixes its own
-transport policy. Re-run the current per-host installer command once to
-preserve the URL/token/trust settings in the current lifecycle format; normal
-automatic checks resume after that migration. The same manual recovery rule
-applies to an agent whose installed signing trust cannot accept the current
-release.
+Two kinds of agent report normally but cannot update themselves: an early v6
+prerelease agent that uses a private plain-HTTP Pulse URL, and an agent whose
+installed signing keys do not accept the current release. Run the current
+per-host installer command once on that host. It keeps the URL, token and trust
+settings, and automatic updates resume afterwards.
 
 ### Will an upgraded v5 agent keep the same identity in v6?
 
@@ -532,6 +383,7 @@ than the target version. Open **Which hosts?** in the older-agent notice for
 the list, or follow [the agent fleet troubleshooting steps](TROUBLESHOOTING.md#agent-fleet-update-or-identity-issue)
 if an update is needed.
 
+Pulse knows an agent's version only after the agent has successfully reported.
 **(stale)** means the displayed version is last known and the agent has stopped
 reporting. Check why it stopped reporting before treating the version as
 current. No arrow does not prove an agent is up to date: Pulse can only compare
@@ -584,21 +436,14 @@ Do not blindly run another updater or downgrade just because the target changed.
 
 ### Unified Navigation (Bookmarks and Deep Links)
 
-Pulse v6.0.0-rc.6 and later prereleases ship with the platform-shaped top-level
-navigation existing v5 operators already know: Proxmox, Docker, Kubernetes,
+Pulse v6 keeps the platform pages you know from v5: Proxmox, Docker, Kubernetes,
 TrueNAS, vSphere, Machines, Availability, Alerts, Patrol, Actions, and Settings.
-In newer releases, **Actions** is a section of **Alerts**, and **Availability**
-appears once you have a check.
+**Actions** is a section of **Alerts**, and **Availability** appears once you have
+a check.
 
-The backend unified resource model and `/api/resources` contract remain
-canonical, but the retired rc.1 through rc.5 `/infrastructure`, `/workloads`,
-`/storage`, and `/recovery` layout is not the shipped v6 user interface.
-
-- Reference: `docs/MIGRATION_UNIFIED_NAV.md`
-- If you used rc.1 through rc.5, update bookmarks or runbooks from the retired
-  unified routes to the platform-shaped equivalents listed in that guide.
-- If you are upgrading directly from v5, start from the familiar platform pages
-  rather than looking for the temporary unified pages from early v6 RCs.
+Only early v6 release candidates (rc.1 to rc.5) used different routes. If you
+have bookmarks or runbooks from one of those, see
+[Unified Navigation](MIGRATION_UNIFIED_NAV.md).
 
 ### Configuration Compatibility
 

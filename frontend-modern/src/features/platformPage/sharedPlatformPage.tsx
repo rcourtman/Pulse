@@ -1458,36 +1458,37 @@ export function PlatformTableToolbar<T extends string | number>(props: {
   // prop surface is unchanged: search passes straight through and the single
   // status facet is modelled as an inline segmented control. Tables that want
   // additional scope filters opt in via the FilterBar directly.
-  const allFilters: FilterDef[] = [
-    {
-      id: 'status',
-      label: 'Status',
-      group: 'status',
-      inline: true,
-      options: () =>
-        props.statusOptions.map((option) => ({
-          value: String(option.value),
-          label: option.label,
-          ariaLabel: option.ariaLabel,
-          title: option.title,
-          compactLabel: option.compactLabel,
-          leading: option.leading,
-          visualLabel: option.visualLabel,
-          icon: option.icon,
-          tone: option.tone,
-          // The same estate-wide preference that gates the rows counter gates
-          // the chip counts, so "Inventory totals: Hide" quiets both.
-          count: inventoryCountsVisible() ? option.count : undefined,
-        })),
-      value: () => String(props.status),
-      setValue: (value) => {
-        const match = props.statusOptions.find((option) => String(option.value) === value);
-        if (match) props.onStatusChange(match.value);
-      },
-      defaultValue: String(props.statusOptions[0]?.value ?? 'all'),
+  const statusFilter: FilterDef = {
+    id: 'status',
+    label: 'Status',
+    group: 'status',
+    inline: true,
+    options: () =>
+      props.statusOptions.map((option) => ({
+        value: String(option.value),
+        label: option.label,
+        ariaLabel: option.ariaLabel,
+        title: option.title,
+        compactLabel: option.compactLabel,
+        leading: option.leading,
+        visualLabel: option.visualLabel,
+        icon: option.icon,
+        tone: option.tone,
+        // The same estate-wide preference that gates the rows counter gates
+        // the chip counts, so "Inventory totals: Hide" quiets both.
+        count: inventoryCountsVisible() ? option.count : undefined,
+      })),
+    value: () => String(props.status),
+    setValue: (value) => {
+      const match = props.statusOptions.find((option) => String(option.value) === value);
+      if (match) props.onStatusChange(match.value);
     },
-    ...(props.filters ?? []),
-  ];
+    defaultValue: String(props.statusOptions[0]?.value ?? 'all'),
+  };
+  // Scope filters come and go with the inventory, so the list stays live. Pages
+  // keep one FilterDef object per filter: chips are keyed by it, and a new
+  // object would close a value list the user has open.
+  const allFilters = createMemo<FilterDef[]>(() => [statusFilter, ...(props.filters ?? [])]);
 
   return (
     <FilterBar
@@ -1501,7 +1502,7 @@ export function PlatformTableToolbar<T extends string | number>(props: {
         tips: props.searchTips,
         suggestions: props.searchSuggestions,
       }}
-      filters={allFilters}
+      filters={allFilters()}
       showAddFilterLabel={false}
       leadingControls={props.leadingControls}
       viewOptions={

@@ -2518,6 +2518,13 @@ available on restricted installs. The anchor shell, rel policy, and compact
 link styling for that legal/docs link belong to frontend-primitives'
 `ExternalTextLink`; cloud-paid owns the commercial recovery copy and
 destination semantics.
+The section itself is titled for the operator's task (`Enter a license key`,
+with the disclosure `Paste or clear a license key`) while keeping the
+`#pulse-pro-recovery` anchor and `?details=recovery` deep-link stable, and
+surfaces a `Lost your key?` `ExternalTextLink` directly to
+`PULSE_PRO_RETRIEVE_LICENSE_URL` (`https://pulserelay.pro/retrieve-license`)
+so operators can request a one-time code to their purchase email without
+hunting through recovery jargon.
 Already-issued legacy hosted trial leases are also part of that same
 compatibility contract. If such a lease is refreshed, it must carry the
 canonical Pro capability set while scrubbing retired monitored-system volume
@@ -4584,8 +4591,9 @@ Plan gating and upgrade prompts are unchanged. Since 23 December 2026 the tab al
 shows without AI while Patrol makes its rounds. Rounds are free on every plan, and
 switching organization clears them. Letting Patrol install updates stays Pro.
 
-Release builds show the tab without AI only once `patrolWithoutAI` is released, or
-where an update schedule exists. Neither is a plan limit.
+Release candidates and stable builds show the tab without AI only once
+`patrolWithoutAI` is released, or where an update schedule exists. Beta builds show it
+while that switch is at stage `preview`. Neither is a plan limit.
 
 ### Top-level Availability page and inline management (24 November 2026)
 

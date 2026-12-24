@@ -3280,6 +3280,7 @@ type PBSJobHealthEvidence struct {
 	Family         string                `json:"family"`
 	Store          string                `json:"store,omitempty"`
 	Remote         string                `json:"remote,omitempty"`
+	SyncDirection  string                `json:"sync-direction,omitempty"`
 	Namespace      string                `json:"namespace,omitempty"`
 	Schedule       string                `json:"schedule,omitempty"`
 	Comment        string                `json:"comment,omitempty"`

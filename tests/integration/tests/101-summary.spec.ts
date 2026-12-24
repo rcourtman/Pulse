@@ -256,6 +256,35 @@ test.describe("Summary", () => {
     });
   });
 
+  test("a phone's header stays on one line with everything a beta adds to it", async ({
+    page,
+  }) => {
+    await page.route("**/api/version", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: {
+          ...(await response.json()),
+          channel: "rc",
+          featurePreview: true,
+          [TEST_BUILD_FIELD]: true,
+        },
+      });
+    });
+    for (const width of [360, 385, 430]) {
+      await page.setViewportSize({ width, height: 760 });
+      await openSummary(page);
+      await expect(page.getByTestId(HEADER_BUTTON)).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: "Software updates", exact: true }),
+      ).toBeVisible();
+      const header = page.locator(".header-controls").locator("..");
+      await expect
+        .poll(async () => (await header.boundingBox())?.height ?? Infinity)
+        .toBeLessThan(60);
+    }
+  });
+
   test("its tab leaves every other tab on screen at common window widths", async ({
     page,
   }) => {

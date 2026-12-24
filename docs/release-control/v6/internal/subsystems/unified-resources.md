@@ -9363,7 +9363,8 @@ top reason is unchanged while surfaces can still tell that a resource stopped
 reporting. That reason, alone under a `stale` verdict or trailing another, is
 the only staleness signal platform tables read, through
 `features/platformPage/resourceStaleness.ts`; tables never derive staleness
-from `lastSeen` themselves. A stale Docker host dims its CPU, memory and
+from `lastSeen` themselves. The age is that of the oldest stale source, not of the
+resource, whose `lastSeen` a sibling source such as Docker can keep fresh. A stale Docker host dims its CPU, memory and
 disk cells and shows the age under Uptime ("No report for 1h" on hover and
 for assistive tech), and its container group header says the same. In
 grouped-by-host mode the containers table drops the Host and Engine
@@ -9409,7 +9410,10 @@ health check, Exited (139) for a crash, Restarting, and muted Exited or Paused
 for a container stopped on purpose, with the full sentence on hover. A health
 status only counts for a running container, because Docker keeps the last one
 on a stopped container (#1724). The State column appears when any row in view
-has one of those states, including an unhealthy running container. A narrow
+has one of those states, including an unhealthy running container. State,
+Restarts and Uptime appear when a live update first needs them and then stay
+until a filter or the layout changes, so a container that restarts and
+recovers cannot shift the other columns out and back. A narrow
 table (under 360 pixels, most phones) has no State column: beside the shared
 40 percent name it cut "Unhealthy" to "Unhe…", so the same words read under
 the container name on every row, and a saved State sort waits for a layout
@@ -10225,6 +10229,11 @@ above the hosts table without its filter toolbar. Nothing renders when
 vCenter reports no signals. The Overview's own model, workload snapshot and
 navigation facets still come from the Overview query; the Health tab keeps
 the filterable table.
+When `/api/resources/timeline` fails, `VmwarePageSurface` must not read the
+errored Solid resources (`activityEvidence()` or `activityTimeline()`) inside
+the tab or page-model memos: the tabs, facets and loaded inventory stay on
+screen, the Activity tab stays reachable, and the Activity tab renders its own
+error state and Refresh action.
 
 ### Correlated guest disks retain the independent agent source
 
@@ -11693,8 +11702,9 @@ Proof: `ProxmoxNodesTable.test.tsx`.
 ### Summary page (23 December 2026)
 
 `frontend-modern/src/features/summary/` is one read-only page, `/summary`, that
-says what needs the operator and how each host stands. It is at
-release stage `build`, so no shipped build shows it. It computes no status of
+says what needs the operator and how each host stands. Since 24 December 2026 it is
+at release stage `preview`: beta builds show it with the Preview tag, release
+candidates and stable builds do not. It computes no status of
 its own: verdicts come from `health`, hosts and their guests from the map's
 model, alert wording from the Alerts page's helpers, and the backup sentence
 from `summarizeProtection`, which the Backups page's counts also use.
@@ -11827,3 +11837,42 @@ Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.
 finds any other alert's, by the resource's own ids. The alert then stands for that
 resource's Patrol check of the same kind, and one about an app stands for none. Proof:
 `features/summary/__tests__/summaryModel.test.ts`.
+
+### Agents that update themselves are not reported as outdated (24 December 2026)
+
+A server update leaves every agent older until it has updated itself, usually within
+minutes. `agentUpdatesItself` (`features/platformPage/agentVersion.ts`) reads the agent
+facet's `agentUpdate`, now typed on `ResourceAgentMeta`, and `collectOutdatedAgentHosts`
+leaves such an agent out of the platform notices and the Machines marker. An agent is
+still named when its updates are off or failed, when it last looked over two hours ago,
+when an update has run for ten minutes, and when it reports none of this. Settings and
+Agent Doctor are unchanged. Proof: `features/platformPage/agentVersion.test.ts`.
+
+The Machines table explains **Last seen** in its heading's tooltip instead of a line above
+the table. Proof: `AgentsMachinesTable.test.tsx`.
+
+### One name and one entry for each thing on Summary (24 December 2026)
+
+`features/summary/summaryModel.ts` reads two identities it used to miss. Resources, their
+ids and their parents are unchanged.
+
+- Some alerts have no parent to look up and only report a hostname, such as those about a
+  Swarm service. The hostname is now matched to the host's own, so the problem uses the
+  name that host has in the list. Where two hosts share a hostname, the reported one stays.
+- A Ceph pool arrives once from Ceph (`StorageFromCephPool`) and once as the Proxmox
+  storage that mounts it. As in `consolidateCephClusterPoolRecords` on the Storage page,
+  the storage stands for both. The two are matched within one cluster on the Map, because
+  they can carry different connection names. The pool's health and alerts count for the
+  storage.
+
+Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### What is still wrong comes first on Summary (24 December 2026)
+
+`features/summary/summaryModel.ts` orders problems of the same severity by whether they are
+still happening. An open alert whose live reading is back under its level, which
+`getMetricAlertPresentation` calls `latched` or `recovering`, comes after one still above it,
+both within one resource's line and in the list. A reading too old to trust does not count as
+better. Severity still comes first, and no alert is hidden or closed by this.
+
+Proof: `features/summary/__tests__/summaryModel.test.ts`.
