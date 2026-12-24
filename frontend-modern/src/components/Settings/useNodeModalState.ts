@@ -447,6 +447,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
             monitorBackups?: boolean;
             includeNodes?: string[];
             excludeNodes?: string[];
+            physicalDiskAgentOnly?: boolean;
           })
         : undefined;
 
@@ -503,6 +504,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
           ? ((node as NodeConfig & { physicalDiskPollingMinutes?: number })
               .physicalDiskPollingMinutes ?? 5)
           : 5,
+      physicalDiskAgentOnly: pveConfig?.physicalDiskAgentOnly === true,
       includeNodes: pveConfig?.includeNodes?.join(', ') ?? '',
       excludeNodes: pveConfig?.excludeNodes?.join(', ') ?? '',
       monitorDatastores: pbsConfig?.monitorDatastores ?? true,
@@ -599,6 +601,10 @@ export const useNodeModalState = (props: NodeModalProps) => {
     }
 
     Object.assign(nodeData, buildNodeModalMonitoringPayload(props.nodeType, data));
+    // Saved connections only: the setup token does not carry this choice.
+    if (props.nodeType === 'pve') {
+      Object.assign(nodeData, { physicalDiskAgentOnly: data.physicalDiskAgentOnly });
+    }
 
     if ((props.nodeType === 'pve' || props.nodeType === 'pbs') && isEditingExistingNode()) {
       const nextProxyAgentId = data.proxyAgentId.trim();

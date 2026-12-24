@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "base_sha": "d61294b8997e2c664e1c5eb3fde91a4348f0cade",
+  "verified_at": "2026-12-23T22:43:47Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts",
+    "frontend-modern/src/types/nodes.ts",
+    "frontend-modern/src/utils/nodeModalPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx": "cbf8a29532f32c7441bb0105c07af71dc76f501f9a0fdd96c39001f0e8ac3b88",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts": "274a9cbf0aa96c73f3a34431ff0bbdf6660eff4e6c463c58a66a29a6925fa2bf",
+    "frontend-modern/src/types/nodes.ts": "17fa1aaae9d1d45882ed1a0d913837ae80fe8abd33e9bd14a2e4c4095a82c128",
+    "frontend-modern/src/utils/nodeModalPresentation.ts": "2358b98a61618ef5dd5ac57c73b4e8b92dd724f6e10fd21d0ba2dc4372d480f9"
+  },
+  "routes": [
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 960,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 960,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Verified paired BEFORE (d61294b899) vs AFTER production builds of the Manage PVE dialog Advanced monitoring SMART card on /settings/infrastructure, across desktop light/dark (1280x960) and mobile light/dark (390x844) with 0px horizontal overflow, for a node with Proxmox disk scans (pve-lan) and a node with a saved physicalDiskAgentOnly=true (pve-nat).",
+    "BEFORE: the SMART card says only 'This will spin up idle HDDs. Leave disabled if you rely on drive standby.' and offers no disk-source choice, so a saved agent-only setting is invisible and cannot be turned on or off from the UI.",
+    "AFTER, Proxmox disk scans: help reads 'Proxmox disk scans spin up idle HDDs. To keep drives in standby, read disks only from Pulse Agent.' and an unchecked 'Read disks only from Pulse Agent' checkbox appears under Poll every with the consequence 'Pulse stops asking Proxmox for each node's disk list. Nodes without a Pulse Agent show no physical disks.'",
+    "AFTER, saved agent-only node: the checkbox loads checked and the help reads 'Read from the Pulse Agent on each node, which skips drives in standby.'",
+    "AFTER, disk monitoring off: the agent-only choice is hidden.",
+    "Directly pixel-reviewed BEFORE/AFTER captures for both nodes at desktop light/dark and mobile light/dark plus the interactive checked capture."
+  ],
+  "interactions": [
+    "Served BEFORE (d61294b899) and AFTER Vite production builds in headless Chromium via pulse-worker-browser with deterministic REST fixtures for /api/config/nodes, /api/connections and settings endpoints.",
+    "BEFORE: opened Manage on pve-lan and saved; PUT /api/config/nodes/pve-0 carried no physicalDiskAgentOnly field.",
+    "AFTER: opened Manage on pve-lan, checked 'Read disks only from Pulse Agent', saw the help change, saved; PUT /api/config/nodes/pve-0 carried physicalDiskAgentOnly=true with monitorPhysicalDisks=true. Reopened pve-lan and the checkbox reloaded checked.",
+    "AFTER: opened Manage on pve-nat (saved agent-only), the checkbox loaded checked; unchecked it, help returned to the Proxmox disk scan warning, saved; PUT /api/config/nodes/pve-1 carried physicalDiskAgentOnly=false.",
+    "AFTER: turned off physical disk monitoring on pve-lan and confirmed the agent-only checkbox is removed.",
+    "0 console errors and 0 page errors across every BEFORE and AFTER context."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium via pulse-worker-browser"
+}

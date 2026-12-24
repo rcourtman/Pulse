@@ -35,6 +35,16 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
       ? minutes
       : undefined;
   });
+  // The setup token does not carry this choice, so offer it once saving applies it.
+  const agentOnlyAvailable = () => state.guidedSetupMode() === null;
+  const physicalDiskHelp = () => {
+    if (!agentOnlyAvailable()) {
+      return 'This will spin up idle HDDs. Leave disabled if you rely on drive standby.';
+    }
+    return state.formData().monitorPhysicalDisks && state.formData().physicalDiskAgentOnly
+      ? 'Read from the Pulse Agent on each node, which skips drives in standby.'
+      : 'Proxmox disk scans spin up idle HDDs. To keep drives in standby, read disks only from Pulse Agent.';
+  };
   const parsedIncludeNodes = createMemo(() =>
     parsePVENodeFilterList(state.formData().includeNodes),
   );
@@ -376,7 +386,7 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
                 <div>
                   <p class="font-medium text-base-content">Monitor physical disk health (SMART)</p>
                   <p id={`${descriptionId}-physical-disks-help`} class="mt-1 text-xs text-muted">
-                    This will spin up idle HDDs. Leave disabled if you rely on drive standby.
+                    {physicalDiskHelp()}
                   </p>
                 </div>
                 <TogglePrimitive
@@ -426,6 +436,29 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
                     </Show>
                   </FormSelect>
                 </div>
+                <Show when={agentOnlyAvailable()}>
+                  <label class="mt-3 flex items-start gap-2 text-sm text-base-content">
+                    <input
+                      type="checkbox"
+                      aria-labelledby={`${descriptionId}-agent-disks-label`}
+                      aria-describedby={`${descriptionId}-agent-disks-help`}
+                      checked={state.formData().physicalDiskAgentOnly}
+                      onChange={(event) =>
+                        state.updateField('physicalDiskAgentOnly', event.currentTarget.checked)
+                      }
+                      class={formCheckbox + ' mt-0.5'}
+                    />
+                    <div>
+                      <div id={`${descriptionId}-agent-disks-label`}>
+                        Read disks only from Pulse Agent
+                      </div>
+                      <p id={`${descriptionId}-agent-disks-help`} class="mt-1 text-xs text-muted">
+                        Pulse stops asking Proxmox for each node's disk list. Nodes without a Pulse
+                        Agent show no physical disks.
+                      </p>
+                    </div>
+                  </label>
+                </Show>
               </Show>
             </div>
           </Show>
