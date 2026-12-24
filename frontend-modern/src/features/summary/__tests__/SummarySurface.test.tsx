@@ -156,16 +156,48 @@ describe('SummarySurface', () => {
       expect.stringContaining('resource=vm-2'),
     );
     expect(
-      screen.getByRole('link', { name: 'Patrol checked 3 things 3 mins ago' }),
+      screen.getByRole('link', { name: /^Patrol\s+Checked 3 things 3m ago$/ }),
     ).toHaveAttribute('href', '/patrol');
   });
 
-  it('folds healthy guests away and never one with a problem', () => {
+  it('folds guests into their host, and still says there that one needs you', () => {
     open();
     const host = within(screen.getByTestId('summary-host'));
-    fireEvent.click(host.getByRole('button', { expanded: true }));
+    const contents = host.getByRole('button', { expanded: true });
+    expect(contents).toHaveAccessibleName('2 guests, 1 needs you, on alpha');
+    fireEvent.click(contents);
     expect(host.queryByText('wiki')).toBeNull();
-    expect(host.getByText('payroll')).toBeInTheDocument();
+    expect(host.getByText(/1 needs you/)).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('summary-needs')).getByRole('link', { name: /payroll/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('starts with guests folded when they would not fit on one screen', () => {
+    state.resources = () => [
+      ...estate(),
+      ...Array.from({ length: 40 }, (_, i) =>
+        resource({ id: `g-${i}`, type: 'vm', name: `g-${i}`, parentId: 'node-1' }),
+      ),
+    ];
+    open();
+    const host = within(screen.getByTestId('summary-host'));
+    fireEvent.click(host.getByRole('button', { expanded: false }));
+    expect(host.getByText('g-39')).toBeInTheDocument();
+  });
+
+  it('shows twelve hosts in their usual order, with every one in trouble among them', () => {
+    const ids = Array.from({ length: 20 }, (_, i) => `h-${i + 10}`);
+    state.resources = () => ids.map((id) => resource({ id, type: 'agent', name: id }));
+    state.alerts = { a: alert('a', { resourceId: 'h-29', resourceName: 'h-29' }) };
+    open();
+    const names = () =>
+      screen
+        .getAllByTestId('summary-host')
+        .map((row) => row.querySelector('.font-semibold')!.textContent);
+    expect(names()).toEqual([...ids.slice(0, 11), 'h-29']);
+    fireEvent.click(screen.getByRole('button', { name: 'Show 8 more hosts' }));
+    expect(names()).toEqual(ids);
   });
 
   it('shows ten and says how many more there are', () => {
@@ -179,7 +211,7 @@ describe('SummarySurface', () => {
     open();
     const needs = within(screen.getByTestId('summary-needs'));
     expect(needs.getAllByRole('listitem')).toHaveLength(10);
-    fireEvent.click(needs.getByRole('button', { name: 'Show 3 more' }));
+    fireEvent.click(needs.getByRole('button', { name: 'Show 3 more, 3 critical' }));
     expect(needs.getAllByRole('listitem')).toHaveLength(13);
   });
 
@@ -202,7 +234,7 @@ describe('SummarySurface', () => {
     const host = within(screen.getByTestId('summary-host'));
     for (const link of host.getAllByRole('link')) expect(link).not.toHaveAttribute('aria-label');
     const [node, payroll, wiki] = host.getAllByRole('link');
-    expect(node).toHaveAccessibleName(/^alpha ?, healthy ?, CPU 20%$/);
+    expect(node).toHaveAccessibleName(/^alpha\s+Proxmox\s*, healthy\s*, CPU 20%$/);
     expect(payroll).toHaveAccessibleName(/^payroll ?, .+, CPU 12%$/);
     expect(wiki).toHaveAccessibleName(/^wiki ?, healthy$/);
   });
@@ -249,7 +281,7 @@ describe('SummarySurface', () => {
     const opened = { problems: 12, upkeep: true, guests: 'false' };
     open();
     expect(shown()).toEqual(folded);
-    fireEvent.click(screen.getByRole('button', { name: /^Show \d+ more$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Show \d+ more/ }));
     fireEvent.click(screen.getByRole('button', { name: / on alpha$/ }));
     const upkeep = screen.getByTestId('summary-upkeep').querySelector('details')!;
     upkeep.open = true;

@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "base_sha": "0468b7f57aeb0bcddeab14fc881b2ce02eb99062",
+  "verified_at": "2026-12-24T00:51:47Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/summary/SummaryRows.tsx",
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/features/summary/summaryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/summary/SummaryRows.tsx": "13986d1e6d61ba246bf1fcc127809b58513530aac0b8a7ac8fe100f1c0989552",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "8e0dd6adb85dba794cd0a3eb5d2b84c56e108864feba71869d73612e48486cc9",
+    "frontend-modern/src/features/summary/summaryModel.ts": "f601d3de2120aa9e9acd2c013465c147693d1a64ccfab21f41107550e7f11d39"
+  },
+  "routes": [
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720,
+      "theme": "dark"
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "theme": "dark"
+    },
+    {
+      "width": 820,
+      "height": 1100,
+      "theme": "dark"
+    },
+    {
+      "width": 385,
+      "height": 656,
+      "theme": "dark"
+    },
+    {
+      "width": 385,
+      "height": 656,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "A real estate of six hosts, read-only: the page ends at 703 of 720 pixels at 1280x720 and at 1,223 pixels on a 656 pixel high phone view.",
+    "Mock data, one healthy node with 23 guests: 648 of 720 pixels, with every guest showing.",
+    "Mock data, 34 problems and 24 hosts: 1.5 screens at 1280x720, one at 1920x1080, 1.3 on a tablet and 2.5 at phone width.",
+    "Mock data, 20 nodes with more than 1,000 guests: 1.2 screens at 1440x900 and 2.6 at phone width. Nothing scrolls sideways in any view.",
+    "A viewer without admin rights sees the same page with no alert delivery line and no links to settings."
+  ],
+  "interactions": [
+    "Opened a host's guests in place, by mouse and by keyboard with Enter and Space. Focus is always visible and goes on to the first guest.",
+    "In Firefox, opened a host, followed a guest to the Proxmox page and pressed Back. The host was still open."
+  ],
+  "browser": "Production builds on private mock Pulse servers in Chromium and Firefox, with the Summary spec on Chromium, mobile Chrome and mobile WebKit. The real estate was seen through a read-only development page. Not checked on a real phone."
+}

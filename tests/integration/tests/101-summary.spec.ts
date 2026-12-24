@@ -216,7 +216,7 @@ test.describe("Summary", () => {
     await expect(upkeep.getByRole("link").first()).toBeInViewport();
 
     await page
-      .getByRole("link", { name: /^Patrol checked 40 things/ })
+      .getByRole("link", { name: /^Patrol\s+Checked 40 things/ })
       .click({ timeout: 60_000 });
     await expect(page).toHaveURL(/\/patrol$/, { timeout: 30_000 });
     await expect(page.getByTestId("patrol-status")).toContainText(
@@ -302,7 +302,8 @@ test.describe("Summary", () => {
     const host = page.getByTestId("summary-host").getByRole("link").first();
     const href = await host.getAttribute("href");
     expect(href).toBeTruthy();
-    await host.click();
+    // A phone has what runs on the host on the row's second line, which opens it.
+    await host.click({ position: { x: 40, y: 10 } });
     await expect(page).not.toHaveURL(/\/summary$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Page Not Found" }),
@@ -312,6 +313,29 @@ test.describe("Summary", () => {
     await expect(page.getByTestId("summary-host").first()).toBeVisible({
       timeout: 60_000,
     });
+  });
+
+  test("what runs on a host opens underneath it, without leaving the page", async ({
+    page,
+  }) => {
+    await asDevelopmentBuild(page);
+    await openSummary(page);
+    const host = page
+      .getByTestId("summary-host")
+      .filter({ has: page.locator("button[aria-expanded]") })
+      .first();
+    const contents = host.locator("button[aria-expanded]");
+    if ((await contents.getAttribute("aria-expanded")) === "true")
+      await contents.click();
+    await expect(host.getByRole("link")).toHaveCount(1);
+    await contents.click();
+    await expect(contents).toHaveAttribute("aria-expanded", "true");
+    expect(await host.getByRole("link").count()).toBeGreaterThan(1);
+    await expect(page).toHaveURL(/\/summary$/);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
   });
 
   test("opens first only for someone who chose it, and stops when they ask", async ({
