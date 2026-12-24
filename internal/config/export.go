@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -170,6 +171,10 @@ func (c *ConfigPersistence) ImportConfig(encryptedData string, passphrase string
 func (c *ConfigPersistence) ImportConfigWithCheck(encryptedData string, passphrase string, check func(*ExportData) error) error {
 	return c.ImportConfigWithOptions(encryptedData, passphrase, ImportOptions{Validate: check})
 }
+
+// ErrImportRollbackIncomplete means a failed import may have left some of the
+// archive in place, so callers must not report that nothing was imported.
+var ErrImportRollbackIncomplete = errors.New("import failed and could not be fully rolled back")
 
 // ImportConfigWithOptions imports configuration from encrypted export, running
 // any pre-stage validation and leaving the sections opts excludes untouched
@@ -391,6 +396,9 @@ func (c *ConfigPersistence) ImportConfigWithOptions(encryptedData string, passph
 				AdvanceTelemetryConsentGeneration()
 				DrainTelemetrySendBarrier(c.configDir)
 			}
+		}
+		if !restoredAll {
+			return fmt.Errorf("%w: %w", ErrImportRollbackIncomplete, err)
 		}
 		return fmt.Errorf("failed to commit import transaction: %w", err)
 	}

@@ -4150,6 +4150,11 @@ not a replacement status card, CTA band, or page-local nested card.
    if the shell exposes a shortcut hint, it must name an actual key chord,
    otherwise the hint must remain unset so the shared `SearchInput` renders no
    shortcut chip.
+   The unsaved changes bar for system settings belongs to
+   `frontend-modern/src/components/Settings/SettingsPageShell.tsx`, after the
+   panel in document order and pinned to the foot of the scroll area above the
+   phone navigation bar. Save must stay in view from any scroll position, and
+   text fields mark the form changed on input, not only when they lose focus.
    Native select state belongs to the shared
    `frontend-modern/src/components/shared/FormSelect.tsx` primitive. It must
    apply controlled `value` props after options are mounted so settings panels

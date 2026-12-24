@@ -442,6 +442,9 @@ describe('i18n foundation', () => {
       expect(I18N_MESSAGES[locale]['setup.welcome.deploymentHint.dockerUnnamed']).toContain(
         '<pulse-container>',
       );
+      // The Docker command names the container "pulse", so its label must say so.
+      expect(I18N_MESSAGES[locale]['setup.welcome.deploymentLabel.docker']).toContain('pulse');
+      expect(I18N_MESSAGES[locale]['setup.welcome.error.tooManyAttempts']).toContain('5');
       expect(I18N_MESSAGES[locale]['setup.welcome.deploymentHint.lxc']).toContain('Proxmox');
       expect(I18N_MESSAGES[locale]['setup.welcome.error.snapshotPaste']).toContain(
         '.bootstrap_token',

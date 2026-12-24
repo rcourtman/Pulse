@@ -1263,6 +1263,16 @@ branch controls cover defaults, saved/partial/failed patches and readback.
 `TestContract_PMGUncollectedDatasetsRemainAbsent` preserves missing optional
 readings across the existing PMG endpoint; it adds no route or payload dataset.
 
+### Saved Pulse URL must be a complete address
+
+`POST /api/system/settings/update` trims a string `publicURL` and returns
+`400 validation_error` before any save when a changed, non-empty value is not
+an absolute `http://` or `https://` base URL. Empty still selects automatic
+detection. A value equal to the saved one is accepted unchecked, because the
+settings form resends every field and an address saved before this rule must not
+block unrelated settings. `TestHandleUpdateSystemSettings_ValidatesPublicURL`
+binds the boundary.
+
 ### Origin-trust reversal and consistent webhook placeholders
 
 `POST /api/system/settings/update` treats the presence of a string

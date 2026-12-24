@@ -88,6 +88,7 @@ export const EN_MESSAGES = {
     'Your admin account was created, but usage statistics could not be turned off. You can turn them off in Settings → System → General.',
   'setup.security.error.telemetryLockedOn':
     'Your admin account was created. Usage statistics stay on because this server sets PULSE_TELEMETRY=true. Set PULSE_TELEMETRY=false and restart Pulse to turn them off.',
+  'setup.security.error.usernameRequired': 'Enter a username',
   'setup.security.generatedPasswordHelp':
     'A secure 20-character password will be generated and shown on the next screen.',
   'setup.security.label.confirmPassword': 'Confirm password',
@@ -305,15 +306,17 @@ export const EN_MESSAGES = {
     'Container console (Unraid, Portainer, TrueNAS apps)',
   'setup.welcome.deploymentLabel.containerized': 'Containerized deployment',
   'setup.welcome.deploymentLabel.direct': 'Direct host install',
-  'setup.welcome.deploymentLabel.docker': 'Docker deployment',
+  'setup.welcome.deploymentLabel.docker': "Docker (use your container's name if it is not pulse)",
   'setup.welcome.deploymentLabel.lxc': 'LXC container',
   'setup.welcome.error.copyCommandFailed': 'Failed to copy command',
   'setup.welcome.error.invalidBootstrapToken':
     'Invalid bootstrap token. Please check and try again.',
-  'setup.welcome.error.invalidBootstrapTokenResponse': 'Invalid bootstrap token',
   'setup.welcome.error.missingBootstrapToken': 'Please enter the bootstrap token',
   'setup.welcome.error.snapshotPaste':
     'That looks like the encrypted .bootstrap_token file contents, not the raw setup token. Run the matching command above and paste the token string it prints.',
+  'setup.welcome.error.tooManyAttempts': 'Too many attempts. Wait 5 minutes, then try again.',
+  'setup.welcome.error.validationUnavailable':
+    'Pulse could not check the token. Make sure Pulse is running, reload this page and try again.',
   'setup.welcome.hero.coverage':
     'Connect a platform API, install Pulse Agent, or use both for full coverage.',
   'setup.welcome.hero.step.admin': 'Create the admin account',
@@ -668,6 +671,7 @@ export const FIRST_SESSION_MONITORING_MIGRATED_MESSAGE_KEYS = [
   'setup.security.error.setupFailed',
   'setup.security.error.telemetryDisableFailed',
   'setup.security.error.telemetryLockedOn',
+  'setup.security.error.usernameRequired',
   'setup.security.generatedPasswordHelp',
   'setup.security.label.confirmPassword',
   'setup.security.label.password',
@@ -706,9 +710,10 @@ export const FIRST_SESSION_MONITORING_MIGRATED_MESSAGE_KEYS = [
   'setup.welcome.deploymentLabel.lxc',
   'setup.welcome.error.copyCommandFailed',
   'setup.welcome.error.invalidBootstrapToken',
-  'setup.welcome.error.invalidBootstrapTokenResponse',
   'setup.welcome.error.missingBootstrapToken',
   'setup.welcome.error.snapshotPaste',
+  'setup.welcome.error.tooManyAttempts',
+  'setup.welcome.error.validationUnavailable',
   'setup.welcome.hero.coverage',
   'setup.welcome.hero.step.admin',
   'setup.welcome.hero.step.source',

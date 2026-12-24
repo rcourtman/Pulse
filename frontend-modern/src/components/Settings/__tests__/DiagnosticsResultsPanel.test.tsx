@@ -174,6 +174,43 @@ describe('DiagnosticsResultsPanel', () => {
     expect(screen.queryByText('MCP Connection')).not.toBeInTheDocument();
   });
 
+  it('shows AI that is switched off as disabled, not as unhealthy', () => {
+    const diagnosticsData = {
+      version: '6.0.0',
+      runtime: 'go',
+      uptime: 3600,
+      nodes: [],
+      pbs: [],
+      system: {
+        os: 'linux',
+        arch: 'amd64',
+        goVersion: 'go1.25',
+        numCPU: 8,
+        numGoroutine: 32,
+        memoryMB: 128,
+      },
+      aiChat: { enabled: false, running: false, healthy: false, notes: [] },
+      errors: [],
+    } as unknown as DiagnosticsData;
+    render(() => (
+      <Router>
+        <Route
+          path="/"
+          component={() => (
+            <DiagnosticsResultsPanel
+              diagnosticsData={diagnosticsData}
+              loading={false}
+              onRunDiagnostics={() => {}}
+            />
+          )}
+        />
+      </Router>
+    ));
+    expect(screen.getByText('AI runtime')).toBeInTheDocument();
+    expect(screen.queryByText('Unhealthy')).not.toBeInTheDocument();
+    expect(screen.queryByText('Disconnected')).not.toBeInTheDocument();
+  });
+
   it('does not render internal analytics fields from diagnostics payloads', () => {
     const diagnosticsData = {
       version: '6.0.0',

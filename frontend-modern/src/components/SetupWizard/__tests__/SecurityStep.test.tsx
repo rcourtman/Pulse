@@ -263,4 +263,52 @@ describe('SecurityStep', () => {
       'Your admin account was created, but usage statistics could not be turned off. You can turn them off in Settings → System → General.',
     );
   });
+
+  it('shows each mistake next to its field and does not submit', async () => {
+    render(() => (
+      <SecurityStep
+        state={baseState}
+        updateState={vi.fn()}
+        bootstrapToken="bootstrap-token"
+        onComplete={vi.fn()}
+        onBack={vi.fn()}
+      />
+    ));
+    const submit = () =>
+      fireEvent.click(screen.getByRole('button', { name: /Create Account & Continue/i }));
+
+    fireEvent.input(screen.getByLabelText('Username'), { target: { value: '' } });
+    submit();
+    expect(screen.getByText('Enter a username')).toBeInTheDocument();
+    fireEvent.input(screen.getByLabelText('Username'), { target: { value: 'admin' } });
+    expect(screen.queryByText('Enter a username')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Custom password' }));
+    fireEvent.input(screen.getByLabelText('Password'), { target: { value: 'password1234' } });
+    fireEvent.input(screen.getByLabelText('Confirm password'), {
+      target: { value: 'password1235' },
+    });
+    submit();
+    expect(screen.getByText('Passwords do not match')).toBeInTheDocument();
+    expect(showErrorMock).not.toHaveBeenCalled();
+    expect(apiFetchJSONMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps the server reason on the page when the account cannot be created', async () => {
+    apiFetchJSONMock.mockRejectedValue(new Error('username may contain only letters'));
+    render(() => (
+      <SecurityStep
+        state={baseState}
+        updateState={vi.fn()}
+        bootstrapToken="bootstrap-token"
+        onComplete={vi.fn()}
+        onBack={vi.fn()}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: /Create Account & Continue/i }));
+    expect(
+      await screen.findByText('Setup failed: username may contain only letters'),
+    ).toBeInTheDocument();
+  });
 });

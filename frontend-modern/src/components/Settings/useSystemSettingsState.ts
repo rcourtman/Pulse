@@ -36,6 +36,10 @@ interface UseSystemSettingsStateParams {
   applySavedDiscoverySubnet: (subnet?: string | null) => void;
 }
 
+function isCompletePulseURL(value: string): boolean {
+  return /^https?:\/\/[^\s/?#]+[^\s?#]*$/i.test(value);
+}
+
 export function useSystemSettingsState({
   activeTab,
   loadSecurityStatus,
@@ -229,6 +233,7 @@ export function useSystemSettingsState({
       setAllowEmbedding(systemSettings.allowEmbedding ?? false);
       setAllowedEmbedOrigins(systemSettings.allowedEmbedOrigins || '');
       setWebhookAllowedPrivateCIDRs(systemSettings.webhookAllowedPrivateCIDRs || '');
+      savedPublicURL = (systemSettings.publicURL || '').trim();
       setPublicURL(systemSettings.publicURL || '');
       setTemperatureMonitoringEnabled(
         typeof systemSettings.temperatureMonitoringEnabled === 'boolean'
@@ -333,8 +338,24 @@ export function useSystemSettingsState({
     }
   };
 
+  let savedPublicURL = '';
+
   const saveSettings = async () => {
     const initiatingTab = activeTab();
+    const pulseURL = publicURL().trim();
+    if (
+      initiatingTab === 'system-network' &&
+      pulseURL &&
+      pulseURL !== savedPublicURL &&
+      !envOverrides().publicURL &&
+      !isCompletePulseURL(pulseURL)
+    ) {
+      // Agent install commands are built from this address and fail without it.
+      notificationStore.error(
+        'The Pulse URL must be a full address starting with http:// or https://, for example https://pulse.example.com',
+      );
+      return;
+    }
     try {
       if (getSettingsTabSaveBehavior(initiatingTab) === 'system') {
         const brandingPayload = {
@@ -380,30 +401,23 @@ export function useSystemSettingsState({
             allowEmbedding: allowEmbedding(),
             allowedEmbedOrigins: allowedEmbedOrigins(),
             webhookAllowedPrivateCIDRs: webhookAllowedPrivateCIDRs(),
-            publicURL: publicURL(),
+            publicURL: pulseURL,
             reportBranding: brandingPayload,
           });
+          savedPublicURL = pulseURL;
           await loadRuntimeBranding();
         }
       }
 
-      const isNetworkTab = initiatingTab === 'system-network';
-      notificationStore.success(
-        isNetworkTab
-          ? 'Settings saved successfully. Service restart may be required for network changes.'
-          : 'Settings saved successfully.',
-      );
+      notificationStore.success('Settings saved successfully.');
       setHasUnsavedChanges(false);
 
       // Saving an update channel changes the comparison being requested.
       // Replace the old channel's cached verdict with a fresh check.
       if (initiatingTab === 'system-updates') await checkForUpdates();
 
-      if (isNetworkTab) {
-        setTimeout(() => {
-          window.location.reload();
-        }, 3000);
-      }
+      // The status carries the address that copied agent commands use.
+      if (initiatingTab === 'system-network') await loadSecurityStatus();
     } catch (error) {
       notificationStore.error(
         getSystemSettingsSaveErrorMessage(error instanceof Error ? error.message : undefined),

@@ -11,6 +11,13 @@ import (
 )
 
 func ShowBootstrapToken(deps *BootstrapDeps) {
+	// This prints a token for someone to copy. Internal debug lines above it only
+	// make it harder to find.
+	if level := zerolog.GlobalLevel(); level < zerolog.WarnLevel {
+		zerolog.SetGlobalLevel(zerolog.WarnLevel)
+		defer zerolog.SetGlobalLevel(level)
+	}
+
 	dataPath := config.ResolveRuntimeDataDir("")
 
 	token, tokenPath, _, err := bootstrapstore.Load(dataPath)

@@ -273,7 +273,7 @@ test.describe("TrueNAS connections in the consolidated workspace", () => {
     await dialog.getByRole("button", { name: "Test connection" }).click();
     await expect(
       page.getByText(
-        "TrueNAS API key owner username is required for supported authentication",
+        "Enter the TrueNAS user that owns this API key.",
         { exact: true },
       ),
     ).toBeVisible();
