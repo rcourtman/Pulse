@@ -10,6 +10,8 @@ type WizardStep = 'welcome' | 'security' | 'completion';
 export interface WizardState {
   username: string;
   password: string;
+  /** Pulse made up the password, so this screen is the only place to read it. */
+  passwordGenerated?: boolean;
   apiToken: string;
 }
 

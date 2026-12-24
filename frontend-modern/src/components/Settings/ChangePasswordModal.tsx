@@ -8,7 +8,8 @@ import {
   on,
   onCleanup,
 } from 'solid-js';
-import { apiErrorFromResponse, apiFetch, getOrgID } from '@/utils/apiClient';
+import { apiErrorFromResponse, apiFetch, clearApiToken, getOrgID } from '@/utils/apiClient';
+import { STORAGE_KEYS } from '@/utils/localStorage';
 import type { SecurityStatus } from '@/types/config';
 import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
@@ -163,6 +164,14 @@ export const ChangePasswordModal: Component<ChangePasswordModalProps> = (props) 
         return;
       }
 
+      // First-time setup leaves its admin API token in this tab. Drop it, or the
+      // reload below stays signed in with it and then cannot sign out.
+      clearApiToken();
+      try {
+        sessionStorage.removeItem(STORAGE_KEYS.SETUP_HANDOFF);
+      } catch {
+        // Ignore storage errors (private browsing, quota limits, etc.)
+      }
       notificationStore.success(
         'Password changed successfully. Please log in with your new password.',
       );

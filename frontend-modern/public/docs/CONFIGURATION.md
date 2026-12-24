@@ -302,7 +302,7 @@ Numeric intervals are **seconds** unless noted otherwise.
 | `updateChannel` | Update channel (`stable` or `rc`) |
 | `autoUpdateEnabled` | Allow unattended automatic updates. See [Update Settings](#update-settings-systemjson) for the consent each channel needs. |
 | `publicURL` | Public URL used in links/notifications |
-| `hideLocalLogin` | Hide username/password login form |
+| `hideLocalLogin` | Hide username/password login form. Settings accepts this only once an SSO provider is enabled or proxy sign-in is configured |
 | `temperatureMonitoringEnabled` | Enable temperature monitoring (where supported) |
 | `dnsCacheTimeout` | DNS cache timeout |
 | `sshPort` | Default SSH port for temperature collection |

@@ -1290,6 +1290,12 @@ comma-separated exact-origin matching and embedding policy stay independent.
 handlers, middleware, persisted settings, settings reload and production config
 loader. This is source acceptance, not an installed deployment observation.
 
+`POST /api/system/settings/update` answers `409` `no_other_sign_in` when a request
+turns `hideLocalLogin` on while no SSO provider is enabled and no proxy sign-in is
+configured. It changes nothing in that case. Installs that already hide the form,
+or that are told to by `PULSE_AUTH_HIDE_LOCAL_LOGIN`, keep saving as before, and
+the setting still only hides the form: it does not change which logins are accepted.
+
 Webhook Create, Update and saved-form Test use one masked-value resolver.
 `***REDACTED***` means keep the corresponding saved value, not omit the field:
 missing, masked or conflicting saved identities return `400` before saving,
@@ -5382,14 +5388,19 @@ a new API state machine, queue contract, or verification-accounting field.
     not the agent payload timestamp. The endpoint must not introduce new
     persisted per-connection state. The probe
     endpoint must remain admin-gated (`RequireAdmin` + `ScopeSettingsWrite`)
-    to block unauthenticated SSRF against internal hosts. That same probe path
+    to block unauthenticated SSRF against internal hosts. An explicit default
+    port narrows the fingerprints to the products that use it; any other
+    explicit port is tried for every product under the same bounds. That same probe path
     must also validate user-supplied addresses before probing, reject metadata,
     link-local, multicast, and unspecified destinations, and pin each outbound
     dial to the permitted IPs from the validating resolution so DNS rebinding
     cannot swap the target between validation and connect time. Within that
     pinned set the dialer tries each permitted IP in resolution order, so a
     host whose first address family is unreachable (e.g. `localhost` resolving
-    to `::1` while the service listens only on `127.0.0.1`) still connects. That same `/api/connections`
+    to `::1` while the service listens only on `127.0.0.1`) still connects.
+    When no probed target accepted a connection the response carries
+    `unreachable: true`, so an address that does not answer is not presented
+    as an unsupported platform. That same `/api/connections`
     payload now also owns the additive `systems[]` grouping contract for the
     infrastructure settings source manager. Those grouped rows must stay
     source-oriented and backend-authored: one primary source row may carry
@@ -11196,9 +11207,13 @@ when requested. If the current token is absent or Pulse still receives 401
 after repair, the generated script must direct the operator to
 Install/Configure for explicit token rotation and re-registration instead of
 silently minting a replacement token from repair mode.
+At the PVE menu only a listed choice acts: any other terminal answer is asked
+again and closed input cancels. Runs without a terminal still default to
+Install, and `PULSE_SETUP_ACTION` is used as given.
 That same payload must also keep PBS token-copy guidance truthful: the
 one-time token banner may only be emitted from the successful token-create
-branch, not before the creation result is known.
+branch, and only when the token value could not be read. Otherwise the value is
+printed once, in the manual setup details after automatic registration failed.
 That same payload must also keep PBS auto-register attempt guidance truthful:
 the generated script may only print its attempt banner on the branch that is
 actually about to send the registration request, not before token-unavailable

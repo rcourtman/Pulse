@@ -1,6 +1,7 @@
 import type { Component } from 'solid-js';
 import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
 import { Button, ButtonLink, CommandCopyButton } from '@/components/shared/Button';
+import { LocalAddressCommandNote } from '@/components/shared/LocalAddressCommandNote';
 import { FormSelect } from '@/components/shared/FormSelect';
 import SettingsPanel from '@/components/shared/SettingsPanel';
 import { copyToClipboard } from '@/utils/clipboard';
@@ -652,6 +653,8 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
                   </p>
                 </div>
               </div>
+
+              <LocalAddressCommandNote text={state.selectedAgentUrl()} />
 
               <FailureLogsInstallOption
                 checked={state.enableFailureLogs()}

@@ -1297,7 +1297,11 @@ best-effort reload exception. Runtime paths are checked as a complete set before
 deletion: unresolved, root, equal or overlapping configuration paths (including
 symlinked parents) stop rather than consume recovery state in the runtime phase.
 The menu retains its separate data/account choices; `--uninstall` retains its
-existing full-removal intent. Account-removal failure is incomplete, not an
+existing full-removal intent. `--uninstall` and `--reset` name what they delete
+and ask for confirmation on a terminal before touching any unit or file; only an
+explicit yes proceeds, and a cancelled run exits nonzero. With no terminal, or with input and output both
+redirected, they proceed without asking so automation keeps working.
+`TestRootInstallAsksBeforeDeletingData` covers both entries. Account-removal failure is incomplete, not an
 ignored success. Configuration/credentials are deleted last, after applicable
 runtime, local legacy, reload, account and log work succeeds. Any earlier failure
 retains that configuration and stops; previously removed runtime files are not

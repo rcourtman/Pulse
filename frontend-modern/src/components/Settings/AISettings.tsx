@@ -42,7 +42,6 @@ type AISettingsPage = 'provider' | 'patrol';
 const AI_SETTINGS_PAGE_META: Record<
   AISettingsPage,
   {
-    resetLabel: string;
     saveErrorFallback: string;
     savedLabel: string;
     saveLabel: string;
@@ -51,7 +50,6 @@ const AI_SETTINGS_PAGE_META: Record<
   }
 > = {
   provider: {
-    resetLabel: 'Reset provider settings',
     saveErrorFallback: 'Unable to save Provider & Models settings.',
     savedLabel: 'Provider & Models settings saved',
     saveLabel: 'Save provider settings',
@@ -59,7 +57,6 @@ const AI_SETTINGS_PAGE_META: Record<
     title: AI_SETTINGS_PANEL_TITLE,
   },
   patrol: {
-    resetLabel: 'Reset Patrol settings',
     saveErrorFallback: 'Unable to save Patrol settings.',
     savedLabel: 'Patrol settings saved',
     saveLabel: 'Save Patrol settings',
@@ -494,7 +491,6 @@ export const AISettings: Component<{ page?: AISettingsPage }> = (props) => {
               <AISettingsPageContent page={page()} state={state} />
 
               <AISettingsStatusAndActions
-                resetLabel={pageMeta().resetLabel}
                 saveLabel={pageMeta().saveLabel}
                 savingLabel={pageMeta().savingLabel}
                 state={state}

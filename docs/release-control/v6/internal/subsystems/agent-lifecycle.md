@@ -3552,7 +3552,9 @@ update, profile rollout, command reachability, or fleet-control authority.
     `connection.env`, the saved offline installer, and its SHA-256 integrity
     record live separately under the installer lifecycle directory; the
     collector-owned runtime directory must not contain executable or
-    root-trusted recovery artifacts. Generated service definitions must carry
+    root-trusted recovery artifacts. A first least-privilege install creates
+    that directory owned by the service account, mode `0700`, before anything
+    else is made inside it. Generated service definitions must carry
     the canonical runtime directory and token file through install, process
     restart, server restart, update, and re-enrollment. Explicit state wins
     over protected lifecycle recovery, which wins over discovered service state
@@ -6438,7 +6440,7 @@ or Docker/Podman estate acceptance.
 
 ### Credential-safe Proxmox bootstrap (1 October 2026)
 
-Proxmox initial bootstrap keeps credentials out of copied shell source. The current PVE/PBS agent command fetches a complete installer, runs its credential-free preflight, then privately prompts inside the root/sudo Bash child. Its 0700 directory and 0600 token file are owned by that child, passed only by path and removed on exit or handled signals. The UI reveals credentials separately, clears cached setup material on close and discards late issuance after close/reset. No exec scope is added. Existing fleet reporting is unchanged; newly enrolling an older agent with a newer server requires the current installer. New agents and the root installer still validate coherent old-server artifacts during rolling upgrades, but never execute their command strings.
+Proxmox initial bootstrap keeps credentials out of copied shell source. The current PVE/PBS agent command fetches a complete installer, runs its credential-free preflight in the installer's plain-text output (JSON stays available to callers that parse it, and a failed plain-text preflight names its reason), then privately prompts inside the root/sudo Bash child. Its 0700 directory and 0600 token file are owned by that child, passed only by path and removed on exit or handled signals. The UI reveals credentials separately, clears cached setup material on close and discards late issuance after close/reset. No exec scope is added. Existing fleet reporting is unchanged; newly enrolling an older agent with a newer server requires the current installer. New agents and the root installer still validate coherent old-server artifacts during rolling upgrades, but never execute their command strings.
 
 
 ### Update progress stream delivery
@@ -9157,6 +9159,8 @@ only after the new token is ready, and never offers the current one.
 The generated PBS setup-script branch must also keep token-copy guidance
 truthful: it may only print the one-time token-copy banner after token creation
 has actually succeeded, not ahead of a failure path that produced no token.
+It prints the banner only when the token value could not be read, and the value
+itself only in the manual setup details after automatic registration failed.
 That same generated PBS setup-script branch must also keep auto-register
 attempt guidance truthful: it may only print the attempt banner on the real
 request path, after token-availability and setup-token gating are resolved,

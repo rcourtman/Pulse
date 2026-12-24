@@ -126,6 +126,7 @@ export const SecurityStep: Component<SecurityStepProps> = (props) => {
       props.updateState({
         username: username(),
         password: finalPassword,
+        passwordGenerated: !useCustomPassword(),
         apiToken: token,
       });
 

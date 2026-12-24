@@ -9,6 +9,7 @@ import type { NodeModalState } from '@/components/Settings/useNodeModalState';
 import type { NodeModalNodeType, NodeModalSetupMode } from '@/utils/nodeModalPresentation';
 import { getUnifiedAgentCommandAccessOptionLabel } from '@/utils/unifiedAgentInventoryPresentation';
 import { InlineNotice } from '@/components/shared/InlineNotice';
+import { LocalAddressCommandNote } from '@/components/shared/LocalAddressCommandNote';
 import { getPulseBaseUrl } from '@/utils/url';
 
 interface NodeModalSetupGuideSectionProps {
@@ -381,6 +382,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                       </code>
                     </Show>
                   </div>
+                  <LocalAddressCommandNote text={state.agentInstallCommand()} />
                   <Show when={state.agentCommandError()}>
                     <p class="text-xs text-red-500">{state.agentCommandError()}</p>
                   </Show>
@@ -484,6 +486,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                         </div>
                       </Show>
                     </div>
+                    <LocalAddressCommandNote text={state.quickSetupUrl()} />
 
                     <div class="bg-amber-50 dark:bg-amber-900/25 border border-amber-200 dark:border-amber-800 rounded-md p-3">
                       <div class="flex items-start space-x-2">
@@ -880,6 +883,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                         'Click the copy button to generate and copy the install command'}
                     </code>
                   </div>
+                  <LocalAddressCommandNote text={state.agentInstallCommand()} />
                   <Show when={state.agentCommandError()}>
                     <p class="text-xs text-red-500">{state.agentCommandError()}</p>
                   </Show>
@@ -967,6 +971,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                         </div>
                       </Show>
                     </div>
+                    <LocalAddressCommandNote text={state.quickSetupUrl()} />
 
                     <div class="bg-amber-50 dark:bg-amber-900/25 border border-amber-200 dark:border-amber-800 rounded-md p-3">
                       <div class="flex items-start space-x-2">

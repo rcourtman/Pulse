@@ -8842,6 +8842,9 @@ func TestInstallSHLeastPrivilegeProfilesKeepCollectorBinaryRootOwned(t *testing.
 			root := t.TempDir()
 			stateDir := filepath.Join(root, "state")
 			binary := filepath.Join(root, "bin", "pulse-agent")
+			if err := os.Mkdir(stateDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
 			trace := filepath.Join(root, "operations")
 			script := `
 		set -euo pipefail
@@ -9004,6 +9007,41 @@ func TestInstallSHTypedPrivilegeHelperUpdateFilesystemBoundary(t *testing.T) {
 		if !strings.Contains(script, required) {
 			t.Fatalf("install.sh missing typed helper update boundary %q", required)
 		}
+	}
+}
+
+// On a first install the service account must own its state directory before
+// the update quarantine is made inside it, or the agent cannot save anything.
+func TestInstallSHLeastPrivilegeFirstInstallCreatesCollectorOwnedState(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	state := filepath.Join(root, "pulse-agent")
+	script := `
+set -euo pipefail
+LEAST_PRIVILEGE_USER=pulse-agent PRIVILEGED_HELPER_ENABLED=true ENABLE_DOCKER=false
+EXIT_GENERAL=1 EXIT_MISSING_ARGS=16
+STATE_DIR="` + state + `" INSTALL_DIR="` + root + `"
+: > "$INSTALL_DIR/pulse-agent-binary"; BINARY_NAME=pulse-agent-binary
+fail() { printf '%s\n' "$1" >&2; exit "$2"; }
+id() { return 0; }
+chown() { [[ -e "${!#}" ]] && printf 'chown %s\n' "$*"; }
+install() { printf 'install %s\n' "$*"; mkdir "${!#}"; }
+` + extractInstallShellFunction(t, "provision_least_privilege_user") + `
+provision_least_privilege_user
+echo again
+provision_least_privilege_user
+`
+	out, err := exec.Command("bash", "-c", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("provision the service account: %v\n%s", err, out)
+	}
+	first, second, _ := strings.Cut(string(out), "again\n")
+	create := "install -d -o pulse-agent -g pulse-agent -m 0700 " + state + "\n"
+	if !strings.HasPrefix(first, create) || !strings.Contains(first, "chown -R pulse-agent:pulse-agent "+state) {
+		t.Fatalf("first install did not create the state directory for the service account:\n%s", first)
+	}
+	if strings.Contains(second, "install ") {
+		t.Fatalf("an existing state directory was created again:\n%s", second)
 	}
 }
 
@@ -11184,5 +11222,16 @@ echo "$COMMAND_AUTHORITY/$ENABLE_COMMANDS"
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// The copied install command runs the preflight in plain text, so a failure has
+// to name its reason there too.
+func TestAgentPreflightNamesFailureInPlainText(t *testing.T) {
+	cmd := exec.Command("bash", repoFile("scripts", "install.sh"), "--url", "http://127.0.0.1:1", "--insecure",
+		"--state-dir", t.TempDir(), "--preflight-only", "--non-interactive")
+	out, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "[ERROR] Pulse URL not reachable") || strings.Contains(string(out), `{"phase"`) {
+		t.Fatalf("plain-text preflight failure is unclear: %v\n%s", err, out)
 	}
 }

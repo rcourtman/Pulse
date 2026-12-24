@@ -237,7 +237,7 @@ describe('agentInstallCommand', () => {
     expect(command).toContain('bootstrap_dir=$(mktemp -d /tmp/pulse-bootstrap.XXXXXX)');
     expect(command).toContain('trap cleanup EXIT');
     expect(command).toContain('bash "$install_script" --url');
-    expect(command).toContain('--output json');
+    expect(command).not.toContain('--output json');
     expect(command).toContain('--non-interactive');
     expect(preflightIndex).toBeGreaterThan(-1);
     expect(sudoIndex).toBeGreaterThan(preflightIndex);
