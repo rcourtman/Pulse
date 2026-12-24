@@ -3473,6 +3473,11 @@ the agent resumes, without a reload. A stale Proxmox source
 can still lose the aggregate to a live agent while its own filesystem rows
 remain; such a guest stays on the Proxmox rule. The agent's OS, addresses and
 physical disk health carry no stale cue yet.
+A native Docker facet (one with `hostSourceId`) without `customDisplayName`
+clears the saved host name in the same merge, so open pages return to the
+reported name without a reload. A facet without `hostSourceId` cannot say, and
+keeps the name. The check reads two fields of the row being merged and adds no
+scan of other rows. `resourceStateAdapters.test.ts` covers both cases.
 Realtime resource rows carry canonical source delivery status so an open
 browser observes a server restart without a REST enrichment race. An explicit
 pending agent delivery with unknown resource status withdraws that row's

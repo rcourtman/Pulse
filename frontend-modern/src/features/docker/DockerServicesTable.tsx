@@ -38,15 +38,19 @@ import {
   dockerLabelsSection,
   dockerReportedBySection,
   dockerStateTextToneClass,
+  useDockerResourceFilter,
 } from './DockerNativeTableShared';
-import { useDockerHostIdentities } from './dockerHostIdentity';
+import {
+  dockerHostSortValue,
+  useDockerHostIdentities,
+  type DockerHostIdentities,
+} from './dockerHostIdentity';
 import type { Resource } from '@/types/resource';
 import {
   compareDockerServices,
   dockerServiceReplicaStatus,
   dockerServiceStack,
   dockerServiceUpdateAttention,
-  filterDockerResources,
   getDockerStaleNotice,
   mapDockerServiceStatus,
   type DockerResourceStatusFilter,
@@ -182,6 +186,7 @@ type DockerServiceSortKey = (typeof DOCKER_SERVICE_SORT_KEYS)[number];
 const getDockerServiceSortValue = (
   service: Resource,
   key: DockerServiceSortKey,
+  hosts: DockerHostIdentities,
 ): PlatformTableSortValue => {
   switch (key) {
     case 'service':
@@ -200,7 +205,7 @@ const getDockerServiceSortValue = (
     case 'update':
       return formatServiceUpdate(service.docker?.serviceUpdate).label;
     case 'host':
-      return asTrimmedString(service.docker?.hostname) || null;
+      return dockerHostSortValue(service, hosts);
     default:
       key satisfies never;
       return null;
@@ -220,7 +225,7 @@ export const DockerServicesTable: Component<{
   const tableState = createPlatformTableFilterState({
     resources: () => props.resources,
     initialStatus: 'all' as DockerResourceStatusFilter,
-    filter: filterDockerResources,
+    filter: useDockerResourceFilter(),
   });
   const sort = createPlatformTableSortState({
     storageKey: 'dockerServices',
@@ -228,9 +233,8 @@ export const DockerServicesTable: Component<{
     descendingFirst: ['desired', 'running'],
   });
   const sortedRows = createMemo(() =>
-    sort.sortRows(
-      [...tableState.filtered()].sort(compareDockerServices),
-      getDockerServiceSortValue,
+    sort.sortRows([...tableState.filtered()].sort(compareDockerServices), (service, key) =>
+      getDockerServiceSortValue(service, key, hostIdentities()),
     ),
   );
   const drawer = createPlatformResourceDetailState({ idPrefix: 'docker-service-detail' });

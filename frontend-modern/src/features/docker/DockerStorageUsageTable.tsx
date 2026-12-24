@@ -35,7 +35,6 @@ import {
 import type { DockerStorageUsageMeta, Resource } from '@/types/resource';
 import {
   applyDockerSourceFreshness,
-  filterDockerStorageResources,
   getDockerStorageStaleNotice,
   hasDockerEngineStorageUsage,
   hasDockerStorageUsageBucket,
@@ -63,8 +62,13 @@ import {
   DockerStaleReadingsNotice,
   DockerStorageStaleSourcesBanner,
   dockerResourceName,
+  useDockerStorageFilter,
 } from './DockerNativeTableShared';
-import { useDockerHostIdentities, useDockerStorageStaleBannerScope } from './dockerHostIdentity';
+import {
+  getDockerHostRowName,
+  useDockerHostIdentities,
+  useDockerStorageStaleBannerScope,
+} from './dockerHostIdentity';
 
 const bucketValue = (
   bucket: DockerStorageUsageMeta | undefined,
@@ -147,7 +151,7 @@ const StorageUsageDetail: Component<{ host: Resource; onClose: () => void }> = (
     <InlineDetailPanel
       testId="docker-storage-detail"
       detailFor={props.host.id}
-      title={dockerResourceName(props.host)}
+      title={getDockerHostRowName(props.host, hostIdentities()).label}
       status={indicator()}
       summary={storageSummary(props.host)}
       actions={
@@ -174,11 +178,12 @@ export const DockerStorageUsageTable: Component<{
   externalFilter?: () => DockerStorageFilter;
   onResetFilters?: () => void;
 }> = (props) => {
+  const hostIdentities = useDockerHostIdentities();
   const storageHosts = () => props.hosts.filter(hasDockerEngineStorageUsage);
   const tableState = createPlatformTableFilterState({
     resources: storageHosts,
     initialStatus: 'all' as DockerStorageFilter,
-    filter: filterDockerStorageResources,
+    filter: useDockerStorageFilter(),
     externalSearch: props.externalSearch,
     externalStatus: props.externalFilter,
   });
@@ -293,7 +298,7 @@ export const DockerStorageUsageTable: Component<{
               <>
                 <PlatformWindowedRows items={tableState.filtered} estimatedRowHeight={32}>
                   {(host) => {
-                    const name = () => asTrimmedString(host.name) || host.id;
+                    const name = () => getDockerHostRowName(host, hostIdentities()).label;
                     const staleNotice = createMemo(() => getDockerStorageStaleNotice(host));
                     const indicator = () =>
                       applyDockerSourceFreshness(

@@ -12162,6 +12162,17 @@ even when it is windowed: windowing bounds the DOM, not the scroll length.
 Docker names whose siblings differ at the end render through `DockerSplitText`,
 so the head truncates and the tail stays visible.
 
+### Naming a Docker host
+
+`DockerHostNameField.tsx` sits in the Docker host drawer's Manage tab, beside
+the web interface URL. It is composed from existing shared controls and adds no
+primitive. Without Docker manage permission, or in a read-only session, it does
+not offer editing. Docker page host cells take their label from
+`dockerHostIdentity.tsx`; tables must not build their own. Surfaces outside the
+Docker page keep the reported name unless they ask for saved names. Search and
+`?host=` links keep accepting the hostname. `DockerHostNameField.test.tsx` and
+`dockerHostIdentity.test.tsx` cover this.
+
 ### Telemetry failure-report timing disclosure in setup and settings catalogs (30 November 2026)
 
 `frontend-modern/src/i18n/messages.ts`, `messages.de.ts`, `messages.es.ts`, and `messages.fr.ts` disclose alongside the daily usage summary that a startup or runtime failure can send one immediate failure summary while telemetry is enabled, matching `docs/PRIVACY.md` and verified by `frontend-modern/src/i18n/__tests__/i18n.test.ts`.

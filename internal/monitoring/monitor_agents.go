@@ -1733,6 +1733,8 @@ func (m *Monitor) SetDockerHostCustomDisplayName(hostID string, customName strin
 	if !ok {
 		return models.DockerHost{}, fmt.Errorf("docker host %q not found", hostID)
 	}
+	// Publish now, so the broadcast after a save carries the new name.
+	m.updateResourceStore(m.currentStateWithScope())
 
 	log.Info().
 		Str("dockerHost", host.Hostname).

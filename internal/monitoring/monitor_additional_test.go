@@ -188,6 +188,10 @@ func TestMonitorDockerRuntimeActionsAcceptUnifiedID(t *testing.T) {
 	if meta == nil || meta.CustomDisplayName != "Unified Name" {
 		t.Fatalf("expected metadata keyed by raw host id, got %#v", meta)
 	}
+	// The save's own broadcast reads the registry, so it cannot wait for a poll.
+	if view := monitor.resourceStore.(unifiedresources.ReadState).DockerHosts()[0]; view.CustomDisplayName() != "Unified Name" {
+		t.Fatalf("registry still has custom name %q after the save", view.CustomDisplayName())
+	}
 
 	hidden, err := monitor.HideDockerHost(unifiedID)
 	if err != nil {

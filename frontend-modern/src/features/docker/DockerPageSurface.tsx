@@ -19,6 +19,7 @@ import { DockerAlertsTable } from './DockerAlertsTable';
 import { DockerConfigsTable } from './DockerConfigsTable';
 import { DockerContainersTable } from './DockerContainersTable';
 import { DockerHostsTable } from './DockerHostsTable';
+import { useDockerStorageFilter } from './DockerNativeTableShared';
 import { DockerImagesTable } from './DockerImagesTable';
 import { DockerNetworksTable } from './DockerNetworksTable';
 import { DockerSecretsTable } from './DockerSecretsTable';
@@ -30,7 +31,6 @@ import { DockerVolumesTable } from './DockerVolumesTable';
 import {
   DOCKER_TAB_SPECS,
   buildDockerPageModel,
-  filterDockerStorageResources,
   getDockerPageTabSpecs,
   hasDockerEngineStorageUsage,
   hasDockerStorageInventory,
@@ -169,7 +169,9 @@ export function DockerPageSurface() {
     if (nextFacets) setResourceFacets(nextFacets);
   });
   const model = createMemo(() => buildDockerPageModel(resources()));
-  const hostIdentities = createMemo(() => buildDockerHostIdentities(model().hosts));
+  const hostIdentities = createMemo(() =>
+    buildDockerHostIdentities(model().hosts, { showSavedNames: true }),
+  );
 
   const hostFilter = createMemo(() => {
     const rawHost = searchParams[DOCKER_QUERY_PARAMS.host];
@@ -340,9 +342,10 @@ function DockerStorage(props: { model: DockerPageModel }) {
   const totalRows = createMemo(() => storageHosts().length + props.model.volumes.length);
   // The toolbar governs both stacked tables, so visible rows and chip counts
   // sum the same per-section predicate.
+  const filterStorage = useDockerStorageFilter();
   const countForFilter = (value: DockerStorageFilter): number =>
-    filterDockerStorageResources(storageHosts(), search(), value).length +
-    filterDockerStorageResources(props.model.volumes, search(), value).length;
+    filterStorage(storageHosts(), search(), value).length +
+    filterStorage(props.model.volumes, search(), value).length;
   const visibleRows = createMemo(() => countForFilter(storageFilter()));
   const hasActiveFilters = createMemo(
     () => search().trim().length > 0 || storageFilter() !== 'all',
