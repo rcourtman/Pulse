@@ -961,8 +961,10 @@ refreshed. Other occurrences keep their own rows.
 
 A recovery for a firing that was delivered waits for the end of quiet hours in
 the same way. When a processing batch holds a recovery and a newer firing of the
-same alert for one destination, the recovery is sent first, so "resolved" is
-never the last word on a problem that is back
+same alert for one destination, the recovery is sent first. When the newer
+firing was already delivered there, such as a critical alert that quiet hours
+let through, `dropSupersededRecoveries` cancels the older recovery, so
+"resolved" does not close a problem that is back
 (`internal/monitoring/monitor_recovery_delivery_test.go`).
 
 ### Persistent resolved-alert grouping
@@ -993,7 +995,9 @@ built-in Events v2 resolve path remains one deduplication key per request;
 it is explicitly excluded from coalescing to avoid consuming other incidents'
 receipts. Built-in PagerDuty firing alerts are also one job per alert: a
 shared trigger opened one incident under the first alert's key, and that
-alert's recovery closed it while the others were still firing. Existing rate
+alert's recovery closed it while the others were still firing. Their reminders
+refresh a firing that still waits for a send slot (`enqueueHeldFiring`) instead
+of adding a row. Existing rate
 limits, retry budgets, destination security checks and other destinations'
 firing grouping are unchanged.
 

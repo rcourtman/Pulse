@@ -178,6 +178,27 @@ func TestRecoveryDuringQuietHoursIsNotLost(t *testing.T) {
 		rig.expectQuiet()
 	})
 
+	t.Run("a warning that came back as critical while its recovery was held", func(t *testing.T) {
+		t.Parallel()
+		rig := newRecoveryRig(t)
+		rig.storage("backups", 88)
+		rig.storage("media", 88)
+		rig.expect("alert warning backups")
+		rig.expect("alert warning media")
+		rig.startQuietHours()
+		rig.storage("backups", 50)
+		rig.storage("media", 50)
+		rig.waitPending(2)
+		rig.storage("backups", 97)
+		require.Equal(t, "alert critical backups", <-rig.received)
+		rig.waitPending(2)
+		rig.endQuietHours()
+		rig.expect("resolved warning media")
+		rig.expectQuiet()
+		rig.storage("backups", 50)
+		rig.expect("resolved critical backups")
+	})
+
 	t.Run("a critical alert that eases off before it clears", func(t *testing.T) {
 		t.Parallel()
 		rig := newRecoveryRig(t)

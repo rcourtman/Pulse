@@ -97,4 +97,33 @@ func TestPagerDutyBurstWaitsForSendLimitWithoutLosingAlerts(t *testing.T) {
 		stats, statsErr := manager.GetQueueStats()
 		return err == nil && statsErr == nil && held == burst-WebhookRateLimitMax && stats["sent"] == WebhookRateLimitMax
 	}, 15*time.Second, 20*time.Millisecond)
+
+	// Reminders for the alerts still waiting refresh them. They do not queue more.
+	rows, err := manager.queue.db.Query(`SELECT alerts FROM notification_queue WHERE status = 'pending'`)
+	require.NoError(t, err)
+	var waiting []*alerts.Alert
+	for rows.Next() {
+		var raw []byte
+		require.NoError(t, rows.Scan(&raw))
+		var batch []*alerts.Alert
+		require.NoError(t, json.Unmarshal(raw, &batch))
+		waiting = append(waiting, batch...)
+	}
+	require.NoError(t, rows.Err())
+	require.NoError(t, rows.Close())
+	require.Len(t, waiting, burst-WebhookRateLimitMax)
+	for _, alert := range waiting {
+		alert.LastSeen = time.Now()
+		alert.Message = "still stopped"
+		manager.SendAlert(alert)
+	}
+	require.Eventually(t, func() bool {
+		var refreshed int
+		err := manager.queue.db.QueryRow(`SELECT COUNT(*) FROM notification_queue
+			WHERE status = 'pending' AND alerts LIKE '%still stopped%'`).Scan(&refreshed)
+		return err == nil && refreshed == len(waiting)
+	}, 15*time.Second, 20*time.Millisecond)
+	stats, err := manager.GetQueueStats()
+	require.NoError(t, err)
+	require.Equal(t, len(waiting), stats["pending"], "a reminder must not add to the backlog")
 }

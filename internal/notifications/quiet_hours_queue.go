@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
@@ -78,9 +77,10 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 		deadline = deadline.Add(time.Second)
 	}
 	method := current.Method
-	if strings.HasPrefix(method, "resolved-group") {
-		// This batch has reached its admitted grouping deadline. It must not
+	if _, event := normalizeQueueType(current.Type); event == eventResolved {
+		// A group has reached its admitted grouping deadline. It must not
 		// reopen that window and absorb later recoveries while quiet-held.
+		// The mark also tells dropSupersededRecoveries that this one waited.
 		method = "quiet-hours-replay"
 	}
 	if len(ready) == 0 {
@@ -271,4 +271,45 @@ func partitionQuietHoursLinks(
 		}
 	}
 	return readyLinks, heldLinks, nil
+}
+
+// dropSupersededRecoveries removes from a pending recovery the alerts that quiet
+// hours held and whose destination has since been told that the same alert fired again. Quiet hours
+// can hold a warning's recovery while the critical alert that followed it goes
+// straight out, and "resolved" would then close a problem that is still there.
+// The newer firing gets its own recovery. It reports whether any alert is left.
+func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification) (bool, error) {
+	if notif.ReceiptEpoch == nil || *notif.ReceiptEpoch == "" {
+		return true, nil
+	}
+	nq.mu.Lock()
+	defer nq.mu.Unlock()
+	kept := make([]*alerts.Alert, 0, len(notif.Alerts))
+	for _, alert := range notif.Alerts {
+		held := notif.Method == "quiet-hours-replay" || quietHoursReplayAtForAlert(alert, time.Time{}) != nil
+		if held && alert != nil && !alert.StartTime.IsZero() {
+			// A receipt generation belongs to one destination.
+			var superseded bool
+			if err := nq.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM notification_delivery_receipts
+  WHERE alert_id = ? AND alert_start_nanos > ? AND delivery_epoch = ? AND retired_at = 0)`,
+				alert.ID, alert.StartTime.UnixNano(), *notif.ReceiptEpoch).Scan(&superseded); err != nil {
+				return false, fmt.Errorf("read newer alert deliveries: %w", err)
+			}
+			if superseded {
+				continue
+			}
+		}
+		kept = append(kept, alert)
+	}
+	if len(kept) == len(notif.Alerts) {
+		return true, nil
+	}
+	if len(kept) == 0 {
+		return false, nq.updateNotificationStatusNoLock(notif.ID, QueueStatusCancelled, "The same alert fired again before this recovery was sent", time.Now())
+	}
+	if err := nq.rewritePendingAlertsLocked(notif.ID, notif.DestinationID, kept); err != nil {
+		return false, fmt.Errorf("drop outdated recovery: %w", err)
+	}
+	notif.Alerts = kept
+	return true, nil
 }

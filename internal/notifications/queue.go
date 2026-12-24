@@ -2312,6 +2312,16 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 	if nq.stopping() {
 		return
 	}
+	if _, event := normalizeQueueType(notif.Type); event == eventResolved && notif.ProviderAcceptedAt == nil {
+		ready, err := nq.dropSupersededRecoveries(notif)
+		if err != nil {
+			log.Error().Err(err).Str("id", notif.ID).Msg("Failed to check a recovery against newer alerts")
+		}
+		if err != nil || !ready {
+			healthChanged = err == nil
+			return
+		}
+	}
 	if quietHoursPolicy != nil && notif.ProviderAcceptedAt == nil {
 		ready, err := nq.prepareQuietHoursDelivery(notif, quietHoursPolicy)
 		if err != nil {

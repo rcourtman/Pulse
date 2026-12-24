@@ -142,7 +142,7 @@ func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time
 			bodyBuilder.WriteString("Type: " + alertTypeDisplay(alert.Type) + "\n")
 		}
 		if alert.Message != "" {
-			if !strings.HasPrefix(alert.Message, "Resolved: ") {
+			if !strings.HasPrefix(alert.Message, "Resolved: ") && alert.Type != "package-updates" {
 				// "Node 'pve1' is offline" is what the alert said, not the state now.
 				bodyBuilder.WriteString("Alert was: ")
 			}

@@ -1050,7 +1050,9 @@ func (n *NotificationManager) enqueueNotificationJobs(queue *NotificationQueue, 
 			var enqueueErr error
 			if job.Event == eventResolved && groupWindow > 0 && !(job.WebhookConfig != nil && usesBuiltInPagerDutyBody(*job.WebhookConfig)) {
 				enqueueErr = queue.enqueueResolvedGroup(notif, groupWindow)
-			} else if job.Event == eventAlert && notif.NextRetryAt != nil {
+			} else if job.Event == eventAlert && (notif.NextRetryAt != nil || job.WebhookConfig != nil && usesBuiltInPagerDutyBody(*job.WebhookConfig)) {
+				// PagerDuty gets one event per alert, so in a large outage
+				// reminders catch up with firings still waiting for a send slot.
 				enqueueErr = queue.enqueueHeldFiring(notif)
 			} else {
 				enqueueErr = queue.Enqueue(notif)
