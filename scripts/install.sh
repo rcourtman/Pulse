@@ -392,6 +392,9 @@ json_event() {
         local exit_code="${4:-0}"
         printf '{"phase":"%s","code":"%s","message":"%s","exitCode":%d}\n' \
             "$1" "$2" "$(echo "$3" | sed 's/\\/\\\\/g; s/"/\\"/g; s/	/\\t/g' | tr -d '\n\r')" "$exit_code"
+    elif [[ "$1" == "preflight" && "${4:-0}" -ne 0 && "$2" != "disk_low" ]]; then
+        # Say in plain text why the preflight failed. The disk check already did.
+        log_error "$3"
     fi
 }
 

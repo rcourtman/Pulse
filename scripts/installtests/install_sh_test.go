@@ -10877,3 +10877,14 @@ echo "$COMMAND_AUTHORITY/$ENABLE_COMMANDS"
 		})
 	}
 }
+
+// The copied install command runs the preflight in plain text, so a failure has
+// to name its reason there too.
+func TestAgentPreflightNamesFailureInPlainText(t *testing.T) {
+	cmd := exec.Command("bash", repoFile("scripts", "install.sh"), "--url", "http://127.0.0.1:1", "--insecure",
+		"--state-dir", t.TempDir(), "--preflight-only", "--non-interactive")
+	out, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "[ERROR] Pulse URL not reachable") || strings.Contains(string(out), `{"phase"`) {
+		t.Fatalf("plain-text preflight failure is unclear: %v\n%s", err, out)
+	}
+}
