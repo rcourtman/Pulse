@@ -6465,3 +6465,15 @@ limit, flapping, quiet hours, operator policy and destinations.
 
 Proofs: `internal/alerts/requested_test.go`, `features/alerts/__tests__/helpers.test.ts`,
 `features/alerts/__tests__/deliveryDiagnosisPresentation.test.ts`.
+
+### A warning that turns critical is notified (24 December 2026)
+
+`evaluateCanonicalStatefulAlert` dispatches an alert again when it goes from warning to
+critical, whichever caller raised it and always within the hourly limit. Before, only
+health assessments, Docker service and health alerts and capacity forecasts did. Backup
+and snapshot age, PMG queues, container memory limits and disk wear changed level
+silently, so a critical-only destination never heard of them. A connection alert that goes
+from stale to unreachable or unauthorised is dispatched again too. A drop back to warning
+stays quiet unless the caller asks for it.
+
+Proof: `internal/alerts/stateful_escalation_notification_test.go`.
