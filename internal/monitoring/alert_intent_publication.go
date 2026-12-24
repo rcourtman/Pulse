@@ -90,12 +90,13 @@ func (m *Monitor) ensurePVEGuestsPublishedForAlerts(instance string, vms []model
 	}
 }
 
-// ensurePVENodesPublishedForAlerts catches the unified resource registry up
-// before node alert checks run when the registry is cold or missing a polled
-// node, so node and connection-degraded alerts honor persisted maintenance
-// windows on the first poll after startup.
-func (m *Monitor) ensurePVENodesPublishedForAlerts(nodes []models.Node) {
-	if len(nodes) == 0 {
+// ensurePublishedForAlerts catches the unified resource registry up before alert
+// checks run when the registry is cold or missing any of the polled source IDs,
+// so those checks honor persisted maintenance windows on the first poll after
+// startup. The polled resources must already be in state. Steady-state polls
+// only look the IDs up.
+func (m *Monitor) ensurePublishedForAlerts(sourceIDs ...string) {
+	if len(sourceIDs) == 0 {
 		return
 	}
 	store, ok := m.alertIntentPublicationStore()
@@ -110,8 +111,8 @@ func (m *Monitor) ensurePVENodesPublishedForAlerts(nodes []models.Node) {
 	if !hasResolver {
 		return
 	}
-	for _, node := range nodes {
-		id := strings.TrimSpace(node.ID)
+	for _, id := range sourceIDs {
+		id = strings.TrimSpace(id)
 		if id == "" {
 			continue
 		}
@@ -122,14 +123,17 @@ func (m *Monitor) ensurePVENodesPublishedForAlerts(nodes []models.Node) {
 	}
 }
 
-// ensurePBSInstancePublishedForAlerts catches the unified resource registry up
-// before PBS alert checks run when the registry is cold or missing the polled
-// PBS instance or any of its datastores.
-func (m *Monitor) ensurePBSInstancePublishedForAlerts(instance models.PBSInstance) {
-	store, ok := m.alertIntentPublicationStore()
-	if !ok {
-		return
+// ensurePVENodesPublishedForAlerts covers node and connection-degraded alerts.
+func (m *Monitor) ensurePVENodesPublishedForAlerts(nodes []models.Node) {
+	ids := make([]string, 0, len(nodes))
+	for _, node := range nodes {
+		ids = append(ids, node.ID)
 	}
+	m.ensurePublishedForAlerts(ids...)
+}
+
+// ensurePBSInstancePublishedForAlerts covers a PBS instance and its datastores.
+func (m *Monitor) ensurePBSInstancePublishedForAlerts(instance models.PBSInstance) {
 	instanceID := strings.TrimSpace(instance.ID)
 	if instanceID == "" {
 		instanceID = strings.TrimSpace(instance.Name)
@@ -137,26 +141,21 @@ func (m *Monitor) ensurePBSInstancePublishedForAlerts(instance models.PBSInstanc
 	if instanceID == "" {
 		return
 	}
-	if resourceStoreNeedsColdPublish(store) {
-		m.updateResourceStore(m.currentStateWithScope())
-		return
-	}
-	resolver, hasResolver := store.(resourceIntentIdentityReader)
-	if !hasResolver {
-		return
-	}
-	if _, found := resolver.ResolveCanonicalResourceID(instanceID); !found {
-		m.updateResourceStore(m.currentStateWithScope())
-		return
-	}
+	ids := make([]string, 0, len(instance.Datastores)+1)
+	ids = append(ids, instanceID)
 	for _, ds := range instance.Datastores {
-		dsName := strings.TrimSpace(ds.Name)
-		if dsName == "" {
-			continue
-		}
-		if _, found := resolver.ResolveCanonicalResourceID(instanceID + "/" + dsName); !found {
-			m.updateResourceStore(m.currentStateWithScope())
-			return
+		if name := strings.TrimSpace(ds.Name); name != "" {
+			ids = append(ids, instanceID+"/"+name)
 		}
 	}
+	m.ensurePublishedForAlerts(ids...)
+}
+
+// ensureStoragePublishedForAlerts covers PVE storage and Ceph pools.
+func (m *Monitor) ensureStoragePublishedForAlerts(storages []models.Storage) {
+	ids := make([]string, 0, len(storages))
+	for _, storage := range storages {
+		ids = append(ids, storage.ID)
+	}
+	m.ensurePublishedForAlerts(ids...)
 }

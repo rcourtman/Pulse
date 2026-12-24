@@ -695,6 +695,11 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 		}
 	}
 
+	// Publish all storage before its alert checks, so they can see a maintenance
+	// window on the first poll after startup.
+	m.state.UpdateStorageForInstance(storageInstanceName, allStorage)
+	m.ensureStoragePublishedForAlerts(allStorage)
+
 	// Record metrics and check alerts for all storage devices
 	for _, storage := range allStorage {
 		if m.metricsHistory != nil && !shouldSkipNativeMockStateMetricWrites() {
@@ -730,9 +735,6 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 			}
 		}
 	}
-
-	// Update state with all storage
-	m.state.UpdateStorageForInstance(storageInstanceName, allStorage)
 
 	// Poll Ceph cluster data after refreshing storage information
 	if instanceCfg == nil || !instanceCfg.DisableCeph {
