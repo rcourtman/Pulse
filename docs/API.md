@@ -1158,7 +1158,7 @@ The response contains these fields, with `host` normalized:
 creates is named `pulse-<canonical-scope-slug>`, the same for every node added
 from one Pulse instance.
 The `command`, `commandWithEnv`, and `commandWithoutEnv` fields contain
-identical, credential-free, canonical root-or-sudo `curl -fsSL` bootstrap commands. They download the complete script before
+identical credential-free commands: canonical root-or-sudo `curl -fsSL` bootstrap commands. They download the complete script before
 running it and prompt silently in the root-or-sudo process. The token crosses
 the installer boundary through a private file, not process arguments or an
 exported secret. `downloadURL` equals the tokenless `url`, so a manual download
