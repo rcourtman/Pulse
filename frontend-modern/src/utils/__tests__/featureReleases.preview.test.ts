@@ -59,6 +59,19 @@ describe('a feature in preview', () => {
     }
   });
 
+  // Patrol keeps no list of its own once Summary has one, so neither may show alone.
+  it('shows Summary and Patrol without AI in the same builds', () => {
+    for (const [reply, availability] of [
+      [{ channel: 'rc', featurePreview: true }, 'on'],
+      [{ channel: 'rc', featurePreview: false }, 'off'],
+      [{ channel: 'stable' }, 'off'],
+    ] as const) {
+      setVersion(reply);
+      expect(getFeatureAvailability('summary')).toBe(availability);
+      expect(getFeatureAvailability('patrolWithoutAI')).toBe(availability);
+    }
+  });
+
   it('ignores the update channel and source development flag without explicit eligibility', () => {
     setVersion({ channel: 'stable', isDevelopment: true });
     expect(getFeatureAvailability('cloudCompanion')).toBe('off');

@@ -37,9 +37,8 @@ test("release builds have no software updates entry, page or title", async ({
     0,
   );
   await page.goto("/");
-  await expect(
-    page.getByRole("link", { name: "Map", exact: true }),
-  ).toBeVisible();
+  // The map's own tab, or Summary's where the build shows that.
+  await expect(page.getByRole("link", { name: /^(Map|Summary)$/ })).toBeVisible();
   await expect(page.getByRole("link", { name })).toHaveCount(0);
 });
 

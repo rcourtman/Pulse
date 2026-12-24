@@ -11,12 +11,14 @@
   },
   "summary": {
     "name": "Summary",
-    "stage": "build",
+    "stage": "preview",
+    "approval": "Richard, 2026-12-24: \"Yes, you decide\"",
     "guides": []
   },
   "patrolWithoutAI": {
     "name": "Patrol without AI",
-    "stage": "build",
+    "stage": "preview",
+    "approval": "Richard, 2026-12-24: \"Yes, you decide\"",
     "guides": []
   },
   "backupAvailability": {
