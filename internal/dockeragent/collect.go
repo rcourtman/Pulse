@@ -114,6 +114,12 @@ func (a *Agent) buildReport(ctx context.Context) (agentsdocker.Report, error) {
 	if hostName == "" {
 		hostName = info.Name
 	}
+	// The server names Docker alerts after this. A name chosen with --hostname
+	// is the one people see everywhere else, so the daemon's must not win.
+	displayName := info.Name
+	if a.cfg.HostnameOverride != "" {
+		displayName = hostName
+	}
 
 	uptime := readSystemUptime()
 
@@ -182,7 +188,7 @@ func (a *Agent) buildReport(ctx context.Context) (agentsdocker.Report, error) {
 		},
 		Host: agentsdocker.HostInfo{
 			Hostname:         hostName,
-			Name:             info.Name,
+			Name:             displayName,
 			MachineID:        a.machineID,
 			OS:               info.OperatingSystem,
 			Runtime:          string(a.runtime),

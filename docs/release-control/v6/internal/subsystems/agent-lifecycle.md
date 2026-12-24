@@ -3175,6 +3175,8 @@ history, alerts, and canonical app-container metrics.
 The same module authors the container OOM evidence boundary from Docker inspect.
 Container memory in the report is usage minus the inactive file cache, as
 `docker stats` shows it. Shared memory stays in the figure on cgroup v1 too.
+The Docker report names its host after `--hostname` when that is set and after
+the container daemon otherwise, so alerts use the name the pages show.
 Current agents must serialize a non-null `OOMKilled` boolean for inspected
 containers, preserving explicit false; absence is reserved for older or
 reduced-fidelity report producers. Lifecycle transport must not synthesize OOM

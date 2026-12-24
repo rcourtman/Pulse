@@ -2,6 +2,7 @@ package dockeragent
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1866,6 +1867,36 @@ func TestBuildReportForwardsExplicitDiskIncludesAndExcludes(t *testing.T) {
 	}
 	if got := strings.Join(gotInclude, ","); got != "/mnt/containers" {
 		t.Fatalf("disk includes = %q, want /mnt/containers", got)
+	}
+}
+
+func TestBuildReportNamesHostAfterHostnameOverride(t *testing.T) {
+	swap(t, &hostmetricsCollectWithDiskFilters, func(context.Context, []string, []string) (hostmetrics.Snapshot, error) {
+		return hostmetrics.Snapshot{}, nil
+	})
+	for _, tt := range []struct{ name, override, want string }{
+		{name: "override", override: "site-a-docker", want: "site-a-docker"},
+		{name: "no override", want: "daemon-host"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			agent := &Agent{
+				cfg:      Config{AgentID: "docker-agent-1", Interval: 30 * time.Second, HostnameOverride: tt.override},
+				hostName: cmp.Or(tt.override, "os-host"),
+				docker: &fakeDockerClient{
+					infoFunc: func(context.Context) (systemtypes.Info, error) {
+						return systemtypes.Info{ID: "daemon", Name: "daemon-host", ServerVersion: "24.0.0"}, nil
+					},
+				},
+				logger: zerolog.Nop(),
+			}
+			report, err := agent.buildReport(context.Background())
+			if err != nil {
+				t.Fatalf("buildReport() failed: %v", err)
+			}
+			if report.Host.Name != tt.want {
+				t.Fatalf("host name = %q, want %q", report.Host.Name, tt.want)
+			}
+		})
 	}
 }
 

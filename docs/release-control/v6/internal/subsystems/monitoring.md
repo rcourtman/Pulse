@@ -5057,6 +5057,8 @@ Container memory follows `docker stats`: the agent subtracts only the inactive
 file cache (`total_inactive_file` on cgroup v1, `inactive_file` on v2). The
 cgroup v1 `cache` counter also holds shared memory that counts against the
 limit, so it is a fallback for runtimes that report neither field.
+A Docker host's display name comes from the report's host name, which is the
+agent's `--hostname` when one is set.
 Docker and Podman container restart policy is runtime-authored evidence too.
 Report ingest carries the agent's `restartPolicy` onto
 `models.DockerContainer.RestartPolicy`, trimmed and lower-cased and otherwise
