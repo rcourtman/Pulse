@@ -621,6 +621,7 @@ func (m *Manager) preserveAlertState(alertID string, updated *Alert) alertStateP
 		updated.StartTime = existing.StartTime
 		updated.flappingCounted = existing.flappingCounted
 		updated.NotificationHeld = existing.NotificationHeld
+		updated.Connection = existing.Connection
 		if existing.LastNotified != nil {
 			t := *existing.LastNotified
 			updated.LastNotified = &t

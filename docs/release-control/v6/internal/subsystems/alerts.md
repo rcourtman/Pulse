@@ -3344,6 +3344,23 @@ alert open.
 Proof: `internal/monitoring/removed_connection_alert_test.go` and
 `internal/alerts/removed_connection_alerts_test.go`.
 
+### A deleted TrueNAS or vSphere connection's alerts resolve (24 December 2026)
+
+Deleting or turning off a TrueNAS or vSphere connection does not rebuild the monitor. After
+each resource publication, `resolveRemovedPlatformConnectionAlerts` in
+`internal/monitoring/platform_connection_alerts.go` resolves, with a recovery, the alerts of
+connections that are no longer enabled: the connection's own alert and every alert about a
+resource that only that connection reported. While such a resource is in the inventory its
+alerts store the connection in `Alert.Connection` (`truenas:<id>` or `vmware:<id>`), so the
+match survives a restart. A resource with a second source, such as a Pulse agent, stores none.
+
+A resource that is only missing from the inventory closes nothing here, because apps, VMs and
+the boot pool are best-effort reads. The saved settings decide whether a connection is gone,
+and settings that cannot be read close nothing. An alert saved without a connection by an
+older version resolves only when its platform has no enabled connection left.
+
+Proof: `internal/monitoring/removed_platform_connection_alert_test.go`.
+
 ### Default thresholds keep a positive trigger's clear below it
 
 PBS, node temperature, agent, Kubernetes, TrueNAS and vSphere global defaults

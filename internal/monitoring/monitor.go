@@ -6307,11 +6307,13 @@ func (m *Monitor) updateResourceStoreForReadWithin(state models.StateSnapshot, s
 // epoch that overlapped the refresh may have replaced that registry with the
 // mode the monitor left, so the alert sync runs only if none did.
 func (m *Monitor) syncPublishedResourceStore(store ResourceStoreInterface, scope mockModeScope, mark uint64, providers supplementalProviderSet) {
+	sources, _ := store.(resourceSourceIDStore)
 	store = newResourceSnapshotStore(store)
 	resources := store.GetAll()
 	m.syncAllUnifiedMetrics(store, providers)
 	if scope.undisturbedSince(mark) {
 		m.syncUnifiedResourceAlertsToState(resources, scope)
+		m.resolveRemovedPlatformConnectionAlerts(sources, resources, scope, providers)
 	}
 }
 

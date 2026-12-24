@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -448,6 +449,80 @@ func isProxmoxConnectionAvailabilityAlert(alert *Alert) bool {
 	resourceType := alertMetadataResourceType(alert)
 	return alert.Type == "offline" && (resourceType == "pbs" || resourceType == "pmg") &&
 		alert.ResourceID == resourceType+"-"+alert.Instance
+}
+
+// PlatformAlertOwner names what an active alert is about and where it is read
+// from. Connection is "truenas:<id>" or "vmware:<id>" and empty while unknown.
+// Platform is set for an alert that belongs to one of the two platforms alone.
+type PlatformAlertOwner struct {
+	ResourceID string
+	Connection string
+	Platform   ConnectionType
+}
+
+func platformAlertOwner(alert *Alert) PlatformAlertOwner {
+	owner := PlatformAlertOwner{ResourceID: alert.ResourceID, Connection: alert.Connection}
+	if connectionType, ok := connectionTypeFromAlert(alert); ok {
+		if connectionType == ConnectionTypeTrueNAS || connectionType == ConnectionTypeVMware {
+			owner.Connection, owner.Platform = alert.ResourceID, connectionType
+		}
+		return owner
+	}
+	switch metadataStringValue(alert.Metadata, alertPlatformTypeKey) {
+	case unifiedAlertPlatformType("truenas-"):
+		owner.Platform = ConnectionTypeTrueNAS
+	case unifiedAlertPlatformType("vmware-"):
+		owner.Platform = ConnectionTypeVMware
+	}
+	// Restored metadata holds the sources as []interface{}.
+	switch fmt.Sprint(alert.Metadata["resourceSources"]) {
+	case "[" + string(ConnectionTypeTrueNAS) + "]":
+		owner.Platform = ConnectionTypeTrueNAS
+	case "[" + string(ConnectionTypeVMware) + "]":
+		owner.Platform = ConnectionTypeVMware
+	}
+	return owner
+}
+
+// PlatformAlertOwners returns the distinct owners of the active alerts.
+func (m *Manager) PlatformAlertOwners() map[PlatformAlertOwner]struct{} {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	owners := make(map[PlatformAlertOwner]struct{})
+	for _, alert := range m.activeAlerts {
+		if alert != nil {
+			owners[platformAlertOwner(alert)] = struct{}{}
+		}
+	}
+	return owners
+}
+
+// RecordAlertConnections stores which connection each resource, by ID, is read
+// from on its active alerts.
+func (m *Manager) RecordAlertConnections(connections map[string]string) {
+	if len(connections) == 0 {
+		return
+	}
+	m.mu.Lock()
+	for _, alert := range m.activeAlerts {
+		if alert == nil {
+			continue
+		}
+		if connection, ok := connections[alert.ResourceID]; ok {
+			alert.Connection = connection
+		}
+	}
+	m.mu.Unlock()
+	m.saveActiveAlertsAsync("alert connection recorded")
+}
+
+// ResolveRemovedPlatformAlerts resolves the alerts of the given owners, whose
+// TrueNAS or vSphere connection is no longer monitored.
+func (m *Manager) ResolveRemovedPlatformAlerts(removed map[PlatformAlertOwner]struct{}) {
+	m.resolveRemovedAlerts("platform connection removed", func(alert *Alert) bool {
+		_, gone := removed[platformAlertOwner(alert)]
+		return gone
+	})
 }
 
 // resolveRemovedAlerts resolves every active alert whose subject is gone, with
