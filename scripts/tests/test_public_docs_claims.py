@@ -1033,6 +1033,14 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
                     "The figures on the affected rows are then from the last good poll, not current conditions.",
                     "a retained **last known** temperature is not a current reading",
                 )
+            if rel == "docs/FAQ.md":
+                # The FAQ gives the meaning. The storage guides give the detail.
+                phrases = (
+                    "Stale data",
+                    "They are last known, not current.",
+                    "**Some storage pool readings are stale.**",
+                    "A last known healthy pool or disk is not proof that it is healthy now.",
+                )
             for phrase in phrases:
                 with self.subTest(doc=rel, phrase=phrase):
                     self.assertIn(phrase, norm)

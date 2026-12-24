@@ -272,10 +272,10 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
 
         faq = " ".join((ROOT / "docs/FAQ.md").read_text(encoding="utf-8").split())
         for phrase in (
-            "naming up to three failing nodes longest silence first with each node's own Proxmox VE reading age",
-            "distinguishing same-named nodes by connection, cluster, or node ID, or showing `Affected: N guest(s).` when only guests fail",
-            "explicit `error`, `failed`, or `unauthorized` status (or an error before status is established), affected workload rows instead show `Collection error · <age>` / `Collection error`",
-            "deferred History without an age shows `Last value received before collection failed.`",
+            "**Some Proxmox VE collections failed.**",
+            "Node and guest readings may be out of date even if a Pulse agent on the same node is current.",
+            "a **Stale data** or **Collection error** badge on a node means that the guests listed below it show their last known values.",
+            "If only an optional Pulse agent goes quiet, the Proxmox readings stay current.",
         ):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, faq)

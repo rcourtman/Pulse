@@ -137,11 +137,10 @@ class KubernetesClusterHealthHelpDocsTest(unittest.TestCase):
 
         normalized = " ".join(faq_doc.split())
         for phrase in (
-            "adding the live last-reading age from the Kubernetes source's own last report without borrowing an unrelated host-agent or health-telemetry age",
-            "compact inline **Stale data**, **Collection error**, or **Collection degraded** cue (without duplicating an existing **Stale data**, **Collection error**, or **Collection degraded** status label)",
-            "`Kubernetes collection error — showing the last report received.`",
-            "`Kubernetes collection is degraded — showing the last report received.`",
-            "appending `Last Kubernetes report: <age> ago.` when the Kubernetes source has a recorded report time",
+            "The age beside it (`Stale · <age>`) is the age of the last reading.",
+            "**Collection error** or **Poll failed**: Pulse tried and got an error",
+            "**Collection degraded** in Kubernetes: part of the collection is failing.",
+            "A more serious state, such as **Critical**, **Failed** or **Degraded**, stays visible beside these labels.",
         ):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, normalized)

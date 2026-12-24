@@ -189,8 +189,9 @@ class PhysicalDiskStaleHelpDocsTest(unittest.TestCase):
         faq_mirror = (ROOT / "frontend-modern/public/docs/FAQ.md").read_bytes()
         self.assertEqual(faq_mirror, (ROOT / "docs/FAQ.md").read_bytes())
         for phrase in (
-            "For an explicit collection failure, the affected disk row shows **Poll failed** instead of **Stale** or **Stale data**",
-            "the expanded disk drawer leads with **Poll failed.** and the reported poll error.",
+            "**Collection error** or **Poll failed**: Pulse tried and got an error",
+            "**Some physical disk collections failed.**",
+            "A last known healthy pool or disk is not proof that it is healthy now.",
         ):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, faq)
