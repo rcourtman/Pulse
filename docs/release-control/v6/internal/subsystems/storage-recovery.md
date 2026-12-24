@@ -10766,3 +10766,10 @@ their alerts and recovery data are unchanged.
 
 `internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
 container's status as unknown. The backup rule for updates and recovery data are unchanged.
+
+### Failed imports and updates say why (24 December 2026)
+
+Importing a settings backup onto a full disk or into a folder Pulse can't write now says so
+instead of blaming the passphrase. What a backup holds, how an import is applied and undone,
+and recovery data are unchanged. Proof:
+`internal/api/configapi/config_import_storage_failure_test.go`.

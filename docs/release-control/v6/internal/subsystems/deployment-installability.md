@@ -4979,6 +4979,12 @@ The next release including local APT consent must include the APT change from RE
 
 The v6.12.0 notes must also carry "What moved in v6.12.0" from the same file: Actions inside Alerts, the Availability tab hidden until a first check, Patrol's everyday checks starting for installs that use AI, and the five-minute wait for CPU and critical temperature alerts. `whatsNewModel.test.ts` keeps these in the upgrade notes the app shows.
 
+### Failed imports and updates say why (24 December 2026)
+
+`HandleApplyUpdate` in `internal/api/updates.go` names the step a quick failure stopped at,
+from the manager's status, and points to the server log. What an update downloads, checks,
+installs and rolls back is unchanged. Proof: `internal/api/updates_test.go`.
+
 ### Windows Authenticode restoration via SignPath Foundation (9 December 2026)
 
 On 2026-12-08 SignPath Foundation issued and installed `Release certificate 2026`

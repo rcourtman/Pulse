@@ -15915,3 +15915,13 @@ manager to its Patrol service before watches start. No endpoint changed shape.
 When Proxmox reports a container's status as unknown, the update view says that Proxmox
 isn't saying whether it is running. It no longer says to start it. Only the words of `gap`
 change. Proof: `internal/api/patrol_updates_test.go`.
+
+### Failed imports and updates say why (24 December 2026)
+
+`POST /api/config/import` answers 507 with the cause when the server's disk is full or its
+data folder can't be written. It used to answer 400 and blame the passphrase, which is
+still the answer for a backup it can't read. `POST /api/updates/apply` still answers 500
+when an update stops within its start window, and now names the step it stopped at. That
+text is the manager's own status message, never the raw error, and a status left by an
+earlier update is ignored. Proof: `internal/api/updates_test.go` and
+`internal/api/configapi/config_import_storage_failure_test.go`.

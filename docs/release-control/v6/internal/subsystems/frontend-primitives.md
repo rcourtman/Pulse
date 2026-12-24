@@ -12442,3 +12442,9 @@ lists takes one row, told apart with the shared `isCephType`. Proof:
 Summary's rows look the same. Where a system has several problems, its row now shows one that
 is still happening and counts a recovering one under "and 1 more". The order is decided in
 `features/summary/summaryModel.ts`. Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Failed imports and updates say why (24 December 2026)
+
+`stores/updates.ts` adds the server's explanation to its error toast for a refused (409) or
+stopped (500) update. Other failures, such as a proxy's error page, keep the general
+message. No primitive changed. Proof: `stores/__tests__/updates.test.ts`.
