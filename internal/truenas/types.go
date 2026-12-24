@@ -450,6 +450,9 @@ type ReplicationTask struct {
 	SourceDatasets []string
 	TargetDataset  string
 	Direction      string
+	// Disabled means TrueNAS will not run the task. It reports the state of
+	// such a task as PENDING.
+	Disabled bool
 
 	LastRun   *time.Time
 	LastState string // SUCCESS / FAILED / RUNNING / etc, best-effort

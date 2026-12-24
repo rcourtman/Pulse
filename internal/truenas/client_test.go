@@ -1003,6 +1003,20 @@ func TestGetZFSSnapshotsFallbackRequestsOnlyReadProperties(t *testing.T) {
 	}
 }
 
+func TestParseReplicationTasksReadsEnabled(t *testing.T) {
+	tasks := parseReplicationTasks([]map[string]any{
+		{"id": 1, "enabled": false, "state": map[string]any{"state": "PENDING"}},
+		{"id": 2, "enabled": true},
+		{"id": 3},
+	})
+	if tasks[0].LastState != "PENDING" {
+		t.Fatalf("last state = %q", tasks[0].LastState)
+	}
+	if !tasks[0].Disabled || tasks[1].Disabled || tasks[2].Disabled {
+		t.Fatalf("disabled = %v %v %v, want true false false", tasks[0].Disabled, tasks[1].Disabled, tasks[2].Disabled)
+	}
+}
+
 func TestGetReplicationTasksUsesNativeReplicationQueryShape(t *testing.T) {
 	t.Parallel()
 	server := newMockServerWithRPC(t, map[string]apiResponse{

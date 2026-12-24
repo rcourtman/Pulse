@@ -1410,6 +1410,7 @@ const trueNASProtectionSearchTokens = (
     point.kind,
     point.mode,
     point.outcome,
+    details.disabled === true ? 'disabled' : '',
     point.entityId,
     point.cluster,
     point.node,

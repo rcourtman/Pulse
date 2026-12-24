@@ -6576,6 +6576,11 @@ administration authority. Ceph may share the normalized pool-health envelope
 at cluster scope when native Ceph health evidence exists, but no ZFS leaf or
 disk semantics transfer by analogy.
 
+TrueNAS reports a replication task that is switched off as `PENDING`, which maps
+to an unknown outcome. `details.disabled` says why, and the page labels it
+Disabled instead of Unknown. That undated row is removed once the task reports a
+run with a time.
+
 Unified Agent target cache prevention on the shared router is adjacent
 lifecycle/API transport. `/api/agent/version` no-store headers and non-secret
 request cache keys must not be interpreted as recovery freshness, retained

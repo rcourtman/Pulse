@@ -2206,6 +2206,7 @@ func parseReplicationTasks(response []map[string]any) []ReplicationTask {
 			SourceDatasets: dedupeStrings(sourceDatasets),
 			TargetDataset:  strings.TrimSpace(targetDataset),
 			Direction:      strings.TrimSpace(direction),
+			Disabled:       !readBoolAnyDefault(item, true, "enabled"),
 			LastRun:        lastRun,
 			LastState:      strings.TrimSpace(lastState),
 			LastError:      strings.TrimSpace(lastError),

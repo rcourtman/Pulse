@@ -64,6 +64,27 @@ afterEach(() => {
 });
 
 describe('TrueNAS protection completion evidence', () => {
+  it('shows a switched-off replication task as Disabled, not Unknown', async () => {
+    apiFetchJSON.mockResolvedValueOnce({
+      data: [
+        point('off', {
+          outcome: 'unknown',
+          details: { taskId: '7', lastState: 'PENDING', disabled: true },
+        }),
+        point('mystery', { outcome: 'unknown', details: { taskId: '8' } }),
+      ],
+      meta: { page: 1, limit: 200, total: 2, totalPages: 1 },
+    });
+    mountProtection();
+    await vi.waitFor(() => expect(row('off')).toBeInTheDocument());
+    expect(row('off').querySelectorAll('td')[5]).toHaveTextContent('Disabled');
+    expect(row('mystery').querySelectorAll('td')[5]).toHaveTextContent('Unknown');
+    fireEvent.click(row('off'));
+    expect(await screen.findByTestId('truenas-protection-detail')).toHaveTextContent(
+      /Task\s*Disabled/,
+    );
+  });
+
   it('pairs phone column priorities with their cells and preserves the hidden fields in details', async () => {
     apiFetchJSON.mockResolvedValueOnce({
       data: [
