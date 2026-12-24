@@ -10174,6 +10174,15 @@ stop on a failed index refresh, and prints apt's own error when the packages
 cannot be installed. `build_printed_management_command` never repeats an
 install-time `--version`; a prerelease version prints `--rc`.
 
+### Container data folder errors (24 December 2026)
+
+`docker-entrypoint.sh` stops before starting Pulse when the data directory is
+mounted read-only, or when a container started with `--user` cannot write to
+it, and prints the change that fixes it. Root is not refused on a permission
+error: a root-squashed network share can still be writable by the pulse user,
+and the ownership repair has not run at that point.
+`TestDockerEntrypointExplainsAnUnwritableDataDir` covers the messages.
+
 ## Release-body updater ownership (30 September 2026)
 
 Each executable `/bin/update --version` example in a published body must carry
