@@ -921,7 +921,8 @@ function Write-RuntimeTokenFile {
     if ($aclError) {
         Write-Host "Warning: Could not limit the token file to administrators. Other users of this computer may be able to read ${TokenFilePath}: $aclError" -ForegroundColor Yellow
     }
-    Set-Content -Path $TokenFilePath -Value $Token -NoNewline -Encoding ASCII
+    # Set-Content fails while another program is only reading the file.
+    [IO.File]::WriteAllText($TokenFilePath, $Token, [Text.Encoding]::ASCII)
 }
 
 function Get-ConnectionStateValue {
