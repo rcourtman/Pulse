@@ -376,6 +376,35 @@ const findParentInChain = (
   return '';
 };
 
+// Pool, dataset and disk names, and TrueNAS alert IDs, repeat across systems.
+// Resolves to the system a resource belongs to: the one its parents lead to, the
+// only one there is, or the one it names. A disk that a Pulse agent reports too
+// has the agent's machine as its parent, which is not a TrueNAS system here.
+// '' when nothing says.
+const createTrueNASSystemIdResolver = (
+  resources: readonly Resource[],
+): ((resource: Resource) => string) => {
+  const resourceById = new Map(resources.map((resource) => [resource.id, resource]));
+  const systems = resources.filter((resource) => resource.type === 'agent');
+  const namesOf = (resource: Resource, ...more: (string | undefined)[]): string[] =>
+    [resource.truenas?.hostname, resource.identity?.hostname, ...more]
+      .map((name) => normalize(name))
+      .filter(Boolean);
+  return (resource) => {
+    if (resource.type === 'agent') return resource.id;
+    const byParent = findParentInChain(resource, resourceById, (_id, parent) =>
+      parent?.type === 'agent' ? 'hit' : 'continue',
+    );
+    if (byParent) return byParent;
+    if (systems.length === 1) return systems[0]!.id;
+    const names = new Set(namesOf(resource, resource.parentName));
+    const named = systems.filter((system) =>
+      namesOf(system, system.name, system.displayName).some((name) => names.has(name)),
+    );
+    return named.length === 1 ? named[0]!.id : '';
+  };
+};
+
 const inferTrueNASPoolName = (resource: Resource): string =>
   normalizeTrueNASStoragePath(resource.physicalDisk?.storageGroup) ||
   firstTrueNASStoragePathSegment(resource.truenas?.share?.dataset) ||
@@ -454,7 +483,11 @@ export function buildTrueNASStorageChildCounts(
       ),
     );
 
+  const systemIdOf = createTrueNASSystemIdResolver(trueNasResources);
   const hasInferredStorageRelationship = (resource: Resource, storage: Resource): boolean => {
+    const systemId = systemIdOf(resource);
+    const storageSystemId = systemIdOf(storage);
+    if (systemId && storageSystemId && systemId !== storageSystemId) return false;
     if (isTrueNASPoolResource(storage)) {
       const poolName = inferTrueNASPoolName(resource);
       return poolName ? trueNASPoolAliases(storage).has(poolName) : false;
@@ -514,6 +547,13 @@ export function buildTrueNASStorageTopologyRows(
     .filter((resource) => resource.type === 'physical_disk')
     .sort(compareStorageResources);
 
+  const systemIdOf = createTrueNASSystemIdResolver(resources);
+  const mayShareSystem = (left: Resource, right: Resource): boolean => {
+    const leftId = systemIdOf(left);
+    const rightId = systemIdOf(right);
+    return !leftId || !rightId || leftId === rightId;
+  };
+
   const owningPoolId = (resource: Resource): string => {
     const direct = findParentInChain(resource, resourceById, (_id, parent) =>
       parent && isTrueNASPoolResource(parent) ? 'hit' : 'continue',
@@ -521,10 +561,17 @@ export function buildTrueNASStorageTopologyRows(
     if (direct) return direct;
     const poolName = inferTrueNASPoolName(resource);
     if (poolName) {
-      const inferredPool = pools.find((pool) => trueNASPoolAliases(pool).has(poolName));
+      const inferredPool = pools.find(
+        (pool) => trueNASPoolAliases(pool).has(poolName) && mayShareSystem(pool, resource),
+      );
       if (inferredPool) return inferredPool.id;
     }
-    if (pools.length === 1 && !isTrueNASPoolResource(resource)) return pools[0]?.id ?? '';
+    if (
+      pools.length === 1 &&
+      !isTrueNASPoolResource(resource) &&
+      mayShareSystem(pools[0]!, resource)
+    )
+      return pools[0]!.id;
     return '';
   };
 
@@ -542,7 +589,7 @@ export function buildTrueNASStorageTopologyRows(
     const resourcePoolId = owningPoolId(resource);
     let bestMatch: { id: string; length: number } | undefined;
     for (const candidate of datasets) {
-      if (candidate.id === resource.id) continue;
+      if (candidate.id === resource.id || !mayShareSystem(candidate, resource)) continue;
       const candidatePoolId = owningPoolId(candidate);
       if (resourcePoolId && candidatePoolId && resourcePoolId !== candidatePoolId) continue;
 
@@ -1706,6 +1753,17 @@ const buildRollupIncidentRow = (resource: Resource): TrueNASIncidentRow => {
 export function buildTrueNASIncidentRows(resources: Resource[]): TrueNASIncidentRow[] {
   const rows: TrueNASIncidentRow[] = [];
   const rowByNativeSignal = new Map<string, number>();
+  const systemIdOf = createTrueNASSystemIdResolver(resources);
+  const systems = new Map(
+    resources.filter((resource) => resource.type === 'agent').map((system) => [system.id, system]),
+  );
+  // With more than one system, a disk's or pool's name does not say which.
+  const withSystemName = (row: TrueNASIncidentRow): TrueNASIncidentRow => {
+    const system = systems.get(systemIdOf(row.resource));
+    return systems.size > 1 && system && system.id !== row.resourceId
+      ? { ...row, resourceName: `${row.resourceName} on ${trueNASSystemDisplayName(system)}` }
+      : row;
+  };
   const specificity = (resource: Resource): number => {
     if (resource.type === 'physical_disk') return 4;
     if (resource.type === 'app-container') return 3;
@@ -1716,12 +1774,12 @@ export function buildTrueNASIncidentRows(resources: Resource[]): TrueNASIncident
     const incidents = (resource.incidents ?? []).filter(hasIncidentSignal);
     if (incidents.length > 0) {
       incidents.forEach((incident, index) => {
-        const row = buildIncidentRow(resource, incident, index);
+        const row = withSystemName(buildIncidentRow(resource, incident, index));
         const nativeId = asTrimmedString(incident.nativeId);
         const provider = asTrimmedString(incident.provider);
         const signalKey =
           nativeId && provider
-            ? `${provider.toLowerCase()}|${nativeId}|${row.code.toLowerCase()}`
+            ? `${systemIdOf(resource)}|${provider.toLowerCase()}|${nativeId}|${row.code.toLowerCase()}`
             : '';
         const existingIndex = signalKey ? rowByNativeSignal.get(signalKey) : undefined;
         if (existingIndex === undefined) {
@@ -1736,7 +1794,7 @@ export function buildTrueNASIncidentRows(resources: Resource[]): TrueNASIncident
       continue;
     }
     if (hasIncidentRollup(resource)) {
-      rows.push(buildRollupIncidentRow(resource));
+      rows.push(withSystemName(buildRollupIncidentRow(resource)));
     }
   }
 
