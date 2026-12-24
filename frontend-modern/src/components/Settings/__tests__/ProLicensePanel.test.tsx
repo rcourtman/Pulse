@@ -663,6 +663,39 @@ describe('ProLicensePanel', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
+  it.each([
+    ['a Community install', { tier: 'free', subscription_state: 'expired' }],
+    ['an active Pro install', { tier: 'pro', subscription_state: 'active', valid: true }],
+    ['a failed payment', { tier: 'pro', subscription_state: 'grace', payment_failed: true }],
+  ])('always links to managing or cancelling the subscription: %s', async (_name, plan) => {
+    mockEntitlements = { ...mockEntitlements!, ...plan } as LicenseEntitlements;
+
+    renderPanel();
+
+    const link = await screen.findByRole('link', { name: 'Manage or cancel your subscription' });
+    expect(link).toHaveAttribute('href', 'https://pulserelay.pro/manage');
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  it('keeps the subscription link when the plan could not be loaded', async () => {
+    mockEntitlements = null;
+
+    renderPanel();
+
+    expect(
+      await screen.findByRole('link', { name: 'Manage or cancel your subscription' }),
+    ).toBeInTheDocument();
+  });
+
+  it('leaves the subscription link out of hosted workspaces', async () => {
+    isHostedModeEnabledMock.mockReturnValue(true);
+
+    renderPanel();
+
+    expect(await screen.findByText('Current plan')).toBeInTheDocument();
+    expect(screen.queryByTestId('manage-subscription')).not.toBeInTheDocument();
+  });
+
   it('keeps the plain grace line for a grace period that is not a failed payment', async () => {
     mockEntitlements = {
       capabilities: ['relay'],

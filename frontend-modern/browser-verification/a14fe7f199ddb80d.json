@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "ebcfa21b8d2550779790efc162e95d6739aa5d6f",
+  "verified_at": "2026-12-24T20:34:58Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx",
+    "frontend-modern/src/components/Settings/selfHostedBillingPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx": "695c21b5f4b65a6379d6eed1a004066724fd1d8fa8975b3ceda097497da2e44d",
+    "frontend-modern/src/components/Settings/selfHostedBillingPresentation.ts": "ed92a774f78f235059fe6754eb849f90baadce7801bcdbb8f96e20dbcbc90185"
+  },
+  "routes": [
+    "/settings/pulse-intelligence/billing/plan"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 960,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 960,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "BEFORE (production build of a5b0a68313; the Plans & Billing source of this commit's parent also has no such link outside a failed payment). Neither a Community install nor an active Pro plan shows any way to manage or cancel a subscription. AFTER was rebuilt and checked on this commit's parent.",
+    "AFTER, Community install: the Current plan card reads 'Already paying for a Pulse plan? Manage or cancel your subscription', at desktop and mobile widths in light and dark, with no horizontal overflow and no page errors.",
+    "AFTER, active Pro plan (license API responses overridden in the browser): the card shows 'Manage or cancel your subscription' without the question, at the same four sizes and themes, with no horizontal overflow and no page errors.",
+    "Failed-payment, unloaded-plan and hosted-workspace states are covered by ProLicensePanel.test.tsx, not by this browser pass."
+  ],
+  "interactions": [
+    "Opened Plans & Billing, scrolled the link into view and confirmed it points to https://pulserelay.pro/manage in a new tab. The external page itself was not opened."
+  ]
+}

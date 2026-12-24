@@ -218,6 +218,12 @@ Monthly and annual plans bought with a Pulse 5 style license key renew with a ne
 
 The renewal email is not a duplicate purchase, and you do not need to buy again. If the email is missing, use the self-serve key retrieval linked from the purchase email rather than starting a new checkout.
 
+### Manage or cancel a subscription
+
+Open **Settings → System → Plans & Billing** (**Plan** tab) and choose **Manage or cancel your subscription**, or go straight to <https://pulserelay.pro/manage>. Pulse emails a one-time code to your licence address. From there you can cancel the renewal, change how you pay, and get invoices. After you cancel, paid features stay on until the end of the period you have paid for.
+
+Clearing a licence key in Pulse does not cancel the subscription.
+
 ### If a subscription payment fails
 
 When a Pro subscription payment fails, the licence server places the subscription in a 14-day functional grace period (matching Stripe's retry window) so paid features stay on while you update your payment method (card, Link, or PayPal). That 14-day window is separate from the 7-day local grace after an expired Pulse 5 style key and the 7-day recovery-only window after a voluntary cancellation.
