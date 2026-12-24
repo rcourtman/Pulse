@@ -33,7 +33,6 @@ vi.mock('@/stores/aiIntelligence', () => ({
     get patrolFindingsError() {
       return found.error;
     },
-    patrolOpenWorkSubjects: [],
     patrolPendingApprovals: [],
     approvalsReadState: 'ready',
   },
@@ -472,7 +471,7 @@ describe('the Patrol page header', () => {
     api.changePatrolRounds.mockResolvedValue(round({ attention: 0, resources: [] }));
     await show(PatrolPageHeader);
     const status = screen.getByTestId('patrol-status');
-    expect(status).toHaveTextContent('Patrol checked 4 things. 2 need you.');
+    expect(status).toHaveTextContent('Patrol checked 4 things. 2 things need you.');
     fireEvent.click(screen.getByRole('button', { name: 'Look now' }));
     await waitFor(() =>
       expect(status).toHaveTextContent('Patrol checked 4 things. Nothing needs you.'),

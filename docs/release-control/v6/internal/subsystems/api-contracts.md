@@ -15943,3 +15943,10 @@ Availability targets carry a read-only `linkedContainer`. `POST` and `PUT` ignor
 
 Proofs: `patrol_updates_test.go`, `patrol_updates_safety_test.go`,
 `availability_handlers_test.go`.
+
+### Patrol's number needs no field of its own (24 December 2026)
+
+The browser derives the number on the Patrol tab from the findings and rounds replies it
+already reads (`patrolNeeds()`). `aiIntelligence.ts` no longer keeps a separate list of open
+work. `attention` in the rounds reply still counts resources, not rows. No payload changes.
+Proof: `stores/__tests__/patrolRounds.test.ts`.

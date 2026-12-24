@@ -9126,9 +9126,9 @@ Proof: `internal/ai/patrol_host_disk_wake_test.go`.
 
 ### Patrol navigation counts findings (22 December 2026)
 
-The Patrol navigation count reads open Patrol findings from
-`aiIntelligenceStore.patrolOpenWorkSubjects`, including findings that wait on an
-approval, together with what needs somebody on Patrol's last round. It no longer reads the alert attention summary. The tab appears
+The Patrol navigation count is the number of rows in Patrol's own list
+(`patrolNeeds` in `features/patrol/patrolPresence.ts`): open Patrol findings and
+what needs somebody on Patrol's last round, grouped as the page groups them. It no longer reads the alert attention summary. The tab appears
 when the session's AI capability is enabled or Patrol makes rounds.
 
 ### Top-level Availability page and inline management (24 November 2026)

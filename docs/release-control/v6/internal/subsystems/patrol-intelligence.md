@@ -467,8 +467,8 @@ visible next step, approvals, and verification results when those words help the
 operator understand what to do next, but they must not become a separate proof
 strip, backend accounting summary, or generic all-mode capability sentence.
 Shell-level Patrol open-work counts are also Patrol-owned read-model
-projections. They may de-duplicate active Patrol findings and live Patrol
-approval targets so the stable `Patrol` tab shows that work exists, but they
+projections. They count the rows of the page's own list, so the stable
+`Patrol` tab shows that work exists and agrees with the page, but they
 must not become a second queue model, a renamed `Needs Attention` destination,
 or historical proof/counting for resolved-only work.
 
@@ -3384,3 +3384,12 @@ install it. While Patrol checks an update, the schedule says so. **What Patrol n
 did** can show only the updates once it holds other entries too.
 Proofs: `PatrolUpdateSchedule.test.tsx`, `PatrolUpdatesPanel.test.tsx`,
 `patrolRounds.test.tsx`.
+
+### One number for what needs you (24 December 2026)
+
+The number on the Patrol tab, the first sentence of the page and its **Needs you** list
+all come from `patrolNeeds()` in `patrolPresence.ts`. One problem on forty machines is one
+row and counts once. A finding whose fix waits for approval counts as that finding. Strips
+on platform pages still count resources, because they describe the resources on that page.
+Where Summary lists what needs somebody, the tab has no number.
+Proof: `stores/__tests__/patrolRounds.test.ts`, `AppLayout.test.tsx`, `patrolRounds.test.tsx`.
