@@ -574,24 +574,6 @@ type ProtectionProviderSummary struct {
 	EvidenceIDs           []string
 }
 
-func (summary ProtectionProviderSummary) normalize() ProtectionProviderSummary {
-	summary.Provider = Provider(strings.TrimSpace(string(summary.Provider)))
-	summary.Source = strings.TrimSpace(summary.Source)
-	summary.Scope = strings.TrimSpace(summary.Scope)
-	summary.RepositoryResourceIDs = normalizeSortedStrings(summary.RepositoryResourceIDs)
-	summary.EvidenceIDs = normalizeSortedStrings(summary.EvidenceIDs)
-	if !validOutcome(summary.JobState) {
-		summary.JobState = OutcomeUnknown
-	}
-	if !summary.HistoryCompleteness.Valid() {
-		summary.HistoryCompleteness = ProtectionHistoryUnknown
-	}
-	if !validEvidencePermissions(summary.Permissions) {
-		summary.Permissions = operationaltrust.EvidencePermissionsUnknown
-	}
-	return summary
-}
-
 func cloneTime(value *time.Time) *time.Time {
 	if value == nil {
 		return nil
@@ -619,22 +601,6 @@ func validEvidencePermissions(value operationaltrust.EvidencePermissions) bool {
 	default:
 		return false
 	}
-}
-
-func normalizeSortedStrings(values []string) []string {
-	unique := make(map[string]struct{}, len(values))
-	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value != "" {
-			unique[value] = struct{}{}
-		}
-	}
-	out := make([]string, 0, len(unique))
-	for value := range unique {
-		out = append(out, value)
-	}
-	sort.Strings(out)
-	return out
 }
 
 func sortedUniqueStrings(values []string) bool {

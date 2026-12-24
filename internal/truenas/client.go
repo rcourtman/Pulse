@@ -804,14 +804,6 @@ func mergeBootPool(pools []Pool, boot Pool) []Pool {
 	return append(pools, boot)
 }
 
-// poolDiskMembersFromTopology collects the leaf disks of a pool.query
-// topology object across every vdev group, including detached/unavailable
-// members that only appear through their unavail_disk datastore row.
-func poolDiskMembersFromTopology(topology any) []PoolDiskMember {
-	_, members := poolTopologyFromTopology(topology)
-	return members
-}
-
 // poolTopologyFromTopology flattens native vdev topology without discarding
 // group roles or parentage. It separately returns leaf membership for the
 // existing disk-enrichment path. The topology is appliance-controlled, so

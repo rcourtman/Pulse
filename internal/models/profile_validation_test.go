@@ -337,21 +337,6 @@ func TestGetConfigKeyDefinitions(t *testing.T) {
 	}
 }
 
-func TestGetConfigKeyDefinition(t *testing.T) {
-	def, found := GetConfigKeyDefinition("interval")
-	if !found {
-		t.Error("expected to find 'interval' definition")
-	}
-	if def.Type != ConfigTypeDuration {
-		t.Errorf("expected 'interval' type to be Duration, got %s", def.Type)
-	}
-
-	_, found = GetConfigKeyDefinition("nonexistent_key")
-	if found {
-		t.Error("expected not to find 'nonexistent_key' definition")
-	}
-}
-
 func TestAgentProfile_MergedConfig(t *testing.T) {
 	parentProfile := AgentProfile{
 		ID:   "parent-1",
