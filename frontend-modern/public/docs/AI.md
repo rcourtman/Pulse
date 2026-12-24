@@ -962,7 +962,8 @@ For automatic Watch checks, Pulse also sends a bounded output allowance and a
 low reasoning-effort hint to the local Codex or Claude transport. This limits
 routine structured routing and summary overhead; it does not reduce the tools
 available to Watch or change Pro investigation reasoning, which remains
-model-led and uses its normal reasoning depth.
+model-led and uses its normal reasoning depth unless you
+[choose how much the model thinks](#how-much-the-model-thinks).
 
 Runs on a signed-in ChatGPT plan are recorded as
 `inference_route=chatgpt_plan_allowance` and handled the same way.
@@ -1019,6 +1020,24 @@ real Patrol loop. When an evaluation fails, the result carries per-scenario
 evaluation detail (probe and validator errors, including the provider's stop
 reason such as `done_reason=length`) so the failure is diagnosable from the
 UI and the API snapshot.
+
+#### How much the model thinks
+
+Some models spend so much of their answer allowance on thinking that a Patrol
+answer breaks off. The failed check then reports a stop reason such as `length`.
+From `v6.12.0`, set **How much the model thinks** under
+**Settings → Pulse Intelligence → Patrol → AI model**:
+
+- **Automatic** asks for low effort on regular checks and leaves investigations
+  at the provider's own default.
+- **None**, **Low**, **Medium** or **High** applies to both. More thinking can
+  find more, and costs more. Try **None** if answers break off.
+
+Save before you select **Check Patrol model**, so the check uses your choice.
+This is a request to the provider, not a guarantee. Some models can't turn
+thinking off, and Pulse stops sending the setting to an endpoint that rejects it.
+
+#### Reading the results
 
 Results are reported separately for **Watch only** and **Ask first**. A short
 synthetic evaluation never certifies **Safe auto-fix** or **Autopilot**; those
