@@ -2308,6 +2308,14 @@ alias equivalence, backup locks, uncertainty fences and non-replay are unchanged
 This is source-bound admission safety, not native workload thaw, Windows restart
 recovery, the cause of a reported guest failure, or installed/release acceptance.
 
+### Cluster endpoint status replaces its list under the monitor lock (24 December 2026)
+
+A poll's copy of a connection shares its `ClusterEndpoints` list with the live
+config, which replication and other background polls read. `updateClusterEndpointStatus`
+changed that list in place without `m.mu`. It now builds a new list and swaps it in
+under `m.mu`, as do the two endpoint discovery writes. Proof:
+`monitor_pve_cluster_race_test.go`.
+
 ### Repeatable resource wiring publishes a complete binding once
 
 Router and tenant initialization applies saved notification policy before the
