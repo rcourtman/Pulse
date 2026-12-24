@@ -9489,6 +9489,12 @@ its vdev leaves to enrich boot-disk pool membership and native ZFS state.
 Read-only datasets are healthy whether or not Pulse knows the replication task
 that made them so, while locked or unmounted datasets remain offline. Common
 pool or dataset names on another connection are never sufficient identity.
+Services, apps, VMs, SMB shares, NFS shares, snapshots and replication tasks are
+optional reads: one failing never fails the poll, but it must be named in
+`TrueNASData.Unread` on the system so consumers do not present the empty list as
+"none". A method or endpoint the TrueNAS release does not have (JSON-RPC -32601,
+REST 404 or 405) is not a failed read. `Unread` describes the latest successful
+poll only and clears when the read succeeds.
 That same boundary now also owns recent aggregate TrueNAS disk temperature
 history. `internal/truenas/client.go` must ingest `disk.temperature_agg`, and
 `internal/truenas/provider.go` must project the returned min/avg/max readings

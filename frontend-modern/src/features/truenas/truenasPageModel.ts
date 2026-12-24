@@ -42,6 +42,7 @@ import type {
   Resource,
   ResourceIncident,
   ResourceTrueNASServiceMeta,
+  ResourceTrueNASUnreadMeta,
   ResourceType,
 } from '@/types/resource';
 import type { RecoveryPoint } from '@/types/recovery';
@@ -221,6 +222,58 @@ export function buildTrueNASPageModel(resources: Resource[]): TrueNASPageModel {
   };
 }
 
+type TrueNASUnreadKind = ResourceTrueNASUnreadMeta['kind'];
+
+const TRUENAS_UNREAD_KINDS_BY_TAB: Record<TrueNASPageTabId, readonly TrueNASUnreadKind[]> = {
+  overview: ['services', 'apps', 'vms', 'smb-shares', 'nfs-shares', 'snapshots', 'replication'],
+  storage: [],
+  services: ['services'],
+  apps: ['apps'],
+  vms: ['vms'],
+  shares: ['smb-shares', 'nfs-shares'],
+  protection: ['snapshots', 'replication'],
+};
+
+const TRUENAS_UNREAD_LABELS: Record<TrueNASUnreadKind, string> = {
+  services: 'services',
+  apps: 'apps',
+  vms: 'VMs',
+  'smb-shares': 'SMB shares',
+  'nfs-shares': 'NFS shares',
+  snapshots: 'snapshots',
+  replication: 'replication tasks',
+};
+
+export const isTrueNASTabUnread = (system: Resource, tab: TrueNASPageTabId): boolean =>
+  (system.truenas?.unread ?? []).some(({ kind }) =>
+    TRUENAS_UNREAD_KINDS_BY_TAB[tab].includes(kind),
+  );
+
+const joinWords = (words: readonly string[]): string =>
+  words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+
+// One line per system naming what its latest poll could not read for a tab.
+export const describeTrueNASUnread = (
+  systems: readonly Resource[],
+  tab: TrueNASPageTabId,
+): string[] =>
+  systems.flatMap((system) => {
+    const unread = (system.truenas?.unread ?? []).filter(({ kind }) =>
+      TRUENAS_UNREAD_KINDS_BY_TAB[tab].includes(kind),
+    );
+    if (unread.length === 0) return [];
+    const labels = (items: typeof unread) =>
+      joinWords(items.map(({ kind }) => TRUENAS_UNREAD_LABELS[kind]));
+    const denied = unread.filter((item) => item.accessDenied);
+    const cause =
+      denied.length === 0
+        ? ''
+        : ` The account Pulse uses is not allowed to read ${
+            denied.length === unread.length ? 'them' : labels(denied)
+          }.`;
+    return [`Pulse could not read ${labels(unread)} on ${resourceDisplayName(system)}.${cause}`];
+  });
+
 const hasTrueNASStorageInventory = (model: TrueNASPageModel): boolean =>
   model.pools.length > 0 || model.datasets.length > 0 || model.disks.length > 0;
 
@@ -229,6 +282,8 @@ const hasTrueNASTabInventory = (
   tab: TrueNASPageTabId,
   options: TrueNASTabInventoryOptions = {},
 ): boolean => {
+  // A list that could not be read keeps its tab, which says so.
+  if (model.systems.some((system) => isTrueNASTabUnread(system, tab))) return true;
   const hasType = (...types: ResourceType[]) =>
     types.some((type) => (options.typeCounts?.[type] ?? 0) > 0);
   switch (tab) {

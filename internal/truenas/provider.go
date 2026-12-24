@@ -603,6 +603,7 @@ func truenasRecordsFromSnapshot(snapshot *FixtureSnapshot, connectionID string, 
 				RebuildInProgress:     rebuildInProgress,
 				RebuildSummary:        rebuildSummary,
 				Services:              trueNASServicesFromServices(snapshot.Services),
+				Unread:                trueNASUnreadFromSnapshot(snapshot.Unread),
 			},
 			Tags: []string{
 				"truenas",
@@ -2388,6 +2389,14 @@ func primaryAppImage(app App) string {
 	return ""
 }
 
+func trueNASUnreadFromSnapshot(unread []UnreadInventory) []unifiedresources.TrueNASUnread {
+	var out []unifiedresources.TrueNASUnread
+	for _, item := range unread {
+		out = append(out, unifiedresources.TrueNASUnread{Kind: item.Kind, AccessDenied: item.AccessDenied})
+	}
+	return out
+}
+
 func trueNASServicesFromServices(services []Service) []unifiedresources.TrueNASService {
 	if len(services) == 0 {
 		return nil
@@ -3160,6 +3169,7 @@ func copyFixtureSnapshot(snapshot *FixtureSnapshot) *FixtureSnapshot {
 	copied.Shares = cloneNetworkShares(snapshot.Shares)
 	copied.ZFSSnapshots = append([]ZFSSnapshot(nil), snapshot.ZFSSnapshots...)
 	copied.ReplicationTasks = append([]ReplicationTask(nil), snapshot.ReplicationTasks...)
+	copied.Unread = append([]UnreadInventory(nil), snapshot.Unread...)
 	return &copied
 }
 

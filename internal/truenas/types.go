@@ -19,6 +19,19 @@ type FixtureSnapshot struct {
 	Shares           []NetworkShare
 	ZFSSnapshots     []ZFSSnapshot
 	ReplicationTasks []ReplicationTask
+	// Unread names the optional inventory this poll could not read, so its
+	// empty list is not taken for "none".
+	Unread []UnreadInventory
+}
+
+// UnreadInventory is one optional inventory read that failed.
+type UnreadInventory struct {
+	// Kind is services, apps, vms, smb-shares, nfs-shares, snapshots or
+	// replication.
+	Kind string
+	// AccessDenied means TrueNAS refused the read. Otherwise the cause is not
+	// stated.
+	AccessDenied bool
 }
 
 // SystemInfo mirrors high-level TrueNAS system identity/status data.

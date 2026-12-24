@@ -85,8 +85,8 @@ vi.mock('../TrueNASAlertsTable', () => ({
 }));
 
 vi.mock('../TrueNASAppsTable', () => ({
-  TrueNASAppsTable: (props: { apps: Resource[] }) => (
-    <div data-testid="apps-table" data-rows={props.apps.length} />
+  TrueNASAppsTable: (props: { apps: Resource[]; emptyTitle: string }) => (
+    <div data-testid="apps-table" data-rows={props.apps.length} data-empty={props.emptyTitle} />
   ),
 }));
 
@@ -163,6 +163,43 @@ describe('TrueNASPageSurface contract', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it('says which inventory could not be read instead of showing none', () => {
+    const nas = makeResource({
+      id: 'nas',
+      type: 'agent',
+      truenas: { unread: [{ kind: 'apps', accessDenied: true }, { kind: 'nfs-shares' }] },
+    });
+    setResources([nas, makeResource({ id: 'nas-2', type: 'agent', truenas: {} })]);
+
+    const overview = render(() => <TrueNASPageSurface />);
+    expect(screen.getByTestId('truenas-unread-notice')).toHaveTextContent(
+      'Pulse could not read apps and NFS shares on nas. The account Pulse uses is not allowed to read apps.',
+    );
+    // The empty lists keep their tabs. VMs were read, so having none hides theirs.
+    expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute(
+      'data-tabs',
+      'overview,apps,shares,protection',
+    );
+    overview.unmount();
+
+    mockPathname.mockReturnValue('/truenas/apps');
+    render(() => <TrueNASPageSurface />);
+    expect(screen.getByTestId('truenas-unread-notice')).toHaveTextContent(
+      'Pulse could not read apps on nas. The account Pulse uses is not allowed to read them.',
+    );
+    expect(screen.getByTestId('apps-table')).toHaveAttribute('data-empty', 'TrueNAS apps not read');
+  });
+
+  it('keeps the empty tabs and their notice away when everything was read', () => {
+    setResources([makeResource({ id: 'nas', type: 'agent', truenas: {} })]);
+    render(() => <TrueNASPageSurface />);
+    expect(screen.queryByTestId('truenas-unread-notice')).not.toBeInTheDocument();
+    expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute(
+      'data-tabs',
+      'overview,protection',
+    );
   });
 
   it('warns on stale TrueNAS collection even with an online agent and clears on fresh readings', () => {

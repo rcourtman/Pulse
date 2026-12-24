@@ -1774,45 +1774,26 @@ func (c *Client) getVMsREST(ctx context.Context) ([]VirtualMachine, error) {
 	return parseVirtualMachines(response), nil
 }
 
-// GetNetworkShares returns the best-effort native TrueNAS SMB/NFS sharing
-// inventory. Modern connections use JSON-RPC query methods; recognized legacy
-// connections remain on REST for the lifetime of that client.
-func (c *Client) GetNetworkShares(ctx context.Context) ([]NetworkShare, error) {
+// getSMBShares and getNFSShares are separate reads so that one failing does
+// not hide the other. Modern connections use JSON-RPC query methods; recognized
+// legacy connections remain on REST for the lifetime of that client.
+func (c *Client) getSMBShares(ctx context.Context) ([]NetworkShare, error) {
+	return c.getNetworkShares(ctx, "sharing.smb.query", "/sharing/smb", "SMB")
+}
+
+func (c *Client) getNFSShares(ctx context.Context) ([]NetworkShare, error) {
+	return c.getNetworkShares(ctx, "sharing.nfs.query", "/sharing/nfs", "NFS")
+}
+
+func (c *Client) getNetworkShares(ctx context.Context, method, path, protocol string) ([]NetworkShare, error) {
 	legacy, err := c.useLegacyREST(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var shares []NetworkShare
-	var errors []error
-
-	var smb []NetworkShare
 	if legacy {
-		smb, err = c.getNetworkSharesREST(ctx, "/sharing/smb", "SMB")
-	} else {
-		smb, err = c.getNetworkSharesRPC(ctx, "sharing.smb.query", "SMB")
+		return c.getNetworkSharesREST(ctx, path, protocol)
 	}
-	if err != nil {
-		errors = append(errors, fmt.Errorf("smb: %w", err))
-	} else {
-		shares = append(shares, smb...)
-	}
-
-	var nfs []NetworkShare
-	if legacy {
-		nfs, err = c.getNetworkSharesREST(ctx, "/sharing/nfs", "NFS")
-	} else {
-		nfs, err = c.getNetworkSharesRPC(ctx, "sharing.nfs.query", "NFS")
-	}
-	if err != nil {
-		errors = append(errors, fmt.Errorf("nfs: %w", err))
-	} else {
-		shares = append(shares, nfs...)
-	}
-
-	if len(shares) == 0 && len(errors) > 0 {
-		return nil, fmt.Errorf("fetch truenas network shares: %v", errors)
-	}
-	return shares, nil
+	return c.getNetworkSharesRPC(ctx, method, protocol)
 }
 
 func (c *Client) getNetworkSharesRPC(ctx context.Context, method, protocol string) ([]NetworkShare, error) {
@@ -2270,32 +2251,42 @@ func (c *Client) FetchSnapshot(ctx context.Context) (*FixtureSnapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("fetch truenas snapshot: %w", err)
 	}
-	services, _ := c.GetServices(ctx)
+	var unread []UnreadInventory
+	services, err := c.GetServices(ctx)
+	unread = appendUnread(unread, "services", err)
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("fetch truenas snapshot: %w", err)
 	}
-	apps, _ := c.GetApps(ctx)
+	apps, err := c.GetApps(ctx)
+	unread = appendUnread(unread, "apps", err)
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("fetch truenas snapshot: %w", err)
 	}
-	vms, _ := c.GetVMs(ctx)
+	vms, err := c.GetVMs(ctx)
+	unread = appendUnread(unread, "vms", err)
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("fetch truenas snapshot: %w", err)
 	}
-	shares, _ := c.GetNetworkShares(ctx)
+	shares, err := c.getSMBShares(ctx)
+	unread = appendUnread(unread, "smb-shares", err)
+	nfsShares, err := c.getNFSShares(ctx)
+	unread = appendUnread(unread, "nfs-shares", err)
+	shares = append(shares, nfsShares...)
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("fetch truenas snapshot: %w", err)
 	}
 	var zfsSnapshots []ZFSSnapshot
 	if !c.config.SkipDatasets {
-		zfsSnapshots, _ = c.GetZFSSnapshots(ctx)
+		zfsSnapshots, err = c.GetZFSSnapshots(ctx)
+		unread = appendUnread(unread, "snapshots", err)
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("fetch truenas snapshot: %w", err)
 		}
 	}
 	var replicationTasks []ReplicationTask
 	if !c.config.SkipReplication {
-		replicationTasks, _ = c.GetReplicationTasks(ctx)
+		replicationTasks, err = c.GetReplicationTasks(ctx)
+		unread = appendUnread(unread, "replication", err)
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("fetch truenas snapshot: %w", err)
 		}
@@ -2314,7 +2305,36 @@ func (c *Client) FetchSnapshot(ctx context.Context) (*FixtureSnapshot, error) {
 		Shares:           shares,
 		ZFSSnapshots:     zfsSnapshots,
 		ReplicationTasks: replicationTasks,
+		Unread:           unread,
 	}, nil
+}
+
+// appendUnread records a failed optional read. A method or endpoint this
+// TrueNAS release does not have is not a failure: there is nothing to read.
+func appendUnread(unread []UnreadInventory, kind string, err error) []UnreadInventory {
+	if err == nil {
+		return unread
+	}
+	denied := false
+	var apiErr *APIError
+	var rpcErr *RPCError
+	var authErr *RPCAuthError
+	switch {
+	case errors.As(err, &apiErr):
+		if apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusMethodNotAllowed {
+			return unread
+		}
+		denied = apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusForbidden
+	case errors.As(err, &rpcErr):
+		if rpcErr.Code == -32601 {
+			return unread
+		}
+		denied = strings.EqualFold(rpcErr.Errname, "EACCES") || strings.EqualFold(rpcErr.Errname, "EPERM") ||
+			strings.Contains(strings.ToLower(rpcErr.Message+" "+rpcErr.Reason), "not authorized")
+	case errors.As(err, &authErr):
+		denied = true
+	}
+	return append(unread, UnreadInventory{Kind: kind, AccessDenied: denied})
 }
 
 func mergeSystemTelemetry(system *SystemInfo, telemetry *SystemInfo) {

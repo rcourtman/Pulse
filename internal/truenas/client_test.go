@@ -160,9 +160,14 @@ func TestClientGetters(t *testing.T) {
 		t.Fatalf("unexpected app volume/network mapping: volumes=%d networks=%d", len(apps[0].Volumes), len(apps[0].Networks))
 	}
 
-	shares, err := client.GetNetworkShares(ctx)
+	shares, err := client.getSMBShares(ctx)
 	if err != nil {
-		t.Fatalf("GetNetworkShares() error = %v", err)
+		t.Fatalf("getSMBShares() error = %v", err)
+	}
+	nfsShares, err := client.getNFSShares(ctx)
+	shares = append(shares, nfsShares...)
+	if err != nil {
+		t.Fatalf("getNFSShares() error = %v", err)
 	}
 	if len(shares) != 2 {
 		t.Fatalf("expected 2 network shares, got %d", len(shares))
