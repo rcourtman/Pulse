@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "db0ed6ca67cb86f9f4cc77722ac84cb3581b2e84",
+  "verified_at": "2026-12-24T18:30:16Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/ContainerUpdateReviewProvider.tsx",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/ContainerUpdateReviewProvider.tsx": "20b0509512f75eeeaae8c765e7313b30ddd53ef95c9585a24f48f2b269322d7d",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts": "dcf99d3d3719e0a46144e2ee182d1ebe85c78a7cb491d530191d5a3568d9e409",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "aaf529230ba32c6eabbcbc794ce89dd4a1b199babec38c278cba15546c50059f"
+  },
+  "routes": [
+    "/docker/overview",
+    "/kubernetes/overview",
+    "/kubernetes/workloads?status=degraded"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A live agent on Docker 29. At 1440, an update whose new image crashed after 8 seconds. The dialog showed \"Waiting for result\", then the failure and the confirmed rollback, and was still open 6 seconds later.",
+    "At 390, an update that succeeded. The dialog showed the verified result and was still open 6 seconds later, after the old container row had gone.",
+    "Kubernetes demo data with three deployments set to offline. The page read \"9 workloads need attention\" and Review opened 9 rows. Attention showed 9, Offline 3 and Healthy 168.",
+    "Unchanged demo data: 6 need attention, 6 rows after Review."
+  ],
+  "interactions": [
+    "Pressed Update, then Approve and run, at both widths.",
+    "Followed Review from the Kubernetes overview at both widths.",
+    "No page errors and no sideways overflow on either page."
+  ],
+  "limits": [
+    "The offline deployments were set in the browser by changing the API response.",
+    "Light theme and Chromium only."
+  ]
+}

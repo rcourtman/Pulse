@@ -2184,7 +2184,8 @@ workflow tab; legacy object routes such as `/kubernetes/pods`,
 `/kubernetes/autoscaling` are compatibility aliases for that workflow. Pods
 render through `frontend-modern/src/features/kubernetes/KubernetesPodsTable.tsx`
 with Pod phase, container readiness, restart, owner, node, image, and age fields
-from the Kubernetes API projection. Each Kubernetes row's status words read in
+from the Kubernetes API projection. A running Pod whose agent reports it stuck
+in deletion is a warning, not online. Each Kubernetes row's status words read in
 its dot's colour through `getPlatformStatusTextToneClass`: a Pod's Status
 ("CrashLoopBackOff" red, "Pending" amber, Running plain), a Deployment's Ready
 count while replicas are short, a controller's Exceptions. The Pods Status
@@ -3314,7 +3315,9 @@ Proof is owned by `infrastructureMapModel.test.ts`,
    governed resource contract: `resourceFromDockerContainer` may advertise
    `start`, `stop`, and `restart` only for fresh, supported, agent-backed
    Docker/Podman reports whose daemon posture does not block mutating
-   commands. An `update` capability rides the same gate with two extra
+   commands. A `restarting` container advertises `stop` alone, because
+   stopping ends the loop while a start or update would compete with the
+   runtime's next attempt. An `update` capability rides the same gate with two extra
    preconditions: the report must carry a detected image update
    (`updateStatus.updateAvailable`) and a current image digest, because the
    plan binds the typed update dispatch to that digest and a container whose
@@ -10861,6 +10864,11 @@ The connected stacked-model controls retain explicit aggregate fallback tests;
 the browser fixture checks mixed and all-unknown lists in the actual summaries
 as well as both drawers, including live replacement at narrow widths.
 
+Host details keep each filesystem's reported percentage (`toAgentDisks`), so
+they read as the disk alert does. Docker's Disk sort follows the fullest listed
+filesystem, which is the one its cell shows. `filesystemByteUsage.test.ts` pins
+the shared reading.
+
 Platform drawers repeat their row's status verdict. Every table that opens a
 `ResourceDetailDrawer` through `PlatformResourceDetailTableRow` passes the same
 `StatusIndicator` its row dot renders (`statusIndicator`), so staleness,
@@ -11877,6 +11885,15 @@ both within one resource's line and in the list. A reading too old to trust does
 better. Severity still comes first, and no alert is hidden or closed by this.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### The Kubernetes Attention filter matches its count (24 December 2026)
+
+`filterKubernetesResources` answers `status=degraded` with `isKubernetesWorkloadAttention`, the
+same test that "N workloads need attention" counts, so its Review link opens every row it
+counted. Offline rows are in Attention and also have their own filter. Healthy leaves out any
+row that Attention lists.
+
+Proof: `features/kubernetes/__tests__/kubernetesPageModel.test.ts`.
 
 ### Summary puts the worst first and shows systems as cards (24 December 2026)
 

@@ -128,6 +128,8 @@ const stateDisabledReason = (
     if (STARTABLE_STATES.has(state)) return undefined;
     return state ? `Container state ${state} is not startable.` : 'Container state is unknown.';
   }
+  // Stopping is what ends a restart loop. Docker accepts it between attempts.
+  if (action === 'stop' && state === 'restarting') return undefined;
   if (state !== 'running') {
     return state ? `Container must be running before ${action}.` : 'Container state is unknown.';
   }

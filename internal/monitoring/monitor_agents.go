@@ -647,6 +647,19 @@ func (m *Monitor) removeDockerHostsForHostAgent(
 		m.finalizeDockerHostRemoval(removedDockerHost, removedAt)
 		removedCount++
 	}
+	// A Docker host that has not reported since Pulse started is known only by
+	// its open alerts, which would otherwise be held with nothing to close them.
+	if m.alertManager != nil && !ownCredentialOnly {
+		known := make(map[string]struct{})
+		for _, dockerHost := range m.state.GetDockerHosts() {
+			known[dockerHost.ID] = struct{}{}
+		}
+		for _, dockerHost := range m.alertManager.OrphanedDockerAlertHosts(known) {
+			if dockerHostBelongsToHostAgent(dockerHost, hostID, host, continuity) && !dockerHostClaimedByOtherHostAgent(dockerHost, otherHostAgents) {
+				m.alertManager.HandleDockerHostRemoved(dockerHost)
+			}
+		}
+	}
 	return removedCount
 }
 
@@ -6195,7 +6208,9 @@ func dockerAgentHealthWindow(interval int) time.Duration {
 
 // evaluateDockerAgents updates health for Docker hosts based on last report time.
 func (m *Monitor) evaluateDockerAgents(now time.Time) {
-	for _, host := range m.state.DockerAgentLiveness(now, dockerAgentReportLease) {
+	hosts := m.state.DockerAgentLiveness(now, dockerAgentReportLease)
+	m.holdAlertsOfUnreportedDockerHosts(hosts, now)
+	for _, host := range hosts {
 		healthy := host.Expired == nil
 		key := dockerConnectionPrefix + host.ID
 		m.state.SetConnectionHealth(key, healthy)
@@ -6213,6 +6228,46 @@ func (m *Monitor) evaluateDockerAgents(now time.Time) {
 				m.alertManager.HandleDockerHostOffline(hostCopy)
 			}
 		}
+	}
+}
+
+// unreportedDockerHostRetention is how long after its last report Pulse still
+// waits for a Docker host it no longer lists.
+const unreportedDockerHostRetention = 30 * 24 * time.Hour
+
+// holdAlertsOfUnreportedDockerHosts keeps the open alerts of Docker hosts that
+// have not reported since Pulse started. Nothing has checked them, but the host
+// being silent is no reason to close them.
+func (m *Monitor) holdAlertsOfUnreportedDockerHosts(reported []models.DockerAgentLiveness, now time.Time) {
+	if m.alertManager == nil || mock.IsMockEnabled() || !m.alertManager.HasDockerAlertCleanupCandidates() {
+		return
+	}
+	known := make(map[string]struct{}, len(reported))
+	for _, host := range reported {
+		known[host.ID] = struct{}{}
+	}
+	silent := m.alertManager.OrphanedDockerAlertHosts(known)
+	if len(silent) == 0 {
+		return
+	}
+	reporting := m.state.GetDockerHosts()
+	for _, host := range silent {
+		if m.dockerHostWasRemoved(host.ID) || m.dockerReportOrderStore == nil {
+			continue
+		}
+		// Pulse looks inside Proxmox containers itself, so one it no longer finds
+		// is not silent. A machine nobody can remove is not awaited forever.
+		last, known := m.dockerReportOrderStore.Get(host.ID)
+		if !known || unifiedresources.IsProxmoxLXCDockerHostID(host.ID) || now.Sub(last.LastReceivedAt) > unreportedDockerHostRetention {
+			continue
+		}
+		// A reinstalled machine reports under a new ID. Its old alerts age out.
+		if slices.ContainsFunc(reporting, func(other models.DockerHost) bool {
+			return unifiedresources.HostnamesEquivalent(other.Hostname, host.Hostname)
+		}) {
+			continue
+		}
+		m.alertManager.HoldSilentDockerHostAlerts(host)
 	}
 }
 

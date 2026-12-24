@@ -85,11 +85,10 @@ const INSTALLER_FOCUS_PRESENTATION: Record<
   },
   docker: {
     title: 'Install for Docker / Podman',
-    description:
-      'Run on the machine that runs Docker or Podman. For Docker inside Proxmox LXCs, use the Proxmox node path below instead of installing inside every guest.',
+    description: 'Run on the machine that runs Docker or Podman.',
     recommendationTitle: 'Docker install path',
     recommendationDetail:
-      'For a standalone Docker or Podman host, install Pulse Agent on that host. The Docker profile is selected for this flow so copied commands force runtime monitoring when automatic detection is restricted. Docker discovery inside Proxmox LXCs still uses the transitional command-capable profile until the scoped local helper is available.',
+      'Install Pulse Agent on the machine that runs your containers. The install command below turns on container monitoring. If Docker runs inside Proxmox LXCs, open the section below first.',
     preferredProfile: 'docker',
     platforms: ['linux'],
   },
@@ -320,9 +319,11 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
         </Show>
 
         <Show when={focus() === 'docker'}>
-          <div class="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-50">
-            <p class="font-semibold">Docker inside Proxmox LXCs</p>
-            <p class="mt-1 text-xs text-blue-800 dark:text-blue-200">
+          <details class="rounded-md border border-border bg-surface-hover px-4 py-3 text-sm">
+            <summary class="cursor-pointer text-sm font-medium text-base-content">
+              Docker inside Proxmox LXCs
+            </summary>
+            <p class="mt-2 text-xs text-muted">
               Install the agent on the Proxmox node, not inside every LXC. Turn on{' '}
               <span class="font-medium">{COMMAND_ACCESS_OPTION_LABEL}</span> below, and in advanced
               options select <span class="font-medium">Proxmox VE node</span>. This gives Pulse
@@ -336,7 +337,7 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
               <code>docker stats</code>, skips guests that already have their own agent, and does
               not collect inspect, environment, mount, command, or process details.
             </p>
-          </div>
+          </details>
         </Show>
 
         <div class="space-y-3">
@@ -768,7 +769,7 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
                       return `${name} has been found, but Pulse is not receiving a live check-in yet. Keep the installer running on that machine and check again.`;
                     }
                     if (focus() === 'docker') {
-                      return `${name} is reporting. Choose your runtime and project in Compose applications, then open Service checks to review its published ports. Standalone containers appear in Docker overview.`;
+                      return `${name} is reporting. Its containers are in Docker overview. To check a Compose project's published ports, open it in Compose applications and choose Service checks.`;
                     }
                     return state.lookupWasAutoDetected()
                       ? `${name} started reporting and Pulse detected it automatically. Open Infrastructure to inspect this host and add more infrastructure.`
@@ -854,16 +855,16 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
                             <ButtonLink
                               variant="success"
                               size="mdCompact"
-                              href={buildDockerPath('applications')}
+                              href={buildDockerPath('overview')}
                             >
-                              Open Compose applications
+                              Open Docker overview
                             </ButtonLink>
                             <ButtonLink
                               variant="successOutline"
                               size="mdCompact"
-                              href={buildDockerPath('overview')}
+                              href={buildDockerPath('applications')}
                             >
-                              Open Docker overview
+                              Open Compose applications
                             </ButtonLink>
                           </Show>
                         </div>
