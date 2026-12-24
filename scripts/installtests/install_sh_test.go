@@ -2871,6 +2871,111 @@ func TestInstallSHQNAPWatchdogIsSingleton(t *testing.T) {
 	}
 }
 
+// In #1317, pkill left a QNAP's old wrapper and agent running beside the new
+// pair. Run the install's stop against real processes: a restart-loop wrapper
+// started both ways, and a bystander. /proc is replaced by links to these
+// processes only, so nothing else on the host can be listed or signalled.
+func TestInstallSHQNAPStopEndsRealWatchdogsAndAgents(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS != "linux" {
+		t.Skip("QNAP process evidence comes from Linux /proc")
+	}
+	root := t.TempDir()
+	proc := filepath.Join(root, "proc")
+	if err := os.Mkdir(proc, 0o755); err != nil {
+		t.Fatalf("create process directory: %v", err)
+	}
+	sleepPath, err := exec.LookPath("sleep")
+	if err != nil {
+		t.Fatalf("find sleep: %v", err)
+	}
+	sleepBinary, err := os.ReadFile(sleepPath)
+	if err != nil {
+		t.Fatalf("read sleep: %v", err)
+	}
+	agent := filepath.Join(root, "pulse-agent")
+	wrapper := filepath.Join(root, "start-pulse-agent.sh")
+	for path, content := range map[string][]byte{
+		agent:   sleepBinary,
+		wrapper: []byte("#!/bin/sh\nwhile :; do\n\"" + agent + "\" 300 &\necho $! >> \"" + root + "/agents\"\nwait\nsleep 1\ndone\n"),
+	} {
+		if err := os.WriteFile(path, content, 0o755); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+	}
+
+	link := func(pid string) {
+		if err := os.Symlink("/proc/"+pid, filepath.Join(proc, pid)); err != nil {
+			t.Fatalf("link process %s: %v", pid, err)
+		}
+	}
+	ended := map[string]chan struct{}{}
+	for name, args := range map[string][]string{
+		"shell": {"/bin/sh", wrapper}, "direct": {wrapper}, "bystander": {sleepPath, "300"},
+	} {
+		command := exec.Command(args[0], args[1:]...)
+		if err := command.Start(); err != nil {
+			t.Fatalf("start %s: %v", name, err)
+		}
+		done := make(chan struct{})
+		go func() { _ = command.Wait(); close(done) }()
+		t.Cleanup(func() { _ = command.Process.Kill(); <-done })
+		ended[name] = done
+		link(strconv.Itoa(command.Process.Pid))
+	}
+	var agents []string
+	for deadline := time.Now().Add(10 * time.Second); len(agents) < 2; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the wrappers did not start their agents")
+		}
+		started, _ := os.ReadFile(filepath.Join(root, "agents"))
+		agents = strings.Fields(string(started))
+	}
+	for _, pid := range agents {
+		number, err := strconv.Atoi(pid)
+		if err != nil {
+			t.Fatalf("agent pid %q: %v", pid, err)
+		}
+		t.Cleanup(func() {
+			if name, err := os.ReadFile("/proc/" + pid + "/comm"); err == nil && string(name) == "pulse-agent\n" {
+				if process, err := os.FindProcess(number); err == nil {
+					_ = process.Kill()
+				}
+			}
+		})
+		link(pid)
+	}
+
+	functions := extractInstallShellFunction(t, "list_proc_processes") + "\n" + extractInstallShellFunction(t, "stop_qnap_agents")
+	if strings.Count(functions, "/proc/[1-9]*") != 1 {
+		t.Fatal("the process list must have exactly one /proc source to confine")
+	}
+	script := "set -euo pipefail\n" + strings.Replace(functions, "/proc/[1-9]*", `"$PROC"/[1-9]*`, 1) + "\nstop_qnap_agents\n"
+	stop := exec.Command("bash", "-c", script)
+	stop.Env = append(os.Environ(), "PROC="+proc)
+	if output, err := stop.CombinedOutput(); err != nil {
+		t.Fatalf("stop QNAP agents: %v\n%s", err, output)
+	}
+
+	for _, name := range []string{"shell", "direct"} {
+		select {
+		case <-ended[name]:
+		case <-time.After(5 * time.Second):
+			t.Errorf("the %s wrapper is still running", name)
+		}
+	}
+	for _, pid := range agents {
+		if name, err := os.ReadFile("/proc/" + pid + "/comm"); err == nil && string(name) == "pulse-agent\n" {
+			t.Errorf("agent %s is still running", pid)
+		}
+	}
+	select {
+	case <-ended["bystander"]:
+		t.Error("an unrelated process was stopped")
+	default:
+	}
+}
+
 func TestRenderedQNAPWatchdogRejectsASecondSupervisor(t *testing.T) {
 	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.sh"))
