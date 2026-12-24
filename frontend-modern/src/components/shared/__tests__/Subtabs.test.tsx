@@ -229,6 +229,10 @@ describe('Subtabs', () => {
     expect(screen.getByRole('heading', { name: 'pve1' })).toBeInTheDocument();
     expect(screen.getByRole('tablist', { name: 'Node drawer sections' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'History range' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Collapse pve1 details' })).toBeInTheDocument();
+    const collapse = screen.getByRole('button', { name: 'Collapse pve1 details' });
+    expect(collapse).toBeInTheDocument();
+    // The heading keeps a share of a phone's width, so wide actions wrap below it.
+    expect(screen.getByRole('heading', { name: 'pve1' }).parentElement).toHaveClass('basis-2/5');
+    expect(collapse.parentElement).toHaveClass('max-md:ml-auto');
   });
 });

@@ -242,7 +242,7 @@ export const Subtabs: Component<SubtabsProps> = (props) => {
       >
         <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 md:flex-nowrap">
           <Show when={local.leading}>
-            <div class="order-1 flex min-w-0 flex-1 items-center gap-2 md:max-w-[42%] md:flex-initial md:pb-1">
+            <div class="order-1 flex min-w-0 flex-1 basis-2/5 items-center gap-2 md:max-w-[42%] md:flex-initial md:pb-1">
               {local.leading}
             </div>
             <span
@@ -253,7 +253,7 @@ export const Subtabs: Component<SubtabsProps> = (props) => {
           <Show when={local.actions}>
             <div
               data-object-drawer-header-actions
-              class="order-2 flex shrink-0 flex-wrap items-center gap-1.5 md:order-5 md:flex-nowrap md:pb-1"
+              class="order-2 flex shrink-0 flex-wrap items-center gap-1.5 max-md:ml-auto md:order-5 md:flex-nowrap md:pb-1"
             >
               {local.actions}
             </div>

@@ -121,6 +121,9 @@ describe('Backup health unrated counts', () => {
       expect(count.closest('[hidden], .hidden, .invisible')).toBeNull();
     }
     expect(screen.queryByText(/2 not evaluated/)).not.toBeInTheDocument();
+    // A phone wraps a row's label instead of cutting it.
+    expect(view.container.querySelector('.text-left.truncate')).toBeNull();
+    expect(view.container.querySelector('.text-left.sm\\:truncate')).not.toBeNull();
     expect(view.container.querySelector('[data-backup-protected-row]')).toHaveTextContent('100%');
   });
 

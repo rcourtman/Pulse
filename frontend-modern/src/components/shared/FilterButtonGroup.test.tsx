@@ -237,6 +237,7 @@ describe('FilterButtonGroup', () => {
 
     const rangeButton = screen.getByRole('button', { name: '1d' });
     expect(rangeButton).toHaveClass('min-h-11', 'min-w-11', 'sm:min-h-0', 'sm:min-w-0');
+    expect(rangeButton).toHaveClass('max-sm:shrink-0');
     expect(getFilterButtonGroupButtonClass('settings', false, false)).toContain('sm:min-h-9');
     expect(getFilterButtonGroupButtonClass('prominent', false, false)).toContain('sm:min-h-10');
     expect(getFilterButtonGroupButtonClass('segmented', false, false)).toContain('sm:min-h-8');

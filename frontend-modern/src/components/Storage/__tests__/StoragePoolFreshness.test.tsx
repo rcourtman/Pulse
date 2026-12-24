@@ -166,4 +166,26 @@ describe('Storage pool freshness dimming and last-known presentation', () => {
     const stateCell = staleRow.querySelector('[data-storage-column="state"]');
     expect(stateCell?.closest('.opacity-50')).toBeNull();
   });
+
+  it('keeps a long state to two lines in the phone layout', () => {
+    const { container } = render(() => (
+      <table>
+        <tbody>
+          <StoragePoolRow
+            layoutMode="narrow"
+            record={makeRecord({ statusLabel: 'Degraded', health: 'warning' })}
+            growthDelta={null}
+            summarySeriesId="pool"
+            expanded={false}
+            onToggleExpand={() => {}}
+            rowClass=""
+            physicalDisks={[]}
+            alertDataAttrs={baseAlertAttrs}
+          />
+        </tbody>
+      </table>
+    ));
+    const state = container.querySelector('[data-storage-column="state"]');
+    expect(state?.querySelector('.line-clamp-2')).toHaveTextContent('Degraded');
+  });
 });
