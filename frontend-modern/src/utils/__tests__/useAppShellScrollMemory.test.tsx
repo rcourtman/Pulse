@@ -1,4 +1,10 @@
-import { Route, Router, useNavigate, type Navigator } from '@solidjs/router';
+import {
+  Route,
+  Router,
+  useNavigate,
+  type Navigator,
+  type RouteSectionProps,
+} from '@solidjs/router';
 import { cleanup, render, waitFor } from '@solidjs/testing-library';
 import { onMount, type JSX } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -40,7 +46,10 @@ describe('useAppShellScrollMemory', () => {
             return null;
           }}
         />
-        <Route path="*path" component={(props) => <p>at /{props.params.path}</p>} />
+        <Route
+          path="*path"
+          component={(props: RouteSectionProps) => <p>at /{props.params.path}</p>}
+        />
       </Router>
     ));
   });
