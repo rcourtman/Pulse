@@ -69,6 +69,7 @@ import {
 import { formatConfidenceLabel } from '@/utils/confidencePresentation';
 import { formatIdentifierLabel } from '@/utils/textPresentation';
 import { shouldShowResourcePlatformId } from '@/utils/resourceIdentity';
+import { MachineNameField, type MachineNaming } from './MachineNameField';
 import { formatInteger } from './resourceDetailMappers';
 import { buildPbsJobHealthEvidenceModel } from './resourceDetailDrawerServiceModel';
 import { buildResourceDrawerOverviewInventory } from './resourceDetailDrawerOverviewModel';
@@ -212,6 +213,7 @@ const timelineSourceAdapterOptions: Array<{
 export const ResourceAccessDisclosure: Component<{
   resource: Resource;
   drawer: UseResourceDetailDrawerStateResult;
+  machineNaming?: MachineNaming;
   class?: string;
 }> = (props) => {
   const customUrl = () => (props.resource.customUrl ?? '').trim();
@@ -219,7 +221,9 @@ export const ResourceAccessDisclosure: Component<{
   return (
     <SupportDisclosure
       title="Access"
-      summary={props.drawer.accessSummary()}
+      summary={[props.machineNaming && 'Name', props.drawer.accessSummary()]
+        .filter(Boolean)
+        .join(' · ')}
       expanded={props.drawer.showAccessContext()}
       onToggle={() => props.drawer.setShowAccessContext((value) => !value)}
       showLabel="Show access"
@@ -264,6 +268,8 @@ export const ResourceAccessDisclosure: Component<{
           </div>
         </div>
       </Show>
+
+      <Show when={props.machineNaming}>{(naming) => <MachineNameField naming={naming()} />}</Show>
 
       <Show when={props.drawer.discoveryConfig()}>
         {(config) => (

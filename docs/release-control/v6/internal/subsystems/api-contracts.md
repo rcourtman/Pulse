@@ -11630,7 +11630,12 @@ duplicating the same `get/update/delete/list` transport logic in two files.
 The thin agent, docker, and guest metadata TypeScript models remain aliases
 over `ResourceMetadataRecord`; they must not grow empty local interface shells
 or imply a resource-specific wire shape until the backend payload actually
-adds one.
+adds one. The agent record adds one field, `customDisplayName`: the operator's
+name for a machine. `PUT /api/agents/metadata/{agentId}` trims it, refuses
+control characters and more than 100 characters, and treats an empty value as
+a return to the reported hostname. It is display-only metadata. It must not be
+projected onto the resource's name, display name, aliases or canonical
+identity, or be used to match, alert on or look up a host.
 Metadata `PUT` routes are partial-update contracts, not record replacement.
 `internal/api/metadata_handlers_shared.go` must decode a bounded object and
 retain field-presence information so changing or clearing `customUrl` cannot

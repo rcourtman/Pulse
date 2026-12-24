@@ -227,6 +227,40 @@ func TestMetadataURLPatchesPreserveUnrelatedFields(t *testing.T) {
 	})
 }
 
+func TestHostMetadataCustomDisplayNamePatch(t *testing.T) {
+	mtp := config.NewMultiTenantPersistence(t.TempDir())
+	handler := NewHostMetadataHandler(mtp)
+	patch := func(body string) (*httptest.ResponseRecorder, config.HostMetadata) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPut, "/api/agents/metadata/host-1", strings.NewReader(body))
+		resp := httptest.NewRecorder()
+		handler.HandleUpdateMetadata(resp, req)
+		var meta config.HostMetadata
+		if resp.Code == http.StatusOK {
+			if err := json.Unmarshal(resp.Body.Bytes(), &meta); err != nil {
+				t.Fatalf("decode host metadata: %v", err)
+			}
+		}
+		return resp, meta
+	}
+
+	if resp, meta := patch(`{"customDisplayName":"  Basement NAS  "}`); resp.Code != http.StatusOK || meta.CustomDisplayName != "Basement NAS" {
+		t.Fatalf("save name: status %d, metadata %+v", resp.Code, meta)
+	}
+	if _, meta := patch(`{"customUrl":"https://nas.internal"}`); meta.CustomDisplayName != "Basement NAS" {
+		t.Fatalf("saving the web link changed the name: %+v", meta)
+	}
+	for _, name := range []string{strings.Repeat("a", 101), `two\nlines`} {
+		if resp, _ := patch(`{"customDisplayName":"` + name + `"}`); resp.Code != http.StatusBadRequest {
+			t.Fatalf("name %q: status %d, want 400", name, resp.Code)
+		}
+	}
+	if resp, meta := patch(`{"customDisplayName":""}`); resp.Code != http.StatusOK ||
+		meta.CustomDisplayName != "" || meta.CustomURL != "https://nas.internal" {
+		t.Fatalf("clear name: status %d, metadata %+v", resp.Code, meta)
+	}
+}
+
 func TestHostWebInterfaceMetadataIsTenantIsolated(t *testing.T) {
 	mtp := config.NewMultiTenantPersistence(t.TempDir())
 	handler := NewHostMetadataHandler(mtp)

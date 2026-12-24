@@ -126,6 +126,23 @@ describe('ResourceDetailDrawer standalone and availability freshness', () => {
     expect(screen.getByRole('img', { name: 'Collection error' })).toHaveClass('bg-amber-500');
   });
 
+  it('titles a renamed machine with its saved name beside the reported hostname', () => {
+    render(() => (
+      <ResourceDetailDrawer
+        presentation="table-row"
+        resource={makeStandaloneHost()}
+        machineNaming={{
+          metadataId: 'kvm-host-1',
+          customName: 'Lab hypervisor',
+          reportedName: 'kvm-host-1',
+        }}
+      />
+    ));
+
+    expect(screen.getByRole('heading', { name: 'Lab hypervisor' })).toBeInTheDocument();
+    expect(screen.getByTitle('Reported hostname')).toHaveTextContent('kvm-host-1');
+  });
+
   it('uses parentHost staleness for standalone VM status and live-ticking deferred history when passed or resolved by parentId', async () => {
     const staleParent = makeStandaloneHost({
       sourceStatus: {

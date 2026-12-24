@@ -9,6 +9,7 @@ import {
 } from 'solid-js';
 
 import { LazyResourceDetailDrawer } from '@/components/Infrastructure/LazyResourceDetailDrawer';
+import type { MachineNaming } from '@/components/Infrastructure/MachineNameField';
 import { ResourceDetailDrawerSupportDisclosure } from '@/components/Infrastructure/ResourceDetailDrawerSupportDisclosure';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
 import { SummaryRowActionButton } from '@/components/shared/SummaryRowActionButton';
@@ -198,6 +199,7 @@ export const PlatformResourceDetailTableRow: Component<{
   initialShowAccessContext?: boolean;
   initialShowHostDetails?: boolean;
   headerActions?: JSX.Element;
+  machineNaming?: MachineNaming;
   /** Row-specific evidence, separate from the canonical host/resource inspector. */
   context?: JSX.Element;
   /**
@@ -222,6 +224,7 @@ export const PlatformResourceDetailTableRow: Component<{
         initialShowAccessContext={props.initialShowAccessContext}
         initialShowHostDetails={props.initialShowHostDetails}
         headerActions={props.headerActions}
+        machineNaming={props.machineNaming}
         onResourceActionSettled={props.onResourceActionSettled}
         onClose={closesRow ? props.onClose : undefined}
       />

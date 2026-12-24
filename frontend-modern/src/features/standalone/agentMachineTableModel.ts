@@ -804,6 +804,7 @@ export const matchesAgentMachineSearch = (
   getSystemLabel: (machine: Resource) => string,
   getAgentLabel: (machine: Resource) => string,
   nowMs?: number,
+  customName?: string,
 ): boolean => {
   const needle = search.trim().toLowerCase();
   if (!needle) return true;
@@ -820,6 +821,7 @@ export const matchesAgentMachineSearch = (
     ]);
   }
   appendSearchValues(values, [
+    customName,
     machine.name,
     machine.displayName,
     machine.id,
@@ -937,16 +939,16 @@ const NUMERIC_SORT_GETTERS: Partial<
   lastSeen: (machine) => timestampMillisFrom(machine.lastSeen),
 };
 
-const machineNameKey = (machine: Resource): string =>
-  machine.displayName || machine.name || machine.id;
-
 export const sortAgentMachines = (
   machines: readonly Resource[],
   sortKey: AgentMachineSortKey,
   direction: AgentMachineSortDirection,
   getSystemLabel: (machine: Resource) => string,
   getAgentLabel: (machine: Resource) => string,
+  getCustomName?: (machine: Resource) => string,
 ): Resource[] => {
+  const machineNameKey = (machine: Resource): string =>
+    getCustomName?.(machine) || machine.displayName || machine.name || machine.id;
   const numericGetter = NUMERIC_SORT_GETTERS[sortKey];
   const textGetter: ((machine: Resource) => string | undefined) | undefined = numericGetter
     ? undefined

@@ -215,3 +215,30 @@ func TestHostMetadataStore_UserMetadataAndCommandPolicyAreSeparateWriters(t *tes
 
 	assert.Error(t, store.SetUserMetadata("host1", nil))
 }
+
+func TestHostMetadataStore_CustomDisplayNameSurvivesRestartAndClears(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	store := NewHostMetadataStore(dir, nil)
+	require.NoError(t, store.SetUserMetadata("host1", &HostMetadata{
+		CustomDisplayName: "Basement NAS",
+		CustomURL:         "https://nas.internal",
+	}))
+
+	// The command policy shares the record and must not drop the name.
+	enabled := true
+	require.NoError(t, store.SetCommandsEnabled("host1", &enabled))
+
+	restarted := NewHostMetadataStore(dir, nil)
+	got := restarted.Get("host1")
+	require.NotNil(t, got)
+	assert.Equal(t, "Basement NAS", got.CustomDisplayName)
+	assert.Equal(t, "Basement NAS", got.PublicView().CustomDisplayName)
+
+	got.CustomDisplayName = ""
+	require.NoError(t, restarted.SetUserMetadata("host1", got))
+	cleared := NewHostMetadataStore(dir, nil).Get("host1")
+	require.NotNil(t, cleared)
+	assert.Empty(t, cleared.CustomDisplayName)
+	assert.Equal(t, "https://nas.internal", cleared.CustomURL)
+}

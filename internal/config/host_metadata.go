@@ -17,6 +17,7 @@ import (
 // HostMetadata holds additional metadata for a host
 type HostMetadata struct {
 	ID                             string   `json:"id"`                                       // Host ID
+	CustomDisplayName              string   `json:"customDisplayName,omitempty"`              // Operator-chosen name; display only, never used to identify the host
 	CustomURL                      string   `json:"customUrl"`                                // Custom URL for the host
 	Description                    string   `json:"description"`                              // Optional description
 	Tags                           []string `json:"tags"`                                     // Optional tags for categorization
@@ -36,9 +37,10 @@ func (m *HostMetadata) PublicView() *HostMetadata {
 		return nil
 	}
 	view := &HostMetadata{
-		ID:          m.ID,
-		CustomURL:   m.CustomURL,
-		Description: m.Description,
+		ID:                m.ID,
+		CustomDisplayName: m.CustomDisplayName,
+		CustomURL:         m.CustomURL,
+		Description:       m.Description,
 	}
 	if m.Tags != nil {
 		view.Tags = append([]string{}, m.Tags...)
@@ -635,6 +637,7 @@ func (s *HostMetadataStore) SetUserMetadata(hostID string, meta *HostMetadata) e
 		stored = &HostMetadata{}
 	}
 	stored.ID = hostID
+	stored.CustomDisplayName = incoming.CustomDisplayName
 	stored.CustomURL = incoming.CustomURL
 	stored.Description = incoming.Description
 	stored.Tags = incoming.Tags

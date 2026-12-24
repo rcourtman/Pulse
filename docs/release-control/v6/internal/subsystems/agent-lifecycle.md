@@ -8595,6 +8595,11 @@ surface host removal, hide/unhide, pending uninstall, display-name, or metadata
 errors, the operator-facing copy must describe Docker / Podman modules or hosts
 rather than reviving generic container-runtime labels or a separate Docker
 product identity.
+`internal/api/host_metadata.go` stores an operator's name for a machine as
+`customDisplayName`. Agent reports, enrolment, command policy and removal must
+keep using the reported hostname and agent ID. A report must neither overwrite
+nor adopt the saved name, and `--hostname` remains the only setting that changes
+what an agent reports.
 That same shared `internal/api/` dependency now also assumes auth persistence
 compatibility is handled as an explicit migration/import boundary: legacy
 raw-token `sessions.json` and `csrf_tokens.json` files may load for upgrade

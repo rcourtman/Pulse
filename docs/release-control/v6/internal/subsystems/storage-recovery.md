@@ -10264,6 +10264,13 @@ agent/guest probe or installed recovery. The normal HTTP contract
 `TestContractSupportBundleCredentialBoundary` and `log_bundle_test.go` cover the
 summary, scope denials, state preservation and configured-file/buffer fallbacks.
 
+### A machine's saved name is not a recovery identity
+
+`internal/api/host_metadata.go` accepts `customDisplayName`, a label for the
+Machines page only. Storage, backup and recovery records must keep matching
+hosts by reported hostname and ID, and must not read or export that label as
+host identity.
+
 ### Session read withdrawal is not job cancellation
 
 The existing protected API reads retain actual admitted browser-session

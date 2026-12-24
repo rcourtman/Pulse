@@ -1259,6 +1259,58 @@ describe('AgentsMachinesTable', () => {
     expect(link).toHaveAttribute('href', 'http://event-host.local:8080');
   });
 
+  it('shows a name saved in Pulse with the reported hostname and keeps the web link', async () => {
+    vi.mocked(AgentMetadataAPI.getAllMetadata).mockResolvedValueOnce({
+      'agent-a': {
+        id: 'agent-a',
+        customDisplayName: 'Basement NAS',
+        customUrl: 'https://nas.local:5001',
+      },
+    });
+    const [search, setSearch] = createSignal('');
+    render(() => (
+      <AgentsMachinesTable
+        resources={[
+          resource({
+            id: 'row-a',
+            name: 'debian-12',
+            identity: { hostname: 'debian-12' },
+            agent: { agentId: 'agent-a', hostname: 'debian-12' },
+          }),
+          resource({ id: 'row-b', name: 'other-host', agent: { agentId: 'agent-b' } }),
+        ]}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+        externalSearch={search}
+        onExternalSearchChange={setSearch}
+      />
+    ));
+
+    expect(await screen.findByText('Basement NAS')).toBeInTheDocument();
+    expect(screen.getByTitle(/^Basement NAS · debian-12\b/)).toBeInTheDocument();
+
+    // Both the new name and the reported hostname find the machine.
+    for (const term of ['basement', 'debian-12']) {
+      setSearch(term);
+      await waitFor(() => expect(screen.queryByText('other-host')).not.toBeInTheDocument());
+      expect(screen.getByText('Basement NAS')).toBeInTheDocument();
+      setSearch('');
+      await screen.findByText('other-host');
+    }
+
+    window.dispatchEvent(
+      new CustomEvent(RESOURCE_METADATA_CHANGED_EVENT, {
+        detail: { metadataKind: 'agent', metadataId: 'agent-a', customDisplayName: '' },
+      }),
+    );
+    await waitFor(() => expect(screen.queryByText('Basement NAS')).not.toBeInTheDocument());
+    expect(screen.getByRole('link', { name: 'Open web interface for debian-12' })).toHaveAttribute(
+      'href',
+      'https://nas.local:5001',
+    );
+  });
+
   it('shows structured agent network interface details from the Net I/O value', async () => {
     const { container } = render(() => (
       <AgentsMachinesTable

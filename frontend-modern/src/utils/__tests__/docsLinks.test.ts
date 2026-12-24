@@ -147,6 +147,9 @@ describe('docsLinks', () => {
         expect(shipped).toContain('`meta.collection`');
         expect(shipped).toContain('"backups_disabled"');
         expect(shipped).toContain('"datastores_disabled"');
+        expect(shipped).toContain(
+          '`PUT` accepts `customDisplayName`, the name shown on the Machines page',
+        );
       }
       if (guide === 'MSP.md') {
         expect(shipped).toContain('`VM.GuestAgent.Audit`');
