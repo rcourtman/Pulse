@@ -321,6 +321,16 @@ func stripInheritedCommand(config *containertypes.Config, oldImg *dockerspec.Doc
 	}
 }
 
+// inheritPodmanEntrypoint leaves the entrypoint to the new image. Podman lists
+// an entrypoint only when the container was given its own, so none there means
+// the image's is in use, not that it was switched off as on Docker.
+func inheritPodmanEntrypoint(config *containertypes.Config, oldImage *image.InspectResponse) {
+	config.Entrypoint = nil
+	if oldImage != nil && oldImage.Config != nil && slices.Equal(config.Cmd, oldImage.Config.Cmd) {
+		config.Cmd = nil
+	}
+}
+
 func healthchecksEqual(a, b *containertypes.HealthConfig) bool {
 	if a == nil || b == nil {
 		return a == b
@@ -557,6 +567,9 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		result.Error = fmt.Sprintf("Failed to prepare container recreation: %v", err)
 		result.ReasonCode = agentexec.ActionRefusalTargetPreconditionFailed
 		return result
+	}
+	if a.runtime == RuntimePodman && len(current.Config.Entrypoint) == 0 {
+		inheritPodmanEntrypoint(recreatePlan.config, oldImage)
 	}
 
 	// 3. Stop the current container (only if it was running).

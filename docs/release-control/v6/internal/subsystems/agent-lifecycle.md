@@ -2884,7 +2884,9 @@ owns durable terminal receipts for that mutation: reconnect or server recovery
 may replay a persisted result, but may not execute the Docker mutation twice.
 A container's command is dropped as an image default only when its entrypoint
 also came from the image, because Docker fills in the two together. A changed
-entrypoint keeps its command, and one switched off stays off.
+entrypoint keeps its command, and on Docker one switched off stays off. Podman
+lists only an entrypoint the container was given, so an empty one there means
+the image's and is left to the new image.
 The stop before a single-container replacement gives the container its own
 stop timeout, never less than 30 seconds and never more than five minutes.
 A replacement that has already restarted is looked at a second time, and one

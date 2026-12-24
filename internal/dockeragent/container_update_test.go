@@ -1501,6 +1501,62 @@ func TestBuildContainerRecreatePlanKeepsCustomEntrypointAndCommand(t *testing.T)
 	}
 }
 
+// Podman's inspect leaves the entrypoint empty for every container that uses
+// its image's, which on Docker means it was switched off.
+func TestUpdateContainerLeavesThePodmanEntrypointToTheImage(t *testing.T) {
+	imageCmd := []string{"postgres"}
+	for _, tc := range []struct {
+		name            string
+		runtime         RuntimeKind
+		cmd             []string
+		wantEntry, want []string
+	}{
+		{"podman, image command", RuntimePodman, imageCmd, nil, nil},
+		{"podman, own command", RuntimePodman, []string{"postgres", "-c", "fsync=on"}, nil, []string{"postgres", "-c", "fsync=on"}},
+		{"docker, entrypoint switched off", RuntimeDocker, imageCmd, []string{""}, imageCmd},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var created *containertypes.Config
+			agent := &Agent{
+				runtime: tc.runtime,
+				docker: &fakeDockerClient{
+					containerListFunc: emptyContainerList,
+					containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
+						inspect := baseInspect()
+						inspect.Config.Entrypoint = nil
+						inspect.Config.Cmd = tc.cmd
+						return inspect, nil
+					},
+					imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
+						return io.NopCloser(strings.NewReader("{}")), nil
+					},
+					imageInspectWithRawFn: func(ctx context.Context, ref string) (image.InspectResponse, []byte, error) {
+						inspect, raw, err := updateTestImage(ctx, ref)
+						inspect.Config = &dockerspec.DockerOCIImageConfig{
+							ImageConfig: ocispec.ImageConfig{Entrypoint: []string{"docker-entrypoint.sh"}, Cmd: imageCmd},
+						}
+						return inspect, raw, err
+					},
+					containerStopFn:   func(context.Context, string, dockerContainerStopOptions) error { return nil },
+					containerRenameFn: func(context.Context, string, string) error { return nil },
+					containerCreateFn: func(_ context.Context, config *containertypes.Config, _ *containertypes.HostConfig, _ *network.NetworkingConfig, _ *v1.Platform, _ string) (containertypes.CreateResponse, error) {
+						created = config
+						return containertypes.CreateResponse{}, errors.New("stop here")
+					},
+					containerStartFn: func(context.Context, string, dockerContainerStartOptions) error { return nil },
+				},
+			}
+			result := agent.updateContainerWithProgress(context.Background(), "container1", nil)
+			if created == nil {
+				t.Fatalf("replacement was not created: %s", result.Error)
+			}
+			if !slices.Equal(created.Entrypoint, tc.wantEntry) || !slices.Equal(created.Cmd, tc.want) {
+				t.Fatalf("entrypoint=%q cmd=%q, want %q and %q", created.Entrypoint, created.Cmd, tc.wantEntry, tc.want)
+			}
+		})
+	}
+}
+
 // Docker reports a crash-looping container as running between two crashes, so
 // a single look can catch it up. Restart counts tell the two apart.
 func TestUpdateRollsBackAReplacementThatKeepsRestarting(t *testing.T) {
