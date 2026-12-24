@@ -1320,7 +1320,11 @@ activation delivers it. This preserves disabled-destination policy at
 processing time without letting startup timing decide it.
 Alert delivery cooldown is also owned at this boundary. Normal alert delivery
 must suppress duplicate sends for the same active alert occurrence when
-cooldown is disabled or still active. A manager-admitted increase above the
+cooldown is disabled or still active. The alert manager counts the cooldown
+from its request, this boundary from the delivery, which comes up to a grouping
+window or a slow send later. A snapshot marked `Alert.Reminder` has already
+waited a cooldown at the manager, so it passes. Otherwise every second reminder
+is dropped. A manager-admitted increase above the
 highest delivered severity for that occurrence is new information and must pass
 this gate, while retaining normal destination selection and grouping. Late
 lower-severity delivery receipts must not lower that high-water mark and permit

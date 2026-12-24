@@ -2176,7 +2176,10 @@ that default. The overrides projection carries each stored override's note
 for every resource type, so a reloaded editor keeps it, and
 `useAlertOverridesState` re-projects when only a note changes, so a discarded
 note-only edit or a note removed on the server does not linger on the row and
-get saved back (`useAlertOverridesState.test.tsx`). A row's delay action opens the alert intent editor on
+get saved back (`useAlertOverridesState.test.tsx`). Its `allGuests` holds
+Proxmox guests, and VMs of other platforms only with a Pulse agent inside, whose
+package updates can alert. vSphere VMs have their own tab and defaults. A capacity forecast names the nearest day, as
+the Storage page does. A row's delay action opens the alert intent editor on
 `metric.temperature` (shared `getAlertResourcePreferredIntentSignal`), and
 the editor keeps a target that is not a listed resource, such as a machine
 sensor or disk, as its own option under the row's label instead of falling

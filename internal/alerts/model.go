@@ -176,6 +176,10 @@ type Alert struct {
 	// two restarts. It keeps the alert out of the cleanup of alerts nothing
 	// checks. Saved for a restart, and stripped like NotificationHeld.
 	HeldAt time.Time `json:"heldAt,omitzero"`
+	// Reminder marks the snapshot of a dispatch that comes a whole cooldown
+	// after the previous one. Delivery measures its own cooldown from when a
+	// message went out, which is later, and would drop it. Never saved.
+	Reminder bool `json:"-"`
 }
 
 // lastObservedAt is when the alert's condition was last evaluated. A

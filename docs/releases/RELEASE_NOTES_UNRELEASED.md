@@ -18,6 +18,7 @@ These come from corrected readings in v6.12.0. They do not mean something has go
 - **Docker memory may read higher, and new memory alerts may appear.** On hosts that use cgroup v1, which includes older Linux versions and some NAS systems, Pulse left out shared memory. A container at 89% of its limit could read 1%. The new reading is the correct one, so a new alert means the container really is close to its limit. Raise the limit, or change the threshold in **Alerts → Thresholds**. This starts once the agent on that host has updated.
 - **Restart loop alerts may appear for containers that never raised one.** Pulse missed a loop that began after someone restarted the container by hand.
 - **Port checks show faster response times.** Earlier times included about 250 ms of Pulse's own waiting, so the history steps down at the update.
+- **Reminders for an open alert may arrive twice as often.** Pulse skipped every second reminder while alert grouping was on. They now follow the cooldown in **Alerts → Schedule**. Raise it if you want fewer.
 - **Container state alerts are worded differently.** For example, "exited with code 137" replaces "is Exited (137) 4 minutes ago". Update any filter or automation that matches the old text.
 
 ## Upgrade notes

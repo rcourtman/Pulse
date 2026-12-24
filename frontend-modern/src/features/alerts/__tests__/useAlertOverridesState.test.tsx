@@ -367,6 +367,32 @@ describe('useAlertOverridesState', () => {
     });
   });
 
+  it('leaves out of the Proxmox thresholds VMs that have no alerts there', () => {
+    const resources = [
+      makeResource({ id: 'pve-vm', platformType: 'proxmox-pve' }),
+      makeResource({ id: 'pve-ct', type: 'system-container', platformType: 'proxmox-pve' }),
+      makeResource({ id: 'pve-with-agent', platformType: 'agent', proxmox: { vmid: 100 } }),
+      makeResource({ id: 'vsphere-vm', platformType: 'vmware-vsphere' }),
+      makeResource({ id: 'kvm-vm', platformType: 'agent' }),
+      makeResource({ id: 'truenas-vm-with-agent', platformType: 'truenas', agent: {} }),
+    ];
+    const { result } = renderHook(() =>
+      useAlertOverridesState({
+        allResources: () => resources,
+        byType: (resourceType) => resources.filter((resource) => resource.type === resourceType),
+        children: () => [],
+        hasUnsavedChanges: () => false,
+        setOverviewOverrides: () => undefined,
+      }),
+    );
+    expect(result.allGuests().map((guest) => guest.id)).toEqual([
+      'pve-vm',
+      'pve-with-agent',
+      'truenas-vm-with-agent',
+      'pve-ct',
+    ]);
+  });
+
   it('exposes the unified platform override candidate chain used by display threshold lookups', () => {
     const resource = makeResource({
       id: 'k8s:prod:node:worker-01',

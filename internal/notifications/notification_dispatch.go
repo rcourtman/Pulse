@@ -215,8 +215,10 @@ func (n *NotificationManager) addPendingFiringAlertLocked(alert *alerts.Alert) {
 			// unknown observation time cannot evict a known newer observation.
 			if previous.LastSeen.After(alert.LastSeen) ||
 				(previous.LastSeen.Equal(alert.LastSeen) && notificationSeverityRank(previous.Level) > notificationSeverityRank(alert.Level)) {
+				previous.Reminder = previous.Reminder || alert.Reminder
 				return
 			}
+			alert.Reminder = alert.Reminder || previous.Reminder
 			n.pendingAlerts[index] = alert
 			return
 		}

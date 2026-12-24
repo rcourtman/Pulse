@@ -396,6 +396,7 @@ func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *not
 		recordAlertFired(alert)
 	}
 
+	reminder := alert.LastNotified != nil && m.shouldNotifyAfterCooldown(alert)
 	notifiedAt := time.Now()
 	m.recordAlertNotifiedNoLock(alert, notifiedAt)
 	m.saveActiveAlertsAsync("alert-dispatch")
@@ -403,6 +404,7 @@ func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *not
 		AlertDeliveryReasonReady, "Notification dispatched to the delivery pipeline.", nil, diagnostics)
 
 	alertCopy := cloneAlertForOutput(alert)
+	alertCopy.Reminder = reminder
 	m.runAdmittedCallback(async, func() {
 		callAlertSubscribers(alertCopy, callbacks, "Panic in onAlert callback")
 	})
