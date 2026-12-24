@@ -82,8 +82,9 @@ func TestCORE13NativeResultControls(t *testing.T) {
 		if history == nil {
 			t.Fatal("native network rows produced no history")
 		}
-		assertCOREPoint(t, history.NetInRate, 0, start, 9728.2270494)
-		assertCOREPoint(t, history.NetOutRate, 0, start, 45551.708899)
+		// CORE interface graphs are in bits per second.
+		assertCOREPoint(t, history.NetInRate, 0, start, 9728.2270494/8)
+		assertCOREPoint(t, history.NetOutRate, 0, start, 45551.708899/8)
 		if len(history.NetInRate) != 1 {
 			t.Fatal("null or overlap became RX")
 		}
@@ -202,9 +203,9 @@ func TestCORE13MultipleDevicesAndFreshness(t *testing.T) {
 	second.Data = []any{[]any{100., 200., 100.}, []any{0., nil, 0.}, []any{4., 8., 4.}}
 	for _, replies := range [][]trueNASReportingGetDataResponse{{base, second, base}, {second, base, base}} {
 		history := parseSystemMetricHistory(replies)
-		assertCOREPoint(t, history.NetInRate, 0, base.Start, 110)
+		assertCOREPoint(t, history.NetInRate, 0, base.Start, 110.0/8)
 		assertCOREPoint(t, history.NetInRate, 1, base.Start+10, 0)
-		assertCOREPoint(t, history.NetOutRate, 0, base.Start, 220)
+		assertCOREPoint(t, history.NetOutRate, 0, base.Start, 220.0/8)
 		if len(history.NetInRate) != 2 || len(history.NetOutRate) != 1 {
 			t.Fatalf("missing device reading treated as zero: %+v", history)
 		}
@@ -315,7 +316,7 @@ func TestCORE13SnapshotAndCanonicalHistoryJourney(t *testing.T) {
 			t.Fatalf("ARC-aware current values wrong: %+v %+v", host.Metrics, host.Agent)
 		}
 		for key, metric := range map[string]*unifiedresources.MetricValue{"netin": host.Metrics.NetIn, "netout": host.Metrics.NetOut, "diskread": host.Metrics.DiskRead, "diskwrite": host.Metrics.DiskWrite} {
-			want := map[string]float64{"netin": 9728.2270494, "netout": 45551.708899, "diskread": 0, "diskwrite": 1276361.9904}[key]
+			want := map[string]float64{"netin": 9728.2270494 / 8, "netout": 45551.708899 / 8, "diskread": 0, "diskwrite": 1276361.9904}[key]
 			if metric == nil || metric.Unit != "bytes/s" || math.Abs(metric.Value-want) > 0.000001 {
 				t.Fatalf("%s current rate: %+v", key, metric)
 			}
@@ -912,5 +913,39 @@ func TestSCALE27TimeColumnKeepsFreshThermalsAndOlderHistory(t *testing.T) {
 		if _, _, ok := reportingRow(reply, 0); ok {
 			t.Fatalf("accepted a step-less row without an unambiguous time column: %v", legend)
 		}
+	}
+}
+
+// reporting.get_data uses the units of each graph's vertical_label, not bytes
+// per second: CORE's interface graph is in bits, SCALE's (Netdata) interface
+// and disk graphs are in kilobits and kibibytes.
+func TestReportingRatesConvertNativeUnitsToBytes(t *testing.T) {
+	const at = 1789000060
+	for _, tc := range []struct {
+		name, graph, id string
+		legend          []string
+		row             []any
+		step            int64
+		in, out         float64
+	}{
+		{"CORE interface in bits", "interface", "igb0", []string{"rx", "tx", "overlap"}, []any{8000., 16000., 8000.}, 60, 1000, 2000},
+		{"CORE disk already in bytes", "disk", "ada0", []string{"disk_octets_read", "disk_octets_write"}, []any{484., 538546.}, 60, 484, 538546},
+		{"SCALE interface in kilobits", "interface", "eno1", []string{"time", "received", "sent"}, []any{at, 80., 160.}, 0, 10000, 20000},
+		{"SCALE disk in kibibytes", "disk", "sda", []string{"time", "reads", "writes"}, []any{at, 2., 300.}, 0, 2048, 307200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			history := parseSystemMetricHistory([]trueNASReportingGetDataResponse{{
+				Name: tc.graph, Identifier: tc.id, Legend: tc.legend, Start: at, End: at, Step: tc.step, Data: []any{tc.row},
+			}})
+			if history == nil {
+				t.Fatal("reading was dropped")
+			}
+			in, out := history.NetInRate, history.NetOutRate
+			if tc.graph == "disk" {
+				in, out = history.DiskReadRate, history.DiskWriteRate
+			}
+			assertCOREPoint(t, in, 0, at, tc.in)
+			assertCOREPoint(t, out, 0, at, tc.out)
+		})
 	}
 }

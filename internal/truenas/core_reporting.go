@@ -277,6 +277,21 @@ func reportingMemoryRowValid(values map[string]float64, legends []string) bool {
 	return total > 0 && !math.IsInf(total, 0)
 }
 
+// reportingInterfaceRate returns bytes per second. SCALE's Netdata graphs name
+// the column received/sent and report kilobits; the RRD graphs of CORE and
+// SCALE 22 name it rx/tx and report bits. Other spellings already say bytes.
+func reportingInterfaceRate(values map[string]float64, kilobits, bits string, others ...string) (float64, bool) {
+	value, ok := pickReportingValue(values, kilobits)
+	if ok {
+		value *= 1000.0 / 8
+	} else if value, ok = pickReportingValue(values, bits); ok {
+		value /= 8
+	} else {
+		value, ok = pickReportingValue(values, others...)
+	}
+	return value, ok && value >= 0
+}
+
 // Sum only simultaneous observations of every returned device. Null/missing
 // members are not zero, duplicate device replies are not additional traffic,
 // and values are already rates: step is for time, not another division.

@@ -3631,10 +3631,10 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 					}
 				}
 			case "interface":
-				if value, ok := pickReportingValue(values, "received", "received_bytes", "rx", "rx_bytes", "netin", "in"); ok && value >= 0 {
+				if value, ok := reportingInterfaceRate(values, "received", "rx", "received_bytes", "rx_bytes", "netin", "in"); ok {
 					io["netin"][key] = appendTimeSeriesPoint(io["netin"][key], timestamp, value)
 				}
-				if value, ok := pickReportingValue(values, "sent", "sent_bytes", "tx", "tx_bytes", "netout", "out"); ok && value >= 0 {
+				if value, ok := reportingInterfaceRate(values, "sent", "tx", "sent_bytes", "tx_bytes", "netout", "out"); ok {
 					io["netout"][key] = appendTimeSeriesPoint(io["netout"][key], timestamp, value)
 				}
 			case "disk":
