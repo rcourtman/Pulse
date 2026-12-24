@@ -467,6 +467,45 @@ describe('kubernetesPageModel', () => {
       ).toEqual({ variant: 'success', label: 'Running' });
     });
 
+    it.each([
+      ['Pending', 'Init:CrashLoopBackOff', 'danger'],
+      ['Pending', 'Unschedulable', 'warning'],
+      ['Running', 'Terminating', 'warning'],
+      ['Failed', 'Evicted', 'danger'],
+    ])('names why a %s pod is stuck: %s', (podPhase, podReason, variant) => {
+      expect(
+        mapKubernetesPodStatus(
+          makeResource({
+            id: 'stuck',
+            type: 'pod',
+            kubernetes: {
+              podPhase,
+              podReason,
+              podContainers: [{ ready: podPhase === 'Running', state: 'running' }],
+            },
+          }),
+        ),
+      ).toEqual({ variant, label: podReason });
+    });
+
+    it('does not call a container that finished its work a failure', () => {
+      expect(
+        mapKubernetesPodStatus(
+          makeResource({
+            id: 'finished-container',
+            type: 'pod',
+            kubernetes: {
+              podPhase: 'Running',
+              podContainers: [
+                { ready: true, state: 'running' },
+                { ready: false, state: 'terminated', reason: 'Completed' },
+              ],
+            },
+          }),
+        ),
+      ).toEqual({ variant: 'warning', label: 'Not ready' });
+    });
+
     it('treats Pending and Failed phases distinctly', () => {
       expect(
         mapKubernetesPodStatus(

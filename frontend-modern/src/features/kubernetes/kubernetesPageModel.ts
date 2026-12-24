@@ -155,7 +155,7 @@ const containerHasFatalReason = (container: ResourceKubernetesPodContainerStatus
   const reason = normalizeKubernetesToken(container.reason);
   if (reason && POD_CONTAINER_FATAL_REASONS.has(reason)) return true;
   const state = normalizeKubernetesToken(container.state);
-  return state === 'terminated' && !container.ready;
+  return state === 'terminated' && !container.ready && reason !== 'completed';
 };
 
 const podHasFatalContainer = (containers: ResourceKubernetesPodContainerStatus[]): boolean =>
@@ -219,13 +219,21 @@ export function mapKubernetesPodStatus(resource: Resource): StatusIndicator {
     resource.kubernetes?.podPhase || resource.kubernetes?.phase,
   );
   const containers = resource.kubernetes?.podContainers ?? [];
+  // The pod's own reason, in kubectl's words: Evicted, Terminating,
+  // Unschedulable, or Init:CrashLoopBackOff for a stuck init container.
+  const podReason = asTrimmedString(resource.kubernetes?.podReason);
 
-  if (phase === 'failed') return { variant: 'danger', label: 'Failed' };
+  if (phase === 'failed') return { variant: 'danger', label: podReason || 'Failed' };
+  if (podReason === 'Terminating') return { variant: 'warning', label: podReason };
+  if (podReason.startsWith('Init:')) {
+    const waitingForInit = podReason === 'Init:ContainerCreating';
+    return { variant: waitingForInit ? 'warning' : 'danger', label: podReason };
+  }
   if (podHasFatalContainer(containers)) {
     const reason = containers.find(containerHasFatalReason)?.reason?.trim() || 'Container error';
     return { variant: 'danger', label: reason };
   }
-  if (phase === 'pending') return { variant: 'warning', label: 'Pending' };
+  if (phase === 'pending') return { variant: 'warning', label: podReason || 'Pending' };
   if (phase === 'running') {
     if (containers.length === 0 || podAllContainersReady(containers)) {
       return applyKubernetesSourceFreshness(resource, { variant: 'success', label: 'Running' });
