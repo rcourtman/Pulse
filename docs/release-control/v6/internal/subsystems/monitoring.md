@@ -3803,8 +3803,7 @@ health tests pin legacy compatibility and reconstruction/maintenance boundaries.
 
 The PVE backup poll treats an empty content listing as absence evidence only
 after `CanListBackups` confirms the login's rights, asked once per storage name
-and poll and only for listings with no backup in them. The storage-recovery
-contract holds the resulting posture and notice rules.
+and poll and only for listings with no backup in them. The storage-recovery contract holds the resulting posture and notice rules.
 
 ### Retired md arrays on a reporting host — issue #7015
 

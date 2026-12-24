@@ -2,6 +2,8 @@ package monitoring
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -48,6 +50,7 @@ func TestPVEBackupsHiddenFromLoginAreNotReportedMissing(t *testing.T) {
 			}
 
 			f.client.emptyAll, client.allowed = true, tc.allowed
+			f.m.recordPVEBackupAccessWarning(context.Background(), "cluster", "/nodes", fmt.Errorf("401 expired"))
 			if tc.directPBS {
 				f.m.config = &config.Config{PBSInstances: []config.PBSInstance{{Name: "pbs"}}}
 			}
@@ -74,4 +77,21 @@ func TestPVEBackupsHiddenFromLoginAreNotReportedMissing(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPVEBackupRightsCheckFailureIsNotAPermissionProblem(t *testing.T) {
+	client := &failingRightsPVEClient{err: errors.New(`Get "https://pve:8006/api2/json/access/permissions?path=x": connection refused`)}
+	err := pveBackupsHidden(context.Background(), client, "local")
+	if err == nil || isPVEBackupPermissionError(err) {
+		t.Fatalf("error = %v, want a failure that does not read as a refusal", err)
+	}
+}
+
+type failingRightsPVEClient struct {
+	PVEClientInterface
+	err error
+}
+
+func (c *failingRightsPVEClient) CanListBackups(context.Context, string) (bool, error) {
+	return false, c.err
 }

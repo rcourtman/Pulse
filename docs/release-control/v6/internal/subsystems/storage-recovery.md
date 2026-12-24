@@ -565,10 +565,13 @@ collector therefore asks `/access/permissions` once per storage name and poll
 `Datastore.AllocateSpace` there with propagating `VM.Backup` on `/vms`). Without
 those rights the storage is a denied read: stored points and live files stay,
 nothing is reconciled away and the posture is history-unreadable. A server
-without that endpoint keeps the plain listing. With a direct PBS connection a
-read-only PVE login is a supported setup, so the gap stays in the observation
-but raises no access warning and names no unread scope. PBS-type storage is not
-checked there, because the direct connection is authoritative.
+without that endpoint keeps the plain listing. A listing that shows any backup
+is taken as it is: rights given guest by guest are the operator's choice of
+scope, and treating them as unread would keep pruned backups for good. With a
+direct PBS connection a read-only PVE login is a supported setup, so the gap
+stays in the observation but raises no access warning, clears an older one and
+names no unread scope. PBS-type storage is not checked there, because the direct
+connection is authoritative.
 `TestPVEBackupsHiddenFromLoginAreNotReportedMissing` and
 `TestCanListBackupsFollowsProxmoxVolumeRights` pin this.
 

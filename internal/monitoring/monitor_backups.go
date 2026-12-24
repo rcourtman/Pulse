@@ -299,6 +299,7 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 	// connection exists. Leaving the PVE side read-only is a supported setup,
 	// so the gap stays in the evidence but is not announced as a fault.
 	expectedHidden := map[pveLocalBackupStorage]struct{}{}
+	expectedHiddenFailures := 0
 	backupsHidden := map[string]error{} // per storage name, asked once per poll
 	readState := m.backupReadStateForInstance(instanceName)
 
@@ -449,6 +450,7 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 				// Check if this is a permission error
 				if hasPBSDirectConnection && stderrors.Is(err, errPVEBackupsHidden) {
 					permissionFailureCount++
+					expectedHiddenFailures++
 					expectedHidden[pveLocalBackupStorage{node: storageNode, storage: storage.Storage}] = struct{}{}
 				} else if isPVEBackupPermissionError(err) {
 					hadPermissionError = true
@@ -747,6 +749,18 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 			Msg("Failed to build PVE protection provider observation")
 	}
 
+	// Only an accepted enumeration can clear an earlier access warning. An
+	// unread scope has not demonstrated permission recovery, unless the only
+	// gap is the one a read-only login beside a direct PBS connection has.
+	onlyExpectedGap := expectedHiddenFailures > 0 && contentFailures == expectedHiddenFailures &&
+		len(unreadNodes) == 0
+	if !hadPermissionError && (onlyExpectedGap || protectionObservationErr == nil &&
+		protectionObservation.HistoryCompleteness == recovery.ProtectionHistoryComplete) {
+		m.mu.Lock()
+		delete(m.backupPermissionWarnings, instanceName)
+		m.mu.Unlock()
+	}
+
 	// Decide whether to keep existing backups when every query failed
 	if shouldPreserveBackups(len(nodes), hadSuccessfulNode, storagesWithBackup, contentSuccess) {
 		if protectionObservationErr == nil {
@@ -760,7 +774,7 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 				Int("nodes", len(nodes)).
 				Int("errors", storageQueryErrors).
 				Msg("Failed to query storage on all nodes; keeping previous backup list")
-		} else if storagesWithBackup > 0 && contentSuccess == 0 {
+		} else if storagesWithBackup > 0 && contentSuccess == 0 && !onlyExpectedGap {
 			log.Warn().
 				Str("instance", instanceName).
 				Int("storages", storagesWithBackup).
@@ -818,15 +832,6 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 	// already-expired read that would manufacture an evaluation-outage alert.
 	if ctx.Err() == nil {
 		m.checkBackupAlerts(ctx)
-	}
-
-	// Only a complete accepted enumeration can clear an earlier access
-	// warning. An unread scope has not demonstrated permission recovery.
-	if !hadPermissionError && protectionObservationErr == nil &&
-		protectionObservation.HistoryCompleteness == recovery.ProtectionHistoryComplete {
-		m.mu.Lock()
-		delete(m.backupPermissionWarnings, instanceName)
-		m.mu.Unlock()
 	}
 
 	log.Debug().

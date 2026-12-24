@@ -18,8 +18,9 @@ import (
 var errPVEBackupsHidden = errors.New("no permission to list the backups on this storage")
 
 // pveBackupsHidden returns errPVEBackupsHidden when an empty backup listing is
-// down to missing rights, nil when it can be believed, and the failure when
-// PVE could not say.
+// down to missing rights, nil when it can be believed, and another error
+// when PVE could not say. That error leaves out the request's URL, whose path
+// reads like a refusal to isPVEBackupPermissionError.
 func pveBackupsHidden(ctx context.Context, client PVEClientInterface, storage string) error {
 	checker, ok := client.(interface {
 		CanListBackups(ctx context.Context, storage string) (bool, error)
@@ -29,7 +30,10 @@ func pveBackupsHidden(ctx context.Context, client PVEClientInterface, storage st
 	}
 	allowed, err := checker.CanListBackups(ctx, storage)
 	if err != nil {
-		return err
+		if status, known := proxmox.APIErrorStatus(err); known {
+			return fmt.Errorf("could not check backup access (HTTP %d)", status)
+		}
+		return errors.New("could not check backup access")
 	}
 	if !allowed {
 		return errPVEBackupsHidden
