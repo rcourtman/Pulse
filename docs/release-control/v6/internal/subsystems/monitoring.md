@@ -3799,6 +3799,13 @@ never hide a member deficit. `TestRAIDRequiredMembersReportAndReadState` pins
 the wire/ingestion/snapshot/readback and canonical alert/risk paths; storage
 health tests pin legacy compatibility and reconstruction/maintenance boundaries.
 
+### PVE listings that hide backups — issue #4988
+
+The PVE backup poll treats an empty content listing as absence evidence only
+after `CanListBackups` confirms the login's rights, asked once per storage name
+and poll and only for listings with no backup in them. The storage-recovery
+contract holds the resulting posture and notice rules.
+
 ### Retired md arrays on a reporting host — issue #7015
 
 Host ingestion carries the agent's `raidInventoryComplete` onto the per-report

@@ -556,6 +556,22 @@ clears it. Snapshots and running or unclear attempts do neither, and a failed
 copy with the same backup time as a good backup stays the datastore's problem.
 `jobState` keeps its Reported outcome meaning above.
 
+### An empty PVE listing counts only when the login may see backups — issue #4988
+
+PVE answers `/nodes/{node}/storage/{storage}/content` with HTTP 200 and leaves
+out volumes the login has no rights to. When a listing holds no backup, the
+collector therefore asks `/access/permissions` once per storage name and poll
+(`CanListBackups`: `Datastore.Allocate` on the storage, or
+`Datastore.AllocateSpace` there with propagating `VM.Backup` on `/vms`). Without
+those rights the storage is a denied read: stored points and live files stay,
+nothing is reconciled away and the posture is history-unreadable. A server
+without that endpoint keeps the plain listing. With a direct PBS connection a
+read-only PVE login is a supported setup, so the gap stays in the observation
+but raises no access warning and names no unread scope. PBS-type storage is not
+checked there, because the direct connection is authoritative.
+`TestPVEBackupsHiddenFromLoginAreNotReportedMissing` and
+`TestCanListBackupsFollowsProxmoxVolumeRights` pin this.
+
 ### One unread storage does not withdraw backups Pulse did read
 
 A partial PVE or PBS collection still confirms the points it re-read. Collectors

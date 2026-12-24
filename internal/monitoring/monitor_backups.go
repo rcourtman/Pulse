@@ -3,7 +3,9 @@ package monitoring
 import (
 	"context"
 	"crypto/sha256"
+	stderrors "errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -136,6 +138,11 @@ func pveBackupAccessWarning(instanceCfg *config.PVEInstance, endpoint string, er
 		endpoint = string(endpointRunes[:256]) + "…"
 	} else {
 		endpoint = string(endpointRunes)
+	}
+	if stderrors.Is(err, errPVEBackupsHidden) {
+		return "PVE answered " + strconv.Quote(endpoint) + " but leaves out backups this login has no rights to see, so an empty list does not mean there are none. " +
+			"PVE shows them only with Datastore.Allocate on the storage, or Datastore.AllocateSpace there and VM.Backup on the guests. " +
+			"Both allow more than reading. If you chose a read-only login, keep it and connect Proxmox Backup Server directly to see the backups stored there."
 	}
 	return cause + " Rejected endpoint: " + strconv.Quote(endpoint) + ". " + pveBackupPermissionWarning(instanceCfg)
 }
@@ -288,6 +295,11 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 	// them. A denied entry with no storage is a rejected node storage list.
 	sharedUnreadReads := map[pveLocalBackupStorage]struct{}{}
 	deniedReads := map[pveLocalBackupStorage]struct{}{}
+	// Reads whose backups Proxmox hides from this login while a direct PBS
+	// connection exists. Leaving the PVE side read-only is a supported setup,
+	// so the gap stays in the evidence but is not announced as a fault.
+	expectedHidden := map[pveLocalBackupStorage]struct{}{}
+	backupsHidden := map[string]error{} // per storage name, asked once per poll
 	readState := m.backupReadStateForInstance(instanceName)
 
 	// Capture this connection's archive evidence for an incomplete read.
@@ -420,6 +432,14 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 			err := ctx.Err()
 			if err == nil {
 				contents, err = client.GetStorageContent(ctx, node.Node, storage.Storage)
+				if err == nil && !(isPBSStorage && hasPBSDirectConnection) && !listsBackup(contents) {
+					hidden, checked := backupsHidden[storage.Storage]
+					if !checked {
+						hidden = pveBackupsHidden(ctx, client, storage.Storage)
+						backupsHidden[storage.Storage] = hidden
+					}
+					err = hidden
+				}
 				if ctx.Err() != nil {
 					err = ctx.Err()
 				}
@@ -427,7 +447,10 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 			if err != nil {
 				monErr := errors.NewMonitorError(errors.ErrorTypeAPI, "get_storage_content", instanceName, err).WithNode(node.Node)
 				// Check if this is a permission error
-				if isPVEBackupPermissionError(err) {
+				if hasPBSDirectConnection && stderrors.Is(err, errPVEBackupsHidden) {
+					permissionFailureCount++
+					expectedHidden[pveLocalBackupStorage{node: storageNode, storage: storage.Storage}] = struct{}{}
+				} else if isPVEBackupPermissionError(err) {
 					hadPermissionError = true
 					permissionFailureCount++
 					deniedReads[pveLocalBackupStorage{node: node.Node, storage: storage.Storage}] = struct{}{}
@@ -661,10 +684,19 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 		delete(confirmationPreserveNeeded, storageName)
 	}
 
+	announcedLocal := maps.Clone(failedLocalStorages)
+	announcedShared := maps.Clone(sharedPreserveNeeded)
+	for read := range expectedHidden {
+		if read.node != "" {
+			delete(announcedLocal, read)
+		} else {
+			delete(announcedShared, read.storage)
+		}
+	}
 	unreadScopes := pveUnreadProtectionScopes(pveUnreadReads{
 		nodes:       unreadNodes,
-		local:       failedLocalStorages,
-		shared:      sharedPreserveNeeded,
+		local:       announcedLocal,
+		shared:      announcedShared,
 		sharedReads: sharedUnreadReads,
 		denied:      deniedReads,
 	})
