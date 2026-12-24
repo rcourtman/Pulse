@@ -124,7 +124,7 @@ and where to go next. If only part of the text matches, compare the wording:
 | `Invalid username or password` | The name or password is wrong, or an environment variable supplies a different one. See [login checks](#invalid-username-or-password-after-setup) or [I forgot my password](#i-forgot-my-password). |
 | `Account locked` or `Account is now locked for 15 minutes` | Five failed attempts lock that username or address for 15 minutes. Wait. Clearing cookies does not help. See [Cannot login](#cannot-login--401-unauthorized). |
 | `Too many requests` or `Rate limit exceeded` | Requests came too fast. It does not mean the password is wrong. Wait a minute, and stop any script or browser tab that keeps retrying. |
-| `Failed to connect to server` | The login page loaded, but Pulse then stopped answering. Check that Pulse is running: see [Connection refused](#connection-refused). |
+| `Pulse did not send a usable reply` (`Failed to connect to server` in `v6.11.0` and earlier) | The login page loaded, but then Pulse stopped answering, or a proxy answered in its place. Check that Pulse is running: see [Connection refused](#connection-refused). |
 | `Invalid bootstrap token` or `requires the bootstrap token` | First-time setup needs the one-time token from the server. See [bootstrap token errors](#a-fresh-installs-bootstrap-token-was-missed). |
 | `CSRF origin validation failed` | Pulse blocked a change because it seemed to come from another address. Behind a proxy, the public address is probably not passed on. See [reverse proxy checks](REVERSE_PROXY.md#other-issues). |
 | OIDC or SAML error after returning from your provider | Look up the code in the [single sign-on error list](OIDC.md#-troubleshooting). |
@@ -493,7 +493,7 @@ not mounted.
    its owner and its private file permissions.
 3. Start Pulse and check your saved connections.
 
-The message also offers to delete all `.enc*` files. **Do not do that while a
+In `v6.11.0` and earlier the message also offers to delete all `.enc*` files. **Do not do that while a
 backup of the key may exist.** It permanently removes the saved connections and
 credentials in those files. A new key cannot read the old files.
 

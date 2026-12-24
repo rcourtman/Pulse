@@ -973,7 +973,7 @@ export async function login(page: Page, credentials = E2E_CREDENTIALS) {
 
   const loginErrorText = page
     .locator(
-      "text=/Invalid username or password|Too many requests|Account locked|Failed to connect to server|Server error/i",
+      "text=/Invalid username or password|Too many requests|Account locked|did not send a usable reply|could not complete this sign-in|Server error/i",
     )
     .first();
 
