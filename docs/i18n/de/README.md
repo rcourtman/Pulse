@@ -32,7 +32,7 @@ hinzu und öffne Pulse im Browser deines Telefons.
 
 GitHub-Release-Assets und das öffentliche Docker-Image `rcourtman/pulse` sind
 Community-Builds. Aktiviere deinen Lizenzschlüssel unter
-**Settings → System → Plans & Billing** (**Plan** → **License recovery**), um Pro-, Business- oder MSP-Funktionen freizuschalten.
+**Settings → System → Plans & Billing** (**Plan** → **Enter a license key**), um Pro-, Business- oder MSP-Funktionen freizuschalten.
 
 Diese Community-Builds enthalten nicht die privaten Pulse-Pro-Runtime-Hooks
 für Audit Log, Audit Webhooks, RBAC und governed remediation. Nach der

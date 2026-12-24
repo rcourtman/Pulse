@@ -2424,7 +2424,10 @@ through `getWorkloadsMetricFilterProps`. The provider-owned compositions
 `ProxmoxPageSurface` and `VmwarePageSurface` render the only `WorkloadsFilter`
 above their embedded `WorkloadsSurface`, which renders no toolbar of its own,
 and must consume that binding atomically rather than selecting display, hover,
-range, or hint accessors independently. Hover and range
+range, or hint accessors independently. In `VmwarePageSurface`, a failed
+activity timeline read must never throw out of the shared `PlatformSectionTabs`
+derivation or page model and replace loaded inventory with the route error
+boundary; the Activity tab keeps its own `PlatformErrorState` and retry flow. Hover and range
 interactions remain session deduplicated so the presentation layer cannot
 create per-row or per-frame telemetry traffic. Provider-native inventories
 that do not render `WorkloadsFilter` are outside this guest-row contract and
@@ -8421,6 +8424,10 @@ and the Button registry owns the `info` variant for blue documentation CTAs.
 A documentation link inside a tinted callout sentence (the backup export and
 import warnings) uses the `inlineInherit` variant, which keeps the callout's
 text colour and underline instead of switching to link blue.
+`SelfHostedCommercialRecoverySection` likewise routes its `Lost your key?`
+external action through `ExternalTextLink` (`compactAction` variant) in a
+wrapping flex row so mobile touch height and multi-line description wrapping
+stay aligned at 390px as well as desktop widths.
 
 Platform inline notices that sit inside platform pages but are not settings
 callouts must route through the shared `InlineNotice` primitive. Platform owners

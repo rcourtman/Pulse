@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "dfde9ad5d45a8e36cefda699f70ab830771ffe9b",
+  "verified_at": "2026-12-24T14:42:35Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx": "d49dd0d11555be29eba82d6a42d46fe112830d0893d423fca5e0c756e845d248"
+  },
+  "routes": [
+    "/vmware/overview",
+    "/vmware/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Overview with loaded ESXi host, VM, datastore facets and HTTP 500 on /api/resources/timeline: before replaced the whole page with the error boundary; after keeps Overview, Datastores and Activity tabs plus host and VM tables visible with zero horizontal overflow or page errors",
+    "Activity tab with loaded host and HTTP 500 on /api/resources/timeline: before crashed the whole page; after keeps the tab strip visible and renders the Activity tab error state (Could not load vSphere activity) with Refresh button"
+  ],
+  "interactions": [
+    "Loaded /vmware/overview and /vmware/activity at 1440x1000 and 390x844 with /api/resources/timeline failing (HTTP 500) and compared before and after captures",
+    "Confirmed Activity error state renders Refresh button and stays inside the Activity tab without taking down the page"
+  ]
+}
