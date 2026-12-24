@@ -17,6 +17,9 @@ const (
 	// resource now owns the same metric, so the agent's own alert settings
 	// decide whether the condition is still alerted on.
 	AlertResolutionMovedToAgent AlertResolutionReason = "moved_to_agent"
+	// AlertResolutionReadingCountsCache means the alert rested on a Proxmox
+	// reading that counts a VM's reusable cache as used memory.
+	AlertResolutionReadingCountsCache AlertResolutionReason = "reading_counts_cache"
 )
 
 // AlertResolution records why an alert closed without its condition being
@@ -53,6 +56,8 @@ func (r *AlertResolution) Outcome() string {
 			successor = "its Pulse agent"
 		}
 		return "moved to " + successor
+	case AlertResolutionReadingCountsCache:
+		return "closed because the reading may count cached memory"
 	default:
 		return ""
 	}
@@ -78,6 +83,8 @@ func (r *AlertResolution) Describe(subject string) string {
 		return subject + " closed when container alerts were muted on this runtime."
 	case AlertResolutionMovedToAgent:
 		return fmt.Sprintf("%s %s. This is not a recovery: check the agent for the current reading.", subject, r.Outcome())
+	case AlertResolutionReadingCountsCache:
+		return subject + " closed because Proxmox's reading for this VM may count cached memory as used. Set up the QEMU guest agent in the VM to get memory alerts for it."
 	default:
 		return ""
 	}

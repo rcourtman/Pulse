@@ -727,7 +727,19 @@ these unavailable memory/disk values, including a fabricated healthy zero.
 Existing incidents retain their last trusted value, occurrence, acknowledgement,
 observation time and lifecycle/delivery evidence until a current observation
 resumes evaluation. Successful current inventory still resolves removed
-filesystems. Explicit disablement, suppression and stopped-guest behavior remain
+filesystems.
+
+A current Proxmox VM reading whose source may count the guest's cache
+(`GuestMemoryEvidence.MayIncludeCache`, the rule Patrol uses) is only an upper
+limit. At or above the trigger it cannot open or refresh a memory incident or
+match a metric filter, and below the trigger it is evaluated as usual. Memory
+incidents raised from any other reading carry `memoryReading: excludes-cache`
+and stay open when the source falls back. One without it, raised by an earlier
+version, closes with the `reading_counts_cache` resolution. Windows VMs are
+exempt, because the QEMU guest agent path reads Linux `/proc/meminfo` only.
+`guest_memory_cache_test.go` pins this.
+
+Explicit disablement, suppression and stopped-guest behavior remain
 effective independently of telemetry, including per-filesystem disable overrides
 on retained identities. Legacy unannotated memory and independent
 current PVE/Pulse-agent memory/disks keep their existing policy, even while QGA
@@ -1674,7 +1686,8 @@ Acknowledgement remains distinct from resolution, and every resolution
 transition references recovery evidence separate from its trigger evidence.
 A resolved alert may carry a typed `AlertResolution`
 (`internal/alerts/resolution.go`) when it closed without its condition being
-observed to clear. The one reason so far, `moved_to_agent`, describes a metric
+observed to clear. `reading_counts_cache` closes a VM memory
+alert that rested on a reading that may count cache. `moved_to_agent` describes a metric
 alert whose resource's linked Pulse agent now owns the metric.
 `releaseCanonicalMetricAlert` is the disabled-threshold release extracted from
 `evaluateCanonicalMetricAlert`: a caller releasing a metric for any other

@@ -267,7 +267,12 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 		evalOpts = &metricOptions{MonitorOnly: true}
 	}
 	var memoryMetric *UnifiedResourceMetric
-	if !snapshot.MemoryUnavailable {
+	memoryThreshold := thresholds.Memory
+	switch {
+	case snapshot.MemoryUnavailable:
+	case snapshot.MemoryCountsCache && memoryThreshold != nil && memoryThreshold.Trigger > 0 && memUsage >= memoryThreshold.Trigger:
+		m.closeGuestMemoryAlertRaisedOnCache(guestID)
+	default:
 		memoryMetric = &UnifiedResourceMetric{Percent: memUsage}
 	}
 	diskReadMetric, diskWriteMetric, networkInMetric, networkOutMetric := guestIORateMetrics(snapshot)
@@ -308,6 +313,8 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 		DiskWrite:  diskWriteMetric,
 		NetworkIn:  networkInMetric,
 		NetworkOut: networkOutMetric,
+
+		MemoryReadingUsable: !snapshot.MemoryCountsCache,
 	}, thresholds, evalOpts)
 
 	// Retained/failed filesystem evidence is useful to display, but neither
@@ -405,6 +412,23 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 			m.saveActiveAlertsAsync("guest-disk-alerts-cleared")
 		}
 	}
+}
+
+// closeGuestMemoryAlertRaisedOnCache closes a memory alert that an earlier
+// version raised from a reading that counts cache as used, which would
+// otherwise stay open for good. An alert raised from the guest's own figure
+// stays: a VM that is short of memory may be why its agent stopped answering.
+func (m *Manager) closeGuestMemoryAlertRaisedOnCache(guestID string) {
+	stateID := canonicalMetricStateID(guestID, "memory")
+	m.mu.RLock()
+	alert, exists := m.getActiveAlertNoLock(stateID)
+	fromGuest := exists && alert.Metadata[guestMemoryReadingKey] == guestMemoryReadingUsable
+	m.mu.RUnlock()
+	if !exists || fromGuest {
+		return
+	}
+	m.clearAlertWithResolution(stateID, &AlertResolution{Reason: AlertResolutionReadingCountsCache})
+	m.saveActiveAlertsAsync("guest-memory-reading-counts-cache")
 }
 
 func guestDiskIdentity(disk models.Disk, idx int) (label, keySource, sanitizedKey string) {

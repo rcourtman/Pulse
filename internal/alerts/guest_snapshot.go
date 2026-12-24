@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"strings"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
@@ -31,6 +32,10 @@ type guestSnapshot struct {
 	// Unavailable observations include retained display values. They cannot
 	// supply a new breach, recovery, filter match or filesystem removal.
 	MemoryUnavailable bool
+	// MemoryCountsCache marks a current VM reading in which Proxmox counts the
+	// guest's own cache as used. It is only an upper limit: a low value proves
+	// there is room, but a high one proves nothing.
+	MemoryCountsCache bool
 	DiskUnavailable   bool
 	DiskUsage         float64
 	DiskRead          int64
@@ -85,7 +90,7 @@ func (g guestSnapshot) metrics() guestMetrics {
 		CPU:               g.CPUPercent,
 		MemUsage:          g.MemUsage,
 		DiskUsage:         g.DiskUsage,
-		MemoryUnavailable: g.MemoryUnavailable,
+		MemoryUnavailable: g.MemoryUnavailable || g.MemoryCountsCache,
 		DiskUnavailable:   g.DiskUnavailable,
 		DiskRead:          g.DiskRead,
 		DiskWrite:         g.DiskWrite,
@@ -125,6 +130,7 @@ func guestReadViewFromVM(vm models.VM) guestSnapshot {
 		CPUPercent:        unifiedresources.ProxmoxGuestCPUPercent(vm.CPU),
 		MemUsage:          vm.Memory.Usage,
 		MemoryUnavailable: guestMemoryUnavailableForAlerts(vm.Memory),
+		MemoryCountsCache: vmMemoryCountsCache(vm),
 		DiskUnavailable:   vm.DiskStatusReason != "" || vm.Disk.Usage < 0,
 		DiskUsage:         vm.Disk.Usage,
 		DiskRead:          vm.DiskRead,
@@ -173,6 +179,19 @@ func guestMemoryUnavailableForAlerts(memory models.Memory) bool {
 	// an observation retain their existing behavior; do not infer freshness
 	// from disk/QGA state, since PVE or a linked Pulse agent can be independent.
 	return memory.UsageUnavailable || (memory.Observation.State != "" && memory.Observation.State != "current")
+}
+
+// vmMemoryCountsCache shares Patrol's reading of the memory source. A Windows VM
+// keeps its Proxmox figure: Pulse cannot ask its guest agent for a better one,
+// so ignoring the figure would leave the VM with no memory alerts at all.
+func vmMemoryCountsCache(vm models.VM) bool {
+	if strings.Contains(strings.ToLower(vm.OSName), "windows") {
+		return false
+	}
+	return unifiedresources.QualifyGuestMemoryForKind(
+		vm.Memory.Usage, vm.Memory.Observation, !vm.Memory.UsageUnavailable,
+		unifiedresources.GuestMemoryProxmoxVM, time.Now(),
+	).MayIncludeCache
 }
 
 func guestKindFromType(guestType string) guestKind {
