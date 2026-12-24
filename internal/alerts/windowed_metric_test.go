@@ -266,7 +266,9 @@ func TestNonFiniteMetricPreservesIncidentAndDeliveryEvidence(t *testing.T) {
 				}
 				m.config.MetricEvaluationWindows = map[string]map[string]int{"all": {"cpu": window}}
 				m.mu.Unlock()
-				now := time.Date(2026, 10, 4, 8, 0, 0, 0, time.UTC)
+				// The event log drops events more than 90 days old by the real
+				// clock, so the manager's clock has to stay near today.
+				now := time.Now().UTC().Truncate(time.Hour)
 				m.now = func() time.Time { return now }
 				historyValue := 85.0
 				m.SetMetricWindowProvider(func(request MetricWindowRequest) ([]MetricWindowPoint, error) {

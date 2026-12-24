@@ -3,10 +3,12 @@ import { Show, createMemo, createSignal, type Component } from 'solid-js';
 import RefreshCwIcon from 'lucide-solid/icons/refresh-cw';
 import SettingsIcon from 'lucide-solid/icons/settings';
 import { PulsePatrolLogo } from '@/components/Brand/PulsePatrolLogo';
+import { FeaturePreviewTag } from '@/components/FeatureRelease';
 import { settingsTabPath } from '@/components/Settings/settingsNavigationModel';
 import { Button } from '@/components/shared/Button';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { SUMMARY_PATH } from '@/routing/resourceLinks';
+import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { summaryListsNeeds } from '@/stores/patrolAvailability';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { formatRelativeTime } from '@/utils/format';
@@ -53,6 +55,12 @@ export const PatrolPageHeader: Component = () => {
               <span>{PATROL_PAGE_TITLE}</span>
             </span>
           }
+          titleMeta={
+            // With AI on, this page is in every build. Without it, the page itself is in preview.
+            <Show when={aiAvailabilityStore.enabled === false}>
+              <FeaturePreviewTag feature="patrolWithoutAI" />
+            </Show>
+          }
         />
         <Show when={rounds()}>
           {(current) => (
@@ -66,7 +74,7 @@ export const PatrolPageHeader: Component = () => {
                 What needs you is on{' '}
                 <A
                   href={SUMMARY_PATH}
-                  class="text-blue-600 underline-offset-2 hover:underline dark:text-blue-400"
+                  class="text-blue-600 underline underline-offset-2 hover:no-underline dark:text-blue-400"
                 >
                   Summary
                 </A>
@@ -77,7 +85,7 @@ export const PatrolPageHeader: Component = () => {
                 <Show when={sessionCanOpenPatrolSettingsLinks()}>
                   <A
                     href={settingsTabPath('infrastructure-systems')}
-                    class="text-blue-600 underline-offset-2 hover:underline dark:text-blue-400"
+                    class="text-blue-600 underline underline-offset-2 hover:no-underline dark:text-blue-400"
                   >
                     Add your first system
                   </A>

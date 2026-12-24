@@ -110,9 +110,9 @@ export const SELF_HOSTED_PRO_BILLING_PRESENTATION: SelfHostedProBillingPresentat
   purchaseActivatedPlanActionLabel: 'Review plan',
   purchaseCancelledActionLabel: 'View plans',
   purchaseExpiredActionLabel: 'View plans',
-  purchaseFailedActionLabel: 'Open recovery',
+  purchaseFailedActionLabel: 'Enter a license key',
   purchaseUnavailableActionLabel: 'Try again',
-  recoverySectionTitle: 'License recovery',
+  recoverySectionTitle: 'Enter a license key',
   recoverySectionDescription: 'Paste a license key or clear the license on this install.',
   mspReferralBody:
     'Managing infrastructure for clients? Pulse MSP is a separate self-hosted install with an isolated workspace for each client. Evaluate two clients free for 60 days.',

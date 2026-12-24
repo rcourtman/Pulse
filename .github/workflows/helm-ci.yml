@@ -19,6 +19,12 @@ on:
 permissions:
   contents: read
 
+# Only a newer automatic run of the same PR can supersede its old check.
+# Push, manual and explicit retry runs keep separate groups.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.run_attempt == 1 && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+
 jobs:
   lint:
     name: Lint and Render Chart

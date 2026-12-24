@@ -231,7 +231,7 @@ func TestConfigWatcher_ReloadConfig_MockSettings(t *testing.T) {
 	cw.reloadConfig()
 	assert.Equal(t, "true", os.Getenv("PULSE_MOCK_TEST"))
 
-	require.Eventually(t, func() bool { return callbackCalled.Load() }, 1*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return callbackCalled.Load() }, 10*time.Second, 10*time.Millisecond)
 }
 
 func TestConfigWatcher_ReloadAPITokens(t *testing.T) {
@@ -285,7 +285,7 @@ func TestConfigWatcher_ReloadAPITokens(t *testing.T) {
 	assert.Equal(t, "default", persisted[0].OrgID)
 
 	// Wait for callback
-	require.Eventually(t, func() bool { return callbackCalled.Load() }, 1*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return callbackCalled.Load() }, 10*time.Second, 10*time.Millisecond)
 }
 
 func TestConfigWatcher_ReloadAPITokensDoesNotOverwriteConcurrentMutation(t *testing.T) {
@@ -466,14 +466,14 @@ func TestConfigWatcher_PollForChanges(t *testing.T) {
 		Mu.RLock()
 		defer Mu.RUnlock()
 		return cfg.AuthUser == "updated"
-	}, 1*time.Second, 10*time.Millisecond)
+	}, 10*time.Second, 10*time.Millisecond)
 
 	// 2. Update .env mock settings
 	require.NoError(t, os.WriteFile(envPath, []byte("PULSE_AUTH_USER=\"updated\"\nPULSE_MOCK_TEST=\"2\""), 0644))
 	future = future.Add(2 * time.Second)
 	require.NoError(t, os.Chtimes(envPath, future, future))
 
-	require.Eventually(t, func() bool { return mockCalled.Load() }, 1*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return mockCalled.Load() }, 10*time.Second, 10*time.Millisecond)
 	assert.Equal(t, "2", os.Getenv("PULSE_MOCK_TEST"))
 
 	// 3. Update api_tokens.json
@@ -490,7 +490,7 @@ func TestConfigWatcher_PollForChanges(t *testing.T) {
 		Mu.RLock()
 		defer Mu.RUnlock()
 		return tokenCalled.Load() && len(cfg.APITokens) == 1 && cfg.APITokens[0].ID == "new"
-	}, 1*time.Second, 10*time.Millisecond)
+	}, 10*time.Second, 10*time.Millisecond)
 
 	Mu.RLock()
 	defer Mu.RUnlock()

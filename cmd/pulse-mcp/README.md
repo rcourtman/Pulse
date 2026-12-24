@@ -125,7 +125,7 @@ approval and execution have separate action scopes; the legacy `ai:execute`
 scope also permits those stages. Omitting it is not a control boundary if you
 still grant `actions:approve` or `actions:execute`. A scope alone does not bypass
 actor binding, permissions, separation of duties, step-up or live readiness.
-Mint the token in **Settings → API Access** and follow the
+Mint the token in **Settings → Security → API Access** and follow the
 [read-only connection and action boundaries](../../docs/AGENT_SUBSTRATE.md#connect-without-granting-control).
 A tool listing is not permission to call every listed tool.
 

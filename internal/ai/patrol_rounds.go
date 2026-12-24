@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/crypto"
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
@@ -190,11 +191,25 @@ func newPatrolRounds() *patrolRounds {
 	return &patrolRounds{memory: make(map[string]patrolRoundMemory)}
 }
 
-func openPatrolRounds(dataDir string) (*patrolRounds, error) {
-	document := patrolRoundsDocument{Version: patrolRoundsDocumentVersion}
+// openPatrolRounds reads what Patrol remembers. startOff decides only the first
+// time, before there is anything to read: whether the rounds begin turned off.
+func openPatrolRounds(dataDir string, startOff bool) (*patrolRounds, error) {
+	// No version is left where there is no file yet.
+	var document patrolRoundsDocument
 	file, err := crypto.OpenSealedFile(dataDir, "ai_patrol_rounds.enc", &document)
 	if err != nil {
 		return nil, err
+	}
+	if document.Version == 0 && document.Resources == nil {
+		rounds := newPatrolRounds()
+		rounds.file, rounds.off = file, startOff
+		if startOff {
+			// Kept, so that a later change to the AI settings doesn't turn them on.
+			if err := rounds.save(); err != nil {
+				return nil, err
+			}
+		}
+		return rounds, nil
 	}
 	if document.Version != patrolRoundsDocumentVersion {
 		return nil, fmt.Errorf("unsupported patrol rounds document version %d", document.Version)
@@ -204,6 +219,14 @@ func openPatrolRounds(dataDir string) (*patrolRounds, error) {
 	rounds.off, rounds.log = document.Off, document.Log
 	maps.Copy(rounds.memory, document.Resources)
 	return rounds, nil
+}
+
+// patrolWasTurnedOff is true where a person uses AI and turned Patrol off. Patrol
+// is on until somebody does that, so it is a choice, and new checks respect it.
+// Without AI nobody was asked.
+func patrolWasTurnedOff(persistence *config.ConfigPersistence) bool {
+	settings, err := persistence.LoadAIConfigReadOnly()
+	return err == nil && settings != nil && settings.Enabled && !settings.PatrolEnabled
 }
 
 // LatestRound returns the last finished round, or nil before the first.

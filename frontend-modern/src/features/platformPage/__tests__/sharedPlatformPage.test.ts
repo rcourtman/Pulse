@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createComponent, createRoot, createSignal } from 'solid-js';
+import type { FilterDef } from '@/components/shared/FilterBar';
 import type { Resource } from '@/types/resource';
 import {
   PLATFORM_TABLE_COMPACT_DATE_TIME_FORMAT,
@@ -433,6 +434,47 @@ describe('PlatformTableToolbar', () => {
     const label = document.querySelector(`label[for="${select.id}"]`);
     expect(label).toHaveClass('sr-only');
     expect(select.parentElement).not.toHaveClass('p-0.5');
+  });
+
+  it('offers a filter that arrives after mount and drops one that goes away', () => {
+    const [node, setNode] = createSignal('');
+    const [filters, setFilters] = createSignal<FilterDef[]>([]);
+    const nodeFilter: FilterDef = {
+      id: 'node',
+      label: 'Node',
+      options: () => [
+        { value: '', label: 'All' },
+        { value: 'pve1', label: 'pve1' },
+      ],
+      value: node,
+      setValue: setNode,
+      defaultValue: '',
+    };
+
+    render(() =>
+      createComponent(PlatformTableToolbar, {
+        search: () => '',
+        onSearchChange: () => undefined,
+        searchPlaceholder: 'Search rows',
+        status: 'all',
+        onStatusChange: () => undefined,
+        statusOptions: [{ value: 'all', label: 'All' }],
+        get filters() {
+          return filters();
+        },
+        visible: 1,
+        total: 1,
+        rowNoun: 'rows',
+      }),
+    );
+    expect(screen.queryByRole('combobox', { name: 'Filter' })).not.toBeInTheDocument();
+
+    setFilters([nodeFilter]);
+    expect(screen.getByRole('combobox', { name: 'Filter' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Node: pve1' })).toBeInTheDocument();
+
+    setFilters([]);
+    expect(screen.queryByRole('combobox', { name: 'Filter' })).not.toBeInTheDocument();
   });
 
   it('shows and clears search-only state without requiring a custom reset owner', () => {

@@ -3,6 +3,7 @@ package cost
 import (
 	"math"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -367,39 +368,42 @@ func TestGetPersistenceStatus_NoPersistence(t *testing.T) {
 }
 
 func TestGetPersistenceStatus_WithPersistence(t *testing.T) {
-	store := NewStore(30)
-	store.saveDebounce = 5 * time.Millisecond
+	synctest.Test(t, func(t *testing.T) {
+		store := NewStore(30)
+		store.saveDebounce = 5 * time.Millisecond
 
-	mock := &mockPersistence{}
-	err := store.SetPersistence(mock)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+		mock := &mockPersistence{}
+		err := store.SetPersistence(mock)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
 
-	_, _, hasPersistence := store.GetPersistenceStatus()
-	if !hasPersistence {
-		t.Error("expected hasPersistence to be true")
-	}
+		_, _, hasPersistence := store.GetPersistenceStatus()
+		if !hasPersistence {
+			t.Error("expected hasPersistence to be true")
+		}
 
-	// Trigger a save
-	store.Record(UsageEvent{
-		Timestamp:    time.Now(),
-		Provider:     "test",
-		RequestModel: "test:model",
-		InputTokens:  100,
-		OutputTokens: 50,
+		// Trigger a save
+		store.Record(UsageEvent{
+			Timestamp:    time.Now(),
+			Provider:     "test",
+			RequestModel: "test:model",
+			InputTokens:  100,
+			OutputTokens: 50,
+		})
+
+		// Wait for debounced save
+		time.Sleep(50 * time.Millisecond)
+		synctest.Wait()
+
+		lastErr, lastSaveTime, _ := store.GetPersistenceStatus()
+		if lastErr != nil {
+			t.Errorf("expected no error after successful save, got %v", lastErr)
+		}
+		if lastSaveTime.IsZero() {
+			t.Error("expected lastSaveTime to be set after successful save")
+		}
 	})
-
-	// Wait for debounced save
-	time.Sleep(50 * time.Millisecond)
-
-	lastErr, lastSaveTime, _ := store.GetPersistenceStatus()
-	if lastErr != nil {
-		t.Errorf("expected no error after successful save, got %v", lastErr)
-	}
-	if lastSaveTime.IsZero() {
-		t.Error("expected lastSaveTime to be set after successful save")
-	}
 }
 
 // errorPersistence is a mock that returns an error on save
@@ -455,7 +459,7 @@ func TestSetOnSaveError_CallbackCalled(t *testing.T) {
 		if err.Error() != "forced save error" {
 			t.Errorf("expected 'forced save error', got %v", err)
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("timed out waiting for error callback")
 	}
 

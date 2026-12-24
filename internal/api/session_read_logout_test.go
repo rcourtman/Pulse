@@ -43,8 +43,8 @@ func TestSessionReadLogoutWebSocket(t *testing.T) {
 		GetSessionStore().CreateSession(raw, time.Hour, "fixture", "127.0.0.1", "operator")
 		t.Cleanup(func() { GetSessionStore().DeleteSession(raw) })
 	}
-	primary := openMonitoringWebSocket(t, server, primaryRaw, "session")
-	control := openMonitoringWebSocket(t, server, controlRaw, "session")
+	primary := openMonitoringWebSocket(t, server, hub, primaryRaw, "session")
+	control := openMonitoringWebSocket(t, server, hub, controlRaw, "session")
 	logoutReadSession(t, server.URL, primaryRaw)
 	hub.BroadcastMessageToTenant("default", pulsews.Message{Type: "notification", Data: "private-after-logout"})
 	if got := nextMonitoringWebSocketFrame(t, control); got.Data != "private-after-logout" {

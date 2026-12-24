@@ -318,17 +318,22 @@ export function VmwarePageSurface() {
   const navigationModel = createMemo(() => buildVmwarePageModel(navigationResources(), []));
   const tabs = createMemo(() => {
     const facets = resourceFacets();
-    if (!facets || activityEvidence.loading || activityEvidence.error) {
+    // Reading a failed Solid resource throws and would replace the whole page.
+    // Keep Activity reachable on a failed probe so its own error state handles it.
+    const hasActivityInventory =
+      Boolean(activityEvidence.error) ||
+      (activityEvidence.loading
+        ? requestedTab() === 'activity'
+        : (activityEvidence()?.recentChanges?.length ?? 0) > 0);
+    if (!facets) {
       return navigationResources().length > 0
-        ? getVmwarePageTabSpecs(navigationModel(), {
-            hasActivityInventory: (activityEvidence()?.recentChanges?.length ?? 0) > 0,
-          })
+        ? getVmwarePageTabSpecs(navigationModel(), { hasActivityInventory })
         : VMWARE_TAB_SPECS;
     }
     return getVmwarePageTabSpecs(navigationModel(), {
       typeCounts: facets.byType,
       incidentCount: facets.incidentCount,
-      hasActivityInventory: (activityEvidence()?.recentChanges?.length ?? 0) > 0,
+      hasActivityInventory,
     });
   });
   const activeTab = createMemo<VmwarePageTabId>(() =>
@@ -384,7 +389,9 @@ export function VmwarePageSurface() {
       return response.recentChanges ?? [];
     },
   );
-  const model = createMemo(() => buildVmwarePageModel(resources(), activityTimeline() ?? []));
+  const model = createMemo(() =>
+    buildVmwarePageModel(resources(), activityTimeline.error ? [] : (activityTimeline() ?? [])),
+  );
   // Decided from the whole vSphere inventory so a filtered table keeps the
   // column when more than one vCenter is connected.
   // The Overview's own resources are hosts and VMs, but its signals also cover

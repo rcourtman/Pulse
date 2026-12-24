@@ -113,9 +113,8 @@ Pro or Business capabilities.
 - [Multi-tenant organizations](MULTI_TENANT.md) (Enterprise/custom)
 - [Pulse for MSPs](MSP.md) (Pulse Cloud hosted 14-day trial and self-hosted provider-hosted evaluation)
 
-Pulse Cloud is not generally available. Ordinary self-hosted Pulse remains the
-primary installation path; MSP and Enterprise access are explicit commercial
-paths rather than defaults in self-hosted setup.
+Pulse Cloud is open to managed service providers. It is not generally available
+for individual installations, which run Pulse on their own server.
 
 ## Development and reference
 

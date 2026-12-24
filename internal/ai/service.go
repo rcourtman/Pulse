@@ -388,7 +388,7 @@ func NewService(persistence *config.ConfigPersistence, agentServer AgentServer) 
 		} else {
 			log.Error().Err(err).Msg("failed to initialize encrypted Patrol container store")
 		}
-		if rounds, err = openPatrolRounds(persistence.DataDir()); err != nil {
+		if rounds, err = openPatrolRounds(persistence.DataDir(), patrolWasTurnedOff(persistence)); err != nil {
 			rounds = nil
 			log.Error().Err(err).Msg("failed to open what Patrol remembers of its rounds")
 		}

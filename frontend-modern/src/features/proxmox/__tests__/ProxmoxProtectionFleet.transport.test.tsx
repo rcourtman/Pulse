@@ -16,7 +16,7 @@ import {
 
 // Keep the page, fleet batching/parser/cache, apiClient and org events real.
 // Mocked hook transports and a one-guest page cannot protect their composition
-// past either the 200-ID request limit or the four-request concurrency boundary.
+// past either the 100-ID request limit or the four-request concurrency boundary.
 // Safe HTTP fixtures are not browser, provider or installed-guest acceptance.
 vi.mock('@/api/license', () => ({
   LicenseAPI: {
@@ -41,7 +41,7 @@ const south = 'fixture-south';
 const token = 'synthetic-fleet-read-token';
 const posturePath = '/api/recovery/postures';
 const fetchMock = vi.fn<typeof fetch>();
-const fleet = (count = 801) =>
+const fleet = (count = 401) =>
   Array.from({ length: count }, (_, index) =>
     identityGuest(`fleet-${String(index).padStart(4, '0')}`, 'east', 'pve-1', {
       vmid: 100 + index,
@@ -113,12 +113,12 @@ const rule = () => document.querySelector('[data-coverage-posture-rule]');
 const restoreRows = () => document.querySelectorAll('[data-proxmox-backup-row="recoverable"]');
 const inventoryCalls = () =>
   fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/backups/'));
-const expectHealthy = (count = 801) => {
+const expectHealthy = (count = 401) => {
   expect(verdict()).toHaveAttribute('data-backup-verdict', 'protected');
   expect(verdict()).toHaveTextContent(`All ${count} protected`);
   expect(rule()).toHaveTextContent('older than 7 days');
 };
-const expectUnavailable = (count = 801) => {
+const expectUnavailable = (count = 401) => {
   expect(screen.getByText(/Protection status is unavailable/)).toBeInTheDocument();
   expect(verdict()).toHaveAttribute('data-backup-verdict', 'unknown');
   expect(verdict()).toHaveTextContent(`0 of ${count} protected`);
@@ -127,7 +127,7 @@ const expectUnavailable = (count = 801) => {
   expect(restoreRows()).toHaveLength(2);
 };
 
-function mount(count = 801) {
+function mount(count = 401) {
   return render(() => (
     <Router>
       <Route
@@ -150,8 +150,8 @@ function expectReadOnlyTransport() {
     if (parsed.pathname === posturePath) {
       const ids = parsed.searchParams.getAll('resourceId');
       expect(ids.length).toBeGreaterThan(0);
-      expect(ids.length).toBeLessThanOrEqual(200);
-      expect(parsed.searchParams.get('limit')).toBe('200');
+      expect(ids.length).toBeLessThanOrEqual(100);
+      expect(parsed.searchParams.get('limit')).toBe('100');
     }
   }
   expect(getApiToken()).toBe(token);
@@ -170,7 +170,7 @@ beforeEach(() => {
   resetCreateNonSuspendingQueryCacheForTest();
   document.cookie = 'pulse_csrf=; Max-Age=0; Path=/';
   // By date renders only the two independent restore points while the real
-  // health model still rates every guest; no 801-row DOM performance claim.
+  // health model still rates every guest; no 401-row DOM performance claim.
   window.history.replaceState({}, '', '/proxmox/backups/date');
   batches = [];
   reply = (request) => json(assessment(request));
@@ -206,7 +206,7 @@ afterEach(() => {
 });
 
 describe('fleet backup health through real HTTP and the consuming page', () => {
-  it('rates all 801 targets only after every bounded response body, including the queued fifth batch', async () => {
+  it('rates all 401 targets only after every bounded response body, including the queued fifth batch', async () => {
     const pending = holdBodies();
     reply = pending.reply;
     mount();
@@ -220,7 +220,7 @@ describe('fleet backup health through real HTTP and the consuming page', () => {
     pending.held[3].finish();
     await settle();
     expect(batches).toHaveLength(5);
-    expect(batches.map((request) => request.ids.length)).toEqual([200, 200, 200, 200, 1]);
+    expect(batches.map((request) => request.ids.length)).toEqual([100, 100, 100, 100, 1]);
     // Completing the small queued batch must not publish a one-guest verdict.
     pending.held[4].finish(assessment(pending.held[4].request, 'attention'));
     pending.held[0].finish();
@@ -231,7 +231,7 @@ describe('fleet backup health through real HTTP and the consuming page', () => {
     pending.held[1].finish();
     await settle();
     expect(verdict()).toHaveAttribute('data-backup-verdict', 'attention');
-    expect(verdict()).toHaveTextContent('800 of 801 protected');
+    expect(verdict()).toHaveTextContent('400 of 401 protected');
     expect(rule()).toHaveTextContent('older than 7 days');
     expect(restoreRows()).toHaveLength(2);
     // The only exception came from the queued last subject, not an array
@@ -240,7 +240,7 @@ describe('fleet backup health through real HTTP and the consuming page', () => {
     await settle();
     const coverage = document.querySelectorAll('[data-proxmox-backup-row="coverage"]');
     expect(coverage).toHaveLength(1);
-    expect(coverage[0]).toHaveTextContent('fleet-0800');
+    expect(coverage[0]).toHaveTextContent('fleet-0400');
     expect(window.location.pathname).toBe('/proxmox/backups/coverage');
     expect(new URLSearchParams(window.location.search).get('reason')).toBe('stale');
     expect(batches.flatMap((request) => request.ids)).toEqual(fleet().map((guest) => guest.id));
@@ -260,7 +260,7 @@ describe('fleet backup health through real HTTP and the consuming page', () => {
     const denied = holdBodies(403);
     reply = (request) => {
       if (request.ids[0] === 'fleet-0000') return json({}, 429, { 'Retry-After': '61' });
-      return request.ids[0] === 'fleet-0200' ? denied.reply(request) : blocked.reply(request);
+      return request.ids[0] === 'fleet-0100' ? denied.reply(request) : blocked.reply(request);
     };
     await vi.advanceTimersByTimeAsync(30_000);
     const retired = batches.slice(5);
@@ -307,16 +307,16 @@ describe('fleet backup health through real HTTP and the consuming page', () => {
   it.each(['row', 'policy'] as const)(
     'rejects a bad final-batch %s without publishing a partial count or the old rule',
     async (invalid) => {
-      mount(201);
+      mount(101);
       await settle();
-      expectHealthy(201);
+      expectHealthy(101);
       const pending = holdBodies();
       reply = pending.reply;
       await vi.advanceTimersByTimeAsync(30_000);
       expect(pending.held).toHaveLength(2);
       pending.held[0].finish();
       await settle();
-      expectHealthy(201);
+      expectHealthy(101);
       const body = assessment(pending.held[1].request);
       pending.held[1].finish(
         invalid === 'row'
@@ -324,7 +324,7 @@ describe('fleet backup health through real HTTP and the consuming page', () => {
           : { ...body, policy: { ...body.policy, freshnessWindowSeconds: 86_400 } },
       );
       await settle();
-      expectUnavailable(201);
+      expectUnavailable(101);
       expect(document.body).not.toHaveTextContent('synthetic-private-invalid-state');
 
       const retry = holdBodies();
@@ -333,12 +333,12 @@ describe('fleet backup health through real HTTP and the consuming page', () => {
       await settle();
       retry.held[1].finish(assessment(retry.held[1].request, 'attention', 2));
       await settle();
-      expectUnavailable(201);
+      expectUnavailable(101);
       retry.held[0].finish(assessment(retry.held[0].request, 'attention', 2));
       await settle();
       expect(verdict()).toHaveAttribute('data-backup-verdict', 'attention');
-      expect(verdict()).toHaveTextContent('0 of 201 protected');
-      expect(screen.getByRole('button', { name: '201 no backup in 2 days' })).toBeInTheDocument();
+      expect(verdict()).toHaveTextContent('0 of 101 protected');
+      expect(screen.getByRole('button', { name: '101 no backup in 2 days' })).toBeInTheDocument();
       expect(rule()).toHaveTextContent('older than 2 days');
       expect(rule()).not.toHaveTextContent('7 days');
       expect(screen.queryByText(/Protection status is unavailable/)).toBeNull();
@@ -378,8 +378,8 @@ describe('fleet backup health through real HTTP and the consuming page', () => {
         batches.filter((request) => request.org === south).flatMap((request) => request.ids),
       ).toEqual(fleet().map((guest) => guest.id));
       expect(verdict()).toHaveAttribute('data-backup-verdict', 'attention');
-      expect(verdict()).toHaveTextContent('0 of 801 protected');
-      expect(screen.getByRole('button', { name: '801 no backup in 2 days' })).toBeInTheDocument();
+      expect(verdict()).toHaveTextContent('0 of 401 protected');
+      expect(screen.getByRole('button', { name: '401 no backup in 2 days' })).toBeInTheDocument();
       expect(rule()).toHaveTextContent('older than 2 days');
       await vi.advanceTimersByTimeAsync(61_000);
       expect(batches.filter((request) => request.org === north)).toHaveLength(4);

@@ -357,6 +357,51 @@ describe('buildSummaryModel', () => {
     expect(model.needs[2].text).toBe('1 action is waiting for your decision');
   });
 
+  it('puts what is still wrong before what is already recovering', () => {
+    const reading = (phase: 'breaching' | 'recovering', value: number): Partial<Alert> => ({
+      metricStatus: {
+        value,
+        trigger: 80,
+        recovery: 75,
+        unit: '%',
+        phase,
+        observedAt: new Date(NOW - 10_000).toISOString(),
+      } as Alert['metricStatus'],
+    });
+    const model = build(twoHosts(), {
+      alerts: [
+        alert({
+          id: 'a-recovering',
+          resourceId: 'node-1',
+          resourceName: 'pve-1',
+          type: 'cpu',
+          startTime: '2026-12-22T23:30:00Z',
+          ...reading('recovering', 40),
+        }),
+        alert({
+          id: 'a-high',
+          resourceId: 'node-1',
+          resourceName: 'pve-1',
+          type: 'memory',
+          startTime: '2026-12-22T02:00:00Z',
+          ...reading('breaching', 86),
+        }),
+        alert({
+          id: 'a-newest',
+          resourceId: 'node-2',
+          resourceName: 'pve-2',
+          type: 'cpu',
+          startTime: '2026-12-22T23:50:00Z',
+          ...reading('recovering', 50),
+        }),
+      ],
+    });
+    expect(model.needs.map((need) => [need.subject, need.text, need.others])).toEqual([
+      ['pve-1', 'Memory 86%, above the 80% alert level', ['CPU 40% now, recovering']],
+      ['pve-2', 'CPU 50% now, recovering', []],
+    ]);
+  });
+
   it('never shows a thing as healthier in its own row than in the list', () => {
     // Patrol found it. The server's own verdict on both is still "ok".
     const model = build(estate(), {

@@ -8,7 +8,11 @@ on:
       - 'release/v*'
     paths:
       - 'frontend-modern/**'
+      # Unit tests are not in the images these browsers use.
+      - '!frontend-modern/src/**/__tests__/**'
+      - '!frontend-modern/src/**/*.test.*'
       - 'internal/**'
+      - '!internal/**/*_test.go'
       - 'tests/integration/**'
       - 'Dockerfile'
       - '.github/workflows/test-e2e.yml'
@@ -30,7 +34,11 @@ on:
       - 'release/v*'
     paths:
       - 'frontend-modern/**'
+      # Unit tests are not in the images these browsers use.
+      - '!frontend-modern/src/**/__tests__/**'
+      - '!frontend-modern/src/**/*.test.*'
       - 'internal/**'
+      - '!internal/**/*_test.go'
       - 'tests/integration/**'
       - 'Dockerfile'
       - '.github/workflows/test-e2e.yml'
@@ -46,13 +54,17 @@ on:
       - 'scripts/tests/test_ci_browser_proof_only.py'
       - 'scripts/ci_docs_only.py'
       - 'scripts/tests/test_ci_docs_only.py'
+  # The probation tier gates nothing, so it runs here instead of holding eight
+  # runners after every merge while pull requests wait for them.
+  schedule:
+    - cron: '17 1,13 * * *'
   workflow_dispatch:
 
 # Let branch runs finish so busy main and release branches retain verdicts.
 # A newer PR commit supersedes its previous validation, so do not queue the
 # replacement behind obsolete checks. Keep this aligned with Build and Test.
 concurrency:
-  group: e2e-${{ github.workflow }}-${{ github.ref }}
+  group: e2e-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-schedule' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -113,6 +125,7 @@ jobs:
           docs_only=false
           if [ "$proof_only" != "true" ] &&
              [ "$EVENT_NAME" != "workflow_dispatch" ] &&
+             [ "$EVENT_NAME" != "schedule" ] &&
              [ "$GOVERNANCE_TARGET_BRANCH" = "main" ]; then
             docs_only=$(python3 scripts/ci_docs_only.py --e2e-skip --base "$DIFF_BASE" --head "$DIFF_HEAD")
           fi
@@ -374,13 +387,14 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      # Leave hosted runners available for open PRs during post-merge validation.
-      max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 4 || 8 }}
+      # Leave hosted runners available for open PRs during the scheduled run.
+      max-parallel: ${{ github.event_name == 'schedule' && 4 || 8 }}
       matrix:
         # Each runner installs both browsers and starts its own containers.
-        # Main-bound PRs run only the stable tier, so share that setup across
-        # more tests. Branch and release proofs keep their eight partitions.
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '[1, 2, 3, 4]' || '[1, 2, 3, 4, 5, 6, 7, 8]') }}
+        # Main-bound PRs and pushes to main run only the stable tier, so share
+        # that setup across more tests. Scheduled, branch and release proofs
+        # also run probation and keep their eight partitions.
+        shard: ${{ fromJSON(((github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && '[1, 2, 3, 4]' || '[1, 2, 3, 4, 5, 6, 7, 8]') }}
 
     env:
       PULSE_E2E_SEED_IMAGE: pulse-e2e-seed:test
@@ -562,12 +576,12 @@ jobs:
       # Runs even when the stable tier failed (its data still counts toward
       # promotion), but not when the stable tier was skipped — that means the
       # environment never came up and every probation spec would fail on it.
-      # Pull requests skip it. It cannot gate a PR, and the promotion rule in
-      # e2e-tiering.mjs counts only main runs, so on a PR it only held each
-      # shard runner for about eight more minutes.
+      # Pull requests and pushes to main skip it. It gates neither, and it held
+      # each shard runner for about eight more minutes. The promotion rule in
+      # e2e-tiering.mjs counts the scheduled main runs.
       - name: Run probation-tier E2E suite (non-gating)
         id: probation
-        if: ${{ !cancelled() && github.event_name != 'pull_request' && steps.stable.conclusion != 'skipped' }}
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && steps.stable.conclusion != 'skipped' }}
         continue-on-error: true
         # A broken probation surface can otherwise consume the entire 60m job
         # budget through retries and cancel the job before continue-on-error
@@ -788,7 +802,7 @@ jobs:
       - test-images
       - e2e
       - agent-registration
-    if: always()
+    if: ${{ !cancelled() }}
     steps:
       # The e2e shards fail only on stable-tier failures: the probation tier
       # runs behind continue-on-error inside each shard, so its failures are

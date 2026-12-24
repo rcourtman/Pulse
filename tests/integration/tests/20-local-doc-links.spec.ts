@@ -141,7 +141,7 @@ test.describe('Local docs links', () => {
 
     // The terms disclosure sits inside the collapsed manual key recovery
     // section unless the panel is already in a recovery posture.
-    await page.getByText('Manual key recovery', { exact: true }).click();
+    await page.getByText('Paste or clear a license key', { exact: true }).click();
 
     const termsLink = page.getByRole('link', { name: /terms of service/i }).first();
     await expect(termsLink).toHaveAttribute('href', '/docs/TERMS');

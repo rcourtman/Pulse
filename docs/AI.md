@@ -65,30 +65,15 @@ Patrol is a scheduled model workflow that builds a rich, system-wide snapshot an
 
 ### How Patrol Works
 
-```
-Scheduled/Event Trigger
-        │
-        ▼
-buildTriageSeedSectionsState()  ── infrastructure evidence and policy context
-        │
-        ▼
-LLM analysis (with tools) ← pulse_storage, pulse_metrics, pulse_alerts, etc.
-        │
-        ▼
-patrol_report_finding() / patrol_assess_finding() / patrol_resolve_finding()
-        │                                      └── explicit verdict for every known finding
-        │
-        ├── DetectSignals() + runtime verifiers ── deterministic fix verification
-        │       │                                  and stale-finding reconciliation
-        │       ▼
-        │   Post-run reconciliation (missing-assessment flags, alert folding, stale cleanup)
-        │
-        ▼
-model-reported findings ── validated, deduplicated, stored
-        │
-        ▼ (if configured)
-MaybeInvestigateFinding() ── model investigation + governed fix planning/execution
-```
+1. A schedule, an alert or **Run AI check** starts a check.
+2. Pulse collects the current state, recent history and your notes, and hands
+   them to your model.
+3. The model can ask Pulse for more detail, such as storage, metrics or alerts,
+   and then reports what it found.
+4. Pulse validates each finding, joins duplicates and clears findings that no
+   longer apply.
+5. In the modes that investigate, Patrol looks into a finding and proposes or
+   runs a fix, within the [Patrol mode](#patrol-modes) you chose.
 
 ### What Patrol checks by itself
 
@@ -316,10 +301,7 @@ create a second finding lifecycle.
 - Operational Patrol panels surface inline retryable error notices (**Retry**
   or **Retry history**) when investigation history, action lookups, run
   tool-call traces, Weekly Digest, or verified-outcome reads fail rather than
-  presenting read errors as empty or legacy states. Relative timestamps across
-  Patrol (**Last check**, **Last run**, completed run ages, verified receipt
-  ages, and the 60-second **Re-investigate** cooldown) tick live without a page
-  reload. Those relative timestamps, Patrol next-check countdowns, coverage
+  presenting read errors as empty or legacy states. Relative timestamps, Patrol next-check countdowns, coverage
   staleness and readiness checks, pending approval expiry ticks, and 7-day
   reminder previews anchor to live Pulse server wall time (synced from
   same-origin non-cached HTTP `Date` headers and live WebSocket `pong`
@@ -394,7 +376,6 @@ Thresholds can be configured via alert settings to match user-defined values.
 | **Ceph problems** | Warning/Critical | Degraded OSDs, unhealthy PGs |
 | **Kubernetes issues** | Warning | Pods stuck in Pending/CrashLoopBackOff |
 | **SMART failures** | Critical | Disk health check failed, pending sectors, offline uncorrectable sectors, or NVMe media errors |
-| **Alert-triggered investigations** | Pro / Business / Cloud / MSP / Enterprise | A fired alert prompts the model to gather surrounding context and explain likely cause |
 
 ### What Patrol Ignores (by design)
 
@@ -577,37 +558,6 @@ Community and Relay installs can still run scheduled Patrol findings with BYOK. 
 On the Pulse Pro runtime, an install that has never chosen a Patrol mode starts in **Ask first** so warning and critical findings are investigated without an extra step. Until you choose, the Patrol header explains this and offers **Keep Ask first** or **Switch to Watch only**. Either choice is saved and dismisses the notice, and any mode you have already saved is never changed.
 
 Activating a Pro, Business, or MSP licence on the public Community build keeps Patrol in **Watch only** until the installation runs the private Pulse Pro runtime. The Patrol header displays **Pulse Pro runtime required** directly beside **Watch only** (and the container update risk notice in Patrol settings shows the same runtime notice) with a **Switch to Pulse Pro** button that opens **Settings → System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab). From that **Plan** tab, eligible systemd and Proxmox VE LXC installs can switch in place, Docker installs receive registry-login-first commands that save the digest-pinned `PULSE_IMAGE` in `.env` before pulling and recreating the container (so later `docker compose up -d` runs stay on Pulse Pro), and other deployments can follow **Download Pulse Pro** at `https://pulserelay.pro/download.html` without buying another licence or resetting data. Preview (`beta`/`rc`) builds automatically resolve their matching Pulse Pro preview channel (`rc`) rather than refusing the switch against an older stable release. See [Patrol Modes and Autonomy](AI_AUTONOMY.md) and [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
-
-### Investigation Flow
-
-When a finding is created in a Pro Patrol mode:
-
-```
-Finding created
-      │
-      ▼
-MaybeInvestigateFinding()
-      │
-      ├─ Has orch + chatService?
-      │        │
-      │        ▼
-      │   InvestigateFinding()
-      │        │
-      │        ▼
-      │   Create chat session
-      │        │
-      │        ▼
-      │   AI analysis (with tools)
-      │        │
-      │        ▼
-      │   [Fix proposed?] ──Yes──► Queue approval (or auto-execute in full mode)
-      │        │
-      │        No
-      │        ▼
-      │   Update finding with outcome
-      │
-      └─ Skip investigation
-```
 
 ### Investigation Configuration
 
@@ -948,13 +898,6 @@ runtime deliberately has the CLI and its own valid login. Pulse reports missing
 binaries, logged-out sessions, plan limits, and model access failures as
 provider readiness failures; it never falls back to a metered API provider.
 
-The opt-in live transport probe is:
-
-```bash
-PULSE_TEST_SUBSCRIPTION_AGENTS=1 \
-  go test ./internal/ai/providers -run '^TestSubscriptionAgentLive$' -count=1 -v
-```
-
 Qualification reports record `inference_route=local_subscription_agent` so
 subscription-backed runs cannot be confused with direct API or local-model
 runs. Token counts depend on what the CLI exposes, and a subscription allowance
@@ -1095,42 +1038,33 @@ Config directory: `/etc/pulse` (systemd) or `/data` (Docker/Kubernetes)
 ## Schedule and Triggers
 
 The regular checks run every few minutes and use none of your AI budget. Turn them on or off with
-**Everyday checks** in **Settings → Pulse Intelligence → Patrol**. AI checks run on
+**Everyday checks** in **Settings → Pulse Intelligence → Patrol**. They start on, except
+where you had AI turned on and Patrol turned off before you updated. AI checks run on
 their own schedule, which you set under **AI checks** on the same page:
 
-| Interval | Description |
-|----------|-------------|
-| Disabled | Patrol runs only when manually triggered |
-| 10 min – 7 days | Configurable interval (default: 6 hours) |
+| Setting | What it does |
+|---------|--------------|
+| **How often** | **Manual only**, **Every hour**, **Every 3 hours**, **Every 6 hours** (the default), **Every 12 hours** or **Daily**. The API accepts any interval from 10 minutes to 7 days. Without a paid plan, Patrol runs at most once an hour |
+| **An alert starts or clears** | Patrol also looks at what the alert is about. **Look right away for** decides which alerts count: **Critical only** (the default) or **Warning and critical** |
+| **Something behaves unlike before** | Patrol also looks when a reading differs from what Pulse has learned is normal |
 
-Patrol can also be triggered by:
-- **Manual run**: Click "Run AI check" on the Patrol page (the button shows "Starting…" or "Running…" while a run is starting or in progress)
-- **Alert-triggered analysis (Pro and above)**: Runs when an alert fires
-- **API call**: `POST /api/ai/patrol/run`
+To start a check yourself, select **Run AI check** on the Patrol page. The button
+shows "Starting…" or "Running…" while a check is under way. An integration can use
+`POST /api/ai/patrol/run`.
 
 ---
 
-## Model Context Layer
+## What Patrol remembers
 
-Pulse includes a model-context layer that aggregates evidence from AI runtime subsystems:
-
-### Components
-
-| Component | Purpose |
-|-----------|---------|
-| **Baseline Store** | Maintains statistical metric summaries and anomaly evidence |
-| **Pattern Store** | Records recurring event evidence and trend context |
-| **Correlation Store** | Links related events and resource relationships for model context |
-| **Investigation Context** | Uses alert history, Patrol runs, and resource timelines |
-| **Knowledge Store** | Persists user annotations and model-safe context |
-| **Forecast Service** | Estimates capacity trajectories from historical samples |
+- **Investigation Context**: alert history, earlier Patrol runs and resource timelines.
+- **What is normal**: the usual range of each reading, and events that keep coming back.
+- **Your notes**: what you wrote about a resource, and what you dismissed.
 
 ### Check History
 
-Historical Patrol checks remain available from **Activity > Finding options and
-history**, under **History**. Patrol no longer shows the legacy operational
-score. Check history is not the primary daily monitoring answer and does not
-replace the canonical attention queue.
+Earlier checks are under **Patrol → Activity**. Expand **Everything Patrol
+found** and choose **History**. A past check does not tell you how things are
+now. For that, use the **Overview** tab.
 
 ---
 
@@ -1252,35 +1186,17 @@ excerpt.
 
 ---
 
-## Why Patrol Is Different From Traditional Alerts
-
-Alerts are threshold-based and narrow. Patrol gives the selected model a broader, tool-backed operating picture.
-
-- **Alerts**: "Disk > 90%"
-- **Patrol**: "The model sees ZFS pool usage, growth rate, datastore consumers, backup context, and governed actions, then decides whether that evidence warrants a finding or action recommendation."
-
----
-
 ## Cost Tracking
 
 Pulse tracks token usage and costs:
 
 - View usage summary: `GET /api/ai/cost/summary`
 - Reset counters: `POST /api/ai/cost/reset` (admin)
-- Set monthly budget limits in AI settings
+- Set a budget: **30-day budget (USD)** in **Settings → Pulse Intelligence → Provider & Models**
 
-Patrol detection and investigation record token usage at each provider-response
-boundary before the next loop budget check runs, capture billed tokens on
-interrupted Anthropic streams without falsely marking a turn complete, and
-retain spend across context-window retries without double-counting. Prompt-cache
-write and read tokens are estimated with explicit per-tier rates where known
-(including Claude 5.5 Opus, Sonnet, and tiered Haiku) and fall back to the
-model's ordinary input rate when a separate cache rate is not configured.
-
-Scoped Patrol runs probe only in-scope guests, multi-tenant AI endpoints fail
-closed instead of falling back to the default organization when multi-tenant
-managers are unavailable, and Patrol forensic session history is capped at 200
-messages on both success and error exits.
+Pulse also counts tokens from answers that broke off. Where it knows a separate
+price for prompt caching it uses that price, and otherwise the model's ordinary
+input price, so the amount is an estimate and not your provider's bill.
 
 ---
 

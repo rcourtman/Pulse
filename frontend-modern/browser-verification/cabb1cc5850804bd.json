@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "5198ca3cee4adef1e5de3f1fc1f02475491073e4",
+  "verified_at": "2026-12-24T10:24:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/KubernetesEventsTable.tsx",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/KubernetesEventsTable.tsx": "40c2402dd3cb36b08927e48d4bd1c19dc4090255d2a5797ea1ba5bdb85d4e53a",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "193cf176d8c99447d02a1ecfeb4f77dcedb47a5bac445c6ae66b88f8c6797e39"
+  },
+  "routes": [
+    "/kubernetes/events, served by a Pulse binary built from the working tree, fed by a pulse-agent reading a real k3s API."
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "173 events, among them sandbox failures that repeat every few seconds. At both widths the repeating warnings lead the list and read 'just now', with counts such as 16 and 19, although their first occurrence was minutes earlier.",
+    "The same cluster on a server built from main showed such an event as '2m ago' below one-off events, with its count still rising."
+  ],
+  "interactions": [
+    "Chose the Warning filter and expanded a repeating event at both widths. Its drawer said First seen 4m ago with a later Last seen, and the row's time matched Last seen.",
+    "No page errors, and the page did not overflow sideways at 390."
+  ],
+  "limits": [
+    "The build in the browser came from a working tree that also held the other Kubernetes page changes of the same branch (events, Jobs, pods, omitted values, configuration), not from this commit alone.",
+    "The cluster was k3s in a container whose pods cannot start. Pod, Job and node states were set by patching status through the Kubernetes API and collected by a pulse-agent built from the same tree.",
+    "Light theme and Chromium only."
+  ]
+}

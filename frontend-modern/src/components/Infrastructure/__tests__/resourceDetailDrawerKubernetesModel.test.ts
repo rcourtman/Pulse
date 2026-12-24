@@ -38,6 +38,25 @@ describe('buildKubernetesDetailSections', () => {
     expect(hasKubernetesDetailSections(makeResource({ id: 'vm-1', type: 'vm' }))).toBe(false);
   });
 
+  it('says why a pod is stuck', () => {
+    const pod = makeResource({
+      id: 'too-big',
+      type: 'pod',
+      kubernetes: {
+        podPhase: 'Pending',
+        podReason: 'Unschedulable',
+        podMessage: '0/1 nodes are available: 1 Insufficient memory.',
+      },
+    });
+    expect(sectionByLabel(pod, 'Pod')?.rows).toEqual([
+      expect.objectContaining({
+        label: 'Reason',
+        value: 'Unschedulable: 0/1 nodes are available: 1 Insufficient memory.',
+        tone: 'warning',
+      }),
+    ]);
+  });
+
   it('builds QoS and per-container rows for pods', () => {
     const pod = makeResource({
       id: 'pod-1',

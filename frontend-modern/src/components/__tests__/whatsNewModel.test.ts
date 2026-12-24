@@ -549,6 +549,13 @@ describe('authored release notification packets', () => {
         'Settings > Infrastructure',
         'PULSE_ENABLE_APT_UPDATE_CHECKS=true',
         'restart the agent',
+        'Docker memory may read higher, and new memory alerts may appear',
+        'TrueNAS memory, network and disk readings may jump',
+        'A failed push sync job on Proxmox Backup Server now raises an alert',
+        'Actions is now inside Alerts',
+        'The Availability tab appears once you have a check',
+        'everyday checks start by themselves if you use AI',
+        'CPU and critical temperature alerts wait five minutes',
       ],
     },
     {

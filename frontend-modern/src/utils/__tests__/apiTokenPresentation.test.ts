@@ -60,10 +60,10 @@ describe('apiTokenPresentation', () => {
 
   it('returns canonical API token settings location copy', () => {
     expect(getAPITokenManagementLocationMessage()).toBe(
-      'Create or rotate API tokens in Settings → API Access.',
+      'Create or rotate API tokens in Settings → Security → API Access.',
     );
     expect(getAPITokenRevealSettingsNote()).toBe(
-      'Copy this token now. You can reopen this dialog from Settings → API Access while this page stays open.',
+      'Copy this token now. You can reopen this dialog from Settings → Security → API Access while this page stays open.',
     );
   });
 

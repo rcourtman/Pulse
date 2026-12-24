@@ -65,15 +65,17 @@ describe('feature release stages', () => {
     expect(normalizeFeatureStage(undefined)).toBe('build');
   });
 
-  // Moving a feature past build is Richard's call after its review. This fails
+  // A feature moves past build only on Richard's go, after its review. This fails
   // on purpose when a stage changes, so the change is never a side effect.
-  it('releases the map and standalone VMs while holding Cloud Companion in preview', () => {
+  it('releases the map and standalone VMs, and holds three features in preview', () => {
     expect(getFeatureStage('infrastructureMap')).toBe('released');
     expect(isFeatureInPreview('infrastructureMap')).toBe(false);
     expect(getFeatureStage('standaloneVms')).toBe('released');
     expect(isFeatureInPreview('standaloneVms')).toBe(false);
-    expect(getFeatureStage('cloudCompanion')).toBe('preview');
-    expect(isFeatureInPreview('cloudCompanion')).toBe(true);
+    for (const feature of ['cloudCompanion', 'summary', 'patrolWithoutAI'] as const) {
+      expect(getFeatureStage(feature)).toBe('preview');
+      expect(isFeatureInPreview(feature)).toBe(true);
+    }
   });
 
   it('shows released features in every build and holds preview features until the build identifies itself', () => {

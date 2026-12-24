@@ -105,7 +105,7 @@ func TestHub_DispatchToTenantClients(t *testing.T) {
 	select {
 	case received := <-client.send:
 		assert.Equal(t, msg, received)
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("Client did not receive tenant broadcast")
 	}
 

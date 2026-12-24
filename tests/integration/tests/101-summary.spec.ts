@@ -256,6 +256,35 @@ test.describe("Summary", () => {
     });
   });
 
+  test("a phone's header stays on one line with everything a beta adds to it", async ({
+    page,
+  }) => {
+    await page.route("**/api/version", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: {
+          ...(await response.json()),
+          channel: "rc",
+          featurePreview: true,
+          [TEST_BUILD_FIELD]: true,
+        },
+      });
+    });
+    for (const width of [360, 385, 430]) {
+      await page.setViewportSize({ width, height: 760 });
+      await openSummary(page);
+      await expect(page.getByTestId(HEADER_BUTTON)).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: "Software updates", exact: true }),
+      ).toBeVisible();
+      const header = page.locator(".header-controls").locator("..");
+      await expect
+        .poll(async () => (await header.boundingBox())?.height ?? Infinity)
+        .toBeLessThan(60);
+    }
+  });
+
   test("its tab leaves every other tab on screen at common window widths", async ({
     page,
   }) => {
@@ -320,10 +349,19 @@ test.describe("Summary", () => {
   }) => {
     await asDevelopmentBuild(page);
     await openSummary(page);
+    // Alerts can arrive after the hosts, and a host with one then takes a place
+    // in the short list. List every host so none leaves, and stay with the one
+    // chosen here rather than whichever is first by the next line.
+    await page.getByRole("button", { name: /^Show \d+ more hosts?$/ }).click();
+    const listId = await page
+      .getByTestId("summary-host")
+      .locator("button[aria-expanded]")
+      .first()
+      .getAttribute("aria-controls");
+    expect(listId).toBeTruthy();
     const host = page
       .getByTestId("summary-host")
-      .filter({ has: page.locator("button[aria-expanded]") })
-      .first();
+      .filter({ has: page.locator(`[id="${listId}"]`) });
     const contents = host.locator("button[aria-expanded]");
     if ((await contents.getAttribute("aria-expanded")) === "true")
       await contents.click();

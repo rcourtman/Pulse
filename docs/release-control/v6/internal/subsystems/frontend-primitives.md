@@ -2424,7 +2424,10 @@ through `getWorkloadsMetricFilterProps`. The provider-owned compositions
 `ProxmoxPageSurface` and `VmwarePageSurface` render the only `WorkloadsFilter`
 above their embedded `WorkloadsSurface`, which renders no toolbar of its own,
 and must consume that binding atomically rather than selecting display, hover,
-range, or hint accessors independently. Hover and range
+range, or hint accessors independently. In `VmwarePageSurface`, a failed
+activity timeline read must never throw out of the shared `PlatformSectionTabs`
+derivation or page model and replace loaded inventory with the route error
+boundary; the Activity tab keeps its own `PlatformErrorState` and retry flow. Hover and range
 interactions remain session deduplicated so the presentation layer cannot
 create per-row or per-frame telemetry traffic. Provider-native inventories
 that do not render `WorkloadsFilter` are outside this guest-row contract and
@@ -6712,7 +6715,8 @@ already be clear (the refresh test models that removal blur). A chart
 draws alert triggers only from the resource's own alerts
 (`getOwnAlertsForUnifiedResource`): a Docker host's Needs attention lists its
 containers' alerts, but a container's memory trigger never lands on the host's
-memory chart. Any
+memory chart. A status filter chip counts the verdict its rows show, so a Docker
+container whose dot is red or amber is never counted as Healthy. Any
 warning- or danger-toned detail row
 is lifted into a "Worth checking" section in front, whichever section owns it,
 so demotion never hides a reason a reading cannot be trusted. Guest
@@ -7385,6 +7389,11 @@ host identity only for Off, Suspended, or Unknown; powered-on hosts retain only
 the canonical health dot there. Tablet and desktop widths keep the full Power
 column, and the mobile exception badge must not replace or recolor the health
 indicator.
+A platform table column that exists only while some row needs it must not come
+and go with live updates. Once an update has shown it, it stays until the
+operator changes a filter or the layout changes; the Docker containers table's
+State, Restarts and Uptime columns follow this. Proof:
+`features/docker/__tests__/DockerContainersTable.sort.test.tsx`.
 Canonical Linux memory usage-unavailable is a first-class metric fallback,
 not a numeric zero. Shared workload bars, platform tables, drawers, and live
 history labels must render `N/A` (while retaining known capacity where useful)
@@ -7695,6 +7704,10 @@ not need a feature-owned reset. Route-owned or multi-facet platform surfaces
 may supply one composite reset, which the toolbar delegates exactly once;
 otherwise the shared `FilterBar` fallback clears its search and inline status
 catalog without forcing every platform table to repeat reset plumbing.
+Its `filters` list is live: a scope filter is offered as soon as the inventory
+gives it a second choice, and stays while a value is set so that value can be
+seen and removed. Pages keep one `FilterDef` object per filter, because chips
+are keyed by it and a new object closes an open value list.
 The compact Add filter variant is the shared `FilterBar` default: the visible
 uppercase field label and labelled-field shell stay hidden while the native
 select retains its accessible `Filter` name. Platform table toolbars and other
@@ -8415,6 +8428,10 @@ and the Button registry owns the `info` variant for blue documentation CTAs.
 A documentation link inside a tinted callout sentence (the backup export and
 import warnings) uses the `inlineInherit` variant, which keeps the callout's
 text colour and underline instead of switching to link blue.
+`SelfHostedCommercialRecoverySection` likewise routes its `Lost your key?`
+external action through `ExternalTextLink` (`compactAction` variant) in a
+wrapping flex row so mobile touch height and multi-line description wrapping
+stay aligned at 390px as well as desktop widths.
 
 Platform inline notices that sit inside platform pages but are not settings
 callouts must route through the shared `InlineNotice` primitive. Platform owners
@@ -9107,6 +9124,13 @@ allowed domains and allowed emails separate from group-name parsing.
 `ssoProvidersModel.test.ts` and `SSOProvidersPanel.test.tsx` pin this round
 trip, and browser verification must inspect the saved mapping in the desktop
 and narrow edit dialog.
+Each enabled provider card warns when no group is mapped to `admin`, or when an
+OIDC provider maps one but has a blank Groups Claim and so reads no groups.
+`getSSOAdminAccessNotice` owns that wording. It must say that another role can
+still grant administrator access, and its action opens the provider and focuses
+the field to fill in. The warning is display only: it must not change a
+mapping, a default role or who can sign in. A blank SAML groups attribute is
+not reported, because the provider list may omit it.
 `frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx` must keep
 page-shell titles, descriptions, and lead panel framing aligned instead of
 letting navigation/header labels drift away from the actual settings surface.
@@ -9607,7 +9631,7 @@ not an always-open paragraph, counter or badge row.
 Protection table controls continue to compose shared filter, table, status,
 counter, loading, error, disclosure, and inline-detail primitives. The bounded
 batch hook retains fulfilled values during refresh and issues at most one
-request per 200 resource rows, rather than placing a request under each row.
+request per 100 resource rows, rather than placing a request under each row.
 Table-local provider histories keep issue prominence inside that existing
 control rail through `withPlatformAttentionCount`: TrueNAS Protection carries
 the compact failed/warning count, vSphere Health carries the compact
@@ -12423,9 +12447,22 @@ card, badges and actions, with no new primitive. Proof:
 check as Pulse's own alert of that kind, so Summary says the problem once. The row, its
 dot and its link do not change. Proof: `features/summary/__tests__/summaryModel.test.ts`.
 
+### Quieter pages after an update (24 December 2026)
+
+`PatrolWatchStrip.tsx` can hold a second line that introduces the everyday checks once,
+with the shared `Button`. It stacks on a phone. The sortable **Last seen** heading in
+`AgentsMachinesTable.tsx` carries its explanation as a `title`. No primitive changed.
+Proof: `PatrolWatchStrip.test.tsx` and `AgentsMachinesTable.test.tsx`.
+
 ### One name and one entry for each thing on Summary (24 December 2026)
 
 Summary's rows, dots and bars are unchanged. `features/summary/summaryModel.ts` decides
 what they say: a host goes by one name in every row, and a Ceph pool that Proxmox also
 lists takes one row, told apart with the shared `isCephType`. Proof:
 `features/summary/__tests__/summaryModel.test.ts`.
+
+### What is still wrong comes first on Summary (24 December 2026)
+
+Summary's rows look the same. Where a system has several problems, its row now shows one that
+is still happening and counts a recovering one under "and 1 more". The order is decided in
+`features/summary/summaryModel.ts`. Proof: `features/summary/__tests__/summaryModel.test.ts`.

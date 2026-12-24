@@ -20,8 +20,8 @@ const DefaultErrorFallback: Component<{ error: Error; reset: () => void }> = (pr
           <AlertTriangleIcon class="mr-3 h-12 w-12 text-red-500" aria-hidden="true" />
           <div>
             <SectionHeader
-              title="Something went wrong"
-              description="An unexpected error occurred"
+              title="Pulse couldn't show this page"
+              description="An unexpected error stopped it from displaying"
               size="md"
               titleClass="text-base-content"
               descriptionClass="text-sm text-muted"
@@ -34,7 +34,7 @@ const DefaultErrorFallback: Component<{ error: Error; reset: () => void }> = (pr
           scale="compact"
           padding="sm"
           class="mb-4"
-          description="Please try again or reload the page. If the problem persists, contact your administrator."
+          description="Try again, or reload the page."
         />
 
         <div class="flex gap-2">
@@ -52,7 +52,8 @@ const DefaultErrorFallback: Component<{ error: Error; reset: () => void }> = (pr
         </div>
 
         <div class="mt-4 text-xs text-muted leading-relaxed">
-          Technical details are suppressed in this view. Check server logs for full context.
+          If it keeps happening, include the error from your browser's developer console when you
+          report it.
         </div>
       </div>
     </div>
@@ -96,7 +97,7 @@ export const RouteErrorBoundary: Component<{ children: JSX.Element }> = (props) 
               <AlertTriangleIcon class="mr-3 h-10 w-10 text-red-500" aria-hidden="true" />
               <SectionHeader
                 title="This page couldn't load"
-                description="An unexpected error occurred"
+                description="An unexpected error stopped it from displaying"
                 size="md"
                 titleClass="text-base-content"
                 descriptionClass="text-sm text-muted"
@@ -107,7 +108,7 @@ export const RouteErrorBoundary: Component<{ children: JSX.Element }> = (props) 
               scale="compact"
               padding="sm"
               class="mb-4"
-              description="Try again, or navigate to another page using the sidebar."
+              description="Try again, or open another page."
             />
             <Button onClick={reset} variant="primary" size="md" class="w-full">
               Try Again
@@ -128,14 +129,14 @@ export const ComponentErrorBoundary: Component<{
 }> = (props) => {
   return (
     <ErrorBoundary
-      fallback={(error, reset) => (
+      fallback={(_error, reset) => (
         <CalloutCard
           tone="danger"
           scale="compact"
           padding="md"
           icon={<AlertTriangleIcon class="h-5 w-5" aria-hidden="true" />}
-          title={`Error in ${props.name}`}
-          description={error.message}
+          title="This part of the page couldn't be shown"
+          description="Retry, or reload the page. The error is in your browser's developer console."
         >
           <Button onClick={reset} variant="danger" size="xs" class="mt-1">
             Retry
