@@ -162,10 +162,9 @@ class KubernetesClusterHealthHelpDocsTest(unittest.TestCase):
         self.assertIn("getServerNow()", summary_src)
 
         for phrase in (
-            "**Server-anchored silence ages.**",
-            "compare timestamps against live Pulse server wall time",
-            "same-origin non-cached HTTP `Date` headers and WebSocket `pong` timestamps",
-            "Published releases through `v6.10.0` do not yet include this server-clock anchoring",
+            "**Ages use the Pulse server's clock.**",
+            "Banner ages, row badges and drawer notices do not depend on the clock of the computer you are viewing from",
+            "a wrong clock there does not inflate or hide Kubernetes staleness",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)

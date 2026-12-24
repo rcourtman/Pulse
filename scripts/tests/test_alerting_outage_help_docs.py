@@ -1672,10 +1672,8 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         )
         for phrase in (
             "Snooze preset expiries, **Alerts → History** time ranges, active-row durations, frequency-chart windows, held delivery-activity lookbacks (7 days), and alert observation-window checks all measure time against the Pulse server's wall clock rather than raw browser time",
-            "same-origin non-cached HTTP `Date` headers and live WebSocket `pong` timestamps (never snapshot `lastUpdate`)",
-            "2.5 s engage / 1.5 s release deadband",
-            "round-trip time exceeds 10 s",
-            "Published releases through v6.10.0 do not yet include this server-clock anchoring.",
+            "cannot submit an already-expired snooze or maintenance window, or drop recent incidents from **Alerts → History**",
+            "Only the External watchdog's `Status read overdue` uses the local clock",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
