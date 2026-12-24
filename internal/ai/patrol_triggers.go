@@ -665,38 +665,8 @@ func slicesEqual(a, b []string) bool {
 	return true
 }
 
-func canonicalPatrolScopeResourceType(resourceType string) string {
-	normalized := canonicalizeAICompatibilityResourceType(resourceType)
-	if normalized == "" {
-		return ""
-	}
-	if isUnsupportedLegacyAIResourceTypeToken(normalized) {
-		return ""
-	}
-	switch normalized {
-	case "vm":
-		return "vm"
-	case "system-container":
-		return "system-container"
-	case "app-container":
-		return "app-container"
-	case "docker-host":
-		return "docker-host"
-	case "k8s-cluster":
-		return "k8s-cluster"
-	case "agent":
-		return "agent"
-	case "node":
-		return "node"
-	case "physical_disk":
-		return "physical_disk"
-	default:
-		return normalized
-	}
-}
-
 func patrolScopeResourceTypes(resourceType string) []string {
-	normalized := canonicalPatrolScopeResourceType(resourceType)
+	normalized := canonicalFindingResourceType(resourceType)
 	if normalized == "" {
 		return nil
 	}
