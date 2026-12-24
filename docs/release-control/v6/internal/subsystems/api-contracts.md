@@ -15938,3 +15938,11 @@ change. Proof: `internal/api/patrol_updates_test.go`.
 open alerts that were never sent and every open critical one, not only the criticals.
 Acknowledged alerts are left out. Neither endpoint changed shape. Proof:
 `internal/api/alerting/alerts_test.go`.
+
+### A problem that turned into another state (24 December 2026)
+
+Patrol's log in `GET /api/ai/patrol/rounds` may carry entries of kind `changed`: something
+Patrol had a problem with is now in a different state that isn't healthy, such as an
+unhealthy container that stopped. Such an entry was sent as `cleared` before. Clients that
+don't know the kind can show it as a plain entry. Proof: `patrol_rounds_test.go`,
+`patrolRounds.test.tsx`.

@@ -11944,3 +11944,11 @@ inventory. It adds no polling. Proof: `container_package_updates_test.go`.
 reports one. Each poll dropped the link that the agent's next report restored, which
 changed the parent of every guest on the node. Any other address that the agent
 does not report still counts as before. Proof: `state_host_test.go`.
+
+### Folder storage is not on an unrelated ZFS pool (24 December 2026)
+
+`matchZFSPoolForStorage` gives a `dir` storage a node's only pool when the storage path
+runs through the pool's name, or when that pool is `rpool`, which Proxmox creates when its
+own disk is ZFS. `local` on ext4 no longer shows or repeats another pool's faults.
+
+Proof: `TestMatchZFSPoolForStorageKeepsLocalMatches`.
