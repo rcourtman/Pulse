@@ -8,6 +8,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import os
 import itertools
+import re
 import subprocess
 import tempfile
 import tarfile
@@ -24,12 +25,20 @@ set -eu
 printf '%s\n' "$*" >> "$FIXTURE/calls"
 case "$1" in
   show)
+    if [[ "$*" == *--property=SubState* && "$CASE" == crash_loop ]]; then
+      echo auto-restart
+      exit 0
+    fi
+    if [[ "$*" == *--property=MainPID* && "$CASE" == killed ]]; then
+      echo 0
+      exit 0
+    fi
     if [[ -f "$FIXTURE/stopped" ]]; then
       [[ "$CASE" != post_query_error ]] || exit 1
       case "$CASE" in
         still_active) echo active ;;
         post_transition) echo deactivating ;;
-        post_failed) echo failed ;;
+        post_failed|killed) echo failed ;;
         *) echo inactive ;;
       esac
     else
@@ -38,6 +47,7 @@ case "$1" in
         query_timeout) sleep 10 ;;
         empty) : ;;
         malformed) printf 'active\ninactive\n' ;;
+        crash_loop) echo activating ;;
         inactive|failed|activating|deactivating|reloading|unknown) echo "$CASE" ;;
         *) echo active ;;
       esac
@@ -52,6 +62,7 @@ case "$1" in
     case "$CASE" in
       stop_error) exit 1 ;;
       stop_timeout) sleep 10 ;;
+      slow_stop) sleep 6 ;;
     esac
     touch "$FIXTURE/stopped"
     ;;
@@ -64,6 +75,7 @@ source "$INSTALLER"
 INSTALL_DIR="$FIXTURE/install"
 CONFIG_DIR="$FIXTURE/config"
 BUILD_FROM_SOURCE_MARKER="$INSTALL_DIR/BUILD_FROM_SOURCE"
+SERVICE_STOP_WAIT_SECONDS=8
 BINARY_LINK_PATH="$FIXTURE/link"
 CURRENT_VERSION=v6.5.0
 PULSE_WAS_ACTIVE=false
@@ -93,6 +105,7 @@ validate_pulse_binary_architecture() {
 install_additional_agent_binaries() { echo AGENTS >> "$FIXTURE/calls"; }
 deploy_agent_scripts() { echo SCRIPTS >> "$FIXTURE/calls"; }
 restore_selinux_contexts() { :; }
+discard_last_config_backup() { echo DISCARD >> "$FIXTURE/calls"; }
 cp() {
   if [[ "$*" == *'.pulse-stage-'* && "$FAULT" == copy ]]; then
     printf partial > "${@: -1}"
@@ -145,6 +158,8 @@ if [[ "$FLOW" == archive || "$FLOW" == local_archive ]]; then
 else
   build_from_source fixture
 fi
+# start_pulse, which main always runs next, takes over from the EXIT backstop.
+PULSE_RESTART_OWED=""
 printf 'WAS_ACTIVE=%s\n' "$PULSE_WAS_ACTIVE"
 '''
 
@@ -201,7 +216,7 @@ install_dependencies() { echo PACKAGES >> "$FIXTURE/calls"; }
 ensure_update_disk_headroom() { return 0; }
 run_upgrade_readiness_preflight() { return 0; }
 backup_existing() { echo BACKUP >> "$FIXTURE/calls"; }
-start_pulse() { systemctl start pulse-custom; }
+start_pulse() { PULSE_RESTART_OWED=""; systemctl start pulse-custom; }
 chown() { :; }
 update_timer_exists() { return 1; }
 safe_read() { return 1; }
@@ -321,6 +336,49 @@ class ServerInstallerStopTest(unittest.TestCase):
                     self.assertEqual(observation["calls"].count("stop pulse-custom"), int(case != "inactive"))
                     self.assertFalse(observation["archive_retained"])
 
+    def test_slow_stops_and_crash_loops_can_still_be_replaced(self):
+        # An open System Logs page holds a normal stop for 30 seconds. A stop
+        # killed at systemd's deadline reports failed with no main process. A
+        # crash loop is when people need to install another version.
+        for flow in ("archive", "source"):
+            for case, active in (("slow_stop", True), ("killed", True), ("crash_loop", False)):
+                with self.subTest(flow=flow, case=case):
+                    observation = self.exercise(REPLACEMENT, flow, case)
+                    result = observation["result"]
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(observation["files"]["install/bin/pulse"], observation["new_binary"])
+                    self.assertIn("WAS_ACTIVE=" + str(active).lower(), result.stdout)
+                    self.assertEqual(observation["calls"].count("stop pulse-custom"), 1)
+                    self.assertNotIn("DISCARD", observation["calls"])
+
+    def test_stop_wait_outlasts_the_server_and_systemd_deadlines(self):
+        for script in (INSTALLER, ROOT / "scripts/pulse-auto-update.sh"):
+            value = re.search(r"^SERVICE_STOP_WAIT_SECONDS=(\d+)$", script.read_text(), re.M)
+            self.assertGreater(int(value.group(1)), 90)
+
+    def test_interrupted_update_starts_the_pulse_it_stopped(self):
+        # A closed terminal or a timeout ends the installer between stop and start.
+        script = r'''
+source "$INSTALLER"
+SERVICE_STOP_WAIT_SECONDS=8
+stop_pulse_for_replacement pulse-custom || exit 1
+[[ "$END" == none ]] || kill -"$END" $$
+sleep 1
+[[ "$END" != none ]] || PULSE_RESTART_OWED=""
+'''
+        for case, end, restarted in (("active", "HUP", True), ("active", "TERM", True),
+                                     ("active", "none", False), ("inactive", "HUP", False),
+                                     ("stop_error", "HUP", False)):
+            with self.subTest(case=case, end=end), tempfile.TemporaryDirectory() as directory:
+                fixture = Path(directory)
+                (fixture / "systemctl").write_text(SYSTEMCTL)
+                (fixture / "systemctl").chmod(0o700)
+                env = {**os.environ, "FIXTURE": directory, "CASE": case, "FAULT": "", "END": end,
+                       "INSTALLER": str(INSTALLER), "PATH": directory + ":" + os.environ["PATH"]}
+                subprocess.run(["bash", "-c", script], env=env, capture_output=True, timeout=30)
+                calls = (fixture / "calls").read_text().splitlines()
+                self.assertEqual(calls.count("start --no-block pulse-custom"), int(restarted), calls)
+
     def test_archive_admission_failures_never_stop_or_mutate_pulse(self):
         with ThreadPoolExecutor(max_workers=2) as pool:
             for fault in ("missing_signature", "signature", "extract_directory", "extraction",
@@ -336,6 +394,8 @@ class ServerInstallerStopTest(unittest.TestCase):
                         self.assertEqual(observation["files"], observation["originals"])
                         self.assertTrue(all(m == 0o600 for m in observation["modes"].values()))
                         self.assertNotRegex(observation["calls"], r"(?m)^(show|stop|start|restart|RENAME|AGENTS|SCRIPTS)\b")
+                        # Nothing was installed: the settings copy goes too.
+                        self.assertEqual(observation["calls"].count("DISCARD"), 1)
                         self.assertEqual(observation["stage_paths"], [])
                         self.assertEqual(observation["temporary_paths_remaining"], [])
                         self.assertFalse(observation["archive_retained"])
@@ -596,7 +656,8 @@ class InstallerStopSchedulingTest(unittest.TestCase):
             return {
                 "result": subprocess.CompletedProcess([], status, "", "refusing binary replacement"),
                 "files": originals.copy(), "originals": originals,
-                "modes": {name: 0o600 for name in originals}, "calls": "",
+                "modes": {name: 0o600 for name in originals},
+                "calls": "DISCARD\n" if archive else "",
                 "stage_paths": [], "temporary_paths_remaining": [],
                 "archive_retained": False, "local_archive_retained": True,
             }
