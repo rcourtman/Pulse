@@ -10631,8 +10631,9 @@ destination rather than reopening the underlying history drawer above it.
 
 The shared header and its controls must wrap below the small-screen breakpoint
 instead of forcing the document wider when an entitled Organization selector
-joins the session controls. Keep the selector, kiosk/logout controls and
-connection indicator available; do not hide overflow to conceal an inaccessible
+joins the session controls. Keep the selector, logout control and connection
+indicator available. Kiosk mode is for a wall display, so below 640px its button
+shows only while kiosk is on, as the way out. Do not hide overflow to conceal an inaccessible
 action. Desktop grid placement remains unchanged.
 
 Proof: `AppLayout.test.tsx` pins wrapping and retained logout semantics. The

@@ -294,6 +294,10 @@ describe('UpdateBanner upgrade readiness checks', () => {
     render(() => <UpdateBanner />);
 
     expect(await screen.findByText('Update blocked')).toBeInTheDocument();
+    // On a phone the arrow alone leads to the checks.
+    expect(screen.getByText('Update blocked')).toHaveClass('max-sm:hidden');
+    expect(screen.getByRole('button', { name: 'Review checks' })).toHaveClass('max-sm:hidden');
+    expect(screen.getByTitle('Show more')).not.toHaveClass('max-sm:hidden');
     expect(screen.queryByRole('button', { name: 'Apply Update' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Review checks' }));
@@ -351,6 +355,8 @@ describe('UpdateBanner upgrade readiness checks', () => {
 
     const warningButton = await screen.findByRole('button', { name: '1 upgrade warning' });
     expect(screen.getByText('Manual steps required')).toBeInTheDocument();
+    expect(warningButton).toHaveClass('max-sm:hidden');
+    expect(screen.getByText('Manual steps required')).toHaveClass('max-sm:hidden');
 
     fireEvent.click(warningButton);
 

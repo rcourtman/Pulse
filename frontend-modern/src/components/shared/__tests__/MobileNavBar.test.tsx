@@ -126,7 +126,7 @@ describe('MobileNavBar', () => {
       '/standalone/overview',
     );
 
-    expect(platformSwitcher).toHaveClass('min-h-10', 'gap-0.5', 'py-0.5', 'text-[9px]');
+    expect(platformSwitcher).toHaveClass('min-h-10', 'gap-0.5', 'py-0.5', 'text-[10px]');
   });
 
   it('uses More menu only when multiple secondary utilities overflow', async () => {

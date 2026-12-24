@@ -40,18 +40,23 @@ export const PatrolWatchStrip: Component<{ resourceIds: readonly string[] }> = (
   return (
     <Show when={looked() > 0 || watches().active > 0}>
       <div
-        class="flex items-center gap-2 rounded-lg border border-patrol-edge bg-patrol-tint px-3 py-2 text-sm"
+        class="flex items-center gap-2 rounded-lg border border-patrol-edge bg-patrol-tint px-3 py-2 text-sm max-sm:py-0"
         data-testid="patrol-watch-strip"
       >
         <PulsePatrolLogo class="h-4 w-4 shrink-0" decorative />
         <p class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-muted">
           <span class="text-base-content">
-            {looked() > 0
-              ? `Patrol is looking after ${looked()} ${looked() === 1 ? 'thing' : 'things'} here.`
-              : `${describePatrolWatchCount(watches(), 'here')}.`}
+            <Show when={looked() > 0} fallback={`${describePatrolWatchCount(watches(), 'here')}.`}>
+              Patrol is looking after {looked()} {looked() === 1 ? 'thing' : 'things'}
+              <span class="max-sm:hidden"> here</span>.
+            </Show>
           </span>
           <Show when={checkedAt()}>
-            {(at) => <span>Last look {formatRelativeTime(at(), { now: now() })}.</span>}
+            {(at) => (
+              <span class="max-sm:hidden">
+                Last look {formatRelativeTime(at(), { now: now() })}.
+              </span>
+            )}
           </Show>
           <Show when={attention() > 0}>
             <span class="font-medium text-amber-700 dark:text-amber-300">

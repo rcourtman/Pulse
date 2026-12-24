@@ -668,6 +668,17 @@ test.describe("Phone reading and typing", () => {
     }
   });
 
+  test("the header takes one line and leaves the kiosk switch to larger screens", async ({
+    page,
+  }) => {
+    await ensureAuthenticated(page);
+    await gotoMobileRoute(page, "/proxmox/overview");
+    await expect(page.getByRole("navigation", { name: "Mobile navigation" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Enter kiosk mode" })).toBeHidden();
+    const header = await page.locator(".header").boundingBox();
+    expect(header?.height).toBeLessThanOrEqual(48);
+  });
+
   test("sign in fits a small phone without scrolling", async ({ page }) => {
     await page.goto("/");
     const signIn = page.getByRole("button", { name: /^Sign in/ });
