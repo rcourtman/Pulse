@@ -949,6 +949,15 @@ concurrent snapshots, grouped recoveries and all six provider/event families.
 constructor with due persisted work across two startups. These are local source
 and HTTP-receipt proofs, not installed provider or natural-day acceptance.
 
+An occurrence waits for the end of quiet hours once per destination. A reminder,
+escalation or restart that comes due while it is held refreshes the waiting
+alert snapshot in place (`enqueueHeldFiring`) and adds no queue row, so the end
+of quiet hours delivers one message with the latest reading. Only untried rows
+with the same type, destination configuration and receipt generation are
+refreshed. Other occurrences keep their own rows.
+`TestQuietHoursDeliverOneMessagePerAlertWhenTheyEnd` in
+`internal/notifications/quiet_hours_reminder_test.go` pins it.
+
 ### Persistent resolved-alert grouping
 
 `SendResolvedAlert` applies the configured grouping window to recoveries as

@@ -158,6 +158,81 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 	return true, nil
 }
 
+// enqueueHeldFiring queues a firing held by quiet hours. Reminders and
+// escalations keep coming due while the hold lasts, so an occurrence already
+// waiting for this destination is brought up to date in place rather than
+// queued again. Otherwise the end of quiet hours would send all of them at once.
+func (nq *NotificationQueue) enqueueHeldFiring(notif *QueuedNotification) error {
+	nq.mu.Lock()
+	var logEnqueued func()
+	defer func() {
+		nq.mu.Unlock()
+		if logEnqueued != nil {
+			logEnqueued()
+		}
+	}()
+	waiting, err := nq.waitingFiringsLocked(notif)
+	if err != nil {
+		return err
+	}
+	var added []*alerts.Alert
+	for _, incoming := range notif.Alerts {
+		found := false
+		for id, batch := range waiting {
+			for i, held := range batch {
+				if incoming == nil || held == nil || incoming.StartTime.IsZero() ||
+					held.ID != incoming.ID || !held.StartTime.Equal(incoming.StartTime) {
+					continue
+				}
+				found = true
+				if incoming.LastSeen.Before(held.LastSeen) {
+					continue
+				}
+				batch[i] = incoming
+				if err := nq.rewritePendingAlertsLocked(id, notif.DestinationID, batch); err != nil {
+					return fmt.Errorf("refresh held notification: %w", err)
+				}
+			}
+		}
+		if !found {
+			added = append(added, incoming)
+		}
+	}
+	if len(added) == 0 {
+		return nil
+	}
+	notif.Alerts = added
+	logEnqueued, err = nq.enqueueLocked(notif)
+	return err
+}
+
+// waitingFiringsLocked reads the alerts of every untried, not yet due row for
+// the same destination as notif, by row ID. Call with nq.mu held.
+func (nq *NotificationQueue) waitingFiringsLocked(notif *QueuedNotification) (map[string][]*alerts.Alert, error) {
+	rows, err := nq.db.Query(`SELECT id, alerts FROM notification_queue
+  WHERE type = ? AND config = ? AND receipt_epoch IS ? AND status = 'pending'
+   AND attempts = 0 AND last_attempt IS NULL AND next_retry_at > ?`,
+		notif.Type, string(notif.Config), notif.ReceiptEpoch, time.Now().Unix())
+	if err != nil {
+		return nil, fmt.Errorf("read held notifications: %w", err)
+	}
+	defer rows.Close()
+	waiting := make(map[string][]*alerts.Alert)
+	for rows.Next() {
+		var id string
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, fmt.Errorf("scan held notification: %w", err)
+		}
+		var batch []*alerts.Alert
+		if err := json.Unmarshal(raw, &batch); err != nil {
+			return nil, fmt.Errorf("decode held notification: %w", err)
+		}
+		waiting[id] = batch
+	}
+	return waiting, rows.Err()
+}
+
 func partitionQuietHoursLinks(
 	links []operationaltrust.NotificationLink,
 	ready, held []*alerts.Alert,

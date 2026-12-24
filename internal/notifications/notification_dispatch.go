@@ -1049,6 +1049,8 @@ func (n *NotificationManager) enqueueNotificationJobs(queue *NotificationQueue, 
 			var enqueueErr error
 			if job.Event == eventResolved && groupWindow > 0 && !(job.WebhookConfig != nil && job.WebhookConfig.Service == "pagerduty" && strings.TrimSpace(job.WebhookConfig.Template) == "") {
 				enqueueErr = queue.enqueueResolvedGroup(notif, groupWindow)
+			} else if job.Event == eventAlert && notif.NextRetryAt != nil {
+				enqueueErr = queue.enqueueHeldFiring(notif)
 			} else {
 				enqueueErr = queue.Enqueue(notif)
 			}

@@ -1,0 +1,81 @@
+package notifications
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+)
+
+// A problem that lasts through the night comes due for a reminder again and
+// again. The morning must bring one message about it, with the latest reading,
+// not one for every reminder and escalation that was held.
+func TestQuietHoursDeliverOneMessagePerAlertWhenTheyEnd(t *testing.T) {
+	owner := alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(owner.Stop)
+	config := owner.GetConfig()
+	config.Enabled = true
+	config.ActivationState = alerts.ActivationActive
+	config.StorageDefault = alerts.HysteresisThreshold{Trigger: 85, Clear: 80}
+	config.TimeThresholds = map[string]int{"all": 0, "guest": 0, "node": 0, "agent": 0, "storage": 0, "pbs": 0}
+	config.Schedule.QuietHours = quietReplaySchedule("00:00", "23:59", "UTC")
+	owner.UpdateConfig(config)
+
+	now := time.Now()
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	n, _, sink := newQuietReplayNotifier(t, q, owner)
+	dispatched := make(chan *alerts.Alert, 1)
+	owner.SetAlertCallback(func(alert *alerts.Alert) { dispatched <- alert })
+	next := func() *alerts.Alert {
+		t.Helper()
+		select {
+		case alert := <-dispatched:
+			return alert
+		case <-time.After(5 * time.Second):
+			t.Fatal("alert was not handed to notifications")
+			return nil
+		}
+	}
+	poll := func(name string, usage float64) {
+		owner.CheckStorage(models.Storage{ID: "pve1-" + name, Name: name, Node: "pve1", Instance: "pve1",
+			Status: "available", Total: 1000, Used: int64(usage * 10), Free: int64(1000 - usage*10), Usage: usage})
+	}
+
+	for i := 0; i < 5 && len(owner.GetActiveAlerts()) == 0; i++ {
+		poll("local", 90)
+	}
+	first := next()
+	n.SendAlert(first)
+	poll("local", 94)
+	for range 4 {
+		owner.NotifyExistingAlert(first.ID)
+		n.SendAlert(next())
+	}
+	owner.NotifyExistingAlert(first.ID)
+	n.SendEscalatedAlert(next(), "all")
+
+	// A second problem in the same night keeps its own message.
+	for i := 0; i < 5 && len(owner.GetActiveAlerts()) == 1; i++ {
+		poll("backup", 90)
+	}
+	second := next()
+	n.SendAlert(second)
+
+	require.Empty(t, sink.all(), "nothing may be sent during quiet hours")
+
+	setQuietReplaySchedule(owner, alerts.QuietHours{})
+	now = now.Add(25 * time.Hour)
+	for _, row := range quietReplayRows(t, q) {
+		q.processNotification(row)
+	}
+	received := map[string][]float64{}
+	for _, receipt := range sink.all() {
+		for _, alert := range receipt.Alerts {
+			received[alert.ID] = append(received[alert.ID], alert.Value)
+		}
+	}
+	require.Equal(t, map[string][]float64{first.ID: {94}, second.ID: {90}}, received)
+}
