@@ -507,43 +507,41 @@ function createKubernetesInventoryScope(
       rows.filter((resource) => matchesCluster(resource) && matchesNamespace(resource)),
     ),
   );
-  const scopeFilters = createMemo<FilterDef[]>(() => {
-    const filters: FilterDef[] = [];
-    if (clusterOptions().length > 1) {
-      filters.push({
-        id: 'cluster',
-        label: 'Cluster',
-        group: 'scope',
-        options: () => [
-          { value: '', label: 'All clusters' },
-          ...clusterOptions().map(([value, label]) => ({ value, label })),
-        ],
-        value: clusterFilter,
-        setValue: (value: string) =>
-          setSearchParams({
-            [KUBERNETES_QUERY_PARAMS.cluster]: value || null,
-            [KUBERNETES_QUERY_PARAMS.namespace]: null,
-          }),
-        defaultValue: '',
-      });
-    }
-    if (namespaceOptions().length > 1) {
-      filters.push({
-        id: 'namespace',
-        label: 'Namespace',
-        group: 'scope',
-        options: () => [
-          { value: '', label: 'All namespaces' },
-          ...namespaceOptions().map((namespace) => ({ value: namespace, label: namespace })),
-        ],
-        value: namespaceFilter,
-        setValue: (value: string) =>
-          setSearchParams({ [KUBERNETES_QUERY_PARAMS.namespace]: value || null }),
-        defaultValue: '',
-      });
-    }
-    return filters;
-  });
+  const clusterScopeFilter: FilterDef = {
+    id: 'cluster',
+    label: 'Cluster',
+    group: 'scope',
+    options: () => [
+      { value: '', label: 'All clusters' },
+      ...clusterOptions().map(([value, label]) => ({ value, label })),
+    ],
+    value: clusterFilter,
+    setValue: (value: string) =>
+      setSearchParams({
+        [KUBERNETES_QUERY_PARAMS.cluster]: value || null,
+        [KUBERNETES_QUERY_PARAMS.namespace]: null,
+      }),
+    defaultValue: '',
+  };
+  const namespaceScopeFilter: FilterDef = {
+    id: 'namespace',
+    label: 'Namespace',
+    group: 'scope',
+    options: () => [
+      { value: '', label: 'All namespaces' },
+      ...namespaceOptions().map((namespace) => ({ value: namespace, label: namespace })),
+    ],
+    value: namespaceFilter,
+    setValue: (value: string) =>
+      setSearchParams({ [KUBERNETES_QUERY_PARAMS.namespace]: value || null }),
+    defaultValue: '',
+  };
+  // Each scope is offered once there is a choice to make, and stays while it is
+  // set so it can be seen and removed.
+  const scopeFilters = () => [
+    ...(clusterOptions().length > 1 || clusterFilter() !== '' ? [clusterScopeFilter] : []),
+    ...(namespaceOptions().length > 1 || namespaceFilter() !== '' ? [namespaceScopeFilter] : []),
+  ];
   return {
     scopedSections,
     scopeFilters,
@@ -607,21 +605,19 @@ function KubernetesWorkloads(props: {
     return kindOptions().some((opt) => opt.value === current) ? current : '';
   });
 
-  const toolbarFilters = createMemo<FilterDef[]>(() => {
-    const filters = [...scope.scopeFilters()];
-    if (kindOptions().length > 2) {
-      filters.push({
-        id: 'kind',
-        label: 'Kind',
-        group: 'scope',
-        options: kindOptions,
-        value: activeKindFilter,
-        setValue: (value: string) => setKindFilter(value as KubernetesWorkloadKindFilter),
-        defaultValue: '',
-      });
-    }
-    return filters;
-  });
+  const kindScopeFilter: FilterDef = {
+    id: 'kind',
+    label: 'Kind',
+    group: 'scope',
+    options: kindOptions,
+    value: activeKindFilter,
+    setValue: (value: string) => setKindFilter(value as KubernetesWorkloadKindFilter),
+    defaultValue: '',
+  };
+  const toolbarFilters = () => [
+    ...scope.scopeFilters(),
+    ...(kindOptions().length > 2 || activeKindFilter() !== '' ? [kindScopeFilter] : []),
+  ];
 
   const kindScopedDeployments = createMemo(() =>
     activeKindFilter() === '' || activeKindFilter() === 'deployments' ? scopedDeployments() : [],

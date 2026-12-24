@@ -1,5 +1,6 @@
 import { Route, Router } from '@solidjs/router';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Resource } from '@/types/resource';
 import { KubernetesPageSurface } from '../KubernetesPageSurface';
@@ -407,6 +408,32 @@ describe('Kubernetes URL-backed shared toolbar filters', () => {
       'href',
       '/kubernetes/workloads?cluster=cluster-1&namespace=apps&status=degraded',
     );
+  });
+
+  it('offers scope filters that become available after the page is open', () => {
+    const deployment = (id: string, namespace: string) =>
+      makeResource({
+        id,
+        type: 'k8s-deployment',
+        kubernetes: { clusterId: 'cluster-1', clusterName: 'Cluster 1', namespace },
+      });
+    const cluster = makeResource({ id: 'cluster-1', type: 'k8s-cluster' });
+    const [resources, updateResources] = createSignal([cluster, deployment('web', 'apps')]);
+    mockUseUnifiedResources.mockReturnValue({
+      resources,
+      loading: () => false,
+      error: () => null,
+      refetch: vi.fn(),
+    });
+
+    renderSurfaceAt('/kubernetes/workloads');
+    expect(screen.queryByRole('combobox', { name: 'Filter' })).not.toBeInTheDocument();
+
+    updateResources([cluster, deployment('web', 'apps'), deployment('db', 'data')]);
+    expect(screen.getByRole('option', { name: 'Namespace: data' })).toBeInTheDocument();
+
+    updateResources([cluster, deployment('web', 'apps')]);
+    expect(screen.queryByRole('combobox', { name: 'Filter' })).not.toBeInTheDocument();
   });
 
   it('offers a Kind scope filter on Workloads when multiple workload kinds exist', () => {
