@@ -510,3 +510,46 @@ func TestTCPDialAnswerNamesResetsAndRefusals(t *testing.T) {
 		})
 	}
 }
+
+// Plenty of small web servers only implement GET. An error or a dropped
+// connection on HEAD says nothing about whether the page opens.
+func TestHTTPCheckAsksWithGETBeforeCallingAServerDown(t *testing.T) {
+	hangUp := func(w http.ResponseWriter) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		head func(http.ResponseWriter)
+		get  int
+		want Outcome
+	}{
+		{"HEAD answers 500 and GET works", func(w http.ResponseWriter) { w.WriteHeader(http.StatusInternalServerError) }, http.StatusOK, OutcomeReachable},
+		{"HEAD answers 405 and GET works", func(w http.ResponseWriter) { w.WriteHeader(http.StatusMethodNotAllowed) }, http.StatusOK, OutcomeReachable},
+		{"HEAD hangs up and GET works", hangUp, http.StatusOK, OutcomeReachable},
+		{"both answer 503", func(w http.ResponseWriter) { w.WriteHeader(http.StatusServiceUnavailable) }, http.StatusServiceUnavailable, OutcomeUnreachable},
+		{"HEAD hangs up and GET answers 500", hangUp, http.StatusInternalServerError, OutcomeUnreachable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodHead {
+					tc.head(w)
+					return
+				}
+				w.WriteHeader(tc.get)
+			}))
+			defer server.Close()
+			result, err := DetailedResult(context.Background(), config.AvailabilityTarget{
+				Address: server.URL, Protocol: config.AvailabilityProbeHTTP, Enabled: true, TimeoutMillis: 2000,
+			})
+			if result.Outcome != tc.want {
+				t.Fatalf("outcome = %q (%v), want %q", result.Outcome, err, tc.want)
+			}
+			if (err == nil) != (tc.want == OutcomeReachable) {
+				t.Fatalf("error = %v for outcome %q", err, result.Outcome)
+			}
+		})
+	}
+}

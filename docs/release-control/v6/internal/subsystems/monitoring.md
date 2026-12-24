@@ -6243,13 +6243,13 @@ service-history reads plus denial/recovery without fabricated samples.
    TCP, and HTTP probes, provider health, scheduler task construction, and
    supplemental unified-resource records for saved availability targets.
    Legacy HTTP and HTTPS targets without an explicit response contract start
-   with `HEAD` and retry once with `GET` only when the endpoint explicitly
-   reports that `HEAD` is unsupported (`405 Method Not Allowed` or `501 Not
-   Implemented`). Explicit application contracts instead execute their bounded
+   with `HEAD` and ask once more with `GET`, inside the same timeout, when
+   `HEAD` gets `405`, any server error, or no usable response, because small
+   servers often implement `GET` only. The `GET` answer is the verdict. Explicit application contracts instead execute their bounded
    `HEAD`, `GET`, or `POST` request exactly once, distinguish a received HTTP
    response from an application assertion failure, and inspect no more than
-   64 KiB of response content. Other server-error responses remain failed
-   probes and must not be converted into healthy application evidence.
+   64 KiB of response content. A server error answered to `GET` remains a failed
+   probe and must not be converted into healthy application evidence.
    Failed endpoint probes are observed runtime state for that target; they
    must publish provider health and incidents without dead-lettering the
    scheduler task itself.

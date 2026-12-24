@@ -407,20 +407,16 @@ func probeHTTP(ctx context.Context, target config.AvailabilityTarget, timeout ti
 	resp, err := client.Do(req)
 	if err == nil {
 		defer resp.Body.Close()
-		certificate := certificateObservationFromResponse(resp)
-		if resp.StatusCode == http.StatusMethodNotAllowed || resp.StatusCode == http.StatusNotImplemented {
-			return probeHTTPGet(ctx, client, u)
+		if resp.StatusCode != http.StatusMethodNotAllowed && resp.StatusCode < http.StatusInternalServerError {
+			return ProbeResult{Outcome: OutcomeReachable, TransportOutcome: OutcomeReachable, Certificate: certificateObservationFromResponse(resp)}, nil
 		}
-		if resp.StatusCode >= http.StatusInternalServerError {
-			return ProbeResult{Outcome: OutcomeUnreachable, TransportOutcome: OutcomeReachable, Certificate: certificate}, fmt.Errorf("http probe returned status %d", resp.StatusCode)
-		}
-		return ProbeResult{Outcome: OutcomeReachable, TransportOutcome: OutcomeReachable, Certificate: certificate}, nil
-	}
-	if ctxErr := ctx.Err(); ctxErr != nil {
+	} else if ctxErr := ctx.Err(); ctxErr != nil {
 		return httpTransportFailure(ctxErr)
 	}
 
-	return httpTransportFailure(fmt.Errorf("http probe failed: %w", err))
+	// Small web servers often implement GET only, and answer HEAD with an
+	// error or by hanging up. Only a GET that fails too means the page is down.
+	return probeHTTPGet(ctx, client, u)
 }
 
 // httpProbeErrorLimit bounds the failure text of an HTTP check to the limit the
