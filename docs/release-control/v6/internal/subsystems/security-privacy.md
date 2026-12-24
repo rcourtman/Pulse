@@ -6127,3 +6127,13 @@ unchanged. Nothing is recorded in mock mode or while telemetry is off. Proofs:
 `internal/config/infrastructure_map_activity_tally_test.go`,
 `internal/api/telemetry_page_activity_test.go` and
 `internal/telemetry/summary_test.go`.
+
+### Tokens, keys and private names stay out of logs and the sanitised download (24 December 2026)
+
+Every request path that `internal/api` logs goes through `loggablePath`, which hides the token
+in a push check's address. AI provider clients remove the credential a request was sent with
+from an error response before Pulse logs or shows it. The sanitised diagnostics download also
+replaces connection names, hostnames and IPv6 addresses inside error text. It still asks for a
+manual review before sharing, and the full download is unchanged. Proof:
+`internal/api/log_redaction_test.go`, `internal/ai/providers/key_masking_test.go` and
+`diagnosticsExportPrivacy.test.ts`.

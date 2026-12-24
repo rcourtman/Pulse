@@ -1364,7 +1364,7 @@ func (r *Router) serveSettingsWrite(w http.ResponseWriter, req *http.Request, lo
 	if !checkAuth(r.config, authWriter, req, false) {
 		log.Warn().
 			Str("ip", req.RemoteAddr).
-			Str("path", req.URL.Path).
+			Str("path", loggablePath(req.URL.Path)).
 			Str("method", req.Method).
 			Msg("Unauthorized access attempt (" + logLabel + ")")
 
@@ -2350,7 +2350,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		}
 		log.Warn().
 			Str("ip", req.RemoteAddr).
-			Str("path", req.URL.Path).
+			Str("path", loggablePath(req.URL.Path)).
 			Msg("Path traversal attempt blocked")
 		return
 	}
@@ -2561,7 +2561,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			// Dev mode bypass for admin endpoints (disabled by default)
 			if adminBypassAppliesToRequest(req) {
 				log.Debug().
-					Str("path", req.URL.Path).
+					Str("path", loggablePath(req.URL.Path)).
 					Msg("Admin bypass enabled - skipping global auth")
 				needsAuth = false
 			}
@@ -2576,7 +2576,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 					}
 					log.Warn().
 						Str("ip", req.RemoteAddr).
-						Str("path", req.URL.Path).
+						Str("path", loggablePath(req.URL.Path)).
 						Msg("Unauthorized access attempt")
 					return
 				}
@@ -2702,7 +2702,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		// We handle routing manually to avoid this issue
 
 		// Check if this is an API or WebSocket route
-		log.Debug().Str("path", req.URL.Path).Msg("Routing request")
+		log.Debug().Str("path", loggablePath(req.URL.Path)).Msg("Routing request")
 
 		if strings.HasPrefix(req.URL.Path, "/api/") ||
 			strings.HasPrefix(req.URL.Path, "/ws") ||
@@ -2722,7 +2722,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 
 		log.Debug().
 			Str("method", req.Method).
-			Str("path", req.URL.Path).
+			Str("path", loggablePath(req.URL.Path)).
 			Dur("duration", time.Since(start)).
 			Msg("Request handled")
 	}), allowEmbedding, allowedEmbedOrigins, utils.GetenvTrim("FRONTEND_DEV_SERVER") != "").ServeHTTP(w, req)

@@ -852,7 +852,7 @@ func checkAuth(cfg *config.Config, w http.ResponseWriter, r *http.Request, write
 		Str("configured_user", cfg.AuthUser).
 		Bool("has_pass", cfg.AuthPass != "").
 		Bool("has_token", cfg.HasAPITokens()).
-		Str("url", r.URL.Path).
+		Str("url", loggablePath(r.URL.Path)).
 		Msg("Checking authentication")
 
 	authenticateToken := func(token string) bool {
@@ -903,7 +903,7 @@ func checkAuth(cfg *config.Config, w http.ResponseWriter, r *http.Request, write
 				return true
 			}
 			log.Warn().
-				Str("path", r.URL.Path).
+				Str("path", loggablePath(r.URL.Path)).
 				Str("client_ip", GetClientIP(r)).
 				Str("session_ip", session.IP).
 				Msg("Rejected recovery session outside direct loopback binding")
@@ -928,13 +928,13 @@ func checkAuth(cfg *config.Config, w http.ResponseWriter, r *http.Request, write
 		// Debug logging for failed session validation
 		log.Debug().
 			Str("session_token", safePrefixForLog(cookie.Value, 8)+"...").
-			Str("path", r.URL.Path).
+			Str("path", loggablePath(r.URL.Path)).
 			Msg("Session validation failed - token not found or expired")
 	} else if err != nil {
 		// Debug logging when no session cookie found
 		log.Debug().
 			Err(err).
-			Str("path", r.URL.Path).
+			Str("path", loggablePath(r.URL.Path)).
 			Bool("has_cf_headers", r.Header.Get("CF-Ray") != "").
 			Msg("No session cookie found")
 	}
@@ -976,7 +976,7 @@ func checkAuth(cfg *config.Config, w http.ResponseWriter, r *http.Request, write
 				return true
 			}
 			log.Warn().
-				Str("path", r.URL.Path).
+				Str("path", loggablePath(r.URL.Path)).
 				Str("ip", GetClientIP(r)).
 				Msg("Rejected non-loopback access before auth was configured")
 		}
@@ -993,7 +993,7 @@ func checkAuth(cfg *config.Config, w http.ResponseWriter, r *http.Request, write
 				authScheme = strings.ToLower(auth)
 			}
 		}
-		log.Debug().Str("auth_scheme", authScheme).Str("url", r.URL.Path).Msg("Checking Authorization header")
+		log.Debug().Str("auth_scheme", authScheme).Str("url", loggablePath(r.URL.Path)).Msg("Checking Authorization header")
 		if auth != "" {
 			const prefix = "Basic "
 			if strings.HasPrefix(auth, prefix) {
@@ -1163,7 +1163,7 @@ func RequireAuth(cfg *config.Config, handler http.HandlerFunc) http.HandlerFunc 
 		// Dev mode bypass for all auth (disabled by default)
 		if adminBypassAppliesToRequest(r) {
 			log.Debug().
-				Str("path", r.URL.Path).
+				Str("path", loggablePath(r.URL.Path)).
 				Msg("Auth bypass enabled for dev mode")
 			handler(w, r)
 			return
@@ -1219,7 +1219,7 @@ func requireAdminSession(cfg *config.Config, sessionCheck func(*config.Config, h
 		// Dev mode bypass for admin endpoints (disabled by default)
 		if adminBypassAppliesToRequest(r) {
 			log.Debug().
-				Str("path", r.URL.Path).
+				Str("path", loggablePath(r.URL.Path)).
 				Msg("Admin bypass enabled for dev mode")
 			handler(w, r)
 			return
@@ -1340,7 +1340,7 @@ func RequirePermission(cfg *config.Config, authorizer auth.Authorizer, action, r
 			if headerUser := w.Header().Get("X-Authenticated-User"); headerUser != "" {
 				log.Warn().
 					Str("user", headerUser).
-					Str("path", r.URL.Path).
+					Str("path", loggablePath(r.URL.Path)).
 					Msg("Authenticated user found only in response header; upstream auth path should attachUserContext")
 				username = headerUser
 				ctx = internalauth.WithUser(ctx, username)
