@@ -441,9 +441,12 @@ func TestAgentRunStartsObserverProxmoxProxyClients(t *testing.T) {
 		Interval:       time.Hour,
 		EnableProxmox:  true,
 		EnableCommands: false,
-		LogLevel:       zerolog.InfoLevel,
-		Logger:         &logger,
-		Collector:      &uidOverrideCollector{SystemCollector: mc, uid: 1000},
+
+		ProxmoxBackupsFromPBS: true,
+
+		LogLevel:  zerolog.InfoLevel,
+		Logger:    &logger,
+		Collector: &uidOverrideCollector{SystemCollector: mc, uid: 1000},
 		Observers: []ObserverTarget{
 			{
 				Name:             "observer-proxmox",
@@ -472,6 +475,9 @@ func TestAgentRunStartsObserverProxmoxProxyClients(t *testing.T) {
 	}
 	if destinations[0].setup.agentID != "agent-multi-1" || destinations[1].setup.agentID != "agent-multi-1" {
 		t.Fatalf("proxmoxDestinations agentIDs = [%q, %q], want agent-multi-1 on both", destinations[0].setup.agentID, destinations[1].setup.agentID)
+	}
+	if !destinations[0].setup.backupsFromPBS || !destinations[1].setup.backupsFromPBS {
+		t.Fatal("ProxmoxBackupsFromPBS did not reach every Proxmox destination")
 	}
 	if destinations[1].setup.fallbackStateDir != stateDir {
 		t.Fatalf("observer setup fallbackStateDir = %q, want %q", destinations[1].setup.fallbackStateDir, stateDir)

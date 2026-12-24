@@ -3262,6 +3262,11 @@ artifact-selection behaviour.
    an update or reinstall keeps an installed `--enable-failure-logs` unless the
    run named a choice (`FAILURE_LOGS_EXPLICIT`), so `--disable-failure-logs` is
    never undone by the recovered service arguments.
+   `--proxmox-backups-from-pbs` follows the same rule through
+   `PROXMOX_BACKUPS_EXPLICIT`, in both the full recovery and the Proxmox-only
+   recovery that `--update` runs, and `--proxmox-backups-from-pbs=false` is the
+   way off. It is off by default. The root server installer's equivalent is
+   `PULSE_AUTO_BACKUP_PERMS=false`.
    For command-enabled PVE agents, the generated systemd unit must keep the
    normal service hardening except for the two flags that block host-side
    `pct exec` / `lxc-attach`: `NoNewPrivileges=false` and

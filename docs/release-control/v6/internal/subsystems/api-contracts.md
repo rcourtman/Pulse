@@ -3867,7 +3867,12 @@ payload shape change when the portal presents compact client rows.
     `pulse-monitor@pve!pulse-*` tokens with privilege separation enabled, then
     apply `PVEAuditor`, optional `PulseMonitor`, and optional `/storage`
     `PVEDatastoreAdmin` ACLs to both `pulse-monitor@pve` and the concrete token
-    id. PBS scripts must grant `Audit` to both `pulse-monitor@pbs` and the
+    id. `POST /api/agent-install-command` accepts the additive
+    `backupsFromPBS` boolean for `type:"pve"` only and answers 400 for any other
+    type before it mints a token; it appends `--proxmox-backups-from-pbs` to the
+    command, and an absent or false value leaves the command unchanged. The
+    Proxmox VE dialog sends that field and `backupPerms` from one choice. PBS
+    scripts must grant `Audit` to both `pulse-monitor@pbs` and the
     concrete token id. Browser/runtime setup callers must not fork this into
     token-shared, token-unprivileged, or user-only ACL variants. For PVE,
     `PulseMonitor` privilege selection must prefer `VM.GuestAgent.Audit` on

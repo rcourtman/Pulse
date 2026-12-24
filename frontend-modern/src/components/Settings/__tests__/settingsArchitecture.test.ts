@@ -238,6 +238,18 @@ describe('settings architecture guardrails', () => {
     expect(nodeModalStateSource).toContain('enableCommands: agentInstallEnableCommands()');
   });
 
+  it('takes every assisted PVE storage permission from the one backup-source choice', () => {
+    // Leaving out PVEDatastoreAdmin is an explicit opt-in. A setup path that
+    // hard-codes the permission would ignore it.
+    expect(nodeModalStateSource).toContain(
+      'const [pveBackupsFromPBS, setPveBackupsFromPBSRaw] = createSignal(false)',
+    );
+    const guide = nodeModalSetupGuideSectionSource.replace(/\s+/g, ' ');
+    expect(guide).toContain("downloadProxmoxSetupScript( 'pve', !state.pveBackupsFromPBS(), )");
+    expect(guide).toContain("copyQuickSetupCommand( 'pve', !state.pveBackupsFromPBS(),");
+    expect(guide).not.toMatch(/(downloadProxmoxSetupScript|copyQuickSetupCommand)\( ?'pve', true/);
+  });
+
   it('keeps VM.GuestAgent.FileRead out of default Proxmox manual setup commands and copy', () => {
     const normalizedGuide = nodeModalSetupGuideSectionSource.replace(/\s+/g, ' ');
     expect(PVE_MANUAL_PERMISSION_COMMAND).toContain('VM.GuestAgent.Audit');

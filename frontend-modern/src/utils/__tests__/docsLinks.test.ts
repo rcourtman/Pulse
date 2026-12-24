@@ -329,6 +329,9 @@ describe('docsLinks', () => {
     );
     expect(api).toContain('`http.tlsFingerprintSha256` - Optional SHA-256 fingerprint');
     expect(api).toContain('`http.insecureSkipVerify` - Explicit opt-out');
+    // Leaving out the PVE storage role is an option of the scripted install too.
+    expect(api).toContain('Add `"backupsFromPBS": true` with `type` `pve`');
+    expect(api).toContain('PBS.md#keep-the-pve-token-read-only');
     // A scripted first run chooses the setup token and needs the host type.
     expect(api).toContain('A token shorter than 32 characters gets\n`400`');
     expect(api).toContain('`{"type":"host","name":"docker-host"}` returns `token`');

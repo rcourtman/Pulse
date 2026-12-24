@@ -39,6 +39,7 @@ type ProxmoxSetup struct {
 	agentID            string          // optional connected agent ID for outbound PVE/PBS API proxying
 	authoritative      bool            // primary destinations retain local-network HTTP compatibility
 	allowPlaintextHTTP bool            // explicit observer plaintext transport policy
+	backupsFromPBS     bool            // a PBS connection supplies backups, so PVE stays read-only
 }
 
 // ProxmoxSetupResult contains the result of a successful Proxmox setup.
@@ -100,6 +101,10 @@ type registrationState struct {
 	sourceExists bool
 	canRegister  bool
 }
+
+// pveStorageAdminRole is what PVE requires before it lists backup archives. It
+// also allows deleting them.
+const pveStorageAdminRole = "PVEDatastoreAdmin"
 
 const maxRegistrationCheckResponseBytes = 8 * 1024
 
@@ -260,6 +265,17 @@ func (p *ProxmoxSetup) applyPVEACL(ctx context.Context, path string, principalFl
 	}
 }
 
+// dropPVEStorageAdmin takes the storage role back from this agent's own token.
+// The token is privilege-separated, so it is then left with the read-only roles
+// on /. The shared pulse-monitor@pve user is not touched: another Pulse server
+// or cluster member may rely on its grant, and a token never exceeds its own.
+func (p *ProxmoxSetup) dropPVEStorageAdmin(ctx context.Context, tokenID string) {
+	if out, err := p.collector.CommandCombinedOutput(ctx, "pveum", "acl", "delete", "/storage", "-token", tokenID, "-role", pveStorageAdminRole); err != nil {
+		p.logger.Warn().Err(err).Str("token_id", tokenID).Str("output", strings.TrimSpace(out)).
+			Msg("Could not remove PVEDatastoreAdmin from the Pulse token; check its permissions on /storage in Proxmox")
+	}
+}
+
 func (p *ProxmoxSetup) configurePVEPermissions(ctx context.Context, tokenID string) {
 	// Baseline: read-only access.
 	p.applyPVEACL(ctx, "/", "-user", proxmoxUserPVE, "PVEAuditor")
@@ -306,10 +322,18 @@ func (p *ProxmoxSetup) configurePVEPermissions(ctx context.Context, tokenID stri
 		}
 	}
 
+	if p.backupsFromPBS {
+		// A rotated token keeps the roles it already had.
+		if tokenID != "" {
+			p.dropPVEStorageAdmin(ctx, tokenID)
+		}
+		return
+	}
+
 	// Add PVEDatastoreAdmin on /storage for backup visibility (issue #1139)
-	p.applyPVEACL(ctx, "/storage", "-user", proxmoxUserPVE, "PVEDatastoreAdmin")
+	p.applyPVEACL(ctx, "/storage", "-user", proxmoxUserPVE, pveStorageAdminRole)
 	if tokenID != "" {
-		p.applyPVEACL(ctx, "/storage", "-token", tokenID, "PVEDatastoreAdmin")
+		p.applyPVEACL(ctx, "/storage", "-token", tokenID, pveStorageAdminRole)
 	}
 }
 
@@ -462,6 +486,14 @@ func (p *ProxmoxSetup) WithAgentID(agentID string) *ProxmoxSetup {
 // observer-specific credential file exists.
 func (p *ProxmoxSetup) WithFallbackStateDir(dir string) *ProxmoxSetup {
 	p.fallbackStateDir = strings.TrimSpace(dir)
+	return p
+}
+
+// WithBackupsFromPBS keeps the PVE token read-only on storage. PVE lists backup
+// archives only to a token that may also allocate and delete them, so this is
+// for owners whose backups Pulse already reads from a PBS connection.
+func (p *ProxmoxSetup) WithBackupsFromPBS(enabled bool) *ProxmoxSetup {
+	p.backupsFromPBS = enabled
 	return p
 }
 
@@ -722,6 +754,11 @@ func (p *ProxmoxSetup) runForType(ctx context.Context, ptype proxmoxProductType)
 			p.markTypeAsRegistered(ptype)
 		}
 		p.clearRegistrationBlockedMarker(ptype)
+		if ptype == proxmoxProductPVE && p.backupsFromPBS && !p.isUnprivileged() {
+			// The option can be turned on after registration. Setup is skipped
+			// here, so narrow the existing token now.
+			p.dropPVEStorageAdmin(ctx, fmt.Sprintf("%s!%s", proxmoxUserPVE, p.monitorTokenName()))
+		}
 		p.logger.Info().Str("type", string(ptype)).Msg("Proxmox type already registered, skipping")
 		return nil, nil
 	}

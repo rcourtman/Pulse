@@ -728,6 +728,7 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 			Logger:                    &logger,
 			EnableProxmox:             cfg.EnableProxmox,
 			ProxmoxType:               cfg.ProxmoxType,
+			ProxmoxBackupsFromPBS:     cfg.ProxmoxBackupsFromPBS,
 			EnableCommands:            cfg.EnableCommands,
 			EnableAPTUpdateChecks:     cfg.EnableAPTUpdateChecks,
 			EnableKernelInventory:     cfg.EnableKernelInventory,
@@ -1220,6 +1221,7 @@ type Config struct {
 	EnableKubernetes         bool
 	EnableProxmox            bool
 	ProxmoxType              string // "pve", "pbs", or "" for auto-detect
+	ProxmoxBackupsFromPBS    bool   // Keep the PVE token read-only on storage; a PBS connection supplies backups
 
 	// Auto-update
 	DisableAutoUpdate          bool
@@ -1359,6 +1361,7 @@ func loadConfig(args []string, getenv func(string) string) (Config, error) {
 	envEnableKubernetes := strings.TrimSpace(getenv("PULSE_ENABLE_KUBERNETES"))
 	envEnableProxmox := strings.TrimSpace(getenv("PULSE_ENABLE_PROXMOX"))
 	envProxmoxType := strings.TrimSpace(getenv("PULSE_PROXMOX_TYPE"))
+	envProxmoxBackupsFromPBS := strings.TrimSpace(getenv("PULSE_PROXMOX_BACKUPS_FROM_PBS"))
 	envDisableAutoUpdate := strings.TrimSpace(getenv("PULSE_DISABLE_AUTO_UPDATE"))
 	envDisableDockerUpdateChecks := strings.TrimSpace(getenv("PULSE_DISABLE_DOCKER_UPDATE_CHECKS"))
 	envDisableRegistryCredentials := strings.TrimSpace(getenv("PULSE_DISABLE_REGISTRY_CREDENTIALS"))
@@ -1480,6 +1483,7 @@ func loadConfig(args []string, getenv func(string) string) (Config, error) {
 	enableKubernetesFlag := fs.Bool("enable-kubernetes", defaultEnableKubernetes, "Enable Kubernetes Agent module")
 	enableProxmoxFlag := fs.Bool("enable-proxmox", defaultEnableProxmox, "Enable Proxmox mode (creates API token, registers node)")
 	proxmoxTypeFlag := fs.String("proxmox-type", envProxmoxType, "Proxmox type: pve or pbs (auto-detected if not specified)")
+	proxmoxBackupsFromPBSFlag := fs.Bool("proxmox-backups-from-pbs", utils.ParseBool(envProxmoxBackupsFromPBS), "Keep the Proxmox VE token read-only (PVEAuditor) on storage because Pulse already reads backups from a PBS connection. Backup archives on local PVE storage are then not listed")
 	disableAutoUpdateFlag := fs.Bool("disable-auto-update", utils.ParseBool(envDisableAutoUpdate), "Disable automatic updates")
 	disableDockerUpdateChecksFlag := fs.Bool("disable-docker-update-checks", utils.ParseBool(envDisableDockerUpdateChecks), "Disable Docker image update detection (avoids Docker Hub rate limits)")
 	disableRegistryCredentialsFlag := fs.Bool("disable-registry-credentials", utils.ParseBool(envDisableRegistryCredentials), "Do not read host Docker credentials (config.json / credential helpers) for registry update checks")
@@ -1691,6 +1695,7 @@ func loadConfig(args []string, getenv func(string) string) (Config, error) {
 		EnableKubernetes:           *enableKubernetesFlag,
 		EnableProxmox:              *enableProxmoxFlag,
 		ProxmoxType:                strings.TrimSpace(*proxmoxTypeFlag),
+		ProxmoxBackupsFromPBS:      *proxmoxBackupsFromPBSFlag,
 		DisableAutoUpdate:          *disableAutoUpdateFlag,
 		DisableDockerUpdateChecks:  *disableDockerUpdateChecksFlag,
 		DisableRegistryCredentials: *disableRegistryCredentialsFlag,

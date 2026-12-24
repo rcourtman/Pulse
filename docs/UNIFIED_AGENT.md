@@ -683,6 +683,7 @@ sudo chmod 0700 /usr/local/libexec/pulse-queue-depth
 | `--enable-kubernetes` | `PULSE_ENABLE_KUBERNETES` | Enable Kubernetes metrics | `false` (installer auto-detect if not configured) |
 | `--enable-proxmox` | `PULSE_ENABLE_PROXMOX` | Enable Proxmox integration | `false` |
 | `--proxmox-type` | `PULSE_PROXMOX_TYPE` | Proxmox type: `pve` or `pbs` | *(auto-detect)* |
+| `--proxmox-backups-from-pbs` | `PULSE_PROXMOX_BACKUPS_FROM_PBS` | Leave `PVEDatastoreAdmin` off this agent's Proxmox VE token because a PBS connection supplies backups. See [Keep the PVE token read-only](PBS.md#keep-the-pve-token-read-only) | `false` |
 | `--disable-cluster-peer-sensors` | `PULSE_DISABLE_CLUSTER_PEER_SENSORS` | Skip SSH sensor collection from Proxmox cluster peers | `false` |
 | `--enable-apt-update-checks` | `PULSE_ENABLE_APT_UPDATE_CHECKS` | Allow the local APT upgrade simulation and report its results to Pulse and configured observers | `false` |
 | `--enable-commands` | `PULSE_ENABLE_COMMANDS` | Enable Pulse command execution: Docker / Podman container actions from the UI (start/stop/restart/update), Patrol actions, starting a stopped Proxmox guest after an admin approves it, and Proxmox LXC Docker inventory (disabled by default) | `false` |

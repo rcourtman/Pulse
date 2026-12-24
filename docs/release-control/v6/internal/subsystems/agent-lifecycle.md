@@ -4853,6 +4853,16 @@ those checks without them. Administrator sessions keep the complete read.
    privilege-separated, and `PVEAuditor`, optional `PulseMonitor`, plus
    `/storage` `PVEDatastoreAdmin` grants must be mirrored to both
    `pulse-monitor@pve` and the concrete `pulse-monitor@pve!pulse-*` token id.
+   The one exception is the owner's local opt-in `--proxmox-backups-from-pbs` /
+   `PULSE_PROXMOX_BACKUPS_FROM_PBS`, off by default, for a node whose backups
+   Pulse reads from a PBS connection. With it on, setup grants no `/storage`
+   role and takes `PVEDatastoreAdmin` back from this agent's own token,
+   including when the node is already registered and setup is skipped. It must
+   never remove a grant from the shared `pulse-monitor@pve` user, which another
+   Pulse server or cluster member may rely on. No remote configuration or
+   server response turns it on or off. `scripts/install.sh` writes it into the
+   service arguments, and an update that does not name it keeps what is
+   installed (`PROXMOX_BACKUPS_EXPLICIT`).
    Runtime startup must preserve the token-optional path for already-installed
    non-enrollment agents; only enrollment mode may fail CLI configuration
    loading solely because no API token was supplied.

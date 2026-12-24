@@ -125,6 +125,9 @@ export const useNodeModalState = (props: NodeModalProps) => {
   const [agentInstallInsecure, setAgentInstallInsecureRaw] = createSignal(false);
   const [agentInstallEnableCommands, setAgentInstallEnableCommandsRaw] = createSignal(false);
   const [agentInstallUrl, setAgentInstallUrlRaw] = createSignal('');
+  // One choice for both assisted Proxmox VE paths: a PBS connection supplies
+  // backups, so the Pulse token stays read-only on storage.
+  const [pveBackupsFromPBS, setPveBackupsFromPBSRaw] = createSignal(false);
 
   const invalidateGeneratedAgentCommand = () => {
     setAgentInstallCommand('');
@@ -204,6 +207,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
         type,
         enableProxmox: true,
         enableCommands: agentInstallEnableCommands(),
+        ...(type === 'pve' && pveBackupsFromPBS() ? { backupsFromPBS: true } : {}),
         insecure: agentInstallInsecure(),
         ...(trimmedAgentUrl ? { agentUrl: trimmedAgentUrl } : {}),
       });
@@ -255,6 +259,18 @@ export const useNodeModalState = (props: NodeModalProps) => {
       formData().name?.trim() ?? '',
       quickSetupSettings(),
     ]);
+
+  const markQuickSetupOutdated = () => {
+    // The copied command still carries the earlier choices.
+    clearQuickSetupState();
+    setQuickSetupOutdated(true);
+  };
+
+  const setPveBackupsFromPBS = (value: boolean) => {
+    setPveBackupsFromPBSRaw(value);
+    invalidateGeneratedAgentCommand();
+    if (quickSetupBootstrap()) markQuickSetupOutdated();
+  };
 
   const loadQuickSetupBootstrap = async (
     type: 'pve' | 'pbs',
@@ -664,11 +680,8 @@ export const useNodeModalState = (props: NodeModalProps) => {
     const bootstrap = quickSetupBootstrap();
     if (bootstrap && guidedSetupMode() === 'auto') {
       const { type } = bootstrap.response;
-      if (bootstrap.cacheKey !== quickSetupCacheKey(type, type === 'pve')) {
-        // The copied command still carries the earlier choices.
-        clearQuickSetupState();
-        setQuickSetupOutdated(true);
-      }
+      const backupPerms = type === 'pve' && !pveBackupsFromPBS();
+      if (bootstrap.cacheKey !== quickSetupCacheKey(type, backupPerms)) markQuickSetupOutdated();
     }
     if (field === 'setupMode') {
       if (value !== 'auto') {
@@ -886,6 +899,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
     isEditingExistingNode,
     isTesting,
     loadingAgentCommand,
+    pveBackupsFromPBS,
     quickSetupExpiry,
     quickSetupExpiryLabel,
     guidedSetupMode,
@@ -895,6 +909,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
     setAgentInstallEnableCommands,
     setAgentInstallInsecure,
     setAgentInstallUrl,
+    setPveBackupsFromPBS,
     showTemperatureMonitoringSection,
     temperatureMonitoringEnabledValue,
     testResult,

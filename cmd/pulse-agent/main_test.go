@@ -3623,6 +3623,31 @@ func TestLoadConfigFailureLogsAreOptIn(t *testing.T) {
 	}
 }
 
+func TestLoadConfigProxmoxBackupsFromPBSIsOptIn(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		env  string
+		want bool
+	}{
+		{name: "default", want: false},
+		{name: "environment", env: "true", want: true},
+		{name: "flag", args: []string{"-proxmox-backups-from-pbs"}, want: true},
+		{name: "flag wins over environment", args: []string{"-proxmox-backups-from-pbs=false"}, env: "true", want: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := map[string]string{"PULSE_TOKEN": "test-token", "PULSE_PROXMOX_BACKUPS_FROM_PBS": tc.env}
+			cfg, err := loadConfig(tc.args, func(key string) string { return env[key] })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.ProxmoxBackupsFromPBS != tc.want {
+				t.Fatalf("ProxmoxBackupsFromPBS = %v, want %v", cfg.ProxmoxBackupsFromPBS, tc.want)
+			}
+		})
+	}
+}
+
 // Exercise the real startup, filesystem and verified TLS config transport, but
 // never start collectors, commands or updates on the test host.
 type identityWriteFixture struct {
