@@ -10,6 +10,7 @@ import { Button } from '@/components/shared/Button';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { UpgradeButtonLink } from '@/components/shared/UpgradeLink';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
+import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -59,6 +60,8 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
   const refresh = window.setInterval(() => {
     const resourceId = props.resourceId;
     if (!view()?.plan || draft() || busy() || document.hidden) return;
+    // The checks above speak of the same updates.
+    void patrolRoundsStore.refresh();
     void getPatrolUpdates(resourceId)
       .then((next) => {
         if (props.resourceId === resourceId && !draft() && !busy()) setView(next);

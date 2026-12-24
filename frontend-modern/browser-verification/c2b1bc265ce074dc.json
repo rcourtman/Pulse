@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "899b49d540c0aa9e9917734987e909a5076108b8",
+  "verified_at": "2026-12-24T00:31:52Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx": "63c227095c2d2a7459e249055f26ab90f8d0b1de587735e8364d541590f1e820"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "A container's Patrol tab while Patrol installs updates, and after it finished",
+    "No horizontal overflow, page errors or console errors"
+  ],
+  "interactions": [
+    "Opened a container's Patrol tab and left it open until the update finished",
+    "Checked that the security updates line changed together with the update schedule"
+  ]
+}

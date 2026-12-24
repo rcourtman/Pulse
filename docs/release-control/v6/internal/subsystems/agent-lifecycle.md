@@ -12933,8 +12933,11 @@ one minute, because APT works out the whole upgrade. Other operations keep 15
 seconds. A refusal is logged with its reason code and how long it took, without any
 package or path. When preparing typed action containment runs out of time, the agent
 tries again every two minutes instead of only when it next connects. Other failures
-wait for the next connection as before. Proof: `package_updates_test.go`,
-`server_websocket_test.go`, `proxmox_guest_start_collector_test.go`.
+wait for the next connection as before. A report whose update check ran out of time
+is made again after 5 minutes, then 10 and 20, and never waits longer than the 30
+minutes any other result stands. Proof: `package_updates_test.go`,
+`server_websocket_test.go`, `proxmox_guest_start_collector_test.go`,
+`container_package_updates_test.go`.
 
 ### The rounds reply names one machine once (23 December 2026)
 
