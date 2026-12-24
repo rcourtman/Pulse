@@ -4197,7 +4197,7 @@ func TestSendResolvedWebhookServiceTemplates(t *testing.T) {
 		if !strings.Contains(text, "Resolved") {
 			t.Errorf("expected 'Resolved' in text, got %q", text)
 		}
-		if !strings.Contains(text, "web-vm-01 on pve1 is now healthy") || strings.Contains(text, testAlert.Message) {
+		if !strings.Contains(text, "CPU alert for web-vm-01 on pve1 has cleared") || strings.Contains(text, testAlert.Message) {
 			t.Errorf("recovery text must describe recovery, not the original breach: %q", text)
 		}
 		if testAlert.Message != "CPU high on web-vm-01" {
@@ -4239,7 +4239,7 @@ func TestSendResolvedWebhookServiceTemplates(t *testing.T) {
 		}
 		embed := embeds[0].(map[string]any)
 		description, _ := embed["description"].(string)
-		if !strings.Contains(description, "web-vm-01 on pve1 is now healthy") || strings.Contains(description, testAlert.Message) {
+		if !strings.Contains(description, "CPU alert for web-vm-01 on pve1 has cleared") || strings.Contains(description, testAlert.Message) {
 			t.Errorf("recovery description must describe recovery, not the original breach: %q", description)
 		}
 		// Green color = 3066993
@@ -4588,7 +4588,7 @@ func TestRenderWebhookPayloadJSON_UsesResolvedServiceTemplate(t *testing.T) {
 		Type:         "cpu",
 		Duration:     "5m",
 		ResolvedAt:   time.Now().Format(time.RFC3339),
-		Message:      "vm-100 on pve-1 is now healthy",
+		Message:      "CPU alert for vm-100 on pve-1 has cleared",
 	}
 
 	payload, err := nm.renderWebhookPayloadJSON(webhook, data, webhookRenderModeResolved, func() ([]byte, error) {

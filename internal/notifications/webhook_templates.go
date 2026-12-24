@@ -152,7 +152,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 				]
 			}`,
 			ResolvedPayloadTemplate: `{
-				"text": "{{if .Mention}}{{.Mention | jsonString}} {{end}}Resolved: {{.ResourceName | jsonString}}",
+				"text": "{{if .Mention}}{{.Mention | jsonString}} {{end}}Resolved: {{.Message | jsonString}}",
 				"blocks": [
 					{{if .Mention}}{
 						"type": "section",

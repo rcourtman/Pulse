@@ -1962,8 +1962,8 @@ is still queued, gated on the firing receipt and sent, and PagerDuty still
 receives `resolve` for the alert's dedup key. Only the wording changes.
 `resolvedAlertMessage` gives the resolution's summary with the alert named
 ("Memory alert moved to pve1 (Host Agent). This is not a recovery: check the
-agent for the current reading.") in place of "<resource> on <node> is now
-healthy" for every templated webhook `.Message`. Grouped lists append the
+agent for the current reading.") in place of the ordinary recovery sentence for
+every templated webhook `.Message`. Grouped lists append the
 short outcome ("moved to pve1 (Host Agent)") to the moved entry. ntfy titles a
 single moved alert `MOVED: <resource>`. Email and Apprise title it `Pulse alert
 moved: <resource>` and add the summary after the breach message. For every
@@ -1989,8 +1989,21 @@ pins that the cause may only enter `resolved` and only with evidence.
 Verification: `resolved_handover_test.go` drives the firing, its receipt and
 the queued close through the normal entry points for ntfy, and renders Discord,
 both Teams cards, Mattermost, PagerDuty, a grouped Slack list, a grouped ntfy
-batch and email/Apprise content, plus the unchanged ordinary recovery wording
-and visuals.
+batch and email/Apprise content, plus the ordinary recovery wording and visuals.
+
+### A recovery names the alert that cleared
+
+A guest can have several alerts open, so clearing one says nothing about the
+others. An ordinary recovery therefore reads "Memory alert for pihole on pve has
+cleared" (`resolvedAlertMessage`) and never says that the resource is healthy.
+Grouped recoveries name each closed alert the same way ("Memory alert for pihole
+on pve", `resolvedAlertListEntry`). This covers ntfy and the `.Message` of every
+webhook template, custom ones included. Slack's top-level text, the only part a
+push notification shows, carries that sentence too. Email and Apprise give each
+closed alert's type and original message in the body. A machine back under the
+package-update limit keeps its own message. Titles, subjects, colours, receipts,
+grouping and the default JSON payload are unchanged. Proof:
+`internal/notifications/recovery_names_alert_test.go`.
 
 ### Default email subjects retain bounded resource and host identity
 

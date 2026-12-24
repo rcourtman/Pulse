@@ -39,7 +39,7 @@ func TestBuiltInWebhooksDescribeOfflineMachinePlainly(t *testing.T) {
 			}
 		})
 	}
-	if got := resolvedAlertMessage(offlineNodeAlert()); got != "pve1 is now healthy" {
+	if got := resolvedAlertMessage(offlineNodeAlert()); got != "Offline alert for pve1 has cleared" {
 		t.Errorf("recovery = %q", got)
 	}
 }

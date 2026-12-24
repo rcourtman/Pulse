@@ -1032,7 +1032,7 @@ parsing that text for recovery.
   "tenantName": "Acme Corp",
   "resource": "web-01",
   "node": "pve1",
-  "summary": "web-01 on pve1 is now healthy",
+  "summary": "CPU alert for web-01 on pve1 has cleared",
   "value": 95.2,
   "threshold": 90,
   "startedAt": "2026-06-10T14:03:00Z",

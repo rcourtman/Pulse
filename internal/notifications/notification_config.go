@@ -162,9 +162,21 @@ func moreAlerts(count int) string {
 	return fmt.Sprintf("%d more alert%s", count, pluralize(count))
 }
 
-// resolvedAlertMessage is the one-line account of a resolved alert. A close
-// that was not a recovery, such as a node alert that moved to the Pulse agent
-// now monitoring the machine, says what happened instead of "now healthy".
+// resolvedAlertLabel names an alert by what it was about, such as "Memory
+// alert". Types without their own display name are shown as plain words.
+func resolvedAlertLabel(alert *alerts.Alert) string {
+	label := strings.NewReplacer("-", " ", "_", " ").Replace(alertTypeDisplay(alert.Type))
+	if label == "" {
+		return "Alert"
+	}
+	return label + " alert"
+}
+
+// resolvedAlertMessage is the one-line account of a resolved alert. It names
+// the alert that cleared and never calls the resource healthy, because another
+// alert on it can still be open. A close that was not a recovery, such as a
+// node alert that moved to the Pulse agent now monitoring the machine, says
+// what happened instead.
 func resolvedAlertMessage(alert *alerts.Alert) string {
 	if summary := resolvedAlertNotRecoveredSummary(alert); summary != "" {
 		return summary
@@ -172,18 +184,14 @@ func resolvedAlertMessage(alert *alerts.Alert) string {
 	if alert.Type == "package-updates" {
 		return alert.Message
 	}
-	return alertNameOnNode(alert) + " is now healthy"
+	return resolvedAlertListEntry(alert) + " has cleared"
 }
 
 // resolvedAlertNotRecoveredSummary names the alert in its resolution summary,
 // so one of several closes for a machine says which alert moved. It is empty
 // for an ordinary recovery.
 func resolvedAlertNotRecoveredSummary(alert *alerts.Alert) string {
-	label := alertTypeDisplay(alert.Type)
-	if label != "" {
-		label += " alert"
-	}
-	return alert.Resolution.Describe(label)
+	return alert.Resolution.Describe(resolvedAlertLabel(alert))
 }
 
 // resolvedAlertVerb is what a title says happened to one resolved alert. Only a
@@ -215,7 +223,7 @@ func resolvedAlertListEntry(alert *alerts.Alert) string {
 	if alert.Type == "package-updates" && alert.Resolution == nil {
 		return alert.Message
 	}
-	entry := alertNameOnNode(alert)
+	entry := resolvedAlertLabel(alert) + " for " + alertNameOnNode(alert)
 	if outcome := alert.Resolution.Outcome(); outcome != "" {
 		entry += ", " + outcome
 	}
