@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { expect, test } from "@playwright/test";
+import { buildShowsFeature } from "./feature-release";
 import { createAuthenticatedStorageState } from "./helpers";
 
 const path = "/alerts/thresholds";
@@ -23,15 +24,16 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("normal builds leave the package rule out of alert settings", async ({
+test("only Preview builds offer the package rule in alert settings", async ({
   page,
 }) => {
   await page.goto(path);
   await expect(
     page.getByRole("button", { name: "Configure policies" }),
   ).toBeVisible();
-  await expect(page.getByRole("combobox", { name: label })).toHaveCount(0);
-  await expect(page.locator("#package-updates")).toHaveCount(0);
+  const count = (await buildShowsFeature(page, "softwareUpdates")) ? 1 : 0;
+  await expect(page.getByRole("combobox", { name: label })).toHaveCount(count);
+  await expect(page.locator("#package-updates")).toHaveCount(count);
 });
 
 test("a policy editor can save, reload and disable package alerts without installing an agent", async ({
