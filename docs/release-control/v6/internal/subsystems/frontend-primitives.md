@@ -8935,8 +8935,8 @@ load/error section owners plus
 `frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx` instead of
 carrying those panels inline. That card is a route-owned danger surface, not a
 global success badge: degraded retained terminal delivery state and unavailable
-health reads remain visible, while healthy and retry-pending state add no
-banner. Its operator copy stays centralized in
+health reads remain visible, as do deliveries still retrying after four failures,
+while healthy and first-retry state add no banner. Its operator copy stays centralized in
 `frontend-modern/src/utils/alertDestinationsPresentation.ts`. Future
 cleanup should extend the transport hook, config model, override hook, or
 destinations runtime hook based on the true owner, not move config control

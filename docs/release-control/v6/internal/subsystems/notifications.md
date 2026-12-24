@@ -774,8 +774,9 @@ or displayed a notification.
    `internal/notifications/delivery_health.go`. `ClassifyQueueHealth` is the
    single rule for whether configured destinations are reaching anyone, and it
    lives beside the queue that produces the counts so consumers cannot each
-   carry their own copy. Only terminal failed or dead-letter outcomes count as
-   unhealthy; recoverable retry attempts do not. A queue that cannot be read
+   carry their own copy. Failed and dead-letter outcomes count as unhealthy,
+   and so does a delivery still being retried after `retryingAttentionAttempts`
+   (four) failed attempts, at least 36 seconds in. Earlier retries do not. A queue that cannot be read
    reports `unavailable` and never `healthy`, because an unreadable queue must
    not be mistaken for successful delivery. `internal/api/alerting/notifications.go`
    delegates to this rule rather than reimplementing it, and `monitoring`
@@ -1374,7 +1375,12 @@ row still retained by the queue: `sent`, `failed`, and `cancelled` rows for
 seven days, dead-letter rows for 30 days, and nonterminal rows until they
 complete. The notification health API must report `degraded` when any retained
 `failed` or `dlq` row exists and `unavailable`, never healthy, when those
-counts cannot be read. Pending retries do not degrade health. The response
+counts cannot be read. It also reports `degraded`, with `deliveries_retrying` and a
+`retrying` count, while a pending or sending row has already failed four times.
+Retries now run for about half an hour before a dead letter, so waiting for the
+terminal state called an unreachable destination healthy all that time. The first
+three failures do not degrade health, and delivery or an operator retry clears it.
+Proof: `internal/notifications/delivery_health_test.go`. The response
 must expose fixed reason codes and retention metadata rather than raw queue
 errors or notification content.
 

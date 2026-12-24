@@ -10455,7 +10455,8 @@ normalization, so a cleared header is removed rather than sent empty.
 Its queue object reports `healthy`, `degraded`, or `unavailable`; includes
 retained status counts, `attention_required`, fixed `reason_codes`, and the
 seven-day completed/30-day dead-letter retention contract; and explicitly
-states that retry attempts do not affect health while terminal failures do.
+states that retry attempts and terminal failures affect health. `retrying` counts
+deliveries still being retried after four failed attempts, which also report `degraded`.
 Any retained `failed` or `dlq` row makes both queue and overall health false.
 A queue-stats read error also makes health false and must not expose the raw
 storage error. `frontend-modern/src/api/notifications.ts` owns normalization

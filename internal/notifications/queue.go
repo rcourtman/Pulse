@@ -1927,7 +1927,8 @@ func (nq *NotificationQueue) recordAuditWithExecutor(executor notificationAuditE
 // Sent, failed, and cancelled rows are retained for seven days; dead-letter
 // rows are retained for 30 days; pending and sending rows remain until they
 // reach a terminal state. Callers must not present these mixed retention
-// windows as a rate or as lifetime delivery history.
+// windows as a rate or as lifetime delivery history. "retrying" counts the
+// pending and sending rows that already failed retryingAttentionAttempts times.
 func (nq *NotificationQueue) GetQueueStats() (map[string]int, error) {
 	nq.mu.RLock()
 	defer nq.mu.RUnlock()
@@ -1936,12 +1937,14 @@ func (nq *NotificationQueue) GetQueueStats() (map[string]int, error) {
 		SELECT status, COUNT(*) as count,
 		SUM(CASE WHEN (status IN ('pending','sending') AND last_error=?) OR (status='pending' AND EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1)) THEN 1 ELSE 0 END),
 		SUM(CASE WHEN status IN ('failed','dlq') AND EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1) THEN 1 ELSE 0 END),
- SUM(CASE WHEN status='pending' AND last_error=? THEN 1 ELSE 0 END)
+ SUM(CASE WHEN status='pending' AND last_error=? THEN 1 ELSE 0 END),
+		SUM(CASE WHEN ((status='pending' AND attempts>=?) OR (status='sending' AND attempts>?)) AND COALESCE(last_error,'') NOT IN (?,?) AND NOT EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1) THEN 1 ELSE 0 END)
 		FROM notification_queue
 		GROUP BY status
 	`
 
-	rows, err := nq.db.Query(query, notificationSettlementPendingMessage, notificationOccurrencePendingMessage)
+	rows, err := nq.db.Query(query, notificationSettlementPendingMessage, notificationOccurrencePendingMessage,
+		retryingAttentionAttempts, retryingAttentionAttempts, notificationSettlementPendingMessage, notificationOccurrencePendingMessage)
 	if err != nil {
 		return nil, err
 	}
@@ -1951,13 +1954,16 @@ func (nq *NotificationQueue) GetQueueStats() (map[string]int, error) {
 	for rows.Next() {
 		var status string
 		var count int
-		var unsettled, acceptedTerminal, occurrencePending int
-		if err := rows.Scan(&status, &count, &unsettled, &acceptedTerminal, &occurrencePending); err != nil {
+		var unsettled, acceptedTerminal, occurrencePending, retrying int
+		if err := rows.Scan(&status, &count, &unsettled, &acceptedTerminal, &occurrencePending, &retrying); err != nil {
 			return nil, fmt.Errorf("scan notification queue statistics: %w", err)
 		}
 		stats[status] = count - acceptedTerminal
 		if occurrencePending > 0 {
 			stats["occurrence_pending"] += occurrencePending
+		}
+		if retrying > 0 {
+			stats["retrying"] += retrying
 		}
 		unsettled += acceptedTerminal
 		if unsettled > 0 {

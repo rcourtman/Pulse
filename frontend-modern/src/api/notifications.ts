@@ -127,6 +127,8 @@ export interface NotificationQueueHealth {
   sent: number;
   failed: number;
   deadLetter: number;
+  // Deliveries that failed repeatedly and are still being retried.
+  retrying?: number;
   healthy: boolean;
   status: NotificationQueueHealthStatus;
   attentionRequired: number;
@@ -423,6 +425,7 @@ export class NotificationsAPI {
     const sent = nonNegativeCount(queue.sent);
     const failed = nonNegativeCount(queue.failed);
     const deadLetter = nonNegativeCount(queue.dlq);
+    const retrying = nonNegativeCount(queue.retrying) ?? 0;
     const attentionRequired = nonNegativeCount(queue.attention_required);
     const completedRetentionDays = nonNegativeCount(queue.completed_retention_days);
     const deadLetterRetentionDays = nonNegativeCount(queue.dead_letter_retention_days);
@@ -433,9 +436,7 @@ export class NotificationsAPI {
       Array.isArray(queue.reason_codes) &&
       queue.reason_codes.every((reasonCode) => typeof reasonCode === 'string');
     const semanticsAreValid =
-      queue.counts_are_retention_bounded === true &&
-      queue.retry_attempts_affect_health === false &&
-      queue.terminal_failures_affect_health === true;
+      queue.counts_are_retention_bounded === true && queue.terminal_failures_affect_health === true;
     const availableFieldsAreValid =
       pending !== undefined &&
       sending !== undefined &&
@@ -452,21 +453,21 @@ export class NotificationsAPI {
       semanticsAreValid;
     const rawStatus = normalizeQueueHealthStatus(queue.status);
     const rawHealthy = typeof queue.healthy === 'boolean' ? queue.healthy : undefined;
-    const terminalFailureCount =
-      failed !== undefined && deadLetter !== undefined ? failed + deadLetter : undefined;
+    const problemCount =
+      failed !== undefined && deadLetter !== undefined ? failed + deadLetter + retrying : undefined;
     const statusIsConsistent =
       rawStatus === 'unavailable' ||
       (rawStatus === 'healthy' &&
         availableFieldsAreValid &&
         rawHealthy === true &&
-        terminalFailureCount === 0 &&
+        problemCount === 0 &&
         attentionRequired === 0) ||
       (rawStatus === 'degraded' &&
         availableFieldsAreValid &&
         rawHealthy === false &&
-        terminalFailureCount !== undefined &&
-        terminalFailureCount > 0 &&
-        attentionRequired === terminalFailureCount);
+        problemCount !== undefined &&
+        problemCount > 0 &&
+        attentionRequired === problemCount);
     const status = statusIsConsistent ? rawStatus : 'unavailable';
 
     const hasDestinationInventory =
@@ -507,6 +508,7 @@ export class NotificationsAPI {
         sent: sent ?? 0,
         failed: failed ?? 0,
         deadLetter: deadLetter ?? 0,
+        ...(retrying > 0 ? { retrying } : {}),
         healthy: status === 'healthy',
         status,
         attentionRequired: attentionRequired ?? 0,

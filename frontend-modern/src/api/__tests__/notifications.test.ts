@@ -334,6 +334,43 @@ describe('NotificationsAPI', () => {
     });
   });
 
+  it('reports deliveries that keep failing while they are retried', async () => {
+    const queue = {
+      pending: 2,
+      sending: 0,
+      sent: 0,
+      failed: 0,
+      dlq: 0,
+      retrying: 1,
+      healthy: false,
+      status: 'degraded',
+      attention_required: 1,
+      reason_codes: ['deliveries_retrying'],
+      completed_retention_days: 7,
+      dead_letter_retention_days: 30,
+      counts_are_retention_bounded: true,
+      retry_attempts_affect_health: true,
+      terminal_failures_affect_health: true,
+      failure_classes_7d: {
+        authentication: 0,
+        rate_limited: 0,
+        connectivity: 1,
+        tls: 0,
+        configuration: 0,
+        rejected: 0,
+        server_error: 0,
+        unknown: 0,
+      },
+      failure_classes_available: true,
+      failure_class_window_days: 7,
+    };
+    apiFetchJSONMock.mockResolvedValueOnce({ overall_healthy: false, queue } as any);
+
+    const health = await NotificationsAPI.getHealth();
+
+    expect(health.queue).toMatchObject({ status: 'degraded', attentionRequired: 1, retrying: 1 });
+  });
+
   it('fails closed when notification health fields are malformed', async () => {
     apiFetchJSONMock.mockResolvedValueOnce({
       overall_healthy: 'yes',

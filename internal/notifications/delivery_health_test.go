@@ -1,10 +1,13 @@
 package notifications
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestClassifyQueueHealthCountsOnlyTerminalOutcomes(t *testing.T) {
 	t.Parallel()
-	// Pending and sending entries are work in progress, and retries are
+	// Pending and sending entries are work in progress, and first retries are
 	// expected. Treating them as unhealthy would fire on every transient blip.
 	health := ClassifyQueueHealth(map[string]int{
 		string(QueueStatusPending): 12,
@@ -74,5 +77,68 @@ func TestDeliveryHealthOnNilManagerIsUnavailable(t *testing.T) {
 
 	if health := manager.DeliveryHealth(); health.Status != DeliveryUnavailable {
 		t.Errorf("Status = %q, want %q", health.Status, DeliveryUnavailable)
+	}
+}
+
+// A destination that cannot be reached is retried for about half an hour before
+// Pulse gives up on the delivery. Health must not call that time healthy, and
+// must not call a blip that the first retries get past a failure.
+func TestDeliveryStillRetryingIsNotHealthy(t *testing.T) {
+	t.Parallel()
+	queue, err := NewNotificationQueue(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = queue.Stop() })
+	next := time.Now().Add(time.Hour)
+	if err := queue.Enqueue(&QueuedNotification{
+		ID: "unreachable", Type: "webhook", Status: QueueStatusPending, NextRetryAt: &next, Config: []byte(`{}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	health := func() DeliveryHealth {
+		t.Helper()
+		stats, err := queue.GetQueueStats()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ClassifyQueueHealth(stats)
+	}
+	fail := func() {
+		t.Helper()
+		if err := queue.IncrementAttemptAndSetStatus("unreachable", QueueStatusSending); err != nil {
+			t.Fatal(err)
+		}
+	}
+	settle := func(status NotificationQueueStatus) {
+		t.Helper()
+		if err := queue.UpdateStatus("unreachable", status, "connection refused"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for attempt := 1; attempt < retryingAttentionAttempts; attempt++ {
+		fail()
+		settle(QueueStatusPending)
+		if got := health(); !got.Healthy {
+			t.Fatalf("after %d failed attempts: %+v, want healthy", attempt, got)
+		}
+	}
+	fail()
+	if got := health(); !got.Healthy {
+		t.Fatalf("while attempt %d runs: %+v, want healthy", retryingAttentionAttempts, got)
+	}
+	settle(QueueStatusPending)
+	for _, when := range []string{"waiting for the next retry", "during the next retry"} {
+		got := health()
+		if got.Status != DeliveryDegraded || got.Retrying != 1 || got.AttentionRequired != 1 ||
+			len(got.ReasonCodes) != 1 || got.ReasonCodes[0] != reasonDeliveriesRetrying {
+			t.Fatalf("%s: %+v, want one delivery that needs attention", when, got)
+		}
+		fail()
+	}
+	settle(QueueStatusSent)
+	if got := health(); !got.Healthy {
+		t.Fatalf("after delivery: %+v, want healthy", got)
 	}
 }

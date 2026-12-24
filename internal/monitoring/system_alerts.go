@@ -186,6 +186,7 @@ func (m *Monitor) projectNotificationDeliveryHealth(alertManager *alerts.Manager
 		Metadata: map[string]interface{}{
 			"deliveryStatus":    string(health.Status),
 			"failedDeliveries":  health.Failed,
+			"retryingCount":     health.Retrying,
 			"deadLetterCount":   health.DeadLetter,
 			"attentionRequired": health.AttentionRequired,
 			"reasonCodes":       health.ReasonCodes,
@@ -235,6 +236,11 @@ func notificationDeliveryAlertMessage(health notifications.DeliveryHealth) strin
 	}
 
 	switch {
+	case health.Failed+health.DeadLetter == 0 && health.Retrying > 0:
+		return fmt.Sprintf(
+			"Alert notifications are not reaching their destinations. %s failed repeatedly and Pulse is still trying. Check that the destination can be reached and its settings under Alerts, Notifications.",
+			pluralDeliveries(health.Retrying, "delivery", "deliveries"),
+		)
 	case health.Failed > 0 && health.DeadLetter > 0:
 		return fmt.Sprintf(
 			"Alert notifications are not reaching their destinations. %s and %s were not delivered. Check destination credentials and settings under Alerts, Notifications.",

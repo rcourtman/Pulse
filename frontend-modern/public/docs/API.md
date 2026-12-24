@@ -1408,14 +1408,17 @@ delivery for all resources.
 
 - `GET /api/notifications/health` (admin, `settings:read`; `settings:write` also accepted)
   - Queue health is `healthy` when no terminal failure or unsettled obligation
-    exists, `degraded` whenever any retained `failed` or `dlq` delivery exists,
+    exists, `degraded` whenever any retained `failed` or `dlq` delivery exists
+    or a delivery is still being retried after four failed attempts,
     and `unavailable` when queue state, saved notification configuration
     (`notification_configuration_unavailable`), storage bootstrap
     (`notification_storage_bootstrap_unavailable`), unsettled storage writes
     (`notification_storage_unsettled`), or alert occurrence state
-    (`occurrence_lifecycle_unavailable`) cannot be verified. Recoverable failed
-    attempts that returned to `pending` for retry do not degrade health.
-  - `queue.attention_required` counts retained `failed`, `dlq`,
+    (`occurrence_lifecycle_unavailable`) cannot be verified. The first three
+    failed attempts of a delivery do not degrade health.
+  - `queue.retrying` counts the `pending` and `sending` deliveries that already
+    failed at least four times (reason code `deliveries_retrying`).
+  - `queue.attention_required` counts retained `failed`, `dlq`, `retrying`,
     `settlement_pending`, and `occurrence_pending` obligations. `reason_codes`
     identifies those states without exposing notification content. Counts are
     retention-bounded (`completed_retention_days`: 7 for sent, failed, and

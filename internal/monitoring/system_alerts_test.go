@@ -33,6 +33,14 @@ func TestNotificationDeliveryAlertMessageNamesTheOutcome(t *testing.T) {
 			want: []string{"1 dead-lettered delivery", "gave up after repeated failures"},
 		},
 		{
+			name: "still retrying",
+			health: notifications.DeliveryHealth{
+				Status:   notifications.DeliveryDegraded,
+				Retrying: 1,
+			},
+			want: []string{"1 delivery failed repeatedly", "still trying"},
+		},
+		{
 			name: "both",
 			health: notifications.DeliveryHealth{
 				Status:     notifications.DeliveryDegraded,

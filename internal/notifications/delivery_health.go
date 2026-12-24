@@ -10,9 +10,11 @@ package notifications
 type DeliveryHealthStatus string
 
 const (
-	// DeliveryHealthy means no terminal delivery failure is retained.
+	// DeliveryHealthy means no terminal failure is retained and no delivery
+	// keeps failing.
 	DeliveryHealthy DeliveryHealthStatus = "healthy"
-	// DeliveryDegraded means retained failed or dead-lettered deliveries exist.
+	// DeliveryDegraded means deliveries failed, were dead-lettered, or keep
+	// failing while they are retried.
 	DeliveryDegraded DeliveryHealthStatus = "degraded"
 	// DeliveryUnavailable means the queue could not report, so delivery cannot
 	// be vouched for either way.
@@ -25,8 +27,15 @@ const (
 	NotificationReasonOccurrenceUnavailable       = "occurrence_lifecycle_unavailable"
 	reasonRetainedFailedDeliveries                = "retained_failed_deliveries"
 	reasonRetainedDeadLetterDeliveries            = "retained_dead_letter_deliveries"
+	reasonDeliveriesRetrying                      = "deliveries_retrying"
 	reasonQueueStatsUnavailable                   = "queue_stats_unavailable"
 )
+
+// retryingAttentionAttempts is how many failed attempts make a delivery that is
+// still being retried count as a problem. The fourth fails after 36 seconds at
+// the earliest and the next follows two minutes later, while Pulse gives up
+// only after about half an hour.
+const retryingAttentionAttempts = 4
 
 // DeliveryHealth is a content-free view of delivery outcomes. It carries no
 // destination, alert, or recipient identity.
@@ -36,16 +45,19 @@ type DeliveryHealth struct {
 	AttentionRequired int
 	ReasonCodes       []string
 	Failed            int
+	Retrying          int
 	DeadLetter        int
 }
 
 // ClassifyQueueHealth turns raw queue counts into the delivery verdict.
-// Recoverable provider retries deliberately do not count as delivery failure.
+// The first retries deliberately do not count as delivery failure, so a blip
+// stays quiet. A delivery that keeps failing does.
 // An unsettled local storage obligation instead makes authority unavailable
 // until settlement succeeds, without inventing a provider rejection.
 func ClassifyQueueHealth(stats map[string]int) DeliveryHealth {
 	failed := stats[string(QueueStatusFailed)]
 	deadLetter := stats[string(QueueStatusDLQ)]
+	retrying := stats["retrying"]
 	unsettled := stats["settlement_pending"]
 	occurrencePending := stats["occurrence_pending"]
 
@@ -56,6 +68,9 @@ func ClassifyQueueHealth(stats map[string]int) DeliveryHealth {
 	if deadLetter > 0 {
 		reasonCodes = append(reasonCodes, reasonRetainedDeadLetterDeliveries)
 	}
+	if retrying > 0 {
+		reasonCodes = append(reasonCodes, reasonDeliveriesRetrying)
+	}
 	if unsettled > 0 {
 		reasonCodes = append(reasonCodes, "notification_storage_unsettled")
 	}
@@ -63,13 +78,14 @@ func ClassifyQueueHealth(stats map[string]int) DeliveryHealth {
 	if occurrencePending > 0 {
 		reasonCodes = append(reasonCodes, NotificationReasonOccurrenceUnavailable)
 	}
-	attentionRequired := failed + deadLetter + unsettled + occurrencePending
+	attentionRequired := failed + deadLetter + retrying + unsettled + occurrencePending
 	health := DeliveryHealth{
 		Healthy:           attentionRequired == 0,
 		AttentionRequired: attentionRequired,
 		ReasonCodes:       reasonCodes,
 		Failed:            failed,
 		DeadLetter:        deadLetter,
+		Retrying:          retrying,
 	}
 	if unsettled > 0 || occurrencePending > 0 {
 		health.Status = DeliveryUnavailable

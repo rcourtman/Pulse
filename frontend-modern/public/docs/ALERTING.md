@@ -365,8 +365,9 @@ enabled destinations:
 
 - **Notification delivery needs attention:** Appears whenever Pulse retains any
   terminal **Failed** (retained for 7 days) or **Retries stopped**
-  (dead-lettered, retained for 30 days) delivery. Recoverable retry attempts do
-  not trigger this warning. Non-zero queue counts (**Failed**, **Retries
+  (dead-lettered, retained for 30 days) delivery, or is still retrying a
+  delivery that has failed four times. The first few retries do not trigger
+  this warning. Non-zero queue counts (**Failed**, **Retries
   stopped**, **Queued**, **Sending**, and **Sent**) appear as badges.
   On **Alerts → Notifications**, Pulse expands **Failure causes (last 7 days)**
   in descending count order with per-cause checks across all non-zero classes

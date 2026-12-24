@@ -4661,7 +4661,9 @@ rather than healthy, and give the operator a refresh action plus configuration
 and test guidance. Its warning copy must explain that expired delivery records
 are removed hourly and that, absent another terminal failure, the warning
 clears only after the last retained record reaches its configured retention
-limit. Recoverable retry attempts must not produce this warning.
+limit. A delivery's first three failed attempts must not produce this warning.
+From the fourth on it says how many deliveries Pulse is still retrying, and clears
+when they arrive.
 `frontend-modern/src/features/alerts/AlertDeliveryHealthCard.test.tsx` and
 `frontend-modern/src/features/alerts/__tests__/useAlertDestinationsTabState.test.tsx`
 are the focused render and runtime proofs for that operator surface.
