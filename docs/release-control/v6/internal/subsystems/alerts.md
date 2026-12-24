@@ -1047,6 +1047,9 @@ passes the old total.
 A container that Docker keeps restarting is not stopped, so an OOM kill there
 raises no alert of its own. The restart-loop alert names it as the cause when
 an OOM kill was reported inside the loop's window.
+Container state alerts are worded from the state and exit code, never from
+Docker's status line. That line counts time ("Exited (137) 4 minutes ago"),
+which is wrong once it is read later, and it can be empty.
 Backup-age alert attribution of an unlinked recovery rollup treats the
 subject ref's namespace field as a connection label, not a PBS namespace: it
 may match a candidate guest's instance or node only by exact normalized

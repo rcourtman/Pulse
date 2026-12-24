@@ -933,6 +933,8 @@ func (m *Manager) checkDockerContainerState(host models.DockerHost, container mo
 		return
 	}
 
+	condition := describeDockerContainerState(container)
+	summary := strings.TrimPrefix(strings.TrimPrefix(condition, "is "), "was ")
 	_, _ = m.evaluateCanonicalLifecycleAlert(canonicalLifecycleAlertParams{
 		Spec: spec,
 		Evidence: alertspecs.AlertEvidence{
@@ -948,13 +950,40 @@ func (m *Manager) checkDockerContainerState(host models.DockerHost, container mo
 		ResourceName:  containerName,
 		Node:          nodeName,
 		Instance:      instanceName,
-		Message:       fmt.Sprintf("Docker container '%s' is %s", containerName, strings.TrimSpace(container.Status)),
-		Summary:       capitalizeFirst(strings.TrimSpace(container.Status)),
+		Message:       fmt.Sprintf("Docker container '%s' %s", containerName, condition),
+		Summary:       capitalizeFirst(summary),
 		Metadata:      dockerContainerAlertMetadata(host, container, containerName),
 		AddToRecent:   true,
 		AddToHistory:  true,
 		DispatchAsync: true,
 	})
+}
+
+// describeDockerContainerState words a state alert from the state itself.
+// Docker's status line counts ("Exited (137) 4 minutes ago", "Up 2 hours
+// (Paused)"), so it is out of date in history and notifications, and the agent
+// sends it empty when the state changed while the container was being read.
+func describeDockerContainerState(container models.DockerContainer) string {
+	switch state := strings.ToLower(strings.TrimSpace(container.State)); state {
+	case "exited":
+		return fmt.Sprintf("exited with code %d", container.ExitCode)
+	case "restarting":
+		if container.OOMKilled != nil && *container.OOMKilled {
+			return "is restarting after running out of memory"
+		}
+		return fmt.Sprintf("is restarting after exiting with code %d", container.ExitCode)
+	case "created":
+		return "was created but has not started"
+	case "removing":
+		return "is being removed"
+	case "":
+		if status := strings.TrimSpace(container.Status); status != "" {
+			return "is " + status
+		}
+		return "is in an unknown state"
+	default:
+		return "is " + state
+	}
 }
 
 // dockerFinishedJobMaxRun is the longest a container may have run and still
