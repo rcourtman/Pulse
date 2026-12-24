@@ -1238,6 +1238,24 @@ func (a *MonitorAdapter) MetricsTargetForResource(resourceID string) *MetricsTar
 	return registry.MetricsTarget(resourceID)
 }
 
+// SourceIDs returns the IDs under which source reports each wanted canonical
+// resource in the current registry.
+func (a *MonitorAdapter) SourceIDs(source DataSource, wanted map[string]struct{}) map[string][]string {
+	registry := a.currentRegistry()
+	if registry == nil {
+		return nil
+	}
+	registry.mu.RLock()
+	defer registry.mu.RUnlock()
+	out := make(map[string][]string, len(wanted))
+	for sourceID, resourceID := range registry.bySource[source] {
+		if _, ok := wanted[resourceID]; ok {
+			out[resourceID] = append(out[resourceID], sourceID)
+		}
+	}
+	return out
+}
+
 // UnifiedResourceFreshness returns the most recent point at which the adapter
 // replaced or mutated its canonical registry contents.
 func (a *MonitorAdapter) UnifiedResourceFreshness() time.Time {

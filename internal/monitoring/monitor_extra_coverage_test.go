@@ -2273,8 +2273,9 @@ func TestMonitor_PruneDockerAlerts_Extra(t *testing.T) {
 	}
 	defer m.alertManager.Stop()
 
-	// Add an active alert for a non-existent docker host
+	// Add an active alert for a docker host that was removed
 	host := models.DockerHost{ID: "stale-host", DisplayName: "Stale Host"}
+	m.state.AddRemovedDockerHost(models.RemovedDockerHost{ID: host.ID, RemovedAt: time.Now()})
 	m.alertManager.HandleDockerHostOffline(host)
 	m.alertManager.HandleDockerHostOffline(host)
 	m.alertManager.HandleDockerHostOffline(host)

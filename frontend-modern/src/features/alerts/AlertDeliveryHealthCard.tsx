@@ -129,6 +129,7 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
     status: status(),
     failed: failed(),
     deadLetter: deadLetter(),
+    retrying: props.health?.retrying,
     completedRetentionDays: completedRetentionDays(),
     deadLetterRetentionDays: deadLetterRetentionDays(),
     failureClasses7d: props.health?.failureClasses7d,

@@ -144,6 +144,7 @@ export interface AlertConfig {
   dockerMutedContainerHosts?: Record<string, boolean>;
   dockerIgnoredContainerPrefixes?: string[];
   ignoredGuestPrefixes?: string[];
+  vmMemoryAlertsIncludeCache?: boolean;
   guestTagWhitelist?: string[];
   guestTagBlacklist?: string[];
   pmgDefaults?: PMGThresholdDefaults;

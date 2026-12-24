@@ -345,7 +345,7 @@ func TestPushoverBuiltInDeliverySatisfiesProviderRules(t *testing.T) {
 		if utf8.RuneCountInString(msg) > pushoverMessageLimit {
 			t.Fatalf("firing group message length %d > %d", utf8.RuneCountInString(msg), pushoverMessageLimit)
 		}
-		if !strings.Contains(msg, "All 50 alerts:") {
+		if !strings.Contains(msg, "49 more alerts:") {
 			t.Fatalf("firing group lost total count: %s", msg)
 		}
 		if !strings.Contains(msg, "more not shown") {

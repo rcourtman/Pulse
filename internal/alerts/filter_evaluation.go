@@ -23,6 +23,7 @@ type guestMetrics struct {
 	MemUsage          float64 // Memory usage percentage
 	DiskUsage         float64 // Disk usage percentage
 	MemoryUnavailable bool
+	MemoryCountsCache bool
 	DiskUnavailable   bool
 	DiskRead          int64 // Bytes/s
 	DiskWrite         int64 // Bytes/s
@@ -59,7 +60,7 @@ func evaluateGuestCondition(metrics guestMetrics, condition FilterCondition) boo
 		case "cpu":
 			value = metrics.CPU
 		case "memory":
-			if metrics.MemoryUnavailable {
+			if metrics.MemoryUnavailable || metrics.MemoryCountsCache {
 				return false
 			}
 			value = metrics.MemUsage

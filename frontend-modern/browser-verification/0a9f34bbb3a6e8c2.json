@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "67806c358d9dc64a1580abcca86971c7efcb710a",
+  "verified_at": "2026-12-24T18:34:02Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/useAlertOverridesState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/useAlertOverridesState.ts": "4f62300376bb9bf5ee16214d2a64db6d0ba2f5cb142820864689506c05f97f30"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/vmware"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "The Proxmox tab lists the 76 Proxmox VMs and no vSphere or other platform's VMs",
+    "The vSphere tab still lists its 16 VMs",
+    "No horizontal overflow and no page errors at either width"
+  ],
+  "interactions": [
+    "Opened both threshold tabs with every row in the page",
+    "Searched the Proxmox tab for a guest"
+  ]
+}
