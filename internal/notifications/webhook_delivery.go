@@ -648,7 +648,11 @@ func (n *NotificationManager) sendResolvedWebhookNtfy(webhook WebhookConfig, ale
 
 	// Fit before signing so the signature covers the exact bytes ntfy receives.
 	payload := fitNtfyBody([]byte(body.String()))
-	req, err := http.NewRequest(method, webhook.URL, bytes.NewReader(payload))
+	targetURL, err := securityutil.NormalizeAbsoluteHTTPURL(webhook.URL)
+	if err != nil {
+		return FailfWithClass(NotificationFailureConfiguration, "failed to normalize ntfy request URL: %w", err)
+	}
+	req, err := securityutil.NewValidatedRequestWithContext(context.Background(), method, targetURL, bytes.NewReader(payload))
 	if err != nil {
 		return FailfWithClass(NotificationFailureConfiguration, "failed to create ntfy request: %w", err)
 	}
