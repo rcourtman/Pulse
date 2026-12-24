@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "9661f28d0d6fa502af6e4f1cc3ff4f1231a78428",
+  "verified_at": "2026-12-24T03:27:58Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/nodes.ts",
+    "frontend-modern/src/components/Settings/NodeModalSetupGuideSection.tsx",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/nodes.ts": "a70ccd8fa05fd74b60941fdc1c620e4815d87acd4c23b4a65213f7d47dee37b8",
+    "frontend-modern/src/components/Settings/NodeModalSetupGuideSection.tsx": "a89faa0d7cc36d0aabbaaf9f60868cfb67ae553eaaf159ce2ebd219ccc984a31",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts": "d96936735e5412f2182bcc71774e0f3ee7607ee07b32c95f14de6c306f0149c1"
+  },
+  "routes": [
+    "/settings/infrastructure?add=pve"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production builds of the base and of this change, served offline with stubbed APIs. Chromium 141 at 1440x1000 in light and WebKit 26.0 at 390x844 in dark with touch. No page errors and no page-level horizontal overflow on either setup path.",
+    "Connect via API: the new choice is offered once, is off by default, and sits between the instruction and the copy button. The permission list reads PVEAuditor, guest agent access and backup visibility while it is off, and drops backup visibility when it is on (seen at 1440px).",
+    "Choice changed after a command was copied: the copied command is cleared and the page asks to copy it again.",
+    "Host Telemetry Agent: the same choice sits with the other install options and keeps the value chosen on the API path. The base build offers neither.",
+    "Stubbed evidence only: no real Pulse server, Proxmox node, token or role was used."
+  ],
+  "interactions": [
+    "Entered an endpoint URL and copied the API setup command with the choice off (request sent backupPerms true), ticked it and copied again (backupPerms false).",
+    "Switched to Host Telemetry Agent and copied the install command: the request sent backupsFromPBS true and the returned command, carrying --proxmox-backups-from-pbs, was copied. The token dialog opened as before."
+  ]
+}

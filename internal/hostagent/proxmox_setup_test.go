@@ -951,6 +951,94 @@ func TestProxmoxSetup_SetupPVETokenUsesPrivilegeSeparatedTokenACLs(t *testing.T)
 	}
 }
 
+// With backups read from PBS the token gets the read-only roles only. The role a
+// rotated token already had is dropped, and the user shared with other Pulse
+// servers and cluster members is left as it is.
+func TestProxmoxSetup_BackupsFromPBSKeepsTokenReadOnlyOnStorage(t *testing.T) {
+	mc := &mockCollector{}
+	var calls []commandCall
+	mc.commandCombinedOutputFn = func(ctx context.Context, name string, arg ...string) (string, error) {
+		calls = append(calls, newCommandCall(name, arg...))
+		if name == "pveum" && len(arg) > 2 && arg[1] == "token" && arg[2] == "add" {
+			return "│ value │ pve-token-value │", nil
+		}
+		return "", nil
+	}
+	p := (&ProxmoxSetup{logger: zerolog.Nop(), collector: mc}).WithBackupsFromPBS(true)
+
+	tokenID, _, err := p.setupPVEToken(context.Background(), "pulse-node-1")
+	if err != nil {
+		t.Fatalf("setupPVEToken() error = %v", err)
+	}
+	for _, role := range []string{"PVEAuditor", proxmoxMonitorRole} {
+		if !hasCommandCall(calls, "pveum", "aclmod", "/", "-token", tokenID, "-role", role) {
+			t.Fatalf("token is missing %s; calls=%#v", role, calls)
+		}
+	}
+	if !hasCommandCall(calls, "pveum", "acl", "delete", "/storage", "-token", tokenID, "-role", "PVEDatastoreAdmin") {
+		t.Fatalf("token keeps an earlier storage role; calls=%#v", calls)
+	}
+	for _, call := range calls {
+		line := fmt.Sprintf("%v", call)
+		if strings.Contains(line, "aclmod /storage") {
+			t.Fatalf("storage role was granted: %s", line)
+		}
+		if strings.Contains(line, "acl delete") && strings.Contains(line, "-user") {
+			t.Fatalf("the shared user was changed: %s", line)
+		}
+	}
+}
+
+// The option can be turned on after registration, when setup itself is skipped.
+func TestProxmoxSetup_BackupsFromPBSNarrowsRegisteredToken(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		option bool
+		uid    int
+		want   bool
+	}{
+		{name: "on", option: true, uid: 0, want: true},
+		{name: "off", option: false, uid: 0, want: false},
+		{name: "on without root", option: true, uid: 1000, want: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"registered":true}`))
+			}))
+			defer server.Close()
+
+			mc := &mockCollector{}
+			mc.statFn = func(string) (os.FileInfo, error) { return nil, nil }
+			mc.dialTimeoutFn = func(string, string, time.Duration) (net.Conn, error) {
+				return &mockConn{localAddr: &net.UDPAddr{IP: net.ParseIP("10.0.0.1")}}, nil
+			}
+			var calls []commandCall
+			mc.commandCombinedOutputFn = func(ctx context.Context, name string, arg ...string) (string, error) {
+				calls = append(calls, newCommandCall(name, arg...))
+				return "", nil
+			}
+			p := NewProxmoxSetup(zerolog.Nop(), server.Client(), &uidOverrideCollector{SystemCollector: mc, uid: tc.uid},
+				server.URL, "token", "pve", "host", "", "", false).WithBackupsFromPBS(tc.option)
+			p.retryBackoffs = []time.Duration{}
+
+			if res, err := p.runForType(context.Background(), "pve"); err != nil || res != nil {
+				t.Fatalf("runForType() = %v, %v; want the registered node skipped", res, err)
+			}
+			tokenID := fmt.Sprintf("%s!%s", proxmoxUserPVE, p.monitorTokenName())
+			got := hasCommandCall(calls, "pveum", "acl", "delete", "/storage", "-token", tokenID, "-role", "PVEDatastoreAdmin")
+			if got != tc.want {
+				t.Fatalf("token narrowed = %v, want %v; calls=%#v", got, tc.want, calls)
+			}
+			for _, call := range calls {
+				if strings.Contains(fmt.Sprintf("%v", call), "aclmod") {
+					t.Fatalf("a registered node was granted a role: %#v", call)
+				}
+			}
+		})
+	}
+}
+
 func TestPrivProbeRoleName_Sanitizes(t *testing.T) {
 	got := privProbeRoleName("VM.GuestAgent.Audit")
 	if got != "PulseTmpPrivCheck_VM_GuestAgent_Audit" {

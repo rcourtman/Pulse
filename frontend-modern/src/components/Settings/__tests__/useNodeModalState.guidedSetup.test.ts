@@ -94,6 +94,29 @@ describe('useNodeModalState assisted setup', () => {
     expect(state.quickSetupOutdated()).toBe(false);
   });
 
+  it('asks for a new command when the backup source changes after copying', async () => {
+    const state = mount('pve');
+    state.updateField('host', 'https://pve1:8006');
+    await state.copyQuickSetupCommand('pve', !state.pveBackupsFromPBS(), 'Copied');
+    expect(NodesAPI.getProxmoxSetupCommand).toHaveBeenLastCalledWith(
+      expect.objectContaining({ backupPerms: true }),
+    );
+
+    state.setPveBackupsFromPBS(true);
+    expect(state.quickSetupCommandReady()).toBe(false);
+    expect(state.quickSetupOutdated()).toBe(true);
+
+    await state.copyQuickSetupCommand('pve', !state.pveBackupsFromPBS(), 'Copied');
+    expect(NodesAPI.getProxmoxSetupCommand).toHaveBeenLastCalledWith(
+      expect.objectContaining({ backupPerms: false }),
+    );
+    expect(state.quickSetupOutdated()).toBe(false);
+
+    // An unrelated edit that changes nothing must not discard the new command.
+    state.updateField('host', 'https://pve1:8006');
+    expect(state.quickSetupOutdated()).toBe(false);
+  });
+
   it('is guided only while adding with an assisted token setup', () => {
     const state = mount('pve');
     expect(state.guidedSetupMode()).toBe('auto');

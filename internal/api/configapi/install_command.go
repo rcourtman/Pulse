@@ -10,6 +10,7 @@ type AgentInstallCommandOptions struct {
 	InstallType        string
 	IncludeInstallType bool
 	EnableCommands     bool
+	BackupsFromPBS     bool
 	Insecure           bool
 }
 
@@ -31,6 +32,9 @@ func BuildProxmoxAgentInstallCommand(opts AgentInstallCommandOptions) string {
 	args := " --url " + posixShellQuote(baseURL) + " --enable-proxmox"
 	if opts.IncludeInstallType {
 		args += " --proxmox-type " + posixShellQuote(opts.InstallType)
+	}
+	if opts.BackupsFromPBS {
+		args += " --proxmox-backups-from-pbs"
 	}
 	if opts.EnableCommands {
 		args += " --enable-commands"

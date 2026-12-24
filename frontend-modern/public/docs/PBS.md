@@ -47,6 +47,41 @@ that Pulse cannot read.
 Add a host agent only for extra local telemetry such as SMART and temperatures.
 See [Agent Security](AGENT_SECURITY.md#proxmox-deployment-choices).
 
+#### Keep the PVE token read-only
+
+Proxmox VE lists backup archives only to a token that may also allocate and
+delete them, so assisted setup gives the Pulse token `PVEDatastoreAdmin` on
+`/storage`. If a direct PBS connection already supplies your backups, you can
+leave that role out. The token then keeps `PVEAuditor` and the guest monitoring
+role.
+
+| Setup | How to choose it |
+|---|---|
+| Proxmox VE connection dialog | Tick **Pulse reads my backups from a PBS connection** before copying the command |
+| Agent installer (`install.sh`) | Add `--proxmox-backups-from-pbs` |
+| Agent run without the installer | `--proxmox-backups-from-pbs` or `PULSE_PROXMOX_BACKUPS_FROM_PBS=true` |
+| Pulse server installer on a Proxmox VE host | Set `PULSE_AUTO_BACKUP_PERMS=false` |
+
+It is off by default. Before you turn it on:
+
+- Pulse then does not list archives kept on Proxmox VE storage, such as local
+  `vzdump` files. It shows the backups held on PBS.
+- Pulse does not check that a PBS connection exists. Add it first.
+- Each agent changes only its own token. In a cluster, set the option on every
+  Proxmox VE agent.
+- An agent that is already registered drops the role the next time it starts
+  with the option, if it runs as root. The `pulse-monitor@pve` user keeps its
+  role, because another Pulse server or node may use it. The token cannot use a
+  role that it does not hold itself.
+- `install.sh --update` keeps the choice. A full reinstall must name it again.
+- `--proxmox-backups-from-pbs=false` stops leaving the role out, but does not
+  give it back to an agent that is already registered. To restore it on that
+  node, run this as root with the token ID shown in Proxmox:
+
+  ```bash
+  pveum aclmod /storage -token 'pulse-monitor@pve!<token-name>' -role PVEDatastoreAdmin
+  ```
+
 ---
 
 ## Setting Up Direct PBS Connection

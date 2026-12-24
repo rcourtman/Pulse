@@ -3849,6 +3849,9 @@ func (h *ConfigHandlers) generateOrLoadSSHKey(sshDir, privateKeyPath, publicKeyP
 type AgentInstallCommandRequest struct {
 	Type           string `json:"type"` // "pve", "pbs", or "host"
 	EnableCommands bool   `json:"enableCommands,omitempty"`
+	// BackupsFromPBS (pve only) keeps the agent-created token read-only on
+	// storage because a PBS connection already supplies backup state.
+	BackupsFromPBS bool   `json:"backupsFromPBS,omitempty"`
 	Insecure       bool   `json:"insecure,omitempty"`
 	AgentURL       string `json:"agentUrl,omitempty"` // optional Agent->Pulse URL override
 	Name           string `json:"name,omitempty"`     // optional token name (host installs)
@@ -3906,6 +3909,11 @@ func (h *ConfigHandlers) handleAgentInstallCommand(w http.ResponseWriter, r *htt
 	// further grant: a token cannot hand out agent:exec unless it holds that
 	// scope itself. Sessions carry no scopes and pass.
 	if req.EnableCommands && !apihttp.EnsureScope(w, r, config.ScopeAgentExec) {
+		return
+	}
+
+	if req.BackupsFromPBS && !strings.EqualFold(strings.TrimSpace(req.Type), "pve") {
+		http.Error(w, "backupsFromPBS is only supported for type 'pve'", http.StatusBadRequest)
 		return
 	}
 
@@ -3975,6 +3983,7 @@ func (h *ConfigHandlers) handleAgentInstallCommand(w http.ResponseWriter, r *htt
 		InstallType:        installType,
 		IncludeInstallType: true,
 		EnableCommands:     req.EnableCommands,
+		BackupsFromPBS:     req.BackupsFromPBS,
 		Insecure:           req.Insecure,
 	})
 

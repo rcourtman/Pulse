@@ -215,6 +215,19 @@ func TestBuildProxmoxAgentInstallCommand_IncludesCommandsWhenRequested(t *testin
 	require.Contains(t, command, `rmdir -- "$token_dir"`)
 }
 
+func TestBuildProxmoxAgentInstallCommand_IncludesBackupsFromPBSOnlyWhenRequested(t *testing.T) {
+	opts := agentInstallCommandOptions{
+		BaseURL:            "https://pulse.example.com/",
+		Token:              "token-123",
+		InstallType:        "pve",
+		IncludeInstallType: true,
+	}
+	require.NotContains(t, buildProxmoxAgentInstallCommand(opts), "--proxmox-backups-from-pbs")
+
+	opts.BackupsFromPBS = true
+	require.Contains(t, buildProxmoxAgentInstallCommand(opts), "--proxmox-backups-from-pbs")
+}
+
 func TestBuildContainerRuntimeAgentInstallCommand_UsesLifecycleTransport(t *testing.T) {
 	command := buildContainerRuntimeAgentInstallCommand("https://pulse.example.com/base", "token-123", true)
 

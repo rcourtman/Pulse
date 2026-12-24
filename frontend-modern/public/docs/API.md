@@ -1259,6 +1259,11 @@ Add `"enableCommands": true` only when the agent should accept commands. An API
 token must itself hold `agent:exec` to ask for it, otherwise the request fails
 with HTTP 403 `missing_scope`.
 
+Add `"backupsFromPBS": true` with `type` `pve` when a PBS connection supplies your
+backups. The command then carries `--proxmox-backups-from-pbs`, which leaves
+`PVEDatastoreAdmin` off the agent's Proxmox VE token. Other types return HTTP 400.
+See [Keep the PVE token read-only](PBS.md#keep-the-pve-token-read-only).
+
 ### Discovery
 `GET /api/discover` (admin, `settings:write`)
 Returns the last cached network discovery result from the background discovery service. It does not scan.

@@ -80,4 +80,28 @@ describe('useNodeModalState host telemetry agent pre-generation controls', () =>
       agentUrl: 'https://10.0.0.5:7655',
     });
   });
+
+  it('asks for a read-only storage token only for PVE and only when chosen', async () => {
+    const state = mount('pve');
+    expect(state.pveBackupsFromPBS()).toBe(false);
+    await state.copyProxmoxAgentInstallCommand('pve', 'Copied');
+    expect(state.agentInstallCommand()).not.toBe('');
+
+    state.setPveBackupsFromPBS(true);
+    expect(state.agentInstallCommand()).toBe('');
+
+    await state.copyProxmoxAgentInstallCommand('pve', 'Copied');
+    expect(NodesAPI.getAgentInstallCommand).toHaveBeenLastCalledWith({
+      type: 'pve',
+      enableProxmox: true,
+      enableCommands: false,
+      backupsFromPBS: true,
+      insecure: false,
+    });
+
+    await state.copyProxmoxAgentInstallCommand('pbs', 'Copied');
+    expect(vi.mocked(NodesAPI.getAgentInstallCommand).mock.lastCall?.[0]).not.toHaveProperty(
+      'backupsFromPBS',
+    );
+  });
 });

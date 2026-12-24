@@ -3286,7 +3286,10 @@ Generated Proxmox setup-script, runtime host-agent setup, and installer
 auto-registration changes that affect backup visibility permissions are
 storage/recovery-adjacent: optional PVE `/storage` grants must remain effective
 for privilege-separated tokens by assigning the same `PVEDatastoreAdmin` role to
-both the service user and the concrete token id.
+both the service user and the concrete token id. An owner whose backups come from
+a PBS connection may leave that role off the token. Archives on Proxmox VE storage
+are then not listed, and no surface may read their absence as proof that no
+backup exists.
 Generated PVE setup-script smoke checks must run after those concrete token
 grants have been applied and must not skip or reorder the optional `/storage`
 backup-visibility grant path. If the smoke check fails, the script may fall
