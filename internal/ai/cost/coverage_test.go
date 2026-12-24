@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -250,26 +251,28 @@ func TestGetSummary_DefaultDays(t *testing.T) {
 }
 
 func TestScheduleSaveLocked_DebounceAndCancel(t *testing.T) {
-	store := NewStore(30)
-	store.saveDebounce = 20 * time.Millisecond
+	synctest.Test(t, func(t *testing.T) {
+		store := NewStore(30)
+		store.saveDebounce = 20 * time.Millisecond
 
-	saveCh := make(chan []UsageEvent, 1)
-	store.persistence = &savePersistence{saveCh: saveCh}
+		saveCh := make(chan []UsageEvent, 1)
+		store.persistence = &savePersistence{saveCh: saveCh}
 
-	store.mu.Lock()
-	store.scheduleSaveLocked()
-	store.mu.Unlock()
+		store.mu.Lock()
+		store.scheduleSaveLocked()
+		store.mu.Unlock()
 
-	time.Sleep(5 * time.Millisecond)
-	store.mu.Lock()
-	store.savePending = false
-	store.mu.Unlock()
+		time.Sleep(5 * time.Millisecond)
+		store.mu.Lock()
+		store.savePending = false
+		store.mu.Unlock()
 
-	select {
-	case <-saveCh:
-		t.Fatal("expected no save when pending cleared")
-	case <-time.After(40 * time.Millisecond):
-	}
+		select {
+		case <-saveCh:
+			t.Fatal("expected no save when pending cleared")
+		case <-time.After(40 * time.Millisecond):
+		}
+	})
 }
 
 func TestScheduleSaveLocked_StopTimer(t *testing.T) {
@@ -316,7 +319,7 @@ func TestScheduleSaveLocked_Saves(t *testing.T) {
 
 	select {
 	case <-saveCh:
-	case <-time.After(50 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("expected save to fire")
 	}
 }

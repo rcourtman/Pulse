@@ -46,6 +46,7 @@ type QueryService struct {
 	providerGeneration  uint64
 	stateProvider       SnapshotProvider
 	tenantStateProvider TenantStateProvider
+	tenantStorage       func(orgID string) bool
 	actionAvailability  actionlifecycle.AvailabilityChecker
 }
 
@@ -193,6 +194,15 @@ func (h *QueryService) SetTenantStateProvider(provider TenantStateProvider) {
 	h.cacheMu.Lock()
 	h.registryCache = make(map[string]registryCacheEntry)
 	h.cacheMu.Unlock()
+}
+
+// SetTenantStorageGate sets who decides that an organization's store may be
+// opened. Opening one creates its directory, so a request still running when
+// the organization is deleted must not open it again.
+func (h *QueryService) SetTenantStorageGate(accepts func(orgID string) bool) {
+	h.providerMu.Lock()
+	h.tenantStorage = accepts
+	h.providerMu.Unlock()
 }
 
 // SetActionAvailabilityChecker configures the read-only projection of action
@@ -1577,6 +1587,14 @@ func (h *QueryService) getStore(orgID string) (unified.ResourceStore, error) {
 	value, err, _ := h.storeOpening.Do(key, func() (any, error) {
 		if store, ok := lookup(); ok {
 			return store, nil
+		}
+		// Deletion closes this gate before CloseTenantStore waits for the
+		// lifecycle lock held here, so an open is either refused or evicted.
+		h.providerMu.RLock()
+		accepts := h.tenantStorage
+		h.providerMu.RUnlock()
+		if accepts != nil && key != "default" && !accepts(key) {
+			return nil, fmt.Errorf("organization %q has no storage to open", key)
 		}
 		open := h.openStore
 		if open == nil {

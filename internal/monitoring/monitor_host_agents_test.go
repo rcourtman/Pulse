@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	gorillaws "github.com/gorilla/websocket"
@@ -8628,57 +8629,60 @@ func publishedAgentCPU(t *testing.T, store *countingResourceStore) float64 {
 // publishes the latest state (#2199).
 func TestAgentReportRefreshFoldsReportsWithinWindow(t *testing.T) {
 	t.Parallel()
-	const window = 500 * time.Millisecond
-	m, store := newAgentReportThrottleMonitor(t, window)
+	synctest.Test(t, func(t *testing.T) {
+		const window = 500 * time.Millisecond
+		m, store := newAgentReportThrottleMonitor(t, window)
 
-	reportAgentCPU(m, 10)
-	if got := store.getAll.Load(); got != 1 {
-		t.Fatalf("refreshes after the leading report = %d, want 1", got)
-	}
-	if got := publishedAgentCPU(t, store); got != 10 {
-		t.Fatalf("leading report published CPU %v, want 10", got)
-	}
+		reportAgentCPU(m, 10)
+		if got := store.getAll.Load(); got != 1 {
+			t.Fatalf("refreshes after the leading report = %d, want 1", got)
+		}
+		if got := publishedAgentCPU(t, store); got != 10 {
+			t.Fatalf("leading report published CPU %v, want 10", got)
+		}
 
-	for cpu := 20.0; cpu <= 60; cpu += 10 {
-		reportAgentCPU(m, cpu)
-	}
-	if got := store.getAll.Load(); got != 1 {
-		t.Fatalf("refreshes during the window = %d, want the burst deferred", got)
-	}
+		for cpu := 20.0; cpu <= 60; cpu += 10 {
+			reportAgentCPU(m, cpu)
+		}
+		if got := store.getAll.Load(); got != 1 {
+			t.Fatalf("refreshes during the window = %d, want the burst deferred", got)
+		}
 
-	deadline := time.Now().Add(5 * time.Second)
-	for store.getAll.Load() < 2 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if got := store.getAll.Load(); got != 2 {
-		t.Fatalf("refreshes after the window = %d, want one trailing refresh", got)
-	}
-	if got := publishedAgentCPU(t, store); got != 60 {
-		t.Fatalf("trailing refresh published CPU %v, want the latest report's 60", got)
-	}
+		time.Sleep(window)
+		synctest.Wait()
+		if got := store.getAll.Load(); got != 2 {
+			t.Fatalf("refreshes after the window = %d, want one trailing refresh", got)
+		}
+		if got := publishedAgentCPU(t, store); got != 60 {
+			t.Fatalf("trailing refresh published CPU %v, want the latest report's 60", got)
+		}
 
-	time.Sleep(window + 100*time.Millisecond)
-	reportAgentCPU(m, 70)
-	if got := store.getAll.Load(); got != 3 {
-		t.Fatalf("refreshes after a quiet window = %d, want a synchronous leading refresh", got)
-	}
-	if got := publishedAgentCPU(t, store); got != 70 {
-		t.Fatalf("leading report after a quiet window published CPU %v, want 70", got)
-	}
+		time.Sleep(window)
+		reportAgentCPU(m, 70)
+		if got := store.getAll.Load(); got != 3 {
+			t.Fatalf("refreshes after a quiet window = %d, want a synchronous leading refresh", got)
+		}
+		if got := publishedAgentCPU(t, store); got != 70 {
+			t.Fatalf("leading report after a quiet window published CPU %v, want 70", got)
+		}
+	})
 }
 
 func TestStopCancelsPendingAgentReportRefresh(t *testing.T) {
 	t.Parallel()
-	const window = 100 * time.Millisecond
-	m, store := newAgentReportThrottleMonitor(t, window)
+	synctest.Test(t, func(t *testing.T) {
+		const window = 100 * time.Millisecond
+		m, store := newAgentReportThrottleMonitor(t, window)
 
-	reportAgentCPU(m, 10)
-	reportAgentCPU(m, 20)
-	m.stopAgentReportRefresh()
-	time.Sleep(3 * window)
-	if got := store.getAll.Load(); got != 1 {
-		t.Fatalf("refreshes after stop = %d, want the pending trailing refresh cancelled", got)
-	}
+		reportAgentCPU(m, 10)
+		reportAgentCPU(m, 20)
+		m.stopAgentReportRefresh()
+		time.Sleep(3 * window)
+		synctest.Wait()
+		if got := store.getAll.Load(); got != 1 {
+			t.Fatalf("refreshes after stop = %d, want the pending trailing refresh cancelled", got)
+		}
+	})
 }
 
 // A standalone agent offline across a restart is added back to every canonical

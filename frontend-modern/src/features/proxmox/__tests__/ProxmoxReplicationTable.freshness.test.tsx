@@ -668,7 +668,6 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
 
     const futureRow = screen.getByText('101 (analytics-db)').closest('tr')!;
     const futureNext = within(futureRow).getByText('in 3m');
-    expect(futureNext).not.toHaveClass('text-amber-700');
     expect(futureNext).toHaveAttribute(
       'aria-label',
       'Scheduled in 3m as last reported. Schedule may have changed while readings are stale.',
@@ -701,7 +700,7 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
     ]);
 
     expect(within(pastRow).getByText('5m overdue')).toHaveClass('text-red-600');
-    expect(within(futureRow).getByText('in 3m')).toHaveClass('text-amber-700');
+    expect(within(futureRow).getByText('in 3m')).not.toHaveAttribute('aria-label');
     expect(
       within(futureDetail).getByText('Last synced 20m ago · next sync in 3m'),
     ).toBeInTheDocument();

@@ -406,7 +406,8 @@ func TestMonitor_HandleAlertLifecycle_HandoverCloseIsNotARecovery(t *testing.T) 
 	}
 	incidentStore.SetResourceTimelineStore(m.resourceStore.(memory.IncidentTimelineStore))
 
-	startedAt := time.Date(2026, 10, 6, 9, 0, 0, 0, time.UTC)
+	// The incident store drops incidents older than 90 days by the real clock.
+	startedAt := time.Now().UTC().Truncate(time.Second).Add(-3 * time.Hour)
 	movedAt := startedAt.Add(2 * time.Hour)
 	alert := &alerts.Alert{
 		ID:         "pve1-memory",

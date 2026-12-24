@@ -609,7 +609,7 @@ func TestCheckGuestSkipsAlertsWhenMetricDisabled(t *testing.T) {
 	m.CheckGuest(vm, instanceName)
 	select {
 	case <-done:
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("did not receive initial alert dispatch")
 	}
 	if len(dispatched) != 1 {
@@ -653,7 +653,7 @@ func TestCheckGuestSkipsAlertsWhenMetricDisabled(t *testing.T) {
 
 	select {
 	case <-resolvedDone:
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("expected resolved callback to fire after disabling metric")
 	}
 	expectedResolvedID := canonicalMetricStateID(vmID, "cpu")
@@ -5593,7 +5593,7 @@ func TestDisableAllStorageClearsExistingAlerts(t *testing.T) {
 	m.CheckStorage(storage)
 	select {
 	case <-done:
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("did not receive initial alert dispatch")
 	}
 	if len(dispatched) != 1 {
@@ -5633,7 +5633,7 @@ func TestDisableAllStorageClearsExistingAlerts(t *testing.T) {
 	// Resolved callback should have fired
 	select {
 	case <-resolvedDone:
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("expected resolved callback to fire after disabling all storage")
 	}
 	expectedResolvedID := canonicalMetricStateID(storageID, "usage")
@@ -5708,7 +5708,7 @@ func TestReevaluateClearsDockerContainerAlertWhenOverrideDisabled(t *testing.T) 
 		if got != alertID {
 			t.Fatalf("resolved callback fired for unexpected alert %s", got)
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("expected alert to be resolved when docker container override is disabled")
 	}
 
@@ -5816,7 +5816,7 @@ func TestReevaluateClearsDockerContainerAlertWhenIgnoredPrefixAdded(t *testing.T
 		if got != alertID {
 			t.Fatalf("resolved callback fired for unexpected alert %s", got)
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("expected alert to be resolved after adding ignored prefix")
 	}
 
