@@ -225,6 +225,33 @@ func NormalizeRecoveryOverrides(config *AlertConfig) {
 	}
 }
 
+// BackupAlertsEnabled reports whether any guest can raise a backup-age alert:
+// the default is on, or one guest has its own setting turned on.
+func (c *AlertConfig) BackupAlertsEnabled() bool {
+	if c.BackupDefaults.Enabled {
+		return true
+	}
+	for _, override := range c.Overrides {
+		if override.Backup != nil && override.Backup.Enabled {
+			return true
+		}
+	}
+	return false
+}
+
+// SnapshotAlertsEnabled is the snapshot counterpart of BackupAlertsEnabled.
+func (c *AlertConfig) SnapshotAlertsEnabled() bool {
+	if c.SnapshotDefaults.Enabled {
+		return true
+	}
+	for _, override := range c.Overrides {
+		if override.Snapshot != nil && override.Snapshot.Enabled {
+			return true
+		}
+	}
+	return false
+}
+
 func NormalizeBackupDefaults(config *AlertConfig) {
 	if config.BackupDefaults.WarningDays < 0 {
 		config.BackupDefaults.WarningDays = 0

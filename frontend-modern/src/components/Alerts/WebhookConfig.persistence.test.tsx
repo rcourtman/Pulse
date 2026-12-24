@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@solidj
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationsAPI, type Webhook } from '@/api/notifications';
-import { setOrgID } from '@/utils/apiClient';
+import { apiErrorFromResponse, setOrgID } from '@/utils/apiClient';
 import { notificationStore } from '@/stores/notifications';
 import { useAlertWebhookDestinationsState } from '@/features/alerts/useAlertWebhookDestinationsState';
 import { WebhookConfig } from './WebhookConfig';
@@ -147,6 +147,47 @@ describe('webhook persistence acknowledgement', () => {
       vi.mocked(NotificationsAPI.createWebhook).mock.calls[0][0],
     );
     expect(owner.webhooks()[0].name).toBe('Accepted destination');
+  });
+
+  it('shows why the server refused an address, and keeps the draft', async () => {
+    const reason =
+      'Invalid webhook URL: webhook URL resolves to private IP 192.168.1.50; private networks are not allowed by default. For a trusted private receiver, see Settings → System → Network → Webhook Security → Allowed Private IP Ranges for Webhooks. Loopback is blocked by default; do not allow cloud metadata.';
+    // The real client reads the server's plain-text body.
+    vi.mocked(NotificationsAPI.createWebhook).mockRejectedValueOnce(
+      await apiErrorFromResponse(new Response(`${reason}\n`, { status: 400 })),
+    );
+    const owner = mount();
+    openNewDraft();
+    fireEvent.click(screen.getByRole('button', { name: 'Add Webhook' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(`Not saved. Your changes are still here. ${reason}`);
+    expect(alert).not.toHaveTextContent('Could not confirm');
+    expect(screen.getByLabelText('Name')).toHaveValue('New destination');
+    expect(owner.webhooks()).toEqual([]);
+  });
+
+  it('keeps the unconfirmed notice when the server failed after receiving the save', async () => {
+    vi.mocked(NotificationsAPI.createWebhook).mockRejectedValueOnce(
+      await apiErrorFromResponse(new Response('failed to save', { status: 500 })),
+    );
+    mount();
+    openNewDraft();
+    fireEvent.click(screen.getByRole('button', { name: 'Add Webhook' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not confirm the save');
+  });
+
+  it('says why turning a saved destination off was refused', async () => {
+    vi.mocked(NotificationsAPI.updateWebhook).mockRejectedValueOnce(
+      await apiErrorFromResponse(new Response('Invalid webhook URL: blocked', { status: 400 })),
+    );
+    mount([savedWebhook]);
+    fireEvent.click(screen.getByRole('button', { name: 'Enabled: Existing destination' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The server refused the change. Invalid webhook URL: blocked',
+    );
   });
 
   it('retains masked credentials, routing and payload edits on update failure, then accepts the response', async () => {

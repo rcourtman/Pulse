@@ -61,6 +61,7 @@ func (m *Manager) applyHostAgentNodeLink(link hostAgentNodeLink, reportSeq uint6
 		return
 	}
 	m.hostAgentLinkApplied[link.agentID] = reportSeq
+	delete(m.silentHostAgents, link.agentID)
 	if link.nodeID != "" {
 		link = m.revokeUnsupportedOwnershipNoLock(link)
 	}
@@ -236,6 +237,27 @@ func (m *Manager) linkedHostAgentsForNode(nodeID string) hostAgentUsageOwners {
 		}
 		if link.disk && (owners.disk.agentID == "" || link.agentID < owners.disk.agentID) {
 			owners.disk = link
+		}
+	}
+	// A silent agent keeps a metric while its alert for it is open. The node's
+	// readings judge that alert (judgeSilentHostAgentAlerts), so the problem is
+	// not announced again under the node's name.
+	for agentID, agent := range m.silentHostAgents {
+		if agent.linkedID != nodeID {
+			continue
+		}
+		link := hostAgentNodeLink{agentID: agentID, agentName: agent.name, nodeID: nodeID}
+		if !owners.cpu.cpu && m.silentHostAgentUsageAlertNoLock(agentID, "cpu") != nil {
+			owners.cpu = link
+			owners.cpu.cpu = true
+		}
+		if !owners.memory.memory && m.silentHostAgentUsageAlertNoLock(agentID, "memory") != nil {
+			owners.memory = link
+			owners.memory.memory = true
+		}
+		if !owners.disk.disk && m.silentHostAgentUsageAlertNoLock(agentID, "disk") != nil {
+			owners.disk = link
+			owners.disk.disk = true
 		}
 	}
 	return owners

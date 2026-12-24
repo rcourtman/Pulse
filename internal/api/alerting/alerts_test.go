@@ -101,8 +101,8 @@ func (m *MockAlertManager) AlertEvents(filter eventlog.Filter) ([]eventlog.Event
 	return events, args.Error(1)
 }
 
-func (m *MockAlertManager) NotifyExistingAlert(id string) {
-	m.Called(id)
+func (m *MockAlertManager) NotifyOpenAlerts() {
+	m.Called()
 }
 
 func (m *MockAlertManager) ClearAlertHistory() error {
@@ -260,6 +260,41 @@ func TestUpdateAlertConfig(t *testing.T) {
 	assert.False(t, notificationMgr.IsEnabled())
 }
 
+func TestUpdateAlertConfig_SendsOpenAlertsOnlyWhenItTurnsDeliveryOn(t *testing.T) {
+	t.Parallel()
+	pending := alerts.AlertConfig{Enabled: true, ActivationState: alerts.ActivationPending}
+	active := alerts.AlertConfig{Enabled: true, ActivationState: alerts.ActivationActive}
+	for name, tc := range map[string]struct {
+		before, after alerts.AlertConfig
+		sends         int
+	}{
+		"turned on":  {pending, active, 1},
+		"already on": {active, active, 0},
+		"still off":  {pending, pending, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mockMonitor := new(MockAlertMonitor)
+			mockManager := new(MockAlertManager)
+			mockPersist := new(MockConfigPersistence)
+			notificationMgr := notifications.NewNotificationManagerWithDataDir("", t.TempDir())
+			defer notificationMgr.Stop()
+			mockMonitor.On("GetAlertManager").Return(mockManager)
+			mockMonitor.On("GetConfigPersistence").Return(mockPersist)
+			mockMonitor.On("GetNotificationManager").Return(notificationMgr)
+			mockManager.On("GetConfig").Return(tc.before)
+			mockManager.On("ApplyConfigUpdate", testifymock.Anything).Return(tc.after, nil)
+			mockManager.On("NotifyOpenAlerts").Return()
+			mockPersist.On("SaveAlertConfig", testifymock.Anything).Return(nil)
+
+			w := httptest.NewRecorder()
+			NewAlertHandlers(nil, mockMonitor, nil).UpdateAlertConfig(w, httptest.NewRequest(http.MethodPut, "/api/alerts/config", strings.NewReader(`{}`)))
+
+			assert.Equal(t, 200, w.Code)
+			mockManager.AssertNumberOfCalls(t, "NotifyOpenAlerts", tc.sends)
+		})
+	}
+}
+
 // The Thresholds page has no control for flapping detection or alert TTL
 // cleanup and never sends those keys; decoding its body into a zero config
 // turned both off on every save.
@@ -404,7 +439,9 @@ func TestActivateAlerts_EnablesNotificationManager(t *testing.T) {
 		}
 	}).Return()
 	mockPersist.On("SaveAlertConfig", testifymock.Anything).Return(nil)
-	mockManager.On("GetActiveAlerts").Return([]alerts.Alert{}).Maybe()
+	mockManager.On("NotifyOpenAlerts").Run(func(testifymock.Arguments) {
+		assert.True(t, notificationMgr.IsEnabled(), "open alerts were sent before delivery was on")
+	}).Return().Once()
 	mockManager.On("GetConfig").Return(updatedConfig)
 
 	h := NewAlertHandlers(nil, mockMonitor, nil)
@@ -414,6 +451,7 @@ func TestActivateAlerts_EnablesNotificationManager(t *testing.T) {
 
 	h.ActivateAlerts(w, req)
 
+	mockManager.AssertExpectations(t)
 	assert.Equal(t, 200, w.Code)
 	assert.True(t, notificationMgr.IsEnabled())
 }

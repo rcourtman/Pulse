@@ -308,8 +308,9 @@ class E2EImageWorkflowTest(unittest.TestCase):
     def test_browser_commands_partition_the_entire_selected_matrix(self):
         consumer = job_block(WORKFLOW.read_text(), "e2e")
         selector = re.search(
-            r"shard: \$\{\{ fromJSON\(github.event_name == 'pull_request' && "
-            r"github.base_ref == 'main' && '([^']+)' \|\| '([^']+)'\) \}\}",
+            r"shard: \$\{\{ fromJSON\(\(\(github.event_name == 'pull_request' && "
+            r"github.base_ref == 'main'\) \|\| \(github.event_name == 'push' && "
+            r"github.ref == 'refs/heads/main'\)\) && '([^']+)' \|\| '([^']+)'\) \}\}",
             consumer,
         )
         self.assertIsNotNone(selector)
@@ -471,7 +472,7 @@ class E2EImageWorkflowTest(unittest.TestCase):
         self.assertIn('if [ "${{ needs.test-images.result }}" != "success" ]; then', verdict)
         for job in ("tier-selection", "e2e", "agent-registration"):
             self.assertIn(f'if [ "${{{{ needs.{job}.result }}}}" != "success" ]; then', verdict)
-        self.assertIn("if: always()", verdict)
+        self.assertIn("if: ${{ !cancelled() }}", verdict)
 
     def test_workflow_builds_once_and_gates_every_consumer_and_verdict(self):
         self.assert_workflow(WORKFLOW.read_text())

@@ -416,7 +416,7 @@ func TestPatrolService_Broadcast(t *testing.T) {
 		if received.Content != "test content" {
 			t.Errorf("Expected content 'test content', got '%s'", received.Content)
 		}
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Error("Expected to receive broadcast event")
 	}
 

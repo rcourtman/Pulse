@@ -20,6 +20,9 @@ func (m *Manager) CheckNode(node models.Node) {
 		m.UpdateNodeDisplayName(node.Instance, alias, node.DisplayName)
 	}
 
+	nodeOffline := node.Status == "offline" || node.ConnectionHealth == "error" || node.ConnectionHealth == "failed"
+	m.judgeSilentHostAgentsOfNode(node, nodeOffline)
+
 	m.mu.RLock()
 	if !m.config.Enabled {
 		m.mu.RUnlock()
@@ -39,8 +42,6 @@ func (m *Manager) CheckNode(node models.Node) {
 		m.clearDisabledNodeAlerts(node, "node alerts disabled", false)
 		return
 	}
-
-	nodeOffline := node.Status == "offline" || node.ConnectionHealth == "error" || node.ConnectionHealth == "failed"
 
 	if disableNodesOffline || thresholds.DisableConnectivity {
 		// Clear pending offline confirmations and any existing offline alert

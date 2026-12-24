@@ -277,7 +277,7 @@ describe('default schedule helpers', () => {
   it('creates grouping defaults', () => {
     expect(createDefaultGrouping()).toEqual({
       enabled: true,
-      window: 1,
+      window: 0.5,
       byNode: true,
       byGuest: false,
     });

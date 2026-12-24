@@ -188,6 +188,10 @@ func receiptInCooldown(record notificationRecord, alert *alerts.Alert, cooldown 
 	if incoming > rank {
 		return false
 	}
+	if alert.Reminder && cooldown > 0 {
+		// The alert manager already waited a cooldown since its last request.
+		return false
+	}
 	return !record.resolved && record.alertStart.Equal(alert.StartTime) && (cooldown <= 0 || time.Since(record.lastSent) < cooldown)
 }
 

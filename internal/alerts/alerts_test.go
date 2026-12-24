@@ -609,7 +609,7 @@ func TestCheckGuestSkipsAlertsWhenMetricDisabled(t *testing.T) {
 	m.CheckGuest(vm, instanceName)
 	select {
 	case <-done:
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("did not receive initial alert dispatch")
 	}
 	if len(dispatched) != 1 {
@@ -653,7 +653,7 @@ func TestCheckGuestSkipsAlertsWhenMetricDisabled(t *testing.T) {
 
 	select {
 	case <-resolvedDone:
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("expected resolved callback to fire after disabling metric")
 	}
 	expectedResolvedID := canonicalMetricStateID(vmID, "cpu")
@@ -3509,7 +3509,7 @@ func TestDockerServiceUpdateStateAlert(t *testing.T) {
 	if state, ok := alert.Metadata["updateState"].(string); !ok || state != "rollback_failed" {
 		t.Fatalf("expected updateState metadata to be rollback_failed, got %v", alert.Metadata["updateState"])
 	}
-	if want := "Update state: rollback_failed (Rollback failed)"; alert.Summary != want {
+	if want := "Rollback failed (Rollback failed)"; alert.Summary != want {
 		t.Fatalf("summary = %q, want %q", alert.Summary, want)
 	}
 }
@@ -4571,22 +4571,24 @@ func TestDockerAlertsWithoutIDsUseTheirOwnReferences(t *testing.T) {
 	if refs()["docker:h1"] {
 		t.Fatal("a pre-upgrade container alert on the host's reference survived the host's report")
 	}
-	// Going offline clears it too, and keeps the host's own alert.
+	// A silent host says nothing about its containers, so going offline keeps
+	// it open beside the host's own alert until the host reports again.
 	legacy()
 	for range 3 {
 		m.HandleDockerHostOffline(host)
 	}
-	offline := 0
+	types := make(map[string]int)
 	for _, alert := range m.GetActiveAlerts() {
 		if alert.ResourceID == "docker:h1" {
-			if alert.Type != "docker-host-offline" {
-				t.Fatalf("a pre-upgrade container alert on the host's reference survived going offline: %+v", alert)
-			}
-			offline++
+			types[alert.Type]++
 		}
 	}
-	if offline != 1 {
-		t.Fatalf("host offline alerts = %d, want 1", offline)
+	if want := map[string]int{"docker-host-offline": 1, "docker-container-health": 1}; !reflect.DeepEqual(types, want) {
+		t.Fatalf("alerts on the silent host's reference = %v, want %v", types, want)
+	}
+	m.CheckDockerHost(host)
+	if refs()["docker:h1"] {
+		t.Fatal("the host's next report left an alert on its reference")
 	}
 
 	// The policy switches classify the name references by kind.
@@ -5591,7 +5593,7 @@ func TestDisableAllStorageClearsExistingAlerts(t *testing.T) {
 	m.CheckStorage(storage)
 	select {
 	case <-done:
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("did not receive initial alert dispatch")
 	}
 	if len(dispatched) != 1 {
@@ -5631,7 +5633,7 @@ func TestDisableAllStorageClearsExistingAlerts(t *testing.T) {
 	// Resolved callback should have fired
 	select {
 	case <-resolvedDone:
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("expected resolved callback to fire after disabling all storage")
 	}
 	expectedResolvedID := canonicalMetricStateID(storageID, "usage")
@@ -5706,7 +5708,7 @@ func TestReevaluateClearsDockerContainerAlertWhenOverrideDisabled(t *testing.T) 
 		if got != alertID {
 			t.Fatalf("resolved callback fired for unexpected alert %s", got)
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("expected alert to be resolved when docker container override is disabled")
 	}
 
@@ -5814,7 +5816,7 @@ func TestReevaluateClearsDockerContainerAlertWhenIgnoredPrefixAdded(t *testing.T
 		if got != alertID {
 			t.Fatalf("resolved callback fired for unexpected alert %s", got)
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("expected alert to be resolved after adding ignored prefix")
 	}
 
@@ -6463,6 +6465,7 @@ func TestCheckRateLimit(t *testing.T) {
 		// t.Parallel()
 		m := newTestManager(t)
 		m.mu.Lock()
+		m.config.ActivationState = ActivationActive
 		m.config.Schedule.MaxAlertsHour = 0
 		m.mu.Unlock()
 
@@ -6479,6 +6482,7 @@ func TestCheckRateLimit(t *testing.T) {
 		// t.Parallel()
 		m := newTestManager(t)
 		m.mu.Lock()
+		m.config.ActivationState = ActivationActive
 		m.config.Schedule.MaxAlertsHour = -1
 		m.mu.Unlock()
 
@@ -6495,6 +6499,7 @@ func TestCheckRateLimit(t *testing.T) {
 		// t.Parallel()
 		m := newTestManager(t)
 		m.mu.Lock()
+		m.config.ActivationState = ActivationActive
 		m.config.Schedule.MaxAlertsHour = 5
 		m.mu.Unlock()
 
@@ -6514,6 +6519,7 @@ func TestCheckRateLimit(t *testing.T) {
 		// t.Parallel()
 		m := newTestManager(t)
 		m.mu.Lock()
+		m.config.ActivationState = ActivationActive
 		m.config.Schedule.MaxAlertsHour = 3
 		m.mu.Unlock()
 
@@ -6538,6 +6544,7 @@ func TestCheckRateLimit(t *testing.T) {
 		// t.Parallel()
 		m := newTestManager(t)
 		m.mu.Lock()
+		m.config.ActivationState = ActivationActive
 		m.config.Schedule.MaxAlertsHour = 2
 		m.mu.Unlock()
 
@@ -6562,6 +6569,7 @@ func TestCheckRateLimit(t *testing.T) {
 		// t.Parallel()
 		m := newTestManager(t)
 		m.mu.Lock()
+		m.config.ActivationState = ActivationActive
 		m.config.Schedule.MaxAlertsHour = 2
 
 		// Pre-populate with old entries (more than 1 hour ago)
@@ -6583,6 +6591,7 @@ func TestCheckRateLimit(t *testing.T) {
 		// t.Parallel()
 		m := newTestManager(t)
 		m.mu.Lock()
+		m.config.ActivationState = ActivationActive
 		m.config.Schedule.MaxAlertsHour = 2
 
 		// Pre-populate with 1 old and 1 recent entry

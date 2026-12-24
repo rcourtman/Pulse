@@ -38,7 +38,7 @@ type AlertManager interface {
 	DiagnoseAlertDelivery(alertIdentifier string) (alerts.AlertDeliveryDiagnosis, bool)
 	DiagnoseActiveAlertDeliveries() []alerts.AlertDeliveryDiagnosis
 	AlertEvents(filter eventlog.Filter) ([]eventlog.Event, error)
-	NotifyExistingAlert(id string)
+	NotifyOpenAlerts()
 	ClearAlertHistory() error
 	UnacknowledgeAlert(id string) error
 	AcknowledgeAlert(id, user string) error
@@ -324,6 +324,10 @@ func (h *AlertHandlers) UpdateDeadManConfig(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+func deliversAlerts(config alerts.AlertConfig) bool {
+	return config.Enabled && config.ActivationState == alerts.ActivationActive
+}
+
 // UpdateAlertConfig updates the alert configuration
 func (h *AlertHandlers) UpdateAlertConfig(w http.ResponseWriter, r *http.Request) {
 	// Config size scales with the fleet: every per-resource toggle adds an
@@ -347,6 +351,7 @@ func (h *AlertHandlers) UpdateAlertConfig(w http.ResponseWriter, r *http.Request
 	if monitor == nil {
 		return
 	}
+	wasDelivering := deliversAlerts(monitor.GetAlertManager().GetConfig())
 	updatedConfig, err := monitor.GetAlertManager().ApplyConfigUpdate(body)
 	if errors.Is(err, alerts.ErrConfigSnapshot) {
 		log.Error().Err(err).Msg("Failed to snapshot applied alert configuration")
@@ -360,7 +365,7 @@ func (h *AlertHandlers) UpdateAlertConfig(w http.ResponseWriter, r *http.Request
 
 	// Update notification manager with schedule settings
 	notificationMgr := monitor.GetNotificationManager()
-	notificationMgr.SetEnabled(updatedConfig.Enabled && updatedConfig.ActivationState == alerts.ActivationActive)
+	notificationMgr.SetEnabled(deliversAlerts(updatedConfig))
 	notificationMgr.SetCooldown(updatedConfig.Schedule.Cooldown)
 	notificationMgr.SetGroupingConfig(
 		updatedConfig.Schedule.Grouping.Enabled,
@@ -370,6 +375,11 @@ func (h *AlertHandlers) UpdateAlertConfig(w http.ResponseWriter, r *http.Request
 	)
 	notificationMgr.SetInitialNotifyTarget(updatedConfig.Schedule.InitialNotify)
 	notificationMgr.SetNotifyOnResolve(updatedConfig.Schedule.NotifyOnResolve)
+
+	// Delivery is on from here even if the save below fails.
+	if !wasDelivering && deliversAlerts(updatedConfig) {
+		monitor.GetAlertManager().NotifyOpenAlerts()
+	}
 
 	// Save to persistent storage. Failure here used to be swallowed (logged
 	// and reported "success"), which let the in-memory state diverge from
@@ -419,32 +429,14 @@ func (h *AlertHandlers) ActivateAlerts(w http.ResponseWriter, r *http.Request) {
 
 	// Update config
 	monitor.GetAlertManager().UpdateConfig(config)
-	monitor.GetNotificationManager().SetEnabled(
-		config.Enabled && config.ActivationState == alerts.ActivationActive,
-	)
+	monitor.GetNotificationManager().SetEnabled(deliversAlerts(config))
+	monitor.GetAlertManager().NotifyOpenAlerts()
 
 	// Save to persistent storage
 	if err := monitor.GetConfigPersistence().SaveAlertConfig(config); err != nil {
 		log.Error().Err(err).Msg("Failed to save alert configuration after activation")
 		http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
 		return
-	}
-
-	// Notify about existing critical alerts after activation
-	activeAlerts := monitor.GetAlertManager().GetActiveAlerts()
-	criticalCount := 0
-	for _, alert := range activeAlerts {
-		if alert.Level == alerts.AlertLevelCritical && !alert.Acknowledged {
-			// Re-dispatch critical alerts to trigger notifications
-			monitor.GetAlertManager().NotifyExistingAlert(alert.ID)
-			criticalCount++
-		}
-	}
-
-	if criticalCount > 0 {
-		log.Info().
-			Int("criticalAlerts", criticalCount).
-			Msg("Sent notifications for existing critical alerts after activation")
 	}
 
 	log.Info().Msg("Alert notifications activated")
