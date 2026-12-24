@@ -860,7 +860,7 @@ func TestPrepareEnhancedWebhookExecution_NtfyRendersBuiltinPresetTemplate(t *tes
 	require.NoError(t, err)
 	assert.Equal(t, "https://example.com/topic", prepared.URL)
 	assert.Contains(t, string(payload), "WARNING: vm-101 on pve-01")
-	assert.Contains(t, string(payload), "- Type: Cpu")
+	assert.Contains(t, string(payload), "- Type: CPU")
 }
 
 func TestBuildEnhancedWebhookTestConfig_UsesServiceTemplateOwnership(t *testing.T) {

@@ -70,6 +70,7 @@ export function AlertGroupingSection(props: AlertGroupingSectionProps) {
                 type="range"
                 min="0"
                 max="30"
+                step="0.5"
                 value={props.grouping.window}
                 aria-valuetext={getAlertConfigGroupingWindowValueText(props.grouping.window)}
                 onInput={(event) => props.setGroupingWindow(event.currentTarget.value)}

@@ -213,7 +213,7 @@ describe('alertDestinationsPresentation', () => {
         failureClassesAvailable: true,
       }),
     ).toBe(
-      '1 failed delivery retained for 7 days and 2 dead-lettered deliveries retained for 30 days. These notifications were not delivered. Most common terminal failure (7d): Authentication failure (3). Check destination credentials, tokens, and account permissions. Pulse does not retry these on its own, and retrying without a fix gets the same answer. Recent delivery activity below lists each failed delivery with its time, destination, alerts, and error. Retained deliveries keep the destination settings saved when they were queued, so editing a destination does not change them. After a fix, send a test, and retry only if the original deliveries should still be sent. Dismiss retained failures to clear this warning without deleting delivery history. Otherwise Pulse removes expired records hourly after their retention limit. Recoverable retry attempts do not trigger this warning.',
+      '1 failed delivery retained for 7 days and 2 dead-lettered deliveries retained for 30 days. These notifications were not delivered. Most common terminal failure (7d): Authentication failure (3). Check destination credentials, tokens, and account permissions. Pulse does not retry these on its own, and retrying without a fix gets the same answer. Recent delivery activity below lists each failed delivery with its time, destination, alerts, and error. Retained deliveries keep the destination settings saved when they were queued, so editing a destination does not change them. After a fix, send a test, and retry only if the original deliveries should still be sent. Dismiss retained failures to clear this warning without deleting delivery history. Otherwise Pulse removes expired records hourly after their retention limit. The first few retries of a delivery do not trigger this warning.',
     );
     expect(
       getAlertDestinationsDeliveryHealthDescription({
@@ -409,7 +409,9 @@ describe('alert destinations delivery log copy', () => {
       'Check the destination service status and server logs. Retry retained deliveries once the service is available.',
     );
     expect(description).not.toContain('Review the local notification audit details');
-    expect(description).toContain('Recoverable retry attempts do not trigger this warning');
+    expect(description).toContain(
+      'The first few retries of a delivery do not trigger this warning',
+    );
   });
 
   it('points unclassified failures at the per-entry errors shown below the card', () => {

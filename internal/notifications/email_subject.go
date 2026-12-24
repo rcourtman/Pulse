@@ -58,6 +58,9 @@ func subjectIdentity(alert *alerts.Alert) emailSubjectIdentity {
 }
 
 func (identity emailSubjectIdentity) label() string {
+	if identity.resource == identity.node && identity.display == identity.node {
+		return boundEmailSubjectLabel(identity.resource)
+	}
 	node := boundEmailSubjectLabel(identity.node)
 	display := boundEmailSubjectLabel(identity.display)
 	host := display
@@ -125,18 +128,14 @@ func resolvedEmailSubjectWithBranding(alertList []*alerts.Alert, branding EmailB
 	}
 	var prefix string
 	if normalized.SubjectPrefix != "" {
-		prefix = normalized.SubjectPrefix + " Alert resolved"
+		prefix = normalized.SubjectPrefix + " Alert " + resolvedAlertVerb(primary)
 		if count > 1 {
 			prefix = fmt.Sprintf("%s Alerts resolved (%d)", normalized.SubjectPrefix, count)
-		} else if primary.Resolution.Outcome() != "" {
-			prefix = normalized.SubjectPrefix + " Alert moved"
 		}
 	} else {
-		prefix = "Pulse alert resolved"
+		prefix = "Pulse alert " + resolvedAlertVerb(primary)
 		if count > 1 {
 			prefix = fmt.Sprintf("Pulse alerts resolved (%d)", count)
-		} else if primary.Resolution.Outcome() != "" {
-			prefix = "Pulse alert moved"
 		}
 	}
 	return prefix + ": " + emailSubjectIdentities(alertList)

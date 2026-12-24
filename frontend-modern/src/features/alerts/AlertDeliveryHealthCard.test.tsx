@@ -40,6 +40,32 @@ const degradedHealth: NotificationQueueHealth = {
 describe('AlertDeliveryHealthCard', () => {
   afterEach(() => cleanup());
 
+  it('says that Pulse is still trying a delivery that keeps failing', () => {
+    render(() => (
+      <Router>
+        <Route
+          path="/"
+          component={() => (
+            <AlertDeliveryHealthCard
+              health={{ ...degradedHealth, failed: 0, deadLetter: 0, retrying: 1 }}
+              unavailable={false}
+              refreshing={false}
+              onRefresh={vi.fn()}
+              onRetryFailures={vi.fn()}
+              onDismissFailures={vi.fn()}
+            />
+          )}
+        />
+      </Router>
+    ));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '1 delivery has failed repeatedly. Pulse is still trying.',
+    );
+    expect(screen.getByRole('alert')).not.toHaveTextContent('were not delivered');
+    expect(screen.queryByRole('button', { name: 'Retry retained deliveries' })).toBeNull();
+  });
+
   it('tells operators that retained terminal deliveries were not delivered', () => {
     const onRefresh = vi.fn();
     const onRetryFailures = vi.fn();
@@ -69,7 +95,7 @@ describe('AlertDeliveryHealthCard', () => {
       '2 dead-lettered deliveries retained for 30 days',
     );
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Recoverable retry attempts do not trigger this warning',
+      'The first few retries of a delivery do not trigger this warning',
     );
     expect(screen.getByRole('alert')).toHaveTextContent('Most common: Authentication failure (2)');
     expect(screen.getByRole('alert')).toHaveTextContent(

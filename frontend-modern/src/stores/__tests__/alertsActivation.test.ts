@@ -186,6 +186,20 @@ describe('alerts activation ownership boundary', () => {
     expect(getOrgID()).toBeNull();
   });
 
+  it('pauses delivery without resending thresholds from its cached config', async () => {
+    const cached = { ...alertConfig('active'), overrides: { 'vm-1': { disabled: true } } };
+    vi.spyOn(AlertsAPI, 'getConfig').mockResolvedValue(cached);
+    const save = vi.spyOn(AlertsAPI, 'updateConfig').mockResolvedValue({ success: true });
+    const store = useAlertsActivation();
+    await store.refreshConfig();
+
+    // Another browser removes the vm-1 override here. This one still has it.
+    expect(await store.deactivate()).toBe(true);
+
+    expect(save.mock.calls[0]?.[0]).toEqual({ activationState: 'pending_review' });
+    expect(store.config()?.overrides).toEqual({ 'vm-1': { disabled: true } });
+  });
+
   it('does not install a retired delivery save over the destination policy', async () => {
     switchWorkspace('west');
     const west = alertConfig('active');
@@ -199,7 +213,7 @@ describe('alerts activation ownership boundary', () => {
     const outgoing = store.deactivate();
     expect(store.isLoading()).toBe(true);
     expect(save).toHaveBeenCalledWith(
-      { ...west, activationState: 'pending_review' },
+      { activationState: 'pending_review' },
       { expectedOrgID: 'west', retry: false, signal: expect.any(AbortSignal) },
     );
     const signal = save.mock.calls[0]?.[1]?.signal;

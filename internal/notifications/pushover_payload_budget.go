@@ -35,7 +35,7 @@ const (
 // returns the ordinary multi-line format unchanged; otherwise it lists as many
 // whole alert lines as fit and states how many were left out.
 func pushoverGroupedMessage(primary string, total int, others []string, messageBudget int) string {
-	head := fmt.Sprintf("%s\n\nAll %d alerts:\n", primary, total)
+	head := fmt.Sprintf("%s\n\n%s:\n", primary, moreAlerts(total-1))
 	full := head + strings.Join(others, "\n")
 	if messageBudget <= 0 || utf8.RuneCountInString(full) <= messageBudget {
 		return full
@@ -115,13 +115,13 @@ func pushoverBuiltInFiringDetailsLen(data WebhookPayloadData) int {
 		b.WriteString(data.Node)
 	}
 	b.WriteString("\n• Type: ")
-	if data.Type != "" {
-		b.WriteString(strings.ToUpper(data.Type[:1]) + strings.ToLower(data.Type[1:]))
+	b.WriteString(alertTypeDisplay(data.Type))
+	if data.Value != 0 || data.Threshold != 0 {
+		b.WriteString("\n• Value: ")
+		b.WriteString(data.ValueFormatted)
+		b.WriteString("\n• Threshold: ")
+		b.WriteString(data.ThresholdFormatted)
 	}
-	b.WriteString("\n• Value: ")
-	b.WriteString(data.ValueFormatted)
-	b.WriteString("\n• Threshold: ")
-	b.WriteString(data.ThresholdFormatted)
 	b.WriteString("\n• Duration: ")
 	b.WriteString(data.Duration)
 	return utf8.RuneCountInString(b.String())
@@ -138,9 +138,7 @@ func pushoverBuiltInResolvedDetailsLen(data WebhookPayloadData) int {
 		b.WriteString(data.Node)
 	}
 	b.WriteString("\n• Type: ")
-	if data.Type != "" {
-		b.WriteString(strings.ToUpper(data.Type[:1]) + strings.ToLower(data.Type[1:]))
-	}
+	b.WriteString(alertTypeDisplay(data.Type))
 	b.WriteString("\n• Duration: ")
 	b.WriteString(data.Duration)
 	b.WriteString("\n• Resolved At: ")

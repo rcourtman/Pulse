@@ -18,6 +18,9 @@ import {
 import { eventBus } from './events';
 import { getServerNow, useServerClockOffsetMs } from '@/utils/relativeTimeClock';
 
+const ALERT_SETTINGS_FALLBACK_ERROR =
+  'Pulse could not read or change the alert settings. Reload the page to check them.';
+
 // Create signals for activation state
 const [config, setConfig] = createSignal<AlertConfig | null>(null);
 const [activationState, setActivationStateSignal] = createSignal<ActivationStateType | null>(null);
@@ -63,7 +66,7 @@ const refreshConfig = async (): Promise<void> => {
   } catch (error) {
     if (!ownsRead()) return;
     logger.error('Failed to fetch alert config:', error);
-    setLastError(error instanceof Error ? error.message : 'Unknown error');
+    setLastError(error instanceof Error ? error.message : ALERT_SETTINGS_FALLBACK_ERROR);
   } finally {
     if (configRead === controller) {
       configRead = undefined;
@@ -96,7 +99,7 @@ const runActivationWrite = async (
   } catch (error) {
     if (ownsWrite()) {
       logger.error(failureMessage, error);
-      setLastError(error instanceof Error ? error.message : 'Unknown error');
+      setLastError(error instanceof Error ? error.message : ALERT_SETTINGS_FALLBACK_ERROR);
     }
     return false;
   } finally {
@@ -125,11 +128,13 @@ const updateActivationState = (state: ActivationStateType) =>
     if (!current) {
       throw new Error('Alert configuration is unavailable');
     }
-    const updated: AlertConfig = { ...current, activationState: state };
-    const result = await AlertsAPI.updateConfig(updated, options);
+    // Send only the state. This store's config can be days old, and the server
+    // keeps every setting the update leaves out, so resending the rest put
+    // back thresholds changed since in another tab or browser.
+    const result = await AlertsAPI.updateConfig({ activationState: state }, options);
     if (!ownsWrite() || !result.success) return false;
     batch(() => {
-      setConfig(updated);
+      setConfig({ ...current, activationState: state });
       applyActivationState(state);
     });
     return true;

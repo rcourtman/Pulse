@@ -1,53 +1,12 @@
 name: Unified Agent Native Verification
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/unified-agent-native.yml'
-      - 'cmd/pulse-agent/**'
-      - 'cmd/pulse-agent-helper/**'
-      - 'cmd/pulse-agent-runner/**'
-      - 'internal/actionrunner/**'
-      - 'internal/agentexec/**'
-      - 'internal/operationreceipt/**'
-      - 'internal/agenthelper/**'
-      - 'internal/agenttls/**'
-      - 'internal/agentidentity/**'
-      - 'internal/agentupdate/**'
-      - 'internal/api/unified_agent*.go'
-      - 'internal/api/windows_update_packet_test.go'
-      - 'internal/dockeragent/**'
-      - 'internal/filesystemprobe/**'
-      - 'internal/hostagent/**'
-      - 'internal/kubernetesagent/**'
-      - 'internal/remoteconfig/**'
-      - 'internal/updatesignature/**'
-      - 'pkg/agents/**'
-      # Every native platform installs/builds this graph, and Windows uses its
-      # Vitest runtime for the generated PowerShell 5.1 install command.
-      - 'frontend-modern/package.json'
-      - 'frontend-modern/package-lock.json'
-      - 'scripts/check-frontend-serialization.mjs'
-      - 'frontend-modern/src/utils/agentInstallCommand.ts'
-      - 'frontend-modern/src/utils/__tests__/agentInstallCommand.windows.test.ts'
-      - 'scripts/release_ldflags.sh'
-      - 'scripts/release_build_targets.sh'
-      - 'scripts/build-agents.sh'
-      - 'scripts/install.sh'
-      - 'scripts/install.ps1'
-      # The Unix installer inventory also executes server/update fixtures.
-      # Keep direct source and Python fixture edits in native admission.
-      - 'install.sh'
-      - 'scripts/pulse-auto-update.sh'
-      - 'scripts/tests/test_auto_update_service_state.py'
-      - 'scripts/tests/test_auto_update_systemd.py'
-      - 'scripts/tests/test_agent_removal_systemd.py'
-      - 'scripts/tests/test_server_service_discovery.py'
-      - 'scripts/tests/test_server_update_timer.py'
-      - 'scripts/installtests/**'
-      - 'go.mod'
-      - 'go.sum'
+  # Every pull request that touches the agent runs this whole matrix before it
+  # merges. Repeating it on each merge cost about an hour of shared runner time
+  # for the same source, so main is checked once a day instead, before the usual
+  # afternoon beta cut, to catch changes that only break once combined.
+  schedule:
+    - cron: '23 11 * * *'
   pull_request:
     branches: [main]
     paths:

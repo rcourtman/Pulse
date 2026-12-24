@@ -62,7 +62,7 @@ func TestTelegramHeldRecoveryReplansWithoutReusingSibling(t *testing.T) {
 	makeDue(recovery.ID)
 	require.Eventually(t, func() bool {
 		var held int
-		err := q.db.QueryRow("SELECT count(*) FROM notification_queue WHERE status='pending' AND last_error=?", telegramRateHoldMessage).Scan(&held)
+		err := q.db.QueryRow("SELECT count(*) FROM notification_queue WHERE status='pending' AND last_error=?", webhookRateHoldMessage).Scan(&held)
 		return err == nil && held == 2
 	}, 10*time.Second, 5*time.Millisecond, "both initial parts should hold before any HTTP recovery")
 

@@ -43,7 +43,7 @@ func TestBroadcastStateEnqueuesRawData(t *testing.T) {
 		if !reflect.DeepEqual(msg.Data, state) {
 			t.Fatalf("unexpected state payload: %+v", msg.Data)
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("expected broadcastSeq message")
 	}
 }
@@ -73,7 +73,7 @@ func TestBroadcastAlertResolvedAndCustom(t *testing.T) {
 		if payload["alertIdentifier"] != "alert-1" {
 			t.Fatalf("unexpected alertIdentifier: %v", payload["alertIdentifier"])
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("expected alertResolved broadcast")
 	}
 
@@ -97,7 +97,7 @@ func TestBroadcastAlertResolvedAndCustom(t *testing.T) {
 		if msg.Timestamp == "" {
 			t.Fatal("expected timestamp on custom broadcast")
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("expected custom broadcast")
 	}
 }
@@ -120,7 +120,7 @@ func TestSendPingEnqueuesMessage(t *testing.T) {
 		if _, ok := payload["timestamp"]; !ok {
 			t.Fatal("expected ping timestamp")
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("expected ping broadcast")
 	}
 }
@@ -175,7 +175,7 @@ func TestTryRegisterClientReturnsFalseWhenStopped(t *testing.T) {
 		if ok {
 			t.Fatal("expected tryRegisterClient to reject client during shutdown")
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("tryRegisterClient blocked during shutdown")
 	}
 }

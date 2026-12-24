@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
@@ -35,6 +36,7 @@ func TestPeriodicPollReadsDockerInventoryOnlyForDockerAlertCleanup(t *testing.T)
 	m.alertManager = manager
 	known := models.DockerHost{ID: "present", DisplayName: "Present fixture", Status: "online"}
 	orphan := models.DockerHost{ID: "missing", DisplayName: "Missing fixture"}
+	m.state.AddRemovedDockerHost(models.RemovedDockerHost{ID: orphan.ID, RemovedAt: time.Now()})
 	registry := unifiedresources.NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{DockerHosts: []models.DockerHost{known}})
 	store := &dockerInventoryReadCounter{MonitorAdapter: unifiedresources.NewMonitorAdapter(registry)}
@@ -187,6 +189,7 @@ func TestPeriodicPollKeepsDockerPruneEvidence(t *testing.T) {
 	m := newScheduleFixture(t.Context(), false, nil)
 	m.alertManager = manager
 	orphan := models.DockerHost{ID: "prune-orphan", DisplayName: "Orphan fixture"}
+	m.state.AddRemovedDockerHost(models.RemovedDockerHost{ID: orphan.ID, RemovedAt: time.Now()})
 	for i := 0; i < 3; i++ {
 		manager.HandleDockerHostOffline(orphan)
 	}

@@ -831,7 +831,57 @@ func (m *Manager) clearHostEvaluationAlerts(hostID string) {
 	m.clearHostDiskTemperatureAlerts(hostID)
 }
 
+// hostOwnsAlert reports whether an agent raised alert.
+func hostOwnsAlert(alert *Alert, hostID string) bool {
+	resourceID := hostResourceID(hostID)
+	return strings.HasPrefix(alert.ResourceID, resourceID+"/") || hostRAIDAlertArrayKey(alert, hostID) != "" ||
+		(alert.ResourceID == resourceID && (alert.Type == "cpu" || alert.Type == "memory" || alert.Type == HostOfflineAlertType))
+}
+
+// HasOpenHostAlerts reports whether an alert an agent raised is still open.
+func (m *Manager) HasOpenHostAlerts(hostID string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, alert := range m.activeAlerts {
+		if alert != nil && hostOwnsAlert(alert, hostID) {
+			return true
+		}
+	}
+	return false
+}
+
+// closeHostAlerts closes every alert an agent raised. The resolution says why
+// that was not a recovery.
+func (m *Manager) closeHostAlerts(hostID string, resolution *AlertResolution, matches func(*Alert) bool) {
+	m.mu.RLock()
+	var toClose []string
+	for storageKey, alert := range m.activeAlerts {
+		if alert == nil {
+			continue
+		}
+		if hostOwnsAlert(alert, hostID) && (matches == nil || matches(alert)) {
+			toClose = append(toClose, storageKey)
+		}
+	}
+	m.mu.RUnlock()
+	for _, storageKey := range toClose {
+		m.clearAlertWithResolution(storageKey, resolution)
+	}
+}
+
+// isHostStorageOperationAlert reports whether a RAID or Unraid alert rests only
+// on an operation in progress, such as a rebuild or a parity check. A RAID alert
+// is a warning only while rebuilding.
+func isHostStorageOperationAlert(alert *Alert) bool {
+	if alert.Type == "raid" {
+		return alert.Level == AlertLevelWarning
+	}
+	codes := hostSMARTRiskCodes(alert.Metadata["riskCodes"])
+	return alert.Type == "storage-topology" && len(codes) == 1 && codes[0] == "unraid_sync_active"
+}
+
 // HandleHostRemoved clears alerts and tracking when a host agent is deleted.
+// Whoever heard about them is told they closed, not that they recovered.
 func (m *Manager) HandleHostRemoved(host models.Host) {
 	if host.ID == "" {
 		return
@@ -839,7 +889,12 @@ func (m *Manager) HandleHostRemoved(host models.Host) {
 
 	// The removed agent no longer owns its linked node's usage alerts.
 	m.unregisterHostAgentNodeLink(host.ID)
+	m.mu.Lock()
+	delete(m.silentHostAgents, host.ID)
+	m.mu.Unlock()
 
+	m.closeHostAlerts(host.ID, &AlertResolution{Reason: AlertResolutionAgentRemoved}, nil)
+	// Only pending runs and tracking are left to drop.
 	m.HandleHostOnline(host)
 	m.clearHostEvaluationAlerts(host.ID)
 }
@@ -879,36 +934,27 @@ func (m *Manager) interruptHostUsageMetricRuns(hostID string) {
 	}
 }
 
-// HandleHostTelemetryExpired re-evaluates transient storage-operation evidence
-// after the host reporting lease ends. Connectivity remains a separate signal
-// evaluated by HandleHostOffline; non-transient metric and disk alerts stay
-// open under their existing confirmation policy until that connectivity
-// transition, but their sustained-for and recovery runs restart: an expired
-// lease is a gap in evidence, and no delay may count the silence.
+// HandleHostTelemetryExpired handles an agent whose reporting lease ended.
+// Connectivity is a separate signal evaluated by HandleHostOffline. The agent's
+// silence says nothing about its machine, so open alerts stay open until it
+// reports again or is removed, but their sustained-for and recovery runs
+// restart: no delay may count the silence. Only an alert about a storage
+// operation in progress closes, because the operation ends by itself.
 func (m *Manager) HandleHostTelemetryExpired(host models.Host) {
 	if host.ID == "" {
 		return
 	}
 
 	// Expiry interrupts timing, not the separate connectivity confirmation.
-	m.interruptHostUsageMetricRuns(host.ID)
-	m.interruptHostDiskTemperatureRuns(host.ID)
+	// Once a linked agent is known to be silent, only Proxmox's readings can
+	// advance a run, and those have no gap.
+	if !m.markHostAgentSilent(host, true) {
+		m.interruptHostUsageMetricRuns(host.ID)
+		m.interruptHostDiskTemperatureRuns(host.ID)
+	}
 	m.interruptHostNativeSensorRuns(host.ID)
 	m.resetHostSMARTDiskAbsences(host.ID)
 	m.resetHostRAIDAbsences(host.ID)
-
-	if host.Unraid != nil {
-		unraid := *host.Unraid
-		unraid.SyncAction = ""
-		unraid.SyncProgress = 0
-		host.Unraid = &unraid
-	}
-	host.RAID = append([]models.HostRAIDArray(nil), host.RAID...)
-	for i := range host.RAID {
-		host.RAID[i].Operation = ""
-		host.RAID[i].RebuildPercent = 0
-		host.RAID[i].RebuildSpeed = ""
-	}
 
 	m.mu.RLock()
 	alertsEnabled := m.config.Enabled
@@ -922,11 +968,18 @@ func (m *Manager) HandleHostTelemetryExpired(host models.Host) {
 		m.clearHostNativeSensorAlerts(host.ID)
 		return
 	}
-	m.clearHostCustomSensorAlerts(host.ID)
+	m.closeHostAlerts(host.ID, &AlertResolution{Reason: AlertResolutionAgentSilent}, isHostStorageOperationAlert)
+	m.holdAlerts(func(alert *Alert) bool { return hostOwnsAlert(alert, host.ID) })
 
+	// A lasting Unraid problem stops naming the operation.
 	if host.Unraid == nil {
-		m.clearHostUnraidAlerts(host.ID)
-	} else {
+		return
+	}
+	unraid := *host.Unraid
+	unraid.SyncAction = ""
+	unraid.SyncProgress = 0
+	host.Unraid = &unraid
+	if storagehealth.AssessUnraidStorage(unraid).Level != storagehealth.RiskHealthy {
 		baseMetadata := map[string]interface{}{
 			"resourceType":       "agent",
 			alertPlatformTypeKey: string(unifiedresources.SourceAgent),
@@ -959,19 +1012,6 @@ func (m *Manager) HandleHostTelemetryExpired(host models.Host) {
 			baseMetadata,
 		)
 	}
-
-	if len(host.RAID) == 0 {
-		m.clearHostRAIDAlerts(host.ID)
-		return
-	}
-	for _, array := range host.RAID {
-		assessment := storagehealth.AssessHostRAIDArray(array)
-		if assessment.Level != storagehealth.RiskHealthy {
-			continue
-		}
-		resourceID := fmt.Sprintf("%s/raid:%s", hostResourceID(host.ID), sanitizeRAIDDevice(array.Device))
-		m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-health"))
-	}
 }
 
 // HandleHostOffline raises an alert when a host agent stops reporting.
@@ -988,7 +1028,8 @@ func (m *Manager) HandleHostOfflineWithCorrelation(host models.Host, correlation
 	}
 
 	// The agent is no longer actively monitoring, so its linked Proxmox node
-	// resumes evaluating its own usage alerts.
+	// resumes evaluating its own usage alerts, except where the agent still
+	// holds an open one.
 	m.unregisterHostAgentNodeLink(host.ID)
 	m.HandleHostTelemetryExpired(host)
 
@@ -1077,44 +1118,6 @@ func (m *Manager) HandleHostOfflineWithCorrelation(host models.Host, correlation
 	if result.Transition == nil || result.Transition.Kind != alertspecs.EvaluationTransitionActivated {
 		return
 	}
-
-	// Host is confirmed offline. Clear all host-scoped metrics and storage-health alerts
-	// so the connectivity alert becomes the only active signal for this agent.
-	var clears alertClearDiagnostics
-	m.mu.Lock()
-	for _, mt := range []string{"cpu", "memory"} {
-		clears.resolveNoLock(m, canonicalMetricStateID(resourceKey, mt))
-	}
-
-	diskResourcePrefixes := []string{
-		fmt.Sprintf("%s/disk:", resourceKey),
-		hostDiskTemperatureResourcePrefix(host.ID),
-		hostNativeSensorResourcePrefix(host.ID),
-	}
-	raidAlertPrefix := fmt.Sprintf("host-%s-raid-", host.ID)
-	var alertsToClear []string
-	for activeAlertID, a := range m.activeAlerts {
-		if a == nil {
-			continue
-		}
-		matchesDiskPrefix := false
-		for _, diskResourcePrefix := range diskResourcePrefixes {
-			if strings.HasPrefix(a.ResourceID, diskResourcePrefix) {
-				matchesDiskPrefix = true
-				break
-			}
-		}
-		if matchesDiskPrefix || strings.HasPrefix(activeAlertID, raidAlertPrefix) {
-			alertsToClear = append(alertsToClear, activeAlertID)
-		}
-	}
-	for _, staleAlertID := range alertsToClear {
-		clears.resolveNoLock(m, staleAlertID)
-	}
-	m.mu.Unlock()
-	clears.emit()
-	m.clearHostRAIDAlerts(host.ID)
-	m.clearHostUnraidAlerts(host.ID)
 
 	log.Error().
 		Str("host", resourceName).

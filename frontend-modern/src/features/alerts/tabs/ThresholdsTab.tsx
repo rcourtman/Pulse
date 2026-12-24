@@ -248,6 +248,8 @@ export function ThresholdsTab(props: ThresholdsTabProps) {
         setDockerIgnoredPrefixes={props.setDockerIgnoredPrefixes}
         ignoredGuestPrefixes={props.ignoredGuestPrefixes}
         setIgnoredGuestPrefixes={props.setIgnoredGuestPrefixes}
+        vmMemoryAlertsIncludeCache={props.vmMemoryAlertsIncludeCache}
+        setVmMemoryAlertsIncludeCache={props.setVmMemoryAlertsIncludeCache}
         guestTagWhitelist={props.guestTagWhitelist}
         setGuestTagWhitelist={props.setGuestTagWhitelist}
         guestTagBlacklist={props.guestTagBlacklist}

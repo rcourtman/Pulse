@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestInstallPS1PreparedBinaryRuntime(t *testing.T) {
@@ -249,6 +251,36 @@ func TestWindowsAgentLifecycleHarnessPinsCompleteServiceProof(t *testing.T) {
 		if !strings.Contains(script, needle) {
 			t.Fatalf("Windows lifecycle harness missing proof contract: %s", needle)
 		}
+	}
+}
+
+// Pull requests prove the source before it merges, so main repeats the matrix
+// on a schedule rather than after every merge. Losing the schedule would leave
+// a break that only appears once changes are combined with no native check.
+func TestNativeAgentWorkflowChecksMainDaily(t *testing.T) {
+	t.Parallel()
+	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workflow struct {
+		On struct {
+			Push     *yaml.Node
+			Schedule []struct{ Cron string }
+		}
+	}
+	if err := yaml.Unmarshal(content, &workflow); err != nil {
+		t.Fatal(err)
+	}
+	if workflow.On.Push != nil {
+		t.Fatal("native verification must not repeat the pull request matrix after each merge")
+	}
+	if len(workflow.On.Schedule) != 1 {
+		t.Fatalf("native verification must check main on one schedule, got %d", len(workflow.On.Schedule))
+	}
+	fields := strings.Fields(workflow.On.Schedule[0].Cron)
+	if len(fields) != 5 || strings.Join(fields[2:], " ") != "* * *" || strings.ContainsAny(fields[0]+fields[1], "*/,-") {
+		t.Fatalf("native verification must run once every day, got %q", workflow.On.Schedule[0].Cron)
 	}
 }
 

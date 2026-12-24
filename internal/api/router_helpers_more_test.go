@@ -626,8 +626,8 @@ func TestMonitoringWebSocketMembershipWithdrawalPreservesAuthentication(t *testi
 	const user = "socket-member"
 	GetSessionStore().CreateSession(raw, time.Hour, "fixture", "127.0.0.1", user)
 	saveDefaultOrgMembers(t, router.multiTenant, user)
-	primary := openMonitoringWebSocket(t, server, raw, "session")
-	control := openMonitoringWebSocket(t, server, monitoringWebSocketControl, "header")
+	primary := openMonitoringWebSocket(t, server, hub, raw, "session")
+	control := openMonitoringWebSocket(t, server, hub, monitoringWebSocketControl, "header")
 	before := GetSessionStore().GetSession(raw)
 	revokeMetricHistoryOrgMembership(t, &metricAuthorityFixture{router: router, server: server}, user)
 	hub.BroadcastMessageToTenant("default", pulsews.Message{Type: "notification", Data: "post-withdrawal-private"})
@@ -654,7 +654,9 @@ func TestMonitoringWebSocketMembershipWithdrawalPreservesAuthentication(t *testi
 	}
 	response.Body.Close()
 	saveDefaultOrgMembers(t, router.multiTenant, user)
-	regranted := openMonitoringWebSocket(t, server, raw, "session")
+	// The withdrawn socket leaves the hub on its own goroutine.
+	wantMonitoringWebSocketClientCount(t, hub, 1)
+	regranted := openMonitoringWebSocket(t, server, hub, raw, "session")
 	hub.BroadcastMessageToTenant("default", pulsews.Message{Type: "notification", Data: "fresh-regrant"})
 	if frame := nextMonitoringWebSocketFrame(t, regranted); frame.Data != "fresh-regrant" {
 		t.Fatal("same credential did not regain deliberate access")

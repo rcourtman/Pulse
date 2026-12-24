@@ -33,6 +33,14 @@ func TestNotificationDeliveryAlertMessageNamesTheOutcome(t *testing.T) {
 			want: []string{"1 dead-lettered delivery", "gave up after repeated failures"},
 		},
 		{
+			name: "still retrying",
+			health: notifications.DeliveryHealth{
+				Status:   notifications.DeliveryDegraded,
+				Retrying: 1,
+			},
+			want: []string{"1 delivery failed repeatedly", "still trying"},
+		},
+		{
 			name: "both",
 			health: notifications.DeliveryHealth{
 				Status:     notifications.DeliveryDegraded,
@@ -231,6 +239,12 @@ func TestProjectNotificationDeliveryHealthLifecycle(t *testing.T) {
 		string(notifications.QueueStatusFailed): 4,
 		string(notifications.QueueStatusDLQ):    2,
 	})
+	retrying := notifications.ClassifyQueueHealth(map[string]int{"retrying": 1})
+	givenUp := notifications.ClassifyQueueHealth(map[string]int{string(notifications.QueueStatusDLQ): 1})
+	givenUpAndRetrying := notifications.ClassifyQueueHealth(map[string]int{string(notifications.QueueStatusDLQ): 2, "retrying": 1})
+	if len(givenUpAndRetrying.ReasonCodes) != 2 {
+		t.Fatalf("reason codes = %v, want both", givenUpAndRetrying.ReasonCodes)
+	}
 	var previous *alerts.Alert
 	var lastIncidentStart time.Time
 	for _, step := range []struct {
@@ -246,6 +260,13 @@ func TestProjectNotificationDeliveryHealthLifecycle(t *testing.T) {
 		{"recovery", healthy, false},
 		{"repeated recovery", healthy, false},
 		{"same cause recurs", mixed, true},
+		{"recovery before a dead destination", healthy, false},
+		{"destination does not answer", retrying, true},
+		{"given up on it", givenUp, true},
+		// The warning's own copy to that destination is queued, then given up on.
+		{"its own copy is retried", givenUpAndRetrying, false},
+		{"its own copy is given up on", givenUp, false},
+		{"and again", givenUpAndRetrying, false},
 	} {
 		if !t.Run(step.name, func(t *testing.T) {
 			m.projectNotificationDeliveryHealth(manager, func() notifications.DeliveryHealth { return step.health })

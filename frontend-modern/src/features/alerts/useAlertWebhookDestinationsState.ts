@@ -2,6 +2,7 @@ import { createSignal, onCleanup, onMount, type Accessor, type Setter } from 'so
 
 import { NotificationsAPI, type Webhook } from '@/api/notifications';
 import { notificationStore } from '@/stores/notifications';
+import { getAPIWriteRefusalReason } from '@/utils/apiAccessError';
 import { logger } from '@/utils/logger';
 import { showErrorWithDetail } from '@/utils/toast';
 import { getOrgID } from '@/utils/apiClient';
@@ -152,6 +153,8 @@ export function useAlertWebhookDestinationsState(
       notificationStore.error(
         error instanceof Error ? error.message : getAlertWebhookMutationFailure('add'),
       );
+      // The editor shows why the server refused; anything else is unconfirmed.
+      if (getAPIWriteRefusalReason(error)) throw error;
       return false;
     }
   };
@@ -173,6 +176,7 @@ export function useAlertWebhookDestinationsState(
       notificationStore.error(
         error instanceof Error ? error.message : getAlertWebhookMutationFailure('update'),
       );
+      if (getAPIWriteRefusalReason(error)) throw error;
       return false;
     }
   };
@@ -195,6 +199,7 @@ export function useAlertWebhookDestinationsState(
       notificationStore.error(
         error instanceof Error ? error.message : getAlertWebhookMutationFailure('delete'),
       );
+      if (getAPIWriteRefusalReason(error)) throw error;
       return false;
     }
   };
