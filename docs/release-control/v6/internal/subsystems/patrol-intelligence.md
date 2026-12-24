@@ -3231,7 +3231,10 @@ strips that came from them. Proof: `PatrolWatchStrip.test.tsx`.
 ### Patrol without AI waits for its release (23 December 2026)
 
 Showing Patrol where AI is off is a new idea for users, so it has a release
-switch: `patrolWithoutAI` in `featureReleases.json`, at stage `build`.
+switch: `patrolWithoutAI` in `featureReleases.json`. Since 24 December 2026 it is at
+stage `preview`, together with `summary`: beta builds show Patrol without AI, with
+the Preview tag beside its page title while AI is off. Release candidates and
+stable builds do not show it.
 `patrolIsOffered` (`stores/patrolAvailability.ts`) is the one answer to whether
 Pulse offers Patrol, and `patrolRoundsStore` returns no round where it may not be
 shown. Every surface that reads the store then looks as it does on a server
