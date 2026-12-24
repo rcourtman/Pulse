@@ -619,7 +619,8 @@ func TestInstallPS1KeepsServiceOptOuts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
 	}
-	script := string(content)
+	// Git can check PowerShell out with CRLF on Windows.
+	script := strings.ReplaceAll(string(content), "\r\n", "\n")
 	if !strings.Contains(script, "\n$ServiceArgs += $KeptOptOuts\n") {
 		t.Fatal("install.ps1 does not write the kept opt-outs")
 	}
