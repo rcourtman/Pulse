@@ -64,6 +64,7 @@
     "journeys/08-add-proxmox-host.spec.ts": 0.1,
     "journeys/09-alert-delivery.spec.ts": 0.1,
     "journeys/10-in-app-update.spec.ts": 0.1,
+    "journeys/11-restart-and-restore.spec.ts": 0.1,
     "package-update-alerts.spec.ts": 33.7,
     "software-updates.spec.ts": 27.5
   }
