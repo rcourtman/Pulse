@@ -1922,7 +1922,11 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 		namespaces = []string{metav1.NamespaceAll}
 	}
 
-	items := make([]agentsk8s.Pod, 0, maxPods)
+	// Kept apart so that the limit drops the least useful pods first. One
+	// shared list would drop whatever sorts last by name, broken or not.
+	problems := make([]agentsk8s.Pod, 0)
+	failed := make([]agentsk8s.Pod, 0)
+	healthy := make([]agentsk8s.Pod, 0, maxPods)
 	for _, namespace := range namespaces {
 		opts := listOpts
 		opts.Continue = ""
@@ -1937,7 +1941,8 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 				if !a.namespaceAllowed(pod.Namespace) {
 					continue
 				}
-				if !a.cfg.IncludeAllPods && !isProblemPod(pod) {
+				problem := isProblemPod(pod)
+				if !a.cfg.IncludeAllPods && !problem {
 					continue
 				}
 
@@ -1962,6 +1967,15 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 					})
 				}
 
+				reason, message := podReason(pod)
+				if pod.Status.Phase == corev1.PodPending {
+					// Until the init containers finish, theirs are the only
+					// restarts there are.
+					for _, cs := range pod.Status.InitContainerStatuses {
+						restarts += int(cs.RestartCount)
+					}
+				}
+
 				ownerKind, ownerName := ownerRef(pod.OwnerReferences)
 				createdAt := pod.CreationTimestamp.Time
 				var startTime *time.Time
@@ -1970,14 +1984,14 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 					startTime = &t
 				}
 
-				items = insertPodSortedBounded(items, agentsk8s.Pod{
+				item := agentsk8s.Pod{
 					UID:        string(pod.UID),
 					Name:       pod.Name,
 					Namespace:  pod.Namespace,
 					NodeName:   pod.Spec.NodeName,
 					Phase:      string(pod.Status.Phase),
-					Reason:     pod.Status.Reason,
-					Message:    pod.Status.Message,
+					Reason:     reason,
+					Message:    message,
 					QoSClass:   string(pod.Status.QOSClass),
 					CreatedAt:  createdAt,
 					StartTime:  startTime,
@@ -1986,7 +2000,15 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 					OwnerKind:  ownerKind,
 					OwnerName:  ownerName,
 					Containers: containers,
-				}, maxPods)
+				}
+				switch {
+				case pod.Status.Phase == corev1.PodFailed:
+					failed = insertPodSortedBounded(failed, item, maxPods)
+				case problem:
+					problems = insertPodSortedBounded(problems, item, maxPods)
+				default:
+					healthy = insertPodSortedBounded(healthy, item, maxPods)
+				}
 			}
 
 			if podList.Continue == "" {
@@ -1996,10 +2018,58 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 		}
 	}
 
+	// Failed pods have stopped for good, and evicted ones can linger in the
+	// hundreds. They get a share of the limit, and more only if it is spare.
+	share := min(len(failed), maxPods/4)
+	items := make([]agentsk8s.Pod, 0, maxPods)
+	for _, group := range [][]agentsk8s.Pod{problems, failed[:share], healthy, failed[share:]} {
+		items = append(items, group[:min(len(group), maxPods-len(items))]...)
+	}
+	sort.Slice(items, func(i, j int) bool { return comparePodKey(items[i], items[j]) < 0 })
 	return items, nil
 }
 
+// podReason says why a pod is not running normally when its phase and its app
+// containers do not: it is stuck being deleted, no node can take it, or an init
+// container is stuck. The words are the ones kubectl shows.
+func podReason(pod corev1.Pod) (string, string) {
+	if deletionStuck(pod) {
+		return "Terminating", pod.Status.Message
+	}
+	if pod.Status.Phase != corev1.PodPending || pod.Status.Reason != "" {
+		return pod.Status.Reason, pod.Status.Message
+	}
+	for _, condition := range pod.Status.Conditions {
+		if condition.Type == corev1.PodScheduled && condition.Status == corev1.ConditionFalse && condition.Reason != "" {
+			return condition.Reason, condition.Message
+		}
+	}
+	for _, cs := range pod.Status.InitContainerStatuses {
+		if waiting := cs.State.Waiting; waiting != nil && waiting.Reason != "" && waiting.Reason != "PodInitializing" {
+			return "Init:" + waiting.Reason, waiting.Message
+		}
+		if terminated := cs.State.Terminated; terminated != nil && terminated.ExitCode != 0 {
+			reason := terminated.Reason
+			if reason == "" {
+				reason = "Error"
+			}
+			return "Init:" + reason, terminated.Message
+		}
+	}
+	return "", pod.Status.Message
+}
+
+// deletionStuck reports a pod that outlived its deletion time, which already
+// includes the grace period. A pod still inside it is part of any rollout, and
+// the slack covers clock differences and pods that use all of their time.
+func deletionStuck(pod corev1.Pod) bool {
+	return pod.DeletionTimestamp != nil && time.Since(pod.DeletionTimestamp.Time) > 30*time.Second
+}
+
 func isProblemPod(pod corev1.Pod) bool {
+	if deletionStuck(pod) {
+		return true
+	}
 	switch pod.Status.Phase {
 	case corev1.PodPending, corev1.PodFailed, corev1.PodUnknown:
 		return true

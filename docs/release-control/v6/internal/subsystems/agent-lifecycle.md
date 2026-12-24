@@ -8366,6 +8366,9 @@ pending or unknown rather than in-sync.
 
 The Kubernetes agent keeps its report bounded. When a kind exceeds its limit it
 sends what an operator most needs to see, not the first items the API lists.
+For pods, live problems come first, then a share for failed pods, then healthy
+ones, so that leftover evicted pods cannot crowd out the rest. The agent also
+reports why a pod is stuck, such as a failing init container or no node to run on.
 
 Routine config polling is not a per-poll audit event:
 `/api/agents/agent/{id}/config` audits every failed fetch, and a successful one

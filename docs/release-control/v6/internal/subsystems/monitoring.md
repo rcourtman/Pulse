@@ -6547,6 +6547,10 @@ service-history reads plus denial/recovery without fabricated samples.
     Events are bounded to the newest ones by last occurrence, not to the first
     ones the API lists, because the API lists them by namespace and name. A
     repeat recorded in an event series supplies the count and last-seen time.
+    The pod limit keeps live problems first, then up to a quarter of the limit
+    for Failed pods, then healthy pods, then remaining Failed ones. A pod's reason
+    also covers what its phase and app containers do not say: Terminating,
+    Unschedulable, and a stuck init container as `Init:<reason>`.
     ConfigMap and Secret payload values must not be collected for inventory.
     Current agents must prefer the Kubernetes metadata-only API path for
     ConfigMap and Secret inventory and mark those rows as metadata-only; older
