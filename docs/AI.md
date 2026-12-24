@@ -127,11 +127,14 @@ installed are listed under **Patrol → Activity**.
 
 ### Tell Patrol what to look after
 
-Open a VM, container or machine and choose the **Patrol** tab. Write what you want in
-your own words, for example “tell me if it stops, or if the disk is about to
-fill up”. Patrol shows how it understood each part before it starts anything.
+With AI turned on, open a VM, container or machine and choose the **Patrol** tab.
+Write what you want in your own words, for example “tell me if it stops, or if
+the disk is about to fill up”. Patrol shows how it understood each part before it
+starts anything.
 
-Pulse checks these itself and sends nothing to your AI provider:
+Pulse makes the checks below itself, without your AI provider. Patrol's
+[AI checks](#schedule-and-triggers) do include the text of your instructions, so
+leave out anything you don't want your provider to see.
 
 | You ask about | You are told when |
 | --- | --- |
@@ -165,7 +168,7 @@ What needs attention comes first.
 #### Watch what an app is doing
 
 Connect the app that runs in a container, VM or machine, in the same **Patrol**
-tab, and Patrol can watch these too, also without an AI provider:
+tab, and Patrol can watch these too, again without your AI provider:
 
 | App | What you need | You are told when |
 | --- | --- | --- |

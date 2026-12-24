@@ -44,10 +44,11 @@ to make a test alert fire.
 
 ### Ask for one alert in your own words
 
-For one VM, container or machine you can also write what you want to hear about,
-for example “tell me if it stops” or “tell me if the disk goes over 90%”. Open it
-and choose the **Patrol** tab. It needs no AI provider and works for what
-Pi-hole, Radarr, Sonarr and qBittorrent are doing too.
+With [AI turned on](AI.md), you can also write what you want to hear about one VM,
+container or machine, for example “tell me if it stops” or “tell me if the disk
+goes over 90%”. Open it and choose the **Patrol** tab. Pulse makes these checks
+itself, without your AI provider. It works for what Pi-hole, Radarr, Sonarr and
+qBittorrent are doing too.
 
 You get an ordinary alert, which quotes your request. The rules under
 **Thresholds** don't change it. To stop it, change or remove the request in the
