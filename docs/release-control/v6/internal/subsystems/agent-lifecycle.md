@@ -12950,3 +12950,8 @@ Proof: `internal/api/patrol_rounds_test.go`.
 `internal/api/router_ai_wiring.go` hands the monitor's alert manager to Patrol before
 watches start, so a request about a machine can raise an alert for it. Agent
 registration, commands, updates and reporting are unchanged.
+
+### A container Proxmox cannot describe (24 December 2026)
+
+`internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
+container's status as unknown. What the node's agent checks and installs is unchanged.

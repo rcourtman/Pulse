@@ -15885,3 +15885,9 @@ Alerts may carry the types `requested-down`, `requested-disk`, `requested-disk-f
 request in `metadata.request` and `metadata.requestId`. Delivery diagnosis and delivery
 events may carry the reason `already_requested`. The router hands each organization's alert
 manager to its Patrol service before watches start. No endpoint changed shape.
+
+### A container Proxmox cannot describe (24 December 2026)
+
+When Proxmox reports a container's status as unknown, the update view says that Proxmox
+isn't saying whether it is running. It no longer says to start it. Only the words of `gap`
+change. Proof: `internal/api/patrol_updates_test.go`.

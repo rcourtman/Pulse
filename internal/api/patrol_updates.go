@@ -166,7 +166,13 @@ func patrolGuestContainerUpdateTarget(registry *patrolUpdateRegistry, resource u
 		}
 		return packageUpdateTarget(resource, updates), ""
 	}
-	if resource.Proxmox.RuntimeStatus != "running" {
+	switch resource.Proxmox.RuntimeStatus {
+	case "running":
+	case "", "unknown":
+		// Proxmox says this about every guest on a node whose status service
+		// has stopped, whether or not they run.
+		return patrolUpdateTarget{}, "Proxmox isn't saying whether it is running, so Pulse can't check it for updates."
+	default:
 		return patrolUpdateTarget{}, "Pulse can check it for updates once it is running."
 	}
 	for _, agent := range registry.machines() {
