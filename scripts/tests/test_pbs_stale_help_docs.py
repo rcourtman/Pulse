@@ -29,10 +29,9 @@ class PBSStaleHelpDocsTest(unittest.TestCase):
     def test_pbs_documents_server_anchored_staleness_and_backup_ages(self) -> None:
         text = " ".join(DOC_PATH.read_text(encoding="utf-8").split())
         required_phrases = (
-            "Server-anchored relative and staleness ages:",
-            "Backup-age shields, `PBS data stale · <age>`, `PBS collection failed · <age>`, `Last backup reading:` banner ages, and storage refresh ages anchor to live Pulse server wall time",
-            "same-origin non-cached HTTP `Date` headers and live WebSocket `pong` timestamps, never snapshot `lastUpdate` timestamps",
-            "Published releases through v6.10.0 do not yet include this server-clock anchoring",
+            "`PBS data stale · <age>` or `PBS collection failed · <age>`",
+            "Ages are measured against the Pulse server's clock, so a wrong clock on your computer does not change them.",
+            "Releases up to v6.10.0 used the browser's clock.",
         )
         for phrase in required_phrases:
             with self.subTest(phrase=phrase):
@@ -65,14 +64,11 @@ class PBSStaleHelpDocsTest(unittest.TestCase):
             "(Backup snapshots off)",
             "(Datastore monitoring off)",
             "**Open Infrastructure settings**",
-            "`· Polling off` or `· Collection off`",
-            "**Backup polling off**",
-            "**Backup snapshots off**",
-            "**Datastore monitoring off**",
+            "instead of `0 listed`",
             "**Polling off**",
             "**Snapshots off**",
             "**Collection off**",
-            "**Backup collection** row in expanded datastore details",
+            "**Proxmox → Backups** also tells you when collection is off.",
             "RECOVERY.md#partial-reads-unread-sources-and-undated-entries",
         ):
             with self.subTest(doc="PBS.md", phrase=phrase):

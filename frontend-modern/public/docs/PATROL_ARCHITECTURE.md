@@ -182,8 +182,9 @@ cases.
 - The last investigation is still inside its cooldown (`investigationCooldown`
   is one hour by default, `investigationFixRetryCooldown` is twenty minutes
   after a failed fix or failed verification, and `investigationTimeoutCooldown`
-  is ten minutes for timeout outcomes). Failed runs that produced no conclusion
-  (empty outcome, timed out, or interrupted) and `fix_verification_unknown`
+  is ten minutes when a run that did not fail ends as timed out). Failed runs
+  that produced no conclusion (empty outcome, timed out, or interrupted) and
+  `fix_verification_unknown`
   carry no additional cooldown so the scheduled Patrol cadence owns the next
   assessment while keeping the three-attempt cap.
 

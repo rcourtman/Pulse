@@ -32,21 +32,10 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
 
         for phrase in (
             "Some TrueNAS protection readings are stale.",
-            "Affected snapshot and replication outcomes reflect the last successful TrueNAS poll. Newer runs or failures may be missing.",
-            "Last TrueNAS reading: ...",
-            "naming up to three affected TrueNAS systems, longest silence first",
-            "more system",
-            "more systems",
-            "coexists with refresh-failure alerts",
-            "Some Kubernetes readings are stale",
-            "Some Kubernetes collection sources are degraded",
-            "Last Kubernetes reading: ...",
-            "naming up to three stale or degraded clusters, longest silence first",
-            "more cluster",
-            "more clusters",
-            "Affected: ... resource",
-            "resources",
-            "without re-announcing the status region",
+            "the rows are from the last good poll and newer runs or failures may be missing",
+            "Readings stopped arriving without a reported error.",
+            "**Some Kubernetes readings are stale** means reports stopped arriving.",
+            "**Some Kubernetes collection sources are degraded** means the source reported an error or a degraded state",
         ):
             self.assertIn(phrase, normalized)
         self.assertIn("KUBERNETES.md#stale-kubernetes-readings", doc)
@@ -89,14 +78,13 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
                 self.assertIn(marker, model)
 
         for phrase in (
-            "**Some TrueNAS protection collections failed.** (`" + failed_body + "`)",
-            "explicit collection failure (`error`, `failed`, or `unauthorized`)",
+            "**Some TrueNAS protection collections failed.** Pulse could not read TrueNAS.",
+            "Check that connection's credentials and address in **Settings**.",
             "**Some TrueNAS protection readings are stale.**",
-            "A system with both failed and stale rows is listed only under the failure banner",
-            "both banners can appear together for different appliances",
-            "Each banner appends its own live-ticking detail line (`Last TrueNAS reading: ...`)",
-            "(`<name> (<connection ID>)`)",
-            "hides on its own when filters narrow to current-only rows or when live polling recovers",
+            "Affected rows say **Collection error**.",
+            "Readings stopped arriving without a reported error.",
+            "newer runs or failures may be missing",
+            "move out of **Healthy** and **Running** into **Attention**",
         ):
             with self.subTest(doc="RECOVERY.md", phrase=phrase):
                 self.assertIn(phrase, where_to_look)
@@ -115,19 +103,12 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
         self.assertIn('aria-live="off"', table)
         for phrase in (
             "Some replication job collections failed.",
-            "Affected status, sync times, duration, and failure counts reflect the last values received before polling failed. Check the affected Proxmox VE connections in Settings.",
+            "Status, sync times, duration and failure counts are then the last values received.",
+            "The last attempt to read the node failed.",
             "Some replication job readings are stale.",
-            "names up to three affected Proxmox nodes or all-stale connections, longest silence first",
-            "Last Proxmox reading: ...",
-            "deduplicating multiple jobs on the same node or connection",
-            "disambiguating namesake nodes across instances with `(<instance>)`",
-            "(no report for <age>)",
-            "more node",
-            "more nodes",
-            "more source",
-            "more sources",
-            "ignoring linked-agent timestamps",
-            "ticking live without re-announcing the status region",
+            "names up to three affected nodes or connections after",
+            "`Last Proxmox reading:`, longest silence first",
+            "The warnings clear by themselves when polling resumes.",
         ):
             self.assertIn(phrase, normalized)
 
@@ -148,10 +129,9 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
         self.assertIn("label: 'PBS data'", table)
 
         for phrase in (
-            "sourceStatus.pbs.lastSeen",
-            "**PBS data stale** for quiet polls and **PBS collection failed** for explicit failures",
-            "Server header badges, status indicators, and expanded datastore **PBS data** notices update the age live",
-            "With no PBS reading time, the failure badge has no age and the collection banner says **no reading time reported**.",
+            "The time is always the PVE or PBS source's own last reading.",
+            "**Backup servers** shows **PBS collection failed** or **PBS data stale**.",
+            "`(no reading time reported)` means Pulse has none.",
         ):
             self.assertIn(phrase, normalized)
 
@@ -176,16 +156,14 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
         self.assertIn('aria-live="off"', truenas_protection)
 
         for phrase in (
-            "Header tooltips in both cards tick their silence ages live in lockstep with the top banner.",
-            "sourceStatus.{proxmox,pbs}.lastSeen",
-            "sorting multi-source notices never-read and longest-silence first",
-            "keeping healthy tables unsubscribed from the clock",
-            'whose silence age ticks live with `aria-live="off"` inside `role="status"`',
-            "sourceStatus.proxmox.lastSeen",
-            "all-stale instance fallbacks using the oldest reading across instance nodes",
-            "stacked live-ticking `Stale · <age>` cue on desktop",
-            "sourceStatus.truenas.lastSeen",
-            "compact **Stale · `<age>`** on phones",
+            "**Backup health** and **Backup jobs** add `· Poll failed` or `· Stale data`.",
+            "The time is always the PVE or PBS source's own last reading.",
+            "sources Pulse has never read first, then the longest silence",
+            "Rows from other sources are not changed.",
+            "Expand a row to read the reason.",
+            "a job is only as fresh as that node's last reading",
+            "move to the **Stale** filter and show **Stale**, **Stale data** or **Poll failed**",
+            "Affected rows say **Stale data** (**Stale** on phones)",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)
@@ -208,10 +186,9 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
                 self.assertIn(marker, table)
 
         for phrase in (
-            "live-ticking **Poll failed · `<age>`** or **Poll failed** (and **Poll failed** on compact phone layouts) instead, omitting the age when no Proxmox reading timestamp is available",
-            "For explicit collection failures, that cue reads **Poll failed · `<age>`** or **Poll failed** (and **Poll failed** on compact phone layouts).",
-            "search for `poll failed` to list only jobs affected by a Proxmox collection failure",
-            "(or **Poll failed.** when the owning Proxmox poll failed) warning banner",
+            "move to the **Stale** filter and show **Stale**, **Stale data** or **Poll failed**, because the last good sync is no longer current evidence.",
+            "keep that status and add the **Stale** or **Poll failed** label beside it.",
+            "**Some replication job collections failed.** | The last attempt to read the node failed.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)
@@ -235,12 +212,11 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
                 self.assertIn(marker, staleness)
         self.assertIn("'· Poll failed'", shared)
         for phrase in (
-            "`· Stale data` (or `· Poll failed` when any affected source reports an explicit collection failure)",
-            "`Poll failed · <age>` or `Poll failed`, or `Poll failed` on compact phone layouts",
-            "dating `Poll failed` badges strictly from failed sources",
-            "starting `Poll failed.` for explicit collection failures or `Readings are stale.` for quiet staleness",
-            "starting `Poll failed.` for explicit collection failures or `Source telemetry is stale.` for quiet staleness",
-            "matches `poll failed` and `collection error` for failed-poll rows",
+            "add `· Poll failed` or `· Stale data`",
+            "show **Poll failed** or **Stale data**, with the age when known",
+            "The time is always the PVE or PBS source's own last reading.",
+            "Expand a row to read the reason.",
+            "search for `poll failed` or `stale`",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)
@@ -270,13 +246,10 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
         self.assertIn("getKubernetesSourceFreshnessNotice,", page_model)
 
         for phrase in (
-            "both banners can appear together for different clusters",
-            "(`error`, `failed`, `unauthorized`, `offline`, `unreachable`, or `disconnected`)",
-            "(`degraded` or `warning`)",
-            "show **Collection error** or **Collection degraded** instead of **Stale data**",
-            "(`Collection error · <age>` or `Collection degraded · <age>`)",
-            "`sourceStatus.kubernetes.lastSeen`",
-            "`Last Kubernetes report: <age> ago.` in open drawer notices",
+            "**Some Kubernetes readings are stale** means reports stopped arriving.",
+            "the source reported an error or a degraded state",
+            "affected rows say **Collection error** or **Collection degraded**",
+            "KUBERNETES.md#stale-kubernetes-readings",
         ):
             with self.subTest(doc="RECOVERY.md", phrase=phrase):
                 self.assertIn(phrase, where_to_look)
@@ -309,11 +282,9 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
 
         for phrase in (
             "separate stale and failed-poll indicators mark affected summaries and rows",
-            "displays an **Alerts muted**, **Expected offline**, or **Retired** badge in its **Backup servers** header",
-            "in the collapsed **Server** disclosure summary on its datastore rows",
-            "choose **Resume monitoring** beside the badge to restore **Normal monitoring** without clearing unrelated operator overrides",
-            "restore a **Retired** server's **Active** lifecycle",
-            "choose **Show server**, and switch to the **Manage** tab",
+            "also has an **Alerts muted**, **Expected offline** or **Retired** badge",
+            "Choose **Resume monitoring** beside the first two to turn alerts back on.",
+            "For a **Retired** server, choose **Show server** and use the **Manage** tab.",
             "[Un-muting an API-only PBS server](PBS.md#un-muting-an-api-only-pbs-server)",
         ):
             with self.subTest(doc="RECOVERY.md", phrase=phrase):
@@ -347,11 +318,9 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
 
         self.assertNotIn("follows the browser clock", normalized)
         for phrase in (
-            "Live relative ages, backup-age shields, and schedule countdowns anchor to live Pulse server wall time",
-            "same-origin non-cached HTTP `Date` headers and WebSocket `pong` timestamps, never from snapshot `lastUpdate`",
-            "2.5 s engage and 1.5 s release deadband so synced browsers stay at 0 ms offset",
-            "a skewed workstation clock neither makes live backups or syncs look falsely stale nor masks real staleness",
-            "A changing relative **Last sync** or elapsed schedule time still only reflects advancing time and is not proof of a new poll.",
+            "Ages are measured against the Pulse server's clock, so a wrong clock on your computer does not change them.",
+            "Releases up to v6.10.0 used the browser's clock.",
+            "A changing relative **Last sync** time only shows that time is passing. It is not proof of a new poll.",
         ):
             with self.subTest(doc="RECOVERY.md", phrase=phrase):
                 self.assertIn(phrase, normalized)
@@ -426,14 +395,7 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
             "**Protected at last read**",
             "`· Collection off`",
             "**Protected (active sources)**",
-            "**Backup collection is turned off for some connections**",
-            "**Backup polling off**",
-            "**Backup snapshots off**",
-            "**Datastore monitoring off**",
-            "**Polling off**",
-            "**Snapshots off**",
-            "**Collection off**",
-            "**Backup collection** row in expanded datastore details",
+            "an empty list does not mean that no backups exist",
             "PBS.md#pbs-status-and-jobs-work-but-no-backups-are-listed",
         ):
             with self.subTest(doc="RECOVERY.md", phrase=phrase):
