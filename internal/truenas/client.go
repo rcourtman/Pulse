@@ -982,6 +982,10 @@ func poolScanFromAny(raw any) *PoolScan {
 	if function == "" && state == "" {
 		return nil
 	}
+	// A paused scrub keeps state SCANNING; only "pause", its start time, says so.
+	if strings.EqualFold(state, "SCANNING") && readTimeAny(scan, "pause") != nil {
+		state = "PAUSED"
+	}
 	result := &PoolScan{
 		Function:              function,
 		State:                 state,

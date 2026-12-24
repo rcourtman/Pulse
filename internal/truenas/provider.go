@@ -1881,9 +1881,10 @@ func poolScanSummary(pool Pool) string {
 	return summary
 }
 
+// poolScanIsActive reports a scan that has not finished, paused ones included.
 func poolScanIsActive(state string) bool {
 	switch strings.ToUpper(strings.TrimSpace(state)) {
-	case "SCANNING", "RUNNING", "IN_PROGRESS", "INPROGRESS":
+	case "SCANNING", "PAUSED", "RUNNING", "IN_PROGRESS", "INPROGRESS":
 		return true
 	default:
 		return false

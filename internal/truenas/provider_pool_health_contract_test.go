@@ -283,3 +283,28 @@ func TestIncidentProjectionPreservesNativeSeverity(t *testing.T) {
 		})
 	}
 }
+
+// TrueNAS leaves a paused scrub in state SCANNING and only sets "pause", so it
+// read as a scrub that was still running.
+func TestPausedScrubIsNotShownAsRunning(t *testing.T) {
+	scan := poolScanFromAny(map[string]any{
+		"function":   "SCRUB",
+		"state":      "SCANNING",
+		"percentage": 42.5,
+		"pause":      map[string]any{"$date": int64(1766570000000)},
+	})
+	pool := Pool{Name: "tank", Status: "ONLINE", Scan: scan}
+	if got := poolScanSummary(pool); got != "scrub paused (42.5%)" {
+		t.Fatalf("paused scrub summary = %q", got)
+	}
+
+	running := poolScanFromAny(map[string]any{
+		"function":   "SCRUB",
+		"state":      "SCANNING",
+		"percentage": 42.5,
+		"pause":      nil,
+	})
+	if got := poolScanSummary(Pool{Name: "tank", Status: "ONLINE", Scan: running}); got != "scrub scanning (42.5%)" {
+		t.Fatalf("running scrub summary = %q", got)
+	}
+}
