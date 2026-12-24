@@ -9,11 +9,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"math"
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -1593,7 +1595,7 @@ func (c *Client) getAlertsRPC(ctx context.Context) ([]Alert, error) {
 		alerts = append(alerts, Alert{
 			ID:                          id,
 			Level:                       strings.TrimSpace(readStringAny(item, "level")),
-			Message:                     strings.TrimSpace(readStringAny(item, "formatted", "text", "message", "klass")),
+			Message:                     plainAlertText(readStringAny(item, "formatted", "text", "message", "klass")),
 			Source:                      strings.TrimSpace(readStringAny(item, "source", "node")),
 			Class:                       strings.TrimSpace(readStringAny(item, "klass", "class")),
 			DiskName:                    strings.TrimSpace(readStringAny(args, "name", "disk", "device")),
@@ -1634,7 +1636,7 @@ func (c *Client) getAlertsREST(ctx context.Context) ([]Alert, error) {
 		alerts = append(alerts, Alert{
 			ID:                          id,
 			Level:                       strings.TrimSpace(item.Level),
-			Message:                     strings.TrimSpace(item.Formatted),
+			Message:                     plainAlertText(item.Formatted),
 			Source:                      strings.TrimSpace(item.Source),
 			Class:                       strings.TrimSpace(item.Class),
 			DiskName:                    strings.TrimSpace(readStringAny(args, "name", "disk", "device")),
@@ -1649,6 +1651,26 @@ func (c *Client) getAlertsREST(ctx context.Context) ([]Alert, error) {
 	}
 
 	return alerts, nil
+}
+
+var (
+	alertListItemBreak = regexp.MustCompile(`(?i)</li>\s*<li>`)
+	alertBlockTag      = regexp.MustCompile(`(?i)</?(?:br|p|div|ul|ol|li)\s*/?>`)
+	alertInlineTag     = regexp.MustCompile(`(?i)</?(?:a|b|i|strong|em|code|pre|span)(?:\s[^<>]*)?>`)
+)
+
+// plainAlertText removes the HTML in an alert's formatted text, which TrueNAS
+// writes for its own web UI. Pulse shows and sends alerts as plain text. Only
+// tags TrueNAS uses are removed, so other angle brackets stay as written.
+func plainAlertText(text string) string {
+	text = strings.TrimSpace(text)
+	plain := alertListItemBreak.ReplaceAllString(text, ", ")
+	plain = alertBlockTag.ReplaceAllString(plain, " ")
+	plain = alertInlineTag.ReplaceAllString(plain, "")
+	if plain == text {
+		return text
+	}
+	return strings.Join(strings.Fields(html.UnescapeString(plain)), " ")
 }
 
 // smartAlertEvidenceFromArgs reads only the typed arguments published by the

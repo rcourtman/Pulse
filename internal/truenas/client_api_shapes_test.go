@@ -625,3 +625,36 @@ func TestParseCORENFSSharesReadsPathsList(t *testing.T) {
 		t.Errorf("multi-path share = %+v", got)
 	}
 }
+
+// alert.list returns the HTML the TrueNAS web UI renders. The first message is
+// VolumeStatusAlert's own template with two failed members.
+func TestAlertsDropTrueNASMarkup(t *testing.T) {
+	const volume = `Pool tank state is DEGRADED: One or more devices are faulted.<br>The following devices are not healthy:<ul><li>Disk WDC_WD40 A1 is FAULTED</li><li>Disk WDC_WD40 B2 is UNAVAIL</li></ul>`
+	for raw, want := range map[string]string{
+		volume: "Pool tank state is DEGRADED: One or more devices are faulted. The following devices are not healthy: Disk WDC_WD40 A1 is FAULTED, Disk WDC_WD40 B2 is UNAVAIL",
+		`See the <a href="https://example.com/a">release notes</a> &amp; update.`: "See the release notes & update.",
+		"Temperature is < 5 and > 2 on <unknown> host":                            "Temperature is < 5 and > 2 on <unknown> host",
+	} {
+		if got := plainAlertText(raw); got != want {
+			t.Errorf("plainAlertText(%q)\n got %q\nwant %q", raw, got, want)
+		}
+	}
+
+	routes := alertArgsTransport(defaultAPIResponses())
+	body, err := json.Marshal([]map[string]any{{
+		"id": "a1", "level": "CRITICAL", "klass": "VolumeStatus", "source": "VolumeStatus",
+		"formatted": volume, "datetime": map[string]any{"$date": 1707400000000},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes["/api/v2.0/alert/list"] = apiResponse{body: string(body)}
+	client := newLegacyRESTReportingClient(t, routes)
+	alerts, err := client.GetAlerts(context.Background())
+	if err != nil || len(alerts) != 1 {
+		t.Fatalf("GetAlerts() = %+v, %v", alerts, err)
+	}
+	if strings.Contains(alerts[0].Message, "<") || poolNameFromAlert(alerts[0]) != "tank" {
+		t.Fatalf("alert kept markup or lost its pool: %q", alerts[0].Message)
+	}
+}
