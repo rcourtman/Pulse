@@ -65,12 +65,7 @@ function MachineSteps() {
           off.
         </p>
         <div class="pt-2">
-          <AptCheckInstructions>
-            <p>
-              Development agents also inspect local list names, sizes and dates and report the
-              refresh time or why it’s unknown. Kernel inventory requires a separate opt-in.
-            </p>
-          </AptCheckInstructions>
+          <AptCheckInstructions />
         </div>
       </Step>
       <Step title="Verify the report">

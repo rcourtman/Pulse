@@ -146,14 +146,13 @@ class CloudCompanionAndPatrolHelpDocsTest(unittest.TestCase):
 
         for phrase in (
             "hosted Cloud, MSP, and Enterprise plans",
-            "Pro / Business / Cloud / MSP / Enterprise",
+            "Pro / Business / hosted Cloud / MSP / Enterprise",
             "Pro / Business / hosted Cloud / MSP / Enterprise",
             "Activating a Pro, Business, or MSP licence on the public Community build",
             "registry-login-first commands that save the digest-pinned `PULSE_IMAGE` in `.env`",
             "Preview (`beta`/`rc`) builds automatically resolve their matching Pulse Pro preview channel (`rc`)",
             "inline **Confirm delete** / **Cancel** controls inside the Patrol objectives panel",
             "Operational Patrol panels surface inline retryable error notices (**Retry** or **Retry history**)",
-            "Relative timestamps across Patrol (**Last check**, **Last run**, completed run ages, verified receipt ages, and the 60-second **Re-investigate** cooldown) tick live",
         ):
             with self.subTest(ai_phrase=phrase):
                 self.assertIn(phrase, ai_norm)

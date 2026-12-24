@@ -1143,6 +1143,8 @@ func templateFuncMap() template.FuncMap {
 			}
 			return string(encoded)
 		},
+		"slackText": slackText,
+		"chatText":  chatText,
 		"upper":     strings.ToUpper,
 		"lower":     strings.ToLower,
 		"printf":    fmt.Sprintf,

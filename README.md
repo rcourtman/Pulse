@@ -82,7 +82,7 @@ With your own AI provider or a local model, [Pulse Patrol](docs/AI.md) checks ev
 
 ## Install
 
-Single container or Linux service on port `7655` (swap the tag if a [newer release](https://github.com/rcourtman/Pulse/releases/latest) is out). Runs as one Go binary with built-in SQLite history (no external database): recommended baseline is 1-2 vCPU, 1 GiB RAM, and 4 GiB disk (~55 MiB idle RAM, ~200-250 MiB on a typical homelab, `amd64`/`arm64`, see [system requirements](docs/INSTALL.md#system-requirements)).
+Pulse runs as a single container or Linux service on port `7655`, with built-in SQLite history and no external database. Plan for 1-2 vCPU, 1 GiB RAM and 4 GiB disk. A typical homelab uses 200-250 MiB of RAM ([system requirements](docs/INSTALL.md#system-requirements)). If a [newer release](https://github.com/rcourtman/Pulse/releases/latest) is out, change the version in the commands below.
 
 ### Docker
 
@@ -119,7 +119,7 @@ volumes:
 
 ### Proxmox LXC or Linux
 
-Run as root on the Proxmox host (it creates an LXC) or the Linux server. Needs `curl` and `ssh-keygen` (`apt install curl openssh-client`). Downloads the signed installer, verifies it against the pinned `pulse-installer` key, then runs it:
+Run this as root, on the Proxmox host to create a new LXC, or on the Linux server itself. You need `curl` and `ssh-keygen` (`apt install curl openssh-client`). The command downloads the installer, checks its signature against the pinned `pulse-installer` key, and runs it only if the check passes:
 
 ```bash
 export PULSE_VERSION=v6.11.0
@@ -137,7 +137,14 @@ Also available: [Kubernetes with Helm](docs/KUBERNETES.md) · [Full install guid
 
 ### First run
 
-Open `http://<your-ip>:7655`, paste the one-time token from `docker exec pulse /app/pulse bootstrap-token` (Docker) or `sudo pulse bootstrap-token` (Linux, also printed by the installer), create your admin account, and add your first system under **Settings → Infrastructure**.
+1. Get the one-time setup token:
+   - Docker: `docker exec pulse /app/pulse bootstrap-token`
+   - Linux: `sudo pulse bootstrap-token`
+   - Proxmox LXC, on the Proxmox host: `pct exec <ctid> -- /usr/local/bin/pulse bootstrap-token`
+2. Open `http://<your-ip>:7655` (for an LXC, the container's address) and paste the token.
+3. Create your admin account and save the credentials, which Pulse shows only once.
+4. Add your first system under **Settings → Infrastructure**.
+5. In **Alerts**, set up a destination and select **Turn on delivery**. A new install sends no notifications until you do.
 
 ### Do you need an agent?
 

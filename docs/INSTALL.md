@@ -9,6 +9,8 @@ Pick one, then [get the setup token and create your account](#-first-time-setup)
 | A Linux server with systemd | [The Linux installer](#2-bare-metal--systemd) |
 | Kubernetes | [The Helm chart](#1-kubernetes-helm) |
 
+You can [check a download's build provenance](#verify-release-build-provenance) first.
+
 > **Paid Pulse Pro / Relay / legacy customers:** GitHub release assets and the
 > public `rcourtman/pulse` Docker image are Community builds. They can accept an
 > activation key, but they do not include the private Pulse Pro runtime hooks.
@@ -48,7 +50,8 @@ and the [recovery instructions](RECOVERY.md) before another attempt.
 If you run Proxmox VE, the easiest and most “Pulse-native” deployment is the official installer which creates and configures a lightweight LXC container.
 
 This installs the current stable version. To install another, change
-`PULSE_VERSION`. Run this on your Proxmox host:
+`PULSE_VERSION`. Run this as root in the Proxmox host's own shell, not inside a
+container:
 
 ```bash
 (
@@ -316,14 +319,33 @@ The Proxmox path must be absolute. `pct exec` runs with `PATH=/sbin:/bin:/usr/sb
 
 > **Important**: Paste the token string printed by the command above. Do not paste the raw `.bootstrap_token` file contents directly. In v6 that file may contain an encrypted JSON snapshot rather than the usable setup token.
 
+If the command prints `NO BOOTSTRAP TOKEN FOUND`, Pulse has no setup token to
+show. Either setup is already complete, authentication is configured through the
+environment, or the server has not started yet. Open Pulse in your browser: a
+sign-in page means setup is complete, so sign in instead. If the page does not
+load, check that [the server started](#installation-did-not-reach-a-usable-server).
+
 ### Step 2: Create Admin Account
-1. Open `http://<your-ip>:7655`
-2. Paste the **Bootstrap Token**.
-3. Complete the **Quick Security Setup** wizard.
-   - Set your **Admin Username** and **Password** (or let Pulse generate one).
-   - Pulse generates an **API token** for agents and automations.
-   - Copy the credentials before leaving the page.
-4. Open **Settings → Infrastructure → Install on a host** and install the
+1. Open `http://<your-ip>:7655`. For a Proxmox LXC install, use the container's
+   address, not the Proxmox host's. The Helm chart's service is reachable only
+   inside the cluster by default. Until you configure an ingress, run
+   `kubectl -n pulse port-forward svc/pulse 7655:7655`, leave it running, and
+   open `http://localhost:7655` on the same computer.
+2. Paste the **Bootstrap Token** and select **Verify bootstrap token**.
+3. Under **Create your admin account**, choose a username and either
+   **Auto-generate** a password or enter a **Custom password** of at least 12
+   characters. Review the **Usage statistics** setting, then select
+   **Create Account & Continue**.
+4. Save the username, password and **Admin API Token** shown under
+   **Credentials you must save now**, or select **Download credentials**. Pulse
+   shows them only once. The token has full administrator access, so do not use
+   it for agents.
+5. Select **Add infrastructure** and connect your first system. You can return
+   to this later from **Settings → Infrastructure**.
+6. Open **Alerts**. A new install holds notifications until you start delivery.
+   While the **Notifications are paused** card is shown, no alert reaches you.
+   Set up a destination, then select **Turn on delivery**.
+7. Open **Settings → Infrastructure → Install on a host** and install the
    unified agent only on hosts where you need agent-provided telemetry. For
    Proxmox, start with API-only monitoring when inventory, node status,
    VM/container status, and storage metrics are enough; use agents for
@@ -454,7 +476,7 @@ agents whose authentication, connection state, download, trust, or self-test
 checks fail require manual handling.
 
 Open an outdated-agent notice, or use **Agent Doctor** at
-`/settings/infrastructure?agentDoctor=1`, to review the agents Pulse currently
+`/settings/infrastructure/agent-doctor`, to review the agents Pulse currently
 sees and copy the platform-specific command for each host. This surface provides
 commands for the operator to run on the host; it does not remotely execute the
 update. Use **Settings → Infrastructure → Install on a host** for a first install
@@ -527,7 +549,7 @@ trusted_root.jsonl` on the connected trusted machine and transfer that file
 with the asset, bundle, and `release-source-sha.txt`. On the offline target,
 restore `SOURCE_SHA="$(cat release-source-sha.txt)"` and add
 `--custom-trusted-root trusted_root.jsonl` to the verification command. Refresh
-the trusted root whenever importing newly signed material, because an old copy cannot
+the trusted root whenever importing newly signed material. An old copy cannot
 report later key revocation or rotation.
 
 ---

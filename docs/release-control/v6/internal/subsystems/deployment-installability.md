@@ -3271,6 +3271,11 @@ artifact-selection behaviour.
    recovery that `--update` runs, and `--proxmox-backups-from-pbs=false` is the
    way off. It is off by default. The root server installer's equivalent is
    `PULSE_AUTO_BACKUP_PERMS=false`.
+   Host-local opt-outs already on the installed service are carried through
+   `install.sh --update` and every `install.ps1` run, though neither installer
+   has an option for them: `--disable-auto-update`,
+   `--disable-docker-update-checks` and `--disable-registry-credentials`, plus
+   `--disable-ceph` and `--disable-cluster-peer-sensors` in `install.sh`.
    For command-enabled PVE agents, the generated systemd unit must keep the
    normal service hardening except for the two flags that block host-side
    `pct exec` / `lxc-attach`: `NoNewPrivileges=false` and
@@ -4971,6 +4976,8 @@ that neither the matcher nor its version library enters a shipped binary.
 The experiment adds no installer dependency, network access or service.
 
 The next release including local APT consent must include the APT change from RELEASE_NOTES_UNRELEASED.md. Preserve the default-off upgrade warning, the Settings > Infrastructure path and the local restart instructions.
+
+The v6.12.0 notes must also carry "What moved in v6.12.0" from the same file: Actions inside Alerts, the Availability tab hidden until a first check, Patrol's everyday checks starting for installs that use AI, and the five-minute wait for CPU and critical temperature alerts. `whatsNewModel.test.ts` keeps these in the upgrade notes the app shows.
 
 ### Windows Authenticode restoration via SignPath Foundation (9 December 2026)
 

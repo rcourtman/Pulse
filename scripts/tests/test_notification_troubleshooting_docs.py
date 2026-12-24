@@ -382,11 +382,11 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             "one-click **Open** jump button to the affected tab and card",
             "Thresholds and schedule were saved, but notification destinations failed to save",
             "carry a **Not retried** tag next to their count in **Failure causes (last 7 days)**",
-            "**Cause (recent list)** filter chips",
             "ALERTING.md#read-delivery-health-and-status-banners",
             "Some TrueNAS ... collections failed.",
             "Some TrueNAS ... readings are stale.",
             "`Last TrueNAS reading: ...`",
+            "Select a cause to filter **Recent delivery activity**.",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, prose)
@@ -412,13 +412,11 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
 
         prose = " ".join(DOC.read_text(encoding="utf-8").split())
         for expected in (
-            "The **Notifications** tab and destination links (**Review delivery activity**, **Set up where alerts go**, **Manage destinations**) require an organization-manager or instance-administrator browser session",
-            "The **Thresholds** and **Schedule** tabs, **Send notifications**, **Turn on delivery**, and **Clear All History** follow alert-policy write authority (`settingsCapabilities.alertPolicyWrite`",
-            "Non-admin RBAC alert operators save threshold and schedule edits via `PUT /api/alerts/config` without accessing `/api/notifications/*`, while existing escalation targets are preserved on **Schedule**",
-            "Viewers without notification-health access skip `GET /api/notifications/health` checks so they do not see a false `Notification delivery status is unavailable` banner",
             "Because the persistent notification queue is instance-shared, **Retry retained deliveries** and **Dismiss retained failures** require an instance-administrator session (or an API token with `settings:write` or `*`) and are hidden in read-only sessions",
             "Organization-scoped managers can still inspect delivery health and **Recent delivery activity**",
             "asking an administrator with notification settings access to review delivery activity",
+            "If you cannot see the **Notifications** tab, your account may not change notification settings",
+            "[who can change alert settings](ALERTING.md#read-delivery-health-and-status-banners)",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, prose)
@@ -658,10 +656,9 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
         recovery = " ".join(section("Recover retained delivery failures", 4).split())
         for phrase in (
             "Authentication, configuration, rejected, and TLS failures stop automatic retries as soon as they are classified, even with attempts left.",
-            "When a cause is selected while the degraded-delivery banner is absent, **Recent delivery activity** shows that cause's troubleshooting guidance directly beneath the cause chips.",
-            "a **Destination:** filter bar (**All destinations** plus per-destination chips, grouping deleted webhooks under **Removed webhook**) narrows the list to one destination alongside the status and cause filters.",
-            "rows for turned-off destinations show a **Disabled** badge, rows for deleted webhooks show a **Removed** badge, and failing or retrying rows for existing destinations include **Open settings** to jump straight to that Email, Apprise, or webhook card.",
-            "If destination settings failed to load, Pulse omits those **Disabled**/**Removed** badges and **Open settings** links rather than mislabelling destinations or jumping to hidden editors.",
+            "A terminal failure can therefore appear without exhausting the retry budget, and waiting alone will not resend it.",
+            "Failed rows for existing destinations include **Open settings**.",
+            "**Disabled** and **Removed** badges mark destinations that are turned off or deleted.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, recovery)
