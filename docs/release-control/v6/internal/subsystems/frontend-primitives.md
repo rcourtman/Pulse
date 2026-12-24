@@ -9607,7 +9607,7 @@ not an always-open paragraph, counter or badge row.
 Protection table controls continue to compose shared filter, table, status,
 counter, loading, error, disclosure, and inline-detail primitives. The bounded
 batch hook retains fulfilled values during refresh and issues at most one
-request per 200 resource rows, rather than placing a request under each row.
+request per 100 resource rows, rather than placing a request under each row.
 Table-local provider histories keep issue prominence inside that existing
 control rail through `withPlatformAttentionCount`: TrueNAS Protection carries
 the compact failed/warning count, vSphere Health carries the compact

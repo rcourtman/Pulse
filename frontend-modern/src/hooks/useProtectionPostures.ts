@@ -9,7 +9,9 @@ import { apiFetchJSON } from '@/utils/apiClient';
 import { parseProtectionPostureBatches } from '@/utils/protectionPostureResponse';
 
 const PROTECTION_POSTURES_URL = '/api/recovery/postures';
-export const MAX_PROTECTION_POSTURE_BATCH_SIZE = 200;
+// The API takes 200 IDs, but container IDs are long: 200 of them make a 9 KB
+// request line, and nginx and Apache answer 414 above 8 KB by default.
+export const MAX_PROTECTION_POSTURE_BATCH_SIZE = 100;
 // Bound work per consuming surface as well as per request. A fleet-sized read
 // must not enqueue every batch at once against the same server.
 export const MAX_CONCURRENT_PROTECTION_POSTURE_REQUESTS = 4;
@@ -57,7 +59,7 @@ async function fetchProtectionPostures(resourceIDs: readonly string[], signal: A
 
 /**
  * Fetch server-owned protection posture in bounded batches. A fleet may exceed
- * one API batch, but request count scales by 200-row pages rather than by row.
+ * one API batch, but request count scales by 100-row pages rather than by row.
  */
 async function fetchAllProtectionPostures(
   resourceIDs: readonly string[],

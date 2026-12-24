@@ -90,8 +90,8 @@ afterEach(() => {
 });
 
 describe('bounded protection posture fan-out', () => {
-  it('caps a 10,001-subject read at four active requests and publishes only the complete ordered result', async () => {
-    const ids = fleet(10_001);
+  it('caps a 5,001-subject read at four active requests and publishes only the complete ordered result', async () => {
+    const ids = fleet(5_001);
     const held = holdBatches();
     const hook = mount(() => ids);
     await vi.waitFor(() => expect(held.requests).toHaveLength(4));
@@ -108,7 +108,7 @@ describe('bounded protection posture fan-out', () => {
     expect(hook.postures()).toEqual([]);
     expect(hook.resolvedOnce()).toBe(false);
     await finishRead(held.requests);
-    await vi.waitFor(() => expect(hook.postures()).toHaveLength(10_001));
+    await vi.waitFor(() => expect(hook.postures()).toHaveLength(5_001));
     expect(held.peak()).toBe(4);
     expect(held.requests).toHaveLength(51);
     expect(held.requests.flatMap((batch) => batch.ids)).toEqual(ids);
@@ -122,7 +122,7 @@ describe('bounded protection posture fan-out', () => {
   });
 
   it('drops queued work and preserves the initiating failure instead of a sibling abort, then retries the whole fleet', async () => {
-    const ids = fleet(1_001);
+    const ids = fleet(501);
     const held = holdBatches(true);
     const hook = mount(() => ids);
     await vi.waitFor(() => expect(held.requests).toHaveLength(4));
@@ -147,7 +147,7 @@ describe('bounded protection posture fan-out', () => {
     expect(held.requests.slice(4).flatMap((batch) => batch.ids)).toEqual(ids);
     expect(held.requests).toHaveLength(10);
     expect(held.peak()).toBe(4);
-    expect(hook.postures()).toHaveLength(1_001);
+    expect(hook.postures()).toHaveLength(501);
     expect(hook.policy()).toEqual(protectionPolicy);
     expect(hook.response.error).toBeNull();
   });
@@ -156,7 +156,7 @@ describe('bounded protection posture fan-out', () => {
     'never dispatches queued work after %s retirement, even if cancelled transports resolve late',
     async (retirement) => {
       const held = holdBatches();
-      const [ids, setIDs] = createSignal<readonly string[]>(fleet(1_001));
+      const [ids, setIDs] = createSignal<readonly string[]>(fleet(501));
       const hook = mount(ids);
       await vi.waitFor(() => expect(held.requests).toHaveLength(4));
       const retired = held.requests.slice();
@@ -183,8 +183,8 @@ describe('bounded protection posture fan-out', () => {
           'vm:replacement',
         ]);
       } else if (retirement === 'organisation' || retirement === 'replacement') {
-        expect(hook.postures()).toHaveLength(1_001);
-        expect(held.requests.slice(4).flatMap((batch) => batch.ids)).toEqual(fleet(1_001));
+        expect(hook.postures()).toHaveLength(501);
+        expect(held.requests.slice(4).flatMap((batch) => batch.ids)).toEqual(fleet(501));
       } else {
         expect(hook.postures()).toEqual([]);
       }
