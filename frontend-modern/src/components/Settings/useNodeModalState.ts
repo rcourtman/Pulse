@@ -162,6 +162,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
     return authType === 'token' && setupMode !== 'manual' ? setupMode : null;
   };
   const quickSetupCommandReady = () => quickSetupBootstrap() !== null;
+  const quickSetupUrl = () => quickSetupBootstrap()?.response.url ?? '';
 
   const quickSetupExpiryLabel = () => {
     const expiry = quickSetupExpiry();
@@ -910,6 +911,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
     quickSetupExpiryLabel,
     guidedSetupMode,
     quickSetupCommandReady,
+    quickSetupUrl,
     quickSetupOutdated,
     quickSetupTokenHint,
     setAgentInstallEnableCommands,

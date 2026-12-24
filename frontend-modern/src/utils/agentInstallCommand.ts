@@ -174,7 +174,6 @@ export const buildUnixAgentInstallCommand = ({
   const preflightArgs = [
     `--url ${shellQuoteArg(normalizedBaseUrl)}`,
     '--preflight-only',
-    '--output json',
     '--non-interactive',
   ].join(' ');
   const installArgs = [

@@ -3,7 +3,6 @@ import type { AISettingsState } from '@/components/Settings/useAISettingsState';
 import { formatAIModelRouteLabel } from '@/utils/aiProviderPresentation';
 
 interface AISettingsStatusAndActionsProps {
-  resetLabel?: string;
   saveLabel?: string;
   savingLabel?: string;
   state: AISettingsState;
@@ -59,7 +58,7 @@ export const AISettingsStatusAndActions: Component<AISettingsStatusAndActionsPro
             onClick={() => state.resetForm(state.settings())}
             disabled={state.saving() || state.loading()}
           >
-            {props.resetLabel ?? 'Reset'}
+            Discard changes
           </button>
           <button
             type="submit"

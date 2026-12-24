@@ -457,6 +457,8 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
   const [rotatingPushToken, setRotatingPushToken] = createSignal(false);
   const [createdPushTargetId, setCreatedPushTargetId] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
+  const [addressMissing, setAddressMissing] = createSignal(false);
+  let addressInput: HTMLInputElement | undefined;
   const [testResult, setTestResult] = createSignal<AvailabilityTestResponse | null>(null);
 
   const pushChecksAvailable = () => isFeatureAvailable('availabilityPushChecks');
@@ -504,6 +506,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
       setSelectedPreset(CUSTOM_AVAILABILITY_PRESET_ID);
     }
     setError(null);
+    if ('address' in patch || 'protocol' in patch) setAddressMissing(false);
     setTestResult(null);
   };
 
@@ -619,7 +622,17 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
     }
   });
 
+  const requireAddress = () => {
+    if (isPushProtocol() || form().address.trim()) return true;
+    setError(null);
+    setTestResult(null);
+    setAddressMissing(true);
+    addressInput?.focus();
+    return false;
+  };
+
   const handleTest = async () => {
+    if (!requireAddress()) return;
     setTesting(true);
     setError(null);
     setTestResult(null);
@@ -638,6 +651,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
   const activeTargetId = () => props.editingTargetId?.trim() || createdPushTargetId() || '';
 
   const handleSave = async () => {
+    if (!requireAddress()) return;
     setSaving(true);
     setError(null);
     setTestResult(null);
@@ -773,11 +787,23 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                     : 'Address'}
               </span>
               <input
+                ref={addressInput}
                 class={formControl}
                 value={form().address}
                 onInput={(event) => updateForm({ address: event.currentTarget.value })}
                 placeholder={addressPlaceholder()}
+                aria-invalid={addressMissing()}
+                aria-describedby={addressMissing() ? 'availability-address-error' : undefined}
               />
+              <Show when={addressMissing()}>
+                <span
+                  id="availability-address-error"
+                  role="alert"
+                  class="text-sm text-red-600 dark:text-red-400"
+                >
+                  Enter the address to check.
+                </span>
+              </Show>
               <span class={formHelpText}>
                 {form().protocol === 'icmp'
                   ? 'Use a hostname or IP address. Pulse will run one ping per poll.'

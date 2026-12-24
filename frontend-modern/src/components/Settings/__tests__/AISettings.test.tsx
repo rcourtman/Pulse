@@ -1674,7 +1674,7 @@ describe('AISettings provider save failure context', () => {
     ).toBeInTheDocument();
 
     // Resetting restores the saved default and clears the unsaved note.
-    fireEvent.click(screen.getByRole('button', { name: /Reset Patrol settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(effortSelect.value).toBe('');
     expect(hasUnsavedSettingsPanelDraft()).toBe(false);
     expect(

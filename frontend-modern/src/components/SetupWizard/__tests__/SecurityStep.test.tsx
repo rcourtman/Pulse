@@ -95,6 +95,7 @@ describe('SecurityStep', () => {
     expect(updateState).toHaveBeenCalledWith({
       username: 'admin',
       password: body.password,
+      passwordGenerated: true,
       apiToken: body.apiToken,
     });
 

@@ -594,7 +594,7 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
                 {!tokensLoaded()
                   ? 'Token scopes have not been checked.'
                   : hasWildcardTokens()
-                    ? 'Legacy wildcard tokens – rotate into scoped presets when possible.'
+                    ? 'These can do everything. Use a preset with fewer permissions where you can.'
                     : 'No full access tokens in this inventory.'}
               </p>
             </div>
@@ -930,7 +930,6 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
                   class="inline-flex min-h-10 sm:min-h-10 items-center rounded-md px-2.5 py-2 text-sm font-medium text-blue-600 underline-offset-2 hover:underline dark:text-blue-300"
                   onClick={clearScopes}
                   disabled={!canManage()}
-                  title="Legacy wildcard – all permissions"
                 >
                   Clear selection
                 </button>
@@ -941,7 +940,7 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
                   active={isFullAccessSelected()}
                   onClick={applyFullAccessPreset}
                   disabled={!canManage()}
-                  title="Legacy wildcard – all permissions"
+                  title="All permissions"
                 >
                   Full access
                 </SelectablePillButton>
