@@ -1931,8 +1931,7 @@ func (nq *NotificationQueue) recordAuditWithExecutor(executor notificationAuditE
 // reach a terminal state. Callers must not present these mixed retention
 // windows as a rate or as lifetime delivery history. "retrying" counts the
 // pending and sending rows that already failed retryingAttentionAttempts times,
-// except a given-up delivery queued again and not yet tried, which has no last
-// attempt.
+// except a given-up delivery queued again, whose earlier error is erased.
 func (nq *NotificationQueue) GetQueueStats() (map[string]int, error) {
 	nq.mu.RLock()
 	defer nq.mu.RUnlock()
@@ -1942,7 +1941,7 @@ func (nq *NotificationQueue) GetQueueStats() (map[string]int, error) {
 		SUM(CASE WHEN (status IN ('pending','sending') AND last_error=?) OR (status='pending' AND EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1)) THEN 1 ELSE 0 END),
 		SUM(CASE WHEN status IN ('failed','dlq') AND EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1) THEN 1 ELSE 0 END),
  SUM(CASE WHEN status='pending' AND last_error=? THEN 1 ELSE 0 END),
-		SUM(CASE WHEN last_attempt IS NOT NULL AND ((status='pending' AND attempts>=?) OR (status='sending' AND attempts>?)) AND COALESCE(last_error,'') NOT IN (?,?) AND NOT EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1) THEN 1 ELSE 0 END)
+		SUM(CASE WHEN ((status='pending' AND attempts>=?) OR (status='sending' AND attempts>?)) AND COALESCE(last_error,'') NOT IN ('',?,?) AND NOT EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1) THEN 1 ELSE 0 END)
 		FROM notification_queue
 		GROUP BY status
 	`

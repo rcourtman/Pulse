@@ -383,7 +383,9 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 		m.checkDockerContainerState(host, container, resourceID, containerName, instanceName, nodeName)
 		m.clearDockerContainerMetricAlerts(resourceID, "cpu", "memory", "disk")
 	} else {
-		if !dockerJustRestartedContainer(container) {
+		if dockerJustRestartedContainer(container) {
+			m.holdAlert(canonicalDiscreteStateStateID(resourceID, "runtime-state"))
+		} else {
 			m.clearDockerContainerStateAlert(resourceID)
 		}
 
@@ -724,7 +726,6 @@ func (m *Manager) HandleDockerHostOnline(host models.DockerHost) {
 	alertID := canonicalConnectivityStateID(resourceID)
 
 	m.mu.Lock()
-	delete(m.silentReporters, resourceID)
 	exists := m.hasActiveAlertNoLock(alertID)
 	// The host was observed online: a healthy observation ends any
 	// in-flight offline confirmation run in the core.
@@ -799,10 +800,6 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 
 	m.interruptDockerHostContainerUsageMetricRuns(host.ID)
 
-	m.mu.Lock()
-	m.silentReporters[DockerHostResourceID(host.ID)] = host.ID
-	m.mu.Unlock()
-
 	m.mu.RLock()
 	if !m.config.Enabled {
 		m.mu.RUnlock()
@@ -817,12 +814,17 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 	instanceName := dockerInstanceName(host)
 	nodeName := strings.TrimSpace(host.Hostname)
 
-	var disableConnectivity bool
+	var disabled, disableConnectivity bool
 	m.mu.RLock()
 	if override, exists := m.lookupDockerHostOverrideNoLock(host.ID, resourceID); exists {
+		disabled = override.Disabled
 		disableConnectivity = override.DisableConnectivity || override.Disabled
 	}
 	m.mu.RUnlock()
+
+	if !disableAllDockerHosts && !disabled {
+		m.holdAlerts(func(alert *Alert) bool { return dockerHostOwnsResourceAlert(alert, host, resourceID+"/") })
+	}
 
 	if disableAllDockerHosts || disableDockerHostsOffline || disableConnectivity {
 		m.clearDisabledSpecAlert(resourceID, canonicalConnectivitySpecID(resourceID), alertID, "docker host offline disabled")
@@ -1140,7 +1142,9 @@ func (m *Manager) checkDockerContainerHealth(host models.DockerHost, container m
 	// owns the non-running condition.
 	state := strings.ToLower(strings.TrimSpace(container.State))
 	if state == "restarting" {
-		return // Between two tries it is neither healthy nor stopped.
+		// Between two tries it is neither healthy nor stopped.
+		m.holdAlert(buildCanonicalStateID(resourceID, resourceID+"-health"))
+		return
 	}
 	if state != "" && state != "running" {
 		m.clearDockerContainerHealthAlert(resourceID)
@@ -1149,6 +1153,7 @@ func (m *Manager) checkDockerContainerHealth(host models.DockerHost, container m
 
 	health := strings.ToLower(strings.TrimSpace(container.Health))
 	if health == "starting" && dockerJustRestartedContainer(container) {
+		m.holdAlert(buildCanonicalStateID(resourceID, resourceID+"-health"))
 		return
 	}
 	if health == "" || health == "none" || health == "healthy" || health == "starting" {
@@ -1342,6 +1347,8 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 		// just began to follow, after its own restart or the host's silence,
 		// says nothing yet.
 		m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-restart-loop"))
+	} else {
+		m.holdAlert(buildCanonicalStateID(resourceID, resourceID+"-restart-loop"))
 	}
 }
 
@@ -1397,7 +1404,9 @@ func (m *Manager) checkDockerContainerOOMKill(host models.DockerHost, container 
 			Int64("memoryUsage", container.MemoryUsage).
 			Int64("memoryLimit", container.MemoryLimit).
 			Msg("Docker container OOM killed")
-	} else if state != "restarting" && !dockerJustRestartedContainer(container) {
+	} else if state == "restarting" || (state == "running" && dockerJustRestartedContainer(container)) {
+		m.holdAlert(buildCanonicalStateID(resourceID, resourceID+"-oom-kill"))
+	} else {
 		// Unknown reports from older agents and explicit false reports both fail
 		// closed. Exit code 137 proves SIGKILL only; it is not OOM evidence.
 		m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-oom-kill"))

@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"strings"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
@@ -17,11 +18,14 @@ type silentHostAgent struct {
 	linkedID string // Proxmox node or guest ID
 	// Set by the node's poll: a disk poll names its node, not the node's ID.
 	instance, node string
+	// confirmed is false until the agent's reporting window has passed. After a
+	// restart it may only not have reported yet.
+	confirmed bool
 }
 
 // markHostAgentSilent records a linked agent whose reports stopped, and reports
 // whether it was already recorded. Its next report forgets it.
-func (m *Manager) markHostAgentSilent(host models.Host) bool {
+func (m *Manager) markHostAgentSilent(host models.Host, confirmed bool) bool {
 	linkedID := strings.TrimSpace(host.LinkedNodeID)
 	if linkedID == "" {
 		linkedID = strings.TrimSpace(host.LinkedVMID)
@@ -37,33 +41,49 @@ func (m *Manager) markHostAgentSilent(host models.Host) bool {
 	}
 	previous, known := m.silentHostAgents[host.ID]
 	if known && previous.linkedID == linkedID {
+		previous.confirmed = previous.confirmed || confirmed
+		m.silentHostAgents[host.ID] = previous
 		return true
 	}
-	m.silentHostAgents[host.ID] = silentHostAgent{name: hostDisplayName(host), linkedID: linkedID}
+	m.silentHostAgents[host.ID] = silentHostAgent{name: hostDisplayName(host), linkedID: linkedID, confirmed: confirmed}
 	return false
 }
 
-// ExpectSilentHostAgent treats a linked agent as silent until its first report.
-// After a restart Pulse knows such an agent only from its saved record, and the
-// first Proxmox readings would otherwise open a second alert for its problems.
+// ExpectSilentHostAgent notes, before the first poll after a restart, that a
+// linked agent has not reported yet. A node's reading then does not open a
+// second alert for a problem the agent already holds. Proxmox judges the
+// agent's alerts only once its silence is confirmed.
 func (m *Manager) ExpectSilentHostAgent(host models.Host) {
-	if host.ID == "" || m.markHostAgentSilent(host) {
+	m.mu.RLock()
+	reported := m.hostAgentReportSeq[host.ID] > 0
+	m.mu.RUnlock()
+	if host.ID == "" || reported || m.markHostAgentSilent(host, false) {
 		return
 	}
 	m.interruptHostUsageMetricRuns(host.ID)
 	m.interruptHostDiskTemperatureRuns(host.ID)
 }
 
-// reporterIsSilentNoLock reports whether alert belongs to a Pulse agent or a
-// Docker host known to have stopped reporting. Such an alert stays open for as
-// long as the silence lasts. Callers must hold m.mu.
-func (m *Manager) reporterIsSilentNoLock(alert *Alert) bool {
-	for resourceID, hostID := range m.silentReporters {
-		if alert.ResourceID == resourceID || strings.HasPrefix(alert.ResourceID, resourceID+"/") || hostRAIDAlertArrayKey(alert, hostID) != "" {
-			return true
+// holdAlerts keeps the matching open alerts out of the cleanup of alerts
+// nothing checks, for as long as this is called at least once a day.
+func (m *Manager) holdAlerts(matches func(*Alert) bool) {
+	now := time.Now()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, alert := range m.activeAlerts {
+		if alert != nil && matches(alert) {
+			alert.HeldAt = now
 		}
 	}
-	return false
+}
+
+// holdAlert is holdAlerts for one alert.
+func (m *Manager) holdAlert(alertID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if alert, ok := m.getActiveAlertNoLock(alertID); ok {
+		alert.HeldAt = time.Now()
+	}
 }
 
 // silentHostAgentUsageAlertNoLock returns a silent agent's open alert for one
@@ -103,7 +123,7 @@ func (m *Manager) judgeSilentHostAgentAlerts(usage proxmoxUsage) {
 		return
 	}
 	for agentID, agent := range m.silentHostAgents {
-		if agent.linkedID != usage.resourceID && !guestAlertBelongsToGuest(agent.linkedID, usage.resourceID) {
+		if !agent.confirmed || agent.linkedID != usage.resourceID && !guestAlertBelongsToGuest(agent.linkedID, usage.resourceID) {
 			continue
 		}
 		resourceID := hostResourceID(agentID)
@@ -226,6 +246,7 @@ func (m *Manager) judgeSilentHostAgentsOfGuest(guest guestSnapshot) {
 func (m *Manager) judgeSilentHostAgentDiskTemperature(instance, node, device, resourceID string, celsius int) bool {
 	var alert *Alert
 	var threshold *HysteresisThreshold
+	confirmed := false
 	m.mu.RLock()
 	for agentID, agent := range m.silentHostAgents {
 		if agent.instance != instance || agent.node != node {
@@ -233,7 +254,7 @@ func (m *Manager) judgeSilentHostAgentDiskTemperature(instance, node, device, re
 		}
 		tempResourceID := hostDiskTemperatureResourceID(agentID, device)
 		if open, ok := m.getActiveAlertNoLock(canonicalMetricStateID(tempResourceID, proxmoxDiskTemperatureMetric)); ok {
-			alert = open.Clone()
+			alert, confirmed = open.Clone(), agent.confirmed
 			threshold = m.resolveHostAlertThresholdsNoLock(open, tempResourceID).DiskTemperature
 			break
 		}
@@ -241,6 +262,9 @@ func (m *Manager) judgeSilentHostAgentDiskTemperature(instance, node, device, re
 	m.mu.RUnlock()
 	if alert == nil {
 		return false
+	}
+	if !confirmed {
+		return true
 	}
 	var value *float64
 	if celsius > 0 {

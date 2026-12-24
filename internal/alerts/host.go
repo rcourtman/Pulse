@@ -810,7 +810,6 @@ func (m *Manager) HandleHostOnline(host models.Host) {
 	alertID := canonicalConnectivityStateID(resourceKey)
 
 	m.mu.Lock()
-	delete(m.silentReporters, resourceKey)
 	exists := m.hasActiveAlertNoLock(alertID)
 	// The host was observed online: a healthy observation ends any
 	// in-flight offline confirmation run in the core.
@@ -832,19 +831,23 @@ func (m *Manager) clearHostEvaluationAlerts(hostID string) {
 	m.clearHostDiskTemperatureAlerts(hostID)
 }
 
+// hostOwnsAlert reports whether an agent raised alert.
+func hostOwnsAlert(alert *Alert, hostID string) bool {
+	resourceID := hostResourceID(hostID)
+	return strings.HasPrefix(alert.ResourceID, resourceID+"/") || hostRAIDAlertArrayKey(alert, hostID) != "" ||
+		(alert.ResourceID == resourceID && (alert.Type == "cpu" || alert.Type == "memory" || alert.Type == HostOfflineAlertType))
+}
+
 // closeHostAlerts closes every alert an agent raised. The resolution says why
 // that was not a recovery.
 func (m *Manager) closeHostAlerts(hostID string, resolution *AlertResolution, matches func(*Alert) bool) {
-	resourceID := hostResourceID(hostID)
 	m.mu.RLock()
 	var toClose []string
 	for storageKey, alert := range m.activeAlerts {
 		if alert == nil {
 			continue
 		}
-		owned := strings.HasPrefix(alert.ResourceID, resourceID+"/") || hostRAIDAlertArrayKey(alert, hostID) != "" ||
-			(alert.ResourceID == resourceID && (alert.Type == "cpu" || alert.Type == "memory" || alert.Type == HostOfflineAlertType))
-		if owned && (matches == nil || matches(alert)) {
+		if hostOwnsAlert(alert, hostID) && (matches == nil || matches(alert)) {
 			toClose = append(toClose, storageKey)
 		}
 	}
@@ -930,14 +933,10 @@ func (m *Manager) HandleHostTelemetryExpired(host models.Host) {
 		return
 	}
 
-	m.mu.Lock()
-	m.silentReporters[hostResourceID(host.ID)] = host.ID
-	m.mu.Unlock()
-
 	// Expiry interrupts timing, not the separate connectivity confirmation.
 	// Once a linked agent is known to be silent, only Proxmox's readings can
 	// advance a run, and those have no gap.
-	if !m.markHostAgentSilent(host) {
+	if !m.markHostAgentSilent(host, true) {
 		m.interruptHostUsageMetricRuns(host.ID)
 		m.interruptHostDiskTemperatureRuns(host.ID)
 	}
@@ -958,6 +957,7 @@ func (m *Manager) HandleHostTelemetryExpired(host models.Host) {
 		return
 	}
 	m.closeHostAlerts(host.ID, &AlertResolution{Reason: AlertResolutionAgentSilent}, isHostStorageOperationAlert)
+	m.holdAlerts(func(alert *Alert) bool { return hostOwnsAlert(alert, host.ID) })
 
 	// A lasting Unraid problem stops naming the operation.
 	if host.Unraid == nil {

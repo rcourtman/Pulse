@@ -3,6 +3,7 @@ package alerts
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 )
@@ -404,6 +405,7 @@ func normalizeOwnedAlertForOutput(alert *Alert) {
 	backfillCanonicalIdentity(alert)
 	alert.ID = exportedAlertID(alert, alert.ID)
 	alert.NotificationHeld = false
+	alert.HeldAt = time.Time{}
 }
 
 func canonicalizeAlertHistoryForOutput(history []Alert) []Alert {

@@ -1718,8 +1718,13 @@ closes the alerts of a Docker host that was removed from Pulse, and
 `agent_removed` those of a removed Pulse agent. `agent_silent` closes a storage
 operation alert whose agent stopped reporting. `not_checked` closes an alert
 that nothing has checked for 24 hours, in the hourly `cleanupStaleMaps` sweep.
-The sweep leaves the alerts of an agent or Docker host known to be silent alone
-(`reporterIsSilentNoLock`), however long the silence lasts. `moved_to_agent` describes a metric
+Every pass over a silent agent or Docker host marks its open alerts with
+`Alert.HeldAt`, unless the host's alerts are switched off, and so does every
+report that keeps a container's alert open between two restarts. `HeldAt` counts
+as an observation for the sweep and for alert retention, so a held alert stays
+open however long the silence lasts. It is saved, and stripped from every copy
+that leaves the manager. A Docker host still silent after a Pulse restart is not
+known to Pulse until it reports, so its alerts close as `not_checked` a day later. `moved_to_agent` describes a metric
 alert whose resource's linked Pulse agent now owns the metric.
 `releaseCanonicalMetricAlert` is the disabled-threshold release extracted from
 `evaluateCanonicalMetricAlert`: a caller releasing a metric for any other
@@ -3635,7 +3640,9 @@ link updates and removals. Several linked agents contribute the union of their
 coverage; stale alert metadata alone never suppresses a node. The accepted
 short duplicate window remains restart-before-first-report, and only for an
 agent Pulse has no saved record of: `ExpectSilentHostAgent` treats every saved
-linked agent as silent until its first report. Manually linked sibling agents retain
+linked agent as possibly silent until its first report. A node reading then
+opens no second alert, and judges the agent's own alerts only once the silence
+is confirmed. Manually linked sibling agents retain
 their own alerts. Explicit host/inherited disk overrides beat `DiskFillByType`,
 as do direct filesystem overrides. A saved direct filesystem disable revokes
 summary disk ownership without a new agent report. Per-type defaults retain

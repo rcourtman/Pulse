@@ -186,7 +186,6 @@ type hostTracker struct {
 	// under m.mu, so node checks need not scan agents linked to other nodes.
 	hostAgentsByNode map[string]map[string]struct{} // Node ID -> host agent IDs
 	silentHostAgents map[string]silentHostAgent     // Agent ID -> the Proxmox resource whose readings judge its alerts meanwhile
-	silentReporters  map[string]string              // Resource ID of a silent agent or Docker host -> its host ID
 	// Ordering survives link removal so an older in-flight report cannot restore it.
 	hostAgentReportSeq   map[string]uint64
 	hostAgentLinkApplied map[string]uint64
@@ -199,7 +198,6 @@ func newHostTracker() hostTracker {
 		hostAgentNodeLinks:    make(map[string]hostAgentNodeLink),
 		hostAgentsByNode:      make(map[string]map[string]struct{}),
 		silentHostAgents:      make(map[string]silentHostAgent),
-		silentReporters:       make(map[string]string),
 		hostAgentReportSeq:    make(map[string]uint64),
 		hostAgentLinkApplied:  make(map[string]uint64),
 	}

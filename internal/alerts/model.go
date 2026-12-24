@@ -171,6 +171,11 @@ type Alert struct {
 	// delivers it. It is saved, so a restart does not lose the message, and
 	// stripped from every copy that leaves the manager.
 	NotificationHeld bool `json:"notificationHeld,omitempty"`
+	// HeldAt is when Pulse last chose to keep the alert open without a new
+	// reading: its agent or Docker host is silent, or its container is between
+	// two restarts. It keeps the alert out of the cleanup of alerts nothing
+	// checks. Saved for a restart, and stripped like NotificationHeld.
+	HeldAt time.Time `json:"heldAt,omitzero"`
 }
 
 // lastObservedAt is when the alert's condition was last evaluated. A
@@ -183,6 +188,9 @@ func (a *Alert) lastObservedAt() time.Time {
 	observed := a.LastSeen
 	if a.MetricStatus != nil && a.MetricStatus.ObservedAt.After(observed) {
 		observed = a.MetricStatus.ObservedAt
+	}
+	if a.HeldAt.After(observed) {
+		observed = a.HeldAt
 	}
 	return observed
 }
