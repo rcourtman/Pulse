@@ -1,7 +1,6 @@
 package alerts
 
 import (
-	"database/sql"
 	"encoding/json"
 	"path/filepath"
 	"testing"
@@ -117,7 +116,7 @@ func TestNotificationOccurrenceLifecycleMalformedSnapshotAndClosedStore(t *testi
 	}
 	// Simulate a retained legacy/corrupt row below the append API. This must
 	// exercise the lifecycle reader, not merely AppendDurable validation.
-	db, err := sql.Open("sqlite", filepath.Join(dir, "alerts", "events.db"))
+	db, err := openFixtureEventDB(filepath.Join(dir, "alerts", "events.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
