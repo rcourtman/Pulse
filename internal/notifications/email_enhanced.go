@@ -929,7 +929,14 @@ func (e *EnhancedEmailManager) sendMessage(client *smtp.Client, msg []byte, addr
 		if err = client.Rcpt(to); err != nil {
 			err = fmt.Errorf("RCPT TO failed for %s: %w", to, err)
 			var reply *textproto.Error
-			if !errors.As(err, &reply) || reply.Code < 500 {
+			if !errors.As(err, &reply) {
+				if refusal != nil {
+					// Some servers hang up after a refusal. The refusal is the reason.
+					return refusal
+				}
+				return err
+			}
+			if reply.Code < 500 {
 				return err
 			}
 			refused = append(refused, to)

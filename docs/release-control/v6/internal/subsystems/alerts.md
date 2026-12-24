@@ -2149,8 +2149,7 @@ health-assessment caller opts into the configured per-incident hourly limit for
 initial, refired and escalation notifications, so repeated severity oscillations
 cannot bypass that budget. Incident severity still updates when delivery is
 suppressed. This applies to all callers of the shared assessment adapter
-(custom sensors, host storage/RAID and storage ZFS pool/device health), not other
-stateful alert families. No delivery-policy bypass or separate sensor callback
+(custom sensors, host storage/RAID and storage ZFS pool/device health). No delivery-policy bypass or separate sensor callback
 is introduced.
 `TestHostCustomSensorEscalationDelivery` in
 `internal/alerts/host_unraid_lifecycle_test.go` pins the running-host callback,

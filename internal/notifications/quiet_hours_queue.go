@@ -192,6 +192,13 @@ func (nq *NotificationQueue) enqueueHeldFiring(notif *QueuedNotification) error 
 				if err := nq.rewritePendingAlertsLocked(id, notif.DestinationID, batch); err != nil {
 					return fmt.Errorf("refresh held notification: %w", err)
 				}
+				// Quiet hours may have been shortened since this row was held.
+				if notif.NextRetryAt != nil {
+					if _, err := nq.db.Exec(`UPDATE notification_queue SET next_retry_at = MIN(next_retry_at, ?) WHERE id = ?`,
+						notif.NextRetryAt.Unix(), id); err != nil {
+						return fmt.Errorf("bring held notification forward: %w", err)
+					}
+				}
 			}
 		}
 		if !found {

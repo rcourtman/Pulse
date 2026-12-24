@@ -438,6 +438,11 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 			return true
 		}
 		becameCritical := oldLevel != existingAlert.Level && existingAlert.Level == AlertLevelCritical
+		if becameCritical && !existingAlert.Acknowledged {
+			// Owed until it is sent, so a rise that comes while notifications
+			// are paused or held is announced as soon as they are not.
+			m.holdNotificationNoLock(trackingKey)
+		}
 		_, snoozed := alertSnoozeUntil(existingAlert, m.policyNow())
 		switch {
 		case existingAlert.Acknowledged:

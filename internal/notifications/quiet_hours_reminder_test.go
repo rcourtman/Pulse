@@ -79,3 +79,21 @@ func TestQuietHoursDeliverOneMessagePerAlertWhenTheyEnd(t *testing.T) {
 	}
 	require.Equal(t, map[string][]float64{first.ID: {94}, second.ID: {90}}, received)
 }
+
+// Shortening quiet hours while an alert is held must not leave it waiting for
+// the old end once another reminder has come due.
+func TestHeldAlertFollowsShortenedQuietHours(t *testing.T) {
+	now := time.Now()
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	alert := quietReplayAlert("disk", alerts.AlertLevelWarning, now)
+	hold := func(until time.Time) {
+		require.NoError(t, q.enqueueHeldFiring(&QueuedNotification{Type: "webhook", Status: QueueStatusPending,
+			Alerts: []*alerts.Alert{alert}, Config: []byte(`{}`), MaxAttempts: 3, NextRetryAt: &until}))
+	}
+	hold(now.Add(8 * time.Hour))
+	hold(now.Add(time.Hour))
+	hold(now.Add(3 * time.Hour))
+	rows := quietReplayRows(t, q)
+	require.Len(t, rows, 1)
+	require.Equal(t, now.Add(time.Hour).Unix(), rows[0].NextRetryAt.Unix())
+}

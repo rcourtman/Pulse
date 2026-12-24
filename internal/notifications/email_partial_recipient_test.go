@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// partialSMTPReceiver refuses any recipient containing "gone" for good and any
-// containing "busy" for now, and reports the envelope of each accepted message.
+// partialSMTPReceiver refuses any recipient containing "gone" for good, any
+// containing "banned" while hanging up, and any containing "busy" for now, and reports the envelope of each accepted message.
 func partialSMTPReceiver(t *testing.T) (EmailConfig, <-chan []string) {
 	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -36,6 +36,9 @@ func partialSMTPReceiver(t *testing.T) (EmailConfig, <-chan []string) {
 				switch {
 				case strings.Contains(argument, "gone"):
 					_ = conn.PrintfLine("550 5.1.1 No such user")
+				case strings.Contains(argument, "banned"):
+					_ = conn.PrintfLine("550 5.7.1 Refused")
+					return
 				case strings.Contains(argument, "busy"):
 					_ = conn.PrintfLine("451 4.7.1 Try again later")
 				default:
@@ -84,7 +87,9 @@ func TestAlertEmailReachesValidRecipientsWhenOneIsRefused(t *testing.T) {
 		cfg.To = to
 		manager := NewNotificationManagerWithDataDir("", t.TempDir())
 		t.Cleanup(manager.Stop)
-		manager.SetEmailConfig(cfg)
+		if err := manager.SetEmailConfig(cfg); err != nil {
+			t.Fatal(err)
+		}
 		manager.SetNotifyOnResolve(true)
 		manager.SetGroupingConfig(false, 0, false, false)
 		alert := &alerts.Alert{ID: "disk", ResourceName: "nas", Node: "pve1", Type: "disk",
@@ -134,4 +139,15 @@ func TestEmailWaitsForTemporarilyRefusedRecipient(t *testing.T) {
 	err := newEmailDeliveryManager(cfg, cfg.To).sendEmailOnce("test", "<p>test</p>", "test")
 	require.Equal(t, NotificationFailureServerError, ClassifyNotificationFailureError(err))
 	require.Empty(t, accepted, "a retry would send a duplicate to the address already served")
+}
+
+// A server may refuse a recipient and hang up. The refusal is what the person
+// can act on, not the lost connection that follows it.
+func TestEmailReportsRefusalWhenServerHangsUp(t *testing.T) {
+	t.Parallel()
+	cfg, _ := partialSMTPReceiver(t)
+	cfg.To = []string{"banned@example.test", "ops@example.test"}
+	err := NewEnhancedEmailManager(EmailProviderConfig{EmailConfig: cfg}).SendEmailWithRetry("subject", "<p>body</p>", "body")
+	require.ErrorContains(t, err, "550")
+	require.Equal(t, NotificationFailureRejected, ClassifyNotificationFailureError(err))
 }

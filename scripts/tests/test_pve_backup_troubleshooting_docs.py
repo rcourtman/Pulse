@@ -57,7 +57,7 @@ class BackupAgeEvaluationDocsTest(unittest.TestCase):
                             "ordinary polling", "restore readiness or guest thaw"):
             self.assertIn(distinction, text)
         source = (ROOT / "internal/monitoring/recovery_rollups.go").read_text()
-        for branch in ("!cfg.Enabled || !cfg.BackupDefaults.Enabled",
+        for branch in ("!cfg.Enabled || !cfg.BackupAlertsEnabled()",
                        "cfg.BackupDefaults.WarningDays <= 0 && cfg.BackupDefaults.CriticalDays <= 0",
                        "ClearSystemAlert(alerts.BackupEvaluationAlertType)"):
             self.assertIn(branch, source)
