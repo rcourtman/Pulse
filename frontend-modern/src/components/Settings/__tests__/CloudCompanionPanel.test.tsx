@@ -196,6 +196,7 @@ describe('CloudCompanionPanel and Stage 2 release gate', () => {
   });
 
   it('shows the Preview tag beside the title only when cloudCompanion is in preview stage', async () => {
+    featureReleaseState.cloudCompanion = 'on';
     render(() => <CloudCompanionPanel canManage />);
     expect(await screen.findByText('Hosted Cloud Companion')).toBeInTheDocument();
     expect(screen.queryByText('Preview')).not.toBeInTheDocument();
