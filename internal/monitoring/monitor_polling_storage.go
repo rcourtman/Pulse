@@ -702,7 +702,11 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 
 	// Record metrics and check alerts for all storage devices
 	for _, storage := range allStorage {
-		if m.metricsHistory != nil && !shouldSkipNativeMockStateMetricWrites() {
+		// A row carried forward from an unread node is not a new reading, and a
+		// storage without a capacity (inactive, unmounted, or known only from
+		// the cluster config) reports no usage rather than 0%.
+		observed := storage.Total > 0 && !storage.LastSeen.Before(startTime)
+		if observed && m.metricsHistory != nil && !shouldSkipNativeMockStateMetricWrites() {
 			timestamp := time.Now()
 			m.metricsHistory.AddStorageMetric(storage.ID, "usage", storage.Usage, timestamp)
 			m.metricsHistory.AddStorageMetric(storage.ID, "used", float64(storage.Used), timestamp)

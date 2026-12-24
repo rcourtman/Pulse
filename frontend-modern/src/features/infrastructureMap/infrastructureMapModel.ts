@@ -304,7 +304,7 @@ export interface MapHost {
   /**
    * The Proxmox guest this Docker host is, as a resource id. Set only when
    * Pulse found the host by probing that guest, so the host's own id names
-   * the guest's connection, node and VMID. A matching name is never enough.
+   * the guest's connection and VMID. A matching name is never enough.
    */
   insideGuestId?: string;
 }
@@ -2091,6 +2091,12 @@ const groupKeyFor = (resource: Resource, platform: MapPlatform): string | null =
   return null;
 };
 
+/** `connection:node:vmid` without the node. The connection can hold colons. */
+const proxmoxGuestKey = (sourceId: string): string | undefined => {
+  const match = /^(.+):[^:]+:(\d+)$/.exec(sourceId);
+  return match ? `${match[1]}:${match[2]}` : undefined;
+};
+
 const isProblem = (health: MapHealth): boolean => health === 'attention' || health === 'critical';
 
 export function buildInfrastructureMapModel(
@@ -2116,21 +2122,30 @@ export function buildInfrastructureMapModel(
   const attachments = networks.attachments;
   const podExposures = resolveKubernetesPodExposures(resources);
 
-  // Guests by the id Proxmox knows them by (`connection:node:vmid`). Two
-  // guests that claim one id place nothing.
-  const guestBySourceId = new Map<string, string | null>();
+  // Guests by the connection and VMID Proxmox knows them by. A probed Docker
+  // host keeps the id it was found under when its guest moves to another node,
+  // so the node in that id is not compared. Two guests that claim one key
+  // place nothing.
+  const guestByKey = new Map<string, string | null>();
   for (const resource of resources) {
     if (resource.type !== 'vm' && resource.type !== 'system-container') continue;
-    const sourceId = clean(resource.proxmox?.sourceId);
-    if (!sourceId) continue;
-    guestBySourceId.set(sourceId, guestBySourceId.has(sourceId) ? null : resource.id);
+    const instance = clean(resource.proxmox?.instance);
+    const vmid = positiveInt(resource.proxmox?.vmid);
+    const keys = new Set([
+      proxmoxGuestKey(clean(resource.proxmox?.sourceId)),
+      instance && vmid !== undefined ? `${instance}:${vmid}` : undefined,
+    ]);
+    for (const key of keys) {
+      if (key) guestByKey.set(key, guestByKey.has(key) ? null : resource.id);
+    }
   }
   const guestInsideOf = (resource: Resource): string | undefined => {
     const hostSourceId = clean(resource.docker?.hostSourceId);
     if (resource.type !== 'docker-host' || !hostSourceId.startsWith(LXC_DOCKER_HOST_PREFIX)) {
       return undefined;
     }
-    return guestBySourceId.get(hostSourceId.slice(LXC_DOCKER_HOST_PREFIX.length)) ?? undefined;
+    const key = proxmoxGuestKey(hostSourceId.slice(LXC_DOCKER_HOST_PREFIX.length));
+    return (key && guestByKey.get(key)) || undefined;
   };
 
   const drafts = new Map<string, HostDraft>();
@@ -2260,8 +2275,8 @@ export function buildInfrastructureMapModel(
       const named = draftsByName.get(parentName);
       if (named) return { draft: named };
     }
-    // Unparented Docker Swarm services attach to their matching Swarm cluster host
-    // (or the sole Docker host when only one exists).
+    // Unparented Docker Swarm services attach to the manager that reported them,
+    // else to a host of their Swarm (or the sole Docker host when only one exists).
     if (resource.type === 'docker-service') {
       const cluster = clean(resource.clusterId);
       const dockerDrafts = [...drafts.values()].filter(
@@ -2270,6 +2285,13 @@ export function buildInfrastructureMapModel(
           candidate.resource.sources?.includes('docker') ||
           Boolean(candidate.resource.docker),
       );
+      const reporter = clean(resource.docker?.hostSourceId);
+      if (reporter) {
+        const matched = dockerDrafts.find(
+          (c) => clean(c.resource.docker?.hostSourceId) === reporter,
+        );
+        if (matched) return { draft: matched };
+      }
       if (cluster) {
         const matched = dockerDrafts.find((c) => clean(c.resource.clusterId) === cluster);
         if (matched) return { draft: matched };

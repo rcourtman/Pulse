@@ -3155,6 +3155,24 @@ describe('buildServiceDiagram', () => {
   });
 });
 
+describe('a guest tagged for backup', () => {
+  it('stays on its host, because the tag names a backup job and not a backup app', () => {
+    const diagram = buildServiceDiagram(
+      buildInfrastructureMapModel([
+        resource({ id: 'pve', type: 'agent', name: 'delly', platformType: 'proxmox-pve' }),
+        guest('orders-api', 'pve', { id: 'ct-orders', tags: ['backup'] }),
+        guest('intranet-db', 'pve', { id: 'ct-db', tags: ['backups', 'database'] }),
+      ]),
+    );
+    expect(diagram.backups).toBeUndefined();
+    const frame = diagram.hostFrames.find((entry) => entry.id === 'pve')!;
+    expect(frame.allTiles.map((tile) => tile.id).sort()).toEqual(['ct-db', 'ct-orders']);
+    expect(frame.totalCount).toBe(2);
+    const data = diagram.groups.find((group) => group.allTiles.some((tile) => tile.id === 'ct-db'));
+    expect(data?.key).toBe('data');
+  });
+});
+
 describe('a Docker host that is a Proxmox guest', () => {
   const container = (id: string, name: string, parentId: string, image: string): Resource =>
     resource({
@@ -3211,6 +3229,30 @@ describe('a Docker host that is a Proxmox guest', () => {
 
     const other = diagram.hostFrames.find((frame) => frame.id === 'dock-grafana')!;
     expect(idsOf(other.allTiles)).toEqual(['c-grafana']);
+  });
+
+  it('still draws it once after the guest moves to another node', () => {
+    // Proxmox renames the guest's id with its node. The probed host keeps its own.
+    const moved = estate().map((entry) =>
+      entry.id === 'ct-105'
+        ? { ...entry, proxmox: { ...entry.proxmox, sourceId: 'homelab:minipc:105' } }
+        : entry,
+    );
+    const diagram = buildServiceDiagram(buildInfrastructureMapModel(moved));
+    expect(diagram.hostFrames.map((frame) => frame.id).sort()).toEqual(['dock-grafana', 'pve']);
+    expect(diagram.hostFrames.find((frame) => frame.id === 'pve')!.stacks[0].guestId).toBe(
+      'ct-105',
+    );
+  });
+
+  it('does not take a guest of another connection with the same number for it', () => {
+    const elsewhere = estate().map((entry) =>
+      entry.id === 'ct-105'
+        ? { ...entry, proxmox: { ...entry.proxmox, sourceId: 'office:delly:105' } }
+        : entry,
+    );
+    const diagram = buildServiceDiagram(buildInfrastructureMapModel(elsewhere));
+    expect(diagram.hostFrames.map((frame) => frame.id)).toContain('dock-frigate');
   });
 
   it('keeps it out of the By role hardware row and lets the guest speak for it', () => {

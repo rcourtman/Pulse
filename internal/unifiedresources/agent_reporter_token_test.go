@@ -267,3 +267,31 @@ func TestResourceRegistry_SavedEnrollmentUnderRetiredTokenStaysWithheld(t *testi
 		t.Fatalf("agent rows = %+v, want only the live enrollment", rows)
 	}
 }
+
+// Two machines can share a hostname, and VMware and VirtualBox put adapters
+// with one fixed address on every machine they are installed on.
+func TestResourceRegistry_HypervisorAdapterAddressDoesNotJoinMachines(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
+	for name, mac := range map[string]string{
+		"VMware":     "00:50:56:C0:00:08",
+		"VirtualBox": "0a:00:27:00:00:00",
+	} {
+		t.Run(name, func(t *testing.T) {
+			machine := func(id, ownMAC string) models.Host {
+				return models.Host{
+					ID: id, Hostname: "ubuntu", MachineID: id, TokenID: "token-shared", Status: "online", LastSeen: now,
+					NetworkInterfaces: []models.HostNetworkInterface{{Name: "eth0", MAC: ownMAC}, {Name: "vmnet8", MAC: mac}},
+				}
+			}
+			registry := NewRegistry(NewMemoryStore())
+			registry.IngestSnapshot(models.StateSnapshot{
+				Hosts:      []models.Host{machine("machine-a", "52:54:00:00:00:0a"), machine("machine-b", "52:54:00:00:00:0b")},
+				LastUpdate: now,
+			})
+			if rows := agentRowsByAgentID(t, registry); len(rows) != 2 {
+				t.Fatalf("agent rows = %d, want one per machine: %+v", len(rows), rows)
+			}
+		})
+	}
+}

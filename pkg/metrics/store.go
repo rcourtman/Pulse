@@ -3310,14 +3310,18 @@ func (s *Store) rollupTier(fromTier, toTier Tier, bucketSize, minAge time.Durati
 		}
 
 		if nextBucket > windowStart {
-			if processedAny {
+			if processedAny && time.Duration(nextBucket-windowStart)*time.Second > s.config.RollupInterval {
 				// A gap sits between already-processed source and the next source.
 				// Stop and leave the checkpoint at the gap start so the gap can
 				// still be rolled up if the lower tier backfills it later. The next
 				// run skips the gap once it is known to be empty.
 				return true
 			}
-			// Skip the empty prefix before the first source in this run.
+			// Skip the empty prefix before the first source in this run, and any
+			// gap no longer than the time between runs. The latter is how a
+			// slow poller samples: stopping at each one would advance by less
+			// than a run's worth of time, so the rollup would fall behind until
+			// retention deleted raw samples it had not read yet.
 			windowStart = nextBucket
 		}
 		windowEnd := windowStart + chunkSecs

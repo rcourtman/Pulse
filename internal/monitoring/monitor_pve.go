@@ -1389,6 +1389,11 @@ func (m *Monitor) maybePollPhysicalDisksAsync(
 		if m.metricsStore != nil {
 			now := time.Now()
 			for _, disk := range allDisks {
+				// A disk on an offline node is the last known row, not a
+				// reading taken now.
+				if !polledNodes[disk.Node] && nodeStatus[disk.Node] != "online" {
+					continue
+				}
 				m.writeSMARTMetrics(disk, now)
 			}
 		}

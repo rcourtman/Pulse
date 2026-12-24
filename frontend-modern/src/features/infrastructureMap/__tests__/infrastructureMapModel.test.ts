@@ -2418,6 +2418,34 @@ describe('live network telemetry extraction', () => {
     expect(model.attentionCount).toBe(0);
   });
 
+  it('puts a Swarm service on the manager that reported it, not on the first host of the Swarm', () => {
+    const node = (id: string, name: string): Resource =>
+      resource({
+        id,
+        type: 'docker-host',
+        name,
+        platformType: 'docker',
+        clusterId: 'edge-swarm',
+        docker: { hostSourceId: `${name}-source` },
+      });
+    const model = buildInfrastructureMapModel([
+      node('dock-1', 'app-worker'),
+      node('dock-2', 'swarm-manager'),
+      resource({
+        id: 'svc-web',
+        type: 'docker-service',
+        name: 'web',
+        platformType: 'docker',
+        clusterId: 'edge-swarm',
+        docker: { hostSourceId: 'swarm-manager-source' },
+      }),
+    ]);
+    const ids = (name: string) =>
+      hostNamed(model.blocks, name).sections.flatMap((s) => s.items.map((item) => item.id));
+    expect(ids('swarm-manager')).toEqual(['svc-web']);
+    expect(ids('app-worker')).toEqual([]);
+  });
+
   it('covers second-audit wire, workload state, template, K8s multi-service ingress, and gateway ownership invariants', () => {
     const pve = resource({
       id: 'pve-node-1',

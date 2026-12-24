@@ -9,6 +9,7 @@ import {
 } from '@/api/infrastructureMapActivity';
 import { showPressedTooltip } from '@/components/shared/Tooltip';
 import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
+import { patrolRoundsStore } from '@/stores/patrolRounds';
 import type { SecurityStatusSettingsCapabilities } from '@/types/config';
 import type { Resource } from '@/types/resource';
 import { InfrastructureMap } from '@/pages/InfrastructureMap';
@@ -4150,4 +4151,31 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
       vi.useRealTimers();
     }
   });
+});
+
+it('shortens the Patrol pill on a phone', () => {
+  const rounds = vi.spyOn(patrolRoundsStore, 'rounds').mockReturnValue({
+    completed_at: '2026-12-24T10:00:00Z',
+    total: 115,
+    resources: [],
+  } as unknown as ReturnType<typeof patrolRoundsStore.rounds>);
+  try {
+    resourcesMock.read = () => [resource({ id: 'nas', type: 'agent', name: 'nas' })];
+    render(() => (
+      <MemoryRouter>
+        <Route path="*" component={() => <InfrastructureMapSurface />} />
+      </MemoryRouter>
+    ));
+    const pill = screen.getByTestId('infrastructure-map-patrol');
+    // Each sentence is hidden where the other shows, for screen readers too.
+    expect(within(pill).getByText('Patrol is looking after 115 things')).toHaveClass(
+      'hidden',
+      'sm:inline',
+    );
+    const phone = within(pill).getByText(/^Patrol: 115/);
+    expect(phone).toHaveClass('sm:hidden');
+    expect(phone).toHaveTextContent('Patrol: 115 things looked after');
+  } finally {
+    rounds.mockRestore();
+  }
 });
