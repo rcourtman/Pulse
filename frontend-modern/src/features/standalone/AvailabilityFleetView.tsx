@@ -23,6 +23,7 @@ import type {
   AvailabilityHistoryRange,
   AvailabilityHistoryTarget,
 } from '@/api/availabilityHistory';
+import { getAvailabilityConfigChanges } from '@/api/availabilityHistory';
 import {
   AVAILABILITY_HISTORY_RANGE_OPTIONS,
   AVAILABILITY_STATE_PRESENTATION,
@@ -357,11 +358,11 @@ export const AvailabilityFleetView: Component<{
                 endpoint:
                   (availability && getAvailabilityProbeEndpointLabel(availability)) ||
                   resource.name,
-                checked: formatRelativeTime(availability?.lastChecked, {
-                  compact: true,
-                  emptyText: 'Not checked',
-                  now: nowMs,
-                }),
+                checked: availability?.lastChecked
+                  ? `Checked ${formatRelativeTime(availability.lastChecked, { compact: true, now: nowMs })}`
+                  : availability?.enabled === false
+                    ? ''
+                    : 'Not checked yet',
                 latency:
                   typeof latencyValue === 'number' &&
                   Number.isFinite(latencyValue) &&
@@ -441,7 +442,7 @@ export const AvailabilityFleetView: Component<{
                     <MetadataBadge tone="muted" size="xs" appearance="outline">
                       {tileData().source}
                     </MetadataBadge>
-                    <span>Checked {tileData().checked}</span>
+                    <Show when={tileData().checked}>{(checked) => <span>{checked()}</span>}</Show>
                     <Show when={tileData().latency}>{(value) => <span>{value()}</span>}</Show>
                   </div>
 
@@ -463,10 +464,10 @@ export const AvailabilityFleetView: Component<{
                     <AvailabilityLatencyLine buckets={buckets()} />
                     <div class="flex items-center justify-between gap-2 text-[10px] text-muted">
                       <span>{availabilityText(history(), range())}</span>
-                      <Show when={history()?.revisionBoundaries?.length}>
+                      <Show when={getAvailabilityConfigChanges(history()).length}>
                         <span title="The check configuration changed during this window">
-                          {history()?.revisionBoundaries?.length} revision
-                          {history()?.revisionBoundaries?.length === 1 ? '' : 's'}
+                          {getAvailabilityConfigChanges(history()).length} revision
+                          {getAvailabilityConfigChanges(history()).length === 1 ? '' : 's'}
                         </span>
                       </Show>
                     </div>

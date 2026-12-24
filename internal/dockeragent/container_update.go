@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -247,12 +248,7 @@ func stripOldImageDefaults(config *containertypes.Config, hostConfig *containert
 		}
 	}
 
-	if len(oldImg.Entrypoint) > 0 && slices.Equal(config.Entrypoint, oldImg.Entrypoint) {
-		config.Entrypoint = nil
-	}
-	if len(oldImg.Cmd) > 0 && slices.Equal(config.Cmd, oldImg.Cmd) {
-		config.Cmd = nil
-	}
+	stripInheritedCommand(config, oldImg)
 	if oldImg.WorkingDir != "" && config.WorkingDir == oldImg.WorkingDir {
 		config.WorkingDir = ""
 	}
@@ -296,6 +292,42 @@ func stripOldImageDefaults(config *containertypes.Config, hostConfig *containert
 		} else {
 			config.Volumes = cloned
 		}
+	}
+}
+
+// stripInheritedCommand drops the entrypoint and command the container took
+// from its old image. Docker fills in an image's command only for a container
+// that also takes the image's entrypoint, so a container with an entrypoint of
+// its own keeps its command even when the text matches the image's. Dropping
+// it would start the entrypoint with no arguments.
+func stripInheritedCommand(config *containertypes.Config, oldImg *dockerspec.DockerOCIImageConfig) {
+	if !slices.Equal(config.Entrypoint, oldImg.Entrypoint) {
+		if len(config.Entrypoint) == 0 {
+			// The image's entrypoint was switched off. Inspect reports that as
+			// no entrypoint, which create reads as "use the image's". A single
+			// empty string is how the API asks for none.
+			config.Entrypoint = []string{""}
+		}
+		return
+	}
+	if len(config.Cmd) == 0 && len(oldImg.Cmd) > 0 {
+		// The same entrypoint was set by hand, which is the only way the
+		// image's command goes missing. Keep it so the command stays away.
+		return
+	}
+	config.Entrypoint = nil
+	if slices.Equal(config.Cmd, oldImg.Cmd) {
+		config.Cmd = nil
+	}
+}
+
+// inheritPodmanEntrypoint leaves the entrypoint to the new image. Podman lists
+// an entrypoint only when the container was given its own, so none there means
+// the image's is in use, not that it was switched off as on Docker.
+func inheritPodmanEntrypoint(config *containertypes.Config, oldImage *image.InspectResponse) {
+	config.Entrypoint = nil
+	if oldImage != nil && oldImage.Config != nil && slices.Equal(config.Cmd, oldImage.Config.Cmd) {
+		config.Cmd = nil
 	}
 }
 
@@ -536,12 +568,18 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		result.ReasonCode = agentexec.ActionRefusalTargetPreconditionFailed
 		return result
 	}
+	if a.runtime == RuntimePodman && len(current.Config.Entrypoint) == 0 {
+		inheritPodmanEntrypoint(recreatePlan.config, oldImage)
+	}
 
 	// 3. Stop the current container (only if it was running).
 	if wasRunning {
 		reportProgress(fmt.Sprintf("Stopping container %s...", result.ContainerName))
-		stopTimeout := 30 // seconds
-		_, err = dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (struct{}, error) {
+		stopTimeout := updateStopGraceSeconds(current.Config)
+		// The daemon answers only after the container has stopped, so the
+		// call has to outlast the time the container is given.
+		stopCallTimeout := dockerUpdateCallTimeout + time.Duration(stopTimeout)*time.Second
+		_, err = dockerCallWithRetry(ctx, stopCallTimeout, func(callCtx context.Context) (struct{}, error) {
 			err := a.docker.ContainerStop(callCtx, containerID, dockerContainerStopOptions{Timeout: &stopTimeout})
 			return struct{}{}, err
 		})
@@ -668,6 +706,23 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	if err == nil && verifyInspect.State == nil {
 		err = errors.New("missing replacement state")
 	}
+	keepsRestarting := false
+	if err == nil && wasRunning && verifyInspect.RestartCount > 0 && verifyInspect.State.Running && !verifyInspect.State.Restarting {
+		// A restart policy brings a crashed container straight back, so one
+		// look can land between two crashes and see it running. An image may
+		// restart itself once to finish an upgrade, so only a further restart
+		// counts as a failure.
+		restarts := verifyInspect.RestartCount
+		reportProgress("Container restarted while starting, checking again...")
+		sleepFn(dockerUpdateRestartRecheckDelay)
+		verifyInspect, err = dockerCallWithRetry(ctx, dockerCleanupCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+			return a.docker.ContainerInspect(callCtx, newContainerID)
+		})
+		if err == nil && verifyInspect.State == nil {
+			err = errors.New("missing replacement state")
+		}
+		keepsRestarting = err == nil && verifyInspect.RestartCount > restarts
+	}
 	if err != nil {
 		result.Error = fmt.Sprintf("Failed to inspect new container: %v", annotateDockerConnectionError(err))
 		a.logger.Error().Err(err).Str("container", result.ContainerName).Msg("Failed to inspect new container")
@@ -679,11 +734,18 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	if wasRunning {
 		// Check if running. Docker keeps Running set while a crashed
 		// container waits to be restarted, so restarting counts as a crash.
-		if !verifyInspect.State.Running || verifyInspect.State.Restarting {
+		if !verifyInspect.State.Running || verifyInspect.State.Restarting || keepsRestarting {
 			exitCode := verifyInspect.State.ExitCode
 			stateErr := strings.TrimSpace(verifyInspect.State.Error)
 			failureDetail := a.captureReplacementFailureDetail(ctx, newContainerID, verifyInspect)
 			result.Error = formatReplacementCrashError(exitCode, stateErr, failureDetail)
+			if keepsRestarting {
+				// The exit code reads 0 while the next attempt runs.
+				result.Error = "New container keeps restarting"
+				if failureDetail != "" {
+					result.Error += ": " + failureDetail
+				}
+			}
 			a.logger.Error().
 				Str("container", result.ContainerName).
 				Int("exitCode", exitCode).
@@ -749,6 +811,27 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		Msg("Container update completed successfully")
 
 	return result
+}
+
+const (
+	dockerUpdateMinStopGraceSeconds = 30
+	// dockerUpdateMaxStopGraceSeconds keeps a very long or unlimited stop
+	// timeout from using up the time the rest of the update needs.
+	dockerUpdateMaxStopGraceSeconds = 5 * 60
+)
+
+// updateStopGraceSeconds is how long a container gets to shut down before the
+// daemon kills it. A container with a longer stop timeout, such as a database
+// that has to flush to disk, gets its own time.
+func updateStopGraceSeconds(config *containertypes.Config) int {
+	if config == nil || config.StopTimeout == nil {
+		return dockerUpdateMinStopGraceSeconds
+	}
+	if *config.StopTimeout < 0 {
+		// Docker reads a negative timeout as "wait for as long as it takes".
+		return dockerUpdateMaxStopGraceSeconds
+	}
+	return min(max(*config.StopTimeout, dockerUpdateMinStopGraceSeconds), dockerUpdateMaxStopGraceSeconds)
 }
 
 // settleFailedStop decides what a failed stop left behind. The call can fail
@@ -895,7 +978,10 @@ func (a *Agent) pulledImageID(ctx context.Context, imageName string) (string, er
 }
 
 const (
-	dockerUpdateHealthPollInterval = 2 * time.Second
+	// dockerUpdateRestartRecheckDelay outlasts the pause Docker leaves before
+	// its next restart attempt this early in a crash loop.
+	dockerUpdateRestartRecheckDelay = 15 * time.Second
+	dockerUpdateHealthPollInterval  = 2 * time.Second
 	// Docker's default probe settles unhealthy after three 30s intervals, so
 	// this covers default health checks without holding the update open
 	// indefinitely. A check still starting at the cap is reported as such.
@@ -1098,13 +1184,13 @@ func (a *Agent) checkDirectUpdateSafety(ctx context.Context, inspect containerty
 	}
 	if inspect.HostConfig != nil && inspect.HostConfig.AutoRemove {
 		return agentexec.NewActionPreflightError(
-			agentexec.ActionRefusalTargetPreconditionFailed,
+			agentexec.ActionRefusalDockerRemovedOnStop,
 			fmt.Errorf("cannot update %s in place because AutoRemove is enabled. Stopping it would remove the container before backup", name),
 		)
 	}
 	if anonTargets := anonymousVolumeDestinations(inspect); len(anonTargets) > 0 {
 		return agentexec.NewActionPreflightError(
-			agentexec.ActionRefusalTargetPreconditionFailed,
+			agentexec.ActionRefusalDockerUnnamedVolume,
 			fmt.Errorf("cannot update %s in place because it uses anonymous volume data (%s). Recreating it would orphan that data in a new volume", name, strings.Join(anonTargets, ", ")),
 		)
 	}
@@ -1133,12 +1219,14 @@ func anonymousVolumeDestinations(inspect containertypes.InspectResponse) []strin
 		for _, bind := range inspect.HostConfig.Binds {
 			parts := strings.Split(bind, ":")
 			if len(parts) >= 2 && strings.TrimSpace(parts[0]) != "" && strings.TrimSpace(parts[1]) != "" {
-				explicitTargets[strings.TrimSpace(parts[1])] = struct{}{}
+				// Docker keeps a trailing slash here ("pgdata:/data/") but not
+				// in the mount it reports back.
+				explicitTargets[path.Clean(strings.TrimSpace(parts[1]))] = struct{}{}
 			}
 		}
 		for _, m := range inspect.HostConfig.Mounts {
 			if strings.TrimSpace(m.Source) != "" && strings.TrimSpace(m.Target) != "" {
-				explicitTargets[strings.TrimSpace(m.Target)] = struct{}{}
+				explicitTargets[path.Clean(strings.TrimSpace(m.Target))] = struct{}{}
 			}
 		}
 	}
@@ -1152,6 +1240,7 @@ func anonymousVolumeDestinations(inspect containertypes.InspectResponse) []strin
 		if dest == "" {
 			continue
 		}
+		dest = path.Clean(dest)
 		if _, explicit := explicitTargets[dest]; explicit {
 			continue
 		}

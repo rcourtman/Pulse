@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "c1563d55ed3a96e42ae3c78e932f98fcaefe84bc",
+  "verified_at": "2026-12-24T10:31:05Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/AvailabilityProbeStatusCard.tsx",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailSummary.tsx",
+    "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx",
+    "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx",
+    "frontend-modern/src/features/standalone/StandalonePageSurface.tsx",
+    "frontend-modern/src/features/standalone/availabilityViewPresentation.ts",
+    "frontend-modern/src/features/standalone/standalonePageModel.ts",
+    "frontend-modern/src/utils/availabilityProbePresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/AvailabilityProbeStatusCard.tsx": "159d822f4a363b567f4c4062c4732f971a931260a1959bf5f29ad65f847a5167",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailSummary.tsx": "de932c7c82e445d7c133d6c49c6afa0d3d46b192369079ee659b798e3607a150",
+    "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx": "af305e985b4e75d0e9f4e884c06ed87fb88a665788fbeff1b81e5b58d927dce1",
+    "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx": "ca4246b52a482c7b42498a39610b1f98e42fc93e7ac7f45ef59696fbb28430ee",
+    "frontend-modern/src/features/standalone/StandalonePageSurface.tsx": "656a0b8cb581f84d00dd6fe57885edbc10c54c3dbffc85cd3cfd1a60320b9a9e",
+    "frontend-modern/src/features/standalone/availabilityViewPresentation.ts": "c5b66b4efe08fb0fd28b4a769ed022082dcaf2f62e1efb693820538335b519dc",
+    "frontend-modern/src/features/standalone/standalonePageModel.ts": "64b3f457656147afc9e5447b7afa86e094f070b2932a2fee619fd5b6a3a6f5bc",
+    "frontend-modern/src/utils/availabilityProbePresentation.ts": "49866abdbda946816067c55d4eed6c57ba3b53549a141f54dadd2d1df9817c78"
+  },
+  "routes": [
+    "/availability?view=table",
+    "/availability?view=fleet"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Real server with 26 checks, three of them paused: each reads paused with a grey dot, the header counts 3 paused, and none is under Attention",
+    "Drawer of a paused check reads Paused with no Worth checking line, where it read Down and Unknown before",
+    "No horizontal page overflow at 390 pixels"
+  ],
+  "interactions": [
+    "Searched for a paused check and opened its drawer",
+    "Pressed Resume and saw the row go to its response time, then Pause and saw it return to paused"
+  ]
+}

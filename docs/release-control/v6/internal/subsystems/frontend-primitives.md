@@ -6714,7 +6714,8 @@ already be clear (the refresh test models that removal blur). A chart
 draws alert triggers only from the resource's own alerts
 (`getOwnAlertsForUnifiedResource`): a Docker host's Needs attention lists its
 containers' alerts, but a container's memory trigger never lands on the host's
-memory chart. Any
+memory chart. A status filter chip counts the verdict its rows show, so a Docker
+container whose dot is red or amber is never counted as Healthy. Any
 warning- or danger-toned detail row
 is lifted into a "Worth checking" section in front, whichever section owns it,
 so demotion never hides a reason a reading cannot be trusted. Guest

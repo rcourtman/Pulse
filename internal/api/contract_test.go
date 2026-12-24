@@ -21376,6 +21376,23 @@ func TestContract_ActionPreflightRefusalProjectsStableReadiness(t *testing.T) {
 	}
 }
 
+// Neither setup clears by planning the update again, so the reason has to say
+// what to do instead of asking for a fresh plan.
+func TestContract_DockerUpdateSetupRefusalsSayWhatToDo(t *testing.T) {
+	for code, want := range map[string]string{
+		agentexec.ActionRefusalDockerUnnamedVolume: "volume without a name",
+		agentexec.ActionRefusalDockerRemovedOnStop: "deleted when it stops",
+	} {
+		readiness := actionPreflightReadiness("update", &agentexec.ActionPreflightResultPayload{ReasonCode: code}, nil)
+		if readiness.Available || readiness.ReasonCode != code || !strings.Contains(readiness.Reason, want) {
+			t.Errorf("%s readiness = %+v, want a reason naming the %q", code, readiness, want)
+		}
+		if strings.Contains(readiness.Reason, "Refresh the plan") {
+			t.Errorf("%s reason asks for a new plan, which cannot help: %q", code, readiness.Reason)
+		}
+	}
+}
+
 func TestContract_DockerLifecycleActionsResolveCommandAgentAndDispatchOneTypedOperation(t *testing.T) {
 	source, err := os.ReadFile("docker_container_action_executor.go")
 	if err != nil {

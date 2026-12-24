@@ -18,6 +18,8 @@ import { TagBadges } from '@/components/shared/TagBadges';
 import { formatBytes, formatRelativeTime, formatUptime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getAgentFirstReportStatusIndicator } from '@/utils/agentResources';
+import { isAvailabilityCheckUnobserved } from '@/utils/availabilityProbePresentation';
+import { isAgentlessAvailabilityResource } from '@/features/standalone/standalonePageModel';
 import { getDockerImageRegistryLink } from '@/features/docker/dockerImageReference';
 import { getDockerContainerUpdateAction } from '@/features/docker/dockerContainerUpdateAction';
 import { getDockerImageOperationalPresentation } from '@/features/docker/dockerImagePresentation';
@@ -485,6 +487,12 @@ const dockerVolumeSection = (resource: Resource, now: number): DetailSection | n
 const observedStateRow = (resource: Resource, lastSeen: string | undefined) => {
   const waiting = getAgentFirstReportStatusIndicator(resource);
   if (waiting) return makeDetailRow('Observed state', waiting.label);
+  if (resource.availability && isAgentlessAvailabilityResource(resource)) {
+    if (resource.availability.enabled === false) return makeDetailRow('Observed state', 'Paused');
+    if (isAvailabilityCheckUnobserved(resource.availability)) {
+      return makeDetailRow('Observed state', 'Not checked yet');
+    }
+  }
   const state = (resource.status || 'unknown').trim().toLowerCase();
   const label = state.charAt(0).toUpperCase() + state.slice(1);
   const offline = state === 'offline';

@@ -2095,8 +2095,13 @@ func TestDockerUpdateCapabilitySaysAStoppedContainerStaysStopped(t *testing.T) {
 	}
 
 	running := updateDescription(t, "running", []string{"stop", "restart", "update"})
-	if strings.Contains(running, "stopped") || !strings.Contains(running, "automatic backup and rollback") {
+	if strings.Contains(running, "stays stopped") || !strings.Contains(running, "put the old container back") {
 		t.Fatalf("running container update description = %q", running)
+	}
+	// Pulse keeps the old container, which shares its volumes with the new
+	// one. Calling that a backup tells people their data is safe.
+	if !strings.Contains(running, "not backed up") || strings.Contains(running, "automatic backup") {
+		t.Fatalf("running container update must not promise a data backup: %q", running)
 	}
 }
 
