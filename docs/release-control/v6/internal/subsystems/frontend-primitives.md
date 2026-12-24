@@ -2377,6 +2377,11 @@ or a live/retained fallback. Pointer and keyboard inspection use the same
 single-time rule, and leaving inspection restores that default. Each panel owns
 its own timestamp. Only a panel with no stored observations may show explicitly
 qualified current, last-known or unknown-freshness fallback values.
+Proxmox guest Memory readouts also quote the recorded `memoryused`
+bytes (`amountMetric`) in the legend, its reserved width and the slider text.
+The amount must share the percentage's exact timestamp; without one the
+percentage stands alone, never an amount derived from the current memory size.
+The axis, line, band, peak and alert labels stay in percent.
 `GuestDrawerHistory.readout.test.tsx` verifies the default, fallback transition,
 zero, panel independence, inspection, refresh and access-denial boundaries;
 the existing pointer and sparse controls preserve dated interaction and geometry.

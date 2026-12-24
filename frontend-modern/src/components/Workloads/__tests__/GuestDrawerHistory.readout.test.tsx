@@ -146,6 +146,49 @@ describe('drawer History default readout belongs to one stored time', () => {
     expect(readoutTime()).toHaveAttribute('datetime', new Date(start + 180_000).toISOString());
   });
 
+  it('quotes the memory amount recorded with each percentage and never derives one', async () => {
+    const gib = 1024 ** 3;
+    const fetch = vi.spyOn(ChartsAPI, 'getMetricsHistory').mockResolvedValue(
+      response({
+        cpu: [point(0, 10), point(1, 11), point(2, 12)],
+        memory: [point(0, 40), { ...point(1, 41), min: 30, max: 60 }, point(2, 42)],
+        // Nothing was recorded at minute 0; minute 3 has no percentage.
+        memoryused: [point(1, 3.25 * gib), point(2, 3.4 * gib), point(3, 9 * gib)],
+      }),
+    );
+    render(() => <GuestDrawerHistory target={target} range="1h" currentMetrics={{ memory: 98 }} />);
+    const slider = await ready();
+    const legend = () => group().querySelector('[data-history-legend-series="memory"]')!;
+    const reserve = () =>
+      legend().querySelector('[data-reserve-a]')!.getAttribute('data-reserve-a');
+    expect(legend()).toHaveTextContent('Memory42.0% (3.40 GB)');
+    expect(readoutTime()).toHaveAttribute('datetime', new Date(start + 120_000).toISOString());
+    expect(reserve()).toBe('00.0% (0.00 GB)');
+    expect(slider).toHaveAttribute(
+      'aria-valuetext',
+      expect.stringContaining('Memory 42.0% (3.40 GB).'),
+    );
+    // The amount is quoted, not charted: no fourth series and no extra time.
+    expect(slider).toHaveAttribute('max', '2');
+    expect(group().querySelectorAll('path[data-history-series]')).toHaveLength(2);
+    expect(group()).toHaveTextContent('100%');
+
+    slider.focus();
+    fireEvent.input(slider, { target: { value: '1' } });
+    expect(slider).toHaveAttribute(
+      'aria-valuetext',
+      expect.stringContaining('Memory 41.0% (3.25 GB) average, 30.0% to 60.0%.'),
+    );
+    fireEvent.input(slider, { target: { value: '0' } });
+    expect(legend()).toHaveTextContent(/^Memory40\.0%$/);
+    expect(reserve()).toBe('00.0% (0.00 GB)');
+
+    fetch.mockResolvedValue(response({ memory: [point(4, 43)] }));
+    fireEvent.blur(slider);
+    await refresh();
+    await waitFor(() => expect(legend()).toHaveTextContent(/^Memory43\.0%$/));
+  });
+
   it("uses each panel's own time and preserves real zero rates", async () => {
     vi.spyOn(ChartsAPI, 'getMetricsHistory').mockResolvedValue(
       response({

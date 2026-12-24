@@ -50,6 +50,7 @@ than borrowing one from the current overview.
 | Display | How to read it | What it does not establish |
 | --- | --- | --- |
 | **Latest stored** | The newest stored observation time in this panel. Each value belongs to that time; a dash means no stored observation for that metric at that time. | Not necessarily now, every metric's newest value, or another panel's time. |
+| **42.0% (3.40 GB)** beside **Memory** for a Proxmox VM or system container | The share in use and the amount recorded with it at that time. In an aggregated bucket both are averages. | Not worked out from today's memory size. A percentage alone means no amount was recorded for that time. |
 | **Stored** while inspecting | Values at the selected stored observation time. | Not a live reading or an interpolated observation between points. |
 | **current**, **last known** or **freshness unknown** with no stored history | A separately qualified fallback reading. Keep its label and explanation. | Not proof that the value was persisted or belongs to a past incident. |
 | **Single observation. No trend yet.** | One stored time in that panel. | Not a flat trend or sustained recovery. |
