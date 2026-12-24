@@ -137,6 +137,9 @@ log_error() { printf '%s\n' "$*"; }
 nas_agent_removal_platform() { return 1; }
 truenas_scale_agent_removal_present() { return 1; }
 systemctl() { return 91; }
+# This fixture covers the systemd path on every host, so it never touches a real
+# launchd job. test_agent_uninstall_macos.py covers the macOS block.
+uname() { printf 'Linux\n'; }
 command() {
     if [[ "$*" == '-v rc-service' ]]; then return 1; fi
     builtin command "$@"

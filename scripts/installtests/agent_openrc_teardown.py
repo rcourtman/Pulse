@@ -170,6 +170,9 @@ command() {
     builtin command "$@"
 }
 # No operation below can mutate a service, process or non-fixture path.
+# This fixture covers the OpenRC path on every host, so it never touches a real
+# launchd job. test_agent_uninstall_macos.py covers the macOS block.
+uname() { printf 'Linux\n'; }
 pulse_url_uses_plain_http() { return 1; }
 log_manual_uninstall_steps() { :; }
 collector_credential_state_present() { return 0; }
