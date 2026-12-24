@@ -1899,6 +1899,8 @@ inspectability, or convert missing/stale evidence into health.
 
 Threshold acceptance, evaluation, persistence and delayed delivery use the same Software updates eligibility as the server. A held build clears the package minimum and cannot restore a package alert. Eligibility alone never configures a threshold or grants commands.
 
+Package updates have two warnings, both of type `package-updates` and both off by default: `packageUpdateMinimum` counts every waiting update, and `securityUpdateAlerts` warns about any security update. Updates seen in old or undated lists are real, so they can start a warning. Only a count from lists refreshed within two days can end one. A machine that is offline, stale, failing its check or not yet back after a restart keeps its warning for up to 72 hours, so its return repeats nothing. Withdrawn permission, a shared identity or another reporter retires it silently. A guest whose own agent reports is warned about once, on that agent. For a Proxmox node the count from Proxmox wins, because it includes updates that the agent's plain upgrade leaves out.
+
 The notification-retention query `NotificationOccurrenceLifecycle` supplies
 exact occurrence facts from a matching live active alert or healthy authoritative
 fired/refired/resolved event snapshots. Healthy no-record is distinct from

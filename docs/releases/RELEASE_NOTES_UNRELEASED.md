@@ -2,7 +2,7 @@
 
 ## Highlights
 
-- **New in Preview: Software updates.** See pending package updates and container image changes in one place. Package update checks are optional: you turn them on or off for each Linux machine with one command. Checks never install packages.
+- **New in Preview: Software updates.** See pending package updates and container image changes in one place, with security updates marked. Serious holes in common software are now found faster than ever, many of them with the help of AI, so knowing which machines are behind matters more than it used to. That is why this page exists. Checks are optional: you turn them on or off for each Debian or Ubuntu machine with one command, and they never install anything. If you also allow remote commands on a machine, you can install its updates from the page, one machine at a time, after you confirm. You can get an alert when security updates are waiting.
 - **Patrol can keep machines and containers updated (Pro).** Choose which ones and when. Patrol installs one at a time, checks for 15 minutes that everything still works, and stops and tells you if something broke. **Update now** starts it straight away. It is off until you turn it on. See [the Patrol guide](../AI.md#let-patrol-install-updates).
 - A VM no longer sends a memory alert only because Proxmox counts its cached memory as used.
 

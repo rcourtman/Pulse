@@ -543,7 +543,11 @@ describe('authored release notification packets', () => {
     {
       file: 'RELEASE_NOTES_UNRELEASED.md',
       version: 'unreleased',
-      changes: ['Package update checks are optional', 'counts its cached memory as used'],
+      changes: [
+        'New in Preview: Software updates',
+        'Checks are optional',
+        'counts its cached memory as used',
+      ],
       breakingChanges: ['off by default', 'Some Proxmox VMs stop sending memory alerts'],
       upgradeNotes: [
         'Alerts > Thresholds > Proxmox',

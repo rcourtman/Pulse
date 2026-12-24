@@ -61,6 +61,20 @@ func TestSoftwareUpdatesPreview(t *testing.T) {
 	}
 }
 
+// Showing the Software updates page in stable must not start keeping guest
+// history or clearing out guests there. Each of those moves on by itself.
+func TestProxmoxGuestFeaturesHaveTheirOwnStage(t *testing.T) {
+	if guestHistoryStage != "preview" || guestCleanupStage != "preview" {
+		t.Fatalf("history %q, cleanup %q", guestHistoryStage, guestCleanupStage)
+	}
+	history, cleanup, page, build := guestHistoryStage, guestCleanupStage, softwareStage, current
+	t.Cleanup(func() { guestHistoryStage, guestCleanupStage, softwareStage, current = history, cleanup, page, build })
+	current, softwareStage = identify("v6.12.0", "", false), "released"
+	if !SoftwareUpdates() || ProxmoxGuestHistory() || ProxmoxGuestCleanup() {
+		t.Fatal("releasing Software updates changed how Proxmox guests are kept")
+	}
+}
+
 func TestDockerNetworkUpdateHeld(t *testing.T) {
 	if dockerNetworkStage != "build" || DockerNetworkUpdate() != current.development || DockerNetworkReporter("dev") != current.development || DockerNetworkReporter("v6.11.0-beta.1") {
 		t.Fatal("VPN updates require both a development receiver and a development agent")

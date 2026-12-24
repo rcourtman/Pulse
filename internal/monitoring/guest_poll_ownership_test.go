@@ -480,7 +480,7 @@ func TestGuestPollFailedEnumerationRetainsProducerOwnership(t *testing.T) {
 
 func TestSoftwareUpdatesGuestPollingBoundary(t *testing.T) {
 	retention := newGuestRetention(map[string]string{"node": "online"})
-	if !featurerelease.SoftwareUpdates() {
+	if !featurerelease.ProxmoxGuestCleanup() {
 		if retention != nil {
 			t.Fatal("held build changed the guest retention policy")
 		}

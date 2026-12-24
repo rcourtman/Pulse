@@ -149,6 +149,7 @@ Open an action in **Alerts → Actions**. Once it has a result, the review shows
 | Message | What it means |
 | :--- | :--- |
 | `Action completed and was verified.` | The change ran, and a separate check confirmed the expected state. |
+| `Updates installed.` | The packages are installed and the package system is healthy. This says nothing about whether your services still work. |
 | `Action stopped before making changes.` | A safety check refused it. Nothing was changed. |
 | `Action failed, and Pulse confirmed the previous state was restored.` | The change was rolled back, and the rollback was checked. |
 | `Action failed. The agent reported rolling back, but restoration was not verified.` | Check the workload yourself. |

@@ -10,10 +10,10 @@ func TestTypedActionCatalogRejectsArgumentInjection(t *testing.T) {
 		args    []string
 		valid   bool
 	}{
-		{typedActionCatalogPackage, "apt-get", []string{"-s", "-o", "Debug::NoLocking=1", "upgrade"}, true},
+		{typedActionCatalogPackage, "apt-get", []string{"-s", "-o", "Debug::NoLocking=1", "-o", "Dir::Bin::ischroot=/bin/false", "upgrade"}, true},
 		{typedActionCatalogPackage, "apt-get", []string{"update"}, true},
 		{typedActionCatalogPackage, "apt-get", []string{"clean"}, true},
-		{typedActionCatalogPackage, "apt-get", []string{"-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold", "upgrade"}, true},
+		{typedActionCatalogPackage, "apt-get", []string{"-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold", "-o", "Dir::Bin::ischroot=/bin/false", "upgrade"}, true},
 		{typedActionCatalogPackage, "dpkg", []string{"--audit"}, true},
 		{typedActionCatalogPackage, "apt-get", []string{"update", ";", "sh"}, false},
 		{typedActionCatalogPackage, "apt-get", []string{"autoclean"}, false},
@@ -31,9 +31,9 @@ func TestTypedActionCatalogRejectsArgumentInjection(t *testing.T) {
 		{typedActionCatalogProxmox, "qm", []string{"start", "01"}, false},
 		{typedActionCatalogProxmox, "qm", []string{"start", "100", "--skiplock"}, false},
 		{typedActionCatalogProxmox, "sh", []string{"-c", "id"}, false},
-		{typedActionCatalogContainerPackage, "pct", []string{"exec", "105", "--", "apt-get", "update"}, true},
+		{typedActionCatalogContainerPackage, "pct", []string{"exec", "105", "--", "env", "LC_ALL=C", "apt-get", "update"}, true},
 		{typedActionCatalogContainerPackage, "pct", []string{"exec", "105", "--", "dpkg", "--audit"}, true},
-		{typedActionCatalogContainerPackage, "pct", []string{"exec", "105", "--", "env", "DEBIAN_FRONTEND=noninteractive", "APT_LISTCHANGES_FRONTEND=none", "NEEDRESTART_MODE=a", "apt-get", "-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold", "upgrade"}, true},
+		{typedActionCatalogContainerPackage, "pct", []string{"exec", "105", "--", "env", "LC_ALL=C", "DEBIAN_FRONTEND=noninteractive", "APT_LISTCHANGES_FRONTEND=none", "NEEDRESTART_MODE=a", "apt-get", "-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold", "-o", "Dir::Bin::ischroot=/bin/false", "upgrade"}, true},
 		{typedActionCatalogContainerPackage, "pct", []string{"exec", "105", "--", "sh", "-c", "id"}, false},
 		{typedActionCatalogContainerPackage, "pct", []string{"exec", "105", "--", "env", "LD_PRELOAD=/tmp/x", "apt-get", "update"}, false},
 		{typedActionCatalogContainerPackage, "pct", []string{"exec", "105", "--", "apt-get", "update", "&&", "id"}, false},

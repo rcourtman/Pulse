@@ -6252,6 +6252,19 @@ refused before it changes anything. APT's own output is logged on the machine
 and never sent to Pulse. Every attempt also makes the report read APT again, so
 the count it sends is from after the update.
 
+The unit's maximum is three hours for an install and twenty minutes for every
+other command. `NEEDRESTART_MODE=a` lets needrestart restart affected services,
+and `internal/hostagent/needrestart.go` first excludes the agent's own unit; if
+that file can't be written the mode is `l`, which only lists them. An install
+that stops before dpkg changes anything reports `package_install_not_started`,
+or `package_manager_busy` for a lock, without a started mutation. APT exits 0
+when a repository can't be refreshed, so a refresh with a failed source counts
+as incomplete: updates it did find can still be installed, and an empty result is
+refused as `package_index_refresh_failed`. A complete refresh is recorded in
+`/var/lib/apt/periodic/update-success-stamp`, which is what the list age is read
+from. `Dir::Bin::ischroot=/bin/false` keeps Ubuntu's phased updates the same
+inside and outside the sandbox.
+
 The package unit does not name `User=root`. Beside the sandbox properties that
 makes systemd drop CAP_SETUID, APT cannot switch to its `_apt` user, and every
 `apt-get update` fails with status 100. System units run as root without it. This

@@ -758,6 +758,7 @@ func agentPackageUpdateMetaFromModel(status *models.HostPackageUpdateStatus) *Ag
 		ObservedAt:      status.ObservedAt,
 		RebootRequired:  status.RebootRequired,
 		StaleLists:      status.StaleLists,
+		KeptBackCount:   status.KeptBackCount,
 		OSName:          status.OSName,
 		OSVersion:       status.OSVersion,
 		Error:           status.Error,

@@ -55,14 +55,16 @@ function MachineSteps() {
       <Step title="Connect each machine">
         <p>
           For Debian, Ubuntu or Proxmox, check that the Pulse agent monitors the host. Run it inside
-          each VM or LXC you want to check. Proxmox can report node updates separately.
+          each VM you want to check. For LXC containers, the agent on their Proxmox node is enough
+          when its checks and remote commands are both on. Proxmox can report node updates
+          separately.
         </p>
         <InstallerLink kind="machines" />
       </Step>
       <Step title="Choose which machines report updates">
         <p>
           Package checks are optional. Turn them on or off on each machine. Remote commands can stay
-          off.
+          off, unless you want to install updates from here.
         </p>
         <div class="pt-2">
           <AptCheckInstructions />
@@ -70,8 +72,8 @@ function MachineSteps() {
       </Step>
       <Step title="Verify the report">
         <p>
-          After the next report, expand the machine’s row. Look for an APT count and a list refresh,
-          both within 24 hours. If you stopped checks, look for “APT checks are off” instead.
+          After the next report, expand the machine’s row. Look for an APT count and a list refresh
+          within 2 days. If you stopped checks, look for “APT checks are off” instead.
         </p>
         <Show
           when={
