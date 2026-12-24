@@ -173,6 +173,11 @@ func Run(ctx context.Context, version string) (runErr error) {
 		return err
 	}
 
+	// Settle an import that a crash cut short before anything reads its files.
+	if err := config.RecoverInterruptedImports(config.ResolveRuntimeDataDir("")); err != nil {
+		return fmt.Errorf("failed to recover interrupted configuration import: %w", err)
+	}
+
 	// Bootstrap only a blank destination, before ordinary loading creates state.
 	if ShouldAutoImport() {
 		if err := PerformAutoImport(); err != nil {

@@ -21,6 +21,10 @@
 
 ## Purpose
 
+### Recovered nodes come from the newest readable copy (24 December 2026)
+
+When `nodes.enc` cannot be decrypted, `LoadNodesConfig` restores the newest copy this key opens, counting `.corrupted-*` files as well as `.backup`. The set-aside file wins when both carry the same timestamp.
+
 ### Recovery posture `excluded` state and `excludeFromCoverage` alert override (21 December 2026)
 
 `GET /api/recovery/postures` accepts `state=excluded` and evaluates per-workload Recovery Coverage exclusions persisted on `AlertConfig.Overrides[resourceID].Backup.ExcludeFromCoverage` (`PUT /api/alerts/config`, `#4909`). Excluded workloads return `state: "excluded"` and `reason: "excluded"` while retaining any observed backup evidence. `PUT /api/alerts/config` retains existing RBAC/token write enforcement (`viewer` receives HTTP 403). Covered by `TestHandleListProtectionPosturesRespectsCoverageExclusions` and `TestAlertPolicyRoutesAdmitRBACAlertWriteGrant`.

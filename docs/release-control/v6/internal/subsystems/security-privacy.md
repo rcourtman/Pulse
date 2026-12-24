@@ -18,6 +18,14 @@
 
 ## Purpose
 
+### A configuration import cut short is settled at startup (24 December 2026)
+
+`ImportConfig` journals its targets and the fences it raises in `.import-journal.json` before the first change. `RecoverInterruptedImports` runs once in `pkg/server/server.go` before any configuration is read: it restores every previous file, or keeps the imported ones once the journal says committed. A new import settles an older journal first, and a file saved after the crash is kept. The telemetry consent fence stays raised after a committed recovery, and a rollback that fails in a running process stays fenced as before.
+
+### Any sealed file blocks a replacement encryption key (24 December 2026)
+
+A missing `.encryption.key` is regenerated only when the data directory holds none of the stores in `sealedFilePatterns`, including their backups. Add every new sealed store there. Other `.enc` files do not count: the licence key seals `license.enc` and `activation.enc`, and a settings export may be named `pulse-config.enc`.
+
 ### Recovery posture exclusion lookup preserves tenant isolation and alert write authority (21 December 2026)
 
 `internal/api/router.go` wires `RecoveryHandlers.SetAlertConfigProvider` through the tenant-scoped `configHandlers.Monitor(ctx)` resolver (`#4909`) without broadening `/api/recovery/postures` read scope or weakening `/api/alerts/config` write enforcement (`TestAlertPolicyRoutesAdmitRBACAlertWriteGrant`).
