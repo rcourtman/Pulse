@@ -394,6 +394,63 @@ func TestStreamChunkTimeoutForRequestHonorsConfiguredLimit(t *testing.T) {
 	assert.Equal(t, 30*time.Second, streamChunkTimeoutForRequest(12*time.Second, 30*time.Second, time.Minute))
 }
 
+// OpenCode's Go plan answers HTTP 400 MissingSessionID to a completion without
+// a session ID (#7409). No other server may receive the header.
+func TestOpenAIClient_OpenCodeSessionHeader(t *testing.T) {
+	const header = "x-opencode-session"
+	newClient := func(baseURL string, seen *[]*http.Request) *OpenAIClient {
+		client := NewOpenAIClient("sk-test", "openai:glm-5", baseURL, time.Second)
+		transport := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			*seen = append(*seen, r)
+			body := `{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}`
+			switch {
+			case r.Method == http.MethodGet:
+				body = `{"data":[]}`
+			case r.Header.Get("Accept") == "text/event-stream":
+				body = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+			}
+			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+		})
+		client.client = &http.Client{Transport: transport}
+		client.streamClient = &http.Client{Transport: transport}
+		return client
+	}
+	exercise := func(t *testing.T, client *OpenAIClient) {
+		t.Helper()
+		req := ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}}
+		_, err := client.Chat(context.Background(), req)
+		require.NoError(t, err)
+		require.NoError(t, client.ChatStream(context.Background(), req, func(StreamEvent) {}))
+		_, err = client.ListModels(context.Background())
+		require.NoError(t, err)
+	}
+
+	var seen []*http.Request
+	exercise(t, newClient("https://opencode.ai/inference/go/openai/v1", &seen))
+	require.Len(t, seen, 3)
+	assert.Equal(t, "https://opencode.ai/inference/go/openai/v1/chat/completions", seen[0].URL.String())
+	session := seen[0].Header.Get(header)
+	assert.Regexp(t, `^ses_[0-9a-f]{32}$`, session)
+	for _, r := range seen {
+		assert.Equal(t, session, r.Header.Get(header), "%s %s", r.Method, r.URL)
+		assert.Equal(t, "Pulse", r.Header.Get("User-Agent"))
+	}
+
+	var other []*http.Request
+	exercise(t, newClient("https://opencode.ai/inference/go/openai/v1", &other))
+	assert.NotEqual(t, session, other[0].Header.Get(header))
+
+	for _, baseURL := range []string{"", "http://127.0.0.1:8080/v1", "https://opencode.ai.example.com/v1", "https://example.com/opencode.ai/v1"} {
+		seen = nil
+		exercise(t, newClient(baseURL, &seen))
+		require.NotEmpty(t, seen)
+		for _, r := range seen {
+			assert.Empty(t, r.Header.Get(header), "%q", baseURL)
+			assert.Empty(t, r.Header.Get("User-Agent"), "%q", baseURL)
+		}
+	}
+}
+
 // TestOpenAIClient_ChatStream_OpenRouterReasoning guards the OpenRouter reasoning
 // path. OpenRouter (and other OpenAI-compatible gateways) stream chain-of-thought
 // in the "reasoning" delta field rather than DeepSeek's "reasoning_content". A
@@ -1893,61 +1950,4 @@ func TestOpenAIClient_InspectModel_SkipsOfficialCloudEndpoint(t *testing.T) {
 	diag, err := client.InspectModel(context.Background(), "gpt-4o-mini")
 	require.NoError(t, err)
 	assert.Nil(t, diag)
-}
-
-// OpenCode's Go plan answers HTTP 400 MissingSessionID to a completion without
-// a session ID (#7409). No other server may receive the header.
-func TestOpenAIClient_OpenCodeSessionHeader(t *testing.T) {
-	const header = "x-opencode-session"
-	newClient := func(baseURL string, seen *[]*http.Request) *OpenAIClient {
-		client := NewOpenAIClient("sk-test", "openai:glm-5", baseURL, time.Second)
-		transport := roundTripFunc(func(r *http.Request) (*http.Response, error) {
-			*seen = append(*seen, r)
-			body := `{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}`
-			switch {
-			case r.Method == http.MethodGet:
-				body = `{"data":[]}`
-			case r.Header.Get("Accept") == "text/event-stream":
-				body = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
-			}
-			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
-		})
-		client.client = &http.Client{Transport: transport}
-		client.streamClient = &http.Client{Transport: transport}
-		return client
-	}
-	exercise := func(t *testing.T, client *OpenAIClient) {
-		t.Helper()
-		req := ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}}
-		_, err := client.Chat(context.Background(), req)
-		require.NoError(t, err)
-		require.NoError(t, client.ChatStream(context.Background(), req, func(StreamEvent) {}))
-		_, err = client.ListModels(context.Background())
-		require.NoError(t, err)
-	}
-
-	var seen []*http.Request
-	exercise(t, newClient("https://opencode.ai/inference/go/openai/v1", &seen))
-	require.Len(t, seen, 3)
-	assert.Equal(t, "https://opencode.ai/inference/go/openai/v1/chat/completions", seen[0].URL.String())
-	session := seen[0].Header.Get(header)
-	assert.Regexp(t, `^ses_[0-9a-f]{32}$`, session)
-	for _, r := range seen {
-		assert.Equal(t, session, r.Header.Get(header), "%s %s", r.Method, r.URL)
-		assert.Equal(t, "Pulse", r.Header.Get("User-Agent"))
-	}
-
-	var other []*http.Request
-	exercise(t, newClient("https://opencode.ai/inference/go/openai/v1", &other))
-	assert.NotEqual(t, session, other[0].Header.Get(header))
-
-	for _, baseURL := range []string{"", "http://127.0.0.1:8080/v1", "https://opencode.ai.example.com/v1", "https://example.com/opencode.ai/v1"} {
-		seen = nil
-		exercise(t, newClient(baseURL, &seen))
-		require.NotEmpty(t, seen)
-		for _, r := range seen {
-			assert.Empty(t, r.Header.Get(header), "%q", baseURL)
-			assert.Empty(t, r.Header.Get("User-Agent"), "%q", baseURL)
-		}
-	}
 }
