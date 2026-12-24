@@ -3357,3 +3357,10 @@ is dealt with there, and what somebody called fine, under **What Patrol checks**
 Other builds are unchanged.
 Proof: `patrolRounds.test.tsx`, `stores/__tests__/patrolRounds.test.ts`,
 `101-summary.spec.ts`, `78-monitor-first-patrol-workbench.spec.ts`.
+
+### The update schedule and the checks beside it agree (24 December 2026)
+
+While somebody has a resource's Patrol tab open, `PatrolUpdateSchedule.tsx` asks for
+its updates every 15 seconds and refreshes `patrolRoundsStore` with them. A finished
+update and the security check above it then change together.
+Proof: `PatrolUpdateSchedule.test.tsx`.

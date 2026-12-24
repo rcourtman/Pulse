@@ -21,8 +21,6 @@ const (
 	// patrolUpdateGapGrace is how long something may be missing before Patrol
 	// writes down that it could not update.
 	patrolUpdateGapGrace = 5 * time.Minute
-	// patrolUpdateReported is how soon a machine has reported after an update.
-	patrolUpdateReported = 20 * time.Second
 	// patrolUpdateSettle is how long agents get to report after Pulse started.
 	// Until then Pulse can't tell what a machine allows.
 	patrolUpdateSettle = 2 * time.Minute
@@ -400,7 +398,7 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 	}
 	if run.State == PatrolUpdateInstalled || run.State == PatrolUpdateFailed {
 		// What the last round said about waiting updates is no longer true.
-		p.lookAgainSoon(time.Now().Add(patrolUpdateReported))
+		p.MakeRoundNow(time.Now())
 	}
 }
 
@@ -538,7 +536,7 @@ func (p *PatrolService) SaveUpdatePlan(plan PatrolUpdatePlan, now time.Time) (Pa
 	saved, err := p.GetUpdatePlanStore().Save(plan, now)
 	if err == nil {
 		p.resolveSettledUpdateFindings()
-		p.lookAgainSoon(time.Time{})
+		p.lookAgainSoon()
 	}
 	return saved, err
 }
@@ -547,22 +545,20 @@ func (p *PatrolService) DeleteUpdatePlan(resourceID string) error {
 	err := p.GetUpdatePlanStore().Delete(resourceID)
 	if err == nil {
 		p.resolveSettledUpdateFindings()
-		p.lookAgainSoon(time.Time{})
+		p.lookAgainSoon()
 	}
 	return err
 }
 
-// lookAgainSoon makes the next round due by then, so that what it says about a schedule
+// lookAgainSoon makes the next round due, so that what it says about a schedule
 // doesn't stay behind for minutes after someone changed it.
-func (p *PatrolService) lookAgainSoon(by time.Time) {
+func (p *PatrolService) lookAgainSoon() {
 	if p.rounds == nil {
 		return
 	}
 	p.rounds.mu.Lock()
 	defer p.rounds.mu.Unlock()
-	if by.Before(p.rounds.nextAt) {
-		p.rounds.nextAt = by
-	}
+	p.rounds.nextAt = time.Time{}
 }
 
 // resolveSettledUpdateFindings closes the findings of failed updates that no

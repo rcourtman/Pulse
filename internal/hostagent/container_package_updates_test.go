@@ -226,6 +226,40 @@ func TestSlowContainerIsNotReportedAsBroken(t *testing.T) {
 	}
 }
 
+func TestSlowContainerIsAskedAgainSoonAndThenLessOften(t *testing.T) {
+	node := newFakeContainerNode(t)
+	manager := node.updates.manager(105)
+	now := time.Now()
+	manager.now = func() time.Time { return now }
+	asks := func(after time.Duration) bool {
+		now = now.Add(after)
+		before := len(node.commands)
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		defer cancel()
+		manager.Snapshot(ctx, false)
+		return len(node.commands) > before
+	}
+	node.hangs = true
+	asks(0)
+	for _, wait := range []time.Duration{5 * time.Minute, 10 * time.Minute, 20 * time.Minute, 30 * time.Minute, 30 * time.Minute} {
+		if asks(wait - time.Second) {
+			t.Fatalf("asked again before %s", wait)
+		}
+		if !asks(time.Second) {
+			t.Fatalf("not asked again after %s", wait)
+		}
+	}
+	node.hangs = false
+	if !asks(packageUpdateCacheTTL) || asks(packageUpdateCacheTTL-time.Second) {
+		t.Fatal("an answer stands for as long as any other")
+	}
+	node.hangs = true
+	asks(time.Second)
+	if !asks(packageUpdateSlowRetry) {
+		t.Fatal("a machine that answered starts over")
+	}
+}
+
 // Nothing seems to wait in a container whose lists were never fetched. When
 // the node is too slow to look at the lists, that is not known to be good news.
 func TestContainerIsNotUpToDateWhenItsListsCouldNotBeRead(t *testing.T) {

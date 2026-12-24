@@ -7,6 +7,7 @@ const api = vi.hoisted(() => ({
   getPatrolUpdates: vi.fn(),
   savePatrolUpdates: vi.fn(),
   stopPatrolUpdates: vi.fn(),
+  getPatrolRounds: vi.fn(),
 }));
 const access = vi.hoisted(() => ({ sessionCanActOnPatrolActions: vi.fn() }));
 vi.mock('@/api/patrol', () => api);
@@ -94,6 +95,8 @@ describe('PatrolUpdateSchedule', () => {
     });
     vi.advanceTimersByTime(PATROL_UPDATES_REFRESH_MS);
     await waitFor(() => expect(panel).toHaveTextContent('Installed 3 updates: a, b and c.'));
+    // The checks beside it speak of the same updates.
+    expect(api.getPatrolRounds).toHaveBeenCalledOnce();
     expect(panel).not.toHaveTextContent('installing updates now');
     vi.useRealTimers();
   });

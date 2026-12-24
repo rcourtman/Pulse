@@ -566,6 +566,18 @@ func TestPatrolRoundDoesNotCountWhatItJustInstalled(t *testing.T) {
 	}
 }
 
+func TestPatrolLooksAsSoonAsItHasInstalled(t *testing.T) {
+	for _, state := range []PatrolUpdateState{PatrolUpdateInstalled, PatrolUpdateFailed} {
+		h := newUpdateHarness(t, nil)
+		h.installer.run = func(PatrolUpdateRequest) PatrolUpdateRun { return PatrolUpdateRun{State: state} }
+		before := time.Now()
+		h.sweep(0)
+		if round := h.patrol.LatestRound(); round == nil || round.CompletedAt.Before(before) {
+			t.Fatalf("%s: the last round is from before it: %+v", state, round)
+		}
+	}
+}
+
 func TestPatrolKeepsWhatItInstalledWhenItOnlyLooksAgain(t *testing.T) {
 	h := newUpdateHarness(t, nil)
 	h.installer.status.Packages = []string{"a", "b", "c"}

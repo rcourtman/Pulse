@@ -20,7 +20,11 @@ import (
 )
 
 const (
-	packageUpdateCacheTTL    = 30 * time.Minute
+	packageUpdateCacheTTL = 30 * time.Minute
+	// packageUpdateSlowRetry is how soon a machine that was too slow to answer is
+	// asked again. The wait doubles each time, up to the cache's, because asking
+	// is work for a machine that already has too much.
+	packageUpdateSlowRetry   = 5 * time.Minute
 	packageUpdateMaxPackages = 200
 )
 
@@ -59,6 +63,8 @@ type packageUpdateManager struct {
 	mu            sync.Mutex
 	cached        *agentexec.HostPackageUpdateSnapshot
 	cachedChanges uint64
+	// slow counts the checks in a row that ran out of time.
+	slow int
 	// last is the cached snapshot for a reader that can't get the lease.
 	last atomic.Pointer[agentexec.HostPackageUpdateSnapshot]
 }
@@ -133,7 +139,7 @@ func (m *packageUpdateManager) Preflight(ctx context.Context, req agentexec.Host
 
 func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) agentexec.HostPackageUpdateSnapshot {
 	now := m.currentTime()
-	if !force && m.cached != nil && m.cachedChanges == m.lease.changes.Load() && now.Sub(m.cached.CheckedAt) < m.cacheTTL {
+	if !force && m.cached != nil && m.cachedChanges == m.lease.changes.Load() && now.Sub(m.cached.CheckedAt) < m.keepFor() {
 		return cloneHostPackageUpdateSnapshot(*m.cached)
 	}
 
@@ -528,6 +534,26 @@ func (m *packageUpdateManager) storeSnapshot(snapshot agentexec.HostPackageUpdat
 	copy := cloneHostPackageUpdateSnapshot(snapshot)
 	m.cached = &copy
 	m.last.Store(&copy)
+	if snapshot.Error == agentshost.APTInspectionTimedOut {
+		m.slow++
+	} else {
+		m.slow = 0
+	}
+}
+
+// keepFor is how long the cached snapshot stands.
+func (m *packageUpdateManager) keepFor() time.Duration {
+	if m.slow == 0 {
+		return m.cacheTTL
+	}
+	wait := packageUpdateSlowRetry
+	for range m.slow - 1 {
+		if wait >= m.cacheTTL {
+			break
+		}
+		wait *= 2
+	}
+	return min(wait, m.cacheTTL)
 }
 
 func cloneHostPackageUpdateSnapshot(snapshot agentexec.HostPackageUpdateSnapshot) agentexec.HostPackageUpdateSnapshot {
