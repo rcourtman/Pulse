@@ -217,6 +217,9 @@ func TestDefaultDemoProxmoxEstateIsLargeMultiClusterAndBounded(t *testing.T) {
 		if !strings.EqualFold(strings.TrimSpace(storage.Status), "offline") || storage.Active || storage.Enabled {
 			t.Fatalf("offline node storage retained live posture: %+v", storage)
 		}
+		if storage.Used <= 0 {
+			t.Fatalf("offline node storage lost its last usage reading: %+v", storage)
+		}
 	}
 }
 

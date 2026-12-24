@@ -5594,6 +5594,7 @@ func generateStorage(nodes []models.Node) []models.Storage {
 		isOffline := node.Status != "online" || node.ConnectionHealth == "offline" || node.Uptime <= 0
 		// Storage on an offline node hasn't been freshly observed; backdate
 		// its sighting so the stale path renders instead of fake freshness.
+		// It keeps its last usage, as the poller does.
 		nodeStorageSeen := now
 		if isOffline {
 			nodeStorageSeen = now.Add(-10 * time.Minute)
@@ -5603,9 +5604,6 @@ func generateStorage(nodes []models.Node) []models.Storage {
 		localID := fmt.Sprintf("%s-%s-local", node.Instance, node.Name)
 		localUsage := SampleMetric("storage", localID, "usage", now)
 		localUsed := int64(float64(localTotal) * (localUsage / 100.0))
-		if isOffline {
-			localUsed = 0
-		}
 		localFree := localTotal - localUsed
 		if localTotal > 0 {
 			localUsage = float64(localUsed) / float64(localTotal) * 100
@@ -5642,9 +5640,6 @@ func generateStorage(nodes []models.Node) []models.Storage {
 		zfsID := fmt.Sprintf("%s-%s-local-zfs", node.Instance, node.Name)
 		zfsUsage := SampleMetric("storage", zfsID, "usage", now)
 		zfsUsed := int64(float64(zfsTotal) * (zfsUsage / 100.0))
-		if isOffline {
-			zfsUsed = 0
-		}
 		zfsFree := zfsTotal - zfsUsed
 		if zfsTotal > 0 {
 			zfsUsage = float64(zfsUsed) / float64(zfsTotal) * 100
@@ -7693,6 +7688,8 @@ func generateDisksForNode(node models.Node) []models.PhysicalDisk {
 			Temperature: temp,
 			Used:        []string{"ext4", "zfs", "btrfs", "xfs"}[rand.Intn(4)],
 			LastChecked: time.Now(),
+			// The real disk poll runs every five minutes, not on the live tick.
+			ExpectedUpdateInterval: 5 * time.Minute,
 		}
 
 		disks = append(disks, disk)
