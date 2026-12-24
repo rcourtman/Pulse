@@ -900,8 +900,10 @@ func (n *NotificationManager) sendWebhookRequest(webhook WebhookConfig, jsonData
 
 	// Check rate limit before sending
 	if retryAt := n.takeWebhookRateSlot(webhook.URL); !retryAt.IsZero() {
-		if usesBuiltInTelegramBody(webhook) {
-			return &telegramRateHold{retryAt: retryAt}
+		// These two split a burst into many requests, so waiting for a slot
+		// must not use up the attempts and lose the last of them.
+		if usesBuiltInTelegramBody(webhook) || usesBuiltInPagerDutyBody(webhook) {
+			return &webhookRateHold{retryAt: retryAt}
 		}
 		log.Warn().
 			Str("webhook", webhook.Name).

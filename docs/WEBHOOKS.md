@@ -304,11 +304,11 @@ is fitted to PagerDuty's Events API v2 rules before delivery:
   `info`.
 - Payloads already within PagerDuty's rules are sent byte-for-byte unchanged,
   so valid custom templates keep their exact layout.
-- When a built-in grouped firing summary would exceed 1,024 characters, Pulse
-  lists whole alert lines while they fit and ends with
-  `… and K more not shown`. Every alert stays in Pulse's alert list. Unlike
-  built-in Telegram, oversized PagerDuty groups are not split into multiple
-  queued messages.
+- With the built-in format, alerts that fire together are sent as one event
+  each, so every alert has its own incident and closing one does not close the
+  others. A custom template still receives the whole group in one request.
+  A large outage is sent at up to 10 events a minute. The rest wait their turn
+  without using up retry attempts, so none are lost.
 
 These protections apply only when the webhook service is set to **PagerDuty**.
 If you leave the service as **Generic** with an

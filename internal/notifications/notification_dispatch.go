@@ -884,9 +884,10 @@ func buildNotificationDeliveryJobsForSelectionBatch(emailConfig EmailConfig, web
 			routedAlerts := routeNotificationAlerts(alertsToSend, webhook.TagFilter, webhook.TagMode, webhook.MinimumSeverity, event)
 			if len(routedAlerts) > 0 {
 				webhookCopy := webhook
-				// PagerDuty Events v2 resolves one dedup_key, not a list.
-				// Never consume other occurrences' receipts for that request.
-				if event == eventResolved && webhook.Service == "pagerduty" && strings.TrimSpace(webhook.Template) == "" {
+				// PagerDuty Events v2 opens and closes one incident per dedup_key.
+				// Alerts sharing a trigger would share an incident, and the
+				// first to recover would close it while the others still fire.
+				if usesBuiltInPagerDutyBody(webhook) {
 					for _, alert := range routedAlerts {
 						jobs = append(jobs, notificationDeliveryJob{Type: "webhook", Event: event, Alerts: []*alerts.Alert{alert}, ResolvedAt: resolvedAt, WebhookConfig: &webhookCopy})
 					}
@@ -1047,7 +1048,7 @@ func (n *NotificationManager) enqueueNotificationJobs(queue *NotificationQueue, 
 				ReceiptEpoch:  deliveryJobEpoch(job),
 			}
 			var enqueueErr error
-			if job.Event == eventResolved && groupWindow > 0 && !(job.WebhookConfig != nil && job.WebhookConfig.Service == "pagerduty" && strings.TrimSpace(job.WebhookConfig.Template) == "") {
+			if job.Event == eventResolved && groupWindow > 0 && !(job.WebhookConfig != nil && usesBuiltInPagerDutyBody(*job.WebhookConfig)) {
 				enqueueErr = queue.enqueueResolvedGroup(notif, groupWindow)
 			} else if job.Event == eventAlert && notif.NextRetryAt != nil {
 				enqueueErr = queue.enqueueHeldFiring(notif)

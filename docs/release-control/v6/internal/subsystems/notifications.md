@@ -229,8 +229,9 @@ fix.
   `slackGroupedResolvedMessage`) and grouped PagerDuty firing notifications
   (`pagerDutyGroupedSummary`) keep their existing format unchanged when they
   fit, and otherwise keep whole entries and end with `… and K more not shown`.
-  Queue-level partitioning (as Telegram does) is not implemented for Slack or
-  PagerDuty.
+  Queue-level partitioning (as Telegram does) is not implemented for Slack.
+  New built-in PagerDuty firing jobs carry one alert each, so the grouped
+  PagerDuty summary only serves groups queued before that split.
 
 `slack_payload_budget_test.go` and `pagerduty_payload_budget_test.go` verify
 byte-identical pass-through, UTF-8 truncation, blank/oversized fields,
@@ -990,7 +991,10 @@ Generic payloads and built-in/custom recovery summary data retain all grouped
 alerts and the count, rather than rendering only the first alert. PagerDuty's
 built-in Events v2 resolve path remains one deduplication key per request;
 it is explicitly excluded from coalescing to avoid consuming other incidents'
-receipts. Existing rate limits, retry budgets, destination security checks and
+receipts. Built-in PagerDuty firing alerts are also one job per alert: a
+shared trigger opened one incident under the first alert's key, and that
+alert's recovery closed it while the others were still firing. Existing rate
+limits, retry budgets, destination security checks and other destinations'
 firing grouping are unchanged.
 
 Verification: `resolved_grouping_contract_test.go` establishes ordinary firing
@@ -2646,7 +2650,7 @@ duplication.
   - `renderWebhookPayloadJSON` runs `fitTeamsPayload` and `fitTeamsAdaptivePayload` (stripping invalid/non-HTTP `OpenUri` / `Action.OpenUrl` actions, ensuring non-empty MessageCard `summary`, and bounding serialized JSON payloads to Microsoft Teams' 28 KB / 28,672-byte ceiling), `fitMattermostPayload` (ensuring non-empty `text` when no attachments exist and bounding `text` and attachment `text`/`fallback` to Mattermost's 16,383-rune ceiling), and `fitGotifyPayload` (ensuring non-empty `message`). Valid bodies within limits are returned unchanged byte for byte.
   - Grouped firing and resolved Teams and Mattermost sends pre-fit alert lists line-by-line via `teamsGroupedMessage`, `teamsGroupedResolvedMessage`, `mattermostGroupedMessage`, and `mattermostGroupedResolvedMessage` (sharing `fitGroupedAlertLines` and `fitGroupedResolvedEntries`), preserving whole alert entries and stating `"… and N more not shown"`.
 - **Local webhook rate-limit `RetryAfter` propagation (`webhook_delivery.go`, `webhook_enhanced.go`):**
-  - `sendWebhookRequest` (non-Telegram), `sendResolvedWebhookNtfy`, and `SendEnhancedWebhook` now construct local per-webhook rate-limit errors via `localWebhookRateLimitError` (`FailfWithClassAndRetryAfter(NotificationFailureRateLimited, ...)`), attaching the remaining wait until the 1-minute `WebhookRateLimitWindow` clears. The notification queue therefore schedules `next_retry_at` after window reset rather than burning early `2s`/`4s` attempts inside the same exhausted window.
+  - `sendWebhookRequest` (except built-in Telegram and PagerDuty, whose split deliveries wait for a slot without using an attempt), `sendResolvedWebhookNtfy`, and `SendEnhancedWebhook` now construct local per-webhook rate-limit errors via `localWebhookRateLimitError` (`FailfWithClassAndRetryAfter(NotificationFailureRateLimited, ...)`), attaching the remaining wait until the 1-minute `WebhookRateLimitWindow` clears. The notification queue therefore schedules `next_retry_at` after window reset rather than burning early `2s`/`4s` attempts inside the same exhausted window.
 
 Verified by `TestFitTeamsPayloadSanitizesURLsSummaryAndByteLimit`, `TestFitTeamsAdaptivePayloadSanitizesURLsAndByteLimit`, `TestFitMattermostAndGotifyPayloads`, `TestBuiltInTeamsMattermostGotifyTemplatesOmitEmptyAlertURLAndFitLargeGroups`, and `TestLocalWebhookRateLimitPropagatesRetryAfterAndWaitsForWindowReset` in `internal/notifications/teams_mattermost_payload_budget_test.go`.
 

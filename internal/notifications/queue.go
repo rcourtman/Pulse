@@ -2360,12 +2360,12 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 	// of one that already existed. Only the new send can prove recovery.
 	alreadyAccepted := notif.ProviderAcceptedAt != nil
 	err = processor(notif)
-	var telegramWait *telegramRateHold
-	if errors.As(err, &telegramWait) {
+	var rateWait *webhookRateHold
+	if errors.As(err, &rateWait) {
 		// No HTTP attempt was made. Keep the row and its remaining attempt
 		// budget until the local sender can admit another request.
-		if deferErr := nq.deferTelegramRateHold(notif, telegramWait.retryAt, previousAttempt); deferErr != nil {
-			log.Error().Err(deferErr).Str("id", notif.ID).Msg("Failed to retain Telegram rate hold")
+		if deferErr := nq.deferWebhookRateHold(notif, rateWait.retryAt, previousAttempt); deferErr != nil {
+			log.Error().Err(deferErr).Str("id", notif.ID).Msg("Failed to retain webhook rate hold")
 		}
 		healthChanged = true
 		return
