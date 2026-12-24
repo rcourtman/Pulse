@@ -5129,6 +5129,18 @@ downstream surfaces can warn, and it must clear on its own once only one
 machine keeps reporting for the window. Monitoring must not auto-split the
 collapsed identity: the machine ID is the identity key, and the remedy
 (regenerating the clone's machine-id) belongs to the operator.
+The one exception is a clone whose unified agent already has a host record of
+its own. `HostContinuityEntry.SharesMachineID` marks that record once the host
+it was forked from has reported between two of its own reports, which a renamed
+machine never does. Docker reports from that machine ID, hostname and token
+then go to the marked record's ID and are never keyed by the machine ID.
+Removing a host agent also refuses the Docker reports that give its token and
+machine ID, across a restart and under a new hostname, unless another enrolled
+record reports that hostname.
+`HostContinuityEntry.DockerAllowed` keeps an operator's Docker re-enrol across
+that restart, for the one removed record it was given for. While the host a record was forked from is enrolled, reports from
+a record already marked are not proof, so a renamed first machine still takes
+its old record back once that is silent.
 A report from the Proxmox LXC probe has no token or machine ID, and its hostname
 only says what the guest calls itself, so hostname must never identify it: two
 guests sharing a name would alternately overwrite one row (#2681). Its
