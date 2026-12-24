@@ -445,7 +445,11 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 				Msg("ZFS device has issues")
 		}
 	}
-	if len(pool.Devices) > 0 {
+	// Proxmox lists only the devices that have a problem, so a pool that is
+	// healthy again has none. An ONLINE pool without a scan or status line is one
+	// whose details could not be read, which says nothing about its devices.
+	recovered := strings.EqualFold(strings.TrimSpace(pool.State), "ONLINE") && (pool.Scan != "" || pool.Status != "")
+	if len(pool.Devices) > 0 || recovered {
 		m.clearStorageZFSAlerts(storage, seenDevices)
 	}
 }
