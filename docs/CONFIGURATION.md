@@ -457,6 +457,26 @@ ID, changing both the native node name and every known member address at once
 is intentionally treated as a new member. Pulse does not guess across
 ambiguous evidence because that could transfer an override to the wrong node.
 
+### Poll only some nodes in a Proxmox cluster
+
+From `v6.12.0`, one Proxmox VE connection can leave out cluster nodes, for
+example those your API token cannot read on a shared cluster. Open
+**Settings → Infrastructure**, edit the connection and find **Collection scope**:
+
+- **Included cluster nodes (optional)** polls only the nodes you list. Leave it
+  blank to poll every node.
+- **Excluded cluster nodes (optional)** skips the nodes you list. If a node is in
+  both lists, it is skipped.
+
+Enter exact Proxmox node names separated by commas. Upper and lower case are
+treated the same. Use the Proxmox name, not a Pulse display name. Before you
+save, the form shows which discovered nodes match and warns you if none do.
+
+Pulse doesn't collect the guests, storage, disks or backup tasks of a skipped
+node through this connection. The connection's member list marks skipped nodes
+**Excluded from polling**. This doesn't stop reports from an agent installed on
+one of those nodes.
+
 ### Iframe Embedding (system.json)
 
 Embedding is controlled by `system.json` and the UI (**Settings → System → Network**):
@@ -701,7 +721,9 @@ For numeric metric rules such as CPU, memory and disk usage:
 | Saved numeric metric trigger `0` or a negative value | Disables that metric rule. Zero does **not** mean “alert on any usage”. Older saved rules may use `0`; the current metric Off control writes `-1`. |
 
 **Metric Off is not a metric-hiding control.** The reading remains visible; Off
-does not mark it **ignored** or **N/A**, nor prove that the workload is healthy.
+does not mark it **Ignored** or **N/A**, nor prove that the workload is healthy.
+To hide a VM or container reading instead, see
+[Hide a misleading workload reading](#hide-a-misleading-workload-reading).
 For an appliance VM whose hypervisor memory reading does not represent useful
 guest memory pressure, turn off only that VM's **Memory** metric rule if those
 alerts are unwanted. Keep its CPU, disk, backup and uptime monitoring in place;
@@ -710,8 +732,7 @@ do not disable the whole resource or global alerts to quiet one metric.
 A near-100% hypervisor memory reading alone does not establish guest memory
 pressure or an appliance fault. Check the appliance's own ordinary status where
 available. Do not install an agent, restart the VM or change its configuration
-solely to remove the reading. Pulse has no per-VM control here to replace one
-metric with an explicitly ignored reading.
+solely to remove the reading.
 For a safe comparison, read [guest memory, cache and available memory](TROUBLESHOOTING.md#guest-memory-is-high-but-available-memory-is-plentiful).
 Memory metric Off does not dismiss a separate Patrol finding.
 
@@ -742,6 +763,17 @@ metric rule, review [Quiet hours](#quiet-hours-and-notification-holds) and their
 critical-alert exceptions. Check [Recent delivery activity](TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing)
 separately: a saved threshold or a successful destination Test does not prove
 ordinary alert delivery.
+
+#### Hide a misleading workload reading
+
+From `v6.12.0`, you can stop showing CPU, memory or disk usage for one VM or
+container. Open its details, choose **Manage**, then tick **Ignore CPU**,
+**Ignore Memory** or **Ignore Disk** under **Ignored metrics**. The table then
+shows **Ignored** in place of that reading. Untick the box to show it again.
+
+This changes the display only. Pulse still collects the reading, keeps its
+history and checks it against your alert rules. To stop the alerts as well,
+turn off that workload's metric rule as described above.
 
 ### Read active-alert markers
 
