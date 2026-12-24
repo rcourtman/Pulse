@@ -5765,11 +5765,17 @@ start_pulse() {
 # exits straight away and is restarted looks started. Watch it across a restart.
 # A systemd that cannot answer is not evidence of a failure.
 service_stays_up() {
-    local before="" after=""
-    before=$(timeout -k 1 5 systemctl show "$SERVICE_NAME" --property=NRestarts --value 2>/dev/null) || return 0
-    sleep 5
-    after=$(timeout -k 1 5 systemctl show "$SERVICE_NAME" --property=NRestarts --value 2>/dev/null) || return 0
-    [[ "$before" == "$after" ]]
+    local before="" after="" attempt
+    local -a show=(timeout -k 1 5 systemctl show "$SERVICE_NAME" --property=NRestarts --property=MainPID)
+    # The counter only moves after the restart delay, so watch the process too.
+    # A second look lets a service that failed once and recovered pass.
+    for attempt in 1 2; do
+        before=$("${show[@]}" 2>/dev/null) || return 0
+        sleep 5
+        after=$("${show[@]}" 2>/dev/null) || return 0
+        [[ "$before" != "$after" || "$after" == *"MainPID=0"* ]] || return 0
+    done
+    return 1
 }
 
 explain_service_failure() {
@@ -6800,7 +6806,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --archive PATH     Install from a local Pulse release tarball"
             echo "                     Requires PATH.sshsig sidecar from the canonical release pipeline."
             echo "  --source [BRANCH]  Build and install from source (default: main)"
-            echo "  --enable-auto-updates   Enable automatic stable updates (via systemd timer)"
+            echo "  --enable-auto-updates   Install updates automatically (via systemd timer)"
             echo "  --disable-auto-updates  Explicitly keep automatic updates disabled"
             echo "  --skip-upgrade-preflight Skip v5 to v6 compatibility preflight"
             echo ""

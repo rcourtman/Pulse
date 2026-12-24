@@ -263,7 +263,7 @@ func TestDockerEntrypointExplainsAnUnwritableDataDir(t *testing.T) {
 		t.Fatal("docker-entrypoint.sh lost its root marker")
 	}
 	run := func(dir string) (string, error) {
-		cmd := exec.Command("sh", "-c", prefix+"\nrequire_writable_data_dir \"$DIR\"\n")
+		cmd := exec.Command("sh", "-c", prefix+"\nexplain_unwritable_data_dir \"$DIR\"\n")
 		cmd.Env = append(os.Environ(), "DIR="+dir)
 		out, err := cmd.CombinedOutput()
 		return string(out), err
@@ -285,7 +285,7 @@ func TestDockerEntrypointExplainsAnUnwritableDataDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := run(locked)
-	if err == nil || !strings.Contains(out, "cannot write to "+locked) || !strings.Contains(out, "chown -R") {
+	if err != nil || !strings.Contains(out, "cannot write to "+locked) || !strings.Contains(out, "chown -R") {
 		t.Fatalf("unwritable data folder was not explained: %v\n%s", err, out)
 	}
 }

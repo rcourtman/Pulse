@@ -127,8 +127,9 @@ warn_if_ephemeral_data_dir() {
 }
 
 # Pulse cannot start without a writable data folder, and its own error names an
-# internal key file rather than the mount. Stop with the way to fix it.
-require_writable_data_dir() {
+# internal key file rather than the mount. Print the way to fix it, but do not
+# refuse: one-off commands (version, reading a :ro volume) work without writing.
+explain_unwritable_data_dir() {
     target="${1:-/data}"
     probe="$target/.pulse-write-test.$$"
 
@@ -149,12 +150,12 @@ require_writable_data_dir() {
             echo "ERROR: Pulse runs as user $(id -u):$(id -g) and cannot write to $target. On the Docker host, run: sudo chown -R $(id -u):$(id -g) <the folder you mounted at $target>" >&2
             ;;
     esac
-    return 1
+    return 0
 }
 
 # Only adjust permissions if running as root
 warn_if_ephemeral_data_dir "${PULSE_DATA_DIR:-/data}"
-require_writable_data_dir "${PULSE_DATA_DIR:-/data}"
+explain_unwritable_data_dir "${PULSE_DATA_DIR:-/data}"
 
 if [ "$(id -u)" = "0" ]; then
     echo "Starting with UID: $PUID, GID: $PGID"

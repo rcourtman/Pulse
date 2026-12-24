@@ -465,7 +465,7 @@ Talos Linux is immutable, so you cannot install the agent via the shell script. 
 
 **A Kubernetes-hosted Pulse server can still send QEMU Guest Agent requests to
 Proxmox VMs, including with API-only monitoring.** The Kubernetes-only collector
-below is a separate component: stopping its DaemonSet does not stop the server's
+above is a separate component: stopping its DaemonSet does not stop the server's
 Proxmox polling. Read [Backup safety](VM_DISK_MONITORING.md#backup-safety) before
 changing an affected installation.
 

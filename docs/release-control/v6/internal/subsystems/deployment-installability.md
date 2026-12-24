@@ -10162,9 +10162,9 @@ UDP or TCP) with `CGO_ENABLED=0` static build compatibility preserved.
 ### Server installer completion and failure output (24 December 2026)
 
 systemd reports a `Type=simple` service active as soon as its process exists.
-After the active readback, `start_pulse` therefore compares `NRestarts` across
-five seconds and fails when Pulse was restarted, before any completion marker
-or success message. An unreadable counter is not a failure. When the journal
+After the active readback, `start_pulse` therefore compares `NRestarts` and
+`MainPID` across five seconds, looks once more if they changed, and fails when
+Pulse is still being restarted, before any completion marker or success message. An unreadable counter is not a failure. When the journal
 shows the port is taken, the output names the effective port and the drop-in
 that changes it. `current_frontend_port` reads the data directory's `.env`,
 then the unit's effective environment, so drop-ins are honoured.
@@ -10176,11 +10176,11 @@ install-time `--version`; a prerelease version prints `--rc`.
 
 ### Container data folder errors (24 December 2026)
 
-`docker-entrypoint.sh` stops before starting Pulse when the data directory is
-mounted read-only, or when a container started with `--user` cannot write to
-it, and prints the change that fixes it. Root is not refused on a permission
-error: a root-squashed network share can still be writable by the pulse user,
-and the ownership repair has not run at that point.
+`docker-entrypoint.sh` prints the change that fixes it when the data directory
+is mounted read-only, or when a container started with `--user` cannot write to
+it. It never refuses to run: one-off commands work without writing, and a
+server that cannot start still exits by itself. Root's permission error is
+ignored, because a root-squashed network share can be writable by the pulse user.
 `TestDockerEntrypointExplainsAnUnwritableDataDir` covers the messages.
 
 ## Release-body updater ownership (30 September 2026)
