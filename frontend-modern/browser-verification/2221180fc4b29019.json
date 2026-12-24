@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "base_sha": "7ec4ef6cd73d3ee76c80369a2ec4c98392bd5145",
+  "verified_at": "2026-12-24T10:55:35Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "e4406bbeaaf247f9853acb877972d1256fd65fc6e3feb3c359b2c6d76646d57d"
+  },
+  "routes": [
+    "/proxmox/replication"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "jobs 20s, 90s and 190s past due, and one due in 2m, by altering the job API response"
+  ],
+  "interactions": [
+    "load the tab and compare the next sync text and colour at each age"
+  ]
+}
