@@ -3261,6 +3261,16 @@ inventories and are not touched.
 
 Proof: `internal/monitoring/removed_guest_alert_test.go`.
 
+### A removed Proxmox server takes its alerts with it (24 December 2026)
+
+When a monitor is built it calls `RetireRemovedConnectionAlerts` with the configured PVE,
+PBS and PMG connections. Restored connection alerts, and the alerts PBS and PMG servers
+raise about themselves, are retired as `resource-removed` without a recovery message when
+their server is no longer configured. Removing or renaming a server rebuilds the monitor,
+so this is where its alerts end.
+
+Proof: `internal/monitoring/removed_connection_alert_test.go`.
+
 ### Default thresholds keep a positive trigger's clear below it
 
 PBS, node temperature, agent, Kubernetes, TrueNAS and vSphere global defaults

@@ -436,6 +436,35 @@ func (m *Manager) RetireRemovedGuestAlerts(instance string, presentVMIDs map[int
 	}
 }
 
+// RetireRemovedConnectionAlerts drops the alerts a PVE, PBS or PMG connection
+// raised for itself when its ID is not in configured. It holds both the
+// connection IDs ("pbs:name") and the server IDs ("pbs-name").
+func (m *Manager) RetireRemovedConnectionAlerts(configured map[string]struct{}) {
+	var eventLogs notificationPolicyDiagnostics
+	retired := false
+	m.mu.Lock()
+	for storageKey, alert := range m.activeAlerts {
+		if alert == nil {
+			continue
+		}
+		owned := false
+		if connectionType, ok := connectionTypeFromAlert(alert); ok {
+			owned = connectionType == ConnectionTypePVE || connectionType == ConnectionTypePBS || connectionType == ConnectionTypePMG
+		} else if resourceType := alertMetadataResourceType(alert); resourceType == "pbs" || resourceType == "pmg" {
+			owned = strings.HasPrefix(alert.ResourceID, resourceType+"-")
+		}
+		if _, ok := configured[alert.ResourceID]; owned && !ok {
+			m.retireActiveAlertNoLock(storageKey, "resource-removed", &eventLogs)
+			retired = true
+		}
+	}
+	m.mu.Unlock()
+	eventLogs.emit()
+	if retired {
+		m.saveActiveAlertsAsync("connection removed")
+	}
+}
+
 // ClearActiveAlerts removes all active and pending alerts, resetting the manager state.
 func (m *Manager) ClearActiveAlerts() {
 	var eventLogs notificationPolicyDiagnostics

@@ -2212,6 +2212,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 		queue.SetDeliveryHealthChangedCallback(m.reconcileNotificationDelivery)
 	}
 	m.hydrateRemovedHostAgents(time.Now().UTC())
+	m.retireRemovedConnectionAlerts(cfg)
 	m.alertManager.SetBackupIntentContextResolver(m.resolveBackupIntentContext)
 	m.alertManager.SetMetricWindowProvider(m.metricWindowPoints)
 	// Finish startup configuration mutations before publishing the monitor to
