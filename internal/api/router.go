@@ -715,6 +715,9 @@ func (r *Router) setupRoutes() {
 
 	// System settings and API token management
 	r.systemSettingsHandler = NewSystemSettingsHandler(r.config, r.persistence, r.wsHub, r.mtMonitor, r.monitor, r.reloadSystemSettings, r.reloadFunc)
+	r.systemSettingsHandler.SetSSOEnabledFunc(func() bool {
+		return len(r.ensureSSOConfig().GetEnabledProviders()) > 0
+	})
 	// Toggling the Proxmox guest Docker inventory opt-in reconfigures the
 	// monitor's checker and collector immediately instead of waiting for a
 	// restart.

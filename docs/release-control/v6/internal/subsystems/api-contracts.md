@@ -1290,6 +1290,12 @@ comma-separated exact-origin matching and embedding policy stay independent.
 handlers, middleware, persisted settings, settings reload and production config
 loader. This is source acceptance, not an installed deployment observation.
 
+`POST /api/system/settings/update` answers `409` `no_other_sign_in` when a request
+turns `hideLocalLogin` on while no SSO provider is enabled and no proxy sign-in is
+configured. It changes nothing in that case. Installs that already hide the form,
+or that are told to by `PULSE_AUTH_HIDE_LOCAL_LOGIN`, keep saving as before, and
+the setting still only hides the form: it does not change which logins are accepted.
+
 Webhook Create, Update and saved-form Test use one masked-value resolver.
 `***REDACTED***` means keep the corresponding saved value, not omit the field:
 missing, masked or conflicting saved identities return `400` before saving,
@@ -5386,7 +5392,10 @@ a new API state machine, queue contract, or verification-accounting field.
     cannot swap the target between validation and connect time. Within that
     pinned set the dialer tries each permitted IP in resolution order, so a
     host whose first address family is unreachable (e.g. `localhost` resolving
-    to `::1` while the service listens only on `127.0.0.1`) still connects. That same `/api/connections`
+    to `::1` while the service listens only on `127.0.0.1`) still connects.
+    When no probed target accepted a connection the response carries
+    `unreachable: true`, so an address that does not answer is not presented
+    as an unsupported platform. That same `/api/connections`
     payload now also owns the additive `systems[]` grouping contract for the
     infrastructure settings source manager. Those grouped rows must stay
     source-oriented and backend-authored: one primary source row may carry

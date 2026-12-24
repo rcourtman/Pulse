@@ -8,11 +8,13 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
@@ -46,6 +48,9 @@ type ProbeCandidate struct {
 type ProbeResponse struct {
 	Candidates []ProbeCandidate `json:"candidates"`
 	ProbedMs   int64            `json:"probedMs"`
+	// Unreachable is set when no probed port accepted a connection, as opposed
+	// to a system that answered but is not a supported platform.
+	Unreachable bool `json:"unreachable,omitempty"`
 }
 
 // probeTarget is a single {type, scheme, port, path} fingerprint we attempt.
@@ -230,10 +235,10 @@ func validateProbeHost(ctx context.Context, host string) error {
 }
 
 // runProbe fans out probe requests against every candidate target. It
-// returns (sorted-deduped candidates, total elapsed). The function never
-// returns an error — individual probe failures are swallowed as "not that
-// type" rather than bubbling up and confusing the caller.
-func runProbe(ctx context.Context, host string, port int, client *http.Client) ([]ProbeCandidate, time.Duration) {
+// returns (sorted-deduped candidates, total elapsed, unreachable). The function
+// never returns an error — individual probe failures are swallowed as "not that
+// type". unreachable reports that no target accepted a connection at all.
+func runProbe(ctx context.Context, host string, port int, client *http.Client) ([]ProbeCandidate, time.Duration, bool) {
 	start := time.Now()
 	budget := probeTotalBudget
 	ctx, cancel := context.WithTimeout(ctx, budget)
@@ -241,8 +246,17 @@ func runProbe(ctx context.Context, host string, port int, client *http.Client) (
 
 	targets := targetsForPort(port)
 	if len(targets) == 0 {
-		return []ProbeCandidate{}, time.Since(start)
+		return []ProbeCandidate{}, time.Since(start), false
 	}
+
+	var connected atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		ConnectDone: func(_, _ string, err error) {
+			if err == nil {
+				connected.Store(true)
+			}
+		},
+	})
 
 	sem := make(chan struct{}, probeMaxConcurrent)
 	var wg sync.WaitGroup
@@ -277,7 +291,7 @@ func runProbe(ctx context.Context, host string, port int, client *http.Client) (
 		return results[i].Port < results[j].Port
 	})
 
-	return results, time.Since(start)
+	return results, time.Since(start), len(results) == 0 && !connected.Load()
 }
 
 // probeOne runs a single probe. It returns (candidate, true) only when the

@@ -777,9 +777,13 @@ func (r *Router) handleLogin(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 
 		if remaining > 0 {
+			attemptWord := "attempts"
+			if remaining == 1 {
+				attemptWord = "attempt"
+			}
 			json.NewEncoder(w).Encode(map[string]interface{}{
 				"error":       "invalid_credentials",
-				"message":     fmt.Sprintf("Invalid username or password. You have %d attempts remaining.", remaining),
+				"message":     fmt.Sprintf("Invalid username or password. You have %d %s remaining.", remaining, attemptWord),
 				"attempts":    attempts,
 				"remaining":   remaining,
 				"maxAttempts": maxFailedAttempts,

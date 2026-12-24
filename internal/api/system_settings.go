@@ -73,6 +73,9 @@ type SystemSettingsHandler struct {
 	defaultMonitor           SystemSettingsMonitor
 	autoUpdateCapabilityFunc func() pulseupdates.AutoUpdateCapability
 	isProEditionFunc         func() bool
+	// Reports whether an SSO provider is enabled, so the local login form is
+	// not hidden while it is the only way in.
+	ssoEnabledFunc func() bool
 }
 
 type SystemSettingsResponse struct {
@@ -132,6 +135,12 @@ func (h *SystemSettingsHandler) SetTelemetryToggleGenerationFunc(fn func(enabled
 // Proxmox guest Docker inventory opt-in changes at runtime.
 func (h *SystemSettingsHandler) SetGuestDockerInventoryToggleFunc(fn func()) {
 	h.guestDockerInventoryToggleFunc = fn
+}
+
+// SetSSOEnabledFunc sets the callback that reports whether an SSO provider is
+// enabled.
+func (h *SystemSettingsHandler) SetSSOEnabledFunc(fn func() bool) {
+	h.ssoEnabledFunc = fn
 }
 
 // SetTelemetryPreviewFunc sets the callback used to build the exact telemetry
@@ -1143,6 +1152,8 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	prevTempEnabled := cfg.TemperatureMonitoringEnabled
 	currentPVEPollingInterval := cfg.PVEPollingInterval
 	prevDiscoveryEnabled := cfg.DiscoveryEnabled
+	hideLocalLoginEnvLocked := cfg.EnvOverrides["PULSE_AUTH_HIDE_LOCAL_LOGIN"]
+	proxyAuthConfigured := cfg.ProxyAuthSecret != ""
 	config.Mu.RUnlock()
 
 	// Reject early if telemetryEnabled is locked by env var
@@ -1162,6 +1173,15 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	_, autoUpdateUpdated := rawRequest["autoUpdateEnabled"]
 	if autoUpdateUpdated && autoUpdateEnvLocked && updates.AutoUpdateEnabled {
 		writeErrorResponse(w, http.StatusConflict, "env_locked", "autoUpdateEnabled is locked by the PULSE_DISABLE_AUTO_UPDATE environment variable", nil)
+		return
+	}
+
+	// Only turning the setting on is refused. An install that already hides the
+	// form, or is told to by its environment, keeps saving as before.
+	if _, ok := rawRequest["hideLocalLogin"]; ok && updates.HideLocalLogin && !existingSettings.HideLocalLogin &&
+		!hideLocalLoginEnvLocked && !proxyAuthConfigured && h.ssoEnabledFunc != nil && !h.ssoEnabledFunc() {
+		writeErrorResponse(w, http.StatusConflict, "no_other_sign_in",
+			"Turn on an SSO provider before hiding the local login form. Without one, the sign-in page would offer no way to sign in.", nil)
 		return
 	}
 
