@@ -4731,6 +4731,12 @@ filesystem byte rows; all-unknown lists render N/A unless an independent
 accepted aggregate is available. True zero and source-owned last-known states
 remain distinct. The existing aggregate-only percentage fallback is unchanged.
 
+A reported percentage above used/total and no higher than 100 wins in
+`filesystemByteUsage.ts`. Agents report used/(used+available), as `df` does, and
+disk alerts fire on it, so tables and drawers must not read lower than the alert
+on a filesystem with reserved space. An aggregate the size of the only listed
+filesystem reads as that filesystem. `filesystemByteUsage.test.ts` pins this.
+
 `stackedDiskBarModel.branchcov0712b.test.ts` covers mixed partial byte lists,
 invalid values, all-unknown admission and explicit independent aggregate
 controls. `browser-tests/host-disk-usage.cjs` exercises the actual resource

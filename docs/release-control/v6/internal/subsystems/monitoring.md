@@ -1070,6 +1070,10 @@ instead of asserting an update against evidence for the previous image (#2048).
 An index or platform match is sufficient and needs no refetch. Old/new replicas
 share the latest comparison and bounded local-digest history (64 digests), not a
 cache per container. Reordering or duplicating RepoDigests does not invalidate it.
+On Docker's containerd image store an image recorded only as built on the host
+reports `local image` when its name has no registry or owner, whatever
+RepoDigests it lists. Other built images are still checked, because a build that
+pushes in one step records no push. An image with no RepoDigests left is compared by its own manifest digest.
 
 The first replacement can refresh immediately; further mismatching unseen local
 images share one refresh per minute per reference/platform, with an in-flight
@@ -6556,6 +6560,13 @@ service-history reads plus denial/recovery without fabricated samples.
     — so Pulse stays a "what permissions exist where" surface, not an RBAC
     enumeration tool. Full PolicyRule contents and individual subject names
     (User / Group / ServiceAccount) remain outside the report contract.
+    Events are bounded to the newest ones by last occurrence, not to the first
+    ones the API lists, because the API lists them by namespace and name. A
+    repeat recorded in an event series supplies the count and last-seen time.
+    The pod limit keeps live problems first, then up to a quarter of the limit
+    for Failed pods, then healthy pods, then remaining Failed ones. A pod's reason
+    also covers what its phase and app containers do not say: Terminating,
+    Unschedulable, and a stuck init container as `Init:<reason>`.
     ConfigMap and Secret payload values must not be collected for inventory.
     Current agents must prefer the Kubernetes metadata-only API path for
     ConfigMap and Secret inventory and mark those rows as metadata-only; older
@@ -10605,6 +10616,12 @@ dialing, in addition to the loopback, unspecified, and link-local exclusions.
 Local-interface enumeration failure rejects the signal rather than weakening
 the different-host guarantee, so a hostname or LAN address that resolves back
 to Pulse cannot masquerade as an external watchdog.
+
+`ApplyKubernetesReport` drops a `Failed` pod owned by a Job that the same
+report shows as complete. Agents never list succeeded pods, and a failed
+attempt that a retry made good needs no more attention than those. Failed pods
+of a Job without a completion time stay, and so do failed pods with any other
+owner.
 
 The runtime persists a privacy-minimized `alerts/deadman-state.json` record
 through fsync, atomic replacement, and directory sync. Checkpoint writes do
