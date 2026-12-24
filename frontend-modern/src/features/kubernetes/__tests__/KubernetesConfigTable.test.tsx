@@ -248,7 +248,7 @@ describe('KubernetesConfigTable', () => {
     expect(detail.getByText('2 subjects')).toBeInTheDocument();
     expect(detail.getByText('Group, ServiceAccount')).toBeInTheDocument();
   });
-  it('collapses large sets of routine metadata-only ConfigMaps and Secrets behind an expandable summary strip', () => {
+  it('collapses ConfigMaps, Secrets, accounts and roles behind an expandable summary strip', () => {
     const routine = Array.from({ length: 6 }, (_, idx) =>
       makeResource({
         id: `cm-${idx}`,
@@ -263,6 +263,13 @@ describe('KubernetesConfigTable', () => {
         },
       }),
     );
+    const clusterRole = makeResource({
+      id: 'role-view',
+      name: 'view',
+      type: 'k8s-cluster-role',
+      status: 'online',
+      kubernetes: { clusterId: 'cluster-1', resourceKind: 'ClusterRole', ruleCount: 12 },
+    });
     const ns = makeResource({
       id: 'ns-prod',
       name: 'prod',
@@ -273,7 +280,7 @@ describe('KubernetesConfigTable', () => {
 
     render(() => (
       <KubernetesConfigTable
-        resources={[ns, ...routine]}
+        resources={[ns, ...routine, clusterRole]}
         emptyIcon={<span />}
         emptyTitle="No config"
         emptyDescription="No config"
@@ -283,7 +290,11 @@ describe('KubernetesConfigTable', () => {
 
     expect(screen.getByText('ns-prod')).toBeInTheDocument();
     expect(screen.queryByText('cm-0')).toBeNull();
-    const showAllBtn = screen.getByRole('button', { name: 'Show all 6' });
+    expect(screen.queryByText('role-view')).toBeNull();
+    expect(
+      screen.getByText('Hiding 3 ConfigMaps, 3 Secrets, 1 account, role or binding.'),
+    ).toBeInTheDocument();
+    const showAllBtn = screen.getByRole('button', { name: 'Show all 7' });
     expect(showAllBtn).toBeInTheDocument();
     expect(showAllBtn).toHaveClass(
       'text-blue-700',
@@ -295,7 +306,8 @@ describe('KubernetesConfigTable', () => {
 
     fireEvent.click(showAllBtn);
     expect(screen.getByText('cm-0')).toBeInTheDocument();
-    const hideBtn = screen.getByRole('button', { name: 'Hide routine metadata-only' });
+    expect(screen.getByText('role-view')).toBeInTheDocument();
+    const hideBtn = screen.getByRole('button', { name: 'Hide them' });
     expect(hideBtn).toBeInTheDocument();
     expect(hideBtn).toHaveClass('text-blue-700', 'dark:text-blue-300', 'min-h-11');
   });

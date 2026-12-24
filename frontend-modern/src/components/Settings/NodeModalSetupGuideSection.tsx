@@ -123,8 +123,17 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
 
   const pveBackupsFromPBSOption = (idPrefix: string) => {
     const descriptionId = `${idPrefix}-backups-from-pbs-description`;
+    const backupServers = () => (modalProps.connectedBackupServers ?? []).join(', ');
     return (
       <div class="space-y-1">
+        <Show when={backupServers()}>
+          {(names) => (
+            <InlineNotice tone="info" class="mb-2">
+              Pulse reads backups from {names()}. Tick the box below to give this token less access
+              to your storage.
+            </InlineNotice>
+          )}
+        </Show>
         <label class="flex items-start gap-2 text-xs font-medium text-base-content cursor-pointer">
           <input
             type="checkbox"
@@ -688,42 +697,47 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                           {PVE_MANUAL_PERMISSION_COMMAND}
                         </code>
                       </div>
-                      <div class="relative bg-surface rounded-md p-2 font-mono text-xs">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await state.copyCommand(PVE_MANUAL_STORAGE_PERMISSION_COMMAND);
-                          }}
-                          disabled={setupHandoffDisabled()}
-                          class={setupCommandButtonClass(
-                            'absolute top-1 right-1 p-1 hover:text-muted transition-colors',
-                          )}
-                          title={setupCommandButtonTitle()}
-                        >
-                          <svg
-                            width="14"
-                            height="14"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
+                      <div class="my-2">{pveBackupsFromPBSOption('pve-manual')}</div>
+                      <Show when={!state.pveBackupsFromPBS()}>
+                        <div class="relative bg-surface rounded-md p-2 font-mono text-xs">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await state.copyCommand(PVE_MANUAL_STORAGE_PERMISSION_COMMAND);
+                            }}
+                            disabled={setupHandoffDisabled()}
+                            class={setupCommandButtonClass(
+                              'absolute top-1 right-1 p-1 hover:text-muted transition-colors',
+                            )}
+                            title={setupCommandButtonTitle()}
                           >
-                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                            <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"></path>
-                          </svg>
-                        </button>
-                        <code class="text-base-content whitespace-pre-line">
-                          {PVE_MANUAL_STORAGE_PERMISSION_COMMAND}
-                        </code>
-                      </div>
+                            <svg
+                              width="14"
+                              height="14"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                            >
+                              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                              <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"></path>
+                            </svg>
+                          </button>
+                          <code class="text-base-content whitespace-pre-line">
+                            {PVE_MANUAL_STORAGE_PERMISSION_COMMAND}
+                          </code>
+                        </div>
+                      </Show>
                       <p class="text-muted text-xs mt-1">
                         Note: PVEAuditor gives read-only API access. PulseMonitor adds Sys.Audit
                         plus VM.GuestAgent.Audit (PVE 9+) or VM.Monitor (PVE 8) for guest auditing
                         and disk metrics. Pulse does not grant VM.GuestAgent.FileRead by default
-                        because Proxmox cannot restrict it to a single path. PVEDatastoreAdmin on
-                        /storage adds backup visibility. Skip that command if Pulse reads your
-                        backups from a PBS connection. Each role goes to both the user and the token
-                        because the token only gets access that both have.
+                        because Proxmox cannot restrict it to a single path.{' '}
+                        {state.pveBackupsFromPBS()
+                          ? ''
+                          : 'PVEDatastoreAdmin on /storage adds backup visibility, and also allows deleting backups. '}
+                        Each role goes to both the user and the token because the token only gets
+                        access that both have.
                       </p>
                     </div>
 

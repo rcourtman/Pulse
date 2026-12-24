@@ -159,6 +159,21 @@ describe('resolveMapApp', () => {
     expect(resolveMapApp({ name: 'pulse2-backup-lab' })).toBeUndefined();
   });
 
+  it.each([
+    ['redis-exporter', 'oliver006/redis_exporter:latest'],
+    ['redis', 'oliver006/redis_exporter:latest'],
+    ['pg-exp', 'prometheuscommunity/postgres-exporter'],
+    ['stats', 'nginx/nginx-prometheus-exporter:1.4'],
+    ['pihole-exporter', 'ekofr/pihole-exporter'],
+    ['tailscale-exporter', undefined],
+    ['ag-sync', 'ghcr.io/bakito/adguardhome-sync'],
+    ['bouncer', 'crowdsecurity/traefik-crowdsec-bouncer'],
+    ['ci', 'gitlab/gitlab-runner:alpine'],
+    ['db-admin', 'mongo-express:1'],
+  ])('does not take the helper %s (%s) for the app it works with', (name, image) => {
+    expect(resolveMapApp({ name, image })).toBeUndefined();
+  });
+
   it('names an app as itself and not as the one it replaces', () => {
     // Byparr stands in for FlareSolverr. With names hidden the tile is
     // labelled by its app, and the wrong app's name would be published.

@@ -93,6 +93,29 @@ describe('standalonePageModel', () => {
     });
   });
 
+  it('counts a paused check on its own, not as a problem', () => {
+    const check = (id: string, enabled: boolean, status: Resource['status']) =>
+      resource({
+        id,
+        type: 'network-endpoint',
+        platformType: 'availability',
+        status,
+        availability: { enabled, available: enabled },
+      });
+    const paused = check('paused', false, 'unknown');
+    expect(getStandaloneResourceStatusIndicator(paused)).toEqual({
+      variant: 'muted',
+      label: 'Paused',
+    });
+    expect(buildStandalonePostureSummary([paused, check('down', true, 'offline')])).toMatchObject({
+      total: 2,
+      paused: 1,
+      attention: 1,
+      critical: 1,
+      unknown: 0,
+    });
+  });
+
   it('treats an online agent that stopped reporting as attention', () => {
     const summary = buildStandalonePostureSummary(
       [resource({ id: 'stale-agent', status: 'online', lastSeen: 1_700_000_000_000 })],

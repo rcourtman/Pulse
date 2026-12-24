@@ -28,11 +28,11 @@ describe('k8sNamespacePresentation', () => {
     });
     expect(getK8sNamespacesFailureState('boom')).toEqual({
       title: 'Failed to load namespaces',
-      description: 'boom',
+      description: 'boom. Close these details and open them again to retry.',
     });
     expect(getK8sNamespacesFailureState()).toEqual({
       title: 'Failed to load namespaces',
-      description: 'Unknown error',
+      description: 'Pulse did not say why. Close these details and open them again to retry.',
     });
     expect(getK8sNamespacesEmptyState(true)).toEqual({
       title: 'No namespaces match your filters',

@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "3735fd6326e8b1f7adab76c33adf43ac413c6816",
+  "verified_at": "2026-12-24T10:25:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/ErrorBoundary.tsx",
+    "frontend-modern/src/components/Login.tsx",
+    "frontend-modern/src/utils/apiClient.ts",
+    "frontend-modern/src/utils/reportingPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/ErrorBoundary.tsx": "76576a7d705a8b61441f6bf2f990b4a0930ce697cc5ca1d452055b0566e79b64",
+    "frontend-modern/src/components/Login.tsx": "7bd52479034475c46210c7737fafb5afc0a63c299ca598abeda7763d4ba28f59",
+    "frontend-modern/src/utils/apiClient.ts": "fc6c820465655b496181971e17641b565313a45fb1f493d247ecd939a437cf1a",
+    "frontend-modern/src/utils/reportingPresentation.ts": "4a82f9bf2ff09f015aece1390be816a672a11689c64c426d204fd593c3c3bbf4"
+  },
+  "routes": [
+    "/",
+    "/alerts/overview",
+    "/proxmox",
+    "/settings/monitoring/availability",
+    "/settings/support/reporting"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Vite dev server with synthetic API and WebSocket data, light theme",
+    "Sign-in with a dropped connection, a 502 HTML page and an empty 500 reply",
+    "Route error page after its page module failed to load",
+    "Whole-page and part-of-page error boundaries mounted directly in the running app with a synthetic render error, raw text not shown",
+    "Availability checks after a 502 HTML page",
+    "Report options, report generation and VM inventory export after a 502 HTML page",
+    "No horizontal page overflow at either width"
+  ],
+  "interactions": [
+    "Submitted the sign-in form for each failed reply and read the message",
+    "Pressed Try Again and Retry on the mounted error boundaries and saw the content return",
+    "Pressed Retry on the failed report options and read the message again",
+    "Selected a resource and generated a report, then exported the VM inventory"
+  ]
+}

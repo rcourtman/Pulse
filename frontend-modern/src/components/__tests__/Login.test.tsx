@@ -585,6 +585,37 @@ describe('Login', () => {
     expect(mockOnLogin).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [
+      'a lost connection',
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      /did not send a usable reply\. Check that Pulse is running/,
+    ],
+    [
+      'an unreadable reply',
+      () => Promise.resolve(new Response('<html>502 Bad Gateway</html>', { status: 502 })),
+      /did not send a usable reply\. Check that Pulse is running/,
+    ],
+    [
+      'a server error with no message',
+      () => Promise.resolve(new Response('{}', { status: 500 })),
+      /could not complete this sign-in\. Try again/,
+    ],
+  ])('says what to do after %s without raw technical text', async (_case, reply, expected) => {
+    mockFetch.mockImplementation((url: string) =>
+      url === '/api/login' ? reply() : Promise.resolve(new Response('{}', { status: 200 })),
+    );
+    render(() => (
+      <Login onLogin={vi.fn()} hasAuth={true} securityStatus={{ hasAuthentication: true } as any} />
+    ));
+    fireEvent.input(await screen.findByLabelText('Username'), { target: { value: 'admin' } });
+    fireEvent.input(screen.getByLabelText('Password'), { target: { value: 'secret' } });
+    fireEvent.click(screen.getByRole('button', { name: /sign in to pulse/i }));
+
+    expect(await screen.findByText(expected)).toBeVisible();
+    expect(screen.queryByText(/Failed to fetch|Bad Gateway/)).toBeNull();
+  });
+
   it('keeps hidden-form demo progress and refusal in one live region without exposing the reply', async () => {
     let finish!: (response: Response) => void;
     mockFetch.mockReturnValueOnce(

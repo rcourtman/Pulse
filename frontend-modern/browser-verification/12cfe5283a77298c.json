@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "fabe981b6a62f5126d8abbfde1ba416f846bb942",
+  "verified_at": "2026-12-24T09:40:23Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx": "b1a0fb009980ec149be69c349571a5c182c6883e83587070284877fec81362c2",
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx": "613ccc15e3cbdb6a40748708820325888cdadaf94ed0fc73b535096b1a133bf6",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx": "e1c484a2eeedd402d743571cb43aa54ae93d2ec63e24f04959cc5539c1ed5437"
+  },
+  "routes": [
+    "/docker",
+    "/kubernetes/workloads",
+    "/kubernetes/workloads?namespace=data"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "One Docker host: no Add filter; a second host reports while the page is open: Add filter offers both hosts",
+    "One Kubernetes namespace: no Add filter; a second namespace reports while the page is open: Add filter offers both",
+    "A link to the only namespace shows its removable filter",
+    "No page errors or horizontal overflow; the only console error was the update check, offline in the proof and the same before the change"
+  ],
+  "interactions": [
+    "Focused Add filter while hosts reported: same control, still focused",
+    "Opened the host list, typed \"ba\", and let a third host report: the list stayed open with its text and focus and gained the new host",
+    "Removed the host filter and saw every container again",
+    "On a phone, opened the Filters section and repeated all of the above"
+  ]
+}

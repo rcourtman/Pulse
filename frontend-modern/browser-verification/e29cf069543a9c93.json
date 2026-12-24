@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "52729e0fd899c153a0c448293ceb80e896fd7a67",
+  "verified_at": "2026-12-24T15:56:40Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/types/resource.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/types/resource.ts": "9751a98da04fe157c69684b9278d6fbea15c1183ceaa61d9cf97ce46e45682d1"
+  },
+  "routes": [
+    "/proxmox/storage?q=branch-shared-fabric",
+    "/proxmox/storage?q=branch-a-service-pool",
+    "/proxmox/storage?q=branch-c-service-pool",
+    "/proxmox/storage?q=branch-d-service-pool"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Build with main merged in. API response altered in the browser, shared NFS storage enabled false and status unknown: State reads Disabled",
+    "Same alteration on storage with a ZFS pool: State reads Disabled, not Online",
+    "ZFS storage with status offline: State reads Offline and the drawer lists it under Worth checking",
+    "Unaltered ZFS storage: State still reads Online"
+  ],
+  "interactions": [
+    "Load the Storage page with a search in the URL",
+    "Open each row's drawer and close it again by clicking the row"
+  ]
+}

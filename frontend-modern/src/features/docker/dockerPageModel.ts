@@ -671,9 +671,9 @@ const mapResourceStatusToTriad = (
   return 'unknown';
 };
 
-// The Healthy / Degraded / Offline chip a row is counted under. A running
-// container whose service stopped answering its availability check counts as
-// degraded, so the chip agrees with the row's amber dot.
+// The Healthy / Attention / Offline chip a row is counted under. A running
+// container is healthy only when its own dot is green: a failing or starting
+// health check, a failing availability check or many restarts need attention.
 const dockerResourceStatusTriad = (
   resource: Resource,
   getNotice: DockerStaleNoticeReader = getDockerStaleNotice,
@@ -683,7 +683,7 @@ const dockerResourceStatusTriad = (
     return 'degraded';
   }
   if (triad === 'online' && resource.type === 'app-container') {
-    return dockerContainerNotResponding(resource) ? 'degraded' : triad;
+    return mapDockerContainerStatus(resource).variant === 'success' ? triad : 'degraded';
   }
   return triad;
 };

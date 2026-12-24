@@ -141,11 +141,11 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
         for doc_name, expected_phrase in (
             ("docs/AVAILABILITY.md", "ranking checks that have never delivered a reading since startup first"),
             ("docs/KUBERNETES.md", "longest silence first (clusters with neither a report time nor an age come first)"),
-            ("docs/MAIL_GATEWAY.md", "ranking gateways that have never delivered a reading since startup first"),
-            ("docs/PBS.md", "ranking sources that have never delivered a reading since startup first"),
-            ("docs/RECOVERY.md", "ranking systems that have never delivered a reading since startup first"),
-            ("docs/TRUENAS.md", "ranking systems that have never delivered a reading since startup first"),
-            ("docs/ZFS_MONITORING.md", "ranking sources that have never delivered a reading since startup first"),
+            ("docs/MAIL_GATEWAY.md", "gateways Pulse has never read first, then the longest silence"),
+            ("docs/PBS.md", "sources Pulse has never read, then the longest silence"),
+            ("docs/RECOVERY.md", "sources Pulse has never read first, then the longest silence"),
+            ("docs/TRUENAS.md", "systems Pulse has never read first, then the longest silence"),
+            ("docs/ZFS_MONITORING.md", "those Pulse has never read first, then the longest silence"),
         ):
             with self.subTest(doc=doc_name):
                 text = (ROOT / doc_name).read_text(encoding="utf-8")
@@ -183,9 +183,9 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
                 self.assertIn(phrase, guide)
 
         for phrase in (
-            "(no reading time reported)",
-            "+N more",
-            "pre-2000 zero timestamps",
+            "shows a banner starting `Telemetry is stale\nfor ...`",
+            "marks the host **Stale**",
+            "reporting.` and give any `Last error:`",
         ):
             with self.subTest(vm_disk_phrase=phrase):
                 self.assertIn(phrase, vm_disk_doc)

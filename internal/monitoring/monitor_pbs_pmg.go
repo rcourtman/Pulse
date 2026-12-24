@@ -91,6 +91,7 @@ func pbsJobHealthEvidenceFromFacts(facts []pbs.JobHealthEvidence, observedAt tim
 			Family:         fact.Family,
 			Store:          fact.Store,
 			Remote:         fact.Remote,
+			SyncDirection:  fact.SyncDirection,
 			Namespace:      fact.Namespace,
 			Schedule:       fact.Schedule,
 			Comment:        fact.Comment,

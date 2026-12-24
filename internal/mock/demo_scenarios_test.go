@@ -217,6 +217,9 @@ func TestDefaultDemoProxmoxEstateIsLargeMultiClusterAndBounded(t *testing.T) {
 		if !strings.EqualFold(strings.TrimSpace(storage.Status), "offline") || storage.Active || storage.Enabled {
 			t.Fatalf("offline node storage retained live posture: %+v", storage)
 		}
+		if storage.Used <= 0 {
+			t.Fatalf("offline node storage lost its last usage reading: %+v", storage)
+		}
 	}
 }
 
@@ -476,6 +479,43 @@ func TestDemoScenarioStorageNamingHandlesScaledNodeCount(t *testing.T) {
 	}
 	if storageNameExists(graph, "iso-library") {
 		t.Fatal("expected demo storage naming to keep the generic iso-library alias retired even when NodeCount > 5")
+	}
+}
+
+// The guest table, its history and its drawer read the same guest from
+// different fields, so a running demo guest must have readings, and its
+// filesystems must add up to the disk total shown beside them.
+func TestFixtureGraphGuestReadingsAgree(t *testing.T) {
+	cfg := DefaultConfig
+	cfg.StoppedPercent = 0.3
+	start := time.Date(2026, time.April, 1, 12, 0, 0, 0, time.UTC)
+	graph := buildFixtureGraph(cfg, start)
+	graph.UpdateMetrics(cfg, start.Add(time.Minute))
+
+	check := func(name, status string, uptime int64, memory models.Memory, disk models.Disk, filesystems []models.Disk) {
+		t.Helper()
+		if status != "running" {
+			return
+		}
+		if uptime <= 0 || memory.Used <= 0 {
+			t.Errorf("running guest %s has no readings: uptime=%d memory used=%d", name, uptime, memory.Used)
+		}
+		if disk.Usage < 0 || len(filesystems) == 0 {
+			return
+		}
+		var used int64
+		for _, filesystem := range filesystems {
+			used += filesystem.Used
+		}
+		if diff := used - disk.Used; diff > 1024 || diff < -1024 {
+			t.Errorf("guest %s filesystems use %d bytes, disk total says %d", name, used, disk.Used)
+		}
+	}
+	for _, vm := range graph.State.VMs {
+		check(vm.Name, vm.Status, vm.Uptime, vm.Memory, vm.Disk, vm.Disks)
+	}
+	for _, ct := range graph.State.Containers {
+		check(ct.Name, ct.Status, ct.Uptime, ct.Memory, ct.Disk, ct.Disks)
 	}
 }
 

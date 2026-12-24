@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "5198ca3cee4adef1e5de3f1fc1f02475491073e4",
+  "verified_at": "2026-12-24T10:00:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx",
+    "frontend-modern/src/features/platformPage/agentVersion.ts",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/types/resource.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx": "1085dfef70f7c86e02881601435ae512b575d8f95d5473523ee17defc6d6d65c",
+    "frontend-modern/src/features/platformPage/agentVersion.ts": "66fe46e566df34808e42f160efe60940c7a77437a49c3c29a3cd8a12564e4922",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "cdf9e067b410cedd17de8ca67c174bcfafad5d9df21081ac80648ed3b968df8b",
+    "frontend-modern/src/types/resource.ts": "6ef716660907896257ce962150fbf97eb529557ba565f998c7f4fb147c9a6eff"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker/overview",
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Patrol strip with the everyday checks introduction on Proxmox, Docker and Machines, demo data with AI on.",
+    "Machines with one older agent that updates itself: no update notice. The same agent after a failed update: the notice names it. Synthetic agent report to a release build upgraded from v6.10.0.",
+    "Machines without the line above the table, and the Last seen heading with its tooltip text."
+  ],
+  "interactions": [
+    "Pressed Got it on the desktop size and reloaded: the introduction stayed away and the strip stayed.",
+    "Pressed Turn off on the phone size and reloaded: the strip and the marks were gone."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the built app"
+}

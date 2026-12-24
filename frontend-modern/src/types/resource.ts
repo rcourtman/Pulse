@@ -8,6 +8,7 @@
  */
 
 import type {
+  Agent,
   Disk,
   HostDiskIO,
   HostNetworkInterface,
@@ -396,6 +397,7 @@ export interface ResourceStorageMeta {
   contentTypes?: string[];
   aliasIds?: string[];
   shared?: boolean;
+  enabled?: boolean;
   isCeph?: boolean;
   isZfs?: boolean;
   platform?: string;
@@ -688,6 +690,8 @@ export interface ResourceAgentMeta {
   rebuildInProgress?: boolean;
   rebuildSummary?: string;
   commandsEnabled?: boolean;
+  /** What the agent says about updating itself. Missing on agents that do not report it. */
+  agentUpdate?: Agent['agentUpdate'];
   aptCheckState?: 'automatic' | 'enabled' | 'disabled' | 'disabled-after-upgrade' | 'unsupported';
   packageUpdates?: HostPackageUpdateStatus;
   storageCleanup?: HostStorageCleanupStatus;

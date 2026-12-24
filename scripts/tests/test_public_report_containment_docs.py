@@ -38,7 +38,7 @@ class PublicReportContainmentDocsTest(unittest.TestCase):
         for statement in (
             "publicly posted credential as exposed",
             "trusted administrator session", "affected credential with its issuer",
-            "Settings → API Access", "respective providers",
+            "Settings → Security → API Access", "respective providers",
             "stopping an agent is not credential revocation",
             "clearing local browser cookies is not server-side revocation",
             "issuer's confirmation", "interrupt monitoring or notifications",

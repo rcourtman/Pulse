@@ -84,7 +84,8 @@ describe('FeatureRelease', () => {
     expect(screen.queryByText('Page not found')).not.toBeInTheDocument();
   });
 
-  it('tags a feature only while it is in preview', () => {
+  it('tags a feature only while it is in preview, in a build that shows it', () => {
+    setAvailability('on');
     render(() => <FeaturePreviewTag feature="infrastructureMap" />);
     expect(screen.queryByText('Preview')).not.toBeInTheDocument();
 
@@ -93,6 +94,9 @@ describe('FeatureRelease', () => {
       'title',
       'New in Preview builds. It can change before it is released.',
     );
+
+    setAvailability('off');
+    expect(screen.queryByText('Preview')).not.toBeInTheDocument();
   });
 
   it('draws the Preview mark the header uses', () => {

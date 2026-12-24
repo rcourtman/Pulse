@@ -643,6 +643,27 @@ describe('StackedDiskBar', () => {
       expect(bar?.getAttribute('fill')).toContain('239, 68, 68');
     });
 
+    it('names the fullest disk, and says nothing when it matches the reading shown', () => {
+      const root = makeDisk({ mountpoint: '/', usage: 68, used: 68, total: 100 });
+      const label = (mountpoint: string, percent: number) => {
+        const bar = buildStackedDiskBarPresentation(
+          {
+            mode: 'aggregate',
+            aggregateDisk: root,
+            disks: [root, makeDisk({ mountpoint, used: percent, total: 100 })],
+          },
+          120,
+        );
+        return bar.showMaxLabel ? bar.maxLabelShort : null;
+      };
+
+      expect(label('/data', 88)).toBe('/data 88%');
+      // No room for the name, but the higher reading still explains the colour.
+      expect(label('/mnt/pve/backup-archive', 88)).toBe('max 88%');
+      // "68% max 68%" repeats one number.
+      expect(label('/data', 40)).toBeNull();
+    });
+
     it('summarises a compact multi-disk cell by its fullest disk, not the average', () => {
       const { container } = render(() => (
         <StackedDiskBar

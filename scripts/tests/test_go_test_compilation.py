@@ -220,7 +220,7 @@ func TestMustNotExecute(t *testing.T) { record(); t.Fatal("test must not execute
         self.assertIn("shard: [rest-0, rest-1]", job(source, "backend"))
         self.assertIn("index: ${{ fromJSON(needs.changes.outputs.component_only == 'true' && '[0]' || '[0, 1, 2, 3, 4]') }}", job(source, "backend-api"))
         self.assertIn("name: Backend tests (api)", job(source, "backend-api-verdict"))
-        self.assertIn("if: always()", job(source, "backend-api-verdict"))
+        self.assertIn("if: ${{ !cancelled() }}", job(source, "backend-api-verdict"))
 
     def test_actual_api_verdict_rejects_unknown_results_and_distinguishes_no_tests(self):
         section = job(WORKFLOW.read_text(), "backend-api-verdict")

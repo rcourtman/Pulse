@@ -879,6 +879,13 @@ describe('Proxmox Backups stale telemetry presentation', () => {
     });
     expect(document.querySelector('[data-backup-verdict-stale]')).toHaveTextContent('Stale data');
     expect(document.querySelector('[data-backup-jobs-stale]')).toHaveTextContent('Stale data');
+    // Only the guest on the quiet node is an old reading; the other one is current.
+    expect(document.querySelector('[data-backup-protected-row]')).toHaveTextContent(
+      /^Protected150%$/,
+    );
+    expect(document.querySelector('[data-backup-retained-row]')).toHaveTextContent(
+      /^Protected at last read150%$/,
+    );
 
     const rows = document.querySelectorAll('[data-proxmox-backup-row="coverage"]');
     expect(rows).toHaveLength(2);
