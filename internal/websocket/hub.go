@@ -550,10 +550,6 @@ func prepareStateDelta(previous, current *clientStateSnapshot) preparedStateDelt
 // hash or resource ID. A reconnect/re-hydration gets its own baseline.
 type stateDeltaDispatch map[*clientStateSnapshot]preparedStateDelta
 
-func (c *Client) queueStateDelta(current *clientStateSnapshot) (int, bool, bool, error) {
-	return c.queueStateDeltaForDispatch(current, nil)
-}
-
 func (c *Client) queueStateDeltaForDispatch(current *clientStateSnapshot, dispatch stateDeltaDispatch) (int, bool, bool, error) {
 
 	if current == nil {

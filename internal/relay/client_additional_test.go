@@ -68,7 +68,7 @@ func TestQueueFrame(t *testing.T) {
 
 	t.Run("queues frame when capacity is available", func(t *testing.T) {
 		sendCh := make(chan []byte, 1)
-		queueFrame(sendCh, NewPingFrame(), logger)
+		queueFrame(sendCh, NewFrame(FramePing, 0, nil), logger)
 		if len(sendCh) != 1 {
 			t.Errorf("send channel length: got %d, want 1", len(sendCh))
 		}

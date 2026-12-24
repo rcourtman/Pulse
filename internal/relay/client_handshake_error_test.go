@@ -58,7 +58,7 @@ func TestClientRegister_ResponseErrorPaths(t *testing.T) {
 			name: "unexpected frame type",
 			sendResponse: func(t *testing.T, conn *websocket.Conn) {
 				t.Helper()
-				data, err := EncodeFrame(NewPingFrame())
+				data, err := EncodeFrame(NewFrame(FramePing, 0, nil))
 				if err != nil {
 					t.Fatalf("EncodeFrame() error = %v", err)
 				}
