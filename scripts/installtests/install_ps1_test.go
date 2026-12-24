@@ -1154,6 +1154,16 @@ $sids = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifi
 if (($sids -join ',') -ne 'S-1-5-18,S-1-5-32-544') { throw "token file is open to other accounts: $sids" }
 $stored = [IO.File]::ReadAllText($TokenFilePath)
 if ($stored -ne $Token) { throw 'token was not stored' }
+# A file that stays locked keeps its old token, so its limits must not be reset.
+$script:icaclsCalls = @()
+function icacls.exe { $script:icaclsCalls += ($args -join ' ') }
+function Start-Sleep { }
+$Token = 'second-token'
+$held = [IO.File]::Open($TokenFilePath, 'Open', 'Read', 'ReadWrite')
+try { Write-RuntimeTokenFile 6>&1 | Out-Null } finally { $held.Dispose() }
+if (-not ($script:icaclsCalls -match '/inheritance:r')) { throw 'locked token file was not limited' }
+if ($script:icaclsCalls -match '/reset') { throw 'locked token file was opened up' }
+if ([IO.File]::ReadAllText($TokenFilePath) -ne $Token) { throw 'token was not stored in the locked file' }
 [Console]::Out.WriteLine('TOKEN FILE CHECKED')`
 	cmd := nativeInstallerCommand(context.Background(), powerShell, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command)
 	cmd.Env = append(cmd.Environ(), "PULSE_TEST_INSTALLER="+installer, "PULSE_TEST_STATE_DIR="+t.TempDir())

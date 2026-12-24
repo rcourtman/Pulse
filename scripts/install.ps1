@@ -890,13 +890,15 @@ function Write-RuntimeTokenFile {
     # existing file could belong to another user, who could open it up again.
     # SIDs work on every Windows language; group names are translated.
     $aclError = ""
-    for ($attempt = 1; $attempt -le 10; $attempt++) {
+    $created = $false
+    for ($attempt = 1; $attempt -le 50; $attempt++) {
         # A scanner or backup can hold the old file for a moment.
         try {
             if (Test-Path -LiteralPath $TokenFilePath) {
                 Remove-Item -LiteralPath $TokenFilePath -Force -ErrorAction Stop
             }
             New-Item -ItemType File -Path $TokenFilePath -ErrorAction Stop | Out-Null
+            $created = $true
             $aclError = ""
             break
         } catch {
@@ -905,7 +907,11 @@ function Write-RuntimeTokenFile {
         }
     }
     # A new file can carry an entry of its own, for the account that made it.
-    try { icacls.exe $TokenFilePath /reset 2>&1 | Out-Null } catch { $aclError = "$_" }
+    # Never reset a file that could not be replaced: it still holds the old
+    # token, and a reset would bring back the folder's wider permissions.
+    if ($created) {
+        try { icacls.exe $TokenFilePath /reset 2>&1 | Out-Null } catch { $aclError = "$_" }
+    }
     try {
         $aclOutput = icacls.exe $TokenFilePath /inheritance:r /grant:r "*S-1-5-18:F" "*S-1-5-32-544:F" 2>&1
         if ($LASTEXITCODE -ne 0) { $aclError = "$aclError $aclOutput".Trim() }
