@@ -791,6 +791,8 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
                       <input
                         id="sso-oidc-client-secret"
                         type="password"
+                        autocomplete="new-password"
+                        spellcheck={false}
                         value={form.oidcClientSecret}
                         onInput={(e) => setForm('oidcClientSecret', e.currentTarget.value)}
                         aria-describedby={editingProvider() ? clientSecretHintId : undefined}

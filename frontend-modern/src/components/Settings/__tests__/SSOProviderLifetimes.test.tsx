@@ -97,6 +97,13 @@ describe('SSO provider read and editor ownership', () => {
     },
   );
 
+  it('keeps a browser from filling a saved password into the client secret', async () => {
+    render(() => <SSOProvidersPanel />);
+    const secret = (await edit()).getByLabelText('Client Secret');
+    expect(secret).toHaveAttribute('autocomplete', 'new-password');
+    expect(secret).toHaveAttribute('spellcheck', 'false');
+  });
+
   it('reports refused inventory without private text or a false empty state, including read-only recovery', async () => {
     fetchMock.mockResolvedValueOnce(json({ error: 'PRIVATE_SSO_CANARY' }, 403));
     render(() => <SSOProvidersPanel canManage={false} />);
