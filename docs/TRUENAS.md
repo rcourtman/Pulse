@@ -292,12 +292,12 @@ organization) with the scope shown below.
 |---|---|---|---|
 | `GET` | `/api/truenas/connections` | `settings:read` | List all configured TrueNAS connections |
 | `POST` | `/api/truenas/connections` | `settings:write` | Add a new TrueNAS connection |
-| `PUT` | `/api/truenas/connections/{id}` | `settings:write` | Update a saved connection. Send only the fields to change, and never a masked secret. |
+| `PUT` | `/api/truenas/connections/{id}` | `settings:write` | Update a saved connection. Send only the fields to change, and never a masked secret. Changing the host, port or scheme needs the API key or password again. |
 | `DELETE` | `/api/truenas/connections/{id}` | `settings:write` | Remove a TrueNAS connection |
 | `POST` | `/api/truenas/connections/test` | `settings:write` | Test a proposed connection before saving |
-| `POST` | `/api/truenas/connections/{id}/test` | `settings:write` | Test a saved connection using stored server-side credentials, with optional override fields |
+| `POST` | `/api/truenas/connections/{id}/test` | `settings:write` | Test a saved connection using stored server-side credentials, with optional override fields. Overriding the host, port or scheme needs the API key or password again. |
 | `POST` | `/api/truenas/connections/preview` | `settings:write` | Preview the monitored-system impact of a proposed connection without saving |
-| `POST` | `/api/truenas/connections/{id}/preview` | `settings:write` | Preview the monitored-system impact of editing a saved connection using stored secret preservation |
+| `POST` | `/api/truenas/connections/{id}/preview` | `settings:write` | Preview the monitored-system impact of editing a saved connection using stored secret preservation, with the same rule for a changed address |
 
 ### Testing and adding a connection (API)
 

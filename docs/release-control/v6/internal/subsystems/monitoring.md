@@ -11918,3 +11918,10 @@ inventory. It adds no polling. Proof: `container_package_updates_test.go`.
 reports one. Each poll dropped the link that the agent's next report restored, which
 changed the parent of every guest on the node. Any other address that the agent
 does not report still counts as before. Proof: `state_host_test.go`.
+
+### One reading of a TrueNAS address (24 December 2026)
+
+`truenas.EndpointIdentity` returns the scheme, host and port a client dials, using the same
+parsing as `NewClient`. The settings API compares it to see whether an edit moves a saved
+secret to another address. Polling is unchanged.
+Proof: `internal/api/platform_connection_secret_address_test.go`.

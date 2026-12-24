@@ -716,7 +716,7 @@ func (r *Router) handleUpdateSSOProvider(w http.ResponseWriter, req *http.Reques
 			writeErrorResponse(w, http.StatusConflict, "provider_managed_by_environment", "Provider is managed by OIDC environment variables", nil)
 			return
 		}
-		if errors.Is(updateErr, errSSOOIDCOpenIDScopeRequired) {
+		if errors.Is(updateErr, errSSOOIDCOpenIDScopeRequired) || errors.Is(updateErr, errSSOIssuerNeedsSecret) {
 			writeErrorResponse(w, http.StatusBadRequest, "validation_error", updateErr.Error(), nil)
 			return
 		}

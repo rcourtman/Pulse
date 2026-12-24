@@ -190,6 +190,10 @@ principals rather than inheriting saved roles from the previous identity
 provider. Legacy assignments keyed by email address are never migrated from an
 unverified OIDC address (`email_verified: false`).
 
+A saved OIDC client secret is only kept for the issuer it was entered for.
+Changing the **Issuer URL** requires entering the **Client Secret** again.
+Leaving it blank keeps the saved secret for every other edit.
+
 For planned access removal:
 
 1. Block future sign-ins for the affected identity at the IdP or its application

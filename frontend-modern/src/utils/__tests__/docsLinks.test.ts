@@ -1132,6 +1132,10 @@ describe('docsLinks', () => {
       expect(reference).toContain('`GET /api/ai/patrol/cost-preview`');
       expect(reference).toContain('`GET /api/ai/patrol/model-guidance`');
       expect(reference).toContain('recommended schedule');
+      // A saved secret stays with the address it was entered for.
+      expect(reference).toContain('Stored secrets are only kept for the same address');
+      expect(reference).toContain('The stored password is only kept for the same address');
+      expect(reference).toContain('Changing `issuerUrl` without entering `clientSecret` again');
     }
   });
 });

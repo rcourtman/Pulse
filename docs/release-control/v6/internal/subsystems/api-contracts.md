@@ -15915,3 +15915,12 @@ manager to its Patrol service before watches start. No endpoint changed shape.
 When Proxmox reports a container's status as unknown, the update view says that Proxmox
 isn't saying whether it is running. It no longer says to start it. Only the words of `gap`
 change. Proof: `internal/api/patrol_updates_test.go`.
+
+### A changed address needs its secret again (24 December 2026)
+
+`PUT`, `/test` and `/preview` on a saved TrueNAS or vCenter connection return `400`
+`validation_error` when the host, port or scheme changes and a saved secret would be reused.
+`PUT /api/security/sso/providers/{id}` does the same for a changed OIDC `issuerUrl` with a
+blank `clientSecret`. Every other edit keeps saved secrets as before. The shared update flow
+decodes requests onto a masked record, so an omitted secret counts as a kept one.
+Proof: `internal/api/platform_connection_secret_address_test.go`.

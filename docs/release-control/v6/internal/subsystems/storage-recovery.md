@@ -10766,3 +10766,9 @@ their alerts and recovery data are unchanged.
 
 `internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
 container's status as unknown. The backup rule for updates and recovery data are unchanged.
+
+### A changed address needs its secret again (24 December 2026)
+
+`internal/api/truenas_handlers.go` and `internal/api/vmware_handlers.go` ask for the password
+or key again when a connection's address changes. Storage, backup and recovery data from these
+connections are unchanged.

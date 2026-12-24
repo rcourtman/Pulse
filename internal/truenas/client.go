@@ -23,6 +23,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
+	pkgsecurityutil "github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 )
 
@@ -4820,6 +4821,20 @@ func (c *Client) endpoint(path string) string {
 		return c.baseURL + path
 	}
 	return c.baseURL + "/" + path
+}
+
+// EndpointIdentity returns the scheme, host and port a client for these
+// settings connects to, so two spellings of one address compare equal.
+func EndpointIdentity(host string, useHTTPS bool, port int) (string, error) {
+	https, hostPort, err := resolveEndpoint(host, useHTTPS, port)
+	if err != nil {
+		return "", err
+	}
+	scheme := "http"
+	if https {
+		scheme = "https"
+	}
+	return scheme + "://" + pkgsecurityutil.LowerASCII(hostPort), nil
 }
 
 func resolveEndpoint(host string, useHTTPS bool, port int) (bool, string, error) {

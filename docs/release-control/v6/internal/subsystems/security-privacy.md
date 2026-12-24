@@ -6137,3 +6137,17 @@ and password change remove the copy from the override of the service Pulse runs 
 carries Pulse's own header and `.env` holds the current values. All other lines are kept. The
 official installer runs Pulse as its own user and never had this copy.
 Proof: `TestDropGeneratedSystemdCredentials` in `internal/api/security_setup_fix_test.go`.
+
+### Saved secrets stay with the address they were entered for (24 December 2026)
+
+A saved TrueNAS key or password, vCenter password or OIDC client secret is kept only while
+the scheme, host and port (for OIDC, the issuer URL) stay the same. A changed address needs
+the secret again, whether the request masks it or leaves it out, and also while the
+connection is disabled. Otherwise somebody who may edit settings but not read secrets could
+have one sent to a server of their choice. Addresses are compared as the client dials them,
+so another spelling is not a change.
+
+Audit webhook logs mask credentials in the URL, also inside error text, with the same rules
+as alert webhooks. The rules now live in `pkg/securityutil/webhook_url_redaction.go`.
+Proof: `internal/api/platform_connection_secret_address_test.go`,
+`pkg/audit/webhook_redaction_test.go`.

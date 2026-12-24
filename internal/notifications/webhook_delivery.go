@@ -1164,27 +1164,27 @@ func (n *NotificationManager) generatePayloadFromTemplateWithService(templateStr
 		return nil, failNotificationConfiguration("invalid template", err)
 	}
 
-	var buf bytes.Buffer
-	if err := tmpl.Execute(&buf, data); err != nil {
+	payload, err := executeWebhookTemplate(tmpl, data)
+	if err != nil {
 		return nil, failNotificationConfiguration("template execution failed", err)
 	}
 
 	// Skip JSON validation for services that use plain text payloads
 	if service == "ntfy" {
 		// ntfy uses plain text, not JSON
-		return buf.Bytes(), nil
+		return payload, nil
 	}
 
 	// Validate that the generated payload is valid JSON for other services
 	var jsonCheck interface{}
-	if err := json.Unmarshal(buf.Bytes(), &jsonCheck); err != nil {
+	if err := json.Unmarshal(payload, &jsonCheck); err != nil {
 		log.Error().
-			Int("payloadBytes", buf.Len()).
+			Int("payloadBytes", len(payload)).
 			Msg("generated webhook payload is invalid JSON")
 		return nil, failNotificationConfiguration("template produced invalid JSON", err)
 	}
 
-	return buf.Bytes(), nil
+	return payload, nil
 }
 
 // renderWebhookURL applies template rendering to webhook URLs and ensures the result is a valid URL
@@ -1198,17 +1198,17 @@ func renderWebhookURL(urlTemplate string, data WebhookPayloadData) (string, erro
 		return trimmed, nil
 	}
 
-	tmpl, err := template.New("webhook_url").Funcs(templateFuncMap()).Parse(trimmed)
+	tmpl, err := parseCustomWebhookTemplate("webhook_url", trimmed)
 	if err != nil {
 		return "", FailfWithClass(NotificationFailureConfiguration, "invalid webhook URL template: %w", err)
 	}
 
-	var buf bytes.Buffer
-	if err := tmpl.Execute(&buf, data); err != nil {
+	output, err := executeWebhookTemplate(tmpl, data)
+	if err != nil {
 		return "", FailfWithClass(NotificationFailureConfiguration, "webhook URL template execution failed: %w", err)
 	}
 
-	rendered := strings.TrimSpace(buf.String())
+	rendered := strings.TrimSpace(string(output))
 	if rendered == "" {
 		return "", FailfWithClass(NotificationFailureConfiguration, "webhook URL template produced empty URL")
 	}

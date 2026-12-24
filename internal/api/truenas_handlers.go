@@ -229,13 +229,12 @@ func (h *TrueNASHandlers) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		decode:       decodeTrueNASInstanceRequest,
 		setID:        func(inst *config.TrueNASInstance, id string) { inst.ID = id },
 		normalize:    normalizeTrueNASInstance,
-		preserve: func(updated *config.TrueNASInstance, stored config.TrueNASInstance) {
-			updated.PreserveMaskedSecrets(stored)
-		},
-		validate:    func(inst config.TrueNASInstance) error { return inst.Validate() },
-		destination: func(inst config.TrueNASInstance) string { return inst.Host },
-		redacted:    func(inst config.TrueNASInstance) any { return inst.Redacted() },
-		save:        persistence.SaveTrueNASConfig,
+		masked:       func(inst config.TrueNASInstance) config.TrueNASInstance { return inst.Redacted() },
+		preserve:     preserveTrueNASSecrets,
+		validate:     func(inst config.TrueNASInstance) error { return inst.Validate() },
+		destination:  func(inst config.TrueNASInstance) string { return inst.Host },
+		redacted:     func(inst config.TrueNASInstance) any { return inst.Redacted() },
+		save:         persistence.SaveTrueNASConfig,
 	})
 }
 
@@ -305,7 +304,7 @@ func (h *TrueNASHandlers) HandlePreviewSavedConnection(w http.ResponseWriter, r 
 			continue
 		}
 
-		payload, hasPayload, ok := decodeOptionalTrueNASInstanceRequest(w, r, current)
+		payload, hasPayload, ok := decodeOptionalTrueNASInstanceRequest(w, r, current.Redacted())
 		if !ok {
 			return
 		}
@@ -313,7 +312,10 @@ func (h *TrueNASHandlers) HandlePreviewSavedConnection(w http.ResponseWriter, r 
 		if hasPayload {
 			payload.ID = connectionID
 			normalizeTrueNASInstance(&payload)
-			payload.PreserveMaskedSecrets(current)
+			if err := preserveTrueNASSecrets(&payload, current); err != nil {
+				writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
+				return
+			}
 			if err := payload.Validate(); err != nil {
 				writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
 				return
@@ -403,13 +405,16 @@ func (h *TrueNASHandlers) HandleTestSavedConnection(w http.ResponseWriter, r *ht
 			continue
 		}
 		normalizeTrueNASInstance(&instance)
-		payload, hasPayload, ok := decodeOptionalTrueNASInstanceRequest(w, r, instance)
+		payload, hasPayload, ok := decodeOptionalTrueNASInstanceRequest(w, r, instance.Redacted())
 		if !ok {
 			return
 		} else if hasPayload {
 			payload.ID = connectionID
 			normalizeTrueNASInstance(&payload)
-			payload.PreserveMaskedSecrets(instance)
+			if err := preserveTrueNASSecrets(&payload, instance); err != nil {
+				writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
+				return
+			}
 			if err := payload.Validate(); err != nil {
 				writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
 				return
@@ -492,6 +497,29 @@ func (h *TrueNASHandlers) testConnectionInstance(
 		return false, err
 	}
 	return false, nil
+}
+
+// preserveTrueNASSecrets restores masked secrets, but only for the address they
+// were saved for. Omitted secrets arrive masked.
+func preserveTrueNASSecrets(updated *config.TrueNASInstance, stored config.TrueNASInstance) error {
+	reused := (config.IsTrueNASSensitiveMask(updated.APIKey) && stored.APIKey != "") ||
+		(config.IsTrueNASSensitiveMask(updated.Password) && stored.Password != "")
+	updated.PreserveMaskedSecrets(stored)
+	if !reused {
+		return nil
+	}
+	storedAddress, storedErr := truenas.EndpointIdentity(stored.Host, stored.UseHTTPS, stored.Port)
+	updatedAddress, updatedErr := truenas.EndpointIdentity(updated.Host, updated.UseHTTPS, updated.Port)
+	if storedErr != nil || updatedErr != nil {
+		// An address that cannot be read matches only the same settings, so an
+		// old broken one can still be renamed or disabled.
+		if strings.TrimSpace(stored.Host) == updated.Host && stored.UseHTTPS == updated.UseHTTPS && stored.Port == updated.Port {
+			return nil
+		}
+	} else if storedAddress == updatedAddress {
+		return nil
+	}
+	return errTrueNASAddressNeedsSecret
 }
 
 func normalizeTrueNASInstance(instance *config.TrueNASInstance) {
