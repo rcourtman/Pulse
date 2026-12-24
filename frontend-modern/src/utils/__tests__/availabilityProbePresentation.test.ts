@@ -47,6 +47,31 @@ describe('availabilityProbePresentation', () => {
     expect(presentation?.toneClassName).toContain('emerald');
   });
 
+  it.each([
+    // Go quotes the address in every connection error, so a port can look like a status.
+    ['dial tcp 192.168.1.5:443: connect: connection refused', 'failed'],
+    ['http probe failed: Head "http://192.168.1.9:554": EOF', 'failed'],
+    ['http probe returned status 503', '503'],
+    ['http probe returned 502 Bad Gateway', '502'],
+    ['http response status 404 was outside the expected 200-299 range', '404'],
+    ['context deadline exceeded', 'timed out'],
+    ['dial tcp 192.168.1.5:443: i/o timeout', 'timed out'],
+  ])('reads "%s" as %s', (lastError, resultLabel) => {
+    const presentation = getAvailabilityProbePresentation(
+      makeAvailabilityResource({
+        status: 'offline',
+        availability: {
+          protocol: 'https',
+          available: false,
+          consecutiveFailures: 2,
+          lastError,
+          lastChecked: '2026-05-06T13:00:06Z',
+        },
+      }),
+    );
+    expect(presentation?.resultLabel).toBe(resultLabel);
+  });
+
   it('presents open-or-filtered UDP as indeterminate rather than reachable', () => {
     vi.spyOn(Date, 'now').mockReturnValue(new Date('2026-05-06T13:00:20Z').getTime());
 

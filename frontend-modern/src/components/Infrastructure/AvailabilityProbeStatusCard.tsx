@@ -5,9 +5,11 @@ import { Activity, AlertCircle, Check } from 'lucide-solid';
 import type { ResourceAvailabilityMeta } from '@/types/resource';
 import { InfoCardFrame, InfoCardKeyValueRow } from '@/components/shared/InfoCardFrame';
 import {
+  getAvailabilityHttpErrorStatus,
   getAvailabilityProbeMethodLabel,
   getAvailabilityProbeEndpointLabel,
   getAvailabilityProbePresentation,
+  isAvailabilityTimeoutError,
 } from '@/utils/availabilityProbePresentation';
 import { formatRelativeTime } from '@/utils/format';
 
@@ -73,9 +75,9 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
   const failureLabel = () => {
     const err = (props.availability.lastError ?? '').trim();
     if (!err) return null;
-    if (/timed?\s*out/i.test(err)) return 'Timed out';
-    const httpMatch = err.match(/\b([45]\d{2})\b/);
-    if (httpMatch) return `HTTP ${httpMatch[1]}`;
+    if (isAvailabilityTimeoutError(err)) return 'Timed out';
+    const httpStatus = getAvailabilityHttpErrorStatus(err);
+    if (httpStatus) return `HTTP ${httpStatus}`;
     if (/refused|unreachable|no route/i.test(err)) return 'Unreachable';
     return err.length > 40 ? `${err.slice(0, 40)}…` : err;
   };

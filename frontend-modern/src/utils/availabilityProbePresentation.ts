@@ -118,17 +118,20 @@ export const hasFailedAttachedAvailabilityCheck = (source: {
   });
 };
 
+/**
+ * The HTTP error status a failed check was answered with. The error text also
+ * carries the address, so a bare number is not enough: a refused connection to
+ * port 443 or 554 is not an HTTP 443.
+ */
+export const getAvailabilityHttpErrorStatus = (error?: string | null): string | null =>
+  (error ?? '').match(/\b(?:http|status|returned) ([45]\d{2})\b/i)?.[1] ?? null;
+
+export const isAvailabilityTimeoutError = (error?: string | null): boolean =>
+  /timed?[ -]?out|deadline exceeded/i.test(error ?? '');
+
 const getAvailabilityProbeFailureLabel = (availability: ResourceAvailabilityMeta): string => {
-  const lastError = (availability.lastError ?? '').trim();
-  const normalizedError = lastError.toLowerCase();
-  if (normalizedError.includes('timed out') || normalizedError.includes('timeout')) {
-    return 'timed out';
-  }
-  const httpStatus = lastError.match(/\b([45]\d{2})\b/);
-  if (httpStatus) {
-    return httpStatus[1];
-  }
-  return 'failed';
+  if (isAvailabilityTimeoutError(availability.lastError)) return 'timed out';
+  return getAvailabilityHttpErrorStatus(availability.lastError) ?? 'failed';
 };
 
 const getAvailabilityProbeResultLabel = (

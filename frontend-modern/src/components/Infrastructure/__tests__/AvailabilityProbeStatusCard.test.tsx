@@ -4,6 +4,25 @@ import { describe, expect, it } from 'vitest';
 import { AvailabilityProbeStatusCard } from '../AvailabilityProbeStatusCard';
 
 describe('AvailabilityProbeStatusCard', () => {
+  it('does not read the port of a refused connection as an HTTP status', () => {
+    render(() => (
+      <AvailabilityProbeStatusCard
+        availability={{
+          targetId: 'nas',
+          address: '192.168.1.5',
+          protocol: 'https',
+          enabled: true,
+          available: false,
+          lastError: 'dial tcp 192.168.1.5:443: connect: connection refused',
+          lastChecked: '2026-08-30T19:00:00Z',
+        }}
+      />
+    ));
+
+    expect(screen.getByText('Unreachable')).toBeInTheDocument();
+    expect(screen.queryByText('HTTP 443')).not.toBeInTheDocument();
+  });
+
   it('shows disagreement and keeps every observation path visible', () => {
     render(() => (
       <AvailabilityProbeStatusCard
