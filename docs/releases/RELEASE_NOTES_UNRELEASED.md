@@ -38,9 +38,9 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 
 ### Updating safely to v6.12.0
 
-This release makes updates safer, but the version you already run carries out the update to this one. Take a [full backup](https://github.com/rcourtman/Pulse/blob/main/docs/MIGRATION.md#full-state-recovery) first.
+This release makes updates safer, but the version you already run carries out the update to this one. Take a [full backup](https://github.com/rcourtman/Pulse/blob/v6.11.0/docs/MIGRATION.md#full-state-recovery) first.
 
-- **Containers with about 1 GB of memory:** an update started inside Pulse can still freeze the container. Follow the [low-memory update steps](https://github.com/rcourtman/Pulse/blob/main/docs/AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host) instead.
+- **Containers with about 1 GB of memory:** an update started inside Pulse can still freeze the container. Follow the [low-memory update steps](https://github.com/rcourtman/Pulse/blob/v6.11.0/docs/AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host) instead.
 - **Pulse data inside `/opt/pulse`:** do not use **Roll back** while v6.11.0 or earlier is running. It can delete your settings and history. The usual `/etc/pulse` folder is not affected.
 - **Slow connections:** an update that takes more than about 5 minutes to download can fail, which leaves the old version running. Update once with the server installer.
 - **Docker hosts:** let the Pulse agent update before you update containers from Pulse. An older agent that stops halfway can lose the container it was updating.
