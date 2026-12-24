@@ -29,8 +29,7 @@ import (
 )
 
 const (
-	privateDirPerm  = 0o700
-	privateFilePerm = 0o600
+	privateDirPerm = 0o700
 )
 
 // SQLite result codes for transient lock conditions. The modernc driver
@@ -437,7 +436,7 @@ func NewStore(config StoreConfig) (*Store, error) {
 		return nil, fmt.Errorf("failed to prepare metrics directory: %w", err)
 	}
 
-	if err := rejectSymlinkOrNonRegular(config.DBPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := pdb.RejectUnsafeSQLitePath(config.DBPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 
@@ -518,7 +517,7 @@ func NewStore(config StoreConfig) (*Store, error) {
 	}
 	store.migrateLegacyHostResourceType()
 
-	if err := hardenSQLiteArtifacts(config.DBPath); err != nil {
+	if err := pdb.SecureSQLiteFiles(config.DBPath); err != nil {
 		writeCancel()
 		maintCancel()
 		db.Close()
@@ -4031,42 +4030,6 @@ func ensureOwnerOnlyDir(dir string) error {
 	}
 	if err := os.Chmod(cleanedDir, privateDirPerm); err != nil {
 		return fmt.Errorf("secure metrics directory %q to %04o (ensure it is writable in the service sandbox): %w", cleanedDir, privateDirPerm, err)
-	}
-	return nil
-}
-
-func rejectSymlinkOrNonRegular(path string) error {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return err
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("unsafe sqlite path %q: symlink is not allowed", path)
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("unsafe sqlite path %q: non-regular file is not allowed", path)
-	}
-	return nil
-}
-
-func hardenSQLiteFile(path string) error {
-	if err := rejectSymlinkOrNonRegular(path); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return err
-	}
-	return os.Chmod(path, privateFilePerm)
-}
-
-func hardenSQLiteArtifacts(dbPath string) error {
-	for _, path := range []string{dbPath, dbPath + "-wal", dbPath + "-shm"} {
-		if err := hardenSQLiteFile(path); err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				continue
-			}
-			return err
-		}
 	}
 	return nil
 }
