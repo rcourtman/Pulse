@@ -6,7 +6,8 @@
   },
   "softwareUpdates": {
     "name": "Software updates",
-    "stage": "build",
+    "stage": "preview",
+    "approval": "Richard, 2026-12-21: \"Let's go ahead and move Software updates into Preview then. Let's make sure we respect the existing consent controls and keep the agent monitoring-only.\"",
     "guides": []
   },
   "summary": {
