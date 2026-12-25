@@ -966,6 +966,9 @@ type AgentPackageUpdateMeta struct {
 	// StaleLists is set when nothing is waiting, but only because the package
 	// lists were never fetched or are over a month old.
 	StaleLists bool `json:"staleLists,omitempty"`
+	// KeptBackCount is how many more updates exist that a plain upgrade leaves
+	// out: pinned, still being phased in, or in need of a new package.
+	KeptBackCount int `json:"keptBackCount,omitempty"`
 	// OSName and OSVersion identify the system inside an LXC container, which
 	// Proxmox itself can't tell. A machine reports its own separately.
 	OSName    string `json:"osName,omitempty"`
@@ -1061,9 +1064,11 @@ type AgentData struct {
 	DiskReadRate     float64                      `json:"diskReadRate,omitempty"`
 	DiskWriteRate    float64                      `json:"diskWriteRate,omitempty"`
 	// Internal link hints to proxmox resources.
-	LinkedNodeID      string `json:"-"`
-	LinkedVMID        string `json:"-"`
-	LinkedContainerID string `json:"-"`
+	LinkedNodeID string `json:"-"`
+	// The guest this agent runs in, by its ProxmoxData.SourceID. The Software
+	// updates page uses it to show the guest once.
+	LinkedVMID        string `json:"linkedVmId,omitempty"`
+	LinkedContainerID string `json:"linkedContainerId,omitempty"`
 }
 
 // DockerPortMeta describes a container port mapping.

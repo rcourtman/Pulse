@@ -4991,6 +4991,8 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+The agent installer's APT check option only gives permission to look. Its output and the release notes say that checks install nothing, and that installing from Pulse also needs remote commands on that machine. Release notes describe Software updates as an optional Preview, never as an upgrade warning.
+
 ### Unreleased notes: Patrol updates and Patrol without AI (24 December 2026)
 
 `docs/releases/RELEASE_NOTES_UNRELEASED.md` lists scheduled updates by Patrol as a Pro

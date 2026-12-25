@@ -4846,6 +4846,7 @@ func convertHostPackageUpdateStatus(report *agentshost.Report, observedAt time.T
 		ObservedAt:         observedAt.UTC(),
 		RebootRequired:     status.RebootRequired,
 		StaleLists:         status.StaleLists && status.PendingCount <= 0,
+		KeptBackCount:      max(0, status.KeptBackCount),
 		OSName:             strings.TrimSpace(status.OSName),
 		OSVersion:          strings.TrimSpace(status.OSVersion),
 		Error:              strings.TrimSpace(status.Error),

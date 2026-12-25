@@ -106,7 +106,7 @@ func TestRealServerAndUnifiedAgentWebSocketExecutesAPTThroughFakeTypedManagersAn
 		case joined == "clean":
 			cleanCalls++
 			cleaned = true
-		case strings.Contains(joined, "-s -o Debug::NoLocking=1 upgrade"):
+		case strings.Contains(joined, "-s -o Debug::NoLocking=1 -o Dir::Bin::ischroot=/bin/false upgrade"):
 			if !upgraded {
 				return packageUpdateCommandResult{stdout: pendingSimulation}
 			}

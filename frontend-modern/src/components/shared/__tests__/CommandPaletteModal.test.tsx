@@ -63,6 +63,21 @@ describe('CommandPaletteModal', () => {
     aiAvailabilityStore.setEnabled(true);
   });
 
+  it('finds Software updates by what people call it', () => {
+    render(() => (
+      <CommandPaletteModal
+        isOpen={true}
+        onClose={vi.fn()}
+        platformVisibility={platformVisibility}
+      />
+    ));
+    fireEvent.input(screen.getByPlaceholderText('Type a command or search...'), {
+      target: { value: 'apt' },
+    });
+    fireEvent.click(screen.getByText('Go to Software updates'));
+    expect(navigateMock).toHaveBeenCalledWith('/software-updates');
+  });
+
   it('renders platform entries, runtime lens commands, utilities, theme, and kiosk commands with human descriptions', () => {
     render(() => (
       <CommandPaletteModal

@@ -293,6 +293,16 @@ export function buildCommandPaletteCommands(options: {
     });
   }
 
+  if (isFeatureAvailable('softwareUpdates')) {
+    commands.push({
+      id: 'nav-software-updates',
+      label: 'Go to Software updates',
+      description: 'Package updates and container image changes',
+      keywords: ['apt', 'packages', 'security', 'patches', 'upgrade', '/software-updates'],
+      action: () => options.navigate('/software-updates'),
+    });
+  }
+
   if (options.settingsVisible !== false) {
     commands.push({
       id: 'nav-settings',

@@ -325,6 +325,48 @@ func TestHostUpdateActionAvailabilityFailsClosed(t *testing.T) {
 	}
 }
 
+func TestHostPackageCheckSaysWhyItFailed(t *testing.T) {
+	for code, want := range map[string]string{
+		agentexec.ActionRefusalPackageIndexRefreshFailed: "could not be refreshed",
+		agentexec.ActionRefusalPackageManagerBusy:        "Another package manager",
+		agentexec.ActionRefusalPackagePreflightFailed:    "phase=refresh",
+	} {
+		result := agentexec.HostUpdateResultPayload{ReasonCode: code, ExecutionPhase: "refresh"}
+		if got := hostPackageResultSummary(hostPackageCheckCapability, result); !strings.Contains(got, want) {
+			t.Errorf("%s: %q", code, got)
+		}
+	}
+}
+
+func TestHostUpdateRefusesMachinesThatRunProxmox(t *testing.T) {
+	now := time.Now().UTC()
+	executor := newHostUpdateActionExecutor(NewResourceHandlers(&config.Config{DataPath: t.TempDir()}), &fakeHostUpdateAgent{connected: true}).(hostUpdateActionExecutor)
+	request := unified.ActionRequest{CapabilityName: hostPackageUpdateCapability}
+	for name, mutate := range map[string]func(*unified.Resource){
+		"node":          func(r *unified.Resource) { r.Proxmox = &unified.ProxmoxData{} },
+		"backup server": func(r *unified.Resource) { r.PBS = &unified.PBSData{} },
+		"by its system": func(r *unified.Resource) { r.Agent.OSName = "Proxmox VE" },
+	} {
+		resource := hostUpdateActionResource(now)
+		mutate(&resource)
+		got := executor.CheckActionAvailable(context.Background(), request, resource)
+		if got.Available || got.ReasonCode != "proxmox_full_upgrade_required" || !strings.Contains(got.Reason, "in Proxmox") {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	// The agent inside a guest can carry the guest's Proxmox details.
+	guest := hostUpdateActionResource(now)
+	guest.Proxmox, guest.Agent.LinkedVMID = &unified.ProxmoxData{}, "lab:node:101"
+	if got := executor.CheckActionAvailable(context.Background(), request, guest); !got.Available {
+		t.Errorf("guest: %+v", got)
+	}
+	// Proxmox Backup Server can run in a guest, and is updated the same way.
+	guest.PBS = &unified.PBSData{}
+	if got := executor.CheckActionAvailable(context.Background(), request, guest); got.ReasonCode != "proxmox_full_upgrade_required" {
+		t.Errorf("backup server in a guest: %+v", got)
+	}
+}
+
 func TestHostUpdateCompatibleProposalRefusesLiveAgentDowngradeBeforeExecuting(t *testing.T) {
 	t.Parallel()
 	now := time.Now().UTC()
