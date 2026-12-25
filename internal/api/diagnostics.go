@@ -1313,7 +1313,7 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 				}
 
 				nodeDiag.VMDiskCheck = r.checkVMDiskMonitoring(ctx, client, node.Name)
-				nodeDiag.PhysicalDisks = r.checkPhysicalDisks(ctx, client, node.Name)
+				nodeDiag.PhysicalDisks = r.checkPhysicalDisks(ctx, client, node)
 			}
 		}
 
@@ -2153,11 +2153,21 @@ func (r *Router) checkVMDiskMonitoring(ctx context.Context, client *proxmox.Clie
 	return result
 }
 
-// checkPhysicalDisks performs diagnostic checks for physical disk detection
-func (r *Router) checkPhysicalDisks(ctx context.Context, client *proxmox.Client, _ string) *PhysicalDiskCheck {
+// checkPhysicalDisks performs diagnostic checks for physical disk detection.
+// Proxmox wakes sleeping hard drives to list a node's disks, so this asks only
+// where disk polling would (#4504).
+func (r *Router) checkPhysicalDisks(ctx context.Context, client *proxmox.Client, instance config.PVEInstance) *PhysicalDiskCheck {
 	result := &PhysicalDiskCheck{
 		Recommendations: []string{},
 		NodeResults:     []NodeDiskResult{},
+	}
+	if instance.MonitorPhysicalDisks != nil && !*instance.MonitorPhysicalDisks {
+		result.TestResult = "Not checked: physical disk monitoring is off for this connection"
+		return result
+	}
+	if instance.PhysicalDiskAgentOnly {
+		result.TestResult = "Not checked: this connection reads disks only from Pulse Agent"
+		return result
 	}
 
 	// Get all nodes
@@ -2168,10 +2178,12 @@ func (r *Router) checkPhysicalDisks(ctx context.Context, client *proxmox.Client,
 		return result
 	}
 
-	result.NodesChecked = len(nodes)
-
 	// Check each node for physical disks
 	for _, node := range nodes {
+		if !instance.AllowsNode(node.Node) {
+			continue
+		}
+		result.NodesChecked++
 		nodeResult := NodeDiskResult{
 			NodeName: node.Node,
 		}

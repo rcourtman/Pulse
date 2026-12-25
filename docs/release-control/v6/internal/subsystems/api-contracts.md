@@ -15964,6 +15964,15 @@ request in `metadata.request` and `metadata.requestId`. Delivery diagnosis and d
 events may carry the reason `already_requested`. The router hands each organization's alert
 manager to its Patrol service before watches start. No endpoint changed shape.
 
+### Diagnostics follows a connection's disk settings (24 December 2026)
+
+`checkPhysicalDisks` in `internal/api/diagnostics.go` does not call Proxmox when physical
+disk monitoring is off or the connection reads disks only from Pulse Agent
+(`Pulse#4504`). `physicalDisks.testResult` then starts with "Not checked", with
+`nodesChecked` 0 and no node results. Nodes the connection leaves out are skipped and not
+counted. The payload shape is unchanged.
+Proof: `TestCheckPhysicalDisks_FollowsConnectionDiskSettings`.
+
 ### A container Proxmox cannot describe (24 December 2026)
 
 When Proxmox reports a container's status as unknown, the update view says that Proxmox
