@@ -3,6 +3,7 @@ package hostagent
 import (
 	"context"
 	"os/exec"
+	"path/filepath"
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
@@ -45,7 +46,12 @@ func TestSleepingSATADiskKeepsTheSerialItHasAwake(t *testing.T) {
 			for path, content := range tc.files {
 				files[path] = content
 			}
-			stubLinuxSysfs(t, []string{"sda"}, files)
+			// The agent joins these paths, so on Windows they have backslashes.
+			native := make(map[string]string, len(files))
+			for path, content := range files {
+				native[filepath.FromSlash(path)] = content
+			}
+			stubLinuxSysfs(t, []string{"sda"}, native)
 			origRun, origLook := smartRunCommandOutput, execLookPath
 			t.Cleanup(func() { smartRunCommandOutput, execLookPath = origRun, origLook })
 			execLookPath = func(string) (string, error) { return "smartctl", nil }
