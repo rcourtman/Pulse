@@ -15,7 +15,6 @@ import (
 )
 
 func TestFleetConnectionsCommandFetchesCanonicalConnections(t *testing.T) {
-	t.Parallel()
 	var receivedAuth string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

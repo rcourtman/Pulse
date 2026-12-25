@@ -49,7 +49,6 @@ func TestActionsRedirectPreservesStricterCallerPolicy(t *testing.T) {
 }
 
 func TestActionsPlanCommandPostsCanonicalRequest(t *testing.T) {
-	t.Parallel()
 	plannedAt := time.Date(2026, 5, 3, 10, 0, 0, 0, time.UTC)
 	var received unified.ActionRequest
 	var receivedAuth string
@@ -159,7 +158,6 @@ func TestActionsPlanCommandRequiresToken(t *testing.T) {
 }
 
 func TestActionsPlanCommandAllowsOmittedRequestedByCompatibilityLabel(t *testing.T) {
-	t.Parallel()
 	var received map[string]json.RawMessage
 	var receivedAuth string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -207,7 +205,6 @@ func TestActionsPlanCommandAllowsOmittedRequestedByCompatibilityLabel(t *testing
 }
 
 func TestActionsDecideCommandPostsApprovalDecision(t *testing.T) {
-	t.Parallel()
 	now := time.Date(2026, 5, 4, 14, 30, 0, 0, time.UTC)
 	var receivedAuth string
 	var received struct {
@@ -336,7 +333,6 @@ func TestActionsDecideCommandValidatesDecisionFields(t *testing.T) {
 }
 
 func TestActionsExecuteCommandPostsExecutionRequest(t *testing.T) {
-	t.Parallel()
 	now := time.Date(2026, 5, 4, 14, 45, 0, 0, time.UTC)
 	var receivedAuth string
 	var received struct {
@@ -445,7 +441,6 @@ func TestActionsExecuteCommandValidatesRequiredFields(t *testing.T) {
 }
 
 func TestActionsCapabilitiesCommandFetchesResourceFacets(t *testing.T) {
-	t.Parallel()
 	var receivedAuth string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -525,7 +520,6 @@ func TestActionsCapabilitiesCommandRequiresToken(t *testing.T) {
 }
 
 func TestActionsAuditCommandFetchesActionAudits(t *testing.T) {
-	t.Parallel()
 	now := time.Date(2026, 5, 3, 12, 0, 0, 0, time.UTC)
 	var receivedAuth string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -609,7 +603,6 @@ func TestActionsAuditCommandFetchesActionAudits(t *testing.T) {
 }
 
 func TestActionsEventsCommandFetchesLifecycleEvents(t *testing.T) {
-	t.Parallel()
 	now := time.Date(2026, 5, 3, 12, 0, 0, 0, time.UTC)
 	var receivedAuth string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -683,7 +676,6 @@ func TestActionsEventsCommandRequiresActionID(t *testing.T) {
 }
 
 func TestActionsPlanCommandUsesRequestFileFromStdin(t *testing.T) {
-	t.Parallel()
 	var received unified.ActionRequest
 	var receivedBody map[string]json.RawMessage
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
