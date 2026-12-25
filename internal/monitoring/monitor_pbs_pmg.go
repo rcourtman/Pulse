@@ -1523,7 +1523,7 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 			buckets := make([]models.PMGSpamBucket, 0, len(scores))
 			for _, bucket := range scores {
 				buckets = append(buckets, models.PMGSpamBucket{
-					Score: bucket.Level,
+					Score: string(bucket.Level),
 					Count: float64(bucket.Count.Int()),
 				})
 			}

@@ -55,7 +55,7 @@ func TestPollPMGInstancePopulatesState(t *testing.T) {
 
 		case "/api2/json/statistics/spamscores":
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"data":[{"level":"low","count":10,"ratio":0.1}]}`)
+			fmt.Fprint(w, `{"data":[{"level":0,"count":10,"ratio":0.1},{"level":10,"count":2,"ratio":0.02}]}`)
 
 		case "/api2/json/quarantine/spamstatus":
 			w.Header().Set("Content-Type", "application/json")
@@ -157,8 +157,14 @@ func TestPollPMGInstancePopulatesState(t *testing.T) {
 		t.Fatalf("expected 1 mail count point, got %d", len(instance.MailCount))
 	}
 
-	if len(instance.SpamDistribution) != 1 {
-		t.Fatalf("expected 1 spam distribution bucket, got %d", len(instance.SpamDistribution))
+	if got := instance.SpamDistribution; len(got) != 2 ||
+		got[0].Score != "0" || got[0].Count != 10 || got[1].Score != "10" || got[1].Count != 2 {
+		t.Fatalf("unexpected spam distribution: %+v", got)
+	}
+
+	// Every read succeeded, so the connection must not carry a warning (#7474).
+	if status := mon.pollStatusMap["pmg::primary"]; status == nil || status.LastErrorMessage != "" {
+		t.Fatalf("expected a poll with no outstanding error, got %+v", status)
 	}
 
 	if instance.Quarantine == nil || instance.Quarantine.Spam != 5 || instance.Quarantine.Virus != 2 {

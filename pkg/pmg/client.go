@@ -124,9 +124,9 @@ type MailCountEntry struct {
 }
 
 type SpamScore struct {
-	Level string        `json:"level"`
-	Count flexibleInt   `json:"count"`
-	Ratio flexibleFloat `json:"ratio"`
+	Level flexibleString `json:"level"` // A number from some gateways, text from others (#7474)
+	Count flexibleInt    `json:"count"`
+	Ratio flexibleFloat  `json:"ratio"`
 }
 
 // ClusterStatusEntry omits PMG's cluster id (cid): Pulse never reads it, and

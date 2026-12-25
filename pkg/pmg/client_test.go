@@ -753,34 +753,55 @@ func TestClientListBackupsEscapesNode(t *testing.T) {
 	}
 }
 
+// PMG sends the spam level as a number on some gateways and text on others (#7474).
 func TestClientGetSpamScores(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api2/json/statistics/spamscores" {
-			t.Fatalf("unexpected request path: %s", r.URL.Path)
-		}
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"data":[{"level":"high","count":"2","ratio":"0.5"}]}`)
-	}))
-	defer server.Close()
+	for _, tt := range []struct {
+		name, body string
+		wantErr    bool
+	}{
+		{name: "numeric levels", body: `{"data":[{"level":0,"count":7,"ratio":0.7},{"level":10,"count":3,"ratio":0.3}]}`},
+		{name: "text levels", body: `{"data":[{"level":"0","count":"7","ratio":"0.7"},{"level":"10","count":"3","ratio":"0.3"}]}`},
+		{name: "unusable level", body: `{"data":[{"level":{"min":0},"count":7}]}`, wantErr: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	client, err := NewClient(ClientConfig{
-		Host:       server.URL,
-		TokenName:  "apitoken",
-		TokenValue: "secret",
-		VerifySSL:  false,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error creating client: %v", err)
-	}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/api2/json/statistics/spamscores" {
+					t.Errorf("unexpected request path: %s", r.URL.Path)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, tt.body)
+			}))
+			defer server.Close()
 
-	scores, err := client.GetSpamScores(context.Background())
-	if err != nil {
-		t.Fatalf("GetSpamScores failed: %v", err)
-	}
-	if len(scores) != 1 || scores[0].Level != "high" || scores[0].Count.Int() != 2 {
-		t.Fatalf("unexpected spam scores: %+v", scores)
+			client, err := NewClient(ClientConfig{
+				Host:       server.URL,
+				TokenName:  "apitoken",
+				TokenValue: "secret",
+				VerifySSL:  false,
+			})
+			if err != nil {
+				t.Fatalf("unexpected error creating client: %v", err)
+			}
+
+			scores, err := client.GetSpamScores(context.Background())
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("expected an error, got %+v", scores)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("GetSpamScores failed: %v", err)
+			}
+			if len(scores) != 2 || scores[0].Level != "0" || scores[0].Count.Int() != 7 ||
+				scores[1].Level != "10" || scores[1].Count.Int() != 3 {
+				t.Fatalf("unexpected spam scores: %+v", scores)
+			}
+		})
 	}
 }
 
