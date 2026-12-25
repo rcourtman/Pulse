@@ -13,9 +13,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/miekg/dns"
 	internalsecurity "github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 )
 
@@ -560,5 +562,34 @@ func TestPatrolConnectsPiholeAtTheAddressPeopleOpen(t *testing.T) {
 		if err := connectTestApp(t, h, PatrolAppPihole, server.URL+opened, "", ""); err != nil {
 			t.Errorf("%q: %v", opened, err)
 		}
+	}
+}
+
+// Pi-hole refuses a client that asks too much. It is still answering.
+func TestPatrolTakesAnyDNSAnswerFromPihole(t *testing.T) {
+	packets, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var code atomic.Int32
+	server := &dns.Server{PacketConn: packets, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, question *dns.Msg) {
+		_ = w.WriteMsg(new(dns.Msg).SetRcode(question, int(code.Load())))
+	})}
+	go func() { _ = server.ActivateAndServe() }()
+	defer func() { _ = server.Shutdown() }()
+	previous := patrolAppDNSPort
+	_, patrolAppDNSPort, _ = net.SplitHostPort(packets.LocalAddr().String())
+	defer func() { patrolAppDNSPort = previous }()
+	client := newPatrolAppClient(PatrolAppConnection{App: PatrolAppPihole, URL: "http://127.0.0.1"})
+	defer client.close()
+	for _, answer := range []int{dns.RcodeSuccess, dns.RcodeNameError, dns.RcodeRefused, dns.RcodeServerFailure} {
+		code.Store(int32(answer))
+		if !client.answersDNS(context.Background()) {
+			t.Errorf("%s is an answer", dns.RcodeToString[answer])
+		}
+	}
+	client.connection.OutboundPolicy = internalsecurity.ConnectionOutboundTenantLAN
+	if client.answersDNS(context.Background()) {
+		t.Error("asked an address the owner may not reach")
 	}
 }

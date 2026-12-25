@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/miekg/dns"
 	internalsecurity "github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
@@ -272,10 +273,10 @@ func (c *patrolAppClient) connectionError(err error) error {
 		return result
 	}
 	reason := "could not connect"
-	var dns *net.DNSError
+	var lookup *net.DNSError
 	var timeout net.Error
 	switch {
-	case errors.As(err, &dns):
+	case errors.As(err, &lookup):
 		reason = "the name could not be found"
 	case errors.As(err, &timeout) && timeout.Timeout():
 		reason = "it did not answer in time"
@@ -467,22 +468,23 @@ func (c *patrolAppClient) answersDNS(ctx context.Context) bool {
 		return false
 	}
 	server := net.JoinHostPort(parsed.Hostname(), patrolAppDNSPort)
-	resolver := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+	// Not through Go's resolver, which can answer from this machine's hosts file
+	// and takes a refusal for silence.
+	client := dns.Client{Timeout: 3 * time.Second, Dialer: &net.Dialer{Timeout: 3 * time.Second, ControlContext: func(ctx context.Context, _, address string, _ syscall.RawConn) error {
 		// Checked here, on the address the name turned out to have.
-		dialer := net.Dialer{Timeout: 3 * time.Second, ControlContext: func(ctx context.Context, _, address string, _ syscall.RawConn) error {
-			host, _, err := net.SplitHostPort(address)
-			if err != nil {
-				return err
-			}
-			return securityutil.ValidateOutboundHost(ctx, host, patrolAppOutbound(c.connection.OutboundPolicy))
-		}}
-		return dialer.DialContext(ctx, network, server)
-	}}
-	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
-	defer cancel()
-	_, err = resolver.LookupHost(ctx, "pi.hole.")
-	var dns *net.DNSError
-	return err == nil || (errors.As(err, &dns) && dns.IsNotFound)
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		return securityutil.ValidateOutboundHost(ctx, host, patrolAppOutbound(c.connection.OutboundPolicy))
+	}}}
+	question := new(dns.Msg).SetQuestion("pi.hole.", dns.TypeA)
+	for range 2 {
+		if _, _, err := client.ExchangeContext(ctx, question, server); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *patrolAppClient) readArr(ctx context.Context) (patrolAppReport, error) {
