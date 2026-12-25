@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
@@ -1499,10 +1500,10 @@ func buildScopeSection(scope *PatrolScope, effectiveIdentityAliases []string) st
 	var sb strings.Builder
 	sb.WriteString("# Patrol Scope\n")
 	if scope.Reason != "" {
-		sb.WriteString(fmt.Sprintf("Trigger: %s\n", scope.Reason))
+		sb.WriteString(seedf("Trigger: %s\n", scope.Reason))
 	}
 	if scope.Context != "" {
-		sb.WriteString(fmt.Sprintf("Context: %s\n", scope.Context))
+		sb.WriteString(seedf("Context: %s\n", scope.Context))
 	}
 	if objective := scope.ObjectiveContext; objective != nil {
 		sb.WriteString("\n## Triggering Operator Objective\n")
@@ -1526,27 +1527,27 @@ func buildScopeSection(scope *PatrolScope, effectiveIdentityAliases []string) st
 			sb.WriteString(fmt.Sprintf("Observed at: %s\n", objective.ObservedAt.UTC().Format(time.RFC3339)))
 		}
 		if len(objective.ObservedResourceIDs) > 0 {
-			sb.WriteString(fmt.Sprintf("Resources outside the objective predicate: %s\n", strings.Join(objective.ObservedResourceIDs, ", ")))
+			sb.WriteString(seedf("Resources outside the objective predicate: %s\n", strings.Join(objective.ObservedResourceIDs, ", ")))
 		}
 		if strings.TrimSpace(objective.Evidence) != "" {
-			sb.WriteString(fmt.Sprintf("Local evidence: %s\n", objective.Evidence))
+			sb.WriteString(seedf("Local evidence: %s\n", objective.Evidence))
 		}
 	}
 	if len(scope.ResourceIDs) > 0 {
-		sb.WriteString(fmt.Sprintf("Resolved requested identity aliases: %s\n", strings.Join(scope.ResourceIDs, ", ")))
+		sb.WriteString(seedf("Resolved requested identity aliases: %s\n", strings.Join(scope.ResourceIDs, ", ")))
 	}
 	if len(scope.ResourceTypes) > 0 {
-		sb.WriteString(fmt.Sprintf("Requested resource types: %s\n", strings.Join(scope.ResourceTypes, ", ")))
+		sb.WriteString(seedf("Requested resource types: %s\n", strings.Join(scope.ResourceTypes, ", ")))
 	}
 	if len(effectiveIdentityAliases) > 0 {
-		sb.WriteString(fmt.Sprintf("Model-context identity aliases: %d %s (%s)\n",
+		sb.WriteString(seedf("Model-context identity aliases: %d %s (%s)\n",
 			len(effectiveIdentityAliases),
 			seedCountLabel(len(effectiveIdentityAliases), "alias", "aliases"),
 			seedTruncateOutlierList(effectiveIdentityAliases, 8)))
 		sb.WriteString("Identity aliases are not separate infrastructure resources. Multiple aliases can identify the same scoped resource; do not query each alias. Use the exact scoped inventory rows below as the authoritative resource set.\n")
 	}
 	if scope.AlertIdentifier != "" {
-		sb.WriteString(fmt.Sprintf("Alert Identifier: %s\n", scope.AlertIdentifier))
+		sb.WriteString(seedf("Alert Identifier: %s\n", scope.AlertIdentifier))
 	}
 	if ac := scope.AlertContext; ac != nil {
 		sb.WriteString(fmt.Sprintf("Collected alert subject: %q (%q)\nAlert: %s %s, value %.1f, threshold %.1f\nAlert message: %q\n",
@@ -1556,7 +1557,7 @@ func buildScopeSection(scope *PatrolScope, effectiveIdentityAliases []string) st
 		}
 	}
 	if scope.FindingID != "" {
-		sb.WriteString(fmt.Sprintf("Finding ID: %s\n", scope.FindingID))
+		sb.WriteString(seedf("Finding ID: %s\n", scope.FindingID))
 	}
 	sb.WriteString(fmt.Sprintf("Depth: %s\n", scope.Depth.String()))
 
@@ -2768,7 +2769,7 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 					if n.pendingUpdates > 0 {
 						updates = fmt.Sprintf("%d", n.pendingUpdates)
 					}
-					sb.WriteString(fmt.Sprintf("| %s | %s | %s | %.0f%% | %.0f%% | %.0f%% | %s | %s | %s |\n",
+					sb.WriteString(seedf("| %s | %s | %s | %.0f%% | %.0f%% | %.0f%% | %s | %s | %s |\n",
 						n.name, patrolSeedID(n.id), n.status, n.cpu, n.mem, n.disk, load, uptime, updates))
 				}
 				sb.WriteString("\n")
@@ -2799,7 +2800,7 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 				}
 			}
 			if len(unreachableNames) > 0 {
-				sb.WriteString(fmt.Sprintf("# Guests: %d running, %d stopped. %d UNREACHABLE: %s\n\n",
+				sb.WriteString(seedf("# Guests: %d running, %d stopped. %d UNREACHABLE: %s\n\n",
 					running, stopped, len(unreachableNames), strings.Join(unreachableNames, ", ")))
 			} else {
 				hasReachabilityData := false
@@ -2829,7 +2830,7 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 				} else if !g.lastBackup.IsZero() {
 					backup = seedFormatTimeAgo(now, g.lastBackup)
 				}
-				sb.WriteString(fmt.Sprintf("| %s | %s | %s | %s | %.0f%% | %s | %s | %s | %s | %s |\n",
+				sb.WriteString(seedf("| %s | %s | %s | %s | %.0f%% | %s | %s | %s | %s | %s |\n",
 					g.name, patrolSeedID(g.id), g.gType, g.node, g.cpu, g.memory.display(), seedDiskUse(g.disk), g.status, g.reachable, backup))
 			}
 			sb.WriteString("\n")
@@ -2859,12 +2860,12 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 			sb.WriteString("| Host | Containers | Running | Stopped |\n")
 			sb.WriteString("|------|------------|---------|--------|\n")
 			for _, row := range rows {
-				sb.WriteString(fmt.Sprintf("| %s | %d | %d | %d |\n",
+				sb.WriteString(seedf("| %s | %d | %d | %d |\n",
 					row.host, row.containerCount, row.runningCount, row.stoppedCount))
 			}
 			for _, row := range rows {
 				for _, issue := range row.unhealthyContainers {
-					sb.WriteString("- " + issue + "\n")
+					sb.WriteString(seedf("- %s\n", issue))
 				}
 			}
 			sb.WriteString("\n")
@@ -2891,7 +2892,7 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 					if row.finishedJob {
 						state += patrolUnalertedStoppedStateSuffix
 					}
-					sb.WriteString(fmt.Sprintf("| %s | %s | %s | %s | %d | %.0f%% | %.0f%% |\n",
+					sb.WriteString(seedf("| %s | %s | %s | %s | %d | %.0f%% | %.0f%% |\n",
 						row.name, row.id, state, health, row.restartCount, row.cpu, row.memory))
 				}
 				sb.WriteString("\n")
@@ -2963,12 +2964,12 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 						if node == "" {
 							node = "—"
 						}
-						sb.WriteString(fmt.Sprintf("| %s | %s | %s | %s | %s | %s | %s | %s |\n",
+						sb.WriteString(seedf("| %s | %s | %s | %s | %s | %s | %s | %s |\n",
 							row.name, patrolSeedID(row.id), row.stype, node, seedPoolUse(row), usedStr, totalStr, row.status))
 					}
 					for _, row := range poolRows {
 						if row.hasZFSErrors {
-							sb.WriteString(fmt.Sprintf("- %s ZFS errors: read=%d write=%d checksum=%d\n",
+							sb.WriteString(seedf("- %s ZFS errors: read=%d write=%d checksum=%d\n",
 								row.name, row.zfsRead, row.zfsWrite, row.zfsCksum))
 						}
 					}
@@ -2986,7 +2987,7 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 							diskName = row.name
 						}
 						if row.model != "" {
-							diskName = fmt.Sprintf("%s (%s)", diskName, row.model)
+							diskName = seedf("%s (%s)", diskName, row.model)
 						}
 						node := row.node
 						if node == "" {
@@ -3008,7 +3009,7 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 						if text := row.temperature.Format("C"); text != "" {
 							temp = text
 						}
-						sb.WriteString(fmt.Sprintf("| %s | %s | %s | %s | %s | %s | %s | %s | %s |\n",
+						sb.WriteString(seedf("| %s | %s | %s | %s | %s | %s | %s | %s | %s |\n",
 							diskName, patrolSeedID(row.id), node, diskType, size, row.health, wear, temp, row.status))
 					}
 				}
@@ -3033,12 +3034,12 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 				if totalBytes > 0 {
 					usagePercent = float64(usedBytes) / float64(totalBytes) * 100
 				}
-				sb.WriteString(fmt.Sprintf("- %s: %s — %.0f%% used (%s / %s), %d OSDs (%d up, %d in)\n",
+				sb.WriteString(seedf("- %s: %s — %.0f%% used (%s / %s), %d OSDs (%d up, %d in)\n",
 					r.Name, c.HealthStatus, usagePercent,
 					seedFormatBytes(usedBytes), seedFormatBytes(totalBytes),
 					c.NumOSDs, c.NumOSDsUp, c.NumOSDsIn))
 				if c.HealthMessage != "" && c.HealthStatus != "HEALTH_OK" {
-					sb.WriteString(fmt.Sprintf("  Message: %s\n", c.HealthMessage))
+					sb.WriteString(seedf("  Message: %s\n", c.HealthMessage))
 				}
 			}
 			sb.WriteString("\n")
@@ -3051,7 +3052,7 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 		if len(rows) > 0 {
 			sb.WriteString("# PBS Datastores\n")
 			for _, row := range rows {
-				sb.WriteString(fmt.Sprintf("- %s/%s: %.0f%% used (%s / %s)\n",
+				sb.WriteString(seedf("- %s/%s: %.0f%% used (%s / %s)\n",
 					row.instance, row.name, row.usage,
 					seedFormatBytes(row.used), seedFormatBytes(row.total)))
 			}
@@ -3113,12 +3114,12 @@ func (p *PatrolService) seedResourceInventorySummaryState(snap patrolRuntimeStat
 				}
 			}
 
-			line := fmt.Sprintf("Nodes: %d (%s), CPU %.0f-%.0f%%, Mem %.0f-%.0f%%",
+			line := seedf("Nodes: %d (%s), CPU %.0f-%.0f%%, Mem %.0f-%.0f%%",
 				len(nodes),
 				seedFormatStatusBreakdown(statusCounts, []string{"online", "offline", "unknown"}),
 				minCPU, maxCPU, minMem, maxMem)
 			if len(outliers) > 0 {
-				line += fmt.Sprintf(". High usage: %s", seedTruncateOutlierList(outliers, 5))
+				line += seedf(". High usage: %s", seedTruncateOutlierList(outliers, 5))
 			}
 			lines = append(lines, line)
 		}
@@ -3152,11 +3153,11 @@ func (p *PatrolService) seedResourceInventorySummaryState(snap patrolRuntimeStat
 				}
 			}
 
-			line := fmt.Sprintf("Guests: %d (%s)",
+			line := seedf("Guests: %d (%s)",
 				len(guests),
 				seedFormatStatusBreakdown(statusCounts, []string{"running", "stopped", "paused"}))
 			if len(outliers) > 0 {
-				line += fmt.Sprintf(". High usage: %s", seedTruncateOutlierList(outliers, 5))
+				line += seedf(". High usage: %s", seedTruncateOutlierList(outliers, 5))
 			}
 
 			unreachable := 0
@@ -3188,7 +3189,7 @@ func (p *PatrolService) seedResourceInventorySummaryState(snap patrolRuntimeStat
 			for _, row := range poolRows {
 				statusCounts[strings.ToLower(strings.TrimSpace(row.status))]++
 				if row.usage > 80 {
-					usageOutliers = append(usageOutliers, fmt.Sprintf("%s (%.0f%%)", row.name, row.usage))
+					usageOutliers = append(usageOutliers, seedf("%s (%.0f%%)", row.name, row.usage))
 				}
 			}
 			diskIssues := []string{}
@@ -3211,11 +3212,11 @@ func (p *PatrolService) seedResourceInventorySummaryState(snap patrolRuntimeStat
 							issue = issue + "; " + evidence
 						}
 					}
-					diskIssues = append(diskIssues, fmt.Sprintf("%s (%s)", name, issue))
+					diskIssues = append(diskIssues, seedf("%s (%s)", name, issue))
 				}
 			}
 
-			line := fmt.Sprintf("Storage: %d resources (%d %s, %d %s; %s)",
+			line := seedf("Storage: %d resources (%d %s, %d %s; %s)",
 				len(poolRows)+len(diskRows),
 				len(poolRows),
 				seedCountLabel(len(poolRows), "pool", "pools"),
@@ -3223,10 +3224,10 @@ func (p *PatrolService) seedResourceInventorySummaryState(snap patrolRuntimeStat
 				seedCountLabel(len(diskRows), "disk", "disks"),
 				seedFormatStatusBreakdown(statusCounts, []string{"active", "online", "warning", "degraded", "inactive", "unknown"}))
 			if len(usageOutliers) > 0 {
-				line += fmt.Sprintf(". High usage: %s", seedTruncateOutlierList(usageOutliers, 5))
+				line += seedf(". High usage: %s", seedTruncateOutlierList(usageOutliers, 5))
 			}
 			if len(diskIssues) > 0 {
-				line += fmt.Sprintf(". Disk issues: %s", seedTruncateOutlierList(diskIssues, 5))
+				line += seedf(". Disk issues: %s", seedTruncateOutlierList(diskIssues, 5))
 			}
 			lines = append(lines, line)
 		}
@@ -3314,7 +3315,7 @@ func (p *PatrolService) seedHealthAndAlertsState(snap patrolRuntimeState, scoped
 				if len(row.smartEvidence) > 0 {
 					smartEvidence = strings.Join(row.smartEvidence, ", ")
 				}
-				sb.WriteString(fmt.Sprintf("| %s | %s | %s | %s | %s | %s | %s |\n",
+				sb.WriteString(seedf("| %s | %s | %s | %s | %s | %s | %s |\n",
 					node, device, model, health, wearout, temp, smartEvidence))
 			}
 		}
@@ -3326,7 +3327,7 @@ func (p *PatrolService) seedHealthAndAlertsState(snap patrolRuntimeState, scoped
 		sb.WriteString("# Active Alerts\n")
 		for _, a := range alerts {
 			since := seedFormatTimeAgo(now, a.StartTime)
-			sb.WriteString(fmt.Sprintf("- [%s] %s — since %s\n", a.Level, seedAlertSubject(a), since))
+			sb.WriteString(seedf("- [%s] %s — since %s\n", a.Level, seedAlertSubject(a), since))
 		}
 		sb.WriteString("\n")
 	}
@@ -3339,10 +3340,10 @@ func (p *PatrolService) seedHealthAndAlertsState(snap patrolRuntimeState, scoped
 			// A handover closes the alert without the condition clearing, so
 			// it must not read as the resource having recovered.
 			if r.Resolution != nil && strings.TrimSpace(r.Resolution.Summary) != "" {
-				sb.WriteString(fmt.Sprintf("- %s — closed %s. %s\n", seedAlertSubject(r.Alert), ago, strings.TrimSpace(r.Resolution.Summary)))
+				sb.WriteString(seedf("- %s — closed %s. %s\n", seedAlertSubject(r.Alert), ago, strings.TrimSpace(r.Resolution.Summary)))
 				continue
 			}
-			sb.WriteString(fmt.Sprintf("- %s — resolved %s\n", seedAlertSubject(r.Alert), ago))
+			sb.WriteString(seedf("- %s — resolved %s\n", seedAlertSubject(r.Alert), ago))
 		}
 		sb.WriteString("\n")
 	}
@@ -3362,7 +3363,7 @@ func (p *PatrolService) seedHealthAndAlertsState(snap patrolRuntimeState, scoped
 			sb.WriteString(fmt.Sprintf("All %d instances connected.\n", len(entries)))
 		} else {
 			sort.Strings(disconnected)
-			sb.WriteString(fmt.Sprintf("Disconnected: %s\n", strings.Join(disconnected, ", ")))
+			sb.WriteString(seedf("Disconnected: %s\n", strings.Join(disconnected, ", ")))
 			sb.WriteString(fmt.Sprintf("Connected: %d/%d\n",
 				len(entries)-len(disconnected), len(entries)))
 		}
@@ -3512,7 +3513,7 @@ func (p *PatrolService) seedFindingsAndContextState(scope *PatrolScope, snap pat
 				continue
 			}
 
-			sb.WriteString(fmt.Sprintf("- [%s] %s on %s (ID: %s, Severity: %s, Detected: %s)\n",
+			sb.WriteString(seedf("- [%s] %s on %s (ID: %s, Severity: %s, Detected: %s)\n",
 				f.ID, f.Title, f.ResourceName, f.ResourceID, f.Severity, f.DetectedAt.Format("2006-01-02 15:04")))
 			if f.UserNote != "" {
 				sb.WriteString(fmt.Sprintf("  User note: %q\n", f.UserNote))
@@ -3575,7 +3576,7 @@ func seedOutlierLabel(name string, cpu, mem, disk float64) (string, bool) {
 	if best.label == "" {
 		return "", false
 	}
-	return fmt.Sprintf("%s (%s %.0f%%)", name, best.label, best.value), true
+	return seedf("%s (%s %.0f%%)", name, best.label, best.value), true
 }
 
 func seedFormatStatusBreakdown(counts map[string]int, preferredOrder []string) string {
@@ -3615,6 +3616,37 @@ func seedTruncateOutlierList(items []string, max int) string {
 		return strings.Join(items, ", ")
 	}
 	return fmt.Sprintf("%s (+%d more)", strings.Join(items[:max], ", "), len(items)-max)
+}
+
+// seedText keeps text Pulse collected on one line of the seed. A container
+// name, hostname, disk model or alert message is written by whatever runs on
+// the monitored machine, and a line break in it could otherwise start a
+// heading or a note that reads as Pulse's own.
+func seedText(value string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return ' '
+		}
+		return r
+	}, value)
+}
+
+// seedf is fmt.Sprintf for a seed line that carries collected text: its string
+// arguments go through seedText, and cannot add a cell to a table row.
+func seedf(format string, args ...any) string {
+	row := strings.HasPrefix(format, "| ")
+	for i, arg := range args {
+		text, ok := arg.(string)
+		if !ok {
+			continue
+		}
+		text = seedText(text)
+		if row {
+			text = strings.ReplaceAll(text, "|", "\\|")
+		}
+		args[i] = text
+	}
+	return fmt.Sprintf(format, args...)
 }
 
 // seedIsInScope returns true when scopedSet is nil (unscoped) or the resource is in the set.

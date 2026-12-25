@@ -3254,7 +3254,7 @@ func (s *FindingsStore) dismissedContextLocked(resourceFilter, lifted map[string
 				note = " - User note: " + f.UserNote
 			}
 			suppressed = append(suppressed,
-				fmt.Sprintf("- %s on %s: %s%s", f.Title, subject(f), f.DismissedReason, note))
+				seedf("- %s on %s: %s%s", f.Title, subject(f), f.DismissedReason, note))
 			continue
 		}
 
@@ -3275,14 +3275,14 @@ func (s *FindingsStore) dismissedContextLocked(resourceFilter, lifted map[string
 				note = " - User note: " + f.UserNote
 			}
 			dismissed = append(dismissed,
-				fmt.Sprintf("- %s on %s (%s)%s", f.Title, subject(f), f.DismissedReason, note))
+				seedf("- %s on %s (%s)%s", f.Title, subject(f), f.DismissedReason, note))
 			continue
 		}
 
 		// Collect snoozed findings
 		if f.IsSnoozed() {
 			snoozed = append(snoozed,
-				fmt.Sprintf("- %s on %s (snoozed until %s)",
+				seedf("- %s on %s (snoozed until %s)",
 					f.Title, subject(f), f.SnoozedUntil.Format("Jan 2")))
 		}
 	}

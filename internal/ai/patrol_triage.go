@@ -731,7 +731,7 @@ func formatTriageFlagsSummary(triage *TriageResult) string {
 			if flag.ReportID != "" {
 				resource += " [" + flag.ReportID + "]"
 			}
-			entries = append(entries, fmt.Sprintf("%s (%s, %s)", resource, triageFlagLabel(flag), flag.Severity))
+			entries = append(entries, seedf("%s (%s, %s)", resource, triageFlagLabel(flag), flag.Severity))
 		}
 	}
 
@@ -1157,8 +1157,7 @@ func triageFlagLabel(flag TriageFlag) string {
 
 func triageTableEscape(v string) string {
 	v = strings.ReplaceAll(v, "|", "\\|")
-	v = strings.ReplaceAll(v, "\n", " ")
-	return strings.TrimSpace(v)
+	return strings.TrimSpace(seedText(v))
 }
 
 func triageUniqueFlaggedByType(flags []TriageFlag, resourceType string) int {
