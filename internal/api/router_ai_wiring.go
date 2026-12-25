@@ -362,6 +362,20 @@ func (r *Router) startPatrolWatches(ctx context.Context, orgID string, aiService
 			nm.SendAlert(patrolFindingNotificationAlert(f))
 		}
 	})
+	patrol.SetFindingResolvedCallback(func(f *ai.Finding) {
+		if f == nil || f.ResolvedAt == nil || ai.IsDemoMode() {
+			return
+		}
+		if nm := r.patrolFindingNotificationManager(orgID); nm != nil {
+			// As for an alert: drop what is still waiting, then tell only the
+			// destinations that got the finding.
+			alert := patrolFindingNotificationAlert(f)
+			nm.CancelResolvedAlert(alert)
+			if f.AcknowledgedAt == nil {
+				nm.SendResolvedAlert(&alerts.ResolvedAlert{Alert: alert, ResolvedTime: *f.ResolvedAt})
+			}
+		}
+	})
 
 	if r.resourceHandlers != nil {
 		patrol.SetUpdateInstaller(&patrolUpdateInstaller{
@@ -391,6 +405,14 @@ func pointPatrolAtMonitor(patrol *ai.PatrolService, monitor *monitoring.Monitor)
 	if nm == nil {
 		return
 	}
+	monitor.SetAlertToldCallback(func(alert *alerts.Alert) bool {
+		f := patrol.FindingThatToldAbout(alert)
+		if f == nil || !nm.ReachedEveryDestination(patrolFindingNotificationAlert(f)) {
+			return false
+		}
+		patrol.LinkFindingToAlert(f.ID, alert.ID)
+		return true
+	})
 	var alertLifecycle func(string, time.Time) alerts.NotificationOccurrenceLifecycle
 	if owner != nil {
 		alertLifecycle = owner.NotificationOccurrenceLifecycle

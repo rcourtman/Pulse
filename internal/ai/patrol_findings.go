@@ -101,9 +101,15 @@ func (p *PatrolService) recordFindingWithInvestigation(f *Finding, investigate b
 		return false
 	}
 
+	before := p.findings.Get(f.ID)
 	isNew := p.findings.Add(f)
 	stored := p.findings.Get(f.ID)
 	if stored == nil {
+		// Folded into an open finding that says the same under another name.
+		// That one can have become more serious.
+		if merged := p.findings.equivalentOpen(f); merged != nil {
+			p.noticeFinding(merged, merged)
+		}
 		return false
 	}
 
@@ -119,31 +125,8 @@ func (p *PatrolService) recordFindingWithInvestigation(f *Finding, investigate b
 		// from category/title heuristics; the selected model owns diagnosis and
 		// remediation reasoning, with Pulse enforcing approval/verification gates
 		// after the model proposes an action.
-
-		// Send push notification for new critical/warning findings, unless an
-		// alert already told people the same thing.
-		if (stored.Severity == FindingSeverityCritical || stored.Severity == FindingSeverityWarning) && !p.alertAlreadyTold(stored) {
-			p.mu.RLock()
-			pushCb := p.pushNotifyCallback
-			notifyCb := p.findingNotifyCallback
-			p.mu.RUnlock()
-			if pushCb != nil {
-				pushCb(relay.NewPatrolFindingNotification(
-					stored.ID,
-					string(stored.Severity),
-					string(stored.Category),
-					stored.Title,
-				))
-			}
-			// Route the finding to the operator's alert notification
-			// channels. Fires only here, on the genuinely-new path, so a
-			// finding notifies at most once per lifetime regardless of how
-			// many later runs re-detect it.
-			if notifyCb != nil {
-				notifyCb(stored)
-			}
-		}
 	}
+	p.noticeFinding(before, stored)
 
 	// Keep unified store in sync even when findings transition to snoozed/dismissed/resolved.
 	// The unified UI can filter by status; losing updates here makes the patrol loop look broken.

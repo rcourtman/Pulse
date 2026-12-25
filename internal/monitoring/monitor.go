@@ -1382,6 +1382,7 @@ type Monitor struct {
 	broadcastActionRefusalsVersion atomic.Uint64
 	broadcastProjectionCache       broadcastProjectionCache
 	alertResolvedAICallback        func(*alerts.Alert)
+	alertToldCallback              func(*alerts.Alert) bool
 	alertTriggeredAICallback       func(*alerts.Alert)
 	alertPushCallback              func(*alerts.Alert)
 	connectionsSnapshotLister      func() []alerts.ConnectionSnapshot // returns platform connection snapshots for the connection-degraded check

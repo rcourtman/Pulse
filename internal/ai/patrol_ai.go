@@ -3738,7 +3738,7 @@ func (p *PatrolService) reconcileStaleFindings(reportedIDs, resolvedIDs, seededF
 			continue
 		}
 		// Only resolve if still active
-		if ok := p.findings.ResolveWithReason(id, "No longer detected by patrol"); ok {
+		if ok := p.findings.ResolveWithReason(id, staleFindingResolveReason); ok {
 			count++
 
 			// Notify unified store

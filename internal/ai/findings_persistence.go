@@ -84,6 +84,9 @@ func findingsToRecords(findings map[string]*Finding) map[string]*config.AIFindin
 			Lifecycle:              lifecycle,
 			RegressionCount:        f.RegressionCount,
 			LastRegressionAt:       f.LastRegressionAt,
+			NoticeSeverity:         string(f.Notice.Severity),
+			NoticeOwed:             f.Notice.Owed,
+			NoticeAt:               f.Notice.At,
 		}
 	}
 	return records
@@ -145,6 +148,7 @@ func recordsToFindings(records map[string]*config.AIFindingRecord) map[string]*F
 			Lifecycle:              lifecycle,
 			RegressionCount:        r.RegressionCount,
 			LastRegressionAt:       r.LastRegressionAt,
+			Notice:                 FindingNotice{Severity: FindingSeverity(r.NoticeSeverity), Owed: r.NoticeOwed, At: r.NoticeAt},
 		}
 	}
 	return findings

@@ -222,6 +222,30 @@ func (n *NotificationManager) destinationInCooldown(alert *alerts.Alert, destina
 	return exists && receiptInCooldown(record, alert, cooldown)
 }
 
+// ReachedEveryDestination reports whether every destination a new message about
+// this occurrence would go to already has one that is as serious.
+func (n *NotificationManager) ReachedEveryDestination(alert *alerts.Alert) bool {
+	if n == nil || alert == nil {
+		return false
+	}
+	n.destinationMu.Lock()
+	defer n.destinationMu.Unlock()
+	n.mu.RLock()
+	enabled := n.enabled && n.lifecycle.join()
+	jobs := buildNotificationDeliveryJobsForSelection(n.emailConfig, n.webhooks, n.appriseConfig, []*alerts.Alert{alert}, eventAlert, time.Time{}, n.initialTarget, nil)
+	n.mu.RUnlock()
+	if !enabled {
+		return false
+	}
+	defer n.lifecycle.release()
+	for _, job := range jobs {
+		if !n.destinationInCooldown(alert, notificationDeliveryDestinationKey(job), 0) {
+			return false
+		}
+	}
+	return len(jobs) > 0
+}
+
 func (n *NotificationManager) firingInCooldown(alert *alerts.Alert, options alertSendOptions) (bool, uint64) {
 	n.destinationMu.Lock()
 	defer n.destinationMu.Unlock()

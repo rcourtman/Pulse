@@ -3384,6 +3384,10 @@ type AIFindingRecord struct {
 	} `json:"lifecycle,omitempty"`
 	RegressionCount  int        `json:"regression_count,omitempty"`
 	LastRegressionAt *time.Time `json:"last_regression_at,omitempty"`
+	// What people have been told about the finding (ai.FindingNotice).
+	NoticeSeverity string    `json:"notice_severity,omitempty"`
+	NoticeOwed     string    `json:"notice_owed,omitempty"`
+	NoticeAt       time.Time `json:"notice_at,omitzero"`
 }
 
 type aiFindingRecordAlias AIFindingRecord
