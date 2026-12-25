@@ -1111,6 +1111,43 @@ func TestAvailabilityProbeAlertsKeepLiveAndSavedHeartbeatPrecedence(t *testing.T
 	}
 }
 
+// While Pulse is down no machine can report, so a saved heartbeat is always old
+// after a longer stop. That must not close the open alert as recovered.
+func TestAvailabilityProbeAlertStaysOpenAfterPulseWasDown(t *testing.T) {
+	t.Parallel()
+	const interval = 30
+	window := hostAgentHealthWindow(interval)
+	now := time.Now().UTC()
+	m := newProbeAgentTestMonitor(t)
+	m.SetLicenseChecker(licenseWithExternalProbe(true))
+	m.alertManager = alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(m.alertManager.Stop)
+	m.hostContinuityStore = config.NewHostContinuityStore(t.TempDir(), nil)
+	save := func(lastSeen time.Time) {
+		if err := m.hostContinuityStore.Upsert(config.HostContinuityEntry{HostID: "probe", Hostname: "probe", LastSeen: lastSeen, IntervalSeconds: interval}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	targets := []config.AvailabilityTarget{config.NormalizeAvailabilityTarget(probeAgentTarget("check", "probe"))}
+	stale := map[string]AvailabilityProbeStatus{"check": {Outcome: string(AvailabilityProbeIndeterminate), LastError: availabilityProbeStaleError}}
+	save(now)
+	m.syncAvailabilityProbeAlerts(targets, stale, now)
+	open := m.alertManager.GetActiveAlerts()
+	if len(open) != 1 {
+		t.Fatalf("alerts = %+v, want one for the probe", open)
+	}
+
+	m.startTime = now.Add(2 * window)
+	m.syncAvailabilityProbeAlerts(targets, nil, m.startTime.Add(time.Second))
+	if got := m.alertManager.GetActiveAlerts(); len(got) != 1 || got[0].ID != open[0].ID {
+		t.Fatalf("alerts right after the restart = %+v, want the one of before", got)
+	}
+	m.syncAvailabilityProbeAlerts(targets, nil, m.startTime.Add(window+time.Second))
+	if got := m.alertManager.GetActiveAlerts(); len(got) != 0 {
+		t.Fatalf("a machine that stayed silent keeps two alerts: %+v", got)
+	}
+}
+
 func BenchmarkAvailabilityProbeAlertHeartbeats(b *testing.B) {
 	for _, count := range []int{1, 16} {
 		b.Run(fmt.Sprintf("%d-assigned", count), func(b *testing.B) {

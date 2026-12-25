@@ -357,6 +357,11 @@ entries sharing the same name untouched.
 `TestRefreshAvailabilityTargetsPrunesDeletedSchedulerAndStalenessState`, and
 `TestAvailabilityConcurrentPollAndRefreshIsRaceFree` verify these boundaries.
 
+While Pulse is down no machine can report. A probe machine whose last heartbeat
+is from before the start counts as offline only after Pulse has been up for one
+reporting window, so its open probe alert stays open until then
+(`TestAvailabilityProbeAlertStaysOpenAfterPulseWasDown`).
+
 A panic escaping a scheduled task is recovered at the task boundary in both
 worker modes. Unwinding releases the queue claim before logging the task type
 and connection, but the running marker remains until the recovery log returns:

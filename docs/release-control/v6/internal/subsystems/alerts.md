@@ -1104,6 +1104,15 @@ Availability incident and alert identity belongs to the source-owned
 machine, but it must not copy the check incident onto that machine or create a
 second alert lifecycle. Failure, recovery, history, acknowledgement, and
 notification routing therefore remain stable under relinking and restart.
+An open check alert closes only on a pass, a pause or the deletion of the check.
+Failures below the threshold, as after a Pulse restart, a check that has not run
+yet, a location that is not back and a probe that stopped reporting hold it. A
+certificate alert waits for a check that reached the server. A restored provider
+incident whose machine has not been read since the start waits up to ten minutes
+for it. A silent probe machine is judged only once Pulse itself has been up for
+the reporting window. `availability_restart_test.go` pins these, and that node,
+PBS, PMG, Docker host, machine, connection and storage alerts stay open on the
+first failure after a restart.
 Certificate validity uses that same source-owned incident lifecycle. Codes
 prefixed `certificate_` map to alert type `certificate`: expiry-window incidents
 are warning, while expired, not-yet-valid, and untrusted incidents are critical.
