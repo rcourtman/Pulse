@@ -12807,6 +12807,12 @@ back to `balloon.current`/`balloon.maximum`. Collection remains strictly
 read-only with no VM lifecycle or configuration authority. Verified by
 `TestCollectLibvirtInventoryUsesReadOnlyBoundedBulkStats`.
 
+A VM without a balloon stats period keeps the reading taken at boot, and
+`balloon.last-update` stops moving. The agent leaves out the three guest counters when
+that time is zero or more than five minutes from the collection time, so the server
+shows the VM's size without a use. A libvirt that reports no time keeps its counters.
+Verified by `TestParseLibvirtDomainStatsDropsStaleBalloonStats`.
+
 
 ### Native DNS resolution availability checks (24 November 2026)
 

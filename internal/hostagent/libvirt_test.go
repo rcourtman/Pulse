@@ -2,6 +2,7 @@ package hostagent
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -102,6 +103,7 @@ func TestParseLibvirtDomainStatsKeepsListedDomainWhenStatsAreMissing(t *testing.
 	got, err := parseLibvirtDomainStats(
 		"Domain: 'first'\nstate.state=1\nDomain: 'unexpected'\nstate.state=6\n",
 		[]string{"first", "second"},
+		time.Now(),
 	)
 	if err != nil {
 		t.Fatalf("parseLibvirtDomainStats: %v", err)
@@ -130,6 +132,7 @@ func TestLibvirtParsingRejectsUnsafeAndOversizedInput(t *testing.T) {
 	if _, err := parseLibvirtDomainStats(
 		strings.Repeat("x", libvirtMaxStatsOutputBytes+1),
 		[]string{"good"},
+		time.Now(),
 	); err == nil {
 		t.Fatal("expected oversized domain stats to fail")
 	}
@@ -174,5 +177,49 @@ func TestCollectLibvirtInventoryFallsBackToQemuSystemURI(t *testing.T) {
 	}
 	if len(calls) != 3 {
 		t.Fatalf("calls = %d, want 3 (default list, qemu:///system list, domstats)", len(calls))
+	}
+}
+
+// A VM without a balloon stats period keeps the memory reading taken at boot,
+// which must not be reported as what the guest uses now.
+func TestParseLibvirtDomainStatsDropsStaleBalloonStats(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 9, 11, 0, 0, 0, time.UTC)
+	stamp := func(age time.Duration) string {
+		return fmt.Sprintf("  balloon.last-update=%d\n", now.Add(-age).Unix())
+	}
+	for _, tt := range []struct {
+		name, lastUpdate string
+		wantKept         bool
+	}{
+		{"fresh", stamp(10 * time.Second), true},
+		{"slightly ahead", stamp(-2 * time.Second), true},
+		{"not reported by this libvirt", "", true},
+		{"taken at boot four days ago", stamp(4 * 24 * time.Hour), false},
+		{"far in the future", stamp(-time.Hour), false},
+		{"never updated", "  balloon.last-update=0\n", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parseLibvirtDomainStats("Domain: 'vm'\n"+
+				"  state.state=1\n"+
+				tt.lastUpdate+
+				"  balloon.current=8388608\n"+
+				"  balloon.maximum=8388608\n"+
+				"  balloon.available=8000000\n"+
+				"  balloon.usable=7900000\n"+
+				"  balloon.unused=7000000\n", []string{"vm"}, now)
+			if err != nil || len(got) != 1 {
+				t.Fatalf("got %+v, %v", got, err)
+			}
+			vm := got[0]
+			kept := vm.MemoryAvailableBytes != 0 && vm.MemoryUsableBytes != 0 && vm.MemoryUnusedBytes != 0
+			dropped := vm.MemoryAvailableBytes == 0 && vm.MemoryUsableBytes == 0 && vm.MemoryUnusedBytes == 0
+			if (tt.wantKept && !kept) || (!tt.wantKept && !dropped) {
+				t.Fatalf("guest counters = %+v, want kept=%v", vm, tt.wantKept)
+			}
+			if vm.MemoryMaximumBytes != 8388608*1024 {
+				t.Fatalf("the VM's size must stay: %+v", vm)
+			}
+		})
 	}
 }
