@@ -1145,6 +1145,8 @@ describe('docsLinks', () => {
       expect(reference).toContain('`GET /api/ai/patrol/cost-preview`');
       expect(reference).toContain('`GET /api/ai/patrol/model-guidance`');
       expect(reference).toContain('recommended schedule');
+      // An export holds saved passwords, so reading settings is not enough.
+      expect(reference).toContain('organization with both `settings:read` and `settings:write`)');
       expect(reference).toContain('explicit default port narrows probing');
       expect(reference).toContain('Any other explicit port is tried for all five.');
       // A saved secret stays with the address it was entered for.

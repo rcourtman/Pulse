@@ -1081,14 +1081,15 @@ leave the connection in place. Don't delete and re-add it to force the rename.
 ### Export Configuration
 `POST /api/config/export` (instance admin for the default organization, tenant
 manager for a selected tenant, or an API token bound to the selected
-organization with `settings:read`)
+organization with both `settings:read` and `settings:write`)
 Request body:
 ```json
 { "passphrase": "use-a-strong-passphrase" }
 ```
 Returns an encrypted export bundle in `data`. Passphrases must be at least 12 characters.
-The archive can contain provider and SSO secrets; `settings:read` does not make
-its contents safe to share. Follow the [installation, organisation and access
+The archive can contain provider and SSO secrets, so a token that only has
+`settings:read` gets HTTP 403 with `requiredScope` `settings:write`. Keep the
+archive private. Follow the [installation, organisation and access
 checks](MIGRATION.md#confirm-organisation-and-access) before exporting or importing.
 
 ### Import Configuration

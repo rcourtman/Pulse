@@ -32,7 +32,7 @@ func (h *configExportHold) unblock() { h.once.Do(func() { close(h.release) }) }
 func newHeldConfigExportRouter(t *testing.T) (*Router, *config.Config, *httptest.Server, *configExportHold) {
 	t.Helper()
 	cfg := newTestConfigWithTokens(t,
-		newTokenRecord(t, logStreamToken, []string{config.ScopeSettingsRead}, nil),
+		newTokenRecord(t, logStreamToken, []string{config.ScopeSettingsRead, config.ScopeSettingsWrite}, nil),
 		newTokenRecord(t, logStreamControl, []string{config.ScopeWildcard}, nil))
 	cfg.AuthUser = "operator"
 	t.Setenv("PULSE_DATA_DIR", cfg.DataPath)

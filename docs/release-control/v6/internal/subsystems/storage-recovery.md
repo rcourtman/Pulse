@@ -10980,3 +10980,8 @@ recovery data, and the recovery session, are unchanged.
 ### Single sign-on finishes in the browser that started it (25 December 2026)
 
 Recovery sign-in and recovery data are unchanged.
+
+### Token scopes for a configuration export (25 December 2026)
+
+An API token needs `settings:read` and `settings:write` to export a configuration. The archive
+format, its encryption, what it contains and how it is restored are unchanged.

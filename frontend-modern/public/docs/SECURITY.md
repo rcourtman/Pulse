@@ -360,7 +360,8 @@ authority. Check the [organisation and access requirements](docs/MIGRATION.md#co
 before exporting or replacing settings.
 
 For automation, create a dedicated token in **API Access** with `settings:read`
-for export, or `settings:write` for import. Use the [private-file export
+and `settings:write` for export, or `settings:write` for import. An export holds
+saved passwords and keys, so a token that can only read settings is refused. Use the [private-file export
 example](#usage) below; do not paste a token or export passphrase into a command.
 An organization-bound token can transfer only its selected organization, not
 the whole instance. Signing in as an administrator does not enlarge an
@@ -610,8 +611,8 @@ the API guide's transport settings and a separately verified private CA where
 necessary, never `--insecure`. Do not share unredacted infrastructure responses,
 credential files or configuration exports.
 
-For an encrypted configuration export, use a separate `settings:read` token in
-the header file. Prepare the private request file without placing the
+For an encrypted configuration export, use a separate token with `settings:read`
+and `settings:write` in the header file. Prepare the private request file without placing the
 passphrase in a command. This preserves an existing regular file and stops
 before the editor if a path is symlinked, not a regular file, or preparation
 fails. Use a trusted home directory; these checks do not protect against
@@ -675,8 +676,8 @@ creation as success. Do not repeat an uncertain request just to obtain a clean
 response. Keep the passphrase separate from the export. Remove the temporary
 request file when no longer needed; do not include it in a diagnostics archive.
 
-Configuration export accepts a token with `settings:read`; import accepts a
-token with `settings:write`. Both `X-API-Token` and `Authorization: Bearer`
+Configuration export needs a token with both `settings:read` and
+`settings:write`. Import accepts a token with `settings:write`. Both `X-API-Token` and `Authorization: Bearer`
 forms are supported, and organization-bound tokens can transfer only the
 organization selected by the request.
 
@@ -688,8 +689,8 @@ API tokens can be scoped to limit access. Available canonical scopes:
 |---|---|
 | `monitoring:read` | Read resource data, metrics, charts |
 | `monitoring:write` | Update metadata, trigger discovery |
-| `settings:read` | Read configuration, export |
-| `settings:write` | Modify settings, import, manage nodes |
+| `settings:read` | Read configuration |
+| `settings:write` | Modify settings, import, manage nodes. With `settings:read`: export |
 | `audit:read` | Read audit log entries |
 | `ai:execute` | Run AI operations and view Patrol findings |
 | `ai:chat` | Existing Pulse Mobile chat access until retirement on 31 March 2027 (in-app chat is retired) |

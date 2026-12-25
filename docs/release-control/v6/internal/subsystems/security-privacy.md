@@ -6297,3 +6297,12 @@ its 90 days when Pulse loads it. Proof: `internal/api/session_max_age_test.go`.
 `internal/api/oidc_login_binding.go` ties an OIDC login to an HttpOnly cookie, so a callback link sent to
 somebody else cannot sign them in to another account. SAML already did this.
 Proof: `internal/api/oidc_login_binding_test.go`.
+
+### An export needs a token that can change settings (25 December 2026)
+
+A configuration export holds every saved password and key. `requiredScopes` in
+`internal/api/config_transfer_authorization.go` therefore asks an API token for `settings:read` and
+`settings:write`. A token with only `settings:write` was refused before and still is. Both scopes
+are checked again before the archive is sent. Sessions, sign-in proxies, Basic credentials and
+recovery are unchanged.
+Proof: `TestConfigExportRequiresSettingsReadAndWriteScopes`, `config_transfer_authorization_test.go`.
