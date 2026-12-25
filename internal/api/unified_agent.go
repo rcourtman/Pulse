@@ -23,6 +23,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity"
 	"github.com/rcourtman/pulse-go-rewrite/internal/updates"
+	"github.com/rcourtman/pulse-go-rewrite/internal/updatesignature"
 	"github.com/rs/zerolog/log"
 )
 
@@ -84,6 +85,13 @@ func handleDownloadInstallScriptCommon(w http.ResponseWriter, req *http.Request,
 
 	signature, sigErr := readReleaseAssetSignature(scriptPath)
 	sshSignature, sshSigErr := readReleaseAssetSSHSignature(scriptPath)
+	if sigErr == nil && !updatesignature.FileMatchesSidecar(scriptPath) {
+		// The in-app updater in v6.11.0 and earlier replaced the script but left
+		// the previous release's signatures beside it. An agent installer that
+		// receives one refuses to finish, so send none.
+		sigErr = fmt.Errorf("signature beside %s belongs to another version", scriptPath)
+		signature, sshSignature = "", ""
+	}
 	if (sigErr != nil || sshSigErr != nil) && isPublishedReleaseAssetVersion(serverVersion) {
 		// The local agent installer is present but its detached signatures are not
 		// (e.g. an install from before the installer deployed the sidecars). Serve
@@ -427,7 +435,7 @@ func (r *Router) proxyAgentHelperFromGitHub(w http.ResponseWriter, req *http.Req
 	}
 	client := r.installScriptClient
 	if client == nil {
-		client = &http.Client{Timeout: 5 * time.Minute}
+		client = &http.Client{Timeout: releaseAssetFetchTimeout}
 	}
 	if req.Method == http.MethodHead && r.serveReleaseAssetMetadata(w, req, client, assetURL) {
 		return
@@ -546,7 +554,7 @@ func (r *Router) proxyAgentRunnerFromGitHub(w http.ResponseWriter, req *http.Req
 	}
 	client := r.installScriptClient
 	if client == nil {
-		client = &http.Client{Timeout: 5 * time.Minute}
+		client = &http.Client{Timeout: releaseAssetFetchTimeout}
 	}
 	if req.Method == http.MethodHead && r.serveReleaseAssetMetadata(w, req, client, assetURL) {
 		return
@@ -690,9 +698,7 @@ func (r *Router) proxyAgentBinaryFromGitHub(w http.ResponseWriter, req *http.Req
 
 	client := r.installScriptClient
 	if client == nil {
-		client = &http.Client{
-			Timeout: 5 * time.Minute,
-		}
+		client = &http.Client{Timeout: releaseAssetFetchTimeout}
 	}
 
 	if req.Method == http.MethodHead && r.serveReleaseAssetMetadata(w, req, client, githubURL) {
@@ -822,6 +828,10 @@ var (
 	// releaseAssetMetadataTimeout is how long GitHub may take to answer the
 	// requests behind a HEAD. It stays below the 10 seconds install.ps1 waits.
 	releaseAssetMetadataTimeout = 7 * time.Second
+	// releaseAssetFetchTimeout is how long GitHub may take to send one binary.
+	// With the wait for a slot it stays below the 5 minutes installers allow, so
+	// they hear that GitHub was the problem instead of giving up on Pulse.
+	releaseAssetFetchTimeout = 4 * time.Minute
 )
 
 var errProxiedReleaseAssetsBusy = errors.New("too many release assets are being proxied")

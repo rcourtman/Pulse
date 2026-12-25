@@ -6,9 +6,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
+	"github.com/rcourtman/pulse-go-rewrite/internal/updatesignature"
 	"github.com/rs/zerolog/log"
 )
 
@@ -63,6 +66,169 @@ func syncDirectory(dir string) {
 	_ = handle.Sync()
 }
 
+// agentScripts are the installers this server hands to other machines.
+var agentScripts = []string{
+	"install-container-agent.sh",
+	"install-docker.sh",
+	"install.sh",
+	"install.ps1",
+}
+
+// signatureSuffixes name the detached signatures kept beside a release file.
+var signatureSuffixes = []string{".sig", ".sshsig"}
+
+// replaceSignedScript installs a script together with its detached signatures.
+// The old signatures go first: an attempt that stops part way leaves a script
+// without a signature, never one with another release's signature, which
+// installers refuse.
+func replaceSignedScript(srcDir, destDir, script string) error {
+	dest := filepath.Join(destDir, script)
+	if err := removeSignatures(dest); err != nil {
+		return err
+	}
+	if err := replaceInstalledFile(filepath.Join(srcDir, script), dest, 0755); err != nil {
+		return err
+	}
+	for _, suffix := range signatureSuffixes {
+		src := filepath.Join(srcDir, script+suffix)
+		if _, err := os.Stat(src); err != nil {
+			continue
+		}
+		if err := replaceInstalledFile(src, dest+suffix, 0644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func removeSignatures(path string) error {
+	for _, suffix := range signatureSuffixes {
+		if err := os.Remove(path + suffix); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("remove old signature: %w", err)
+		}
+	}
+	return nil
+}
+
+// backupAgentScripts copies the installed agent scripts and their signatures.
+func backupAgentScripts(installRoot, backupDir string) error {
+	srcDir := filepath.Join(installRoot, "scripts")
+	destDir := filepath.Join(backupDir, "scripts")
+	for _, script := range agentScripts {
+		if _, err := os.Stat(filepath.Join(srcDir, script)); err != nil {
+			continue
+		}
+		if err := os.MkdirAll(destDir, 0755); err != nil {
+			return err
+		}
+		if err := replaceSignedScript(srcDir, destDir, script); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// restoreAgentFiles makes the agent files match a restored server. Agents of
+// the version being left are removed, because the restored server would hand
+// out their helpers beside its own agent. It fetches its own release instead.
+// Nothing here fails the restore: the server itself matters more.
+func restoreAgentFiles(backupDir, installRoot, leavingVersion string) {
+	destDir := filepath.Join(installRoot, "scripts")
+	for _, script := range agentScripts {
+		if _, err := os.Stat(filepath.Join(backupDir, "scripts", script)); err == nil {
+			if err := replaceSignedScript(filepath.Join(backupDir, "scripts"), destDir, script); err != nil {
+				log.Warn().Err(err).Str("script", script).Msg("Failed to restore agent script")
+			}
+			continue
+		}
+		// Backups made before v6.12.0 hold no scripts, and the updater that
+		// made them left the older signatures beside the newer script.
+		installed := filepath.Join(destDir, script)
+		if _, err := os.Stat(installed); err == nil && !updatesignature.FileMatchesSidecar(installed) {
+			if err := removeSignatures(installed); err != nil {
+				log.Warn().Err(err).Str("script", script).Msg("Failed to remove outdated script signature")
+			}
+		}
+	}
+
+	if leavingVersion == "" {
+		return
+	}
+	for _, agent := range installedAgents(installRoot) {
+		if agentidentity.Validate(agent.files[0], leavingVersion, agent.target) != nil {
+			continue
+		}
+		for _, file := range agent.files {
+			if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+				log.Warn().Err(err).Str("path", file).Msg("Failed to remove agent file of the version being left")
+			}
+		}
+	}
+}
+
+// installedAgent is one platform's agent on this server. files starts with the
+// agent and includes its helper, action runner, aliases and signatures.
+type installedAgent struct {
+	target string
+	files  []string
+}
+
+func installedAgents(installRoot string) []installedAgent {
+	binDir := filepath.Join(installRoot, "bin")
+	entries, err := os.ReadDir(binDir)
+	if err != nil {
+		return nil
+	}
+	var agents []installedAgent
+	for _, entry := range entries {
+		target, ok := strings.CutPrefix(entry.Name(), "pulse-agent-")
+		if !ok || !entry.Type().IsRegular() || strings.HasPrefix(target, "helper-") || strings.HasPrefix(target, "runner-") {
+			continue
+		}
+		target = strings.TrimSuffix(target, ".exe")
+		if strings.Contains(target, ".") {
+			continue
+		}
+		agent := installedAgent{target: target, files: []string{filepath.Join(binDir, entry.Name())}}
+		for _, name := range []string{
+			entry.Name(), "pulse-agent-" + target, "pulse-agent-helper-" + target, "pulse-agent-runner-" + target,
+		} {
+			for _, suffix := range append([]string{""}, signatureSuffixes...) {
+				path := filepath.Join(binDir, name+suffix)
+				if _, err := os.Lstat(path); err == nil && !slices.Contains(agent.files, path) {
+					agent.files = append(agent.files, path)
+				}
+			}
+		}
+		agents = append(agents, agent)
+	}
+	return agents
+}
+
+// unusedAgentsHint names agents left by earlier versions, which this server no
+// longer hands out, for somebody who has to free disk space. It is empty when
+// there are none.
+func unusedAgentsHint(installRoot, currentVersion string) string {
+	var bytes int64
+	var targets []string
+	for _, agent := range installedAgents(installRoot) {
+		if agentidentity.Validate(agent.files[0], currentVersion, agent.target) == nil {
+			continue
+		}
+		targets = append(targets, agent.target)
+		for _, file := range agent.files {
+			if info, err := os.Lstat(file); err == nil && info.Mode().IsRegular() {
+				bytes += info.Size()
+			}
+		}
+	}
+	if len(targets) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Agents from an earlier version, which Pulse no longer uses, take up %s in %s. You can delete the pulse-agent files for: %s",
+		formatUpdateBytes(bytes), filepath.Join(installRoot, "bin"), strings.Join(targets, ", "))
+}
+
 // deployAgentFiles installs the agent installation scripts and the agent
 // binaries this server hands to remote hosts. A file that cannot be written
 // fails the update: a server that reports the new version while serving
@@ -74,19 +240,13 @@ func deployAgentFiles(extractDir, installRoot string) error {
 		if err := os.MkdirAll(destScriptsDir, 0755); err != nil {
 			log.Warn().Err(err).Msg("Failed to create scripts directory")
 		} else {
-			agentScripts := []string{
-				"install-container-agent.sh",
-				"install-docker.sh",
-				"install.sh",
-				"install.ps1",
-			}
 			deployed := 0
 			for _, script := range agentScripts {
 				srcPath := filepath.Join(scriptsDir, script)
 				if _, err := os.Stat(srcPath); err != nil {
 					continue
 				}
-				if err := replaceInstalledFile(srcPath, filepath.Join(destScriptsDir, script), 0755); err != nil {
+				if err := replaceSignedScript(scriptsDir, destScriptsDir, script); err != nil {
 					return fmt.Errorf("install agent script %s: %w", script, err)
 				}
 				deployed++

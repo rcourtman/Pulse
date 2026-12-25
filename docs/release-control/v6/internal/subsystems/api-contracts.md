@@ -16194,3 +16194,10 @@ status and adds `X-Pulse-Agent-Unavailable: release-fetch-failed`; its body name
 file, the complete archive and `/docs/UNIFIED_AGENT`. One time limit covers the checksum and
 both signatures behind a `HEAD`. Proof: `unified_agent_more_test.go`,
 `unified_agent_offline_preflight_test.go`.
+
+### Installer signatures and download time limits (25 December 2026)
+
+`GET /install.sh` and `/install.ps1` send signature headers only when the local signature matches
+the local script. The body is unchanged. Fetching a release file from GitHub ends after 4 minutes,
+so the installer still gets the server's reason within its own 5 minutes. `Retry-After` on a busy
+download is unchanged. Proof: `unified_agent_test.go`.

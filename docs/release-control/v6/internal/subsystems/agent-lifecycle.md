@@ -13406,3 +13406,17 @@ server installer says when agents for other platforms have to come from GitHub. 
 earlier version do not count as installed.
 Proof: `unified_agent_more_test.go`, `unified_agent_offline_preflight_test.go`,
 `update_http_test.go`, `build_release_assets_test.go`.
+
+### Installing agents after an update and while Pulse is busy (25 December 2026)
+
+An update from inside Pulse replaces `scripts/install.sh` and `scripts/install.ps1` together with
+their `.sig` and `.sshsig` files, or removes the old signatures when the archive has none. The
+server also leaves the signature headers out when a local installer does not match its own
+signature, because updaters up to v6.11.0 left the old ones behind. An installer that receives no
+signature installs the agent and skips only the copy it keeps for uninstalling. A signature that
+is sent is still checked, and a wrong one still stops the installer.
+
+`scripts/install.sh` and `scripts/install.ps1` wait and ask again, at most 10 times, when Pulse
+refuses an agent, helper or runner download with a `Retry-After` of 1 to 99 seconds. The server
+gives up on GitHub after 4 minutes, before the 5 minutes an installer waits.
+Proof: `unified_agent_test.go`, `install_files_test.go`, `install_sh_test.go`, `install_ps1_test.go`.

@@ -216,15 +216,15 @@ function Get-ResponseHeaderValue {
 # Turns a failed download into steps when Pulse reported that it has no usable copy of
 # the agent and could not get it from GitHub. Only the fixed code is trusted; the
 # wording is this script's own. Returns "" for any other failure.
-function Get-ReleaseFetchHelp {
+function Get-FailedResponseHeader {
     param(
         $ErrorRecord,
-        [string]$AssetName
+        [string]$Name
     )
 
-    $code = ""
+    $value = ""
     $exception = $ErrorRecord.Exception
-    while ($null -ne $exception -and [string]::IsNullOrWhiteSpace($code)) {
+    while ($null -ne $exception -and [string]::IsNullOrWhiteSpace($value)) {
         $headers = $null
         if ($exception.PSObject.Properties["Response"] -and $null -ne $exception.Response) {
             $headers = $exception.Response.Headers
@@ -232,10 +232,30 @@ function Get-ReleaseFetchHelp {
         if ($null -ne $headers) {
             # Windows PowerShell and PowerShell 7 use different header types.
             # Both have GetValues, which throws or returns nothing when absent.
-            try { $code = [string](@($headers.GetValues("X-Pulse-Agent-Unavailable"))[0]) } catch { $code = "" }
+            try { $value = [string](@($headers.GetValues($Name))[0]) } catch { $value = "" }
         }
         $exception = $exception.InnerException
     }
+    return $value
+}
+
+# Pulse sends only a few different agent files at once and asks the rest to come
+# back. Returns the seconds to wait, or 0 when the failure is something else.
+function Get-RetryAfterSeconds {
+    param($ErrorRecord)
+
+    $value = Get-FailedResponseHeader -ErrorRecord $ErrorRecord -Name "Retry-After"
+    if ($value -match '^[1-9][0-9]?$') { return [int]$value }
+    return 0
+}
+
+function Get-ReleaseFetchHelp {
+    param(
+        $ErrorRecord,
+        [string]$AssetName
+    )
+
+    $code = Get-FailedResponseHeader -ErrorRecord $ErrorRecord -Name "X-Pulse-Agent-Unavailable"
     if ($code -ne "release-fetch-failed") {
         return ""
     }
@@ -1338,39 +1358,51 @@ try {
         Exit 1
     }
 
-    $downloadMetadata = Invoke-WithOptionalInsecureTls -AllowInsecure $Insecure -CustomCaCertificate $CustomCaCertificate -Action {
-        # Download with timeout
-        $webClient = New-Object System.Net.WebClient
+    $downloadAttempt = 0
+    while ($true) {
         try {
-            $webClient.Headers.Add("User-Agent", "PulseInstaller/1.0")
+            $downloadMetadata = Invoke-WithOptionalInsecureTls -AllowInsecure $Insecure -CustomCaCertificate $CustomCaCertificate -Action {
+                # Download with timeout
+                $webClient = New-Object System.Net.WebClient
+                try {
+                    $webClient.Headers.Add("User-Agent", "PulseInstaller/1.0")
 
-            # Set up async download with timeout
-            $downloadTask = $webClient.DownloadFileTaskAsync($DownloadUrl, $TempPath)
-            if (-not $downloadTask.Wait($DownloadTimeoutSec * 1000)) {
-                $webClient.CancelAsync()
-                throw "Download timed out after $DownloadTimeoutSec seconds"
-            }
-            if ($downloadTask.IsFaulted) {
-                throw $downloadTask.Exception.InnerException
-            }
+                    # Set up async download with timeout
+                    $downloadTask = $webClient.DownloadFileTaskAsync($DownloadUrl, $TempPath)
+                    if (-not $downloadTask.Wait($DownloadTimeoutSec * 1000)) {
+                        $webClient.CancelAsync()
+                        throw "Download timed out after $DownloadTimeoutSec seconds"
+                    }
+                    if ($downloadTask.IsFaulted) {
+                        throw $downloadTask.Exception.InnerException
+                    }
 
-            # Prefer the same-download headers if Windows exposes them; otherwise
-            # retain the HEAD metadata captured immediately before download.
-            $downloadChecksum = Get-ResponseHeaderValue -Headers $webClient.ResponseHeaders -Name "X-Checksum-Sha256"
-            $downloadSshSignature = Get-ResponseHeaderValue -Headers $webClient.ResponseHeaders -Name $InstallerSignatureHeaderName
-            if (-not [string]::IsNullOrWhiteSpace($downloadChecksum)) {
-                $serverChecksum = $downloadChecksum
-            }
-            if (-not [string]::IsNullOrWhiteSpace($downloadSshSignature)) {
-                $serverSshSignature = $downloadSshSignature
-            }
+                    # Prefer the same-download headers if Windows exposes them; otherwise
+                    # retain the HEAD metadata captured immediately before download.
+                    $downloadChecksum = Get-ResponseHeaderValue -Headers $webClient.ResponseHeaders -Name "X-Checksum-Sha256"
+                    $downloadSshSignature = Get-ResponseHeaderValue -Headers $webClient.ResponseHeaders -Name $InstallerSignatureHeaderName
+                    if (-not [string]::IsNullOrWhiteSpace($downloadChecksum)) {
+                        $serverChecksum = $downloadChecksum
+                    }
+                    if (-not [string]::IsNullOrWhiteSpace($downloadSshSignature)) {
+                        $serverSshSignature = $downloadSshSignature
+                    }
 
-            @{
-                Checksum = $serverChecksum
-                SshSignature = $serverSshSignature
+                    @{
+                        Checksum = $serverChecksum
+                        SshSignature = $serverSshSignature
+                    }
+                } finally {
+                    $webClient.Dispose()
+                }
             }
-        } finally {
-            $webClient.Dispose()
+            break
+        } catch {
+            $retryAfter = Get-RetryAfterSeconds -ErrorRecord $_
+            if ($retryAfter -eq 0 -or $downloadAttempt -ge 10) { throw }
+            $downloadAttempt++
+            Write-Host "Pulse is busy sending agents to other machines. Trying again in $retryAfter seconds ($downloadAttempt of 10)..." -ForegroundColor Yellow
+            Start-Sleep -Seconds $retryAfter
         }
     }
     if ($downloadMetadata -and -not [string]::IsNullOrWhiteSpace($downloadMetadata.Checksum)) {

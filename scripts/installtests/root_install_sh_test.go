@@ -588,6 +588,37 @@ func TestRootInstallLocalArchiveSelectsItsOwnVersionForEveryEdition(t *testing.T
 	}
 }
 
+func TestRootInstallScriptNamesUnusedAgentsWhenSpaceIsShort(t *testing.T) {
+	binDir := filepath.Join(t.TempDir(), "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"pulse-agent-linux-amd64":        "\x00[[pulse-agent-release:v1:v6.12.0]]\x00",
+		"pulse-agent-windows-amd64.exe":  "\x00[[pulse-agent-release:v1:v6.11.0]]\x00",
+		"pulse-agent-linux-arm64":        "\x00[[pulse-agent-release:v1:v6.11.0]]\x00",
+		"pulse-agent-linux-arm64.sig":    "signature",
+		"pulse-agent-helper-linux-arm64": strings.Repeat("x", 4096),
+		"pulse-agent-helper-linux-amd64": strings.Repeat("x", 4096),
+	} {
+		if err := os.WriteFile(filepath.Join(binDir, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script := "set -euo pipefail\nprint_info() { echo \"$*\"; }\n" + extractRootInstallShellFunction(t, "bytes_to_human") + "\n" +
+		extractRootInstallShellFunction(t, "print_unused_agents_hint") + `
+CURRENT_VERSION="$2" print_unused_agents_hint "$1"`
+	for version, want := range map[string]string{
+		"v6.12.0": "Agents from an earlier version, which Pulse no longer uses, take up 4KB in " + binDir + ". You can delete the pulse-agent files for: linux-arm64 windows-amd64\n",
+		"unknown": "",
+	} {
+		out, err := exec.Command("bash", "-c", script, "test", filepath.Dir(binDir), version).CombinedOutput()
+		if err != nil || string(out) != want {
+			t.Errorf("%s: got %q, %v; want %q", version, out, err, want)
+		}
+	}
+}
+
 func TestRootInstallScriptReportsSpaceBelowTenGigabytesInMegabytes(t *testing.T) {
 	script := extractRootInstallShellFunction(t, "bytes_to_human") + `
 		for n in 512 2048 $((1900 * 1048576)) $((9 * 1073741824)) $((20 * 1073741824)); do bytes_to_human "$n"; done

@@ -246,6 +246,27 @@ get_directory_size_bytes() {
     printf '%s\n' $((used_kb * 1024))
 }
 
+# Agents left by an earlier version are never handed out again. Name them only
+# when space is short, because telling versions apart means reading each file.
+print_unused_agents_hint() {
+    local bin_dir="${1:-$INSTALL_DIR}/bin" current="${CURRENT_VERSION:-}" agent target file size
+    local bytes=0 targets=""
+
+    [[ "$current" =~ ^v[0-9] ]] || return 0
+    for agent in "$bin_dir"/pulse-agent-{linux,darwin,freebsd,windows}-*; do
+        [[ -f "$agent" && ! -L "$agent" ]] || continue
+        case "$agent" in *.sig|*.sshsig) continue ;; esac
+        if LC_ALL=C grep -aqF "[[pulse-agent-release:v1:${current}]]" "$agent"; then continue; fi
+        target=${agent##*/pulse-agent-}
+        for file in "$agent" "$bin_dir/pulse-agent-helper-$target" "$bin_dir/pulse-agent-runner-$target"; do
+            if [[ -f "$file" ]] && size=$(wc -c < "$file" 2>/dev/null); then bytes=$((bytes + size)); fi
+        done
+        targets+=" ${target%.exe}"
+    done
+    [[ -n "$targets" ]] || return 0
+    print_info "Agents from an earlier version, which Pulse no longer uses, take up $(bytes_to_human "$bytes") in $bin_dir. You can delete the pulse-agent files for:$targets"
+}
+
 ensure_update_disk_headroom() {
     local temp_path="${1:-/tmp}"
     local install_path="${2:-$INSTALL_DIR}"
@@ -286,6 +307,7 @@ ensure_update_disk_headroom() {
             print_error "Not enough free disk space to stage the Pulse update"
             print_info "The same filesystem backs $temp_path and $install_path"
             print_info "Available: $(bytes_to_human "$temp_free_bytes"), required: $(bytes_to_human "$combined_required_bytes")"
+            print_unused_agents_hint "$install_path"
             print_info "Free disk space and retry the update"
             return 1
         fi
@@ -302,6 +324,7 @@ ensure_update_disk_headroom() {
     if (( install_free_bytes < install_required_bytes )); then
         print_error "Not enough free disk space in $install_path to apply the Pulse update"
         print_info "Available: $(bytes_to_human "$install_free_bytes"), required: $(bytes_to_human "$install_required_bytes")"
+        print_unused_agents_hint "$install_path"
         print_info "Free disk space under $install_path and retry the update"
         return 1
     fi

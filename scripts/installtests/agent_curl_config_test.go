@@ -459,7 +459,7 @@ func TestAgentInstallerEveryCurlCallDisablesDefaultConfigFirst(t *testing.T) {
 			t.Errorf("curl must ignore default config with first-option -q, including on legacy hosts: %s", line)
 		}
 	}
-	if count != 16 {
+	if count != 14 {
 		t.Fatalf("curl inventory unexpectedly incomplete: %d", count)
 	}
 	t.Logf("all %d installer curl calls use first-option -q (including preflight arrays)", count)

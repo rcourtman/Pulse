@@ -10392,6 +10392,17 @@ the label "Open Summary", only in builds that show Summary, as it already does f
 `/software-updates`. Elsewhere the link is left out. Proof:
 `frontend-modern/src/components/__tests__/whatsNewModel.test.ts`.
 
+### Agent files when going back a version (25 December 2026)
+
+A backup made by an update from inside Pulse includes the agent installers and their signatures.
+Going back restores them, and removes agents, helpers and runners of the version being left, so
+the server fetches its own version when one is needed. A backup from v6.11.0 or earlier has no
+installers. Then the installed ones stay, without signatures that do not match them.
+
+Agents of other versions in `bin/` are not deleted by an update. When there is not enough space,
+the update screen and the server installer name them and the space they take.
+Proof: `install_files_test.go`, `root_install_sh_test.go`.
+
 ## Release-body updater ownership (30 September 2026)
 
 Each executable `/bin/update --version` example in a published body must carry

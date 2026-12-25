@@ -10960,3 +10960,9 @@ release left in `bin/`, and answers `HEAD` for a published agent from its signed
 metadata. When GitHub does not deliver a file, the response says how to add it, with a link
 from `internal/api/docs_links.go`, within one time limit. Settings, history, backups and recovery routes are unchanged.
 Proof: `unified_agent_more_test.go`.
+
+### Installer signatures after an update (25 December 2026)
+
+`internal/api/unified_agent.go` leaves out an installer signature that does not match the script,
+and gives up on GitHub after 4 minutes. Settings, history, backups and recovery routes are
+unchanged. Proof: `unified_agent_test.go`.

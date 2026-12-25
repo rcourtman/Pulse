@@ -909,7 +909,7 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 
 	tempDir, err := m.createUpdateTempDir(ctx, minUpdateTempFreeBytes)
 	if err != nil {
-		tempErr := fmt.Errorf("failed to create temp directory: %w", err)
+		tempErr := withUnusedAgentsHint(fmt.Errorf("failed to create temp directory: %w", err))
 		m.updateStatus("error", 10, "Failed to create temp directory", tempErr)
 		runErr = tempErr
 		return tempErr
@@ -991,6 +991,7 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 	extractRequiredBytes := extractBytes + updateExtractSafetyBytes
 	extractDir, fallbackExtractRoot, err := m.prepareUpdateExtractionDir(ctx, tempDir, extractRequiredBytes)
 	if err != nil {
+		err = withUnusedAgentsHint(err)
 		m.updateStatus("error", 40, "Not enough disk space to extract update", err)
 		runErr = err
 		return runErr
@@ -1060,7 +1061,7 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 	// Create backup
 	backupPath, err := m.createBackup(ctx)
 	if err != nil {
-		backupErr := fmt.Errorf("failed to create backup: %w", err)
+		backupErr := withUnusedAgentsHint(fmt.Errorf("failed to create backup: %w", err))
 		m.updateStatus("error", 60, "Failed to create backup", backupErr)
 		runErr = backupErr
 		return runErr
@@ -2206,6 +2207,11 @@ func (m *Manager) createBackup(ctx context.Context) (string, error) {
 		}
 	}
 
+	if err := backupAgentScripts(pulseDir, stagedDir); err != nil {
+		log.Warn().Err(err).Msg("Failed to backup agent scripts")
+		_ = os.RemoveAll(filepath.Join(stagedDir, "scripts"))
+	}
+
 	// Backup the pulse binary itself. Without it there is nothing to roll back
 	// to, so the update must not go ahead.
 	binaryPath, err := m.serverBinaryPath()
@@ -2394,7 +2400,7 @@ func (m *Manager) RollbackToBackup(ctx context.Context, req RollbackRequest) err
 		return err
 	}
 
-	if err := m.restoreBackup(backupDir); err != nil {
+	if err := m.restoreBackup(backupDir, currentInfo.Version); err != nil {
 		restoreErr := fmt.Errorf("failed to restore backup: %w", err)
 		m.updateStatus("error", 40, "Failed to restore backup", restoreErr)
 		runErr = restoreErr
@@ -2439,7 +2445,7 @@ func (m *Manager) verifyBackupBinary(ctx context.Context, backupDir, version str
 }
 
 // restoreBackup restores from a backup
-func (m *Manager) restoreBackup(backupDir string) error {
+func (m *Manager) restoreBackup(backupDir, leavingVersion string) error {
 	pulseDir := os.Getenv("PULSE_INSTALL_DIR")
 	if pulseDir == "" {
 		pulseDir = "/opt/pulse"
@@ -2494,6 +2500,8 @@ func (m *Manager) restoreBackup(backupDir string) error {
 			return fmt.Errorf("failed to restore .env: %w", err)
 		}
 	}
+
+	restoreAgentFiles(backupDir, pulseDir, leavingVersion)
 
 	// Restore the pulse binary
 	binaryPath, err := m.serverBinaryPath()
@@ -2967,6 +2975,27 @@ func ensureUpdatePathHasFreeSpace(ctx context.Context, path string, requiredByte
 	)
 }
 
+var errNotEnoughUpdateSpace = errors.New("not enough disk space")
+
+// withUnusedAgentsHint adds what can be deleted when an update ran out of space.
+func withUnusedAgentsHint(err error) error {
+	if !errors.Is(err, errNotEnoughUpdateSpace) {
+		return err
+	}
+	current, versionErr := GetCurrentVersion()
+	if versionErr != nil {
+		return err
+	}
+	version, versionErr := ParseVersion(current.Version)
+	if versionErr != nil || !version.IsPublishedReleaseAssetVersion() {
+		return err
+	}
+	if hint := unusedAgentsHint("/opt/pulse", current.Version); hint != "" {
+		return fmt.Errorf("%w. %s", err, hint)
+	}
+	return err
+}
+
 func selectUpdateRootWithSpace(ctx context.Context, candidates []string, requiredBytes int64) (string, error) {
 	return selectUpdateRootWithSpaceStrategy(ctx, candidates, requiredBytes, false)
 }
@@ -3054,7 +3083,7 @@ func selectUpdateRootWithSpaceStrategy(ctx context.Context, candidates []string,
 	if len(parts) == 0 {
 		return "", fmt.Errorf("no writable update directories available")
 	}
-	return "", fmt.Errorf("need %s free, candidates: %s", formatUpdateBytes(requiredBytes), strings.Join(parts, "; "))
+	return "", fmt.Errorf("%w: need %s free, candidates: %s", errNotEnoughUpdateSpace, formatUpdateBytes(requiredBytes), strings.Join(parts, "; "))
 }
 
 func cleanupStaleUpdateTempDirs(now time.Time) {
@@ -3121,7 +3150,7 @@ func (m *Manager) prepareUpdateExtractionDir(ctx context.Context, tempDir string
 	}
 	fallbackExtractRoot, fallbackErr := m.createUpdateTempDir(ctx, requiredBytes)
 	if fallbackErr != nil {
-		return "", "", fmt.Errorf("insufficient disk space for update extraction: %w", err)
+		return "", "", fmt.Errorf("insufficient disk space for update extraction: %w", fallbackErr)
 	}
 	log.Info().
 		Str("downloadTempDir", tempDir).
@@ -3178,6 +3207,7 @@ func (m *Manager) estimateUpdateBackupBytes() (int64, error) {
 	paths := []string{
 		filepath.Join(pulseDir, ".env"),
 		filepath.Join(pulseDir, "VERSION"),
+		filepath.Join(pulseDir, "scripts"),
 	}
 	for _, dir := range []string{"data", "config"} {
 		if path := filepath.Join(pulseDir, dir); !holdsRuntimeData(path) {

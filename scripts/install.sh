@@ -379,6 +379,25 @@ release_file_missing() {
     [[ "$code" == "release-fetch-failed" ]]
 }
 
+# Usage: download_from_pulse <saved headers> <url> <curl options...>
+# Pulse sends only a few different agent files at once and asks the rest to come
+# back. Returns curl's status. Before 7.75, curl -f saves no headers from a
+# refusal, so an older curl does not wait here.
+download_from_pulse() {
+    local headers_path="$1" url="$2" status retry_after attempt=0
+    shift 2
+    while true; do
+        status=0
+        curl -q "$@" "$url" || status=$?
+        [[ "$status" -eq 22 && "$attempt" -lt 10 ]] || return "$status"
+        retry_after="$(final_response_header_value "$headers_path" "Retry-After" 2>/dev/null || true)"
+        [[ "$retry_after" =~ ^[1-9][0-9]?$ ]] || return "$status"
+        attempt=$((attempt + 1))
+        log_info "Pulse is busy sending agents to other machines. Trying again in ${retry_after} seconds (${attempt} of 10)..."
+        sleep "$retry_after"
+    done
+}
+
 # Usage: release_file_missing_help <file name with platform>
 release_file_missing_help() {
     printf 'The Pulse server has no usable copy of %s and could not get it from GitHub. Let the Pulse server reach github.com and release-assets.githubusercontent.com, or add the agents for every platform to it by hand, then try again. Steps: %s/docs/UNIFIED_AGENT#agents-on-a-different-platform-from-the-pulse-server' \
@@ -579,6 +598,7 @@ decode_base64_to_file() {
 verify_download_signature() {
     local target_path="$1"
     local signature_header="$2"
+    local subject="${3:-the downloaded agent binary}"
 
     if ! has_pinned_installer_signature_key; then
         return 0
@@ -603,7 +623,7 @@ verify_download_signature() {
         -I "$INSTALL_SIGNATURE_IDENTITY" \
         -n "$INSTALL_SIGNATURE_NAMESPACE" \
         -s "$signature_file" < "$target_path" >/dev/null 2>&1; then
-        fail "Cryptographic signature verification failed for the downloaded agent binary." "$EXIT_SIGNATURE_FAILED"
+        fail "Cryptographic signature verification failed for ${subject}." "$EXIT_SIGNATURE_FAILED"
     fi
 
     json_event "download" "signature_ok" "Binary signature verified"
@@ -6868,7 +6888,7 @@ save_connection_info() {
             [[ -n "$SERVER_FINGERPRINT" ]] && download_args+=(--server-fingerprint "$SERVER_FINGERPRINT")
             if installer_signature=$("$lifecycle_binary" "${download_args[@]}" 2>/dev/null) &&
                [[ -n "$installer_signature" ]]; then
-                verify_download_signature "$installer_tmp" "$installer_signature"
+                verify_download_signature "$installer_tmp" "$installer_signature" "the copy of the installer kept for uninstalling"
                 installer_source="$installer_tmp"
             fi
         fi
@@ -8260,7 +8280,7 @@ DOWNLOAD_URL="${PULSE_URL}/download/${BINARY_NAME}?${DOWNLOAD_QUERY}"
 log_info "Downloading agent from ${DOWNLOAD_URL}..."
 
 download_status=0
-curl -q "${CURL_ARGS[@]}" "$DOWNLOAD_URL" || download_status=$?
+download_from_pulse "$TMP_HEADERS" "$DOWNLOAD_URL" "${CURL_ARGS[@]}" || download_status=$?
 case "$download_status" in
     0) ;;
     35|51|60|77|83|91)
@@ -8271,9 +8291,11 @@ case "$download_status" in
         fi
         download_http_code="$(sed -n 's/^HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$TMP_HEADERS" | tail -1)"
         case "$download_http_code" in
-            503) fail "${PULSE_URL} answered, but could not supply the agent for ${ARCH_PARAM} (HTTP ${download_http_code}). Pulse downloads an agent it does not have from GitHub, so check that the Pulse server can reach github.com. The Pulse log gives the exact reason." "$EXIT_DOWNLOAD_FAILED" ;;
+            503) fail "${PULSE_URL} answered, but could not supply the agent for ${ARCH_PARAM} (HTTP ${download_http_code}). Pulse downloads an agent it does not have from GitHub, so check that the Pulse server can reach github.com. If you are installing on several machines at once, wait a minute and try again. The Pulse log gives the exact reason." "$EXIT_DOWNLOAD_FAILED" ;;
         esac
         fail "${PULSE_URL} answered, but not with the agent (HTTP ${download_http_code:-error}). Check that this is the address you open Pulse on, including the port. If it is, the Pulse log gives the reason." "$EXIT_DOWNLOAD_FAILED" ;;
+    28)
+        fail "The agent did not arrive from ${PULSE_URL} in time. Check that this machine can reach that address, and that the connection is not very slow. If Pulse does not have this agent, it may still be waiting for GitHub: the Pulse log says so. Then try again." "$EXIT_DOWNLOAD_FAILED" ;;
     *)
         fail "Could not download the agent from ${PULSE_URL}. Check that this is the address you open Pulse on, including the port, and that this machine can reach it." "$EXIT_DOWNLOAD_FAILED" ;;
 esac
@@ -8314,7 +8336,7 @@ download_verified_privileged_helper() {
 
     helper_url="${PULSE_URL}/download/${PRIVILEGED_HELPER_BINARY_NAME}?${DOWNLOAD_QUERY}"
     log_info "Downloading typed privileged helper from ${helper_url}..."
-    if ! curl -q "${helper_curl_args[@]}" "$helper_url"; then
+    if ! download_from_pulse "$helper_headers" "$helper_url" "${helper_curl_args[@]}"; then
         if release_file_missing "$helper_headers" "$helper_url"; then
             fail "$(release_file_missing_help "${PRIVILEGED_HELPER_BINARY_NAME}-${ARCH_PARAM}") The safe profile was not installed." "$EXIT_DOWNLOAD_FAILED"
         fi
@@ -8365,7 +8387,7 @@ download_verified_action_runner() {
 
     runner_url="${PULSE_URL}/download/${ACTION_RUNNER_BINARY_NAME}?${DOWNLOAD_QUERY}"
     log_info "Downloading typed action runner from ${runner_url}..."
-    if ! curl -q "${runner_curl_args[@]}" "$runner_url"; then
+    if ! download_from_pulse "$runner_headers" "$runner_url" "${runner_curl_args[@]}"; then
         if release_file_missing "$runner_headers" "$runner_url"; then
             fail "$(release_file_missing_help "${ACTION_RUNNER_BINARY_NAME}-${ARCH_PARAM}") The existing runner and collector were not changed." "$EXIT_DOWNLOAD_FAILED"
         fi
