@@ -148,9 +148,34 @@ describe('useAlertScheduleState', () => {
     result.setCooldownMinutes('999');
     result.setCooldownMaxAlerts('50');
     expect(cooldown()).toMatchObject({ minutes: 120, maxAlerts: 10 });
+  });
 
-    expect(getAlertScheduleTimezoneOptions('America/Detroit')[0]).toBe('America/Detroit');
-    expect(getAlertScheduleTimezoneOptions('UTC').filter((tz) => tz === 'UTC')).toHaveLength(1);
+  it('offers every time zone the browser knows, and keeps a saved one it does not', () => {
+    const options = getAlertScheduleTimezoneOptions('UTC');
+    expect(options).toEqual(expect.arrayContaining(Intl.supportedValuesOf('timeZone')));
+    expect(options).toEqual(expect.arrayContaining(['Europe/Bucharest', 'America/Edmonton']));
+    expect(options.filter((zone) => zone === 'UTC')).toHaveLength(1);
+    expect(new Set(options).size).toBe(options.length);
+
+    expect(getAlertScheduleTimezoneOptions('Etc/GMT+5')[0]).toBe('Etc/GMT+5');
+    expect(getAlertScheduleTimezoneOptions('')[0]).toBe('UTC');
+  });
+
+  it('still offers the saved time zone when the browser has no list', () => {
+    const supportedValuesOf = Intl.supportedValuesOf;
+    try {
+      Object.defineProperty(Intl, 'supportedValuesOf', { configurable: true, value: undefined });
+      expect(getAlertScheduleTimezoneOptions('Europe/Bucharest')).toEqual([
+        'Europe/Bucharest',
+        'UTC',
+      ]);
+    } finally {
+      Object.defineProperty(Intl, 'supportedValuesOf', {
+        configurable: true,
+        writable: true,
+        value: supportedValuesOf,
+      });
+    }
   });
 
   it('sorts out-of-order escalation levels ascending by delay and skips no-op sorts', () => {

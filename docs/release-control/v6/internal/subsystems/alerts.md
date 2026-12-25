@@ -4379,6 +4379,10 @@ invented open minute or permission to send during a continuous schedule.
 `TestQuietHoursOvernightSelectedCalendarDays` checks overnight day selection.
 Quiet-hours location fallback is read-only; configuration updates own the
 location cache, including when public suppression helpers run concurrently.
+The settings page offers `UTC` and every zone the browser lists, not a list of its
+own. Saving quiet hours in a zone the server cannot load turns them off, and browsers use
+names some systems do not ship (`Asia/Calcutta`), so `pkg/server` links `time/tzdata`.
+`pkg/server/timezone_test.go` checks those names.
 `Manager.QuietHoursNotificationPolicy` exposes an immutable read-only snapshot
 to the notification owner before it takes queue or per-alert delivery locks.
 Initial admission and queued replay share civil-clock/category semantics,

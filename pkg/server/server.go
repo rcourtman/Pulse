@@ -18,6 +18,9 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	// Browsers name some time zones in ways many systems no longer ship, such
+	// as Asia/Calcutta. Quiet hours in a zone Go cannot load are turned off.
+	_ "time/tzdata"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"

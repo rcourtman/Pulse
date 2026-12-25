@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "23e2d7a98e36c9bf4ce147d51823170fb8fc6e80",
+  "verified_at": "2026-12-25T20:35:24Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/useAlertScheduleState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/useAlertScheduleState.ts": "34a9e9d914260598bc7e24bf6a2b7cf48f9d42b9aa0080181129d6a782a0b47a"
+  },
+  "routes": [
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "The whole app in headless Chromium, light theme, with the browser's zone set to Asia/Calcutta, against Pulse servers built from the parent commit and from this commit. The machine has no Asia/Calcutta in its own zone files.",
+    "Before: 70 zones, without Europe/Bucharest or America/Edmonton. Quiet hours were turned on and saved, but the server stored them turned off, logged an unknown time zone, and the page showed Disabled after a reload.",
+    "After: 419 zones, with both. The server stored quiet hours turned on, logged no zone error, and the page showed Enabled with Asia/Calcutta after a reload.",
+    "No page errors and no sideways page scroll at either width. The four captures taken after the reload were opened and compared.",
+    "Not covered: dark theme, the open list as drawn by the operating system, a real phone. Firefox and WebKit were checked earlier with the same page source in a test page, not in the whole app."
+  ],
+  "interactions": [
+    "Signed in, opened Alerts > Schedule, turned quiet hours on, saved, and reloaded.",
+    "After only: chose Europe/Bucharest, saved, reloaded, and read the same zone back from the server and the page."
+  ]
+}
