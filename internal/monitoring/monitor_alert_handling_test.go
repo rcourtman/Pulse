@@ -1562,7 +1562,7 @@ func TestMonitorDelayedPartialResolutionKeepsDestinationRecovery(t *testing.T) {
 					t.Fatalf("wrong recovery occurrence: %+v", got)
 				}
 				seenRecovery = true
-			case "":
+			case "alert":
 				if seenFiring || !got.Alerts[0].StartTime.Equal(current.StartTime) {
 					t.Fatalf("wrong firing occurrence: %+v", got)
 				}
