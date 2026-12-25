@@ -3185,7 +3185,7 @@ for automation.
 
 ### Target Management
 
-- `GET /api/availability-targets` (admin, `settings:read`) - List configured targets and latest probe status. The ping token of a push check is left out for a token without `settings:write`.
+- `GET /api/availability-targets` (admin, `settings:read`) - List configured targets and latest probe status.
 - `POST /api/availability-targets` (admin, `settings:write`) - Add a target.
 - `PUT /api/availability-targets/{id}` (admin, `settings:write`) - Update a target.
 - `DELETE /api/availability-targets/{id}` (admin, `settings:write`) - Remove a target.
