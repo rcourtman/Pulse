@@ -10149,8 +10149,9 @@ process cannot overwrite the replacement. `internal/monitoring/monitor_host_agen
 proves stable-ID reuse, overlap handoff, clone-safety vetoes, duplicate cleanup,
 and the live-generation guard.
 
-Docker reporting can still fork to a token-scoped record during that
-re-enrollment. Monitoring then removes the older Docker host record, its
+Docker reporting continues the old record under the new token during that
+re-enrollment (see "A reinstalled Docker agent keeps its host's ID"). When the agent ID
+changed too, it forks to another record. Monitoring then removes the older Docker host record, its
 containers, token binding, queued command and offline alert when machine ID
 and equivalent hostname match and its last report is no later than token
 creation plus one of that record's own health windows. The agent's own host
@@ -11975,8 +11976,8 @@ Proof: `internal/api/platform_connection_secret_address_test.go`.
 
 `acknowledgeDockerCommand` refuses a token other than the one recorded for the command's
 host. Each report records its token before a command is handed out, so an agent whose
-token was replaced still matches. Such an agent has a host record with a new ID, and its
-acknowledgement under its own agent ID is now accepted. Hosts without a recorded token
+token was replaced still matches. An agent whose host record has another ID may
+acknowledge under its own agent ID. Hosts without a recorded token
 accept any caller the route admits. Proof: `docker_command_token_test.go`.
 
 ### Temperature reads check the host name first (24 December 2026)
@@ -12037,3 +12038,28 @@ runs through the pool's name, or when that pool is `rpool`, which Proxmox create
 own disk is ZFS. `local` on ext4 no longer shows or repeats another pool's faults.
 
 Proof: `TestMatchZFSPoolForStorageKeepsLocalMatches`.
+
+### A reinstalled Docker agent keeps its host's ID (25 December 2026)
+
+A Docker report with a new token continues the record that has the same agent ID, machine
+ID and hostname, so container IDs, schedules and alerts survive. Those three are the
+agent's own claims, so `dockerHostHandoverFor` never hands over a record that still
+reports: until then the agent has a separate record. A token created after the record's
+last report, give or take one health window, needs more than one window of silence. Any
+other token needs more than three, must come from Pulse's installer and must be newer than
+the record's own, both ages known. When the agent has several earlier records, all must
+qualify, and the one with the plain ID is kept. These prevent it: a token used elsewhere,
+an identity conflict, a command under way on the separate record, a separate record that
+went unheard too, a status-only report, or no network cards to compare with the record's.
+A record whose cards share no address is another machine, which
+`supersedeStaleDockerHostDuplicates` removes under its usual token rule once it is silent.
+It treats a silent record the same way when the agent already has the plain ID, and leaves
+other records with the same agent ID alone.
+
+The offline alert waits up to four health windows while the same agent reports under a
+later token. The handover cancels the old agent's queued command, releases its token and
+forgets the ID's report streams, as does a first report after a restart from a process the
+saved order had retired. A report whose token no longer owns the record is refused.
+Removal blocks still apply.
+
+Proof: `docker_host_token_replacement_test.go`.

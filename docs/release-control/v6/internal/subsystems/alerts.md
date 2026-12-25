@@ -6726,3 +6726,10 @@ Rounding had stored 60 seconds after any alert setting was saved. A window kept
 while grouping is off is saved too, since `enabled: false` alone stops grouping.
 The slider moves in half minutes, so 30 seconds can be chosen again.
 Proof: `alertsConfigurationModel.snapshot.test.ts`.
+
+### A reinstalled Docker host is awaited before it is called offline (25 December 2026)
+
+While `dockerHostAwaitingHandover` holds, a silent Docker host gets
+`HandleDockerHostAwaited` instead of `HandleDockerHostOffline`. Its container alerts stay
+open and pending container runs start over, but nothing counts towards its offline alert.
+Proof: `TestDockerContainerSustainedForRunRestartsAfterReportingLeaseExpires`.
