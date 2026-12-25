@@ -50,3 +50,15 @@ func TestPatrolSeedDoesNotInventVMwareGuestState(t *testing.T) {
 		t.Errorf("seed does not say the backups are unknown:\n%s", seed)
 	}
 }
+
+func TestTriageAlertTypeOfAConditionIsNotDiskUsage(t *testing.T) {
+	t.Parallel()
+	for alertType, want := range map[string]string{
+		"backup-storage-incident": "Health Risk", "storage-incident": "Health Risk", "disk-health": "Health Risk", "disk-wearout": "Health Risk",
+		"disk": "High Disk Usage", "backup-age": "Backup Risk",
+	} {
+		if got := triageFlagLabel(TriageFlag{Category: triageAlertCategory(alertType), Metric: triageAlertMetric(alertType)}); got != want {
+			t.Errorf("%s is labelled %q, want %q", alertType, got, want)
+		}
+	}
+}

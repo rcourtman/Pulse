@@ -914,6 +914,8 @@ func triageMapAnomalySeverity(anomaly baseline.AnomalyReport) (string, bool) {
 func triageAlertCategory(alertType string) string {
 	typ := strings.ToLower(strings.TrimSpace(alertType))
 	switch {
+	case triageAlertReportsCondition(typ):
+		return "health"
 	case strings.Contains(typ, "cpu"), strings.Contains(typ, "memory"):
 		return "performance"
 	case strings.Contains(typ, "disk"), strings.Contains(typ, "storage"):
@@ -925,9 +927,23 @@ func triageAlertCategory(alertType string) string {
 	}
 }
 
+// triageAlertReportsCondition is true for alert types that name storage but
+// report its condition, such as a failed backup server job or a worn disk.
+// Read as capacity, they reached the model as "High Disk Usage".
+func triageAlertReportsCondition(typ string) bool {
+	switch typ {
+	case "storage-incident", "backup-storage-incident", "storage-topology", "disk-health", "disk-wearout", "disktemperature":
+		return true
+	default:
+		return false
+	}
+}
+
 func triageAlertMetric(alertType string) string {
 	typ := strings.ToLower(strings.TrimSpace(alertType))
 	switch {
+	case triageAlertReportsCondition(typ):
+		return ""
 	case strings.Contains(typ, "cpu"):
 		return "cpu"
 	case strings.Contains(typ, "memory"):
