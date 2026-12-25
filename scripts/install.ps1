@@ -213,6 +213,35 @@ function Get-ResponseHeaderValue {
     return ""
 }
 
+# Turns a failed download into steps when Pulse reported that it has no usable copy of
+# the agent and could not get it from GitHub. Only the fixed code is trusted; the
+# wording is this script's own. Returns "" for any other failure.
+function Get-ReleaseFetchHelp {
+    param(
+        $ErrorRecord,
+        [string]$AssetName
+    )
+
+    $code = ""
+    $exception = $ErrorRecord.Exception
+    while ($null -ne $exception -and [string]::IsNullOrWhiteSpace($code)) {
+        $headers = $null
+        if ($exception.PSObject.Properties["Response"] -and $null -ne $exception.Response) {
+            $headers = $exception.Response.Headers
+        }
+        if ($null -ne $headers) {
+            # Windows PowerShell and PowerShell 7 use different header types.
+            # Both have GetValues, which throws or returns nothing when absent.
+            try { $code = [string](@($headers.GetValues("X-Pulse-Agent-Unavailable"))[0]) } catch { $code = "" }
+        }
+        $exception = $exception.InnerException
+    }
+    if ($code -ne "release-fetch-failed") {
+        return ""
+    }
+    return "The Pulse server has no usable copy of $AssetName and could not get it from GitHub. Let the Pulse server reach github.com and release-assets.githubusercontent.com, or add the agents for every platform to it by hand, then try again. Steps: $Url/docs/UNIFIED_AGENT#agents-on-a-different-platform-from-the-pulse-server"
+}
+
 function Test-ValidUrl {
     param([string]$TestUrl)
     if ([string]::IsNullOrWhiteSpace($TestUrl)) { return $false }
@@ -1272,7 +1301,9 @@ function Invoke-AgentDownloadPreflight {
 
         Write-InstallerEvent -Phase "preflight" -Code "agent_download_available" -Message "Agent download is available for $ArchParam." -ExitCode 0
     } catch {
-        Write-InstallerEvent -Phase "preflight" -Code "agent_download_unavailable" -Message "Agent download is not available for $ArchParam at $Uri. $_" -ExitCode 11
+        $unavailable = Get-ReleaseFetchHelp -ErrorRecord $_ -AssetName "pulse-agent-$ArchParam.exe"
+        if (-not $unavailable) { $unavailable = "Agent download is not available for $ArchParam at $Uri. $_" }
+        Write-InstallerEvent -Phase "preflight" -Code "agent_download_unavailable" -Message $unavailable -ExitCode 11
         Exit 11
     }
 }
@@ -1351,8 +1382,13 @@ try {
 
 } catch {
     Cleanup
-    # WebClient wraps the real reason in "One or more errors occurred".
-    Show-Error "Failed to download agent: $($_.Exception.GetBaseException().Message)"
+    $downloadHelp = Get-ReleaseFetchHelp -ErrorRecord $_ -AssetName "pulse-agent-$ArchParam.exe"
+    if ($downloadHelp) {
+        Show-Error $downloadHelp
+    } else {
+        # WebClient wraps the real reason in "One or more errors occurred".
+        Show-Error "Failed to download agent: $($_.Exception.GetBaseException().Message)"
+    }
     if (-not $NonInteractive) {
         Write-Host ""
         Write-Host "Press Enter to exit..." -ForegroundColor Yellow

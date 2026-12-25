@@ -78,10 +78,11 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 
 This release makes updates safer, but the version you already run carries out the update to this one. Take a [full backup](https://github.com/rcourtman/Pulse/blob/v6.11.0/docs/MIGRATION.md#full-state-recovery) first.
 
-- **Containers with about 1 GB of memory:** an update started inside Pulse can still freeze the container. Follow the [low-memory update steps](https://github.com/rcourtman/Pulse/blob/v6.11.0/docs/AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host) instead.
+- **Containers with about 1 GB of memory:** the Community update is now about a fifth of its earlier size, so an update started inside Pulse should finish. On Pulse Pro it can still freeze the container. Follow the [low-memory update steps](https://github.com/rcourtman/Pulse/blob/v6.11.0/docs/AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host) instead.
 - **Pulse data inside `/opt/pulse`:** do not use **Roll back** while v6.11.0 or earlier is running. It can delete your settings and history. The usual `/etc/pulse` folder is not affected.
-- **Slow connections:** an update that takes more than about 5 minutes to download can fail, which leaves the old version running. Update once with the server installer.
+- **Slow connections:** a download that takes more than about 5 minutes can fail, which leaves the old version running. This now needs a connection slower than about 0.25 MB per second, or 1 MB per second on Pulse Pro. Update once with the server installer.
 - **Docker hosts:** let the Pulse agent update before you update containers from Pulse. The new agent restores most containers that an older agent left half updated. If one is still stopped, start it by hand.
+- **Community servers without GitHub access:** the download for one platform now carries only the agent for that platform. If you monitor other platforms, use the complete archive `pulse-v6.12.0.tar.gz` with the server installer. It needs about 2 GB of free disk space.
 - **Agents that stay on an old version:** run the command from **Agent Doctor** once on that machine. This applies mostly to Windows and to Linux agents that use the privileged helper.
 
 ### Sign-in and permission changes in v6.12.0

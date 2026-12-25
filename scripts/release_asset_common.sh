@@ -130,12 +130,36 @@ pulse_release_link_windows_agent_aliases() {
     local suffix=""
 
     for target in windows-amd64 windows-arm64 windows-386; do
+        [[ -f "${dir}/pulse-agent-${target}.exe" ]] || continue
         for suffix in "" .sig .sshsig; do
             ln -sf \
                 "pulse-agent-${target}.exe${suffix}" \
                 "${dir}/pulse-agent-${target}${suffix}"
         done
     done
+}
+
+# Print the one agent target a public server archive carries, or nothing when the
+# archive carries every target.
+#
+# In-app updaters up to v6.11 download the whole archive within five minutes and
+# unpack it into whichever folder has the most room, often a RAM-backed /tmp. An
+# archive with every agent is about 300 MB and unpacks to about 800 MB, which
+# exhausts a 1 GB container. The server fetches agents for other targets from
+# the same release on demand, and pulse-v<version>.tar.gz holds all of them for
+# offline use. The Pro image is built from the Pro archives alone unless the Pro
+# build also hands it a complete archive, so they stay complete until that build
+# sets PULSE_RELEASE_PLATFORM_ONLY_PRO_ARCHIVES=true.
+pulse_release_server_archive_agent_target() {
+    local archive_name=""
+    archive_name="$(basename "$1")"
+
+    if [[ "${archive_name}" =~ ^pulse-v.+-(linux-(amd64|arm64|armv7|armv6|386))\.tar\.gz$ ]]; then
+        printf '%s\n' "${BASH_REMATCH[1]}"
+    elif [[ "${PULSE_RELEASE_PLATFORM_ONLY_PRO_ARCHIVES:-false}" == "true" &&
+        "${archive_name}" =~ ^pulse-pro-v.+-(linux-(amd64|arm64|armv7|armv6|386))\.tar\.gz$ ]]; then
+        printf '%s\n' "${BASH_REMATCH[1]}"
+    fi
 }
 
 pulse_release_stage_server_archive() {
@@ -145,9 +169,12 @@ pulse_release_stage_server_archive() {
     local version="$4"
     local agent_binary_dir="$5"
     local rendered_installers_dir="$6"
+    local only_target=""
     local target=""
     local src=""
     local dest=""
+
+    only_target="$(pulse_release_server_archive_agent_target "${archive_path}")"
 
     if [[ ${#PULSE_RELEASE_AGENT_TARGETS[@]} -eq 0 ]]; then
         echo "Error: PULSE_RELEASE_AGENT_TARGETS is empty." >&2
@@ -167,6 +194,7 @@ pulse_release_stage_server_archive() {
     install -m 0755 "${server_binary}" "${staging_dir}/bin/pulse"
 
     for target in "${PULSE_RELEASE_AGENT_TARGETS[@]}"; do
+        [[ -z "${only_target}" || "${target}" == "${only_target}" ]] || continue
         src="${agent_binary_dir}/pulse-agent-${target}"
         dest="${staging_dir}/bin/pulse-agent-${target}"
         if [[ "${target}" == windows-* ]]; then
@@ -176,11 +204,13 @@ pulse_release_stage_server_archive() {
         install -m 0755 "${src}" "${dest}"
     done
     for target in "${PULSE_RELEASE_AGENT_HELPER_TARGETS[@]}"; do
+        [[ -z "${only_target}" || "${target}" == "${only_target}" ]] || continue
         src="${agent_binary_dir}/pulse-agent-helper-${target}"
         dest="${staging_dir}/bin/pulse-agent-helper-${target}"
         install -m 0755 "${src}" "${dest}"
     done
     for target in "${PULSE_RELEASE_AGENT_RUNNER_TARGETS[@]}"; do
+        [[ -z "${only_target}" || "${target}" == "${only_target}" ]] || continue
         src="${agent_binary_dir}/pulse-agent-runner-${target}"
         dest="${staging_dir}/bin/pulse-agent-runner-${target}"
         install -m 0755 "${src}" "${dest}"
@@ -273,6 +303,9 @@ pulse_release_collect_checksum_files() {
         fi
         if [[ -f "secure-runtime-compiler-provenance.sigstore.json" ]]; then
             checksum_files+=( secure-runtime-compiler-provenance.sigstore.json )
+        fi
+        if compgen -G "pulse-agent-darwin-*" > /dev/null; then
+            checksum_files+=( pulse-agent-darwin-* )
         fi
         if compgen -G "pulse-agent-freebsd-*" > /dev/null; then
             checksum_files+=( pulse-agent-freebsd-* )
