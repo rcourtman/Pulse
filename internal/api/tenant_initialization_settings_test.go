@@ -125,10 +125,12 @@ func TestTenantInitializationSettingsSaveReachesAdmittedMonitor(t *testing.T) {
 	}
 	// The save must complete while initialization is held. Router settings
 	// reload also visits every monitor while holding its settings-cache lock;
-	// waiting for construction there would block unrelated HTTP requests.
+	// waiting for construction there would block unrelated HTTP requests. A
+	// blocked save cannot finish before the release below, however long this
+	// waits, so the limit only has to outlast a busy host.
 	select {
 	case <-saved:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("instance settings propagation waited for another tenant's initializer")
 	}
 	if rec.Code != http.StatusOK {
@@ -160,7 +162,7 @@ func TestTenantInitializationSettingsSaveReachesAdmittedMonitor(t *testing.T) {
 	}()
 	select {
 	case <-readDone:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		releaseOnce.Do(func() { close(release) })
 		<-readDone
 		t.Fatal("settings propagation blocked the unrelated live tenant's reads")
