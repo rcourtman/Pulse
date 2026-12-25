@@ -29,9 +29,6 @@ import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentat
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
-  PATROL_CHECKS_UPDATE,
-  PATROL_WAITS_FOR_ANOTHER,
-  patrolWaitsForAnother,
   PATROL_UPDATES_REFRESH_MS,
   canUpdateNow,
   describePatrolUpdateSchedule,
@@ -40,6 +37,11 @@ import {
   suggestedPatrolUpdateSchedule,
 } from './PatrolUpdateFields';
 import { PatrolUpdateGap } from './PatrolUpdateGap';
+import {
+  PATROL_CHECKS_UPDATE,
+  PATROL_WAITS_FOR_ANOTHER,
+  patrolWaitsForAnother,
+} from './patrolUpdateHold';
 import { usePatrolResourceName } from './usePatrolResourceName';
 import { patrolBehindOnSecurity } from './patrolRoundsPresentation';
 import {

@@ -4345,7 +4345,11 @@ a new API state machine, queue contract, or verification-accounting field.
    approval-required plans land as `pending_approval`, and retries with the same
    deterministic action identity must return the existing audit without
    rewinding an approved, executing, or terminal record or duplicating its
-   lifecycle events. MCP, CLI, and UI consumers may
+   lifecycle events. `plan.preflight.targetName` keeps the name the target had
+   when it was planned, outside the plan hash. When the target's ID no longer
+   resolves, as after a container update that replaced it, action reads return
+   that name in `resource` with an empty type. A target that resolves keeps its
+   current name. MCP, CLI, and UI consumers may
    adapt this payload, but they must not become the source of truth for action
    planning semantics.
    The plan/decision/execution lifecycle itself is transport-independent and

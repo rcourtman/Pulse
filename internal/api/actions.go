@@ -896,6 +896,11 @@ func projectActionAudit(record unified.ActionAuditRecord, registry *unified.Reso
 				break
 			}
 		}
+	} else if preflight := record.Plan.Preflight; preflight != nil && preflight.TargetName != "" {
+		projection.Resource = &actionResourcePresentation{
+			ID:   unified.CanonicalResourceID(record.Request.ResourceID),
+			Name: preflight.TargetName,
+		}
 	}
 	if record.Plan.PredictedBlastRadius != nil {
 		projection.BlastRadius = make([]actionResourcePresentation, 0, len(record.Plan.PredictedBlastRadius))
@@ -905,6 +910,8 @@ func projectActionAudit(record unified.ActionAuditRecord, registry *unified.Reso
 				entry.ID = unified.CanonicalResourceID(affected.ID)
 				entry.Name = strings.TrimSpace(affected.Name)
 				entry.Type = resourceapi.ContractType(*affected)
+			} else if projection.Resource != nil && affectedID == record.Request.ResourceID {
+				entry.Name = projection.Resource.Name
 			}
 			projection.BlastRadius = append(projection.BlastRadius, entry)
 		}

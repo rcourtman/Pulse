@@ -9,6 +9,20 @@ const [resources, setResources] = createSignal<Resource[]>([]);
 const [loading, setLoading] = createSignal(false);
 const [error, setError] = createSignal(false);
 const refetch = vi.fn(async () => []);
+const { patrolHold } = vi.hoisted(() => ({
+  patrolHold: {
+    current: undefined as undefined | { label: string; detail: string; held: boolean },
+  },
+}));
+vi.mock('@/stores/patrolUpdates', () => ({
+  patrolUpdatesStore: { use: () => undefined, forResource: () => patrolHold.current },
+}));
+vi.mock('@solidjs/router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@solidjs/router')>()),
+  A: (props: { href: string; children: unknown }) => (
+    <a href={props.href}>{props.children as never}</a>
+  ),
+}));
 vi.mock('@/features/platformPage/RecordOwnerLink', () => ({ RecordOwnerLink: () => null }));
 const { planAction, getAction } = vi.hoisted(() => ({ planAction: vi.fn(), getAction: vi.fn() }));
 vi.mock('@/api/resourceActions', () => ({ ResourceActionsAPI: { planAction, getAction } }));
@@ -27,6 +41,7 @@ vi.mock('@/hooks/useResources', () => ({
 afterEach(() => {
   cleanup();
   planAction.mockReset();
+  patrolHold.current = undefined;
   syncSessionPresentationPolicy({
     requiresAuth: false,
     settingsCapabilities: { infrastructureRead: true } as never,
@@ -92,6 +107,21 @@ describe('Installing updates from the page', () => {
     expect(screen.getByRole('dialog', { name: 'Review' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close review' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('says what Patrol decided before somebody installs by hand', async () => {
+    patrolHold.current = {
+      label: 'Patrol stopped',
+      detail: 'Patrol stopped after a failed update.',
+      held: true,
+    };
+    setResources([waiting()]);
+    render(() => <SoftwareUpdates />);
+    expect(screen.getByRole('row', { name: /Web server.*Patrol stopped/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
+    expect(await screen.findByText(/Patrol stopped after a failed update/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Patrol' })).toHaveAttribute('href', '/patrol');
+    expect(screen.getByRole('button', { name: 'Install updates on Web server' })).toBeEnabled();
   });
 
   it('shows why the server refused', async () => {

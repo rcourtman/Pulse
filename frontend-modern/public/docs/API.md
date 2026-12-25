@@ -840,6 +840,7 @@ Response:
   "planHash": "sha256:...",
   "preflight": {
     "target": "vm:42",
+    "targetName": "web-42",
     "currentState": "web-42 is warning",
     "intendedChange": "Restart the VM",
     "dryRunAvailable": false,

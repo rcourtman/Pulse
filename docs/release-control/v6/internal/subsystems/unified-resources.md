@@ -1700,6 +1700,11 @@ verification remain in the recorded outcome section. The review header uses the
 shared action-state presentation, so rejected actions remain identifiable even
 without an execution receipt. The rejected-state regression and live
 completed/rejected deep-link browser proof cover these historical journeys.
+`ActionPreflight.TargetName` records what the target was called at planning, so a
+container that its own update replaced keeps its name in Actions. The presentation
+takes the kind from the ID when the read has no type. The Docker table's Updates
+cell shows `PatrolUpdateMark` under an available image: whether Patrol keeps the
+container updated, has stopped, or is holding the update back.
 
 Docker container writable/root layer bytes describe image composition, not
 used/total filesystem capacity, and cannot populate `ResourceMetrics.Disk`.
