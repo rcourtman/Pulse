@@ -681,7 +681,7 @@ const mapResourceStatusToTriad = (
 // The Healthy / Attention / Offline chip a row is counted under. A running
 // container is healthy only when its own dot is green: a failing or starting
 // health check, a failing availability check or many restarts need attention.
-const dockerResourceStatusTriad = (
+export const dockerResourceStatusTriad = (
   resource: Resource,
   getNotice: DockerStaleNoticeReader = getDockerStaleNotice,
 ): Exclude<DockerResourceStatusFilter, 'all'> | 'unknown' => {

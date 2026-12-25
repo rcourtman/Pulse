@@ -151,7 +151,6 @@ describe('platform resource table drawers', () => {
         emptyIcon={<span />}
         emptyTitle="No systems"
         emptyDescription="No systems"
-        showToolbar={false}
       />
     ));
 
@@ -228,7 +227,6 @@ describe('platform resource table drawers', () => {
         emptyIcon={<span />}
         emptyTitle="No hosts"
         emptyDescription="No hosts"
-        showToolbar={false}
       />
     ));
 
@@ -290,7 +288,6 @@ describe('platform resource table drawers', () => {
         emptyIcon={<span />}
         emptyTitle="No clusters"
         emptyDescription="No clusters"
-        showToolbar={false}
       />
     ));
 

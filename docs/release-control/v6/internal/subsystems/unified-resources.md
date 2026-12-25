@@ -12003,8 +12003,12 @@ making it taller: the word on wide screens, an icon with the same accessible tex
 on phones.
 Proof: `internal/monitoring/monitor_ha_maintenance_test.go`.
 
-### The Machines Attention filter counts open alerts (25 December 2026)
+### Host table Attention filters count open alerts (25 December 2026)
 
-A machine with an open, unacknowledged alert is listed under Attention instead of Healthy,
-from the same alerts that tint its row. Offline machines stay under Offline.
-Proof: `AgentsMachinesTable.test.tsx`.
+On Machines and Docker Swarm hosts, a host with an open, unacknowledged alert is listed under
+Attention instead of Healthy, from the same alerts that tint its row. Offline hosts stay under
+Offline. Both tables use `createHostOpenAlertCheck` (`hostRowAlerts.ts`).
+The TrueNAS systems, vSphere hosts and Kubernetes clusters tables have no search or status
+filter: their overview pages never showed one.
+Proof: `AgentsMachinesTable.test.tsx`, `DockerHostsTable.test.tsx`,
+`platformOverviewLayout.guardrails.test.ts`.

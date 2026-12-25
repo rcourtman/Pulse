@@ -13,6 +13,7 @@ import { TableCell, TableRow } from '@/components/shared/Table';
 import { getSimpleStatusIndicator } from '@/utils/status';
 import { getAlertsForUnifiedResource } from '@/utils/alerts';
 import {
+  createHostOpenAlertCheck,
   describeHostRowStatus,
   getHostRowAlertPresentation,
 } from '@/features/platformPage/hostRowAlerts';
@@ -51,6 +52,7 @@ import type { Disk } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import {
   applyDockerSourceFreshness,
+  dockerResourceStatusTriad,
   getDockerHostSystemBadge,
   getDockerStaleNotice,
   hasDockerSwarmEvidence,
@@ -278,10 +280,19 @@ export const DockerHostsTable: Component<{
   const alertsEnabled = alertsActivation.detectionEnabled;
   const now = useRelativeTimeNow();
   const hostIdentities = useDockerHostIdentities();
+  const hasOpenAlert = createHostOpenAlertCheck(() => props.resources);
+  const filterResources = useDockerResourceFilter();
   const tableState = createPlatformTableFilterState({
     resources: () => props.resources,
     initialStatus: 'all' as DockerResourceStatusFilter,
-    filter: useDockerResourceFilter(),
+    filter: (resources, search, status) => {
+      const matching = filterResources(resources, search, 'all');
+      if (status === 'all') return matching;
+      return matching.filter((host) => {
+        const hostStatus = dockerResourceStatusTriad(host);
+        return (hostStatus === 'online' && hasOpenAlert(host) ? 'degraded' : hostStatus) === status;
+      });
+    },
   });
   const showSwarmColumn = createMemo(() => props.resources.some(hasDockerSwarmEvidence));
   const [selectedHostId, setSelectedHostId] = createSignal<string | null>(null);

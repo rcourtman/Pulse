@@ -277,7 +277,7 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             "`New alarms may be missing, and older alarms may still be listed. Check collection status for your vCenter connections in Settings.`",
             "ESXi host rows whose vCenter source is in an error state display **Collection error** beneath the host name",
             "while pending or unknown vCenter sightings without an error stay quiet instead of showing **Stale data**",
-            "vSphere host, datastore, network, and VM search indexes stale labels and vCenter collection-error messages.",
+            "vSphere datastore, network, and VM search indexes stale labels and vCenter collection-error messages.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, doc)
@@ -296,12 +296,7 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
         hosts_table = doc_text(
             "frontend-modern/src/features/vmware/VsphereHostsTable.tsx"
         )
-        for marker in (
-            "? 'Collection error'",
-            "notice.kind === 'error' ? 'collection error' : ''",
-        ):
-            with self.subTest(marker=marker):
-                self.assertIn(marker, hosts_table)
+        self.assertIn("? 'Collection error'", hosts_table)
 
         vmware_display = doc_text("frontend-modern/src/utils/vmwareDisplay.ts")
         for marker in (

@@ -419,10 +419,19 @@ describe('platform overview layout guardrails', () => {
     for (const source of [
       dockerPageSurfaceSource,
       kubernetesPageSurfaceSource,
-      truenasPageSurfaceSource,
       vmwarePageSurfaceSource,
     ]) {
       expect(source).toContain('showToolbar={false}');
+    }
+    // These tables only ever sit on an overview, so they carry no filter.
+    for (const source of [
+      kubernetesClustersTableSource,
+      truenasSystemsTableSource,
+      vsphereHostsTableSource,
+    ]) {
+      expect(source).not.toMatch(
+        /createPlatformTableFilterState|PlatformTableToolbar|<\w*TableFrame/,
+      );
     }
   });
 

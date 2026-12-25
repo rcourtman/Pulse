@@ -79,7 +79,6 @@ describe('KubernetesClustersTable', () => {
         emptyIcon={<span />}
         emptyTitle="No clusters"
         emptyDescription="No clusters"
-        showToolbar={false}
       />
     ));
 
@@ -132,7 +131,6 @@ describe('KubernetesClustersTable', () => {
         emptyIcon={<span />}
         emptyTitle="No clusters"
         emptyDescription="No clusters"
-        showToolbar={false}
       />
     ));
 
@@ -182,7 +180,6 @@ describe('KubernetesClustersTable', () => {
         emptyIcon={<span />}
         emptyTitle="No clusters"
         emptyDescription="No clusters"
-        showToolbar={false}
       />
     ));
     const [nodes, pods, deployments] = within(screen.getByRole('row', { name: /prod-west/ }))
@@ -215,7 +212,6 @@ describe('KubernetesClustersTable', () => {
         emptyIcon={<span />}
         emptyTitle="No clusters"
         emptyDescription="No clusters"
-        showToolbar={false}
       />
     ));
 
@@ -238,7 +234,6 @@ describe('KubernetesClustersTable', () => {
         emptyIcon={<span />}
         emptyTitle="No clusters"
         emptyDescription="No clusters"
-        showToolbar={false}
         selectedClusterId="prod-west"
         onSelectCluster={onSelectCluster}
       />
@@ -284,7 +279,6 @@ describe('KubernetesClustersTable', () => {
         emptyIcon={<span />}
         emptyTitle="No clusters"
         emptyDescription="No clusters"
-        showToolbar={false}
         selectedClusterId=""
         onSelectCluster={vi.fn()}
       />
@@ -338,7 +332,6 @@ describe('KubernetesClustersTable', () => {
         emptyIcon={<span />}
         emptyTitle="No clusters"
         emptyDescription="No clusters"
-        showToolbar={true}
       />
     ));
 
@@ -397,7 +390,6 @@ describe('KubernetesClustersTable', () => {
           emptyIcon={<span />}
           emptyTitle="No clusters"
           emptyDescription="No clusters"
-          showToolbar={false}
         />
       ));
 
@@ -465,7 +457,6 @@ describe('KubernetesClustersTable', () => {
           emptyIcon={<span />}
           emptyTitle="No clusters"
           emptyDescription="No clusters"
-          showToolbar={false}
         />
       ));
 
@@ -517,7 +508,6 @@ describe('KubernetesClustersTable', () => {
         emptyIcon={<span />}
         emptyTitle="No clusters"
         emptyDescription="No clusters"
-        showToolbar={false}
       />
     ));
 

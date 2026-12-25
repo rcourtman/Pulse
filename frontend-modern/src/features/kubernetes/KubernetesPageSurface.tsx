@@ -1120,7 +1120,6 @@ function KubernetesOverview(props: KubernetesOverviewProps) {
         emptyIcon={k8sIcon()}
         emptyTitle="No clusters reported"
         emptyDescription="Kubernetes clusters appear here once at least one agent reports cluster context."
-        showToolbar={false}
         selectedClusterId={selectedClusterId()}
         onSelectCluster={(cluster) => {
           const clusterId =

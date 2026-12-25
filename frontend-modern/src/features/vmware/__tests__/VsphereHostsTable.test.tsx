@@ -62,7 +62,6 @@ describe('VsphereHostsTable', () => {
         emptyIcon={<span />}
         emptyTitle="No hosts"
         emptyDescription="No hosts"
-        showToolbar={false}
       />
     ));
 
@@ -99,7 +98,6 @@ describe('VsphereHostsTable', () => {
         emptyIcon={<span />}
         emptyTitle="No hosts"
         emptyDescription="No hosts"
-        showToolbar={false}
       />
     ));
 
@@ -151,16 +149,6 @@ describe('VsphereHostsTable', () => {
     expect(impairedRow).not.toBeNull();
     expect(impairedRow?.querySelector('[title="degraded"]')).not.toBeNull();
     expect(container.querySelector('[data-vsphere-host-row="host-healthy"]')).not.toBeNull();
-
-    await fireEvent.click(
-      within(screen.getByRole('group', { name: 'Status' })).getByRole('button', {
-        name: /^Attention, \d+$/,
-      }),
-    );
-
-    expect(container.querySelector('[data-vsphere-host-row="host-impaired"]')).not.toBeNull();
-    expect(container.querySelector('[data-vsphere-host-row="host-healthy"]')).toBeNull();
-    expect(screen.getByText('1 of 2 hosts')).toBeInTheDocument();
   });
 
   it('shows Stale data on live stale hosts, preserves offline danger, and clears on live recovery', () => {
@@ -192,7 +180,6 @@ describe('VsphereHostsTable', () => {
         emptyIcon={<span />}
         emptyTitle="No hosts"
         emptyDescription="No hosts"
-        showToolbar={false}
       />
     ));
 
@@ -252,7 +239,6 @@ describe('VsphereHostsTable', () => {
         emptyIcon={<span />}
         emptyTitle="No hosts"
         emptyDescription="No hosts"
-        showToolbar={false}
       />
     ));
     expect(screen.queryByRole('columnheader', { name: /vCenter/ })).not.toBeInTheDocument();
@@ -265,7 +251,6 @@ describe('VsphereHostsTable', () => {
         emptyIcon={<span />}
         emptyTitle="No hosts"
         emptyDescription="No hosts"
-        showToolbar={false}
       />
     ));
     expect(screen.getByRole('columnheader', { name: /vCenter/ })).toBeInTheDocument();
@@ -284,7 +269,6 @@ describe('VsphereHostsTable', () => {
         emptyIcon={<span />}
         emptyTitle="No hosts"
         emptyDescription="No hosts"
-        showToolbar={false}
         vmScope={{ sectionId: 'vsphere-vms-section', selectedHostId: selectedId, onShow }}
       />
     ));
@@ -320,7 +304,6 @@ describe('VsphereHostsTable', () => {
         emptyIcon={<span />}
         emptyTitle="No hosts"
         emptyDescription="No hosts"
-        showToolbar={false}
       />
     ));
 
@@ -330,7 +313,7 @@ describe('VsphereHostsTable', () => {
     expect(row.querySelector('[data-row-action="true"]')).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('qualifies backend health-stale and collection-errored hosts, keeps pending and agent-only hosts healthy, and indexes error text in search', async () => {
+  it('qualifies backend health-stale and collection-errored hosts, and keeps pending and agent-only hosts healthy', async () => {
     const healthStale = makeHost({
       id: 'host-health-stale',
       name: 'esxi-health-stale.lab.local',
@@ -385,16 +368,6 @@ describe('VsphereHostsTable', () => {
 
     expect(row('host-hybrid').queryByText(/Stale data|Collection error/)).not.toBeInTheDocument();
     expect(row('host-hybrid').getByTitle('online')).toHaveClass('bg-emerald-500');
-
-    const search = screen.getByPlaceholderText('Search ESXi hosts');
-    await fireEvent.input(search, { target: { value: 'i/o timeout' } });
-    expect(container.querySelector('[data-vsphere-host-row="host-errored"]')).not.toBeNull();
-    expect(container.querySelector('[data-vsphere-host-row="host-health-stale"]')).toBeNull();
-    expect(container.querySelector('[data-vsphere-host-row="host-pending"]')).toBeNull();
-
-    await fireEvent.input(search, { target: { value: 'collection error' } });
-    expect(container.querySelector('[data-vsphere-host-row="host-errored"]')).not.toBeNull();
-    expect(container.querySelector('[data-vsphere-host-row="host-hybrid"]')).toBeNull();
   });
 
   it('ticks vSphere host stale cues live from sourceStatus.vmware.lastSeen and ignores Go zero-time', () => {
@@ -425,7 +398,6 @@ describe('VsphereHostsTable', () => {
           emptyIcon={<span />}
           emptyTitle="No hosts"
           emptyDescription="No hosts"
-          showToolbar={false}
         />
       ));
 
@@ -450,28 +422,6 @@ describe('VsphereHostsTable', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it('recovers from zero-match search and status filters via Reset filters and toolbar Clear filters', async () => {
-    const hosts = [makeHost({ id: 'esxi-01', name: 'esxi-01.lab.local' })];
-    render(() => (
-      <VsphereHostsTable
-        hosts={hosts}
-        scope={hosts}
-        emptyIcon={<span />}
-        emptyTitle="No hosts"
-        emptyDescription="No hosts"
-      />
-    ));
-
-    const search = screen.getByPlaceholderText('Search ESXi hosts');
-    await fireEvent.input(search, { target: { value: 'no-such-host-xyz' } });
-    expect(screen.getByText('No hosts match current filters')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
-    expect(screen.getByText('esxi-01.lab.local')).toBeInTheDocument();
-    expect((search as HTMLInputElement).value).toBe('');
   });
 
   it('dims retained metrics on stale and pending-error ESXi hosts while keeping live hybrid Pulse Agent host metrics undimmed', () => {
@@ -508,7 +458,6 @@ describe('VsphereHostsTable', () => {
         emptyIcon={<span />}
         emptyTitle="No hosts"
         emptyDescription="No hosts"
-        showToolbar={false}
       />
     ));
 

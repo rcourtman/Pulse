@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
+import { cleanup, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/components/Workloads/StackedMemoryBar', () => ({
@@ -90,7 +90,6 @@ describe('TrueNASSystemsTable', () => {
         emptyIcon={<span />}
         emptyTitle="No systems"
         emptyDescription="No systems"
-        showToolbar={false}
       />
     ));
     for (const [id, name] of [
@@ -115,7 +114,6 @@ describe('TrueNASSystemsTable', () => {
         emptyIcon={<span />}
         emptyTitle="No systems"
         emptyDescription="No systems"
-        showToolbar={false}
       />
     ));
     const temperatureHeader = () =>
@@ -143,7 +141,6 @@ describe('TrueNASSystemsTable', () => {
         emptyIcon={<span />}
         emptyTitle="No systems"
         emptyDescription="No systems"
-        showToolbar={false}
       />
     ));
 
@@ -196,16 +193,6 @@ describe('TrueNASSystemsTable', () => {
       ),
     ).toBeNull();
     expect(container.querySelector('[data-truenas-system-row="truenas-healthy"]')).not.toBeNull();
-
-    await fireEvent.click(
-      within(screen.getByRole('group', { name: 'Status' })).getByRole('button', {
-        name: /^Attention, \d+$/,
-      }),
-    );
-
-    expect(container.querySelector('[data-truenas-system-row="truenas-impaired"]')).not.toBeNull();
-    expect(container.querySelector('[data-truenas-system-row="truenas-healthy"]')).toBeNull();
-    expect(screen.getByText('1 of 2 systems')).toBeInTheDocument();
   });
   it("tints a system row for its pools' alerts, which carry the system hostname", () => {
     // TrueNAS pool, dataset, disk and app alerts are keyed on the child
@@ -237,7 +224,6 @@ describe('TrueNASSystemsTable', () => {
         emptyIcon={<span />}
         emptyTitle="No systems"
         emptyDescription="No systems"
-        showToolbar={false}
       />
     ));
 
@@ -268,7 +254,6 @@ describe('TrueNASSystemsTable', () => {
         emptyIcon={<span />}
         emptyTitle="No systems"
         emptyDescription="No systems"
-        showToolbar={false}
       />
     ));
 
@@ -320,16 +305,6 @@ describe('TrueNASSystemsTable', () => {
       'title',
       'No TrueNAS report for 19m — showing the last values received.',
     );
-
-    await fireEvent.click(
-      within(screen.getByRole('group', { name: 'Status' })).getByRole('button', {
-        name: /^Attention, 1$/,
-      }),
-    );
-    expect(
-      container.querySelector('[data-truenas-system-row="truenas-health-stale"]'),
-    ).not.toBeNull();
-    expect(container.querySelector('[data-truenas-system-row="truenas-fresh"]')).toBeNull();
   });
 
   it('abbreviates only a quiet source on phones and keeps the age in its own unclipped span', () => {
@@ -354,7 +329,6 @@ describe('TrueNASSystemsTable', () => {
           emptyIcon={<span />}
           emptyTitle="No systems"
           emptyDescription="No systems"
-          showToolbar={false}
         />
       ));
       const cue = (id: string) =>
@@ -418,7 +392,6 @@ describe('TrueNASSystemsTable', () => {
           emptyIcon={<span />}
           emptyTitle="No systems"
           emptyDescription="No systems"
-          showToolbar={false}
         />
       ));
 
@@ -452,28 +425,6 @@ describe('TrueNASSystemsTable', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it('recovers from zero-match filters via TrueNASTableFrame Reset filters and toolbar Clear filters', async () => {
-    const systems = [makeSystem({ id: 'nas-01', name: 'nas-01' })];
-    render(() => (
-      <TrueNASSystemsTable
-        systems={systems}
-        scope={systems}
-        emptyIcon={<span />}
-        emptyTitle="No systems"
-        emptyDescription="No systems"
-      />
-    ));
-
-    const search = screen.getByPlaceholderText('Search TrueNAS systems');
-    await fireEvent.input(search, { target: { value: 'no-such-nas-xyz' } });
-    expect(screen.getByText('No systems match current filters')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
-    expect(screen.getByText('nas-01')).toBeInTheDocument();
-    expect((search as HTMLInputElement).value).toBe('');
   });
 
   it('aligns multi-source freshness attribution, quiet pending discovery, and stale-row dimming', () => {
@@ -560,7 +511,6 @@ describe('TrueNASSystemsTable', () => {
         emptyIcon={<span />}
         emptyTitle="No systems"
         emptyDescription="No systems"
-        showToolbar={false}
       />
     ));
 

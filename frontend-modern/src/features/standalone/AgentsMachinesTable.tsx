@@ -12,7 +12,6 @@ import {
   type Component,
   type JSX,
 } from 'solid-js';
-import { unwrap } from 'solid-js/store';
 import { Portal } from 'solid-js/web';
 import { AgentMetadataAPI } from '@/api/agentMetadata';
 import { PatrolWatchMark } from '@/features/patrol/PatrolWatchMark';
@@ -93,7 +92,10 @@ import {
 import { asTrimmedString } from '@/utils/stringUtils';
 import { getPreferredResourceIP } from '@/utils/resourceIdentity';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
-import { getHostRowAlertPresentation } from '@/features/platformPage/hostRowAlerts';
+import {
+  createHostOpenAlertCheck,
+  getHostRowAlertPresentation,
+} from '@/features/platformPage/hostRowAlerts';
 import { formatTemperature } from '@/utils/temperature';
 import { getWorkloadsGuestNetworkEmptyState } from '@/utils/workloadGuestPresentation';
 import {
@@ -1405,31 +1407,12 @@ export const AgentsMachinesTable: Component<{
   const staleMachinesBanner = () => machineFreshnessBanners().stale;
   const { activeAlerts } = useWebSocket();
   const alertsActivation = useAlertsActivation();
-  // Read the store once: matching every machine through its proxy is slow on
-  // large setups.
-  const openAlerts = createMemo(() =>
-    Object.fromEntries(
-      Object.entries(activeAlerts)
-        .filter(([, alert]) => !alert.acknowledged)
-        .map(([id, alert]) => [id, unwrap(alert)]),
-    ),
-  );
-  const machinesWithOpenAlerts = createMemo(() => {
-    const alerts = openAlerts();
-    const enabled = alertsActivation.detectionEnabled();
-    return new Set(
-      visibleMachineResources()
-        .filter((machine) => getAlertsForUnifiedResource(machine, alerts, enabled).length > 0)
-        .map((machine) => machine.id),
-    );
-  });
+  const hasOpenAlert = createHostOpenAlertCheck(visibleMachineResources);
   const tableState = createPlatformTableFilterState({
     resources: visibleMachineResources,
     initialStatus: 'all' as PlatformResourceStatusFilter,
     filter: (resources, search, status) =>
-      filterAgentMachineResources(resources, search, status, now(), customNameFor, (machine) =>
-        machinesWithOpenAlerts().has(machine.id),
-      ),
+      filterAgentMachineResources(resources, search, status, now(), customNameFor, hasOpenAlert),
     externalSearch: props.externalSearch,
     onExternalSearchChange: props.onExternalSearchChange,
     externalStatus: props.externalStatus,

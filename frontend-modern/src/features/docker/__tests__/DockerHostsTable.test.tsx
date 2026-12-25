@@ -380,6 +380,58 @@ describe('DockerHostsTable', () => {
     expect(screen.queryByTestId('drawer-attention-section')).toBeNull();
   });
 
+  it('counts a Swarm host with an unacknowledged alert under Attention, not Healthy', async () => {
+    const hostAlert = (hostSourceId: string, acknowledged: boolean): Alert => ({
+      id: hostSourceId,
+      type: 'docker-service-health',
+      level: 'warning',
+      resourceId: `docker:${hostSourceId}/service/web`,
+      resourceName: 'web',
+      node: hostSourceId,
+      instance: '',
+      message: 'web has 1 of 2 replicas',
+      value: 0,
+      threshold: 0,
+      startTime: '2026-10-06T10:00:00Z',
+      acknowledged,
+    });
+    Object.assign(activeAlertsMock, {
+      open: hostAlert('swarm-alerting', false),
+      acknowledged: hostAlert('swarm-acknowledged', true),
+    });
+    const host = (name: string, status: Resource['status'] = 'online') =>
+      makeDockerHost({ id: name, name, status, docker: { hostSourceId: name, hostname: name } });
+
+    render(() => (
+      <DockerHostsTable
+        resources={[
+          host('swarm-alerting'),
+          host('swarm-acknowledged'),
+          host('swarm-quiet'),
+          host('swarm-down', 'offline'),
+        ]}
+        emptyIcon={<span />}
+        emptyTitle="No Swarm hosts"
+        emptyDescription="No hosts"
+        title="Swarm hosts"
+      />
+    ));
+
+    const rowIds = () =>
+      [...document.querySelectorAll('[data-docker-host-row]')].map((row) =>
+        row.getAttribute('data-docker-host-row'),
+      );
+    const chip = (name: string) =>
+      within(screen.getByRole('group', { name: 'Status' })).getByRole('button', { name });
+
+    await fireEvent.click(chip('Healthy, 2'));
+    expect(rowIds()).toEqual(['swarm-acknowledged', 'swarm-quiet']);
+    await fireEvent.click(chip('Attention, 1'));
+    expect(rowIds()).toEqual(['swarm-alerting']);
+    await fireEvent.click(chip('Offline, 1'));
+    expect(rowIds()).toEqual(['swarm-down']);
+  });
+
   it('colors row metric bars from alert-configured thresholds, not display defaults', () => {
     render(() => (
       <DockerHostsTable

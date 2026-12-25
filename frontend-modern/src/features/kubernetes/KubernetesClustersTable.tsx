@@ -9,11 +9,11 @@ import {
   PlatformTableNumberValue,
   PlatformTableMetricFallback,
   PlatformResponsiveTableLabel,
-  createPlatformTableFilterState,
   createPlatformTableSortState,
   formatPlatformTableTextValue,
   getPlatformTableFiniteMetric,
   getPlatformTableCellClassForKind,
+  PlatformTableEmptyState,
   PlatformTableShell,
   type PlatformTableSortValue,
 } from '@/features/platformPage/sharedPlatformPage';
@@ -25,17 +25,14 @@ import type { Resource } from '@/types/resource';
 import {
   buildKubernetesClusterChildCounts,
   emptyKubernetesClusterChildCounts,
-  filterKubernetesResources,
   mapKubernetesClusterStatus,
   type KubernetesClusterChildCount,
-  type KubernetesResourceStatusFilter,
 } from './kubernetesPageModel';
 import {
   KubernetesCpuMemoryCells,
   KubernetesDetailRow,
   KubernetesRowLead,
   KubernetesStaleDataCue,
-  KubernetesTableFrame,
   createKubernetesDetailState,
   getKubernetesMemorySortValue,
   useLiveKubernetesFreshness,
@@ -104,15 +101,9 @@ export const KubernetesClustersTable: Component<{
   emptyTitle: string;
   emptyDescription: string;
   title?: string;
-  showToolbar?: boolean;
   selectedClusterId?: string;
   onSelectCluster?: (cluster: Resource) => void;
 }> = (props) => {
-  const tableState = createPlatformTableFilterState({
-    resources: () => props.clusters,
-    initialStatus: 'all' as KubernetesResourceStatusFilter,
-    filter: filterKubernetesResources,
-  });
   const drawer = createKubernetesDetailState('kubernetes-cluster-drawer');
   const resolveResourceLabel = createPlatformResourceLabelResolver(() => props.scope);
 
@@ -157,17 +148,18 @@ export const KubernetesClustersTable: Component<{
         return null;
     }
   };
-  const sortedRows = createMemo(() => sort.sortRows(tableState.filtered(), getClusterSortValue));
+  const sortedRows = createMemo(() => sort.sortRows(props.clusters, getClusterSortValue));
 
   return (
-    <KubernetesTableFrame
-      hasResources={props.clusters.length > 0}
-      emptyIcon={props.emptyIcon}
-      emptyTitle={props.emptyTitle}
-      emptyDescription={props.emptyDescription}
-      showToolbar={props.showToolbar}
-      rowNoun="clusters"
-      tableState={tableState}
+    <Show
+      when={props.clusters.length > 0}
+      fallback={
+        <PlatformTableEmptyState
+          icon={props.emptyIcon}
+          title={props.emptyTitle}
+          description={props.emptyDescription}
+        />
+      }
     >
       <PlatformTableShell
         title={props.title ?? 'Clusters'}
@@ -393,7 +385,7 @@ export const KubernetesClustersTable: Component<{
           </>
         }
       />
-    </KubernetesTableFrame>
+    </Show>
   );
 };
 

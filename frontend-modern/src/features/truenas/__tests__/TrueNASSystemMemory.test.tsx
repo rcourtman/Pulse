@@ -41,7 +41,6 @@ function mount(resources = [system()]) {
       emptyIcon={<span />}
       emptyTitle="No systems"
       emptyDescription="No systems"
-      showToolbar={false}
     />
   ));
   return { ...result, setSystems };

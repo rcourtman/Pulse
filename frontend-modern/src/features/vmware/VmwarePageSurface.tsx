@@ -712,7 +712,6 @@ function VmwareOverview(props: VmwareOverviewProps) {
         emptyIcon={vmwareIcon()}
         emptyTitle="No vSphere hosts"
         emptyDescription="Check the vCenter connection's collection scope and status in Settings."
-        showToolbar={false}
         vmScope={{
           sectionId: VSPHERE_VMS_SECTION_ID,
           selectedHostId: () => selectedHost()?.id ?? null,

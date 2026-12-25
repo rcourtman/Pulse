@@ -1,8 +1,12 @@
+import { createMemo } from 'solid-js';
+import { unwrap } from 'solid-js/store';
+import { useWebSocket } from '@/contexts/appRuntime';
 import { getCompactAlertReason } from '@/features/alerts/metricAlertPresentation';
+import { useAlertsActivation } from '@/stores/alertsActivation';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { formatAlertSeverityLabel } from '@/utils/alertSeverityPresentation';
-import { getUnifiedResourceAlertResourceIds } from '@/utils/alerts';
+import { getAlertsForUnifiedResource, getUnifiedResourceAlertResourceIds } from '@/utils/alerts';
 import type { StatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
 
@@ -75,4 +79,32 @@ export const describeHostRowStatus = (
 ): string => {
   if (!alertReason) return status.label;
   return status.variant === 'success' ? alertReason : `${status.label} · ${alertReason}`;
+};
+
+/**
+ * Whether a host has an unacknowledged alert, for tables whose status filter
+ * must not call a row healthy while it is marked for one.
+ */
+export const createHostOpenAlertCheck = (hosts: () => readonly Resource[]) => {
+  const { activeAlerts } = useWebSocket();
+  const { detectionEnabled } = useAlertsActivation();
+  // Read the store once: matching every host through its proxy is slow on
+  // large setups.
+  const openAlerts = createMemo(() =>
+    Object.fromEntries(
+      Object.entries(activeAlerts)
+        .filter(([, alert]) => !alert.acknowledged)
+        .map(([id, alert]) => [id, unwrap(alert)]),
+    ),
+  );
+  const alertingHostIds = createMemo(() => {
+    const alerts = openAlerts();
+    const enabled = detectionEnabled();
+    return new Set(
+      hosts()
+        .filter((host) => getAlertsForUnifiedResource(host, alerts, enabled).length > 0)
+        .map((host) => host.id),
+    );
+  });
+  return (host: Resource) => alertingHostIds().has(host.id);
 };

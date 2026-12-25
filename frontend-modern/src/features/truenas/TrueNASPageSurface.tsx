@@ -339,7 +339,6 @@ export function TrueNASPageSurface() {
                   emptyIcon={truenasIcon()}
                   emptyTitle="No TrueNAS systems"
                   emptyDescription="TrueNAS systems appear here once a TrueNAS connection reports its top-level appliance."
-                  showToolbar={false}
                 />
                 <Show when={model().incidents.length > 0}>
                   <TrueNASAlertsTable
