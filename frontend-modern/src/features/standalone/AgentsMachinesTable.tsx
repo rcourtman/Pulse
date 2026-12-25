@@ -12,6 +12,7 @@ import {
   type Component,
   type JSX,
 } from 'solid-js';
+import { unwrap } from 'solid-js/store';
 import { Portal } from 'solid-js/web';
 import { AgentMetadataAPI } from '@/api/agentMetadata';
 import { PatrolWatchMark } from '@/features/patrol/PatrolWatchMark';
@@ -1171,14 +1172,16 @@ const filterAgentMachineResources = (
   status: PlatformResourceStatusFilter,
   nowMs: number,
   customNameFor: (machine: Resource) => string,
+  hasOpenAlert: (machine: Resource) => boolean,
 ): Resource[] =>
   filterPlatformResources(resources, '', status, (machine) => {
     // Health is the row's current presentation, not its last reported status.
     // Never write this derived classification back into the canonical resource.
     const variant = getStandaloneMachineStatusIndicator(machine, nowMs).variant;
-    if (variant === 'success') return 'online';
-    if (variant === 'warning') return 'degraded';
     if (variant === 'danger') return 'offline';
+    // A row tinted for an open alert is not a healthy one.
+    if (variant === 'warning' || hasOpenAlert(machine)) return 'degraded';
+    if (variant === 'success') return 'online';
     return 'unknown';
   }).filter((machine) =>
     matchesAgentMachineSearch(
@@ -1400,11 +1403,33 @@ export const AgentsMachinesTable: Component<{
   });
   const collectionErrorMachinesBanner = () => machineFreshnessBanners().collectionError;
   const staleMachinesBanner = () => machineFreshnessBanners().stale;
+  const { activeAlerts } = useWebSocket();
+  const alertsActivation = useAlertsActivation();
+  // Read the store once: matching every machine through its proxy is slow on
+  // large setups.
+  const openAlerts = createMemo(() =>
+    Object.fromEntries(
+      Object.entries(activeAlerts)
+        .filter(([, alert]) => !alert.acknowledged)
+        .map(([id, alert]) => [id, unwrap(alert)]),
+    ),
+  );
+  const machinesWithOpenAlerts = createMemo(() => {
+    const alerts = openAlerts();
+    const enabled = alertsActivation.detectionEnabled();
+    return new Set(
+      visibleMachineResources()
+        .filter((machine) => getAlertsForUnifiedResource(machine, alerts, enabled).length > 0)
+        .map((machine) => machine.id),
+    );
+  });
   const tableState = createPlatformTableFilterState({
     resources: visibleMachineResources,
     initialStatus: 'all' as PlatformResourceStatusFilter,
     filter: (resources, search, status) =>
-      filterAgentMachineResources(resources, search, status, now(), customNameFor),
+      filterAgentMachineResources(resources, search, status, now(), customNameFor, (machine) =>
+        machinesWithOpenAlerts().has(machine.id),
+      ),
     externalSearch: props.externalSearch,
     onExternalSearchChange: props.onExternalSearchChange,
     externalStatus: props.externalStatus,
@@ -1417,8 +1442,6 @@ export const AgentsMachinesTable: Component<{
     }
     tableState.resetFilters();
   };
-  const { activeAlerts } = useWebSocket();
-  const alertsActivation = useAlertsActivation();
   const [sortKey, setSortKey] = createSignal<AgentMachineSortKey>('name');
   const [sortDirection, setSortDirection] = createSignal<'asc' | 'desc'>('asc');
   const relevantMachineColumns = createMemo(() => {
