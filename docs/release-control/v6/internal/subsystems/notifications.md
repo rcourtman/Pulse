@@ -812,7 +812,10 @@ or displayed a notification.
    lives beside the queue that produces the counts so consumers cannot each
    carry their own copy. Failed and dead-letter outcomes count as unhealthy,
    and so does a delivery still being retried after `retryingAttentionAttempts`
-   (four) failed attempts, at least 36 seconds in. Earlier retries do not. A queue that cannot be read
+   (four) failed attempts, at least 36 seconds in. Earlier retries do not, unless
+   messages waiting for one destination have failed four times between them and
+   the first failure is two minutes old: a hanging receiver gets one message at a
+   time, so no single one would get there soon. A queue that cannot be read
    reports `unavailable` and never `healthy`, because an unreadable queue must
    not be mistaken for successful delivery. The same holds when a message could
    not be queued, for example on a full disk: alerts then go out directly, and

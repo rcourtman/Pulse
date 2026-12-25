@@ -1947,7 +1947,8 @@ func (nq *NotificationQueue) recordAuditWithExecutor(executor notificationAuditE
 // reach a terminal state. Callers must not present these mixed retention
 // windows as a rate or as lifetime delivery history. "retrying" counts the
 // pending and sending rows that already failed retryingAttentionAttempts times,
-// except a given-up delivery queued again, whose earlier error is erased.
+// except a given-up delivery queued again, whose earlier error is erased, or
+// the failed ones at a destination that is stuck as a whole.
 func (nq *NotificationQueue) GetQueueStats() (map[string]int, error) {
 	nq.mu.RLock()
 	defer nq.mu.RUnlock()
@@ -1995,6 +1996,13 @@ func (nq *NotificationQueue) GetQueueStats() (map[string]int, error) {
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
+	}
+	stuck, err := nq.stuckDeliveriesLocked()
+	if err != nil {
+		return nil, err
+	}
+	if stuck > stats["retrying"] {
+		stats["retrying"] = stuck
 	}
 	acceptedSending, err := nq.db.Query(`SELECT id FROM notification_queue WHERE status='sending' AND (last_error IS NULL OR last_error<>?) AND EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1)`, notificationSettlementPendingMessage)
 	if err != nil {

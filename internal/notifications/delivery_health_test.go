@@ -168,3 +168,41 @@ func TestDestinationThatKeepsFailingIsNotHealthy(t *testing.T) {
 		}
 	}
 }
+
+// A receiver that hangs gets one message at a time. With many waiting, each has
+// failed only once after minutes, and that must not look healthy.
+func TestDestinationStuckOnManyMessagesIsNotHealthy(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	queue := newQuietReplayQueue(t, t.TempDir(), &now)
+	queue.SetProcessor(func(*QueuedNotification) error { return errors.New("connection refused") })
+	healthy := func() bool {
+		t.Helper()
+		stats, err := queue.GetQueueStats()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ClassifyQueueHealth(stats).Healthy
+	}
+	for _, id := range []string{"a", "b", "c", "d"} {
+		if err := queue.Enqueue(&QueuedNotification{ID: id, Type: "webhook", Config: []byte(`{}`)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	queue.processBatch()
+	if !healthy() {
+		t.Fatal("one failed attempt each, just now, is a blip")
+	}
+	if _, err := queue.db.Exec(`UPDATE notification_audit SET timestamp = timestamp - 130`); err != nil {
+		t.Fatal(err)
+	}
+	if healthy() {
+		t.Fatal("nothing reached the destination for two minutes")
+	}
+	if _, err := queue.db.Exec(`UPDATE notification_queue SET config = '{"n":' || rowid || '}'`); err != nil {
+		t.Fatal(err)
+	}
+	if !healthy() {
+		t.Fatal("failures of different destinations were added together")
+	}
+}
