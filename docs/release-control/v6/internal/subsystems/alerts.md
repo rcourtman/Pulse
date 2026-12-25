@@ -1728,6 +1728,7 @@ closes the alerts of a Docker host that was removed from Pulse, and
 `agent_removed` those of a removed Pulse agent. `agent_silent` closes a storage
 operation alert whose agent stopped reporting. `not_checked` closes an alert
 that nothing has checked for 24 hours, in the hourly `cleanupStaleMaps` sweep.
+`no_longer_monitored` closes the alerts of a removed Proxmox connection or node.
 An open metric alert is sent again after each cooldown. New installs start at 60
 minutes; a saved config without a cooldown keeps the 5 it ran with
 (`internal/config/alert_cooldown_default_test.go`).
@@ -3385,16 +3386,27 @@ alerts follow their own inventories.
 
 Proof: `internal/monitoring/removed_guest_alert_test.go`.
 
-### A removed Proxmox server's availability alerts resolve (24 December 2026)
+### A removed Proxmox server's alerts resolve (25 December 2026)
 
 Removing or renaming a server rebuilds the monitor. Once delivery is wired, the new monitor
 calls `ResolveRemovedConnectionAlerts` with the configured PVE, PBS and PMG connections. It
-resolves, with a recovery, only the connection alert of those three types and the offline
-alert a PBS or PMG server raises about itself. The match is on alert type and exact identity,
-because a datastore resource can have an ID such as `pbs-f611797ee465f279`. A removed server's
-other alerts are not closed here. When all three lists are empty nothing resolves, because an
-unreadable server list also loads as empty. Removing the last server therefore leaves its
-alert open.
+closes every alert read from a connection that is not among them, for whoever was told, with
+the `no_longer_monitored` resolution, so the message does not read as a recovery. A renamed
+server raises its open problems again under the new name.
+
+`proxmoxConnectionOfAlert` names the connection. For the connection alert and the alerts a PBS
+or PMG server raises about itself it is the exact resource ID, because a datastore resource can
+have an ID such as `pbs-f611797ee465f279`. For a PBS datastore it is the server's ID in
+`Alert.Instance`. For a PVE node, guest, storage or disk it is `Alert.Instance`, which holds the
+connection's name or its cluster's. Backup-age, package, requested and provider incident alerts
+have their own owners and are left alone, as is anything read from another platform.
+
+When all three lists are empty the saved list decides, because an unreadable one also loads as
+empty. The last server counts as removed only when `nodes.enc` exists, reads as empty and has no
+`nodes.enc.corrupted-*` file beside it.
+
+A datastore deleted in PBS resolves through `SyncStorageAlertsForInstance` after a poll that
+listed at least one datastore. An empty list can also mean a token that lost its access.
 
 Proof: `internal/monitoring/removed_connection_alert_test.go` and
 `internal/alerts/removed_connection_alerts_test.go`.

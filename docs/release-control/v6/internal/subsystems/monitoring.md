@@ -12007,3 +12007,13 @@ runs through the pool's name, or when that pool is `rpool`, which Proxmox create
 own disk is ZFS. `local` on ext4 no longer shows or repeats another pool's faults.
 
 Proof: `TestMatchZFSPoolForStorageKeepsLocalMatches`.
+
+### Removed Proxmox connections and PBS datastores (25 December 2026)
+
+`New` hands the configured PVE, PBS and PMG connections to
+`resolveRemovedConnectionAlerts`, which closes the alerts read from any other. With no
+server configured, `savedServerListIsEmpty` decides whether the last one was removed or the
+list could not be read. A PBS poll that listed datastores closes the alerts of those that are
+no longer listed. The rules are in `alerts.md`.
+
+Proof: `internal/monitoring/removed_connection_alert_test.go`.

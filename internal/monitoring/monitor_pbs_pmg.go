@@ -627,6 +627,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 	// poll. Public datastore presentation is not an authoritative scope receipt.
 	namespaceErrors := make(map[string]error)
 	var datastoreDiscoveryErr error
+	datastoresListed := false
 	// Poll datastores if enabled
 	if instanceCfg.MonitorDatastores {
 		var datastores []pbs.Datastore
@@ -653,6 +654,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 				Str("instance", instanceName).
 				Int("count", len(datastores)).
 				Msg("Got PBS datastores")
+			datastoresListed = len(datastores) > 0
 
 			for _, ds := range datastores {
 				if ctxErr := ctx.Err(); ctxErr != nil {
@@ -853,6 +855,11 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 			m.ensurePBSInstancePublishedForAlerts(pbsInst)
 			for _, storage := range pbsStorages {
 				m.alertManager.CheckStorageWithCapacityTrend(storage, m.storageCapacityTrend(storage, time.Now()))
+			}
+			// Nothing checks a deleted datastore again. An empty list can also
+			// mean the token lost its access to them.
+			if datastoresListed {
+				m.alertManager.SyncStorageAlertsForInstance(pbsInst.ID, pbsStorages)
 			}
 		}
 		log.Debug().

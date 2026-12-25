@@ -1987,7 +1987,8 @@ recovering. `moved_to_agent` means the metric now belongs to the resource's
 linked Pulse agent, `docker_host_removed` and `agent_removed` that the alert's
 Docker host or Pulse agent was removed from Pulse, and `agent_silent` that an
 alert about a rebuild or array check closed because its agent stopped
-reporting. `not_checked` means nothing had checked the alert for 24 hours.
+reporting. `not_checked` means nothing had checked the alert for 24 hours, and
+`no_longer_monitored` that its Proxmox connection or node is gone.
 Delivery is unchanged: the close
 is still queued, gated on the firing receipt and sent, and PagerDuty still
 receives `resolve` for the alert's dedup key. Only the wording changes.

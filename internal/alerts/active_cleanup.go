@@ -416,7 +416,7 @@ func (m *Manager) cleanupAlertsForNodes(existingNodes map[string]bool, captureDe
 // is unknown, not deleted. Backup and snapshot alerts have their own
 // inventories, which outlive the guest.
 func (m *Manager) ResolveRemovedGuestAlerts(instance string, presentVMIDs map[int]struct{}, onlineNodes map[string]struct{}) {
-	m.resolveRemovedAlerts("guest removed", func(alert *Alert) bool {
+	m.resolveRemovedAlerts("guest removed", nil, func(alert *Alert) bool {
 		if !isMetricThresholdAlertType(alert.Type) && alert.CanonicalKind != string(alertspecs.AlertSpecKindPoweredState) {
 			return false
 		}
@@ -430,25 +430,66 @@ func (m *Manager) ResolveRemovedGuestAlerts(instance string, presentVMIDs map[in
 	})
 }
 
-// ResolveRemovedConnectionAlerts resolves the alerts a PVE, PBS or PMG
-// connection raised about its own availability when its ID is not in
-// configured, which holds both the connection IDs ("pbs:name") and the server
-// IDs ("pbs-name"). Other resources can have an ID or type that looks like a
-// server's, so only those two alerts match.
+// PVEInstanceKey is the ResolveRemovedConnectionAlerts key of a name PVE alerts
+// carry in Alert.Instance: a connection's name or its cluster's.
+func PVEInstanceKey(name string) string { return "pve-instance:" + name }
+
+// ResolveRemovedConnectionAlerts resolves the alerts read from a PVE, PBS or
+// PMG connection that is not in configured, which holds the connection IDs
+// ("pbs:name"), the server IDs ("pbs-name") and the PVEInstanceKeys.
 func (m *Manager) ResolveRemovedConnectionAlerts(configured map[string]struct{}) {
-	m.resolveRemovedAlerts("connection removed", func(alert *Alert) bool {
-		_, known := configured[alert.ResourceID]
-		return !known && isProxmoxConnectionAvailabilityAlert(alert)
+	m.resolveRemovedAlerts("connection removed", &AlertResolution{Reason: AlertResolutionNoLongerMonitored}, func(alert *Alert) bool {
+		owner := proxmoxConnectionOfAlert(alert)
+		if owner == "" {
+			return false
+		}
+		_, known := configured[owner]
+		return !known
 	})
 }
 
-func isProxmoxConnectionAvailabilityAlert(alert *Alert) bool {
+// proxmoxConnectionOfAlert names the Proxmox connection an alert was read from,
+// as a ResolveRemovedConnectionAlerts key. It is empty for an alert with
+// another owner, or whose owner is not certain: another resource can have an ID
+// or type that looks like a server's.
+func proxmoxConnectionOfAlert(alert *Alert) string {
 	if connectionType, ok := connectionTypeFromAlert(alert); ok {
-		return connectionType == ConnectionTypePVE || connectionType == ConnectionTypePBS || connectionType == ConnectionTypePMG
+		switch connectionType {
+		case ConnectionTypePVE, ConnectionTypePBS, ConnectionTypePMG:
+			return alert.ResourceID
+		}
+		return ""
+	}
+	if platform := platformAlertOwner(alert); platform.Connection != "" || platform.Platform != "" {
+		return ""
+	}
+	if alert.Instance == "" || alert.Type == packageUpdateAlert || alert.Type == "backup-age" ||
+		IsRequestedAlertType(alert.Type) || IsSystemAlert(alert) ||
+		alert.CanonicalKind == string(alertspecs.AlertSpecKindProviderIncident) ||
+		metadataStringValue(alert.Metadata, alertPlatformTypeKey) != "" ||
+		strings.HasPrefix(alert.ResourceID, "agent:") || strings.HasPrefix(alert.ResourceID, "docker:") {
+		return ""
 	}
 	resourceType := alertMetadataResourceType(alert)
-	return alert.Type == "offline" && (resourceType == "pbs" || resourceType == "pmg") &&
-		alert.ResourceID == resourceType+"-"+alert.Instance
+	switch resourceType {
+	case "pbs", "pmg":
+		if alert.ResourceID == resourceType+"-"+alert.Instance {
+			return alert.ResourceID
+		}
+	case "storage":
+		// A PBS datastore's instance is its server's ID.
+		if strings.HasPrefix(alert.Instance, "pbs-") && strings.HasPrefix(alert.ResourceID, alert.Instance+"-") {
+			return alert.Instance
+		}
+		return PVEInstanceKey(alert.Instance)
+	case "node", proxmoxDiskResourceType:
+		return PVEInstanceKey(alert.Instance)
+	default:
+		if isGuestAlertResourceType(resourceType) {
+			return PVEInstanceKey(alert.Instance)
+		}
+	}
+	return ""
 }
 
 // PlatformAlertOwner names what an active alert is about and where it is read
@@ -519,19 +560,20 @@ func (m *Manager) RecordAlertConnections(connections map[string]string) {
 // ResolveRemovedPlatformAlerts resolves the alerts of the given owners, whose
 // TrueNAS or vSphere connection is no longer monitored.
 func (m *Manager) ResolveRemovedPlatformAlerts(removed map[PlatformAlertOwner]struct{}) {
-	m.resolveRemovedAlerts("platform connection removed", func(alert *Alert) bool {
+	m.resolveRemovedAlerts("platform connection removed", nil, func(alert *Alert) bool {
 		_, gone := removed[platformAlertOwner(alert)]
 		return gone
 	})
 }
 
 // resolveRemovedAlerts resolves every active alert whose subject is gone, with
-// a recovery for whoever was told about it.
-func (m *Manager) resolveRemovedAlerts(saveReason string, removed func(*Alert) bool) {
+// a recovery for whoever was told about it. A nil resolution is an ordinary one.
+func (m *Manager) resolveRemovedAlerts(saveReason string, resolution *AlertResolution, removed func(*Alert) bool) {
 	var clears alertClearDiagnostics
 	m.mu.Lock()
 	for storageKey, alert := range m.activeAlerts {
 		if alert != nil && removed(alert) {
+			alert.Resolution = resolution.Clone()
 			clears.resolveNoLock(m, storageKey)
 		}
 	}
