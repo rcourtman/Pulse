@@ -9759,3 +9759,9 @@ Proof: `internal/ai/patrol_verify_evidence_test.go`.
 A scheduled or alert-triggered check that ends with an empty reply, reasoning only or a tool call
 written as text is recorded as failed, not healthy, unless the model recorded its decision through a
 tool first. Proof: `internal/ai/provider_failure_patrol_test.go`.
+
+### Rounds don't vouch for old reports (26 December 2026)
+
+Once every source that reports on a resource has gone quiet, a passing round check becomes unknown.
+Problems already known stay, and backup and system support checks don't need a fresh report.
+Proof: `internal/ai/patrol_rounds_silence_test.go`.
