@@ -11984,4 +11984,7 @@ Proof: `features/summary/__tests__/summaryModel.test.ts`, `SummarySurface.test.t
 Proxmox node facets carry `haMaintenance` and `haState`. Each poll sets or clears
 both. `ProviderMaintenanceCoverageAt` turns an active flag into maintenance coverage
 for that node only: its guests do not inherit it, and no operator state is stored.
+The node table reads `haMaintenance` from the resource and marks the row without
+making it taller: the word on wide screens, an icon with the same accessible text
+on phones.
 Proof: `internal/monitoring/monitor_ha_maintenance_test.go`.

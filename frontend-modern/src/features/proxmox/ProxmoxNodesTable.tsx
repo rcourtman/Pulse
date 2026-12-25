@@ -1,4 +1,5 @@
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import WrenchIcon from 'lucide-solid/icons/wrench';
 import { PatrolWatchMark } from '@/features/patrol/PatrolWatchMark';
 import {
   describeHostRowStatus,
@@ -728,8 +729,8 @@ export const ProxmoxNodesTable: Component<{
                                 showReadings() || nodeAlert().reason ? dotLabel() : undefined
                               }
                             />
-                            <div class="flex min-w-0 flex-1 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-2">
-                              <div class="min-w-0 max-w-full sm:flex-1">
+                            <div class="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
+                              <div class="min-w-0 flex-1">
                                 <span class="flex min-w-0 items-center gap-1.5">
                                   <ResourceNameWithWebInterfaceLink
                                     name={name()}
@@ -769,7 +770,9 @@ export const ProxmoxNodesTable: Component<{
                                   title="Proxmox HA maintenance mode is active. Node alerts are suppressed until maintenance ends in Proxmox."
                                   data-testid="proxmox-node-ha-maintenance-badge"
                                 >
-                                  Maintenance
+                                  {/* One line per row: the phone column only has room for an icon. */}
+                                  <WrenchIcon class="h-3 w-3 sm:hidden" aria-hidden="true" />
+                                  <span class="sr-only sm:not-sr-only">Maintenance</span>
                                 </span>
                               </Show>
                             </div>

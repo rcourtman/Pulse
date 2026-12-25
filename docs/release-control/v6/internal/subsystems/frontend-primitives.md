@@ -12596,8 +12596,8 @@ The General settings telemetry row takes the name shown by its
 
 ### Proxmox maintenance mode quiets the node (24 December 2026)
 
-The Proxmox node table shows a **Maintenance** badge beside the node name, and under
-it on phones. The node drawer's Manage tab says that alerts are paused until
+The Proxmox node table shows a **Maintenance** badge beside the node name. On phones
+it is a spanner icon with the same accessible text, so the row stays one line high. The node drawer's Manage tab says that alerts are paused until
 maintenance ends in Proxmox. Both only report state and add no control. Proof:
 `features/proxmox/__tests__/ProxmoxNodesTable.test.tsx`,
 `components/Workloads/NodeDrawer.test.tsx`.
