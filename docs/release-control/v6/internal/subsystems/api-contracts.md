@@ -14401,6 +14401,10 @@ separate retry classification. Reporting also inherits the notification-owned
 [provider authentication and per-delivery envelope boundary](notifications.md#smtp-authentication-and-envelopes-belong-to-each-delivery).
 It must not suppress a supported provider's default SMTP username or mutate
 another delivery's configuration when preparing a report.
+When the mail server refuses the completed DATA transaction, a report keeps
+the SMTP code and the same delivery classification as an alert. Its error
+does not repeat the server's private reply. A report remains one message.
+Only grouped alert delivery can split a refused batch into smaller sends.
 Report attachment delivery and `POST /api/notifications/test` also inherit the
 shared SMTP client's valid-FQDN `EHLO` greeting (never `net/smtp`'s default
 `localhost`), unique sender-domain FQDN `Message-ID` headers, and legacy

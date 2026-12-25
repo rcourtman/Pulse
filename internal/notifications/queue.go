@@ -2418,9 +2418,9 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 		retryable := failureClass.Retryable()
 		if notif.Attempts >= attemptBudget(err, notif.MaxAttempts) || !retryable {
 			isolated := false
-			if notif.ProviderAcceptedAt == nil && isWebhookPayloadRejectionError(err) {
+			if notif.ProviderAcceptedAt == nil && isGroupedPayloadRejection(notif.Type, err) {
 				var isoErr error
-				isolated, isoErr = nq.isolateRejectedGroupedWebhook(notif, errorMsg)
+				isolated, isoErr = nq.isolateRejectedGroup(notif, errorMsg)
 				if isoErr != nil {
 					log.Error().
 						Err(isoErr).
@@ -2429,7 +2429,7 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 						Str("id", notif.ID).
 						Str("type", notif.Type).
 						Int("alertCount", len(notif.Alerts)).
-						Msg("Failed to isolate rejected grouped webhook; moving batch to DLQ")
+						Msg("Failed to isolate rejected notification, moving batch to DLQ")
 				}
 			}
 			if isolated {
@@ -2441,7 +2441,7 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 					Int("alertCount", len(notif.Alerts)).
 					Str("failureClass", string(failureClass)).
 					Str("error", errorMsg).
-					Msg("grouped webhook payload rejected; split batch to isolate offending alert")
+					Msg("grouped payload rejected, split batch to isolate the refused alert")
 			} else if dlqErr := nq.updateStatus(notif.ID, QueueStatusDLQ, errorMsg, false); dlqErr != nil {
 				log.Error().
 					Err(dlqErr).

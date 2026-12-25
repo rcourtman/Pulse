@@ -22,6 +22,11 @@ import (
 // neither resend the accepted message nor copy that prose into a new log.
 func acceptanceSMTPServer(t *testing.T, mode string, dataCode int, quitReply string, captures ...chan<- []byte) (*EnhancedEmailManager, *atomic.Int32, *atomic.Int32) {
 	t.Helper()
+	return smtpServerWithDataVerdict(t, mode, func([]byte) int { return dataCode }, quitReply, captures...)
+}
+
+func smtpServerWithDataVerdict(t *testing.T, mode string, verdict func([]byte) int, quitReply string, captures ...chan<- []byte) (*EnhancedEmailManager, *atomic.Int32, *atomic.Int32) {
+	t.Helper()
 	certServer := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	tlsConfig := certServer.TLS.Clone()
 	certServer.Close()
@@ -81,6 +86,7 @@ func acceptanceSMTPServer(t *testing.T, mode string, dataCode int, quitReply str
 						if err = readErr; err != nil {
 							return
 						}
+						dataCode := verdict(message)
 						if dataCode == 0 { // No acknowledgement: acceptance is unknown.
 							return
 						}

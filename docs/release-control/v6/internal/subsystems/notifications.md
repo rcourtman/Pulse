@@ -2797,55 +2797,45 @@ guessing. Verified by `TestWriteTestNotificationError` and
 `TestTestWebhookReturnsAuthoritativeFailureClass` in
 `internal/api/alerting/notifications_test.go`.
 
-### Bounded grouped-webhook payload-rejection isolation (21 December 2026)
+### Isolating a rejected message in a group
 
-When a grouped webhook notification (`type` `webhook` or `webhook_resolved`,
-`len(alerts) > 1`, `ProviderAcceptedAt == nil`, non-rehearsal) fails with a
-structured HTTP payload rejection (`400 Bad Request`, `413 Request Entity Too
-Large`, or `422 Unprocessable Entity` classified as
-`NotificationFailureRejected` via `NotificationFailureError.HTTPStatus` from
-`readWebhookResponse` / `sendWebhookRequest`), the delivery pipeline isolates
-the offending alert(s) or oversized batch instead of dead-lettering every
-healthy sibling alert in the group (`#4332`):
+When a receiver refuses a group of alerts, Pulse can send the healthy members
+separately. This applies to firing and recovery messages. A split requires
+an explicit refusal of the message itself.
 
-- `NotificationQueue.isolateRejectedGroupedWebhook`
-  (`internal/notifications/webhook_rejection_isolation.go`) atomically cancels
-  the rejected parent row in SQLite (retaining its failed attempt audit row
-  with `status = 'cancelled'` and `failure_class = 'rejected'`) and inserts two
-  fresh `pending` child rows (`left`, `right`, `method = "webhook-isolated"`,
-  `attempts = 0`) carrying the parent's snapshotted `config`, `max_attempts`,
-  `created_at`, and `receipt_epoch`.
-- Operational links are unambiguously partitioned to their child IDs in
-  `queued` state (rolling back and falling back to DLQ on any link ambiguity).
-  Because split children never keep a `resolved-group...` method prefix, later
-  recoveries cannot merge into an isolated batch. Per-member delivery receipts
-  and `ProviderAcceptedAt` settle independently for each accepted child, and
-  `RetryTerminalFailures` replays only the isolated dead-letter row(s) without
-  duplicating already-delivered healthy siblings.
-- Fan-out is strictly bounded: non-payload 4xx responses (`404`, `405`, `410`,
-  `401`, `403`), local `NotificationFailureConfiguration` errors, single-alert
-  batches, rehearsals, and non-webhook channels (`email`, `apprise`) never
-  split. For eligible grouped webhooks, durable child-row counting per root
-  notification ID caps bisection at `maxWebhookIsolationSplits = 8` (at most 16
-  child rows per root batch), isolating a single rejected alert in batches up
-  to 256 alerts while stopping cleanly into DLQ if a destination rejects every
-  payload.
-- Direct-dispatch grouped webhooks (`NotificationManager.dispatchNotificationJobAsync`
-  in `internal/notifications/notification_dispatch.go`) apply the same
-  `400`/`413`/`422` predicate, binary bisection, and `maxWebhookIsolationSplits`
-  cap, recording successful delivery only for accepted batches.
+- Webhooks and HTTP Apprise require HTTP 400, 413 or 422 and a structured
+  `NotificationFailureRejected` verdict. Apprise 424 can mean that some
+  targets received the message and never causes a split.
+- Mail requires a permanent message refusal in the final SMTP DATA reply.
+  The same code during the envelope or recipient exchange cannot trigger a
+  split. Neither can an authentication failure, temporary refusal or lost
+  acknowledgement. The sender retains the reply code and cause without
+  repeating the server's response text in the delivery log.
+- Individual alerts, rehearsals and previously accepted messages never split.
 
-`internal/notifications/webhook_rejection_isolation_test.go`,
-`TestHTTPStatusFromErrorAndPayloadRejectionClassification` in
-`internal/notifications/failure_class_test.go`, and the updated
-`TestTelegramGroupedLiteralTextSettlesWithoutDeadLetter` in
-`internal/notifications/telegram_literal_text_test.go` verify `400`/`413`/`422`
-toxic-alert isolation, `413` oversized-batch halving with zero DLQ, grouped
-resolved isolation without rejoining `resolved-group`, non-splitting on
-`401`/`404`/`405`/`410` and non-webhook channels, per-root split-cap bounding
-on globally broken endpoints, direct-dispatch isolation, operational links,
-receipts, telemetry failure counts, and operator DLQ retry without sibling
-duplication.
+`NotificationQueue.isolateRejectedGroup` in
+`internal/notifications/group_rejection_isolation.go` cancels the refused
+parent row and inserts two pending rows in one transaction. Each child keeps
+the original destination settings, retry budget, creation time and receipt
+epoch. Operational links move to their own child's ID. Ambiguous ownership
+aborts the transaction. The parent stays in the audit as cancelled. Child
+methods use the channel name followed by `-isolated`, so later recoveries
+cannot rejoin a split group.
+
+Each accepted child earns receipts for its own alerts. Retrying the retained
+failure leaves successful siblings alone. A durable count of child rows limits
+each original group to eight splits (16 child rows). This isolates a single
+refused member in a group of up to 256 alerts and bounds work for a broken
+destination. Direct sends use the same refusal checks and split limit.
+
+`internal/notifications/group_rejection_test.go` exercises real local SMTP and
+HTTP Apprise receivers, direct delivery, per-member receipts, links and manual
+retry. `internal/notifications/webhook_rejection_isolation_test.go` covers
+webhook payload and endpoint errors, the fan-out limit, recovery grouping,
+telemetry and reopening the queue. The structured HTTP status tests in
+`internal/notifications/failure_class_test.go` and the Telegram receiver in
+`internal/notifications/telegram_literal_text_test.go` cover the provider
+boundary and the grouped failure reported in #4332.
 
 ### Teams, Mattermost, and Gotify payload fitting and local rate-limit RetryAfter (22 December 2026)
 

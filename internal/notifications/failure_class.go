@@ -132,6 +132,21 @@ func HTTPStatusFromError(err error) (int, bool) {
 	return 0, false
 }
 
+// Only bisect messages the receiver explicitly refused. In particular, an
+// unavailable Apprise target may mean other targets already got the batch.
+func isGroupedPayloadRejection(notificationType string, err error) bool {
+	kind, _ := normalizeQueueType(notificationType)
+	switch kind {
+	case "webhook", "apprise":
+		return isWebhookPayloadRejectionError(err)
+	case "email":
+		var verdict *emailDataReplyError
+		return errors.As(err, &verdict) && ClassifyNotificationFailureError(err) == NotificationFailureRejected
+	default:
+		return false
+	}
+}
+
 // isWebhookPayloadRejectionError reports whether err is a structured HTTP
 // payload rejection (400 Bad Request, 413 Request Entity Too Large, or 422
 // Unprocessable Entity) classified as NotificationFailureRejected. Endpoint

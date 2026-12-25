@@ -734,10 +734,19 @@ func (e *EmailAcceptanceUnconfirmedError) Error() string {
 }
 func (e *EmailAcceptanceUnconfirmedError) Unwrap() error { return e.Err }
 
+// A negative reply after the terminating dot rejects this message. The same
+// code during MAIL or RCPT says nothing about the contents of the batch.
+type emailDataReplyError struct{ reply *textproto.Error }
+
+func (e *emailDataReplyError) Error() string {
+	return fmt.Sprintf("mail server declined the message (SMTP %d)", e.reply.Code)
+}
+func (e *emailDataReplyError) Unwrap() error { return e.reply }
+
 func completedEmailError(err error) error {
 	var reply *textproto.Error
 	if errors.As(err, &reply) {
-		return err
+		return &emailDataReplyError{reply: reply}
 	}
 	return &EmailAcceptanceUnconfirmedError{Err: err}
 }
