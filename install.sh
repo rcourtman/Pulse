@@ -3611,8 +3611,14 @@ select_local_archive_release() {
 
     ARCHIVE_OVERRIDE=$(resolve_archive_override "$ARCHIVE_OVERRIDE") || return 1
     if ! FORCE_VERSION=$(infer_release_from_archive_name "$ARCHIVE_OVERRIDE"); then
+        # A renamed public archive can still be used through the menu.
+        installed_edition_requires_pro_archive || return 0
         print_error "Cannot determine the archive version. Keep its original filename or supply a matching --version. Existing installation is unchanged."
         return 1
+    fi
+    # The menu's reinstall also repairs the service file, so keep it for that.
+    if [[ "$FORCE_VERSION" == "${CURRENT_VERSION:-}" ]] && ! installed_edition_requires_pro_archive; then
+        FORCE_VERSION=""
     fi
 }
 
@@ -6063,7 +6069,9 @@ main() {
                 return 1
             fi
         fi
-        select_local_archive_release || return 1
+        if [[ -n "${ARCHIVE_OVERRIDE:-}" ]]; then
+            select_local_archive_release || return 1
+        fi
         # If building from source was requested, skip the update prompt
         if [[ "$BUILD_FROM_SOURCE" == "true" ]]; then
             preflight_systemd_service_installation || return 1

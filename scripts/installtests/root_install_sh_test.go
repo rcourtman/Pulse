@@ -550,6 +550,7 @@ func TestRootInstallLocalArchiveSelectsItsOwnVersionForEveryEdition(t *testing.T
 		resolve_archive_override() { printf '%s\n' "$1"; }
 ` + extractRootInstallShellFunction(t, "infer_release_from_archive_name") + `
 ` + extractRootInstallShellFunction(t, "select_local_archive_release") + `
+		PRO=1; installed_edition_requires_pro_archive() { return "$PRO"; }
 		run() { ARCHIVE_OVERRIDE="$1"; FORCE_VERSION="$2"; select_local_archive_release && printf '[%s]\n' "$FORCE_VERSION" || echo refused; }
 		run /tmp/pulse-v6.12.0.tar.gz ""
 		run /tmp/pulse-v6.12.0-linux-amd64.tar.gz ""
@@ -557,12 +558,17 @@ func TestRootInstallLocalArchiveSelectsItsOwnVersionForEveryEdition(t *testing.T
 		run /tmp/pulse-v6.12.0.tar.gz v6.11.0
 		run "" ""
 		run /tmp/renamed.tar.gz ""
+		CURRENT_VERSION=v6.12.0
+		run /tmp/pulse-v6.12.0.tar.gz ""
+		PRO=0
+		run /tmp/pulse-pro-v6.12.0-linux-amd64.tar.gz ""
+		run /tmp/renamed.tar.gz ""
 	`
 	out, err := exec.Command("bash", "-c", script).CombinedOutput()
 	if err != nil {
 		t.Fatalf("bash: %v\n%s", err, out)
 	}
-	want := "[v6.12.0]\n[v6.12.0]\n[v6.12.0]\n[v6.11.0]\n[]\nerror: Cannot determine the archive version. Keep its original filename or supply a matching --version. Existing installation is unchanged.\nrefused\n"
+	want := "[v6.12.0]\n[v6.12.0]\n[v6.12.0]\n[v6.11.0]\n[]\n[]\n[]\n[v6.12.0]\nerror: Cannot determine the archive version. Keep its original filename or supply a matching --version. Existing installation is unchanged.\nrefused\n"
 	if string(out) != want {
 		t.Fatalf("selected versions = %q, want %q", out, want)
 	}
@@ -575,7 +581,7 @@ func TestRootInstallLocalArchiveSelectsItsOwnVersionForEveryEdition(t *testing.T
 	if !found {
 		t.Fatal("install.sh lacks the existing-install edition check")
 	}
-	selection := strings.Index(existing, "\n        select_local_archive_release || return 1\n")
+	selection := strings.Index(existing, "\n            select_local_archive_release || return 1\n")
 	menu := strings.Index(existing, "What would you like to do?")
 	if selection < 0 || menu < 0 || selection > menu {
 		t.Fatal("a local archive must select its version for every edition before the public update menu")
