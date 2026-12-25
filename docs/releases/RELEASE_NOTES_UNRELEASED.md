@@ -34,7 +34,8 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **Backup and snapshot alerts may start for single VMs and containers.** If you had turned them on for one guest but left the default off, Pulse ignored that setting. It now works, so those alerts will arrive. Check each guest in **Alerts → Thresholds**.
 - **A failed push sync job on Proxmox Backup Server now raises an alert.** Pulse did not see these jobs before. If one is already failing, the alert appears after the update and your second copy may be out of date.
 - **Pulse no longer calls backups missing when Proxmox hides them from its login.** It says it cannot read their history. This mostly affects read-only tokens. Backups Pulse reads from its own Proxmox Backup Server connection still count.
-- **Some Proxmox VMs stop sending memory alerts.** Pulse no longer alerts on a reading that can count cached memory as used. Open **Alerts → Thresholds → Proxmox** to see which VMs, or to keep the old behaviour.
+- **Some Proxmox VMs stop sending memory alerts.** Pulse no longer alerts on a reading that can count cached memory as used. Open **Alerts → Thresholds → Proxmox** to see which VMs, or to keep the old behaviour. The Map no longer marks these VMs **High memory** either.
+- **A cluster node in Proxmox maintenance mode stops sending alerts.** Pulse shows it as **Maintenance** and pauses its alerts until Proxmox ends the maintenance. Its VMs and containers still alert.
 - **Disk activity may change for VMs that run a Pulse agent.** The reading now comes from the agent, so it includes passed-through disks that Proxmox does not count. If you turned on a Disk I/O alert for such a VM, it now uses this reading. Containers and VMs without an agent are unchanged.
 - **Ceph health may appear for the first time.** Pulse could not read some Ceph clusters that run an object gateway or RBD mirror.
 
@@ -52,6 +53,10 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **Docker memory may read higher, and new memory alerts may appear.** On hosts that use cgroup v1, which includes older Linux versions and some NAS systems, Pulse left out shared memory. A container at 89% of its limit could read 1%. The new reading is the correct one, so a new alert means the container really is close to its limit. Raise the limit, or change the threshold in **Alerts → Thresholds**. This starts once the agent on that host has updated.
 - **Restart loop alerts may appear for containers that never raised one.** Pulse missed a loop that began after someone restarted the container by hand.
 - **Kubernetes may list different pods that need attention.** Failed attempts of a Job that later completed are no longer shown. Once the Kubernetes agent has updated, a pod stuck while being deleted counts too, and stuck pods say why.
+
+#### KVM and Unraid virtual machines
+
+- **Memory use may go blank for VMs found by a Pulse agent.** Many hosts, including Unraid, measure it only when the VM starts, and Pulse kept showing that old figure as current. It now shows only the VM's size once the reading is five minutes old. To see live use, run `virsh dommemstat <vm> --period 10 --live --config` on the host. This starts once the agent on that host has updated.
 
 #### TrueNAS
 
@@ -73,6 +78,7 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **Patrol may report problems you have not seen before.** Its everyday checks name disks that failed their health test, ZFS pools that are degraded or faulted, and Kubernetes nodes that are not ready. The problem may be older than the update.
 - **Machines cloned from one image may now appear separately.** If the image already had the Pulse agent installed, Pulse could show the clones as one machine whose readings switched between them. Clones with different hostnames each get their own row once both have reported again.
 - **Port checks show faster response times.** Earlier times included about 250 ms of Pulse's own waiting.
+- **AI usage and cost figures may change.** Gemini's thinking now counts as output, so its figures can rise. For Gemini and OpenAI-compatible services, Pulse now prices cached input separately where it knows the price, so costs can fall. These are estimates, and what your provider charges has not changed.
 
 ### What moved in v6.12.0
 
