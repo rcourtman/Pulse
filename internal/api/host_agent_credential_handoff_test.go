@@ -5,7 +5,6 @@ package api
 import (
 	"bytes"
 	"compress/gzip"
-	"context"
 	"encoding/json"
 	"encoding/pem"
 	"io"
@@ -36,9 +35,9 @@ func TestHostAgentCredentialFileHandoff(t *testing.T) {
 		t.Fatal(err)
 	}
 	binary := filepath.Join(t.TempDir(), "pulse-agent")
-	buildCtx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-	build := exec.CommandContext(buildCtx, "go", "build", "-o", binary, "./cmd/pulse-agent")
+	// A cold build cache on a busy host can take minutes; the test run's own
+	// timeout bounds the build.
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/pulse-agent")
 	build.Dir = root
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build agent from this source: %v\n%s", err, output)
