@@ -12412,6 +12412,8 @@ shared primitive changed. Verified by `CommandPaletteModal.test.tsx`.
 
 ### Summary and the Map share one tab (23 December 2026)
 
+The section tabs were replaced on 25 December by a switch in Summary's headline.
+
 Where Summary is shown, it and the Map are two views of the whole estate behind
 one entry named Summary, in the desktop tab bar and in a phone's header
 (`InfrastructureMapEntry.tsx`). `EstateViewTabs.tsx` switches between them with
@@ -12667,3 +12669,17 @@ the browser history, and closing it takes that step back. No primitive changed.
 
 Proof: `features/summary/__tests__/SummarySurface.test.tsx` and
 `features/actions/__tests__/Actions.requestOwnership.test.tsx`.
+
+### Cards or map on Summary (25 December 2026)
+
+`EstateViewTabs.tsx` is a pair of links in Summary's headline, labelled "Show systems
+as". They are links because each view has its own address, so Back, a bookmark and a
+new tab work, and the one on screen is `aria-current="page"`. The view last chosen is
+kept in this browser under `pulse-summary-view` (`estateView.ts`), and the Summary tab,
+the phone's header button and the start page open it. The entry is `aria-current="page"`
+on both addresses.
+
+`MapOptionsMenu.tsx` uses the shared `useMenuButton`. An option that is on or off keeps
+the menu open, and one that opens or does something closes it and returns the focus to
+the button first. No shared primitive changed. Proof: `InfrastructureMapSurface.test.tsx`,
+`SummarySurface.test.tsx` and `tests/integration/tests/101-summary.spec.ts`.

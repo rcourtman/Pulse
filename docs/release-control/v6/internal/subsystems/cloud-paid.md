@@ -4725,6 +4725,12 @@ authenticated shell with the bar at its tightest.
 Summary. Other tabs, access rules, organization bootstrap and hosted sign-in are
 unchanged. Proof: `AppLayout.test.tsx`.
 
+### Summary and the Map are one route (25 December 2026)
+
+`App.tsx` answers `/summary` and `/map` with one route, and its start page opens the view
+last used in this browser. Plans, access rules, organization bootstrap and hosted sign-in
+are unchanged. Proof: `App.architecture.test.ts`.
+
 ### Patrol's tab where Summary lists what needs you (23 December 2026)
 
 In builds that show Summary, `AppLayout.tsx` shows Patrol's tab where AI is on or

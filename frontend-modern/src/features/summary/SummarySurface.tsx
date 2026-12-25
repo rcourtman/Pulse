@@ -2,10 +2,12 @@ import { A } from '@solidjs/router';
 import {
   For,
   Show,
+  Suspense,
   createComputed,
   createEffect,
   createMemo,
   createSignal,
+  lazy,
   onMount,
 } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
@@ -26,6 +28,7 @@ import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastr
 import { useWebSocket } from '@/contexts/appRuntime';
 import { useNotificationDeliveryHealth } from '@/features/alerts/useNotificationDeliveryHealth';
 import { EstateViewTabs } from '@/features/infrastructureMap/EstateViewTabs';
+import type { EstateView } from '@/features/infrastructureMap/estateView';
 import { buildInfrastructureMapModel } from '@/features/infrastructureMap/infrastructureMapModel';
 import { summarizeProtection } from '@/features/proxmox/proxmoxBackupVerdict';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
@@ -36,6 +39,7 @@ import {
   AVAILABILITY_PATH,
   PATROL_PATH,
   PROXMOX_BACKUPS_PATH,
+  SUMMARY_PATH,
   buildProxmoxPath,
 } from '@/routing/resourceLinks';
 import { actionInboxStore } from '@/stores/actionInbox';
@@ -48,7 +52,15 @@ import {
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getStartPage, setStartPage } from '@/utils/startPage';
-import { FACT_LOOK, FactRow, NeedRow, PoolRow, UpkeepRow, toneTextClass } from './SummaryRows';
+import {
+  FACT_LOOK,
+  FactRow,
+  NeedName,
+  NeedRow,
+  PoolRow,
+  UpkeepRow,
+  toneTextClass,
+} from './SummaryRows';
 import { SystemCard, hasReadings } from './SummarySystems';
 import { createSummaryFold } from './summaryFolds';
 import {
@@ -75,9 +87,13 @@ const LIT = 3;
 const LINES_FOR_HOSTS_AND_GUESTS = 13;
 const LINES_PER_HOST = 3;
 
+// The map is a lot of code, and many people never open it.
+const EstateMap = lazy(() => import('@/features/infrastructureMap/EstateMap'));
+
 const linkClass = 'text-blue-700 hover:underline dark:text-blue-300';
 
-export function SummarySurface() {
+export function SummarySurface(props: { view?: EstateView } = {}) {
+  const onMap = () => props.view === 'map';
   const { resources, snapshot, loading, error, refetch } = useResources();
   const ws = useWebSocket();
   const kioskMode = useKioskMode();
@@ -91,7 +107,7 @@ export function SummarySurface() {
     deliveryAsked = true;
     void delivery.loadDeliveryHealth();
   });
-  // Counted once per browser session. Nothing the page lists is sent.
+  // Counted once per browser session, in either view. Nothing the page lists is sent.
   onMount(recordSummaryOpen);
   patrolRoundsStore.use();
 
@@ -116,6 +132,8 @@ export function SummarySurface() {
   const [model, setModel] = createStore<SummaryModel>({ ...EMPTY_SUMMARY });
   createComputed(() => setModel(reconcile(compute(), { key: 'id' })));
 
+  const nothingListed = () =>
+    model.needs.length + model.upkeep.length + model.acknowledgedAlerts + model.minorFindings === 0;
   /** With next to nothing to list beside them, the systems take the whole width. */
   const isCalm = () => model.needs.length + model.upkeep.length <= FEW;
   const shown = () =>
@@ -249,9 +267,104 @@ export function SummarySurface() {
     </Button>
   );
 
+  /** The worst by name, so the list is still there while the map has the screen. */
+  const NeedNames = () => {
+    const names = () => model.needs.slice(0, isAtLeast('2xl') ? 4 : isAtLeast('xl') ? 3 : 2);
+    const more = () => model.needs.length - names().length;
+    return (
+      <Show when={model.needs.length > 0}>
+        <div class="flex min-w-0 items-center gap-1" data-testid="summary-need-names">
+          <ul class="flex min-w-0 items-center gap-1" aria-label="What needs you">
+            <For each={names()}>{(need) => <NeedName need={need} />}</For>
+          </ul>
+          <Show when={more() > 0}>
+            <A
+              href={SUMMARY_PATH}
+              class={`inline-flex min-h-10 shrink-0 items-center px-2 text-[13px] sm:min-h-8 ${linkClass}`}
+            >
+              {more().toLocaleString()} more
+            </A>
+          </Show>
+        </div>
+      </Show>
+    );
+  };
+
+  const MapView = () => (
+    <Suspense
+      fallback={
+        <div role="status" class="p-6 text-sm text-muted">
+          Drawing the map...
+        </div>
+      }
+    >
+      <EstateMap lead={NeedNames} />
+    </Suspense>
+  );
+
+  const ViewAndTag = () => (
+    <div class="ml-auto flex shrink-0 items-center gap-2">
+      <FeaturePreviewTag feature="summary" />
+      <EstateViewTabs active={onMap() ? 'map' : 'cards'} />
+    </div>
+  );
+
+  /** The same line above both views, so switching moves only what is below it. */
+  const Headline = () => (
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
+      <div class="flex min-w-0 flex-1 basis-72 items-center gap-3">
+        <span
+          class={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${FACT_LOOK[overall()]}`}
+          aria-hidden="true"
+        >
+          <Show
+            when={overall() === 'ok'}
+            fallback={<TriangleAlertIcon class="h-6 w-6" aria-hidden="true" />}
+          >
+            <CheckIcon class="h-6 w-6" aria-hidden="true" />
+          </Show>
+        </span>
+        <div class="min-w-0 flex-1">
+          <h2
+            id="summary-needs"
+            class="text-2xl font-semibold leading-tight tracking-tight text-base-content"
+          >
+            {summaryHeadline(model, alertsRead())}
+          </h2>
+          <p class="text-sm text-muted" data-testid="summary-running">
+            <Show when={criticalNeeds() > 0}>
+              <span class={`font-medium ${toneTextClass('critical')}`}>
+                {criticalNeeds().toLocaleString()} critical.{' '}
+              </span>
+            </Show>
+            {runningWell()}
+          </p>
+          <Show when={alertsRead() === 'ready' && !model.samplesExpired}>
+            <Show when={describeAlertShare(model.needs)}>
+              {(share) => <p class="text-sm text-muted">{share()}</p>}
+            </Show>
+          </Show>
+          <Show when={alertsRead() === 'unavailable'}>
+            <Button
+              variant="secondary"
+              size="sm"
+              class="mt-2"
+              onClick={() => void ws.refreshActiveAlerts()}
+            >
+              Read alerts again
+            </Button>
+          </Show>
+        </div>
+      </div>
+      <ViewAndTag />
+    </div>
+  );
+
   return (
     <div class="space-y-2" data-testid="summary-page">
-      <EstateViewTabs active="summary" actions={<FeaturePreviewTag feature="summary" />} />
+      <Show when={!isEmpty()} fallback={<ViewAndTag />}>
+        <Headline />
+      </Show>
       <Show
         when={!isEmpty()}
         fallback={
@@ -304,270 +417,232 @@ export function SummarySurface() {
           </Show>
         }
       >
-        <div
-          class={`grid items-start gap-x-6 gap-y-5 pt-2 ${
-            isCalm()
-              ? ''
-              : 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]'
-          }`}
-        >
-          <section
-            class={isCalm() ? 'min-w-0 lg:flex lg:items-start lg:gap-8' : 'min-w-0'}
-            aria-labelledby="summary-needs"
-            data-testid="summary-needs"
+        <Show when={!onMap()} fallback={<MapView />}>
+          <div
+            class={`grid items-start gap-x-6 gap-y-4 pt-1 ${
+              isCalm()
+                ? ''
+                : 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]'
+            }`}
           >
-            <div class="flex shrink-0 items-center gap-3 px-1 pb-2">
-              <span
-                class={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${FACT_LOOK[overall()]}`}
-                aria-hidden="true"
-              >
-                <Show
-                  when={overall() === 'ok'}
-                  fallback={<TriangleAlertIcon class="h-6 w-6" aria-hidden="true" />}
-                >
-                  <CheckIcon class="h-6 w-6" aria-hidden="true" />
-                </Show>
-              </span>
+            <section
+              class="min-w-0"
+              hidden={nothingListed()}
+              aria-labelledby="summary-needs"
+              data-testid="summary-needs"
+            >
               <div class="min-w-0">
-                <h2
-                  id="summary-needs"
-                  class="text-2xl font-semibold leading-tight tracking-tight text-base-content"
-                >
-                  {summaryHeadline(model, alertsRead())}
-                </h2>
-                <p class="text-sm text-muted" data-testid="summary-running">
-                  <Show when={criticalNeeds() > 0}>
-                    <span class={`font-medium ${toneTextClass('critical')}`}>
-                      {criticalNeeds().toLocaleString()} critical.{' '}
-                    </span>
-                  </Show>
-                  {runningWell()}
-                </p>
-                <Show when={alertsRead() === 'ready' && !model.samplesExpired}>
-                  <Show when={describeAlertShare(model.needs)}>
-                    {(share) => <p class="text-sm text-muted">{share()}</p>}
-                  </Show>
-                </Show>
-                <Show when={alertsRead() === 'unavailable'}>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    class="mt-2"
-                    onClick={() => void ws.refreshActiveAlerts()}
-                  >
-                    Read alerts again
-                  </Button>
-                </Show>
-              </div>
-            </div>
-            <div class="min-w-0 flex-1">
-              <ul hidden={model.needs.length === 0}>
-                <For each={needs()}>
-                  {(need) => (
-                    <NeedRow
-                      need={need}
-                      lit={need.tone === 'critical' && criticalNeeds() <= LIT}
-                      when={
-                        need.sinceMs
-                          ? formatRelativeTime(need.sinceMs, { compact: true, now: now() })
-                          : undefined
-                      }
-                    />
-                  )}
-                </For>
-              </ul>
-              <Show when={model.needs.length > shown().needs}>
-                <button
-                  type="button"
-                  class={`min-h-9 px-2.5 text-[13px] sm:min-h-8 ${linkClass}`}
-                  aria-expanded={allNeeds()}
-                  onClick={() => setAllNeeds(!allNeeds())}
-                >
-                  {allNeeds() ? 'Show fewer' : moreNeeds()}
-                </button>
-              </Show>
-              <Show when={model.upkeep.length > 0}>
-                <div
-                  class={model.needs.length > 0 ? 'mt-2 border-t border-border pt-2' : ''}
-                  data-testid="summary-upkeep"
-                >
-                  <h3 class="px-2.5 pb-0.5 text-xs font-medium text-muted">When you have time</h3>
-                  <ul>
-                    <For each={model.upkeep}>{(job) => <UpkeepRow job={job} />}</For>
-                  </ul>
-                </div>
-              </Show>
-              <div class="flex flex-wrap items-center gap-x-4 px-2.5 text-[13px] text-muted">
-                <Show when={model.acknowledgedAlerts > 0}>
-                  <A href="/alerts" class={`inline-flex min-h-8 items-center ${linkClass}`}>
-                    {model.acknowledgedAlerts} acknowledged
-                  </A>
-                </Show>
-                <Show when={model.minorFindings > 0}>
-                  <A href={PATROL_PATH} class={`inline-flex min-h-8 items-center ${linkClass}`}>
-                    {model.minorFindings} minor from Patrol
-                  </A>
-                </Show>
-              </div>
-            </div>
-          </section>
-
-          <div class="min-w-0 space-y-4">
-            <Show when={model.hosts.length > 0}>
-              <section aria-label="Hosts" data-testid="summary-hosts">
                 <ul
-                  class={`grid grid-flow-row-dense grid-cols-1 gap-3 sm:grid-cols-2 ${isCalm() ? 'xl:grid-cols-3' : 'min-[1800px]:grid-cols-3'}`}
+                  hidden={model.needs.length === 0}
+                  class={isCalm() ? 'lg:grid lg:grid-cols-3 lg:gap-x-4' : ''}
                 >
-                  <For each={hosts()}>
-                    {(host) => (
-                      <SystemCard
-                        host={host}
-                        open={guestsFit()}
-                        only={model.hosts.length === 1}
-                        roomy={isCalm()}
+                  <For each={needs()}>
+                    {(need) => (
+                      <NeedRow
+                        need={need}
+                        lit={need.tone === 'critical' && criticalNeeds() <= LIT}
+                        when={
+                          need.sinceMs
+                            ? formatRelativeTime(need.sinceMs, { compact: true, now: now() })
+                            : undefined
+                        }
                       />
                     )}
                   </For>
                 </ul>
-                <Show when={model.hosts.length > shown().hosts}>
+                <Show when={model.needs.length > shown().needs}>
                   <button
                     type="button"
-                    class={`min-h-9 px-2 text-[13px] ${linkClass}`}
-                    aria-expanded={allHosts()}
-                    onClick={() => setAllHosts(!allHosts())}
+                    class={`min-h-9 px-2.5 text-[13px] sm:min-h-8 ${linkClass}`}
+                    aria-expanded={allNeeds()}
+                    onClick={() => setAllNeeds(!allNeeds())}
                   >
-                    {allHosts()
-                      ? 'Show fewer hosts'
-                      : `Show ${model.hosts.length - hosts().length} more ${
-                          model.hosts.length - hosts().length === 1 ? 'host' : 'hosts'
-                        }`}
+                    {allNeeds() ? 'Show fewer' : moreNeeds()}
                   </button>
                 </Show>
-              </section>
-            </Show>
-
-            <section aria-label="Backups, checks, disks and alerts" data-testid="summary-facts">
-              <ul
-                class={`grid grid-cols-2 gap-1 sm:grid-cols-3 ${isCalm() ? 'xl:grid-cols-6' : ''}`}
-              >
-                <Show when={guestIds().length > 0}>
-                  <FactRow
-                    href={PROXMOX_BACKUPS_PATH}
-                    icon={ArchiveIcon}
-                    name="Backups"
-                    tone={backupFact().tone}
-                    text={backupFact().text}
-                    exceptions={backupFact().exceptions}
-                  />
+                <Show when={model.upkeep.length > 0}>
+                  <div
+                    class={model.needs.length > 0 ? 'mt-2 border-t border-border pt-2' : ''}
+                    data-testid="summary-upkeep"
+                  >
+                    <h3 class="px-2.5 pb-0.5 text-xs font-medium text-muted">When you have time</h3>
+                    <ul>
+                      <For each={model.upkeep}>{(job) => <UpkeepRow job={job} />}</For>
+                    </ul>
+                  </div>
                 </Show>
-                <Show when={model.checks.total > 0}>
-                  <FactRow
-                    href={AVAILABILITY_PATH}
-                    icon={ActivityIcon}
-                    name="Checks"
-                    tone={model.checks.answering < model.checks.total ? 'warning' : 'ok'}
-                    text={
-                      model.checks.answering < model.checks.total
-                        ? `${model.checks.answering} of ${model.checks.total} answering`
-                        : `All ${model.checks.total} answering`
-                    }
-                  />
-                </Show>
-                <Show when={model.disks.read > 0}>
-                  <FactRow
-                    href={hasProxmox() ? buildProxmoxPath('storage') : null}
-                    icon={HardDriveIcon}
-                    name="Disks"
-                    tone={model.disks.healthy < model.disks.read ? 'warning' : 'ok'}
-                    text={
-                      model.disks.healthy < model.disks.read
-                        ? `${model.disks.healthy} of ${model.disks.read} healthy`
-                        : model.disks.read === 1
-                          ? 'Healthy'
-                          : `All ${model.disks.read} healthy`
-                    }
-                    exceptions={
-                      model.disks.unread > 0
-                        ? [{ text: `Health not reported: ${model.disks.unread}`, tone: 'quiet' }]
-                        : []
-                    }
-                  />
-                </Show>
-                <Show when={alertDelivery()}>
-                  {(line) => (
-                    <FactRow
-                      href="/alerts/destinations"
-                      icon={BellIcon}
-                      name="Alerts"
-                      tone={line().tone}
-                      text={line().text}
-                    />
-                  )}
-                </Show>
-                <FactRow
-                  href={
-                    sessionCanReadInfrastructureSettings()
-                      ? buildInfrastructureWorkspacePath()
-                      : null
-                  }
-                  icon={PlugIcon}
-                  name="Connections"
-                  tone={model.unread.length > 0 ? 'warning' : 'ok'}
-                  text={connections()}
-                />
-                <Show when={model.patrol}>
-                  {(patrol) => (
-                    <FactRow
-                      href={PATROL_PATH}
-                      icon={ShieldCheckIcon}
-                      name="Patrol"
-                      tone="ok"
-                      text={
-                        <>
-                          Checked {patrol().checked.toLocaleString()}{' '}
-                          {patrol().checked === 1 ? 'thing' : 'things'}
-                          <Show when={patrol().atMs}>
-                            {' '}
-                            {formatRelativeTime(patrol().atMs, { compact: true, now: now() })}
-                          </Show>
-                        </>
-                      }
-                    />
-                  )}
-                </Show>
-              </ul>
-            </section>
-
-            <Show when={model.pools.length > 0}>
-              <section aria-labelledby="summary-storage">
-                <div class="flex items-baseline justify-between gap-2 px-2">
-                  <h2 id="summary-storage" class="text-xs font-medium text-muted">
-                    Fullest storage
-                  </h2>
-                  <Show when={hasProxmox()}>
-                    <A
-                      href={buildProxmoxPath('storage')}
-                      class={`inline-flex min-h-7 shrink-0 items-center text-xs ${linkClass}`}
-                    >
-                      Proxmox storage
+                <div class="flex flex-wrap items-center gap-x-4 px-2.5 text-[13px] text-muted">
+                  <Show when={model.acknowledgedAlerts > 0}>
+                    <A href="/alerts" class={`inline-flex min-h-8 items-center ${linkClass}`}>
+                      {model.acknowledgedAlerts} acknowledged
+                    </A>
+                  </Show>
+                  <Show when={model.minorFindings > 0}>
+                    <A href={PATROL_PATH} class={`inline-flex min-h-8 items-center ${linkClass}`}>
+                      {model.minorFindings} minor from Patrol
                     </A>
                   </Show>
                 </div>
-                <ul class="grid grid-cols-1 gap-x-3 sm:grid-cols-3">
-                  <For each={pools()}>{(pool) => <PoolRow pool={pool} />}</For>
+              </div>
+            </section>
+
+            <div class="min-w-0 space-y-4">
+              <Show when={model.hosts.length > 0}>
+                <section aria-label="Hosts" data-testid="summary-hosts">
+                  <ul
+                    class={`grid grid-flow-row-dense grid-cols-1 gap-3 sm:grid-cols-2 ${isCalm() ? 'xl:grid-cols-3' : 'min-[1800px]:grid-cols-3'}`}
+                  >
+                    <For each={hosts()}>
+                      {(host) => (
+                        <SystemCard
+                          host={host}
+                          open={guestsFit()}
+                          only={model.hosts.length === 1}
+                          roomy={isCalm()}
+                        />
+                      )}
+                    </For>
+                  </ul>
+                  <Show when={model.hosts.length > shown().hosts}>
+                    <button
+                      type="button"
+                      class={`min-h-9 px-2 text-[13px] ${linkClass}`}
+                      aria-expanded={allHosts()}
+                      onClick={() => setAllHosts(!allHosts())}
+                    >
+                      {allHosts()
+                        ? 'Show fewer hosts'
+                        : `Show ${model.hosts.length - hosts().length} more ${
+                            model.hosts.length - hosts().length === 1 ? 'host' : 'hosts'
+                          }`}
+                    </button>
+                  </Show>
+                </section>
+              </Show>
+
+              <section aria-label="Backups, checks, disks and alerts" data-testid="summary-facts">
+                <ul
+                  class={`grid grid-cols-2 gap-1 sm:grid-cols-3 ${isCalm() ? 'xl:grid-cols-6' : ''}`}
+                >
+                  <Show when={guestIds().length > 0}>
+                    <FactRow
+                      href={PROXMOX_BACKUPS_PATH}
+                      icon={ArchiveIcon}
+                      name="Backups"
+                      tone={backupFact().tone}
+                      text={backupFact().text}
+                      exceptions={backupFact().exceptions}
+                    />
+                  </Show>
+                  <Show when={model.checks.total > 0}>
+                    <FactRow
+                      href={AVAILABILITY_PATH}
+                      icon={ActivityIcon}
+                      name="Checks"
+                      tone={model.checks.answering < model.checks.total ? 'warning' : 'ok'}
+                      text={
+                        model.checks.answering < model.checks.total
+                          ? `${model.checks.answering} of ${model.checks.total} answering`
+                          : `All ${model.checks.total} answering`
+                      }
+                    />
+                  </Show>
+                  <Show when={model.disks.read > 0}>
+                    <FactRow
+                      href={hasProxmox() ? buildProxmoxPath('storage') : null}
+                      icon={HardDriveIcon}
+                      name="Disks"
+                      tone={model.disks.healthy < model.disks.read ? 'warning' : 'ok'}
+                      text={
+                        model.disks.healthy < model.disks.read
+                          ? `${model.disks.healthy} of ${model.disks.read} healthy`
+                          : model.disks.read === 1
+                            ? 'Healthy'
+                            : `All ${model.disks.read} healthy`
+                      }
+                      exceptions={
+                        model.disks.unread > 0
+                          ? [{ text: `Health not reported: ${model.disks.unread}`, tone: 'quiet' }]
+                          : []
+                      }
+                    />
+                  </Show>
+                  <Show when={alertDelivery()}>
+                    {(line) => (
+                      <FactRow
+                        href="/alerts/destinations"
+                        icon={BellIcon}
+                        name="Alerts"
+                        tone={line().tone}
+                        text={line().text}
+                      />
+                    )}
+                  </Show>
+                  <FactRow
+                    href={
+                      sessionCanReadInfrastructureSettings()
+                        ? buildInfrastructureWorkspacePath()
+                        : null
+                    }
+                    icon={PlugIcon}
+                    name="Connections"
+                    tone={model.unread.length > 0 ? 'warning' : 'ok'}
+                    text={connections()}
+                  />
+                  <Show when={model.patrol}>
+                    {(patrol) => (
+                      <FactRow
+                        href={PATROL_PATH}
+                        icon={ShieldCheckIcon}
+                        name="Patrol"
+                        tone="ok"
+                        text={
+                          <>
+                            Checked {patrol().checked.toLocaleString()}{' '}
+                            {patrol().checked === 1 ? 'thing' : 'things'}
+                            <Show when={patrol().atMs}>
+                              {' '}
+                              {formatRelativeTime(patrol().atMs, { compact: true, now: now() })}
+                            </Show>
+                          </>
+                        }
+                      />
+                    )}
+                  </Show>
                 </ul>
-                <Show when={model.pools.length > pools().length}>
-                  <p class="px-2 text-xs text-muted">
-                    {(model.pools.length - pools().length).toLocaleString()} more, all less full
-                  </p>
-                </Show>
               </section>
-            </Show>
+
+              <Show when={model.pools.length > 0}>
+                <section aria-labelledby="summary-storage">
+                  <div class="flex items-baseline justify-between gap-2 px-2">
+                    <h2 id="summary-storage" class="text-xs font-medium text-muted">
+                      Fullest storage
+                    </h2>
+                    <Show when={hasProxmox()}>
+                      <A
+                        href={buildProxmoxPath('storage')}
+                        class={`inline-flex min-h-7 shrink-0 items-center text-xs ${linkClass}`}
+                      >
+                        Proxmox storage
+                      </A>
+                    </Show>
+                  </div>
+                  <ul class="grid grid-cols-1 gap-x-3 sm:grid-cols-3">
+                    <For each={pools()}>{(pool) => <PoolRow pool={pool} />}</For>
+                  </ul>
+                  <Show when={model.pools.length > pools().length}>
+                    <p class="px-2 text-xs text-muted">
+                      {(model.pools.length - pools().length).toLocaleString()} more, all less full
+                    </p>
+                  </Show>
+                </section>
+              </Show>
+            </div>
           </div>
-        </div>
+        </Show>
       </Show>
       {/* Asked once, so it does not take room at the top. */}
-      <Show when={!kioskMode()}>
+      <Show when={!kioskMode() && !onMap()}>
         <div class="flex justify-center pt-1 lg:justify-end">
           <StartPageButton />
         </div>

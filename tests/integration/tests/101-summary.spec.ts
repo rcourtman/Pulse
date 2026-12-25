@@ -142,7 +142,7 @@ test.describe("Summary", () => {
 
     const needs = page.getByTestId("summary-needs");
     await expect(
-      needs.getByRole("heading", { name: /\d+ things? needs? you/ }),
+      page.getByRole("heading", { name: /\d+ things? needs? you/ }),
     ).toBeVisible({ timeout: 60_000 });
     const upkeep = needs.getByTestId("summary-upkeep");
     const urgent =
@@ -231,7 +231,7 @@ test.describe("Summary", () => {
     );
   });
 
-  test("shares one way in with the Map, and each opens the other", async ({
+  test("draws the systems as cards or as the map, and opens the one last chosen", async ({
     page,
   }) => {
     await asDevelopmentBuild(page);
@@ -241,22 +241,29 @@ test.describe("Summary", () => {
       page.getByTestId("infrastructure-map-header-button"),
     ).toHaveCount(0);
 
-    const views = page.getByRole("navigation", { name: "Summary and Map" });
+    const views = page.getByRole("navigation", { name: "Show systems as" });
+    const answer = await page.locator("#summary-needs").boundingBox();
     await views.getByRole("link", { name: "Map", exact: true }).click();
     await expect(page).toHaveURL(/\/map$/);
     await expect(page.locator('svg[aria-label="Infrastructure map"]')).toBeVisible(
       { timeout: 60_000 },
     );
-    await expect(entry(page)).toHaveAttribute("aria-current", "true");
+    await expect(entry(page)).toHaveAttribute("aria-current", "page");
+    // Only what is below the answer changes.
+    expect(await page.locator("#summary-needs").boundingBox()).toEqual(answer);
     await expect(
       views.getByRole("link", { name: "Map", exact: true }),
     ).toHaveAttribute("aria-current", "page");
 
+    await page.goto("/alerts");
     await entry(page).click();
+    await expect(page).toHaveURL(/\/map$/);
+    await views.getByRole("link", { name: "Cards", exact: true }).click();
     await expect(page).toHaveURL(/\/summary$/);
     await expect(page.getByTestId("summary-host").first()).toBeVisible({
       timeout: 60_000,
     });
+    await expect(entry(page)).toHaveAttribute("href", "/summary");
   });
 
   test("a phone's header stays on one line with everything a beta adds to it", async ({

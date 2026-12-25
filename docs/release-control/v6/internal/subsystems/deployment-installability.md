@@ -10392,6 +10392,12 @@ the label "Open Summary", only in builds that show Summary, as it already does f
 `/software-updates`. Elsewhere the link is left out. Proof:
 `frontend-modern/src/components/__tests__/whatsNewModel.test.ts`.
 
+### Release note for the Map inside Summary (25 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` tells people on alpha and beta builds that the
+Map is part of Summary, how to switch to it, and that links to `/map` still work. Installers,
+updates and release artifacts are unchanged. Proof: `whatsNewModel.test.ts`.
+
 ### Reverse proxy note limited to Pulse Pro (25 December 2026)
 
 `docs/releases/RELEASE_NOTES_UNRELEASED.md` now says that the limit on reverse proxy users without

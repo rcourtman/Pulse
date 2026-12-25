@@ -11803,6 +11803,8 @@ therefore cannot drift apart. Proof:
 
 ### Summary and the Map are two views behind one entry (23 December 2026)
 
+Replaced on 25 December by "Summary draws the systems as cards or as the map".
+
 `EstateViewTabs.tsx` switches between them on both pages. They read the same
 resources and the same health verdicts, but their totals differ on purpose. The
 Map counts the tiles it draws, and Summary also counts disks, Patrol findings
@@ -12054,3 +12056,23 @@ Opening an action review from the Actions list adds a history step that Back clo
 field changes. Proof: `features/summary/__tests__/summaryModel.test.ts`,
 `features/summary/__tests__/SummarySurface.test.tsx` and
 `features/actions/__tests__/Actions.requestOwnership.test.tsx`.
+
+### Summary draws the systems as cards or as the map (25 December 2026)
+
+`pages/Summary.tsx` answers at `/summary` and at `/map`, and stays mounted between
+them. The headline and its counts are the same element in both views, so switching
+changes only what is below it. In the map view the list of what needs somebody is
+the worst few by name, each linking where its row does, and the rest are one press
+away in the cards. `EstateMap.tsx` is loaded when the map is first asked for.
+
+`InfrastructureMapSurface` takes `lead`, which only Summary gives it. The map then
+keeps one line of controls: `lead`, search, layout, zoom and `MapOptionsMenu`, which
+holds everything the counts and buttons above the map otherwise do. Hide names also
+removes `lead`, because it names systems. The map's own count of tiles that need
+attention is not shown there, so it cannot disagree with Summary's. A build
+without Summary renders `pages/InfrastructureMap.tsx`, with the title, counts and
+buttons it had before.
+
+Opening Summary counts once per browser session in either view, and drawing the map
+also adds to the map's own count. Proof: `features/summary/__tests__/SummarySurface.test.tsx` and
+`features/infrastructureMap/__tests__/InfrastructureMapSurface.test.tsx`.

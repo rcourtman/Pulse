@@ -11,6 +11,7 @@ import {
   TRUENAS_PATH,
   VMWARE_PATH,
 } from '@/routing/resourceLinks';
+import { isFeatureAvailable } from '@/utils/featureReleases';
 
 type RoutePreloader = {
   id: string;
@@ -92,7 +93,13 @@ const ROUTE_PRELOADERS: readonly RoutePreloader[] = [
   {
     id: 'map',
     matches: (route) => route === INFRASTRUCTURE_MAP_PATH,
-    preload: () => import('@/pages/InfrastructureMap').then(() => undefined),
+    preload: () =>
+      Promise.all([
+        isFeatureAvailable('summary')
+          ? import('@/pages/Summary')
+          : import('@/pages/InfrastructureMap'),
+        import('@/features/infrastructureMap/EstateMap'),
+      ]).then(() => undefined),
   },
   {
     id: 'settings',

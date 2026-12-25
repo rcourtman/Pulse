@@ -10772,6 +10772,12 @@ opened Summary, as a local daily count in its own tally file. It opens no
 storage, backup or recovery read or write path and changes no projection. The
 security-privacy contract owns the tally and the schema v27 field.
 
+### Summary and the Map are one route (25 December 2026)
+
+`App.tsx` answers `/summary` and `/map` with one route. Backup and recovery routes, their
+redirects and what they read are unchanged, and the backup line on Summary is the same in
+the cards view.
+
 ### Old package lists change no backup rule (23 December 2026)
 
 `internal/api/patrol_updates.go` and `AgentPackageUpdateMeta` now carry whether a

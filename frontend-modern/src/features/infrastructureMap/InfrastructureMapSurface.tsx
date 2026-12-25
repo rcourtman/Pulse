@@ -10,7 +10,9 @@ import {
   onMount,
   untrack,
   useContext,
+  type Component,
 } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import ActivityIcon from 'lucide-solid/icons/activity';
 import DownloadIcon from 'lucide-solid/icons/download';
 import EyeOffIcon from 'lucide-solid/icons/eye-off';
@@ -40,6 +42,7 @@ import { hideTooltip, showPressedTooltip } from '@/components/shared/Tooltip';
 import { buildAvailabilityTargetAddPath } from '@/components/Settings/availabilitySettingsModel';
 import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { useDarkMode, WebSocketContext } from '@/contexts/appRuntime';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useKioskMode } from '@/hooks/useKioskMode';
 import {
   countPatrolWatches,
@@ -67,7 +70,7 @@ import { formatBytes, formatSpeed } from '@/utils/format';
 import { getServerNow, useServerClockOffsetMs } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { showError, showSuccess } from '@/utils/toast';
-import { hasEstateViews } from './EstateViewTabs';
+import { MapOptionsMenu, type MapOptionGroup } from './MapOptionsMenu';
 import type { MapNavigation } from './useMapNavigation';
 import './infrastructureMap.css';
 import {
@@ -708,7 +711,16 @@ const formatSampleAge = (sampleAtMs: number, nowMs: number): string => {
 // component so coming back to the map does not search for its layout again.
 const fitChoices: FitMemory['choices'] = new Map();
 
-export function InfrastructureMapSurface(props: { navigation?: MapNavigation } = {}) {
+export function InfrastructureMapSurface(
+  props: {
+    navigation?: MapNavigation;
+    /**
+     * Given inside Summary, which names the page and says what needs attention.
+     * The map then keeps to one line of controls, and `lead` starts that line.
+     */
+    lead?: Component;
+  } = {},
+) {
   usePatrolPresence();
   const navigation = props.navigation;
   const visit = navigation?.visit();
@@ -717,6 +729,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
   const loadError = () => error?.();
   const darkMode = useDarkMode();
   const kioskMode = useKioskMode();
+  const { isAtLeast } = useBreakpoint();
   const observed = useObservedElementWidth();
   // The page offers no Settings destination this session cannot open, and
   // none at all in kiosk mode or read-only presentation mode.
@@ -809,11 +822,9 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
   const resourceById = createMemo(
     () => new Map(resources().map((resource) => [resource.id, resource] as const)),
   );
-  // Beside Summary, which counts more than the tiles drawn here, say what this counts.
   const attentionLabel = () => {
     const count = liveModel().attentionCount;
-    const tiles = hasEstateViews() ? (count === 1 ? ' tile' : ' tiles') : '';
-    return `${count.toLocaleString()}${tiles} ${count === 1 ? 'needs' : 'need'} attention`;
+    return `${count.toLocaleString()} ${count === 1 ? 'needs' : 'need'} attention`;
   };
   const liveModel = createMemo(() => {
     const alerts = wsContext?.activeAlerts;
@@ -1233,6 +1244,18 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
       detail: `${subject} Shown status and metrics reflect the last received report, not current conditions.`,
     };
   });
+  /** The same inside Summary, which already lists what stopped reporting. */
+  const readingsInBrief = () => {
+    if (isEstateStale())
+      return 'Nothing has reported recently, so the map shows the last readings.';
+    const { collectionError, stale } = visibleFreshnessIssues();
+    const count = collectionError + stale;
+    const things = `${count.toLocaleString()} ${count === 1 ? 'thing' : 'things'}`;
+    const last = `the map shows ${count === 1 ? 'its' : 'their'} last readings`;
+    return collectionError > 0
+      ? `Pulse could not fully read ${things}, so ${last}.`
+      : `${things} stopped reporting, so ${last}.`;
+  };
   createEffect(
     on(
       () => Boolean(staleNotice()),
@@ -2197,14 +2220,122 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
     }
   };
 
+  /** Inside Summary, what the buttons and counts above the map otherwise do. */
+  const options = (): MapOptionGroup[] => [
+    {
+      label: 'Group by',
+      // Wider than a phone these have their own buttons.
+      options: isAtLeast('sm')
+        ? []
+        : LAYOUT_OPTIONS.map((one) => ({
+            label: one.label,
+            title: one.title,
+            checked: layoutMode() === one.value,
+            oneOf: true,
+            choose: () => setLayoutMode(one.value),
+          })),
+    },
+    {
+      label: 'Show',
+      options: [
+        ...(liveModel().attentionCount > 0 || attentionOnly()
+          ? [
+              {
+                label: 'Only what needs attention',
+                checked: attentionOnly(),
+                testId: 'infrastructure-map-attention-filter',
+                choose: () => setAttentionOnly((active) => !active),
+              },
+            ]
+          : []),
+        {
+          label: 'Live traffic',
+          title: 'Show live network and disk activity on what is busy',
+          checked: liveTraffic(),
+          testId: 'infrastructure-map-live-traffic',
+          choose: () => setLiveTraffic((active) => !active),
+        },
+        {
+          label: 'Hide names',
+          title: 'Replace every name with what the thing is, so the image is safe to post',
+          checked: namesHidden(),
+          choose: toggleNamesHidden,
+        },
+      ],
+    },
+    {
+      label: 'Tiles',
+      options: DENSITY_OPTIONS.map((one) => ({
+        label: one.label,
+        title: one.title,
+        checked: density() === one.value,
+        oneOf: true,
+        choose: () => setDensityChoice(one.value),
+      })),
+    },
+    {
+      label: 'Look at',
+      options: [
+        ...(estateTrafficBytes() >= MAP_TRAFFIC_ACTIVE_BYTES || topActiveMover() !== null
+          ? [
+              {
+                label: 'What is busiest',
+                testId: 'infrastructure-map-traffic-summary',
+                choose: () => openDrawer({ kind: 'traffic' }),
+              },
+            ]
+          : []),
+        ...(exposedCount() > 0
+          ? [
+              {
+                label: `Published and routed (${exposedCount().toLocaleString()})`,
+                title: 'Reverse-proxied hostnames and published ports',
+                testId: 'infrastructure-map-exposed-summary',
+                choose: () => openDrawer({ kind: 'exposed' }),
+              },
+            ]
+          : []),
+        ...(networkCount() >= 2
+          ? [
+              {
+                label: `Networks (${networkCount().toLocaleString()})`,
+                testId: 'infrastructure-map-networks-summary',
+                choose: () => openDrawer({ kind: 'all-networks' }),
+              },
+            ]
+          : []),
+      ],
+    },
+    {
+      label: 'Share',
+      options: [
+        {
+          label: 'Save image',
+          title: 'Save this map as an image file',
+          choose: () => void handleDownload(),
+        },
+      ],
+    },
+  ];
+
   return (
     // On a phone the page scrolls, and its last line would end under the
     // navigation bar by the few pixels the shell leaves every page short.
     <div class="flex flex-col gap-3 pb-2 md:pb-0" data-testid="infrastructure-map">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2 max-sm:gap-x-1.5">
-        {/* Beside Summary the page's tabs name it. AppLayout already titles the
-            browser tab for this route with the brand name. */}
-        <Show when={!hasEstateViews()}>
+        {/* AppLayout already titles the browser tab for this route with the brand
+            name. */}
+        <Show
+          when={!props.lead}
+          fallback={
+            // It names systems, so it goes with the names on the map.
+            <Show when={!namesHidden()}>
+              <div class="min-w-0 flex-1 basis-64">
+                <Dynamic component={props.lead} />
+              </div>
+            </Show>
+          }
+        >
           {/* Wrapped so the phone spacing under a page header skips the pill
               that shares its line. */}
           <div class="contents">
@@ -2215,7 +2346,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
             />
           </div>
         </Show>
-        <Show when={patrolStatus() && !kioskMode()}>
+        <Show when={!props.lead && patrolStatus() && !kioskMode()}>
           <A
             href={buildPatrolWorkspacePath('inbox')}
             data-testid="infrastructure-map-patrol"
@@ -2231,7 +2362,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
             </Show>
           </A>
         </Show>
-        <Show when={liveModel().attentionCount > 0}>
+        <Show when={!props.lead && liveModel().attentionCount > 0}>
           <button
             type="button"
             aria-pressed={attentionOnly()}
@@ -2253,11 +2384,12 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
         </Show>
         <Show
           when={
-            estateTrafficBytes() >= MAP_TRAFFIC_ACTIVE_BYTES ||
-            topActiveMover() !== null ||
-            (liveModel().liveSamplesExpired && liveModel().latestSampleAtMs !== undefined) ||
-            exposedCount() > 0 ||
-            networkCount() >= 2
+            !props.lead &&
+            (estateTrafficBytes() >= MAP_TRAFFIC_ACTIVE_BYTES ||
+              topActiveMover() !== null ||
+              (liveModel().liveSamplesExpired && liveModel().latestSampleAtMs !== undefined) ||
+              exposedCount() > 0 ||
+              networkCount() >= 2)
           }
         >
           <div class="flex w-full flex-wrap items-center gap-1.5 max-sm:contents md:contents max-sm:[&>button]:px-2">
@@ -2338,8 +2470,12 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
           </div>
         </Show>
         <Show when={!liveModel().isEmpty}>
-          <div class="flex w-full flex-wrap items-center gap-1.5 sm:ml-auto sm:w-auto">
-            <div class="relative w-full sm:w-40 sm:flex-none md:w-44 lg:w-52">
+          <div
+            class={`flex w-full items-center gap-1.5 sm:ml-auto sm:w-auto ${props.lead ? '' : 'flex-wrap'}`}
+          >
+            <div
+              class={`relative sm:flex-none ${props.lead ? 'min-w-0 flex-1 sm:w-40' : 'w-full sm:w-40 md:w-44 lg:w-52'}`}
+            >
               <SearchIcon
                 class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted"
                 aria-hidden="true"
@@ -2382,20 +2518,23 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
             </div>
             <FilterButtonGroup
               variant="compact"
+              class={props.lead ? 'max-sm:hidden' : ''}
               ariaLabel="Map layout"
               data-testid="infrastructure-map-layout"
               options={LAYOUT_OPTIONS}
               value={layoutMode()}
               onChange={(value) => setLayoutMode(value)}
             />
-            <FilterButtonGroup
-              variant="compact"
-              class={densityChoice() === 'names' ? '' : 'max-sm:hidden'}
-              ariaLabel="Map detail"
-              options={DENSITY_OPTIONS}
-              value={density()}
-              onChange={(value) => setDensityChoice(value)}
-            />
+            <Show when={!props.lead}>
+              <FilterButtonGroup
+                variant="compact"
+                class={densityChoice() === 'names' ? '' : 'max-sm:hidden'}
+                ariaLabel="Map detail"
+                options={DENSITY_OPTIONS}
+                value={density()}
+                onChange={(value) => setDensityChoice(value)}
+              />
+            </Show>
             <div
               class="hidden items-center rounded-md border border-border bg-surface shadow-xs md:inline-flex"
               role="group"
@@ -2448,44 +2587,51 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
                 Fit
               </Button>
             </Show>
-            <Button
-              variant={liveTraffic() && !isEstateStale() ? 'primaryFlat' : 'secondary'}
-              size="sm"
-              class="gap-1.5"
-              aria-pressed={liveTraffic()}
-              data-testid="infrastructure-map-live-traffic"
-              title={
-                isEstateStale()
-                  ? 'Live traffic motion is paused while map readings are stale.'
-                  : 'Show live network and disk activity on active workloads and network connectors.'
+            <Show
+              when={!props.lead}
+              fallback={
+                <MapOptionsMenu groups={options()} active={attentionOnly() || namesHidden()} />
               }
-              onClick={() => setLiveTraffic((active) => !active)}
             >
-              <ActivityIcon class="h-3.5 w-3.5" aria-hidden="true" />
-              Live traffic
-            </Button>
-            <Button
-              variant={namesHidden() ? 'primaryFlat' : 'secondary'}
-              size="sm"
-              class={`gap-1.5 ${namesHidden() ? '' : 'max-sm:hidden'}`}
-              aria-pressed={namesHidden()}
-              title="Replace every name with what the thing is, so the image is safe to post"
-              onClick={toggleNamesHidden}
-            >
-              <EyeOffIcon class="h-3.5 w-3.5" aria-hidden="true" />
-              Hide names
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              class="gap-1.5 max-sm:hidden"
-              disabled={exporting()}
-              title="Save this map as an image file"
-              onClick={() => void handleDownload()}
-            >
-              <DownloadIcon class="h-3.5 w-3.5" aria-hidden="true" />
-              Save image
-            </Button>
+              <Button
+                variant={liveTraffic() && !isEstateStale() ? 'primaryFlat' : 'secondary'}
+                size="sm"
+                class="gap-1.5"
+                aria-pressed={liveTraffic()}
+                data-testid="infrastructure-map-live-traffic"
+                title={
+                  isEstateStale()
+                    ? 'Live traffic motion is paused while map readings are stale.'
+                    : 'Show live network and disk activity on active workloads and network connectors.'
+                }
+                onClick={() => setLiveTraffic((active) => !active)}
+              >
+                <ActivityIcon class="h-3.5 w-3.5" aria-hidden="true" />
+                Live traffic
+              </Button>
+              <Button
+                variant={namesHidden() ? 'primaryFlat' : 'secondary'}
+                size="sm"
+                class={`gap-1.5 ${namesHidden() ? '' : 'max-sm:hidden'}`}
+                aria-pressed={namesHidden()}
+                title="Replace every name with what the thing is, so the image is safe to post"
+                onClick={toggleNamesHidden}
+              >
+                <EyeOffIcon class="h-3.5 w-3.5" aria-hidden="true" />
+                Hide names
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                class="gap-1.5 max-sm:hidden"
+                disabled={exporting()}
+                title="Save this map as an image file"
+                onClick={() => void handleDownload()}
+              >
+                <DownloadIcon class="h-3.5 w-3.5" aria-hidden="true" />
+                Save image
+              </Button>
+            </Show>
           </div>
         </Show>
       </div>
@@ -2555,14 +2701,27 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
 
       <Show when={staleNotice()}>
         {(notice) => (
-          <InlineNotice
-            tone="warning"
-            role="status"
-            icon={<TriangleAlertIcon class="h-4 w-4" aria-hidden="true" />}
-            data-testid="infrastructure-map-stale-notice"
+          <Show
+            when={!props.lead}
+            fallback={
+              <p
+                role="status"
+                class="px-2.5 text-xs text-amber-800 dark:text-amber-300"
+                data-testid="infrastructure-map-stale-notice"
+              >
+                {readingsInBrief()}
+              </p>
+            }
           >
-            <strong>{notice().headline}</strong> {notice().detail}
-          </InlineNotice>
+            <InlineNotice
+              tone="warning"
+              role="status"
+              icon={<TriangleAlertIcon class="h-4 w-4" aria-hidden="true" />}
+              data-testid="infrastructure-map-stale-notice"
+            >
+              <strong>{notice().headline}</strong> {notice().detail}
+            </InlineNotice>
+          </Show>
         )}
       </Show>
 
