@@ -1322,6 +1322,17 @@ func (nq *NotificationQueue) scanNotification(rows interface{ Scan(...any) error
 	return &notif, nil
 }
 
+// Queue deadlines are stored as Unix seconds. Round up so an unrelated
+// enqueue cannot wake the worker before a grouping window or retry delay
+// has elapsed. An exact second already represents the intended deadline.
+func queueDeadline(at time.Time) time.Time {
+	second := at.Truncate(time.Second)
+	if second.Before(at) {
+		return second.Add(time.Second)
+	}
+	return second
+}
+
 // ScheduleRetry schedules a notification for retry with exponential backoff.
 // Cancelled and delivered rows are final, even for stale operator requests.
 func (nq *NotificationQueue) ScheduleRetry(id string, attempt int) error {
@@ -1332,7 +1343,7 @@ func (nq *NotificationQueue) ScheduleRetry(id string, attempt int) error {
 // is how delivery health tells a destination that keeps failing from new work.
 func (nq *NotificationQueue) scheduleRetryWithHint(id string, attempt int, failureClass NotificationFailureClass, retryAfter time.Duration, errorMsg string, notifyHealth bool) error {
 	backoff := calculateBackoffForRetry(attempt, failureClass, retryAfter)
-	nextRetry := time.Now().Add(backoff)
+	nextRetry := queueDeadline(time.Now().Add(backoff))
 
 	nq.mu.Lock()
 
