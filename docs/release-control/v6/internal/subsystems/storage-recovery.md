@@ -10862,3 +10862,10 @@ open stays open. Proof: `TestPatrolRoundNoticesAFailedBackup`.
 
 The operator-state callback in `router.go` also makes Patrol's next round due. Backup postures and
 recovery data are not touched by it.
+
+### Failed imports and updates say why (24 December 2026)
+
+Importing a settings backup onto a full disk or into a folder Pulse can't write now says so
+instead of blaming the passphrase. What a backup holds, how an import is applied and undone,
+and recovery data are unchanged. Proof:
+`internal/api/configapi/config_import_storage_failure_test.go`.

@@ -16036,3 +16036,13 @@ off that resource. Proof: `patrol_updates_test.go`.
 `status.gap` of `/api/ai/patrol/updates` also covers a connected agent that says it cannot install
 packages, for example because it is not the systemd service. An agent that is away leaves no gap.
 Saving an operator state makes Patrol's next round due. Proof: `patrol_updates_test.go`.
+
+### Failed imports and updates say why (24 December 2026)
+
+`POST /api/config/import` answers 507 with the cause when the server's disk is full or its
+data folder can't be written. It used to answer 400 and blame the passphrase, which is
+still the answer for a backup it can't read. `POST /api/updates/apply` still answers 500
+when an update stops within its start window, and now names the step it stopped at. That
+text is the manager's own status message, never the raw error, and a status left by an
+earlier update is ignored. Proof: `internal/api/updates_test.go` and
+`internal/api/configapi/config_import_storage_failure_test.go`.

@@ -562,6 +562,11 @@ type Host struct {
 	// agent's complete md inventory, so alerting may treat a missing array as
 	// retired. It describes one report, so it is not persisted or served.
 	RAIDInventoryComplete bool `json:"-"`
+
+	// SharesMachineID marks a record Pulse keeps under an ID of its own
+	// because another machine reports the same machine ID, as machines cloned
+	// from one image do. The machine ID names the other record.
+	SharesMachineID bool `json:"-"`
 }
 
 // HostPackageUpdateStatus is the server-side normalized package posture
@@ -1289,6 +1294,9 @@ type DockerHost struct {
 	// FailureLogsEnabled is the agent's local failure-logs setting.
 	FailureLogsEnabled bool `json:"failureLogsEnabled,omitempty"`
 	LiveLogsEnabled    bool `json:"liveLogsEnabled,omitempty"`
+
+	// SharesMachineID is Host.SharesMachineID for the machine this runs on.
+	SharesMachineID bool `json:"-"`
 }
 
 func (h DockerHost) NormalizeCollections() DockerHost {

@@ -106,6 +106,15 @@ describe('AvailabilitySettingsPanel', () => {
 
   afterEach(() => cleanup());
 
+  it('does not say there are no checks when they could not be loaded', async () => {
+    vi.mocked(AvailabilityTargetsAPI.list).mockRejectedValue(new Error('Pulse did not answer.'));
+    render(() => <AvailabilitySettingsPanel />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Pulse did not answer.');
+    expect(screen.queryByText('No availability checks yet')).not.toBeInTheDocument();
+    expect(screen.queryByText('No availability checks configured')).not.toBeInTheDocument();
+  });
+
   it('mounts a bounded window of a large target inventory', async () => {
     vi.mocked(AvailabilityTargetsAPI.list).mockResolvedValue(
       Array.from({ length: 80 }, (_, index) => ({

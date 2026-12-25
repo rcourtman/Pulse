@@ -304,6 +304,7 @@ func (h *UpdateHandlers) HandleApplyUpdate(w http.ResponseWriter, r *http.Reques
 		AllowDowngrade: req.AllowDowngrade,
 	}
 	result := make(chan error, 1)
+	before := h.manager.GetStatus()
 
 	// Start update in background with a new context (not request context which gets canceled)
 	go func() {
@@ -315,6 +316,7 @@ func (h *UpdateHandlers) HandleApplyUpdate(w http.ResponseWriter, r *http.Reques
 		if err != nil {
 			statusCode, msg := classifyApplyUpdateStartError(err)
 			if statusCode >= http.StatusInternalServerError {
+				msg = applyUpdateFailureReason(before, h.manager.GetStatus(), msg)
 				log.Error().Err(err).Str("download_url", req.DownloadURL).Str("channel", channel).Msg("Failed to start update")
 			} else {
 				log.Warn().Err(err).Str("download_url", req.DownloadURL).Str("channel", channel).Msg("Update request rejected")
@@ -488,6 +490,18 @@ func classifyApplyUpdateStartError(err error) (int, string) {
 	default:
 		return http.StatusInternalServerError, "Failed to start update"
 	}
+}
+
+// applyUpdateFailureReason names the step an update stopped at, using the
+// manager's own status message. That text is fixed and carries no path, URL or
+// credential, unlike the error itself. A status the failed attempt did not
+// write belongs to an earlier update, so it gives fallback instead.
+func applyUpdateFailureReason(before, after updates.UpdateStatus, fallback string) string {
+	reason := strings.TrimSpace(after.Message)
+	if after == before || after.Status != "error" || reason == "" {
+		return fallback
+	}
+	return reason + ". The Pulse server log has the details."
 }
 
 // HandleRollbackUpdate handles rollback requests: it restores the retained
