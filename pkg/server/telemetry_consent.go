@@ -5,10 +5,16 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/api"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/telemetry"
+	"github.com/rs/zerolog/log"
 )
+
+// telemetryChoicePollInterval is how often a server that is not set up yet
+// checks whether setup has finished.
+const telemetryChoicePollInterval = 15 * time.Second
 
 type failureCaptureState int
 
@@ -458,6 +464,40 @@ func (c *telemetryRuntimeController) Start(ctx context.Context) {
 	if cfg.Enabled {
 		_, _ = c.startRunnerIfUnchanged(ctx, cfg, genBefore, observedConsentGen, true)
 	}
+}
+
+// ConfigureFor installs the running server's configuration and makes every
+// send, failure reports included, depend on someone having had the choice.
+func (c *telemetryRuntimeController) ConfigureFor(cfg telemetry.Config, router *api.Router) {
+	c.Configure(cfg, func() bool {
+		return router.TelemetryChoiceOffered() && router.EffectiveTelemetryEnabled()
+	})
+	c.SetConsentStatusResolver(func() (bool, bool) {
+		if !router.TelemetryChoiceOffered() {
+			return false, false
+		}
+		return router.EffectiveTelemetryEnabledStatus()
+	})
+}
+
+// StartOnceOffered starts the periodic runner after first-run setup, so the
+// startup delay is counted from the moment the choice was offered. Sign-in can
+// be configured by setup, single sign-on, an edited .env or an import, so this
+// watches the result rather than each route to it.
+func (c *telemetryRuntimeController) StartOnceOffered(ctx context.Context, offered func() bool, interval time.Duration) {
+	if !offered() {
+		log.Info().Msg("Outbound usage telemetry waits until first-run setup is complete")
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for !offered() {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}
+	c.Start(ctx)
 }
 
 // Stop stops the periodic telemetry runner and cancels any in-flight failure

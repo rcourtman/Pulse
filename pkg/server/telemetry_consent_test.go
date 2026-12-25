@@ -1348,3 +1348,104 @@ func TestRound38_EnabledSnapshotCollectorNeverInitializesUnloadedLicenseService(
 		t.Fatal("telemetry snapshot collection lazily initialized an unloaded license service")
 	}
 }
+
+// Nobody has seen the setup switch on a new install, so nothing may leave it
+// until sign-in exists, including a failure report. Finishing setup then starts
+// the runner without a restart, and an opt-out saved by the same setup step
+// still prevents it.
+func TestTelemetryWaitsForFirstRunSetup(t *testing.T) {
+	prevMock := mock.IsMockEnabled()
+	mock.SetEnabled(false)
+	t.Cleanup(func() { mock.SetEnabled(prevMock) })
+
+	for _, tc := range []struct {
+		name       string
+		env        map[string]bool
+		enabled    bool
+		optOut     bool
+		setup      bool
+		wantStarts int32
+	}{
+		{name: "never set up", enabled: true},
+		{name: "setup keeps the default", enabled: true, setup: true, wantStarts: 1},
+		{name: "setup opts out", enabled: true, setup: true, optOut: true},
+		{name: "environment opted in", enabled: true, env: map[string]bool{"PULSE_TELEMETRY": true}, wantStarts: 1},
+		{name: "environment opted out", env: map[string]bool{"telemetryEnabled": true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			cfg := &config.Config{DataPath: dir, ConfigPath: dir, TelemetryEnabled: tc.enabled, EnvOverrides: tc.env}
+			mtm := monitoring.NewMultiTenantMonitor(cfg, config.NewMultiTenantPersistence(dir), nil)
+			t.Cleanup(mtm.Stop)
+			router := api.NewRouter(cfg, nil, mtm, nil, nil, "1.0.0")
+
+			var starts, sends atomic.Int32
+			ctrl := newTelemetryRuntimeController(telemetry.Config{Enabled: tc.enabled}, func() bool {
+				return api.TelemetryChoiceOffered(cfg)
+			})
+			ctrl.startTokenFn = func(context.Context, telemetry.Config) uint64 { return uint64(starts.Add(1)) }
+			ctrl.stopTokenFn = func(uint64) {}
+			ctrl.sendFn = func(_ context.Context, c telemetry.Config, _ string, _ telemetry.ServiceHealthObservation) error {
+				if c.IsEnabled() {
+					sends.Add(1)
+				}
+				return nil
+			}
+			fail := func() int32 {
+				before := sends.Load()
+				if err := ctrl.SendFailureEvent(context.Background(), "startup", telemetry.ServiceHealthObservation{Observed: true}); err != nil {
+					t.Fatalf("SendFailureEvent: %v", err)
+				}
+				return sends.Load() - before
+			}
+			chosen := tc.env != nil
+			if !chosen && fail() != 0 {
+				t.Fatal("a failure before the server was ready was reported before setup")
+			}
+
+			ctrl.ConfigureFor(telemetry.Config{Enabled: tc.enabled}, router)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				ctrl.StartOnceOffered(ctx, router.TelemetryChoiceOffered, time.Millisecond)
+			}()
+
+			if !chosen {
+				ctrl.Reconcile(ctx) // a monitor reload must not get round the wait
+				time.Sleep(20 * time.Millisecond)
+				if starts.Load() != 0 || fail() != 0 {
+					t.Fatal("telemetry ran before setup was complete")
+				}
+			}
+			if tc.setup {
+				if tc.optOut {
+					off := false
+					if err := config.NewConfigPersistence(dir).SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &off}); err != nil {
+						t.Fatalf("save opt-out: %v", err)
+					}
+				}
+				config.Mu.Lock()
+				cfg.AuthUser, cfg.AuthPass = "admin", "hash"
+				config.Mu.Unlock()
+			}
+			if tc.setup || chosen {
+				select {
+				case <-done:
+				case <-time.After(5 * time.Second):
+					t.Fatal("telemetry did not notice that the choice had been made")
+				}
+			} else {
+				cancel()
+				<-done
+			}
+			if got := starts.Load(); got != tc.wantStarts {
+				t.Fatalf("runner starts = %d, want %d", got, tc.wantStarts)
+			}
+			if got := fail(); got != tc.wantStarts {
+				t.Fatalf("failure reports = %d, want %d", got, tc.wantStarts)
+			}
+		})
+	}
+}

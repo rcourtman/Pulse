@@ -216,7 +216,7 @@ func Run(ctx context.Context, version string) (runErr error) {
 		IsDocker: isDocker,
 		Enabled:  cfg.TelemetryEnabled,
 	}, func() bool {
-		return api.ResolveEffectiveTelemetryEnabledFromDir(cfg, baseDataDir)
+		return api.TelemetryChoiceOffered(cfg) && api.ResolveEffectiveTelemetryEnabledFromDir(cfg, baseDataDir)
 	})
 	failureCategory := telemetry.ServiceHealthFailureStartup
 	defer func() {
@@ -553,14 +553,13 @@ func Run(ctx context.Context, version string) (runErr error) {
 		GetSnapshot:        func() telemetry.Snapshot { return collectTelemetrySnapshot(context.Background()) },
 		GetSnapshotContext: collectTelemetrySnapshot,
 	}
-	telemetryRuntime.Configure(telemetryCfg, router.EffectiveTelemetryEnabled)
-	telemetryRuntime.SetConsentStatusResolver(router.EffectiveTelemetryEnabledStatus)
+	telemetryRuntime.ConfigureFor(telemetryCfg, router)
 	router.SetTelemetryReconcileFunc(func() {
 		go telemetryRuntime.Reconcile(ctx)
 	})
 	// Run disk-backed telemetry startup admission off the HTTP serving startup
 	// path so stalled config storage cannot prevent the API from serving.
-	go telemetryRuntime.Start(ctx)
+	go telemetryRuntime.StartOnceOffered(ctx, router.TelemetryChoiceOffered, telemetryChoicePollInterval)
 	defer telemetryRuntime.StopPeriodicRunner()
 	startup.mark("telemetry admission scheduled")
 
