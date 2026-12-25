@@ -13651,3 +13651,9 @@ The host agent works out an APFS disk's used space from its total and free space
 so a library update cannot narrow it to one volume. The reading and its proof are
 described in `monitoring.md`. Nothing about installing, updating or enrolling an
 agent changes. An agent on v6.12.0-beta.1 keeps the low figure until it updates.
+
+### Pulse's own container waits for a person (26 December 2026)
+
+The Patrol action broker asks for approval before it acts on the container Pulse itself runs in.
+The commands an agent accepts and how it runs them are unchanged.
+Proof: `internal/api/patrol_action_broker_test.go`.

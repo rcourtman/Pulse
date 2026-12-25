@@ -11097,3 +11097,8 @@ format, its encryption, what it contains and how it is restored are unchanged.
 
 API tokens without `settings:write` see alert destinations masked. Stored settings, backups and
 restores are unchanged, and a masked address is refused rather than saved.
+
+### Pulse's own container waits for a person (26 December 2026)
+
+The Patrol action broker asks for approval before it acts on the container Pulse itself runs in.
+Storage and recovery actions are unchanged. Proof: `internal/api/patrol_action_broker_test.go`.

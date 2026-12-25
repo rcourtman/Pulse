@@ -14,6 +14,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/tools"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/system"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/aicontracts"
 )
@@ -452,9 +453,26 @@ func (b *patrolActionBroker) loadPatrolActionPolicyInputs(ctx context.Context, p
 	}
 	inputs.resourceState, inputs.resourceFound, inputs.resourceErr = b.lifecycle().ResourceOperatorState(b.orgID, proposal.ResourceID)
 	inputs.resourceState = unified.NormalizeResourceOperatorState(inputs.resourceState)
-	inputs.needsPerson = b.criticalFindingNeedsPerson(ctx, inputs.snapshot, proposal)
+	inputs.needsPerson = b.criticalFindingNeedsPerson(ctx, inputs.snapshot, proposal) || b.runsPulse(proposal.ResourceID)
 	return inputs
 }
+
+// runsPulse reports the container this Pulse server runs in. Restarting or
+// updating it by itself would stop Pulse before it could check the result.
+func (b *patrolActionBroker) runsPulse(resourceID string) bool {
+	own := patrolOwnContainerID()
+	if own == "" || b.readState == nil {
+		return false
+	}
+	readState, err := b.readState(b.orgID)
+	if err != nil || readState == nil {
+		return true
+	}
+	resource := unified.ResolveResourceContext(readState, resourceID).Resource
+	return resource != nil && resource.Docker != nil && strings.EqualFold(strings.TrimSpace(resource.Docker.ContainerID), own)
+}
+
+var patrolOwnContainerID = system.OwnContainerID
 
 // criticalFindingNeedsPerson holds the promise of Safe auto-fix: it fixes
 // warnings by itself and asks about critical findings. A finding Pulse cannot

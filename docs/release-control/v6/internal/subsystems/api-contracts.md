@@ -16329,3 +16329,10 @@ Apprise `targets`, `serverUrl` and `configKey`, and push check `token` are maske
 names and types are unchanged. A saved address that contains the mask gets `400`.
 `GET /api/admin/webhooks/audit` needs `settings:read` and `settings:write`.
 Proof: `internal/api/alerting/destination_masking_test.go`, `internal/api/audit_reporting_scope_test.go`.
+
+### Pulse's own container waits for a person (26 December 2026)
+
+The Patrol action broker recognises the container this Pulse server runs in
+(`internal/system/container.go`) and withholds automatic authority for it in every mode. The proposal
+stays and needs approval. Request and response fields are unchanged.
+Proof: `internal/api/patrol_action_broker_test.go`.

@@ -790,6 +790,45 @@ func TestRouterPatrolBrokerReadsSeverityFromPatrolsOwnFindings(t *testing.T) {
 	}
 }
 
+// Restarting the container Pulse runs in would stop Pulse halfway through the
+// action, so Patrol asks first even in Autopilot.
+func TestPatrolActionBrokerAsksBeforeRestartingPulseItself(t *testing.T) {
+	own := strings.Repeat("ab", 32)
+	previous := patrolOwnContainerID
+	patrolOwnContainerID = func() string { return own }
+	t.Cleanup(func() { patrolOwnContainerID = previous })
+	for _, mode := range []string{"assisted", "full"} {
+		for containerID, wantCalls := range map[string]int{own: 0, strings.Repeat("cd", 32): 1} {
+			h, executor := newPatrolBrokerTestHandlers(t, unified.ApprovalAdmin)
+			now := time.Now().UTC()
+			h.SetStateProvider(resourceUnifiedSeedProvider{
+				snapshot: models.StateSnapshot{LastUpdate: now},
+				resources: []unified.Resource{{
+					ID: "app-container:one", Type: unified.ResourceTypeAppContainer, Name: "pulse", Status: unified.StatusOnline,
+					LastSeen: now, UpdatedAt: now, Sources: []unified.DataSource{unified.SourceDocker},
+					Docker: &unified.DockerData{ContainerID: containerID, Hostname: "docker1"},
+					Capabilities: []unified.ResourceCapability{{
+						Name: "restart", Type: unified.CapabilityTypeCommon, Description: "Restart this container",
+						MinimumApprovalLevel: unified.ApprovalAdmin, AutoAuthorization: unified.AutoAuthorizeLowRisk, InternalHandler: "docker.container.lifecycle",
+					}},
+				}},
+			})
+			broker := NewPatrolActionBroker("default", h, func(context.Context, string) (PatrolActionPolicySnapshot, error) {
+				return PatrolActionPolicySnapshot{EffectiveAutonomyLevel: mode, FullModeUnlocked: mode == "full"}, nil
+			})
+			proposal := patrolTestProposal()
+			proposal.ResourceID, proposal.Params = "app-container:one", nil
+			disposition, err := broker.Submit(context.Background(), proposal)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if executor.calls != wantCalls {
+				t.Errorf("%s, container %.4s: executor calls = %d, want %d (state %s)", mode, containerID, executor.calls, wantCalls, disposition.State)
+			}
+		}
+	}
+}
+
 func TestPatrolActionBrokerDispatchTimePolicyRevocation(t *testing.T) {
 	h, executor := newPatrolBrokerTestHandlers(t, unified.ApprovalAdmin)
 	store, err := h.getStore("default")
