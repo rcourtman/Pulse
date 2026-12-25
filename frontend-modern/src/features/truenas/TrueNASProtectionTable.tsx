@@ -232,7 +232,7 @@ const getTrueNASProtectionSortValue = (
       return artifactLabel(point);
     case 'target': {
       const target = targetLabel(point);
-      return target === '-' ? null : target;
+      return target === '—' ? null : target;
     }
     case 'completed':
       return parseBackupTimestampMs(completionTimestamp(point)) ?? null;
