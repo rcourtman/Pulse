@@ -8492,6 +8492,18 @@ the actual HTTP, poll and store flow after a cold monitor replacement.
 retained reader across warm/cold VM and LXC inventories, rejected partial data,
 accepted peer updates and complete-empty recovery. These are synthetic reads,
 not native guest recovery, backup/restore or filesystem/thaw acceptance.
+Backup inventory writes follow change, not poll count, whether or not the poll
+could see everything. `internal/monitoring/recovery_ingest.go` skips an
+incomplete read only when its observation and every point match the last read it
+wrote for that connection, so the stored observation keeps confirming exactly
+the points stored with it. Any difference, including a point the read no longer
+returns, writes the read in full; running points are always renewed, stored
+postures are still re-evaluated on the steady cadence, and an incomplete read
+never becomes removal authority. A read ends the steady state of its own
+connection only, so one unreachable server cannot make the others rewrite their
+history. `TestRecoveryIngestSkipsUnchangedIncompleteRead`,
+`TestRecoveryIngestUnreachableConnectionLeavesOthersUnwritten` and
+`TestPVEBackupLastingGapWritesReadableBackupsOnce` hold this boundary.
 That same guest-monitoring boundary also owns linked host-agent precedence for
 Proxmox VMs. When a VM has a live linked Pulse host agent, the canonical disk
 inventory and aggregate disk summary must prefer that linked host-agent disk
