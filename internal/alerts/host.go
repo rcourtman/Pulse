@@ -588,7 +588,15 @@ func (m *Manager) CheckHost(host models.Host) {
 		m.cleanupHostSMARTDiskAlerts(host.ID, seenSMARTDisks, thresholds)
 	}
 
-	for _, disk := range host.Disks {
+	filesystemID := func(disk models.Disk) string {
+		id, _ := hostDiskResourceID(host, disk)
+		return id
+	}
+	for _, disk := range worstPerSharedID(host.Disks, filesystemID, func(a, b models.Disk) bool {
+		id := filesystemID(a)
+		return m.hostFilesystemStanding(id, a, thresholds.Disk, diskOverridden).
+			outranks(m.hostFilesystemStanding(id, b, thresholds.Disk, diskOverridden))
+	}) {
 		diskResourceID, diskName := hostDiskResourceID(host, disk)
 		seenDisks[diskResourceID] = struct{}{}
 
@@ -709,7 +717,10 @@ func (m *Manager) CheckHost(host models.Host) {
 
 	// Check RAID arrays for degraded or failed state
 	if len(host.RAID) > 0 {
-		for _, array := range host.RAID {
+		for _, array := range worstPerSharedID(host.RAID,
+			func(array models.HostRAIDArray) string { return sanitizeRAIDDevice(array.Device) },
+			func(a, b models.HostRAIDArray) bool { return hostRAIDArrayRank(a) > hostRAIDArrayRank(b) },
+		) {
 			// Skip vendor-managed system arrays that are not customer-facing storage pools.
 			if storagehealth.IsVendorManagedSystemRAIDArray(host, array) {
 				// Still clear any existing alerts for these devices
@@ -1416,7 +1427,10 @@ var customSensorAssessmentCodes = []string{
 
 func (m *Manager) syncHostCustomSensorAlerts(host models.Host, nodeName, instanceName string, baseMetadata map[string]interface{}) {
 	seen := make(map[string]struct{}, len(host.Sensors.Custom))
-	for _, metric := range host.Sensors.Custom {
+	for _, metric := range worstPerSharedID(host.Sensors.Custom,
+		func(metric models.HostCustomSensorMetric) string { return sanitizeHostComponent(metric.ID) },
+		func(a, b models.HostCustomSensorMetric) bool { return customSensorRank(a) > customSensorRank(b) },
+	) {
 		metricID := sanitizeHostComponent(strings.TrimSpace(metric.ID))
 		if metricID == "" {
 			continue

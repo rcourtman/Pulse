@@ -351,6 +351,16 @@ Overview at desktop/narrow viewports. This aligns observation admission only: no
 collector, guest operation, schema, historical rewrite or notification transport
 changes, and no installed recovery or inbox claim.
 
+### Agent alerts that share an ID judge the worst
+
+Alert IDs keep only letters and digits of a name, so `/mnt/a-b` and `/mnt/a/b`,
+`/mnt/фото` and `/mnt/видео`, two arrays or two custom sensors can share one
+alert. The IDs stay as they are, because overrides and open alerts are saved
+under them. `worstPerSharedID` picks the item furthest above its own threshold
+(or in the worst state) for the shared alert, as disk temperature does. A
+filesystem without a reading ranks above a healthy one, so the alert holds.
+`host_shared_identity_test.go` pins this.
+
 ### Unavailable agent filesystems are not recovered disk alerts
 
 Host filesystem thresholds use the canonical disk-observation admission: a
