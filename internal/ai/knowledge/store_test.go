@@ -1,6 +1,7 @@
 package knowledge
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -325,5 +326,33 @@ func TestListGuests(t *testing.T) {
 	}
 	if len(guests) != 2 {
 		t.Errorf("Expected 2 guests, got %d", len(guests))
+	}
+}
+
+// A save that fails partway must leave the previous notes readable, so the
+// file is replaced rather than rewritten in place. A second link to the old
+// file shows which happened.
+func TestSaveNoteReplacesTheFileWhole(t *testing.T) {
+	store, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveNote("100", "web", "vm", "service", "db", "runs pg"); err != nil {
+		t.Fatal(err)
+	}
+	path := store.guestFilePath("100")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := filepath.Join(t.TempDir(), "previous")
+	if err := os.Link(path, previous); err != nil {
+		t.Skipf("hard links unavailable: %v", err)
+	}
+	if err := store.SaveNote("100", "web", "vm", "service", "extra", "more"); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := os.ReadFile(previous); err != nil || !bytes.Equal(after, before) {
+		t.Fatalf("saving a note rewrote the existing file in place (err=%v)", err)
 	}
 }

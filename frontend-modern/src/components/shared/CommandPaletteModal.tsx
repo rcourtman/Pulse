@@ -37,7 +37,7 @@ export function CommandPaletteModal(props: CommandPaletteModalProps) {
           onChange={commandPalette.setQuery}
           inputRef={commandPalette.setInputRef}
           onKeyDown={commandPalette.handleInputKeyDown}
-          placeholder="Type a command or search..."
+          placeholder="Find a page, machine, IP or tag..."
           class="w-full"
           clearOnFocusedEscape={false}
           shortcutHint="Cmd+K"

@@ -186,11 +186,14 @@ export function shouldConfirmAlertsLeave(
   to: string | number,
   fromPathname: string,
   hasUnsavedChanges: boolean,
+  hasUnsavedWebhookDraft = false,
 ): boolean {
-  if (!hasUnsavedChanges) return false;
+  if (!hasUnsavedChanges && !hasUnsavedWebhookDraft) return false;
   if (typeof to !== 'string') return true;
   const targetPathname = to.split(/[?#]/)[0];
   if (targetPathname === fromPathname) return false;
+  // Other configuration tabs keep the page's edits, but not an open webhook form.
+  if (hasUnsavedWebhookDraft) return true;
   return !(isAlertsConfigurationPath(fromPathname) && isAlertsConfigurationPath(targetPathname));
 }
 

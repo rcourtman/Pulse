@@ -1,10 +1,17 @@
 package main
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/dockeragent"
+	"github.com/rs/zerolog"
 )
 
 func TestLoadConfigUsesDedicatedEnvironmentAndPrivateTokenFile(t *testing.T) {
@@ -195,5 +202,50 @@ func TestLoadConfigPlaintextPolicyIsLoopbackOnlyEvenWhenInsecure(t *testing.T) {
 	t.Setenv("PULSE_INSECURE", "true")
 	if _, err := loadConfig(); err != nil {
 		t.Fatalf("loopback HTTP config rejected: %v", err)
+	}
+}
+
+// The runner has no periodic cleanup of its own, so an update cut off earlier
+// must stay on record while the daemon cannot answer, and be settled after.
+func TestInterruptedUpdateRecordIsKeptUntilTheDaemonAnswers(t *testing.T) {
+	stateDir := t.TempDir()
+	inspectStatus := http.StatusServiceUnavailable
+	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Api-Version", "1.44")
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/_ping"):
+		case strings.HasSuffix(r.URL.Path, "/info"):
+			_, _ = w.Write([]byte(`{"ID":"test-daemon","ServerVersion":"27.0.0"}`))
+		default:
+			w.WriteHeader(inspectStatus)
+			_, _ = w.Write([]byte(`{"message":"no such container"}`))
+		}
+	}))
+	defer daemon.Close()
+	t.Setenv("DOCKER_HOST", "tcp://"+strings.TrimPrefix(daemon.URL, "http://"))
+
+	id := strings.Repeat("a", 64)
+	record := filepath.Join(stateDir, "container-updates", id+".json")
+	if err := os.MkdirAll(filepath.Dir(record), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(record, []byte(`{"originalId":"`+id+`","name":"web"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	logger := zerolog.Nop()
+	settle := func() bool {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		dockeragent.WatchInterruptedUpdates(ctx, nil, "docker", stateDir, &logger)
+		_, err := os.Stat(record)
+		return os.IsNotExist(err)
+	}
+	if settle() {
+		t.Fatal("record dropped while the daemon could not answer")
+	}
+	inspectStatus = http.StatusNotFound
+	if !settle() {
+		t.Fatal("record not settled once the daemon answered")
 	}
 }

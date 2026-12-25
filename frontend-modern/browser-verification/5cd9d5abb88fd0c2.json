@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "0022a4ff5e8f2ca53215950f126b248d497ee412",
+  "verified_at": "2026-12-25T01:17:32Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/types/resource.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/types/resource.ts": "1bc7472ee4c32dfe7079278f4239eb31f39e825d74f1e87f9ea35df03411c5c2"
+  },
+  "routes": [
+    "/truenas/overview",
+    "/truenas/services",
+    "/truenas/apps",
+    "/proxmox/storage",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "TrueNAS with services and apps Pulse could not read, added to the demo data, is named above each list it affects",
+    "A VM whose disk activity is measured by its agent, added to the demo data, says Latest from Pulse agent beside Disk I/O",
+    "Proxmox storage list with demo data",
+    "No page errors at either width, and no horizontal overflow on the TrueNAS and storage pages"
+  ],
+  "interactions": [
+    "Opened the VM's drawer and read the Disk I/O heading and its explanation"
+  ]
+}

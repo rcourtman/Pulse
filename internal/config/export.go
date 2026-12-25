@@ -241,6 +241,11 @@ func (c *ConfigPersistence) ImportConfigWithOptions(encryptedData string, passph
 	defer unlockEnv()
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	// "pulse config import" can run again after a killed import, before any
+	// server start. Settle that one first: this import replaces its journal.
+	if err := recoverInterruptedImport(c.configDir); err != nil {
+		return fmt.Errorf("failed to settle an earlier interrupted import: %w", err)
+	}
 	var (
 		prevSystemSettings *SystemSettings
 		prevSystemErr      error
@@ -259,6 +264,7 @@ func (c *ConfigPersistence) ImportConfigWithOptions(encryptedData string, passph
 		return fmt.Errorf("failed to start import transaction: %w", err)
 	}
 	defer tx.Cleanup()
+	defer tx.EndJournal()
 
 	writer := c.importWriterLocked(tx)
 
@@ -337,6 +343,12 @@ func (c *ConfigPersistence) ImportConfigWithOptions(encryptedData string, passph
 		tokImportHadPrev    bool
 		tokImportPrevFailed bool
 	)
+	if err := tx.BeginJournal(
+		!c.tenantScoped && !c.HasDurableRootConsentImportFence(),
+		importedAPITokens && !c.HasRootTokensImportRollbackFailed(),
+	); err != nil {
+		return fmt.Errorf("failed to start import transaction: %w", err)
+	}
 	if !c.tenantScoped {
 		// High #2: Persist and confirm the durable consent import fence BEFORE
 		// commitImport touches any live file so a crash or failed rollback
