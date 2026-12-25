@@ -16036,6 +16036,8 @@ text is the manager's own status message, never the raw error, and a status left
 earlier update is ignored. Proof: `internal/api/updates_test.go` and
 `internal/api/configapi/config_import_storage_failure_test.go`.
 
+### Usage telemetry locked by DO_NOT_TRACK (24 December 2026)
+
 `POST /api/system/settings/update` refuses `telemetryEnabled` with 409
 `env_locked` when `DO_NOT_TRACK` decides usage telemetry, as it already does for
 `PULSE_TELEMETRY`. The message names the variable in charge, and

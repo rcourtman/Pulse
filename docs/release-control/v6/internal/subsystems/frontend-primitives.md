@@ -12548,6 +12548,8 @@ Summary. The card, its link and its picture are unchanged. Proof:
 stopped (500) update. Other failures, such as a proxy's error page, keep the general
 message. No primitive changed. Proof: `stores/__tests__/updates.test.ts`.
 
+### Usage telemetry locked by DO_NOT_TRACK (24 December 2026)
+
 The General settings telemetry row takes the name shown by its
 `EnvironmentLockBadge` from the settings state, so the badge reads
 `DO_NOT_TRACK` or `PULSE_TELEMETRY` according to which one locks the switch.

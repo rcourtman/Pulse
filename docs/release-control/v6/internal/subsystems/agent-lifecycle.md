@@ -13167,6 +13167,8 @@ When an agent has both update checks and commands off, `internal/api/patrol_upda
 to turn on the checks first. Commands follow only for somebody who wants Patrol to install.
 What an agent allows by default is unchanged. Proof: `patrol_updates_test.go`.
 
+### Usage telemetry locked by DO_NOT_TRACK (24 December 2026)
+
 Locking usage telemetry through `DO_NOT_TRACK` in
 `internal/api/system_settings.go` changes only the server's own usage
 telemetry. It changes no agent enrolment, command, update or report behaviour.
