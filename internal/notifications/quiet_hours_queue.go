@@ -431,12 +431,12 @@ func partitionQuietHoursLinks(
 	return readyLinks, heldLinks, nil
 }
 
-// dropSupersededRecoveries removes from a pending recovery the alerts whose
-// destination has since been told that the same alert fired again, and those that
-// a later waiting message also reports as resolved. A recovery can wait for quiet
-// hours, a pause or a retry while the alert that followed it goes straight out,
-// and "resolved" would then close a problem that is still there. The newer firing
-// gets its own recovery. It reports whether any alert is left.
+// dropSupersededRecoveries removes from a pending recovery the alerts that a later
+// waiting message also reports as resolved. From a recovery that waited for quiet
+// hours or a retry it also removes those whose destination has since been told
+// that the same alert fired again: "resolved" would close a problem that is still
+// there, and the newer firing gets its own recovery. It reports whether any alert
+// is left.
 func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification) (bool, error) {
 	if notif.ReceiptEpoch == nil || *notif.ReceiptEpoch == "" {
 		return true, nil
@@ -453,6 +453,10 @@ func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification)
 			}
 			if repeated {
 				reason = "A later message says the same"
+				continue
+			}
+			if notif.Attempts == 0 && notif.Method != quietHoursReplayMethod && quietHoursReplayAtForAlert(alert, time.Time{}) == nil {
+				kept = append(kept, alert) // It did not wait.
 				continue
 			}
 			// A receipt generation belongs to one destination.

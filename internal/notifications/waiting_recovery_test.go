@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A recovery can wait for a pause, quiet hours or a retry. What was sent or
+// A recovery can wait for quiet hours, a pause or a retry. What was sent or
 // queued since then decides whether "resolved" is still true and still news.
 func TestWaitingRecoveryIsSentOnceAndOnlyWhileTrue(t *testing.T) {
 	t.Parallel()
@@ -35,6 +35,8 @@ func TestWaitingRecoveryIsSentOnceAndOnlyWhileTrue(t *testing.T) {
 	}{
 		"nothing happened since": {then: func(*testing.T, *NotificationQueue) {}, left: []string{"disk", "cpu"}},
 		"a retry after it fired again": {attempts: 3, left: []string{"cpu"},
+			then: func(t *testing.T, q *NotificationQueue) { firedAgain(t, q, epoch) }},
+		"a first attempt": {left: []string{"disk", "cpu"},
 			then: func(t *testing.T, q *NotificationQueue) { firedAgain(t, q, epoch) }},
 		"fired again at another destination": {attempts: 3, left: []string{"disk", "cpu"},
 			then: func(t *testing.T, q *NotificationQueue) { firedAgain(t, q, otherEpoch) }},

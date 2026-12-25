@@ -1035,9 +1035,9 @@ same alert for one destination, the recovery is sent first. When the newer
 firing was already delivered there, such as a critical alert that quiet hours
 let through, `dropSupersededRecoveries` cancels the older recovery, so
 "resolved" does not close a problem that is back
-(`internal/monitoring/monitor_recovery_delivery_test.go`). This holds for every
-recovery that waits, also for a retry or a pause, and one that a later waiting
-message repeats is dropped too. New messages go before those that quiet hours held.
+(`internal/monitoring/monitor_recovery_delivery_test.go`). The same goes for
+a recovery that is being retried. One that a later waiting message repeats is
+dropped too. New messages go before those that quiet hours held.
 A changed schedule reaches every waiting message through `recheckHeld`, which reads the
 time in its alerts, but not one that delivery being off held (`resumedMethod`): a fresh
 message about the open alert replaces that.
