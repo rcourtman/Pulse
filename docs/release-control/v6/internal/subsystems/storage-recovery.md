@@ -10818,6 +10818,11 @@ the alerts cover: the age of the last successful backup, not a failed job. An
 unread config, or alerts switched off altogether, shows no line.
 Proof: `ProxmoxBackupsTable.alertsOff.test.tsx`.
 
+### Kubernetes roles are not machines (24 December 2026)
+
+`frontend-modern/src/hooks/useUnifiedResources.ts` reads Kubernetes roles and role bindings
+as their own types. Storage, backup and recovery resources are typed as before.
+
 ### Failed imports and updates say why (24 December 2026)
 
 Importing a settings backup onto a full disk or into a folder Pulse can't write now says so

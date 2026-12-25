@@ -7641,6 +7641,10 @@ route-path wiring, and command selection, and
 owns canonical command construction plus query normalization and filtering
 policy. Future command-palette work should extend those owners instead of
 pushing route construction or search policy back into the shared shell.
+From two characters on, the palette also lists up to eight monitored resources by
+name, VMID, address or exact tag, after the matching pages.
+`buildCommandPaletteResourceCommands` ranks them, and `buildResourcePagePath` says
+where each one opens.
 The palette search composes `SearchField` as an editable list-autocomplete
 combobox: DOM focus remains on the search input while arrow-key selection is
 exposed through `aria-activedescendant`, and the active listbox option remains
@@ -12540,8 +12544,22 @@ component changes. Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.
 Summary. The card, its link and its picture are unchanged. Proof:
 `components/__tests__/whatsNewModel.test.ts`.
 
+### Summary's fullest storage fits a phone (25 December 2026)
+
+A list that is a grid only from a breakpoint up still sets `grid-cols-1` below it. Without that
+the column takes its widest name's width, nothing truncates, and the readings leave the screen.
+
+Layout has no unit test here. The browser receipt recorded with this change measured it.
+
 ### Failed imports and updates say why (24 December 2026)
 
 `stores/updates.ts` adds the server's explanation to its error toast for a refused (409) or
 stopped (500) update. Other failures, such as a proxy's error page, keep the general
 message. No primitive changed. Proof: `stores/__tests__/updates.test.ts`.
+
+### Ctrl+K lists the page a word names first (25 December 2026)
+
+`filterCommandPaletteCommands` puts entries that have the query as a whole keyword before those
+that only contain its letters, so Enter after "apt" opens Software updates and not the Map.
+
+Proof: `components/shared/__tests__/CommandPaletteModal.test.tsx`.
