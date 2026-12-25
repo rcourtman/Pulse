@@ -393,6 +393,11 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 		return fmt.Errorf("no alerts to send")
 	}
 
+	groupLevel := string(worstFirst(alertList)[0].Level)
+	if !identifiesPagerDutyIncident(webhook) {
+		alertList = worstFirst(alertList)
+	}
+
 	// Create a shallow copy of the primary alert to avoid mutating the original memory
 	// when we modify the message for grouped summaries.
 	originalPrimary := alertList[0]
@@ -436,6 +441,7 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 		detailsLen := pushoverBuiltInFiringDetailsLen(data)
 		data.Message = pushoverGroupedMessage(originalPrimary.Message, len(alertList), otherAlerts, pushoverMessageLimit-detailsLen)
 	}
+	data.Level = groupLevel
 	data.AlertCount = len(alertList)
 	data.Alerts = alertList
 	data.AlertURL = firstNonEmpty(alertsPageURL(n.publicURL, alertList, false), data.Instance)
@@ -487,6 +493,9 @@ func (n *NotificationManager) sendResolvedWebhook(webhook WebhookConfig, alertLi
 
 	if resolvedAt.IsZero() {
 		resolvedAt = time.Now()
+	}
+	if !identifiesPagerDutyIncident(webhook) {
+		alertList = worstFirst(alertList)
 	}
 
 	// Use the first non-nil alert for template data (most common case is single-alert recovery)

@@ -439,6 +439,7 @@ func groupedAlertTemplate(alertList []*alerts.Alert, publicURL string) (subject,
 }
 
 func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL string, branding EmailBranding) (subject, htmlBody, textBody string) {
+	alertList = worstFirst(alertList)
 	footerHTML, footerText := emailFooterLinks(alertsPageURL(publicURL, alertList, false), "Open these alerts in Pulse")
 	if branding.FooterNote != "" {
 		footerHTML += fmt.Sprintf("\n            <p>%s</p>", html.EscapeString(branding.FooterNote))
@@ -598,7 +599,7 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
         </div>
         <div class="content">
             <div class="summary">
-                <h2 style="margin: 0 0 15px 0; font-size: 18px;">%d New Alert%s</h2>
+                <h2 style="margin: 0 0 15px 0; font-size: 18px;">%d Alert%s</h2>
                 <div class="summary-grid">`,
 		escapedBrandName, len(alertList), pluralize(len(alertList)))
 
@@ -654,7 +655,7 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
 	// Plain text version
 	var textBuilder strings.Builder
 	textBuilder.WriteString(strings.ToUpper(brandName) + " ALERT SUMMARY\n\n")
-	textBuilder.WriteString(fmt.Sprintf("%d New Alert%s\n", len(alertList), pluralize(len(alertList))))
+	textBuilder.WriteString(fmt.Sprintf("%d Alert%s\n", len(alertList), pluralize(len(alertList))))
 	if critical > 0 {
 		textBuilder.WriteString(fmt.Sprintf("Critical: %d\n", critical))
 	}

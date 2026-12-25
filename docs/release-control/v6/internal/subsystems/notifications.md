@@ -2744,3 +2744,16 @@ cannot mention a channel or show a disguised link. Mentions the user configured,
 link and custom templates are unchanged. A refused webhook address is shown to the user, so the
 refusal leaves out the address itself and Pulse's DNS server. Proof: `queue_files_test.go` and `chat_text_test.go`
 in `internal/notifications/`.
+
+### A group is headed by its worst alert (25 December 2026)
+
+Webhooks, email and Apprise order a group with `worstFirst`: critical, warning,
+info, then the oldest. The first alert gives the title, level, priority, `{{.ID}}`
+and `X-Pulse-Event-ID`, so a warning that came in first no longer hides a critical
+alert, and a group that clears together is named like it fired. A webhook with
+the PagerDuty service or address keeps the arrival order, because a custom
+template resolves the incident under the first alert's ID. Only its level
+is the highest in the group. Apprise says each alert's message once and shows
+a reading only where there is one. A grouped email counts its alerts without
+calling them new, because a reminder or escalation uses the same email.
+Proof: `internal/notifications/group_wording_test.go`.

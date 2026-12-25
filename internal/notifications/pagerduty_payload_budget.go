@@ -296,6 +296,13 @@ func truncatePagerDutyText(text string, limit int) (string, bool) {
 	return truncateWebhookText(text, limit, pagerDutyTruncationMarker)
 }
 
+// identifiesPagerDutyIncident reports a webhook whose first alert names the
+// incident. A custom template sends a whole group under that alert's ID, so
+// reordering the group would leave an incident that is already open unresolved.
+func identifiesPagerDutyIncident(webhook WebhookConfig) bool {
+	return webhook.Service == "pagerduty" || strings.Contains(strings.ToLower(webhook.URL), "pagerduty.com")
+}
+
 func usesBuiltInPagerDutyBody(webhook WebhookConfig) bool {
 	return webhook.Service == "pagerduty" && strings.TrimSpace(webhook.Template) == ""
 }

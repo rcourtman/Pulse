@@ -98,7 +98,13 @@ func TestWebhookPayloadStockTransportConsumers(t *testing.T) {
 				if path == "resolved" {
 					event = "resolved"
 				}
-				if got.headers.Get("X-Pulse-Event-ID") != "synthetic-incident-1:"+event {
+				// A group is identified by its worst alert. PagerDuty keeps the
+				// first one, whose ID may already name an open incident.
+				primary := "synthetic-incident-1:"
+				if (path == "grouped" || path == "resolved") && provider.Service != "pagerduty" {
+					primary = "synthetic-incident-2:"
+				}
+				if got.headers.Get("X-Pulse-Event-ID") != primary+event {
 					t.Fatal("delivery changed its event identity")
 				}
 				timestamp := got.headers.Get("X-Pulse-Timestamp")

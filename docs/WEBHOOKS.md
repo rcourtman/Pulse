@@ -138,7 +138,7 @@ webhook (service **Telegram** with no custom template) handles both for you:
   inserts. Characters such as `_`, `*`, `<` and `&` arrive as ordinary text, so
   a message like `poll_nodes failed` can no longer break the formatting.
 - A grouped notification that would be too long is sent as several messages,
-  in the original order, before the first send attempt. Each part is a separate
+  with the most severe alerts first, before the first send attempt. Each part is a separate
   delivery, so Telegram rejecting one part does not take the alerts in the
   other parts with it.
 - A single alert whose message is too long is shortened with `…` in Telegram.
@@ -583,7 +583,9 @@ controls do not stop the separate [audit forwarding route](#-audit-webhooks-prob
 **Correlation header.** Alert webhooks carry `X-Pulse-Event-ID` in the form
 `<alertID>:<event>` (e.g. `a1b2c3:alert`, `a1b2c3:resolved`). Retries retain it,
 but later occurrences, severity changes and reminders can share it too. A group
-uses its primary alert's ID, not a unique ID for every member or batch. **Do not
+is ordered most severe first, then oldest first, and uses the ID of its first
+alert, not a unique ID for every member or batch. PagerDuty groups keep the
+order in which the alerts arrived, so an open incident keeps its key. **Do not
 deduplicate permanently on this header or on alert ID and event alone:** doing
 so can silently discard a later incident or a changed group. See
 [receiver correlation and deduplication](#receiver-correlation-and-deduplication).
