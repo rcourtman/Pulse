@@ -13292,6 +13292,8 @@ When the server has no usable copy and GitHub does not deliver one, the response
 `X-Pulse-Agent-Unavailable: release-fetch-failed`. `scripts/install.sh`,
 `scripts/install.ps1` and `internal/agentupdate` compare that fixed code and print their
 own steps; they never print text from the server. A `HEAD` gets this answer within 7
-seconds even when GitHub never responds, because `install.ps1` waits 10.
+seconds even when GitHub never responds or stops halfway, because `install.ps1` waits 10. The
+server installer says when agents for other platforms have to come from GitHub. Agents left by an
+earlier version do not count as installed.
 Proof: `unified_agent_more_test.go`, `unified_agent_offline_preflight_test.go`,
 `update_http_test.go`, `build_release_assets_test.go`.

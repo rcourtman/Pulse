@@ -3978,3 +3978,78 @@ printf 'installer continued\n'`)
 		})
 	}
 }
+
+// The complete archive is several times larger than the one for a single
+// platform, so the usual minimum would let it fill the disk halfway through.
+func TestRootInstallScriptUpdateDiskHeadroomGrowsWithTheArchive(t *testing.T) {
+	archive := filepath.Join(t.TempDir(), "pulse-v6.12.0.tar.gz")
+	if err := os.WriteFile(archive, make([]byte, 100*1024), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+		set -euo pipefail
+		print_error() { :; }
+		print_info() { echo "$1"; }
+		print_warn() { :; }
+		INSTALL_DIR="/opt/pulse"
+		UPDATE_MIN_TEMP_FREE_BYTES=$((100 * 1024))
+		UPDATE_MIN_INSTALL_FREE_BYTES=$((80 * 1024))
+		archive="$1"
+` + extractRootInstallShellFunction(t, "bytes_to_human") + `
+` + extractRootInstallShellFunction(t, "get_available_bytes_for_path") + `
+` + extractRootInstallShellFunction(t, "get_filesystem_device_for_path") + `
+` + extractRootInstallShellFunction(t, "ensure_update_disk_headroom") + `
+		df() {
+			printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
+			printf '/dev/shared 1000 0 %s 0%% /\n' "$free"
+		}
+		free=499
+		if ensure_update_disk_headroom /tmp /opt/pulse "$archive"; then echo "499 KB passed" >&2; exit 1; fi
+		free=500
+		ensure_update_disk_headroom /tmp /opt/pulse "$archive"
+		free=180
+		ensure_update_disk_headroom /tmp /opt/pulse ""
+	`
+	if out, err := exec.Command("bash", "-c", script, "headroom", archive).CombinedOutput(); err != nil {
+		t.Fatalf("bash: %v\n%s", err, out)
+	}
+}
+
+// Agents left by the previous version are not served, so they must not make the
+// installer report that every platform is covered.
+func TestRootInstallScriptSaysWhenOtherPlatformsNeedGitHub(t *testing.T) {
+	targets := []string{"linux-amd64", "linux-arm64", "linux-armv7", "linux-armv6", "linux-386", "darwin-amd64", "darwin-arm64", "windows-amd64.exe", "windows-arm64.exe", "windows-386.exe"}
+	for name, shipped := range map[string][]string{"platform archive": targets[:1], "complete archive": targets} {
+		t.Run(name, func(t *testing.T) {
+			installDir, sourceDir := t.TempDir(), t.TempDir()
+			for dir, files := range map[string][]string{installDir: targets, sourceDir: shipped} {
+				if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				for _, target := range files {
+					if err := os.WriteFile(filepath.Join(dir, "bin", "pulse-agent-"+target), []byte("agent"), 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			script := `
+				set -euo pipefail
+				INSTALL_DIR="$1"; GITHUB_REPO="rcourtman/Pulse"
+				chown() { :; }
+				print_info() { echo "$1"; }
+				print_success() { echo "$1"; }
+` + extractRootInstallShellFunction(t, "copy_unified_agent_binaries_from_dir") + `
+` + extractRootInstallShellFunction(t, "install_additional_agent_binaries") + `
+				install_additional_agent_binaries v6.12.0 "$2"
+			`
+			out, err := exec.Command("bash", "-c", script, "agents", installDir, sourceDir).CombinedOutput()
+			if err != nil {
+				t.Fatalf("bash: %v\n%s", err, out)
+			}
+			explained := strings.Contains(string(out), "add them from pulse-v6.12.0.tar.gz after every update")
+			if want := len(shipped) < len(targets); explained != want {
+				t.Fatalf("explained = %v, want %v:\n%s", explained, want, out)
+			}
+		})
+	}
+}

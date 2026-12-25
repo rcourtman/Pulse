@@ -57,10 +57,11 @@ check_tar_entries_nonempty() {
 
     # Unpack everything in the one pass, so callers can also check what an
     # archive must not contain through extracted_members.
-    if ! extracted_members="$(tar -xzvf "$tarball" -C "$extract_dir")"; then
+    if ! tar -xzf "$tarball" -C "$extract_dir"; then
         error "$(basename "$tarball") could not be unpacked"
         exit 1
     fi
+    extracted_members="$(cd "$extract_dir" && find . ! -type d | sort)"
 
     for entry in "$@"; do
         local extracted_path="$extract_dir/${entry#./}"
@@ -447,8 +448,8 @@ pushd "$RELEASE_DIR" >/dev/null
 
 # Validate all expected release assets exist
 info "Checking required release assets..."
-# NOTE: Standalone binaries are NOT in GitHub releases
-# They are only included in Docker images for /download/ endpoints
+# Servers fetch the bare agent files for other platforms from the release,
+# because their own archive carries only its own platform's agents.
 required_assets=(
     "install.sh"
     "install-docker.sh"
@@ -465,8 +466,28 @@ required_assets=(
     "pulse-v${PULSE_VERSION}-linux-armv6.tar.gz"
     "pulse-v${PULSE_VERSION}-linux-386.tar.gz"
     "pulse-provider-msp-v${PULSE_VERSION}.tar.gz"
+    "pulse-agent-linux-amd64"
+    "pulse-agent-linux-arm64"
+    "pulse-agent-linux-armv7"
+    "pulse-agent-linux-armv6"
+    "pulse-agent-linux-386"
+    "pulse-agent-helper-linux-amd64"
+    "pulse-agent-helper-linux-arm64"
+    "pulse-agent-helper-linux-armv7"
+    "pulse-agent-helper-linux-armv6"
+    "pulse-agent-helper-linux-386"
+    "pulse-agent-runner-linux-amd64"
+    "pulse-agent-runner-linux-arm64"
+    "pulse-agent-runner-linux-armv7"
+    "pulse-agent-runner-linux-armv6"
+    "pulse-agent-runner-linux-386"
     "pulse-agent-darwin-amd64"
     "pulse-agent-darwin-arm64"
+    "pulse-agent-freebsd-amd64"
+    "pulse-agent-freebsd-arm64"
+    "pulse-agent-windows-amd64.exe"
+    "pulse-agent-windows-arm64.exe"
+    "pulse-agent-windows-386.exe"
     "pulse-agent-v${PULSE_VERSION}-darwin-amd64.tar.gz"
     "pulse-agent-v${PULSE_VERSION}-darwin-arm64.tar.gz"
     "pulse-agent-v${PULSE_VERSION}-windows-amd64.zip"
@@ -609,17 +630,24 @@ validate_platform_tarball() {
         "./bin/pulse-agent-runner-${arch}" || return 1
     # Agents for other platforms make in-app updates run out of memory on small
     # servers, so they must not creep back in.
-    unexpected="$(grep '^\./bin/pulse-agent-' <<<"$extracted_members" \
+    unexpected="$(grep -E '^\./bin/pulse-(agent-|linux-)' <<<"$extracted_members" \
         | grep -Ev "^\./bin/pulse-agent-((helper|runner)-)?${arch}(\.sig|\.sshsig)?$" || true)"
     if [ -n "$unexpected" ]; then
-        error "$tarball contains agent files for other platforms: $unexpected"
+        error "$tarball contains files for other platforms: $unexpected"
         return 1
     fi
 }
 validate_universal_tarball() {
+    local arch
+    local -a server_entries=()
+    # install.sh --archive installs the server from this archive too.
+    for arch in "${tar_arches[@]}"; do
+        server_entries+=("./bin/pulse-${arch}")
+    done
     check_tar_entries_nonempty \
         "pulse-v${PULSE_VERSION}.tar.gz" \
         ./VERSION \
+        "${server_entries[@]}" \
         "${unified_agent_entries[@]}" \
         "${privileged_helper_entries[@]}" \
         "${action_runner_entries[@]}"
@@ -820,11 +848,6 @@ elif docker_runtime_available; then
 else
     warn "Skipping extracted linux/amd64 pulse execution on $(uname -s)/$(uname -m); Docker runtime unavailable or --skip-docker was provided"
 fi
-
-echo ""
-
-# NOTE: Standalone binary validation removed - they are NOT in GitHub releases
-# They are only included in Docker images for /download/ endpoints
 
 echo ""
 

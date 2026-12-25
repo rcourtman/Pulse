@@ -737,29 +737,29 @@ func (r *Router) serveReleaseAssetMetadata(w http.ResponseWriter, req *http.Requ
 	// installers do, and they would never learn why.
 	ctx, cancel := context.WithTimeout(req.Context(), releaseAssetMetadataTimeout)
 	defer cancel()
-	checksumLine, err := fetchReleaseAssetContent(ctx, client, assetURL+".sha256", 1024)
-	if err != nil {
-		var connectionErr *url.Error
-		if !errors.As(err, &connectionErr) && !errors.Is(err, context.DeadlineExceeded) {
-			return false
+	var metadata [3][]byte
+	for i, sidecar := range []struct {
+		suffix string
+		limit  int64
+	}{{".sha256", 1024}, {".sig", 16 * 1024}, {".sshsig", 64 * 1024}} {
+		content, err := fetchReleaseAssetContent(ctx, client, assetURL+sidecar.suffix, sidecar.limit)
+		if err != nil {
+			var connectionErr *url.Error
+			if !errors.As(err, &connectionErr) && !errors.Is(err, context.DeadlineExceeded) {
+				return false
+			}
+			log.Error().Err(err).Str("url", assetURL).Msg("Failed to reach release asset on GitHub")
+			r.writeReleaseAssetUnavailable(w, assetURL, http.StatusServiceUnavailable, "Failed to fetch release asset")
+			return true
 		}
-		log.Error().Err(err).Str("url", assetURL).Msg("Failed to reach release asset on GitHub")
-		r.writeReleaseAssetUnavailable(w, assetURL, http.StatusServiceUnavailable, "Failed to fetch release asset")
-		return true
+		metadata[i] = content
 	}
+	checksumLine, signature, sshSignature := metadata[0], metadata[1], metadata[2]
 	fields := strings.Fields(string(checksumLine))
 	if len(fields) != 2 || fields[1] != assetURL[strings.LastIndex(assetURL, "/")+1:] {
 		return false
 	}
 	if digest, err := hex.DecodeString(fields[0]); err != nil || len(digest) != sha256.Size {
-		return false
-	}
-	signature, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sig", 16*1024)
-	if err != nil {
-		return false
-	}
-	sshSignature, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sshsig", 64*1024)
-	if err != nil {
 		return false
 	}
 	serveProxiedAgentBinaryWithSignatures(w, nil, strings.ToLower(fields[0]), string(signature), encodeSSHSignatureForHeader(sshSignature), "github-proxy")
@@ -819,8 +819,8 @@ var (
 	// without a deadline of its own a client that never reads would keep the
 	// shared copy in memory indefinitely.
 	proxiedReleaseAssetWriteTimeout = 5 * time.Minute
-	// releaseAssetMetadataTimeout is how long GitHub may take to answer the first
-	// request behind a HEAD. It stays below the 10 seconds install.ps1 waits.
+	// releaseAssetMetadataTimeout is how long GitHub may take to answer the
+	// requests behind a HEAD. It stays below the 10 seconds install.ps1 waits.
 	releaseAssetMetadataTimeout = 7 * time.Second
 )
 

@@ -247,11 +247,27 @@ get_directory_size_bytes() {
 ensure_update_disk_headroom() {
     local temp_path="${1:-/tmp}"
     local install_path="${2:-$INSTALL_DIR}"
+    local archive_path="${3:-}"
+    local archive_bytes=""
+    local temp_required_bytes=$UPDATE_MIN_TEMP_FREE_BYTES
+    local install_required_bytes=$UPDATE_MIN_INSTALL_FREE_BYTES
+    local combined_required_bytes=""
     local temp_fs=""
     local install_fs=""
     local temp_free_bytes=""
     local install_free_bytes=""
-    local combined_required_bytes=$((UPDATE_MIN_TEMP_FREE_BYTES + UPDATE_MIN_INSTALL_FREE_BYTES))
+
+    # The complete archive carries the agents for every platform. It unpacks to
+    # about 2.5 times its size, and most of that is then copied into place.
+    if [[ -f "$archive_path" ]] && archive_bytes=$(wc -c < "$archive_path" 2>/dev/null); then
+        if (( archive_bytes * 3 > temp_required_bytes )); then
+            temp_required_bytes=$((archive_bytes * 3))
+        fi
+        if (( archive_bytes * 2 > install_required_bytes )); then
+            install_required_bytes=$((archive_bytes * 2))
+        fi
+    fi
+    combined_required_bytes=$((temp_required_bytes + install_required_bytes))
 
     temp_fs=$(get_filesystem_device_for_path "$temp_path" 2>/dev/null || true)
     install_fs=$(get_filesystem_device_for_path "$install_path" 2>/dev/null || true)
@@ -274,16 +290,16 @@ ensure_update_disk_headroom() {
         return 0
     fi
 
-    if (( temp_free_bytes < UPDATE_MIN_TEMP_FREE_BYTES )); then
+    if (( temp_free_bytes < temp_required_bytes )); then
         print_error "Not enough free disk space in $temp_path to stage the Pulse update"
-        print_info "Available: $(bytes_to_human "$temp_free_bytes"), required: $(bytes_to_human "$UPDATE_MIN_TEMP_FREE_BYTES")"
+        print_info "Available: $(bytes_to_human "$temp_free_bytes"), required: $(bytes_to_human "$temp_required_bytes")"
         print_info "Free disk space under $temp_path and retry the update"
         return 1
     fi
 
-    if (( install_free_bytes < UPDATE_MIN_INSTALL_FREE_BYTES )); then
+    if (( install_free_bytes < install_required_bytes )); then
         print_error "Not enough free disk space in $install_path to apply the Pulse update"
-        print_info "Available: $(bytes_to_human "$install_free_bytes"), required: $(bytes_to_human "$UPDATE_MIN_INSTALL_FREE_BYTES")"
+        print_info "Available: $(bytes_to_human "$install_free_bytes"), required: $(bytes_to_human "$install_required_bytes")"
         print_info "Free disk space under $install_path and retry the update"
         return 1
     fi
@@ -4197,7 +4213,7 @@ download_pulse() {
         # a ~280 MB archive plus its ~750 MB extracted tree OOM-killed a 1 GiB
         # LXC's init mid-update and Proxmox stopped the container (#2785).
         if ! staging_parent=$(prepare_server_staging_parent) ||
-           ! ensure_update_disk_headroom "$staging_parent" "$INSTALL_DIR"; then
+           ! ensure_update_disk_headroom "$staging_parent" "$INSTALL_DIR" "$ARCHIVE_OVERRIDE"; then
             # The configuration snapshot taken earlier is not needed: the update
             # never reached staging. Remove it so a retry loop on a low-space
             # filesystem does not accumulate backups and worsen the shortage
@@ -4362,31 +4378,24 @@ install_additional_agent_binaries() {
         local_unified_installed=1
     fi
 
-    local unified_missing_targets=()
+    # Agents an earlier version left behind do not count: Pulse does not serve
+    # them, because they are not from this release.
+    local target other_platforms_missing=0
     for target in "${unified_targets[@]}"; do
-        if [[ "$target" == windows-* ]]; then
-            if [[ ! -e "$INSTALL_DIR/bin/pulse-agent-$target" && ! -e "$INSTALL_DIR/bin/pulse-agent-$target.exe" ]]; then
-                unified_missing_targets+=("$target")
-            fi
-        else
-            if [[ ! -e "$INSTALL_DIR/bin/pulse-agent-$target" ]]; then
-                unified_missing_targets+=("$target")
-            fi
+        if [[ ! -e "$source_dir/bin/pulse-agent-$target" && ! -e "$source_dir/bin/pulse-agent-$target.exe" ]]; then
+            other_platforms_missing=1
+            break
         fi
     done
-
-    if [[ ${#unified_missing_targets[@]} -eq 0 ]]; then
-        if [[ $local_unified_installed -eq 1 ]]; then
-            print_success "Unified agent binaries installed"
-        fi
-        return
-    fi
 
     if [[ $local_unified_installed -eq 1 ]]; then
         print_success "Unified agent binaries installed"
     fi
-    print_info "Skipping eager cross-architecture agent bundle download during install"
-    print_info "Missing unified agent binaries will be fetched on demand when requested"
+    if [[ $other_platforms_missing -eq 1 ]]; then
+        print_info "Pulse gets agents for other platforms from GitHub when a machine needs one"
+        print_info "If this server cannot reach GitHub, add them from pulse-v${version#v}.tar.gz after every update"
+        print_info "Steps: https://github.com/$GITHUB_REPO/blob/v${version#v}/docs/UNIFIED_AGENT.md#agents-on-a-different-platform-from-the-pulse-server"
+    fi
     return 0
 }
 

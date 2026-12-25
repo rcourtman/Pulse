@@ -1850,6 +1850,9 @@ Pulse Pro, because the archive holds the Community server:
 sudo bash install.sh --archive ./pulse-vX.Y.Z.tar.gz
 ```
 
+The complete archive is about 400 MB. An update from it needs about 2 GB of free
+disk space, and the installer checks this before it stops Pulse.
+
 Docker images include the agents for every platform.
 
 ### ARMv6 agent repeatedly downloads an update
