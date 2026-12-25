@@ -12001,3 +12001,9 @@ The node table reads `haMaintenance` from the resource and marks the row without
 making it taller: the word on wide screens, an icon with the same accessible text
 on phones.
 Proof: `internal/monitoring/monitor_ha_maintenance_test.go`.
+
+### The Machines Attention filter counts open alerts (25 December 2026)
+
+A machine with an open, unacknowledged alert is listed under Attention instead of Healthy,
+from the same alerts that tint its row. Offline machines stay under Offline.
+Proof: `AgentsMachinesTable.test.tsx`.
