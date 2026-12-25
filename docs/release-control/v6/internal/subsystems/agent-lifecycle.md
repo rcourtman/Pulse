@@ -13138,3 +13138,12 @@ Proofs: `patrol_updates_safety_test.go`, `patrol_stop_test.go`.
 When an agent has both update checks and commands off, `internal/api/patrol_updates.go` offers
 to turn on the checks first. Commands follow only for somebody who wants Patrol to install.
 What an agent allows by default is unchanged. Proof: `patrol_updates_test.go`.
+
+### Setup commands and scan ages follow the server clock (25 December 2026)
+
+`useNodeModalState.ts` reuses a copied Proxmox setup command only while its token is valid by the
+server's clock, so a slow browser no longer hands out an expired one. The discovery scan's age in
+`InfrastructureSourceManager.tsx`, and the start and result times that
+`useInfrastructureDiscoveryRuntimeState.ts` stamps when the server sends none, use the same clock.
+Token lifetime and scanning are unchanged. Proofs: `useNodeModalState.guidedSetup.test.ts`,
+`InfrastructureSourceManager.test.tsx`, `useInfrastructureDiscoveryRuntimeState.test.tsx`.

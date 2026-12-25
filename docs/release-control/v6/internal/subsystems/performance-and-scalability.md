@@ -3651,6 +3651,8 @@ its warning threshold (below it the caveat is title and assistive text only);
 rows whose reading is current and cache-aware keep returning no presentation
 without formatting a date or source label (`memoryObservation.test.ts` pins
 both paths).
+Each classification also reads the server clock offset signal, which changes
+only when the measured offset does, so rows gain no periodic re-render.
 Tooltip headings, numeric values and neutral labels use theme-aware text so
 the source caveat and composition remain readable on both light and dark surfaces.
 An unavailable reading, including the shared bar's explicit unavailable input,

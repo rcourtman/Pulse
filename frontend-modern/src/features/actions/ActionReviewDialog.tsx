@@ -1,4 +1,5 @@
 import { isFeatureAvailable } from '@/utils/featureReleases';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   Show,
   Suspense,
@@ -69,7 +70,7 @@ export const ActionReviewDialog: Component<{
   const [error, setError] = createSignal('');
   const [receiptWaitingNote, setReceiptWaitingNote] = createSignal('');
   const [receiptRefreshError, setReceiptRefreshError] = createSignal('');
-  const [clock, setClock] = createSignal(Date.now());
+  const [clock, setClock] = createSignal(getServerNow());
   const [canForceFail, setCanForceFail] = createSignal(false);
   const [recoveryOpen, setRecoveryOpen] = createSignal(false);
   const [recoveryReason, setRecoveryReason] = createSignal('');
@@ -154,8 +155,8 @@ export const ActionReviewDialog: Component<{
   });
   createEffect(() => {
     if (!props.detail) return;
-    setClock(Date.now());
-    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    setClock(getServerNow());
+    const timer = window.setInterval(() => setClock(getServerNow()), 1000);
     onCleanup(() => window.clearInterval(timer));
   });
   // Poll automatically while waiting for an agent receipt so long-running
@@ -444,7 +445,7 @@ export const ActionReviewDialog: Component<{
     try {
       const latest = await ResourceActionsAPI.getAction(currentDetail.audit.id);
       if (
-        !agedReceiptPending(latest, Date.now()) ||
+        !agedReceiptPending(latest, getServerNow()) ||
         latest.attempt?.id !== currentDetail.attempt?.id ||
         latest.attempt?.updatedAt !== currentDetail.attempt?.updatedAt
       ) {

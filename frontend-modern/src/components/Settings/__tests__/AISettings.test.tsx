@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 
@@ -1496,6 +1497,21 @@ describe('AISettings provider save failure context', () => {
     fireEvent.click(button);
 
     expect(await screen.findByText('Verified for Watch only')).toBeInTheDocument();
+    // The age is measured on the server's clock, whatever the browser says.
+    const recordedAt = 1783929600_000;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(recordedAt + 3_600_000);
+    try {
+      resetServerClockOffset();
+      observeServerClockSample(recordedAt + 3_000);
+      expect(screen.getByText(/last evaluated just now/)).toBeInTheDocument();
+      // A small skew is ignored by design, so the check can look a moment ahead.
+      now.mockReturnValue(recordedAt - 2_000);
+      resetServerClockOffset();
+      expect(screen.getByText(/last evaluated just now/)).toBeInTheDocument();
+    } finally {
+      now.mockRestore();
+      resetServerClockOffset();
+    }
     expect(screen.getByText('Tool protocol')).toBeInTheDocument();
     expect(screen.getByText('Context quality')).toBeInTheDocument();
     expect(screen.getByText('Autonomy suitability')).toBeInTheDocument();

@@ -20,6 +20,7 @@ import {
   getDiscoverySubnetValidEntryRequiredMessage,
   getDiscoverySubnetValuesRequiredMessage,
 } from '@/utils/infrastructureSettingsPresentation';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 type InfrastructureEventBus = {
   on<T extends EventType>(event: T, handler: (data?: EventDataMap[T]) => void): () => void;
@@ -224,7 +225,7 @@ export const useInfrastructureDiscoveryRuntimeState = ({
       ...previous,
       scanning: true,
       subnet: discoverySubnet() || previous.subnet,
-      lastScanStartedAt: Date.now(),
+      lastScanStartedAt: getServerNow(),
       errors: undefined,
     }));
 
@@ -266,7 +267,7 @@ export const useInfrastructureDiscoveryRuntimeState = ({
       setDiscoveryScanStatus((previous) => ({
         ...previous,
         scanning: false,
-        lastResultAt: responseTimestamp ?? Date.now(),
+        lastResultAt: responseTimestamp ?? getServerNow(),
         errors:
           data &&
           typeof data === 'object' &&
@@ -489,7 +490,7 @@ export const useInfrastructureDiscoveryRuntimeState = ({
         setDiscoveryScanStatus((previous) => ({
           ...previous,
           scanning: data.scanning ?? previous.scanning,
-          lastResultAt: data.timestamp ?? Date.now(),
+          lastResultAt: data.timestamp ?? getServerNow(),
           errors: Array.isArray(data.errors) && data.errors.length > 0 ? data.errors : undefined,
         }));
       } else if (!data.immediate) {
@@ -523,7 +524,7 @@ export const useInfrastructureDiscoveryRuntimeState = ({
         scanning: !!data.scanning,
         subnet: data.subnet || previous.subnet,
         lastScanStartedAt: data.scanning
-          ? (data.timestamp ?? Date.now())
+          ? (data.timestamp ?? getServerNow())
           : previous.lastScanStartedAt,
         lastResultAt: !data.scanning && data.timestamp ? data.timestamp : previous.lastResultAt,
       }));

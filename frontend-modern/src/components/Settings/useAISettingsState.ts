@@ -47,6 +47,7 @@ import {
   getAISettingsToggleErrorMessage,
 } from '@/utils/aiSettingsPresentation';
 import { logger } from '@/utils/logger';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 type AISettingsSaveProviderFailure = {
   provider: string;
@@ -799,7 +800,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
           full: { status: 'not_assessed', summary: 'Governed canary required.' },
         },
         recorded_at: new Date().toISOString(),
-        recorded_at_unix: Math.floor(Date.now() / 1000),
+        recorded_at_unix: Math.floor(getServerNow() / 1000),
       });
     } finally {
       if (patrolModelReadinessAbortController === controller) {

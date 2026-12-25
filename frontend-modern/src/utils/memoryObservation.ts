@@ -1,5 +1,6 @@
 import type { MemoryObservation } from '@/types/api';
 import type { WorkloadGuest } from '@/types/workloads';
+import { getServerNow, useServerClockOffsetMs } from '@/utils/relativeTimeClock';
 
 // Keep only the existing server-owned wire fields. Missing/future state is not
 // replaced by a resource poll time or a platform facet from another metric.
@@ -72,10 +73,23 @@ const getCacheNote = (kind: MemoryGuestKind | undefined): string => {
 const isMemoryPercent = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
 
+// The server's clock is only followed once it differs by a few seconds, so a
+// reading taken just now can look slightly ahead. Anything further ahead has no
+// credible time.
+const MEMORY_OBSERVATION_AHEAD_TOLERANCE_MS = 5_000;
+const serverClockOffsetMs = useServerClockOffsetMs();
+
 const memoryObservationTime = (observation: MemoryObservation | undefined): number | null => {
+  // Readings can render before the first server time arrives. Track it, so they
+  // are judged again when it does.
+  serverClockOffsetMs();
   const timestamp =
     typeof observation?.observedAt === 'string' ? Date.parse(observation.observedAt) : NaN;
-  return Number.isFinite(timestamp) && timestamp > 0 && timestamp <= Date.now() ? timestamp : null;
+  return Number.isFinite(timestamp) &&
+    timestamp > 0 &&
+    timestamp <= getServerNow() + MEMORY_OBSERVATION_AHEAD_TOLERANCE_MS
+    ? timestamp
+    : null;
 };
 
 // Selection and labels classify the same source-owned observation. Numeric

@@ -16023,3 +16023,10 @@ Patrol had a problem with is now in a different state that isn't healthy, such a
 unhealthy container that stopped. Such an entry was sent as `cleared` before. Clients that
 don't know the kind can show it as a plain entry. Proof: `patrol_rounds_test.go`,
 `patrolRounds.test.tsx`.
+
+### Settings read server timestamps on the server clock (25 December 2026)
+
+The Proxmox setup command's `expires` and the discovery `timestamp` are compared with the server's
+clock (`getServerNow`) in `useNodeModalState.ts` and `useInfrastructureDiscoveryRuntimeState.ts`,
+not the browser's. No endpoint, field or unit changed. Proofs:
+`useNodeModalState.guidedSetup.test.ts`, `useInfrastructureDiscoveryRuntimeState.test.tsx`.

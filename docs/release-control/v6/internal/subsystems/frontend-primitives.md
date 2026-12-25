@@ -6976,6 +6976,16 @@ too. Every read of the clock returns the wall clock; the 30-second tick only
 tells readers to re-read, so a cell that mounts between ticks never measures
 from a stale time and a timestamp from the last few seconds never reads as a
 future time.
+Times Pulse compares or sends follow the same clock. Memory freshness
+(`memoryObservation.ts`), the Patrol model check's age
+(`AIModelSelectionSection.tsx`, whose failed-check stamp in
+`useAISettingsState.ts` is server time too) and the discovery scan's age use
+`getServerNow` or `useRelativeTimeNow`, because a browser clock a few seconds
+slow turned fresh memory readings into "Freshness unknown". The server
+offset is ignored below 2.5 seconds, so memory accepts a reading up to 5 seconds
+ahead of the server clock; one further ahead still has no credible time.
+Memory presentation reads `useServerClockOffsetMs`, so rows drawn before the
+first server time are judged again when it arrives.
 Future times have their own formatter. `formatRelativeTime` is past-only: it
 reads a time ahead of `now` as "just now" (compact) or "0s ago", which is right
 for clock skew on something already observed and wrong for an expiry, a

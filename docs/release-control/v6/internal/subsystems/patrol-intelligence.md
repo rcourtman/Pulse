@@ -3409,3 +3409,12 @@ filtered to it. When update checks are off, a schedule asks for those before it 
 commands, because they give Pulse less and are enough to see what is waiting.
 Proofs: `patrol_rounds_test.go`, `patrol_updates_test.go`, `PatrolWatchStrip.test.tsx`,
 `resourcePagePath.test.ts`, `KubernetesPageSurfaceUrlFilters.test.tsx`.
+
+### Approvals, snoozes and suppressions follow the server clock (25 December 2026)
+
+`stores/aiIntelligence.ts` decides whether an approval is still open and whether a finding is
+still snoozed by the server's clock, and re-times approval expiry when the first server time
+arrives after the approvals. A browser clock that ran fast hid pending approvals and showed
+snoozed findings as active. `PatrolAttentionWorkbench.tsx` sends a suppression end counted from
+server time, so the chosen duration is the one that applies. Expiry rules and payload shapes are
+unchanged. Proofs: `aiIntelligence.test.ts`, `PatrolAttentionWorkbench.test.tsx`.
