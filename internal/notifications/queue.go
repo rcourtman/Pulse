@@ -27,6 +27,10 @@ import (
 // successful provider delivery. Queue processors must not report skips as nil.
 var ErrNotificationDeliverySkipped = errors.New("notification delivery disabled")
 
+// errNotificationDeliveryPaused means that delivery as a whole is off. The queue
+// keeps the row for when it is on again; for every other caller it is a skip.
+var errNotificationDeliveryPaused = fmt.Errorf("delivery is turned off: %w", ErrNotificationDeliverySkipped)
+
 // defaultQueueMaxAttempts is the default number of delivery attempts
 // before a notification is moved to the dead-letter queue. With the
 // progressive retry schedule (1s, 2s, 4s, 30s, 2m, 5m, 10m, 15m; 60s
@@ -207,7 +211,9 @@ type NotificationQueue struct {
 	notifyChan              chan struct{}                   // Signal when new notifications are added
 	processor               func(*QueuedNotification) error // Notification processor function
 	quietHoursPolicy        func() func(*alerts.Alert, time.Time) *time.Time
-	now                     func() time.Time // Queue scheduling clock; nil uses wall time.
+	alertHold               func(alert *alerts.Alert, resolved bool) bool // See HoldNotification in the alerts package.
+	paused                  atomic.Bool                                   // Delivery is turned off: rows wait, nothing is claimed.
+	now                     func() time.Time                              // Queue scheduling clock; nil uses wall time.
 	occurrenceLifecycle     func(string, time.Time) alerts.NotificationOccurrenceLifecycle
 	deliveryHealthChanged   func()                     // Reconcile the monitoring-owned delivery alert after health-changing transitions
 	busyDestinations        map[string]bool            // Destinations with a worker; true when more work came meanwhile. Guarded by mu.
@@ -2141,6 +2147,9 @@ func (nq *NotificationQueue) installProcessor(processor func(*QueuedNotification
 
 // processNotification processes a single notification
 func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
+	if nq.paused.Load() {
+		return
+	}
 	// Skip cancelled notifications
 	if notif.Status == QueueStatusCancelled {
 		log.Debug().
@@ -2183,6 +2192,7 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 	if policyProvider != nil {
 		quietHoursPolicy = policyProvider()
 	}
+	quietHoursPolicy = nq.withAlertHold(notif, quietHoursPolicy)
 	if notif.ProviderAcceptedAt == nil {
 		_, event := normalizeQueueType(notif.Type)
 		for _, snapshot := range notif.Alerts {
@@ -2248,7 +2258,7 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 	// A worker that observes the stop begins no hold, partition or claim, so
 	// its row stays pending for the next start. A worker already past this
 	// check finishes normally; stopProcessing waits for it.
-	if nq.stopping() {
+	if nq.stopping() || nq.paused.Load() {
 		return
 	}
 	if _, event := normalizeQueueType(notif.Type); event == eventResolved && notif.ProviderAcceptedAt == nil {
@@ -2327,6 +2337,18 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 		return
 	}
 
+	if errors.Is(err, errNotificationDeliveryPaused) {
+		// Delivery was turned off after the claim. The row waits like the rest.
+		reason := ""
+		if notif.LastError != nil {
+			reason = *notif.LastError
+		}
+		if deferErr := nq.deferWithReasonUntil(notif, true, reason, time.Now(), previousAttempt); deferErr != nil {
+			log.Error().Err(deferErr).Str("id", notif.ID).Msg("Failed to keep a notification while delivery is off")
+		}
+		healthChanged = true
+		return
+	}
 	if errors.Is(err, ErrNotificationDeliverySkipped) {
 		// No provider attempt occurred. Preserve the cancellation and its reason,
 		// but do not manufacture a successful (or failed) delivery audit entry.

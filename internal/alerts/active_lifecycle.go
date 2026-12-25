@@ -199,6 +199,12 @@ func (m *Manager) UnacknowledgeAlert(alertID string) error {
 	alert.Acknowledged = false
 	alert.AckTime = nil
 	alert.AckUser = ""
+	alert.EscalationFrom = m.policyNow()
+	if alert.LastNotified == nil {
+		// Acknowledged before anybody was told, for example while delivery
+		// was off. Most alerts are dispatched only when they fire.
+		alert.NotificationHeld = true
+	}
 
 	m.setActiveAlertNoLock(key, alert)
 	m.deleteAckRecordNoLock(alert, alertID)
@@ -638,6 +644,7 @@ func (m *Manager) preserveAlertState(alertID string, updated *Alert) alertStateP
 			updated.AckTime = nil
 		}
 		updated.LastEscalation = existing.LastEscalation
+		updated.EscalationFrom = existing.EscalationFrom
 		if len(existing.EscalationTimes) > 0 {
 			updated.EscalationTimes = append([]time.Time(nil), existing.EscalationTimes...)
 		} else {

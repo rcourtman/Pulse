@@ -15,6 +15,121 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// quietHoursReplayMethod marks a row that waits for the end of quiet hours or
+// of a hold on its alert. It is scheduling metadata, not the HTTP method.
+const quietHoursReplayMethod = "quiet-hours-replay"
+
+// alertHoldRecheck is how often the queue asks whether a hold has ended.
+const alertHoldRecheck = time.Minute
+
+// withAlertHold adds the alert owner's holds to the quiet-hours rule. It asks
+// about each alert now, while no queue lock is held, so the result can run under
+// one. A row that was tried before is only held as a firing: a recovery that
+// left once must not wait for a window that began later.
+func (nq *NotificationQueue) withAlertHold(notif *QueuedNotification, policy func(*alerts.Alert, time.Time) *time.Time) func(*alerts.Alert, time.Time) *time.Time {
+	nq.mu.RLock()
+	hold := nq.alertHold
+	nq.mu.RUnlock()
+	_, event := normalizeQueueType(notif.Type)
+	if hold == nil || notif.ProviderAcceptedAt != nil || (event == eventResolved && notif.Attempts > 0) {
+		return policy
+	}
+	held := make(map[pendingFiringOccurrence]bool)
+	for _, alert := range notif.Alerts {
+		if key, known := pendingFiringKey(alert); known && hold(alert, event == eventResolved) {
+			held[key] = true
+		}
+	}
+	if len(held) == 0 {
+		return policy
+	}
+	return func(alert *alerts.Alert, now time.Time) *time.Time {
+		if key, known := pendingFiringKey(alert); known && held[key] {
+			recheck := now.Add(alertHoldRecheck)
+			return &recheck
+		}
+		if policy == nil {
+			return nil
+		}
+		return policy(alert, now)
+	}
+}
+
+// setPaused holds or releases the whole queue, for the global delivery switch.
+func (nq *NotificationQueue) setPaused(paused bool) {
+	if nq.paused.Swap(paused) && !paused {
+		nq.wake()
+	}
+}
+
+func (nq *NotificationQueue) wake() {
+	select {
+	case nq.notifyChan <- struct{}{}:
+	default:
+	}
+}
+
+// postponeUntriedFirings keeps firings that nobody tried to send back until at.
+func (nq *NotificationQueue) postponeUntriedFirings(at time.Time) error {
+	nq.mu.Lock()
+	defer nq.mu.Unlock()
+	_, err := nq.db.Exec(`UPDATE notification_queue SET next_retry_at = ?, method = '', last_error = NULLIF(last_error, ?)
+  WHERE status = 'pending' AND attempts = 0 AND last_attempt IS NULL AND type NOT LIKE '%'||?
+   AND COALESCE(next_retry_at, 0) < ?`, at.Unix(), webhookRateHoldMessage, queueTypeSuffixResolved, at.Unix())
+	return err
+}
+
+// untriedFirings returns the occurrences that have a firing nobody tried to send.
+func (nq *NotificationQueue) untriedFirings() (map[pendingFiringOccurrence]struct{}, error) {
+	waiting := make(map[pendingFiringOccurrence]struct{})
+	if nq == nil {
+		return waiting, nil
+	}
+	nq.mu.RLock()
+	defer nq.mu.RUnlock()
+	rows, err := nq.db.Query(`SELECT alerts FROM notification_queue
+  WHERE status = 'pending' AND attempts = 0 AND last_attempt IS NULL AND type NOT LIKE '%'||?`, queueTypeSuffixResolved)
+	if err != nil {
+		return waiting, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var raw []byte
+		if err := rows.Scan(&raw); err != nil {
+			return waiting, err
+		}
+		var batch []*alerts.Alert
+		if err := json.Unmarshal(raw, &batch); err != nil {
+			continue // Reported when the row is processed.
+		}
+		for _, alert := range batch {
+			if key, known := pendingFiringKey(alert); known {
+				waiting[key] = struct{}{}
+			}
+		}
+	}
+	return waiting, rows.Err()
+}
+
+// recheckHeld makes held rows due, so the next pass applies the current rule.
+func (nq *NotificationQueue) recheckHeld() error {
+	if nq == nil {
+		return nil
+	}
+	now := time.Now().Unix()
+	nq.mu.Lock()
+	result, err := nq.db.Exec(`UPDATE notification_queue SET next_retry_at = ?
+  WHERE status = 'pending' AND method = ? AND next_retry_at > ?`, now, quietHoursReplayMethod, now)
+	nq.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if count, _ := result.RowsAffected(); count > 0 {
+		nq.wake()
+	}
+	return nil
+}
+
 // prepareQuietHoursDelivery runs while the worker owns the original batch,
 // before claiming a provider attempt. Reloading the row preserves cancellation
 // rewrites made after GetPending. Held work keeps the original row; a mixed
@@ -78,13 +193,10 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 	if deadline.Before(*replayAt) {
 		deadline = deadline.Add(time.Second)
 	}
-	method := current.Method
-	if _, event := normalizeQueueType(current.Type); event == eventResolved {
-		// A group has reached its admitted grouping deadline. It must not
-		// reopen that window and absorb later recoveries while quiet-held.
-		// The mark also tells dropSupersededRecoveries that this one waited.
-		method = "quiet-hours-replay"
-	}
+	// A recovery group has reached its admitted grouping deadline. It must not
+	// reopen that window and absorb later recoveries while quiet-held. The mark
+	// also tells dropSupersededRecoveries and recheckHeld that this one waited.
+	method := quietHoursReplayMethod
 	if len(ready) == 0 {
 		_, err := nq.db.Exec(`UPDATE notification_queue
   SET next_retry_at = ?, method = ?, last_error = NULLIF(last_error, ?) WHERE id = ? AND status = 'pending'`, deadline.Unix(), method, webhookRateHoldMessage, current.ID)
@@ -215,6 +327,9 @@ func (nq *NotificationQueue) enqueueHeldFiring(notif *QueuedNotification) error 
 		return nil
 	}
 	notif.Alerts = added
+	if notif.NextRetryAt != nil {
+		notif.Method = quietHoursReplayMethod
+	}
 	logEnqueued, err = nq.enqueueLocked(notif)
 	return err
 }
@@ -296,7 +411,7 @@ func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification)
 	defer nq.mu.Unlock()
 	kept := make([]*alerts.Alert, 0, len(notif.Alerts))
 	for _, alert := range notif.Alerts {
-		held := notif.Method == "quiet-hours-replay" || quietHoursReplayAtForAlert(alert, time.Time{}) != nil
+		held := notif.Method == quietHoursReplayMethod || quietHoursReplayAtForAlert(alert, time.Time{}) != nil
 		if held && alert != nil && !alert.StartTime.IsZero() {
 			// A receipt generation belongs to one destination.
 			var superseded bool

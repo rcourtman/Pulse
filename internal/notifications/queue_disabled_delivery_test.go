@@ -61,15 +61,21 @@ func TestQueueDisabledDeliveryIsCancelledNotSent(t *testing.T) {
 					if err := q.db.QueryRow(`SELECT status, completed_at FROM notification_queue WHERE id = ?`, n.ID).Scan(&status, &completed); err != nil {
 						t.Fatal(err)
 					}
-					if status != string(QueueStatusCancelled) || completed == nil {
-						t.Errorf("status=%s completed=%v; want terminal cancellation", status, completed)
+					// With delivery off as a whole the row waits for it to return. A
+					// destination that is off is final.
+					wantStatus, wantLink := QueueStatusCancelled, operationaltrust.NotificationCancelled
+					if !enabled {
+						wantStatus, wantLink = QueueStatusPending, operationaltrust.NotificationQueued
+					}
+					if status != string(wantStatus) || (completed == nil) != !enabled {
+						t.Errorf("status=%s completed=%v; want %s", status, completed, wantStatus)
 					}
 					links, err := q.getNotificationLinks(n.ID)
 					if err != nil {
 						t.Fatal(err)
 					}
-					if len(links) != 1 || links[0].DeliveryState != operationaltrust.NotificationCancelled {
-						t.Errorf("links = %+v, want cancelled", links)
+					if len(links) != 1 || links[0].DeliveryState != wantLink {
+						t.Errorf("links = %+v, want %s", links, wantLink)
 					}
 					for _, table := range []string{"notification_audit", "notification_delivery_receipts"} {
 						var count int

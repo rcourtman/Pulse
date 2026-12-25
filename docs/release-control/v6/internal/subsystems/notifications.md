@@ -646,7 +646,8 @@ silence. Queue schema, drivers and event types are unchanged.
 
 A killed process runs no checkpoint. `internal/notifications/pending_firing_store.go`
 therefore saves each alert in the queue database before it joins the buffer and
-drops the copy once the group is queued, checkpointed, cancelled or paused.
+drops the copy once the group is queued, checkpointed or cancelled. Turning
+delivery off queues the open group at once, where it waits with the rest.
 Processor activation puts leftover copies back in the buffer, except those whose
 occurrence is known to have resolved. Their original deadline is kept between ten
 seconds, so that a recovery can cancel them first, and one grouping window.
@@ -989,8 +990,25 @@ and makes no provider attempt. Due-time refresh prevents stale worker snapshots
 from repeatedly postponing or claiming a now-held row. Actual retries retain
 the existing claim and cancellation rules and provider enabled checks.
 
-This does not accelerate a future stored deadline after a schedule edit; the
-current rule is applied at the next admitted wake. It does not change initial
+Saving the schedule makes held rows due (`RecheckHeldNotifications`), so quiet
+hours that were turned off or moved let go of them within seconds. The queue
+applies the current rule and holds again what is still quiet. Only rows with the
+`quiet-hours-replay` method are woken, so retries and rate holds keep their time.
+
+The alert owner can hold a row as well (`SetAlertHoldProvider`). A firing waits
+while its alert is acknowledged or snoozed, and a recovery that a maintenance
+window caused waits for that window. The queue asks before it takes any lock and
+asks again every minute. If the alert clears first, the firing is cancelled as
+usual. Turning recovery messages off cancels recoveries that still wait.
+
+A firing takes the destination's receipt generation at its first attempt. A
+destination that was switched off and on while the firing waited has a new one,
+and its recovery used to be lost. An edited address still gets no recovery for a
+firing that went to the old one.
+`internal/monitoring/monitor_waiting_delivery_test.go` drives all of these through
+a real webhook.
+
+This does not change initial
 target selection, mutable recovery tag admission, acknowledgement semantics,
 operator retry budgets or at-least-once delivery after an interrupted send.
 
@@ -1815,9 +1833,18 @@ attempts, callback lock release and committed-state visibility, and the
 per-item retry eligibility matrix. These are component proofs, not installed
 receiver receipts or exactly-once delivery guarantees.
 
-### Disabled delivery is cancellation, not a receipt
+### Delivery that is off waits, a destination that is off cancels
 
-At processing time, globally disabled delivery or a disabled/removed destination
+Turning delivery off as a whole pauses the queue. Nothing is claimed, rows keep
+their attempts, and a row claimed at that moment goes back to pending. An alert that
+clears meanwhile takes its unsent firing with it. A recovery is still admitted for the
+destinations that got the firing, and leaves when delivery returns. On return,
+firings nobody tried to send wait one grouping window and a minute longer, so that
+the current message about the same alert (`NotifyOpenAlerts`) can replace them.
+Before, turning delivery off cancelled everything, and turning it on did not send
+an alert that had been waiting (`notification_pause_guide_test.go`).
+
+At processing time, a disabled/removed destination
 returns `ErrNotificationDeliverySkipped`. The queue persists that job as
 cancelled with the policy reason and cancelled operational links. It does not
 write a provider-attempt audit, a successful receipt, or a delivery failure, and
@@ -1826,8 +1853,8 @@ retained. Queue health reconciliation runs after releasing the database mutex
 and the row.
 
 `queue_disabled_delivery_test.go` exercises the real manager/queue boundary for
-email, webhook and Apprise, firing and recovery, and global versus destination
-disablement. This corrects false successful queue/audit records; it does not
+email, webhook and Apprise, firing and recovery, and shows that a global pause
+keeps the row while destination disablement cancels it. This corrects false successful queue/audit records; it does not
 establish maintenance-window expiry, stop an already-started provider request,
 or repair historical false-success records.
 

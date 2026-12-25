@@ -2303,6 +2303,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 	// may not exist yet, so its later settings refresh cannot own this boundary.
 	m.notificationMgr.ApplyAllowedPrivateCIDRs(notificationPrivateCIDRs, notificationPrivateNetworks)
 	m.notificationMgr.SetQuietHoursPolicyProvider(m.alertManager.QuietHoursNotificationPolicy)
+	m.notificationMgr.SetAlertHoldProvider(m.alertManager.HoldNotification)
 	m.notificationMgr.SetOccurrenceLifecycleProvider(m.alertManager.NotificationOccurrenceLifecycle)
 	if notificationRestoreErr == nil {
 		if err := m.notificationMgr.StartQueueProcessingWithConfiguration(true); err != nil {

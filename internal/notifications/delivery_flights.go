@@ -198,7 +198,7 @@ func (nq *NotificationQueue) startDeliveries() *sync.WaitGroup {
 	nq.mu.RLock()
 	processorConfigured := nq.processor != nil
 	nq.mu.RUnlock()
-	if !processorConfigured || nq.stopping() {
+	if !processorConfigured || nq.stopping() || nq.paused.Load() {
 		return started
 	}
 	// A durable acknowledgement permits local replay after a failed status

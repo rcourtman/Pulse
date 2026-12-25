@@ -2634,9 +2634,12 @@ Acknowledgement is canonical incident state across reducer families. It may be
 set only on a firing incident, remains attached through per-observation alert
 rebuilds, and is removed explicitly by unacknowledge. Resolution makes the
 acknowledgement record inactive rather than deleting it, so a reactivation
-within one hour restores the original user and acknowledgement time; after that
-inactive retention, reactivation is unacknowledged. The reducer enforces this
-boundary on its observation clock, matching the manager's one-hour cleanup TTL,
+within the five-minute refire window restores the original user and
+acknowledgement time. A later one is a new occurrence that nobody has seen, so it
+is unacknowledged and notifies. It used to stay silent for an hour. The reducer
+draws this line on its observation clock (`AckRetention = RefireRetention`) and
+the manager on its own (`ackRecord.appliesToRefire`). The manager's one-hour
+cleanup only frees memory. `internal/alerts/acknowledged_rise_test.go` pins it,
 and parity must cover acknowledgement, unacknowledgement, rebuild, short
 resolve/re-fire restoration, and expiry for both metric and discrete families.
 
@@ -3356,7 +3359,7 @@ an install with delivery pending it was declared flapping on the fifth poll,
 which paused it, withheld it from firing subscribers, dropped its notification
 when delivery was turned on, raised the flapping callback, and stopped its own
 evaluation for the hold, so it stayed active after the reading had dropped
-(the hold shares `suppressedUntil` with the minimum-delta rule). With delivery
+(the hold then shared `suppressedUntil` with the minimum-delta rule). With delivery
 on and a one-minute reminder cooldown the fifth notification did the same.
 `internal/alerts/flapping_steady_alert_test.go` drives the real storage
 evaluation for a steady alert with delivery on, pending and on with
@@ -3397,6 +3400,15 @@ notifications are paused does not delay the alert after they are resumed.
 `TestOutageHeldByHourlyLimitIsAnnouncedWhenTheHourPasses` in
 `internal/alerts/held_notification_test.go` drive real storage outages.
 
+### A usage alert that returns is judged on every reading (25 December 2026)
+
+For `SuppressionWindow` after a usage alert started, a new one within
+`MinimumDelta` of the last value is not raised. The rule used to set
+`suppressedUntil`, so no reading was looked at until the window ended, and an
+alert that came back and then turned critical stayed unseen. It now decides on
+each reading. A value further away, or a critical one after a warning, is raised
+at once. Proof: `internal/alerts/returning_alert_test.go`.
+
 ### A restart does not send alerts again (24 December 2026)
 
 Ten seconds after a restore, `scheduleRestoredCriticalAlert` announces a restored
@@ -3411,13 +3423,35 @@ its recovery window. Proof: `internal/alerts/restored_critical_alert_test.go`.
 
 When `POST /api/alerts/activate` or `PUT /api/alerts/config` turns delivery on,
 `NotifyOpenAlerts` dispatches every open alert that has no `LastNotified`, plus every open
-critical one, through the ordinary delivery policy. Acknowledged alerts are left out, a
+critical one, and every open one whose message still waits in the queue, through the
+ordinary delivery policy. Acknowledged alerts are left out, a
 snooze, quiet hours and monitor-only still apply, and a warning sent before a pause is not
-repeated. Notification grouping combines them into one message per window. Before, only
+repeated. The queue reports what waits (`NotificationManager.WaitingFirings`), and the new
+message replaces that copy, so nobody gets both. Notification grouping combines them into one message per window. Before, only
 criticals were sent, and a warning that is not a metric is dispatched only when it fires, so
 it was never announced. `checkRateLimit` takes no hourly slot while delivery is off. The
 dispatch comes before the save, because delivery is on in memory even when the save fails.
 Proof: `internal/alerts/delivery_turned_on_test.go`.
+
+### What happens while an alert is acknowledged is not lost (25 December 2026)
+
+An alert that turns critical while it is acknowledged owes that message
+(`NotificationHeld`). Nothing is sent until it is unacknowledged. Then the critical
+message goes out once, unless the alert eased again. An alert that nobody was told
+about is announced on unacknowledge too. A message that already waits in the queue
+when its alert is acknowledged or snoozed is held there and not cancelled
+(`HoldNotification`, see the notifications contract).
+Proof: `internal/alerts/acknowledged_rise_test.go`, `notification_hold_test.go`.
+
+### Every machine problem has a quiet-hours category (25 December 2026)
+
+`quietHoursCategoryForAlert` names a category for every alert about a machine or
+service. `host-offline`, RAID, storage topology, disk temperature, custom sensors,
+Docker service health, backup and snapshot age, external probes and requested apps
+had none, so their critical alerts went out although the box was ticked, and
+"Expected offline" did not cover an agent that stopped reporting. Alerts about Pulse
+itself (delivery, dead man's switch, metrics storage) have none on purpose.
+Proof: `internal/alerts/quiet_category_test.go`.
 
 ### A deleted Proxmox guest's alerts resolve (24 December 2026)
 
@@ -4316,8 +4350,12 @@ initial raised notification. Resolved notifications must not fan out when the
 alert was never notified or was already acknowledged, and monitoring-driven
 escalation delivery must consult the same quiet-hours suppression path while
 still letting canonical escalation state reach websocket consumers.
-The alert manager drops a recovery only for acknowledgement, snooze, operator
-policy and monitor-only alerts. Whether the firing was delivered is decided by
+The alert manager drops a recovery only for acknowledgement, snooze, monitor-only
+alerts and operator policy other than maintenance. A maintenance window closes its
+alerts without looking at the problem, so `ShouldSuppressResolvedNotification`
+marks that recovery and `HoldNotification` keeps it in the queue until the window
+is over, the resource is not offline and the alert has had five minutes to come
+back. If it comes back, the recovery keeps waiting until it is over. Whether the firing was delivered is decided by
 the delivery receipt, not by `LastNotified`, which a re-fired occurrence does not
 carry over. Quiet hours hold a recovery in the queue, at the severity that
 destination was sent, instead of dropping it. A recovery released together with
@@ -4962,7 +5000,12 @@ Expiry runs as an explicit `unsnoozed` transition and restores `acknowledged`
 or `open` according to the underlying alert without resolving the incident.
 Skipped escalation levels are not replayed in a burst: the remaining schedule
 resumes from the unsnooze transition while the incident's original start time
-and duration remain intact. The alerts overview exposes preset bounded holds,
+and duration remain intact. The same holds for every other wait. `EscalationFrom`
+moves on while an alert is acknowledged, monitor-only or a supported symptom, and
+while escalation or delivery is off, and starts at the first notification. Levels
+count from the later of it and the start, so they come one after another.
+Before, all overdue levels were sent within seconds
+(`internal/alerts/escalation_wait_test.go`). The alerts overview exposes preset bounded holds,
 the exact local expiry, and an explicit Resume action over this API-owned state.
 
 ### Canonical threshold-override succession
@@ -5213,7 +5256,9 @@ policy removal or expiry, and post-mutation reconciliation are exercised across
 provider incidents, metric and canonical lifecycle writers in
 `internal/alerts/alert_admission_test.go`.
 Operator suppression is never converted into a quiet-hours replay, including
-for recovery notifications carrying stale replay metadata. The internal alert
+for recovery notifications carrying stale replay metadata. The recovery of an
+alert that a maintenance window closed is held on its own terms (see
+`HoldNotification`), because the people who got the alert are owed the end of it. The internal alert
 dispatch path applies this terminal decision even for an already-active alert
 between a policy save and its reconciliation: it neither invokes a delivery
 callback nor marks the alert notified, and it removes stale replay metadata.

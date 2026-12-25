@@ -181,6 +181,12 @@ type Alert struct {
 	// two restarts. It keeps the alert out of the cleanup of alerts nothing
 	// checks. Saved for a restart, and stripped like NotificationHeld.
 	HeldAt time.Time `json:"heldAt,omitzero"`
+	// EscalationFrom is when escalation last had a reason to wait: the first
+	// notification, or the latest check that found the alert acknowledged,
+	// snoozed or escalation switched off. The levels count from it, so none is
+	// overdue when the wait ends. Saved for a restart, and stripped like
+	// NotificationHeld.
+	EscalationFrom time.Time `json:"escalationFrom,omitzero"`
 	// Reminder marks the snapshot of a dispatch that comes a whole cooldown
 	// after the previous one. Delivery measures its own cooldown from when a
 	// message went out, which is later, and would drop it. Never saved.

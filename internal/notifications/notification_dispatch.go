@@ -586,7 +586,8 @@ func (n *NotificationManager) SendResolvedAlert(resolved *alerts.ResolvedAlert) 
 	annotateResolvedMetadata(alertCopy, resolvedAt)
 
 	n.mu.Lock()
-	if !n.enabled || n.configurationError != nil || !n.notifyOnResolve || !n.lifecycle.accepting() {
+	// With a queue, a recovery that comes while delivery is off waits there.
+	if (!n.enabled && (n.queue == nil || rehearsalID(alertCopy) != "")) || n.configurationError != nil || !n.notifyOnResolve || !n.lifecycle.accepting() {
 		enabled, configured, recoveries := n.enabled, n.configurationError == nil, n.notifyOnResolve
 		n.mu.Unlock()
 		status, reason, message := "unavailable", "manager_stopping", "The notification manager stopped before recovery admission."
@@ -643,7 +644,7 @@ func (n *NotificationManager) dispatchResolvedAlerts(alertList []*alerts.Alert) 
 	}
 	n.destinationMu.Lock()
 	n.mu.RLock()
-	enabled := n.enabled && n.notifyOnResolve
+	enabled := (n.enabled || n.queue != nil) && n.notifyOnResolve
 	emailConfig := copyEmailConfig(n.emailConfig)
 	webhooks := copyWebhookConfigs(n.webhooks)
 	appriseConfig := copyAppriseConfig(n.appriseConfig)

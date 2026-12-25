@@ -58,6 +58,7 @@ func newRecoveryRig(t *testing.T) *recoveryRig {
 	cfg.Schedule.MaxAlertsHour = 100
 	rig.mgr.UpdateConfig(cfg)
 	rig.nm.SetQuietHoursPolicyProvider(rig.mgr.QuietHoursNotificationPolicy)
+	rig.nm.SetAlertHoldProvider(rig.mgr.HoldNotification)
 	rig.nm.SetOccurrenceLifecycleProvider(rig.mgr.NotificationOccurrenceLifecycle)
 	(&Monitor{alertManager: rig.mgr, notificationMgr: rig.nm}).wireExternalAlertCallbacks(nil)
 	return rig
