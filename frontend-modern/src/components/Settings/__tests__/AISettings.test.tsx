@@ -1331,6 +1331,19 @@ describe('AISettings saved values outside the usual choices', () => {
     fireEvent.blur(timeout);
     expect(timeout).toHaveValue(100);
   });
+
+  it('shows a saved schedule that is not one of the usual choices', async () => {
+    getSettingsMock.mockResolvedValue({ ...baseSettings(), patrol_interval_minutes: 90 });
+    renderComponent('patrol');
+    const schedule = (await screen.findByLabelText('How often')) as HTMLSelectElement;
+    expect(schedule).toHaveValue('90');
+    expect(schedule.selectedOptions[0]).toHaveTextContent('Every 90 minutes');
+
+    fireEvent.change(schedule, { target: { value: '1440' } });
+    expect(screen.getByText('Current setting').parentElement).toHaveTextContent('Daily');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(schedule).toHaveValue('90');
+  });
 });
 
 describe('AISettings provider save failure context', () => {
