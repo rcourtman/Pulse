@@ -14,26 +14,24 @@ import (
 )
 
 const (
-	// webhookIsolationIDMarker separates the root notification ID from its
+	// groupIsolationIDMarker separates the root notification ID from its
 	// isolation child suffix so every split stays scoped to one root batch.
-	webhookIsolationIDMarker = ":iso:"
-	// webhookIsolationIDRangeUpper is the exclusive upper bound for prefix
-	// range scans over webhookIsolationIDMarker (';' is ASCII 59, ':' is 58).
-	webhookIsolationIDRangeUpper = ":iso;"
+	groupIsolationIDMarker = ":iso:"
+	// groupIsolationIDRangeUpper is the exclusive upper bound for prefix
+	// range scans over groupIsolationIDMarker (';' is ASCII 59, ':' is 58).
+	groupIsolationIDRangeUpper = ":iso;"
 
-	// maxWebhookIsolationSplits caps binary bisections per root grouped webhook
+	// maxGroupIsolationSplits caps binary bisections per root grouped
 	// notification (at most 2*8 = 16 child rows). This isolates a single
 	// rejected alert in batches up to 256 alerts (or splits oversized payloads
 	// up to 8-way) while strictly bounding fan-out when a destination rejects
-	// every payload with HTTP 400/413/422.
-	maxWebhookIsolationSplits   = 8
-	maxWebhookIsolationChildren = maxWebhookIsolationSplits * 2
-
-	webhookIsolatedMethod = "webhook-isolated"
+	// every payload.
+	maxGroupIsolationSplits   = 8
+	maxGroupIsolationChildren = maxGroupIsolationSplits * 2
 )
 
-func webhookIsolationRootID(id string) string {
-	if idx := strings.Index(id, webhookIsolationIDMarker); idx >= 0 {
+func groupIsolationRootID(id string) string {
+	if idx := strings.Index(id, groupIsolationIDMarker); idx >= 0 {
 		return id[:idx]
 	}
 	return id
@@ -68,7 +66,7 @@ func splitAlertBatch(list []*alerts.Alert) ([][]*alerts.Alert, bool) {
 	return [][]*alerts.Alert{left, right}, true
 }
 
-func partitionIsolatedWebhookLinks(
+func partitionIsolatedGroupLinks(
 	links []operationaltrust.NotificationLink,
 	batches [][]*alerts.Alert,
 	ids []string,
@@ -95,7 +93,7 @@ func partitionIsolatedWebhookLinks(
 	for _, link := range links {
 		i, ok := owners[key{link.OperationalRecordID, link.TransitionID}]
 		if !ok || i < 0 {
-			return nil, fmt.Errorf("webhook isolation partition has an ambiguous operational link")
+			return nil, fmt.Errorf("group isolation partition has an ambiguous operational link")
 		}
 		link = link.Clone()
 		link.NotificationID = ids[i]
@@ -107,20 +105,15 @@ func partitionIsolatedWebhookLinks(
 	return result, nil
 }
 
-// isolateRejectedGroupedWebhook atomically bisects a grouped webhook queue row
-// rejected with a payload-rejection HTTP status (400/413/422) into two fresh
+// isolateRejectedGroup atomically divides an explicitly refused message into two
 // pending child rows and marks the rejected parent row cancelled. Each child
 // inherits the parent's snapshotted config, retry budget, created_at ordering,
 // and receipt epoch, and carries only its own alerts and operational links.
 // Splitting stops cleanly once a batch is a singleton or the per-root split cap
-// (maxWebhookIsolationChildren) is reached, so globally broken endpoints cannot
+// (maxGroupIsolationChildren) is reached, so globally broken endpoints cannot
 // fan out unboundedly.
-func (nq *NotificationQueue) isolateRejectedGroupedWebhook(notif *QueuedNotification, errorMsg string) (bool, error) {
+func (nq *NotificationQueue) isolateRejectedGroup(notif *QueuedNotification, errorMsg string) (bool, error) {
 	if nq == nil || nq.db == nil || notif == nil || notif.ProviderAcceptedAt != nil {
-		return false, nil
-	}
-	baseType, _ := normalizeQueueType(notif.Type)
-	if baseType != "webhook" {
 		return false, nil
 	}
 	compacted := compactAlerts(notif.Alerts)
@@ -132,12 +125,12 @@ func (nq *NotificationQueue) isolateRejectedGroupedWebhook(notif *QueuedNotifica
 		return false, nil
 	}
 
-	rootID := webhookIsolationRootID(notif.ID)
-	prefix := rootID + webhookIsolationIDMarker
-	upper := rootID + webhookIsolationIDRangeUpper
+	rootID := groupIsolationRootID(notif.ID)
+	prefix := rootID + groupIsolationIDMarker
+	upper := rootID + groupIsolationIDRangeUpper
 
 	nq.mu.Lock()
-	isolated, err := nq.isolateRejectedGroupedWebhookLocked(notif, batches, prefix, upper, errorMsg)
+	isolated, err := nq.isolateRejectedGroupLocked(notif, batches, prefix, upper, errorMsg)
 	nq.mu.Unlock()
 	if err != nil || !isolated {
 		return false, err
@@ -150,7 +143,7 @@ func (nq *NotificationQueue) isolateRejectedGroupedWebhook(notif *QueuedNotifica
 	return true, nil
 }
 
-func (nq *NotificationQueue) isolateRejectedGroupedWebhookLocked(
+func (nq *NotificationQueue) isolateRejectedGroupLocked(
 	notif *QueuedNotification,
 	batches [][]*alerts.Alert,
 	prefix, upper string,
@@ -166,7 +159,7 @@ func (nq *NotificationQueue) isolateRejectedGroupedWebhookLocked(
 
 	tx, err := nq.db.Begin()
 	if err != nil {
-		return false, fmt.Errorf("begin webhook isolation partition: %w", err)
+		return false, fmt.Errorf("begin group isolation partition: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
@@ -175,9 +168,9 @@ func (nq *NotificationQueue) isolateRejectedGroupedWebhookLocked(
 		`SELECT COUNT(*) FROM notification_queue WHERE id >= ? AND id < ?`,
 		prefix, upper,
 	).Scan(&childCount); err != nil {
-		return false, fmt.Errorf("count webhook isolation children: %w", err)
+		return false, fmt.Errorf("count group isolation children: %w", err)
 	}
-	if childCount+len(batches) > maxWebhookIsolationChildren {
+	if childCount+len(batches) > maxGroupIsolationChildren {
 		return false, nil
 	}
 
@@ -189,18 +182,18 @@ func (nq *NotificationQueue) isolateRejectedGroupedWebhookLocked(
 		if errors.Is(err, sql.ErrNoRows) {
 			return false, nil
 		}
-		return false, fmt.Errorf("read webhook isolation parent links: %w", err)
+		return false, fmt.Errorf("read group isolation parent links: %w", err)
 	}
 	var parentLinks []operationaltrust.NotificationLink
 	if err := json.Unmarshal([]byte(rawLinks), &parentLinks); err != nil {
-		return false, fmt.Errorf("decode webhook isolation parent links: %w", err)
+		return false, fmt.Errorf("decode group isolation parent links: %w", err)
 	}
 
 	childIDs := make([]string, len(batches))
 	for i := range batches {
 		childIDs[i] = prefix + uuid.NewString()
 	}
-	childLinks, err := partitionIsolatedWebhookLinks(parentLinks, batches, childIDs)
+	childLinks, err := partitionIsolatedGroupLinks(parentLinks, batches, childIDs)
 	if err != nil {
 		return false, err
 	}
@@ -212,7 +205,7 @@ func (nq *NotificationQueue) isolateRejectedGroupedWebhookLocked(
 	cancelledLinks := transitionNotificationLinks(parentLinks, operationaltrust.NotificationCancelled, now)
 	cancelledLinksJSON, err := json.Marshal(cancelledLinks)
 	if err != nil {
-		return false, fmt.Errorf("encode cancelled webhook isolation links: %w", err)
+		return false, fmt.Errorf("encode cancelled group isolation links: %w", err)
 	}
 
 	nowUnix := now.Unix()
@@ -227,24 +220,26 @@ func (nq *NotificationQueue) isolateRejectedGroupedWebhookLocked(
 		WHERE id = ? AND status = 'sending'
 	`, nowUnix, errorMsg, nowUnix, string(cancelledLinksJSON), notif.ID)
 	if err != nil {
-		return false, fmt.Errorf("cancel parent webhook isolation row: %w", err)
+		return false, fmt.Errorf("cancel parent group isolation row: %w", err)
 	}
 	affected, err := result.RowsAffected()
 	if err != nil {
-		return false, fmt.Errorf("read parent webhook isolation update count: %w", err)
+		return false, fmt.Errorf("read parent group isolation update count: %w", err)
 	}
 	if affected == 0 {
 		return false, nil
 	}
 
+	// A split recovery must never rejoin an open resolved group.
+	baseType, _ := normalizeQueueType(notif.Type)
 	for i, batch := range batches {
 		alertsJSON, err := json.Marshal(batch)
 		if err != nil {
-			return false, fmt.Errorf("encode webhook isolation child alerts: %w", err)
+			return false, fmt.Errorf("encode group isolation child alerts: %w", err)
 		}
 		linksJSON, err := json.Marshal(childLinks[i])
 		if err != nil {
-			return false, fmt.Errorf("encode webhook isolation child links: %w", err)
+			return false, fmt.Errorf("encode group isolation child links: %w", err)
 		}
 		if _, err := tx.Exec(`
 			INSERT INTO notification_queue
@@ -255,13 +250,13 @@ func (nq *NotificationQueue) isolateRejectedGroupedWebhookLocked(
 			       max_attempts, NULL, NULL, created_at, NULL,
 			       NULL, payload_bytes, receipt_epoch
 			FROM notification_queue WHERE id = ?
-		`, childIDs[i], webhookIsolatedMethod, string(alertsJSON), string(linksJSON), notif.ID); err != nil {
-			return false, fmt.Errorf("insert webhook isolation child row: %w", err)
+		`, childIDs[i], baseType+"-isolated", string(alertsJSON), string(linksJSON), notif.ID); err != nil {
+			return false, fmt.Errorf("insert group isolation child row: %w", err)
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("commit webhook isolation partition: %w", err)
+		return false, fmt.Errorf("commit group isolation partition: %w", err)
 	}
 
 	completedAt := now

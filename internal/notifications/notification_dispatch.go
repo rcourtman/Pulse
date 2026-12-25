@@ -1230,7 +1230,7 @@ func (n *NotificationManager) dispatchNotificationJobAsync(job notificationDeliv
 			batch := batches[i]
 			job.Alerts = batch
 			if err := n.deliverNotificationJob(job); err != nil {
-				if job.Type == "webhook" && isWebhookPayloadRejectionError(err) && isolationSplits < maxWebhookIsolationSplits {
+				if isolationSplits < maxGroupIsolationSplits && isGroupedPayloadRejection(job.Type, err) {
 					compacted := compactAlerts(batch)
 					if len(compacted) > 1 && !hasRehearsalAlert(compacted) {
 						if parts, ok := splitAlertBatch(compacted); ok {
@@ -1241,7 +1241,7 @@ func (n *NotificationManager) dispatchNotificationJobAsync(job notificationDeliv
 								Str("event", string(job.Event)).
 								Int("alertCount", len(compacted)).
 								Int("split", isolationSplits).
-								Msg("direct grouped webhook payload rejected; splitting batch to isolate offending alert")
+								Msg("direct grouped payload rejected, splitting batch to isolate the refused alert")
 							batches = append(batches, parts...)
 							continue
 						}

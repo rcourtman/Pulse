@@ -155,7 +155,7 @@ func TestGroupedWebhookPayloadRejectionIsolatesToxicAlertAndDeliversHealthySibli
 			dlq, err := reopened.queue.GetDLQ(20)
 			require.NoError(t, err)
 			require.Len(t, dlq, 1, "only the rejected alert must enter DLQ")
-			require.Equal(t, webhookIsolatedMethod, dlq[0].Method)
+			require.Equal(t, "webhook-isolated", dlq[0].Method)
 			require.Equal(t, []string{"alert-toxic"}, alertIdentifiersFromAlerts(dlq[0].Alerts))
 			require.Len(t, dlq[0].Links, 1)
 			require.Equal(t, dlq[0].ID, dlq[0].Links[0].NotificationID)
@@ -167,7 +167,7 @@ func TestGroupedWebhookPayloadRejectionIsolatesToxicAlertAndDeliversHealthySibli
 			deliveredLinkRecords := make(map[string]string)
 			for _, row := range allRows {
 				if row.Status == QueueStatusSent {
-					require.Equal(t, webhookIsolatedMethod, row.Method)
+					require.Equal(t, "webhook-isolated", row.Method)
 					require.Len(t, row.Links, len(row.Alerts))
 					for _, link := range row.Links {
 						require.Equal(t, row.ID, link.NotificationID)
@@ -360,10 +360,10 @@ func TestGroupedResolvedWebhookPayloadRejectionIsolatesWithoutRejoiningResolvedG
 	require.NoError(t, err)
 	require.Len(t, dlq, 1)
 	require.Equal(t, []string{"rec-toxic"}, alertIdentifiersFromAlerts(dlq[0].Alerts))
-	require.Equal(t, webhookIsolatedMethod, dlq[0].Method)
+	require.Equal(t, "webhook-isolated", dlq[0].Method)
 	for _, row := range quietReplayRows(t, m.queue) {
 		if row.Type == "webhook_resolved" && row.Status == QueueStatusSent {
-			require.Equal(t, webhookIsolatedMethod, row.Method)
+			require.Equal(t, "webhook-isolated", row.Method)
 		}
 	}
 }
@@ -445,9 +445,9 @@ func TestGroupedWebhookGlobalPayloadRejectionRespectsSplitCap(t *testing.T) {
 	require.NoError(t, m.StartQueueProcessing())
 	awaitQueueIdle(t, m.queue)
 
-	// Root (1) + at most maxWebhookIsolationChildren (16) = 17 requests total,
+	// Root (1) + at most maxGroupIsolationChildren (16) = 17 requests total,
 	// far below the unbounded 63 requests a 32-alert binary tree would send.
-	require.Equal(t, int32(1+maxWebhookIsolationChildren), hits.Load())
+	require.Equal(t, int32(1+maxGroupIsolationChildren), hits.Load())
 
 	dlq, err := m.queue.GetDLQ(50)
 	require.NoError(t, err)
@@ -556,7 +556,7 @@ func TestDirectDispatchGroupedWebhookPayloadRejectionIsolatesHealthySiblings(t *
 	})
 }
 
-func TestGroupedNonWebhookRejectionDoesNotSplit(t *testing.T) {
+func TestGroupedEmailDoesNotSplitOnAnHTTPError(t *testing.T) {
 	t.Parallel()
 	q, err := NewNotificationQueue(t.TempDir())
 	require.NoError(t, err)
