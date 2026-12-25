@@ -6370,6 +6370,11 @@ func (m *Monitor) syncPublishedResourceStore(store ResourceStoreInterface, scope
 	resources := store.GetAll()
 	m.syncAllUnifiedMetrics(store, providers)
 	if scope.undisturbedSince(mark) {
+		// What is no longer monitored closes first. Otherwise its absence from
+		// resources would read as a recovery. The second pass remembers which
+		// connection the alerts raised in between are read from.
+		m.resolveRemovedPlatformConnectionAlerts(sources, resources, scope, providers)
+		m.resolveRemovedAvailabilityAlerts(resources, scope)
 		m.syncUnifiedResourceAlertsToState(resources, scope)
 		m.resolveRemovedPlatformConnectionAlerts(sources, resources, scope, providers)
 	}

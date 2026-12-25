@@ -4259,7 +4259,8 @@ a new API state machine, queue contract, or verification-accounting field.
    together. Operator-facing responses for Docker / Podman host removal,
    hide/unhide, pending uninstall, display-name, and host metadata paths must
    use Docker / Podman module or host wording instead of generic container
-   runtime labels.
+   runtime labels. A delete with `force` also removes a host that is not listed
+   but has open alerts, as one that went silent before a restart does.
    3ba. Route Docker / Podman report body sizing through
    `pkg/agents/docker/report_limits.go` and
    `internal/api/docker_agents.go`. The endpoint accepts exact inclusive

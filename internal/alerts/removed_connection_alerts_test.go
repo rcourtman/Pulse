@@ -49,7 +49,10 @@ func TestOnlyItsOwnAlertsEndWithAProxmoxConnection(t *testing.T) {
 		{"TrueNAS pool", alert("usage", "pool-tank", "nas", "storage", map[string]any{"platformType": "truenas"}), false},
 		{"TrueNAS pool saved by an older version", alert("usage", "pool-tank", "nas", "storage", map[string]any{"resourceSources": []any{"truenas"}}), false},
 		{"agent disk", alert("disk", "agent:nas/disk", "nas", "storage", nil), false},
-		{"backup age", alert("backup-age", "old:pve1:100", "old", "vm", nil), false},
+		{"backup age", alert("backup-age", "old:pve1:100", "old", "vm", map[string]any{"source": "PVE"}), true},
+		{"backup age in PBS of a guest of a removed connection", alert("backup-age", "old:pve1:100", "old", "vm", map[string]any{"source": "PBS"}), false},
+		{"backup age of a kept guest", alert("backup-age", "kept:pve1:100", "kept", "vm", nil), false},
+		{"backup age of an unknown guest", alert("backup-age", "backup:100", "", "vm", nil), false},
 		{"without an instance", alert("usage", "somewhere", "", "storage", nil), false},
 		{"datastore with a server-like ID", alert("offline", "pbs-f611797ee465f279", "old", "pbs", nil), false},
 		{"provider incident", incident, false},
@@ -66,6 +69,32 @@ func TestOnlyItsOwnAlertsEndWithAProxmoxConnection(t *testing.T) {
 			})
 			if ended := len(m.GetActiveAlerts()) == 0; ended != tc.ends {
 				t.Fatalf("alert ended = %t, want %t", ended, tc.ends)
+			}
+		})
+	}
+}
+
+// Only PVE and PBS polls check the age of backups. Without either, nothing
+// would ever close such an alert.
+func TestBackupAgeAlertsEndWithTheLastConnectionThatReadsBackups(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		left map[string]struct{}
+		open int
+	}{
+		"none":     {nil, 0},
+		"PMG only": {map[string]struct{}{"pmg:mail": {}, "pmg-mail": {}}, 0},
+		"PBS":      {map[string]struct{}{"pbs:kept": {}, "pbs-kept": {}}, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newTestManager(t)
+			m.mu.Lock()
+			m.activeAlerts["orphan"] = &Alert{ID: "orphan", Type: "backup-age", ResourceID: "backup:100"}
+			m.activeAlerts["guest"] = &Alert{ID: "guest", Type: "backup-age", ResourceID: "old:pve1:100", Instance: "old", Metadata: map[string]any{"source": "PVE"}}
+			m.mu.Unlock()
+			m.ResolveRemovedConnectionAlerts(tc.left)
+			if open := m.GetActiveAlerts(); len(open) != tc.open {
+				t.Fatalf("%d alerts open, want %d: %+v", len(open), tc.open, open)
 			}
 		})
 	}

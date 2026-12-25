@@ -45,8 +45,8 @@ const (
 	// AlertResolutionContainerStopped means the alert was about a running
 	// container, and it is not running any more.
 	AlertResolutionContainerStopped AlertResolutionReason = "container_stopped"
-	// AlertResolutionNoLongerMonitored means the Proxmox connection or node the
-	// alert was read from is gone, so nothing checks the condition any more.
+	// AlertResolutionNoLongerMonitored means the connection, node or availability
+	// check the alert was read from is gone, so nothing checks the condition any more.
 	AlertResolutionNoLongerMonitored AlertResolutionReason = "no_longer_monitored"
 )
 

@@ -413,10 +413,11 @@ func (m *Manager) unifiedIncidentAwaitsFirstObservationNoLock(alert *Alert) bool
 // threshold, as after a restart, a check that has not run yet and a probe that
 // stopped reporting are not a pass.
 func availabilityIncidentUndecided(alert *Alert, resource unifiedresources.Resource) bool {
-	if alertMetadataString(alert, "incidentProvider") != string(unifiedresources.SourceAvailability) {
+	targetID := availabilityCheckOfAlert(alert)
+	if targetID == "" {
 		return false
 	}
-	check := unifiedresources.AvailabilityCheckByTargetID(resource, alertMetadataString(alert, "incidentNativeID"))
+	check := unifiedresources.AvailabilityCheckByTargetID(resource, targetID)
 	if check == nil || !check.Enabled {
 		return false
 	}

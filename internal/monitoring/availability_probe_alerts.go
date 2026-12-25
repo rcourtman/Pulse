@@ -7,7 +7,9 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
 type availabilityProbeAlertAccumulator struct {
@@ -87,6 +89,46 @@ func (m *Monitor) syncAvailabilityProbeAlerts(
 		})
 	}
 	m.alertManager.SyncExternalProbes(snapshots)
+}
+
+// resolveRemovedAvailabilityAlerts resolves the alerts of availability checks
+// that were deleted or turned off. Nothing runs such a check again, so its
+// absence from the inventory is not a recovery.
+func (m *Monitor) resolveRemovedAvailabilityAlerts(resources []unifiedresources.Resource, scope mockModeScope) {
+	if m == nil || m.alertManager == nil || m.configPersist == nil || mock.IsMockEnabled() {
+		return
+	}
+	removed := m.alertManager.AvailabilityCheckAlertTargets()
+	if len(removed) == 0 {
+		return
+	}
+	targets, err := m.readAvailabilityTargets()
+	if err != nil {
+		return // A failed read is not evidence of a deletion.
+	}
+	for _, target := range targets {
+		if target.Enabled {
+			delete(removed, target.ID)
+		}
+	}
+	if len(removed) == 0 {
+		return
+	}
+	// The check was deleted after resources was read, which would raise the
+	// alert again. The refresh that follows the deletion closes it.
+	for i := range resources {
+		if resources[i].Availability == nil && len(resources[i].AvailabilityChecks) == 0 {
+			continue
+		}
+		for _, check := range unifiedresources.AvailabilityChecksForResource(resources[i]) {
+			if check.Enabled {
+				delete(removed, strings.TrimSpace(check.TargetID))
+			}
+		}
+	}
+	if len(removed) > 0 {
+		scope.run(func() { m.alertManager.ResolveRemovedAvailabilityAlerts(removed) })
+	}
 }
 
 func (m *Monitor) availabilityProbeHeartbeats(agentIDs []string) map[string]models.HostAgentHeartbeat {

@@ -12179,7 +12179,12 @@ server configured, `savedServerListIsEmpty` decides whether the last one was rem
 list could not be read. A PBS poll that listed datastores closes the alerts of those that are
 no longer listed. The rules are in `alerts.md`.
 
-Proof: `internal/monitoring/removed_connection_alert_test.go`.
+`syncPublishedResourceStore` closes the alerts of removed TrueNAS and vSphere connections and
+of deleted or paused availability checks before it evaluates the resources, so that their
+absence does not read as a recovery.
+
+Proof: `internal/monitoring/removed_connection_alert_test.go` and
+`internal/monitoring/removed_platform_connection_alert_test.go`.
 
 ### Maintenance on a guest's agent holds the guest's alerts (25 December 2026)
 

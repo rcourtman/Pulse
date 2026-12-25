@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
@@ -527,4 +528,31 @@ func TestDockerAgentHandlers_HandleUpdateAll_BlockedBySecurityPosture(t *testing
 	if !strings.Contains(rec.Body.String(), "docker_update_all_retired") {
 		t.Fatalf("expected stable retirement response, got %s", rec.Body.String())
 	}
+}
+
+// A Docker host that died before Pulse restarted is not listed, but its alerts
+// are open. Removing it closes them and keeps it from reporting again. It may
+// also be running and only not have reported yet, so that takes force.
+func TestDockerAgentHandlers_HandleDeleteHostSilentSinceRestart(t *testing.T) {
+	handler, monitor := newDockerAgentHandlers(t, nil)
+	for range 3 {
+		monitor.GetAlertManager().HandleDockerHostOffline(models.DockerHost{ID: "agent-1", Hostname: "docker-host", DisplayName: "Docker Host"})
+	}
+	remove := func(query string, status, open int, message string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		handler.HandleDeleteHost(rec, httptest.NewRequest(http.MethodDelete, "/api/agents/docker/runtimes/agent-1"+query, nil))
+		if rec.Code != status || !strings.Contains(rec.Body.String(), message) {
+			t.Fatalf("delete%s = %d %s, want %d %s", query, rec.Code, rec.Body.String(), status, message)
+		}
+		if got := monitor.GetAlertManager().GetActiveAlerts(); len(got) != open {
+			t.Fatalf("%d alerts open after delete%s, want %d: %+v", len(got), query, open, got)
+		}
+	}
+	remove("", http.StatusNotFound, 1, "module not found")
+	remove("?force=true", http.StatusOK, 0, "module removed")
+	if removed := monitor.GetState().RemovedDockerHosts; len(removed) != 1 || removed[0].ID != "agent-1" || removed[0].Hostname != "docker-host" {
+		t.Fatalf("removed hosts = %+v, want docker-host", removed)
+	}
+	remove("?force=true", http.StatusOK, 0, "already removed")
 }

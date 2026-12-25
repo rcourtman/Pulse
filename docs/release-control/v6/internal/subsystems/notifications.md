@@ -1000,6 +1000,8 @@ while its alert is acknowledged or snoozed, and a recovery that a maintenance
 window caused waits for that window. The queue asks before it takes any lock and
 asks again every minute. If the alert clears first, the firing is cancelled as
 usual. Turning recovery messages off cancels recoveries that still wait.
+A firing from quiet hours also waits after a start until a check sees the problem
+again, for at most five minutes. The problem may have ended while Pulse was off.
 
 A firing takes the destination's receipt generation at its first attempt. A
 destination that was switched off and on while the firing waited has a new one,
@@ -2083,7 +2085,7 @@ reporting. `not_checked` means nothing had checked the alert for 24 hours.
 `container_recreated` means the container was recreated and the new one has the
 same problem under an alert of its own, and `container_stopped` that an alert
 about a running container closed because it stopped.
-`no_longer_monitored` means its Proxmox connection or node is gone.
+`no_longer_monitored` means its connection, node or availability check is gone.
 Delivery is unchanged: the close
 is still queued, gated on the firing receipt and sent, and PagerDuty still
 receives `resolve` for the alert's dedup key. Only the wording changes.
