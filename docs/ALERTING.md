@@ -631,6 +631,11 @@ interval before an ordinary reminder, not a guaranteed delivery time. Turning
 cooldown Off stops ordinary reminders for that occurrence after its first
 notification. It does not turn off monitoring or initial delivery.
 
+Only alerts about a measured value, such as CPU, memory, disk usage or
+temperature, send reminders. Other alerts, such as a degraded RAID array or a host
+that is offline, are sent once when they start and again if they turn critical. To
+hear about those more than once, add levels under **Alert escalation**.
+
 In **Alerts → Schedule → Alert escalation**, each level checks its selected
 destinations and warns when a level would not deliver, including legacy
 channel targets with no configured destinations, levels whose selected

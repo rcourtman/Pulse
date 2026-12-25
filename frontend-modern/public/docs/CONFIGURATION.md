@@ -886,7 +886,7 @@ Save changes and reload to confirm the running settings.
 
 | Control | Effect |
 | --- | --- |
-| **Alert cooldown** on | **Cooldown period** is the minimum interval, in minutes, before an existing alert can send an ordinary reminder after its last notification. It does not delay the first eligible notification. |
+| **Alert cooldown** on | **Cooldown period** is the minimum interval, in minutes, before an open alert about a measured value, such as CPU, memory, disk usage or temperature, can send an ordinary reminder after its last notification. Other alerts, such as a degraded RAID array or a host that is offline, send no reminders. It does not delay the first eligible notification. |
 | **Alert cooldown** off | Stops ordinary reminders for the same alert occurrence after its first notification. Off does **not** mean “send on every poll” or “no rate limit”, and it does not turn off monitoring or initial delivery. |
 | **Max alerts / hour** | Limits ordinary notifications per workload/metric combination over a rolling hour, not across the whole installation. Saving cooldown as off retains this separate limit; it does not remove it. |
 | **Recovery notifications** on | Enables eligible recovery messages for destinations with a recorded successful firing delivery for that same alert occurrence. It does not send an all-clear to every configured destination. |
