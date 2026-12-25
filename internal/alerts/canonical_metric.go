@@ -220,16 +220,18 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 		}
 	}
 
-	// Suppress a would-be new occurrence within the minimum delta of a
-	// recent one before it reaches the core.
+	// Hold back a would-be new occurrence that says what the recent one
+	// already said. Every reading is judged again, so an alert that comes back
+	// worse, or turns critical, is announced at once.
 	coreIncidentBefore, hadCoreIncident := m.core.Incident(spec.ResourceID, spec.ID)
 	wouldBeNew := !hadCoreIncident || coreIncidentBefore.State != reducer.StateFiring
 	if wouldBeNew && triggered {
+		turnedCritical := spec.MetricThreshold.Critical != nil && value >= *spec.MetricThreshold.Critical
 		if recent, hasRecent := m.recentAlerts[trackingKey]; hasRecent &&
 			m.config.MinimumDelta > 0 &&
 			time.Since(recent.StartTime) < time.Duration(m.config.SuppressionWindow)*time.Minute &&
-			abs(recent.Value-value) < m.config.MinimumDelta {
-			m.suppressedUntil[trackingKey] = time.Now().Add(time.Duration(m.config.SuppressionWindow) * time.Minute)
+			abs(recent.Value-value) < m.config.MinimumDelta &&
+			(!turnedCritical || recent.Level == AlertLevelCritical) {
 			return true
 		}
 	}

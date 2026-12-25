@@ -3303,7 +3303,7 @@ an install with delivery pending it was declared flapping on the fifth poll,
 which paused it, withheld it from firing subscribers, dropped its notification
 when delivery was turned on, raised the flapping callback, and stopped its own
 evaluation for the hold, so it stayed active after the reading had dropped
-(the hold shares `suppressedUntil` with the minimum-delta rule). With delivery
+(the hold then shared `suppressedUntil` with the minimum-delta rule). With delivery
 on and a one-minute reminder cooldown the fifth notification did the same.
 `internal/alerts/flapping_steady_alert_test.go` drives the real storage
 evaluation for a steady alert with delivery on, pending and on with
@@ -3343,6 +3343,15 @@ notifications are paused does not delay the alert after they are resumed.
 `TestOutageThatOutlastsFlappingPauseIsAnnounced` and
 `TestOutageHeldByHourlyLimitIsAnnouncedWhenTheHourPasses` in
 `internal/alerts/held_notification_test.go` drive real storage outages.
+
+### A usage alert that returns is judged on every reading (25 December 2026)
+
+For `SuppressionWindow` after a usage alert started, a new one within
+`MinimumDelta` of the last value is not raised. The rule used to set
+`suppressedUntil`, so no reading was looked at until the window ended, and an
+alert that came back and then turned critical stayed unseen. It now decides on
+each reading. A value further away, or a critical one after a warning, is raised
+at once. Proof: `internal/alerts/returning_alert_test.go`.
 
 ### A restart does not send alerts again (24 December 2026)
 
