@@ -13442,3 +13442,10 @@ Agents do not sign in through OIDC. Their enrollment and tokens are unchanged.
 
 API tokens without `settings:write` see alert destinations masked. Agent enrolment, reports,
 commands and the check settings an assigned agent receives are unchanged.
+
+### Agents on Macs report how full the whole disk is (25 December 2026)
+
+The host agent works out an APFS disk's used space from its total and free space,
+so a library update cannot narrow it to one volume. The reading and its proof are
+described in `monitoring.md`. Nothing about installing, updating or enrolling an
+agent changes. An agent on v6.12.0-beta.1 keeps the low figure until it updates.

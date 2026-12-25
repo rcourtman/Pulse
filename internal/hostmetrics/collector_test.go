@@ -252,6 +252,59 @@ func TestCollectDisksSkipsMacOSHiddenMountsBeforeUsage(t *testing.T) {
 	}
 }
 
+// A nearly full Mac, as gopsutil 4.26.11 reads it: "/" holds 18 GiB of system
+// files, and the 206 GiB on its sibling volumes appear only as missing free space.
+func TestCollectDisksReportsHowFullTheWholeMacDiskIs(t *testing.T) {
+	origPartitions := diskPartitions
+	origUsage := diskUsage
+	t.Cleanup(func() {
+		diskPartitions = origPartitions
+		diskUsage = origUsage
+	})
+
+	const total, systemVolume, free = 245107195904, 19296256000, 3811799040
+	reading := &godisk.UsageStat{Path: "/", Total: total, Used: systemVolume, Free: free, UsedPercent: 83.5}
+	fstype := "apfs"
+	diskPartitions = func(context.Context, bool) ([]godisk.PartitionStat, error) {
+		return []godisk.PartitionStat{{Device: "/dev/disk3s1s1", Mountpoint: "/", Fstype: fstype}}, nil
+	}
+	diskUsage = func(context.Context, string) (*godisk.UsageStat, error) { return reading, nil }
+
+	disks := collectDisks(context.Background(), nil)
+	if len(disks) != 1 {
+		t.Fatalf("disks = %+v, want one", disks)
+	}
+	if got := disks[0]; got.UsedBytes != total-free || got.FreeBytes != free || got.Usage < 98.4 || got.Usage > 98.5 {
+		t.Fatalf("disk = used %d, free %d, %.1f%%, want the whole container: used %d, 98.4%%", got.UsedBytes, got.FreeBytes, got.Usage, int64(total-free))
+	}
+	if reading.Used != systemVolume {
+		t.Fatalf("the shared reading was changed to %d", reading.Used)
+	}
+
+	// Space other filesystems hold back is not used space, so they keep their own figures.
+	fstype = "ext4"
+	if got := collectDisks(context.Background(), nil)[0]; got.UsedBytes != systemVolume || got.Usage != 83.5 {
+		t.Fatalf("ext4 disk = used %d, %.1f%%, want the reading unchanged", got.UsedBytes, got.Usage)
+	}
+}
+
+// Runs against the real disk, so a library that changes what "used" means fails here.
+func TestCollectDisksAccountsForAllOfARealMacDisk(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("needs a Mac")
+	}
+	for _, disk := range collectDisks(context.Background(), nil) {
+		if disk.Mountpoint == "/" {
+			if disk.UsedBytes+disk.FreeBytes != disk.TotalBytes {
+				t.Fatalf("used %d + free %d leaves part of the %d byte disk unexplained", disk.UsedBytes, disk.FreeBytes, disk.TotalBytes)
+			}
+			t.Logf("this Mac: %.1f%% used, %.1f GiB free", disk.Usage, float64(disk.FreeBytes)/(1<<30))
+			return
+		}
+	}
+	t.Fatal("the Mac's own disk was not reported")
+}
+
 func TestCollectDisksIncludesExplicitTmpfsMount(t *testing.T) {
 	origPartitions := diskPartitions
 	origUsage := diskUsage

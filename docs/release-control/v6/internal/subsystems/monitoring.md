@@ -2795,6 +2795,19 @@ through QGA aggregation and both report/state/canonical-read paths, and host
 usage alert onset/recovery. These synthetic controls do not establish native
 guest polling, installed agent recovery or completion of a reported incident.
 
+### A Mac's disk is as full as its whole container
+
+APFS volumes share their container's free space, and macOS keeps user files on a
+sibling of `/`. The collector therefore reports an APFS disk's used space as its
+total less its free space, rather than taking the library's figure. gopsutil
+4.26.11 began counting only the volume asked about, so in v6.12.0-beta.1 a Mac
+at 92% read 49% and its disk alert cleared itself. Other filesystems keep the
+library's figure, which leaves out space they hold in reserve.
+
+`TestCollectDisksReportsHowFullTheWholeMacDiskIs` holds the figures from that
+Mac. `TestCollectDisksAccountsForAllOfARealMacDisk` reads the real disk when run
+on a Mac and is skipped elsewhere, CI included.
+
 ### Runtime data directories retain real disk capacity
 
 `/var/lib/containers` and `/var/lib/docker` can be independently mounted data
