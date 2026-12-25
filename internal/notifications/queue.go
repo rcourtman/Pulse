@@ -1302,14 +1302,12 @@ func (nq *NotificationQueue) scanNotification(rows interface{ Scan(...any) error
 // ScheduleRetry schedules a notification for retry with exponential backoff.
 // Cancelled and delivered rows are final, even for stale operator requests.
 func (nq *NotificationQueue) ScheduleRetry(id string, attempt int) error {
-	return nq.scheduleRetryWithClass(id, attempt, NotificationFailureUnknown, true)
+	return nq.scheduleRetryWithHint(id, attempt, NotificationFailureUnknown, 0, "", true)
 }
 
-func (nq *NotificationQueue) scheduleRetryWithClass(id string, attempt int, failureClass NotificationFailureClass, notifyHealth bool) error {
-	return nq.scheduleRetryWithHint(id, attempt, failureClass, 0, notifyHealth)
-}
-
-func (nq *NotificationQueue) scheduleRetryWithHint(id string, attempt int, failureClass NotificationFailureClass, retryAfter time.Duration, notifyHealth bool) error {
+// scheduleRetryWithHint keeps the error of the failed attempt on the row, which
+// is how delivery health tells a destination that keeps failing from new work.
+func (nq *NotificationQueue) scheduleRetryWithHint(id string, attempt int, failureClass NotificationFailureClass, retryAfter time.Duration, errorMsg string, notifyHealth bool) error {
 	backoff := calculateBackoffForRetry(attempt, failureClass, retryAfter)
 	nextRetry := time.Now().Add(backoff)
 
@@ -1333,7 +1331,7 @@ func (nq *NotificationQueue) scheduleRetryWithHint(id string, attempt int, failu
 	query := `
 		UPDATE notification_queue
 		SET status = 'pending', next_retry_at = ?, last_attempt = ?,
-		    operational_links = ?, completed_at = NULL, last_error = NULL
+		    operational_links = ?, completed_at = NULL, last_error = NULLIF(?, '')
 		WHERE id = ? AND status IN ('pending', 'sending', 'failed', 'dlq')
 	`
 
@@ -1342,6 +1340,7 @@ func (nq *NotificationQueue) scheduleRetryWithHint(id string, attempt int, failu
 		nextRetry.Unix(),
 		time.Now().Unix(),
 		string(linksJSON),
+		errorMsg,
 		id,
 	)
 	if err != nil {
@@ -2395,7 +2394,7 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 		} else {
 			// Schedule retry, honoring any bounded server Retry-After hint.
 			retryAfter, _ := RetryAfterFromError(err)
-			if retryErr := nq.scheduleRetryWithHint(notif.ID, notif.Attempts, failureClass, retryAfter, false); retryErr != nil {
+			if retryErr := nq.scheduleRetryWithHint(notif.ID, notif.Attempts, failureClass, retryAfter, errorMsg, false); retryErr != nil {
 				log.Error().
 					Err(retryErr).
 					Str("component", "notification_queue").

@@ -1416,6 +1416,7 @@ counts cannot be read. It also reports `degraded`, with `deliveries_retrying` an
 Retries now run for about half an hour before a dead letter, so waiting for the
 terminal state called an unreachable destination healthy all that time. The first
 three failures do not degrade health, and delivery or an operator retry clears it. A
+scheduled retry therefore keeps the error of its last attempt on the row. A
 given-up delivery that is queued again counts only once it has been tried. While
 anything has been given up on, `deliveries_retrying` does not announce the
 delivery warning again, because the warning's own message to the broken

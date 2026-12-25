@@ -1,6 +1,7 @@
 package notifications
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -140,5 +141,30 @@ func TestDeliveryStillRetryingIsNotHealthy(t *testing.T) {
 	settle(QueueStatusSent)
 	if got := health(); !got.Healthy {
 		t.Fatalf("after delivery: %+v, want healthy", got)
+	}
+}
+
+// The real worker schedules the retries here. It once cleared the error with
+// every retry, so a destination that was down for half an hour stayed healthy.
+func TestDestinationThatKeepsFailingIsNotHealthy(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	queue := newQuietReplayQueue(t, t.TempDir(), &now)
+	queue.SetProcessor(func(*QueuedNotification) error { return errors.New("connection refused") })
+	if err := queue.Enqueue(&QueuedNotification{ID: "down", Type: "webhook", Config: []byte(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
+	for attempt := 1; attempt <= retryingAttentionAttempts; attempt++ {
+		if _, err := queue.db.Exec(`UPDATE notification_queue SET next_retry_at = 0`); err != nil {
+			t.Fatal(err)
+		}
+		queue.processBatch()
+		stats, err := queue.GetQueueStats()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ClassifyQueueHealth(stats); got.Healthy != (attempt < retryingAttentionAttempts) {
+			t.Fatalf("after %d failed attempts: %+v", attempt, got)
+		}
 	}
 }
