@@ -2812,14 +2812,19 @@ Runs a focused investigation for an alert payload (used by the UI).
 - `PUT /api/ai/patrol/updates` (`ai:execute`, and permission to approve and
   execute actions, Pro only)
   - Body: `{"resource_id", "days", "start_minute", "end_minute", "timezone",
-    "backup_days", "revision"}`. `days` holds `mon` to `sun`, empty for every day.
+    "backup_days", "revision", "first", "carry_on"}`. `days` holds `mon` to `sun`, empty for every day.
     The minutes count from midnight in `timezone`. Lets Patrol install updates on
     this one resource in that window. Returns `402` without Pro, `409` when the
     schedule changed since `revision`, and `422` when Patrol can't update it, or
     when `backup_days` is set for something Proxmox doesn't back up. An API token
     must belong to a person who may approve and run actions. `plan.machine` records
     which guest the schedule is for. If another guest gets the same VMID, Patrol
-    sets `changed` in `status` and stops until the schedule is saved again.
+    sets `changed` in `status` and stops. It also stops after a failed update, and
+    sets `plan.stopped`. Send `carry_on` as `true` to let it go on, for the guest that
+    is there now. Without it, a save changes only the schedule. Set `first` on the one
+    resource that gets updates before the others with the same schedule. It is taken
+    off the one that had it. `plan.held` says since when, and why, nothing is
+    installed. Its `by_other` is set when the cause is a failed update elsewhere.
 - `POST /api/ai/patrol/updates` (`ai:execute`, and permission to approve and
   execute actions, Pro only)
   - Body: `{"resource_id", "revision"}`. Installs what is waiting without waiting

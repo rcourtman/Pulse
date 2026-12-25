@@ -9,6 +9,8 @@ import {
   parseFilter,
   parseFilterStack,
   evaluateFilterStack,
+  isAddressSearch,
+  isIPv6Search,
   splitSearchExclusions,
 } from '@/utils/searchQuery';
 import { normalizeSourcePlatformQueryValue } from '@/utils/sourcePlatforms';
@@ -22,6 +24,7 @@ import {
   workloadMatchesViewMode,
 } from '@/utils/workloads';
 import { getWorkloadTypePresentation } from '@/utils/workloadTypePresentation';
+import { normalizeGuestDrawerTags } from './guestDrawerModel';
 import { getCurrentWorkloadDiskUsage } from '@/utils/workloadDiskUsage';
 import { getCurrentWorkloadMemoryUsage } from '@/utils/memoryObservation';
 import {
@@ -44,6 +47,8 @@ export interface FilterWorkloadsParams {
   selectedKubernetesNamespace?: string | null;
   selectedCluster?: string | null;
   containerRuntime?: string | null;
+  // The heading a guest is listed under, which need not be its node's name.
+  nodeLabel?: (guest: WorkloadGuest) => string | undefined;
 }
 
 interface WorkloadStats {
@@ -119,6 +124,7 @@ export const getWorkloadSearchCandidates = (
   guest.name,
   guest.id,
   guest.displayId,
+  ...normalizeGuestDrawerTags(guest.tags),
   guest.vmid,
   guest.node,
   guest.status,
@@ -142,10 +148,18 @@ export const getWorkloadSearchCandidates = (
   guest.telemetryStale?.error,
 ];
 
-const matchesWorkloadTextSearch = (guest: WorkloadGuest, term: string): boolean => {
+const matchesWorkloadTextSearch = (
+  guest: WorkloadGuest,
+  term: string,
+  nodeLabel: FilterWorkloadsParams['nodeLabel'],
+): boolean => {
   const needle = term.trim().toLowerCase();
   if (!needle) return true;
-  return getWorkloadSearchCandidates(guest)
+  return [
+    ...getWorkloadSearchCandidates(guest),
+    ...(isAddressSearch(needle) ? (guest.ipAddresses ?? []) : []),
+    nodeLabel?.(guest),
+  ]
     .filter(
       (value): value is string | number => typeof value === 'string' || typeof value === 'number',
     )
@@ -189,6 +203,7 @@ export const filterWorkloads = ({
   selectedKubernetesNamespace,
   selectedCluster,
   containerRuntime,
+  nodeLabel,
 }: FilterWorkloadsParams): WorkloadGuest[] => {
   let guests = allGuests;
 
@@ -271,7 +286,7 @@ export const filterWorkloads = ({
       if (
         part.includes('>') ||
         part.includes('<') ||
-        part.includes(':') ||
+        (part.includes(':') && !isIPv6Search(part)) ||
         parseFilter(part).type === 'metric'
       ) {
         filters.push(part);
@@ -291,12 +306,14 @@ export const filterWorkloads = ({
     }
 
     if (exclusions.length > 0) {
-      guests = guests.filter((g) => !exclusions.some((term) => matchesWorkloadTextSearch(g, term)));
+      guests = guests.filter(
+        (g) => !exclusions.some((term) => matchesWorkloadTextSearch(g, term, nodeLabel)),
+      );
     }
 
     if (textSearches.length > 0) {
       guests = guests.filter((g) =>
-        textSearches.some((term) => matchesWorkloadTextSearch(g, term)),
+        textSearches.some((term) => matchesWorkloadTextSearch(g, term, nodeLabel)),
       );
     }
   }

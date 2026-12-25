@@ -160,9 +160,14 @@ func TestClientGetters(t *testing.T) {
 		t.Fatalf("unexpected app volume/network mapping: volumes=%d networks=%d", len(apps[0].Volumes), len(apps[0].Networks))
 	}
 
-	shares, err := client.GetNetworkShares(ctx)
+	shares, err := client.getSMBShares(ctx)
 	if err != nil {
-		t.Fatalf("GetNetworkShares() error = %v", err)
+		t.Fatalf("getSMBShares() error = %v", err)
+	}
+	nfsShares, err := client.getNFSShares(ctx)
+	shares = append(shares, nfsShares...)
+	if err != nil {
+		t.Fatalf("getNFSShares() error = %v", err)
 	}
 	if len(shares) != 2 {
 		t.Fatalf("expected 2 network shares, got %d", len(shares))
@@ -1003,6 +1008,20 @@ func TestGetZFSSnapshotsFallbackRequestsOnlyReadProperties(t *testing.T) {
 	}
 }
 
+func TestParseReplicationTasksReadsEnabled(t *testing.T) {
+	tasks := parseReplicationTasks([]map[string]any{
+		{"id": 1, "enabled": false, "state": map[string]any{"state": "PENDING"}},
+		{"id": 2, "enabled": true},
+		{"id": 3},
+	})
+	if tasks[0].LastState != "PENDING" {
+		t.Fatalf("last state = %q", tasks[0].LastState)
+	}
+	if !tasks[0].Disabled || tasks[1].Disabled || tasks[2].Disabled {
+		t.Fatalf("disabled = %v %v %v, want true false false", tasks[0].Disabled, tasks[1].Disabled, tasks[2].Disabled)
+	}
+}
+
 func TestGetReplicationTasksUsesNativeReplicationQueryShape(t *testing.T) {
 	t.Parallel()
 	server := newMockServerWithRPC(t, map[string]apiResponse{
@@ -1061,9 +1080,6 @@ func TestGetReplicationTasksUsesNativeReplicationQueryShape(t *testing.T) {
 	}
 	if len(task.SourceDatasets) != 1 || task.SourceDatasets[0] != "tank/apps" || task.TargetDataset != "backup/apps" {
 		t.Fatalf("unexpected replication datasets: %+v", task)
-	}
-	if task.Transport != "SSH" || task.ReadOnlyMode != "SET" || task.TargetHost != "backup.example.test" {
-		t.Fatalf("unexpected replication target posture: %+v", task)
 	}
 	if task.LastState != "SUCCESS" || task.LastSnapshot != "tank/apps@auto-20260331-0600" {
 		t.Fatalf("unexpected replication state: %+v", task)

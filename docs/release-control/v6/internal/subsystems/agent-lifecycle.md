@@ -1926,12 +1926,15 @@ Unraid collection preserves optional nonnegative `mdNumDisks` as `numDisks` thro
 The host report's `raid` list is best-effort, so an absent or empty list cannot
 say whether the host has no md arrays or the agent could not read them. A
 current Linux agent sets `raidInventoryComplete` only when `/proc/mdstat` was
-read; `raid` then lists every array the kernel exposed, possibly none. A failed
-read, a non-Linux host and an older agent all omit the flag (false), meaning
-the inventory is unknown rather than empty. The flag changes no enrollment,
+read; `raid` then lists every array the kernel exposed, possibly none. A
+missing `/proc/mdstat` is also a complete, empty inventory: the file appears
+with the md module, which stays unloaded once the last array is gone. Any other
+failed read, a non-Linux host and an older agent all omit the flag (false),
+meaning the inventory is unknown rather than empty. The flag changes no enrollment,
 command authority or collection cadence.
 `TestAgent_collectRAIDArrays_GuardsAndErrors` pins complete, empty-complete,
-failed and non-Linux collection.
+failed and non-Linux collection, and
+`TestCollectRAIDArraysTreatsMissingMDStatAsNoArrays` the missing file.
 
 ### Portable installer lifecycle ownership
 
@@ -13258,3 +13261,15 @@ What an agent allows by default is unchanged. Proof: `patrol_updates_test.go`.
 
 The rule in `internal/api/security_setup_fix.go` is about browser sessions on the Pulse machine.
 Agent enrollment, tokens and reports are unchanged.
+
+### Update schedules and agents (24 December 2026)
+
+`internal/api/patrol_updates.go` moves a schedule to another agent or guest only when a person
+sends `carry_on`. `router_ai_wiring.go` hands Patrol the backup postures, which asks agents
+for nothing. Proof: `patrol_updates_test.go`.
+
+### Agents that say they cannot install (25 December 2026)
+
+`internal/api/patrol_updates.go` reads `HostPackageUpdateSupportForOrganization` before it offers a
+schedule, and asks the agent for nothing. The refusal at dispatch stays. Proof:
+`patrol_updates_test.go`.

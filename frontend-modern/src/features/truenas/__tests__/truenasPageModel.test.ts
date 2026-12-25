@@ -5,6 +5,7 @@ import type { Resource } from '@/types/resource';
 import { resolveTrueNASDiskTemperatureDisplayThresholds } from '@/utils/metricThresholds';
 import {
   TRUENAS_TAB_SPECS,
+  buildTrueNASIncidentRows,
   buildTrueNASPageModel,
   buildTrueNASProtectionPosture,
   buildTrueNASServiceRows,
@@ -773,17 +774,103 @@ describe('truenasPageModel', () => {
     expect(getTrueNASStorageDotStatus(plain, resolveWith(config))).toBe('warning');
   });
 
-  it('renders expected receive-side replication readonly posture as healthy', () => {
+  it('keeps two systems with the same pool, disk and alert names apart', () => {
+    const incident = {
+      provider: 'truenas',
+      nativeId: 'pool:tank',
+      code: 'truenas_volume_status',
+      severity: 'critical',
+      summary: 'Pool tank is DEGRADED',
+    };
+    const box = (nas: string) => [
+      makeResource({ id: nas, type: 'agent', name: nas, displayName: nas }),
+      makeResource({
+        id: `${nas}-tank`,
+        type: 'storage',
+        name: 'tank',
+        displayName: 'tank',
+        parentId: nas,
+        incidents: [incident],
+        storage: { topology: 'pool', platform: 'truenas' },
+      }),
+      makeResource({
+        id: `${nas}-sdb`,
+        type: 'physical_disk',
+        name: 'sdb',
+        displayName: 'sdb',
+        parentId: `${nas}-tank`,
+        incidents: [incident],
+        physicalDisk: { storageGroup: 'tank' } as Resource['physicalDisk'],
+      }),
+    ];
+    const both = [...box('nas-a'), ...box('nas-b')];
+    // One alert per system: the disk row still stands in for its own pool's.
+    expect(buildTrueNASIncidentRows(both).map((row) => row.resourceName)).toEqual([
+      'sdb on nas-a',
+      'sdb on nas-b',
+    ]);
+    expect(buildTrueNASIncidentRows(box('nas-a')).map((row) => row.resourceName)).toEqual(['sdb']);
+    const counts = buildTrueNASStorageChildCounts(both);
+    expect([counts.get('nas-a-tank')?.disks, counts.get('nas-b-tank')?.disks]).toEqual([1, 1]);
+    const rows = buildTrueNASStorageTopologyRows(both);
+    expect(rows.map((row) => [row.resource.id, row.counts.disks])).toEqual([
+      ['nas-a-tank', 1],
+      ['nas-a-sdb', 0],
+      ['nas-b-tank', 1],
+      ['nas-b-sdb', 0],
+    ]);
+  });
+
+  it("places a disk whose parent is the agent's machine on the TrueNAS system it names", () => {
+    const incident = {
+      provider: 'truenas',
+      nativeId: 'pool:tank',
+      code: 'x',
+      severity: 'critical',
+      summary: 'Pool tank is DEGRADED',
+    };
+    const nas = (id: string) => makeResource({ id, type: 'agent', name: id });
+    const tank = (id: string) =>
+      makeResource({
+        id: `${id}-tank`,
+        type: 'storage',
+        name: 'tank',
+        parentId: id,
+        incidents: [incident],
+        storage: { topology: 'pool', platform: 'truenas' },
+      });
+    const disk = makeResource({
+      id: 'sdb',
+      type: 'physical_disk',
+      parentId: 'agent-host-not-listed',
+      parentName: 'nas-b',
+      incidents: [incident],
+      physicalDisk: { storageGroup: 'tank' } as Resource['physicalDisk'],
+    });
+    const one = [nas('nas-b'), tank('nas-b'), disk];
+    expect(buildTrueNASIncidentRows(one).map((row) => row.resourceId)).toEqual(['sdb']);
+    expect(buildTrueNASStorageTopologyRows(one)[1]).toMatchObject({ kind: 'disk', depth: 1 });
+    const two = [nas('nas-a'), tank('nas-a'), ...one];
+    expect(buildTrueNASIncidentRows(two).map((row) => row.resourceName)).toEqual([
+      'nas-a-tank on nas-a',
+      'sdb on nas-b',
+    ]);
+    expect(buildTrueNASStorageChildCounts(two).get('nas-a-tank')?.disks).toBe(0);
+    expect(buildTrueNASStorageChildCounts(two).get('nas-b-tank')?.disks).toBe(1);
+  });
+
+  it('does not flag a read-only dataset', () => {
     const replicatedDataset = makeResource({
       id: 'dataset-replica',
       type: 'storage',
       name: 'backup/replicas',
       status: 'online',
-      tags: ['truenas', 'dataset', 'zfs', 'state:replication-readonly'],
+      tags: ['truenas', 'dataset', 'zfs', 'state:readonly'],
       storage: { topology: 'dataset', platform: 'truenas' },
     });
 
     expect(mapTrueNASStorageStatus(replicatedDataset)).toBe('healthy');
+    expect(getTrueNASStorageIssue(replicatedDataset)).toBeNull();
     const row = buildTrueNASStorageTopologyRows([replicatedDataset])[0];
     expect(row?.kind).toBe('dataset');
     expect(row && mapTrueNASStorageStatus(row.resource)).toBe('healthy');
@@ -880,16 +967,6 @@ describe('truenasPageModel', () => {
     expect(getTrueNASStorageIssue(failingDisk)?.reasons).toEqual([
       'Device /dev/sdc has SMART test failures.',
     ]);
-
-    const readOnlyDataset = makeResource({
-      id: 'dataset-cold',
-      type: 'storage',
-      name: 'archive/cold',
-      status: 'warning',
-      tags: ['truenas', 'dataset', 'zfs', 'state:readonly'],
-      storage: { topology: 'dataset', platform: 'truenas' },
-    });
-    expect(getTrueNASStorageIssue(readOnlyDataset)?.reasons).toEqual(['Dataset is read-only']);
 
     // The provider raises its own incident for a locked dataset, which wins
     // over the state tag instead of being repeated by it.

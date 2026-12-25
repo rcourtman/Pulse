@@ -3409,3 +3409,19 @@ filtered to it. When update checks are off, a schedule asks for those before it 
 commands, because they give Pulse less and are enough to see what is waiting.
 Proofs: `patrol_rounds_test.go`, `patrol_updates_test.go`, `PatrolWatchStrip.test.tsx`,
 `resourcePagePath.test.ts`, `KubernetesPageSurfaceUrlFilters.test.tsx`.
+
+### Choosing what goes first (24 December 2026)
+
+The form for a schedule offers **Update first** when it covers several things. The heading of the
+schedule names the choice. **Carry on** is the only control that restarts a schedule Patrol
+stopped, here and on the machine's own Patrol tab. A machine that waits because of a failure
+elsewhere is not marked as needing somebody. Several failed or old backups are one entry.
+Proofs: `PatrolUpdatesPanel.test.tsx`, `PatrolUpdateSchedule.test.tsx`.
+
+### Saying what a page can't do (25 December 2026)
+
+Where upgrade buttons are hidden, both update cards say in words that a schedule needs Pulse Pro.
+The form refuses hours shorter than an hour before it sends anything, and what could not be saved
+stays chosen. The mark on a resource says what Patrol's last check found, and does not claim that
+nothing needs anybody, because an alert may be open. Proofs: `PatrolUpdatesPanel.test.tsx`,
+`PatrolUpdateSchedule.test.tsx`.

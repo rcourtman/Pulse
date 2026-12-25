@@ -3,12 +3,12 @@ import type { StorageRecord } from '@/features/storageBackups/models';
 import type { Alert } from '@/types/api';
 import {
   asStorageAlertRecord,
+  getAlertStorageId,
   EMPTY_STORAGE_ALERT_STATE,
   getStorageRecordAlertResourceIds,
-  mergeStorageAlertRowState,
   type StorageAlertRowState,
 } from '@/features/storageBackups/storageAlertState';
-import { getAlertStyles, getAlertsForResource } from '@/utils/alerts';
+import { getAlertStylesForAlerts } from '@/utils/alerts';
 import {
   describeStorageAlertHeadline,
   pickStorageHeadlineAlert,
@@ -33,57 +33,45 @@ export const useStorageAlertState = (options: UseStorageAlertStateOptions) => {
   // One match per row: the alerts that tint and explain a row are the alerts
   // its drawer lists under Needs attention.
   const alertsByRecordId = createMemo<Record<string, Alert[]>>(() => {
-    const records = options.records();
+    const byRecordId: Record<string, Alert[]> = {};
+    if (!options.alertsEnabled()) return byRecordId;
     const activeAlerts = asStorageAlertRecord(
       typeof options.activeAlerts === 'function'
         ? (options.activeAlerts as Accessor<unknown>)()
         : options.activeAlerts,
     );
-    const enabled = options.alertsEnabled();
-    const byRecordId: Record<string, Alert[]> = {};
-    for (const record of records) {
+    const alertsByStorageId = new Map<string, Alert[]>();
+    for (const alert of Object.values(activeAlerts)) {
+      const storageId = getAlertStorageId(alert);
+      alertsByStorageId.set(storageId, [...(alertsByStorageId.get(storageId) ?? []), alert]);
+    }
+    for (const record of options.records()) {
       byRecordId[record.id] = sortAlertsBySeverity(
-        getAlertsForResource(getStorageRecordAlertResourceIds(record), activeAlerts, enabled),
+        getStorageRecordAlertResourceIds(record).flatMap((id) => alertsByStorageId.get(id) ?? []),
       );
     }
     return byRecordId;
   });
 
   const alertStateByRecordId = createMemo<Record<string, StorageAlertRowState>>(() => {
-    const records = options.records();
-    const activeAlerts = asStorageAlertRecord(
-      typeof options.activeAlerts === 'function'
-        ? (options.activeAlerts as Accessor<unknown>)()
-        : options.activeAlerts,
-    );
-    const enabled = options.alertsEnabled();
     const byRecordId: Record<string, StorageAlertRowState> = {};
-
-    for (const record of records) {
-      let merged = EMPTY_STORAGE_ALERT_STATE;
-      const candidateIds = getStorageRecordAlertResourceIds(record);
-      for (const resourceId of candidateIds) {
-        const styles = getAlertStyles(resourceId, activeAlerts, enabled);
-        merged = mergeStorageAlertRowState(merged, {
-          hasAlert: styles.hasAlert,
-          alertCount: styles.alertCount,
-          severity: styles.severity,
-          hasUnacknowledgedAlert: styles.hasUnacknowledgedAlert,
-          unacknowledgedCount: styles.unacknowledgedCount,
-          acknowledgedCount: styles.acknowledgedCount,
-          hasAcknowledgedOnlyAlert: styles.hasAcknowledgedOnlyAlert,
-        });
-      }
-      const headlineAlert = pickStorageHeadlineAlert(alertsByRecordId()[record.id] ?? []);
-      byRecordId[record.id] = {
-        ...merged,
+    for (const [recordId, alerts] of Object.entries(alertsByRecordId())) {
+      const styles = getAlertStylesForAlerts(alerts);
+      const headlineAlert = pickStorageHeadlineAlert(alerts);
+      byRecordId[recordId] = {
+        hasAlert: styles.hasAlert,
+        alertCount: styles.alertCount,
+        severity: styles.severity,
+        hasUnacknowledgedAlert: styles.hasUnacknowledgedAlert,
+        unacknowledgedCount: styles.unacknowledgedCount,
+        acknowledgedCount: styles.acknowledgedCount,
+        hasAcknowledgedOnlyAlert: styles.hasAcknowledgedOnlyAlert,
         headline: headlineAlert ? describeStorageAlertHeadline(headlineAlert) : null,
         headlineCompact: headlineAlert
           ? describeStorageAlertHeadline(headlineAlert, { compact: true })
           : null,
       };
     }
-
     return byRecordId;
   });
 

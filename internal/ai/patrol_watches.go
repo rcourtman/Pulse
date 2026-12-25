@@ -373,6 +373,7 @@ func (p *PatrolService) InstallWatch(objective PatrolObjective, now time.Time) P
 	if p == nil || !patrolWatchInstallable(objective) {
 		return objective
 	}
+	p.rememberContainers(objective.Scope.ResourceIDs...)
 	return p.installWatch(objective, p.watchResources(), now)
 }
 

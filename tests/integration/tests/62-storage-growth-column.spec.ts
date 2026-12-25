@@ -54,11 +54,6 @@ const test = base.extend<{}, WorkerFixtures>({
   }, { scope: 'worker' }],
 });
 
-function average(values: number[]): number {
-  if (values.length === 0) return 0;
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
-}
-
 function formatBytes(bytes: number): string {
   if (!bytes || bytes < 0) return '0 B';
 
@@ -83,20 +78,13 @@ function computeStorageCapacityDelta(points: MetricPoint[]): number | null {
     .slice()
     .sort((left, right) => left.timestamp - right.timestamp);
 
-  if (normalized.length < 2) {
+  const rangeMs = 24 * 60 * 60 * 1000;
+  const last = normalized[normalized.length - 1];
+  const first = last && normalized.find((point) => point.timestamp >= last.timestamp - rangeMs);
+  if (!last || !first || last.timestamp - first.timestamp < rangeMs * 0.9) {
     return null;
   }
-
-  const sampleWindowSize =
-    normalized.length >= 4
-      ? Math.max(2, Math.floor(normalized.length * 0.25))
-      : 1;
-  const startAverage = average(normalized.slice(0, sampleWindowSize).map((point) => point.value));
-  const endAverage = average(normalized.slice(normalized.length - sampleWindowSize).map((point) => point.value));
-  const delta = endAverage - startAverage;
-  if (!Number.isFinite(delta)) {
-    return null;
-  }
+  const delta = last.value - first.value;
   if (Math.abs(delta) < 1) {
     return 0;
   }

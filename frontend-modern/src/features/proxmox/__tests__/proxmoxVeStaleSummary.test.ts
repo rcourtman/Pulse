@@ -142,6 +142,63 @@ describe('describeStaleProxmoxVeReadings', () => {
   });
 });
 
+describe('offline nodes', () => {
+  const node = (id: string, instance: string, status: string, source: string, name = id) =>
+    ({
+      ...resource(id, { status: source, lastSeen: hoursAgo(1) }, name),
+      status,
+      proxmox: { instance, nodeName: name },
+    }) as Resource;
+  const guest = (id: string, parentId: string, nodeName = parentId) =>
+    ({
+      ...resource(id, { status: 'unauthorized' }),
+      type: 'vm',
+      parentId,
+      proxmox: { nodeName },
+    }) as Resource;
+
+  it('reports a down node and its guests as offline, not as failed collections', () => {
+    const nodes = [
+      node('pve1', 'lab', 'online', 'online'),
+      node('pve3', 'lab', 'offline', 'unauthorized'),
+    ];
+    const summary = summarizeProxmoxVeReadings(nodes, [guest('vm-300', 'pve3')], getIssue);
+    expect(summary.offlineNodes.map((n) => n.name)).toEqual(['pve3']);
+    expect(summary.hasCollectionError).toBe(false);
+
+    // A failure elsewhere still shows.
+    const mixed = summarizeProxmoxVeReadings(
+      nodes,
+      [guest('vm-300', 'pve3'), guest('vm-100', 'pve1')],
+      getIssue,
+    );
+    expect(mixed.collectionErrorGuestCount).toBe(1);
+  });
+
+  it('keeps a connection that answers for none of its nodes a failed collection', () => {
+    // A refused login marks the connection's nodes offline too.
+    const summary = summarizeProxmoxVeReadings(
+      [node('pve1', 'lab', 'offline', 'unauthorized'), node('pve9', 'other', 'online', 'online')],
+      [],
+      getIssue,
+    );
+    expect(summary.offlineNodes).toEqual([]);
+    expect(summary.collectionErrorNodes.map((n) => n.name)).toEqual(['pve1']);
+  });
+
+  it('does not blame an offline node for guests of a namesake on another connection', () => {
+    const summary = summarizeProxmoxVeReadings(
+      [
+        node('site-a', 'a', 'offline', 'stale', 'pve'),
+        node('site-b', 'b', 'online', 'online', 'pve'),
+      ],
+      [guest('vm-1', 'site-a', 'pve'), guest('vm-2', 'site-b', 'pve')],
+      getIssue,
+    );
+    expect(summary.collectionErrorGuestCount).toBe(1);
+  });
+});
+
 describe('describeFailedProxmoxVeReadings', () => {
   it('names failed nodes ordered by longest silence, caps overflow, and stays separate from stale nodes', () => {
     const summary = summarizeProxmoxVeReadings(

@@ -6240,3 +6240,8 @@ gains nothing. With a local administrator configured, recovery already had these
 cookie beside a proxy identity or an API token does not add rights to either. New administrator
 credentials end every recovery session (`InvalidateRecoverySessions`).
 Proof: `internal/api/router_recovery_test.go`.
+
+### Patrol after an operator state change (25 December 2026)
+
+The operator-state callback in `router.go` resolves the Patrol service of the organization that
+made the change, and no other. It changes nothing on a monitored system.

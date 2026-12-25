@@ -53,9 +53,9 @@ func TestStatusFromDatasetStates(t *testing.T) {
 		want    unifiedresources.ResourceStatus
 	}{
 		{"mounted writable", Dataset{Mounted: true, ReadOnly: false}, unifiedresources.StatusOnline},
-		{"mounted readonly", Dataset{Mounted: true, ReadOnly: true}, unifiedresources.StatusWarning},
-		{"replication readonly", Dataset{Mounted: true, ReadOnly: true, ReadOnlyReason: DatasetReadOnlyReplicationTarget}, unifiedresources.StatusOnline},
-		{"locked replication readonly", Dataset{Mounted: false, Locked: true, ReadOnly: true, ReadOnlyReason: DatasetReadOnlyReplicationTarget}, unifiedresources.StatusOffline},
+		// A replica sent from a system Pulse does not know is read-only and fine.
+		{"mounted readonly", Dataset{Mounted: true, ReadOnly: true}, unifiedresources.StatusOnline},
+		{"locked readonly", Dataset{Mounted: false, Locked: true, ReadOnly: true}, unifiedresources.StatusOffline},
 		{"unmounted", Dataset{Mounted: false}, unifiedresources.StatusOffline},
 	}
 
@@ -193,8 +193,7 @@ func TestDatasetStateTag(t *testing.T) {
 	}{
 		{"mounted writable", Dataset{Mounted: true, ReadOnly: false}, "state:mounted"},
 		{"mounted readonly", Dataset{Mounted: true, ReadOnly: true}, "state:readonly"},
-		{"replication readonly", Dataset{Mounted: true, ReadOnly: true, ReadOnlyReason: DatasetReadOnlyReplicationTarget}, "state:replication-readonly"},
-		{"locked replication readonly", Dataset{Mounted: false, Locked: true, ReadOnly: true, ReadOnlyReason: DatasetReadOnlyReplicationTarget}, "state:locked"},
+		{"locked readonly", Dataset{Mounted: false, Locked: true, ReadOnly: true}, "state:locked"},
 		{"unmounted", Dataset{Mounted: false}, "state:unmounted"},
 	}
 
