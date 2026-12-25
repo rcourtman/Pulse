@@ -73,7 +73,7 @@ export const buildSourceHealthSummary = (
     const hasError = Boolean(status?.error?.trim());
     if (WARNING_SOURCE_STATUSES.has(normalized)) {
       warning += 1;
-    } else if (hasError) {
+    } else if (hasError && !CONNECTED_SOURCE_STATUSES.has(normalized)) {
       unhealthy += 1;
     } else if (
       normalized &&

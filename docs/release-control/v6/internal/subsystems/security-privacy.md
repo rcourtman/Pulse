@@ -6204,3 +6204,8 @@ before it is sent. It answers stopped while a stop is held in memory, is saved, 
 read. A stop that can't be saved still holds, and the audit event says that a restart ends it.
 Allowing changes again needs a successful save. It holds for one organization.
 Proofs: `patrol_stop_test.go`, `internal/actionlifecycle/service_test.go`.
+
+### Patrol after an operator state change (25 December 2026)
+
+The operator-state callback in `router.go` resolves the Patrol service of the organization that
+made the change, and no other. It changes nothing on a monitored system.

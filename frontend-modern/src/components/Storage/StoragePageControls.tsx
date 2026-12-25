@@ -188,40 +188,6 @@ export const StoragePageControls: Component<StoragePageControlsProps> = (props) 
             })),
         });
       }
-
-      filters.push({
-        id: 'storage-status',
-        label: 'Status',
-        group: 'status',
-        value: () => props.statusFilter(),
-        setValue: (value: string) => props.setStatusFilter(value as StorageStatusFilterValue),
-        defaultValue: DEFAULT_STORAGE_STATUS_FILTER as StorageStatusFilterValue,
-        options: () =>
-          STORAGE_STATUS_FILTER_OPTIONS.map((option) => ({
-            value: option.value as string,
-            label: option.label,
-            leading:
-              option.value === 'available'
-                ? filterChipStatusDot('bg-emerald-500')
-                : option.value === 'warning' || option.value === 'attention'
-                  ? filterChipStatusDot('bg-amber-500')
-                  : option.value === 'critical'
-                    ? filterChipStatusDot('bg-red-500')
-                    : option.value === 'offline' || option.value === 'unknown'
-                      ? filterChipStatusDot('bg-slate-400')
-                      : undefined,
-            tone:
-              option.value === 'available'
-                ? 'success'
-                : option.value === 'warning' || option.value === 'attention'
-                  ? 'warning'
-                  : option.value === 'critical'
-                    ? 'danger'
-                    : option.value === 'offline' || option.value === 'unknown'
-                      ? 'muted'
-                      : undefined,
-          })),
-      });
     } else {
       const diskRoleFilter = props.diskRoleFilter;
       const setDiskRoleFilter = props.setDiskRoleFilter;
@@ -265,6 +231,44 @@ export const StoragePageControls: Component<StoragePageControlsProps> = (props) 
             })),
         });
       }
+    }
+
+    // A status chosen for storage still narrows the disk list and arrives in
+    // links to it, so it is shown there while it applies.
+    if (isPoolsView() || props.statusFilter() !== DEFAULT_STORAGE_STATUS_FILTER) {
+      filters.push({
+        id: 'storage-status',
+        label: 'Status',
+        group: 'status',
+        value: () => props.statusFilter(),
+        setValue: (value: string) => props.setStatusFilter(value as StorageStatusFilterValue),
+        defaultValue: DEFAULT_STORAGE_STATUS_FILTER as StorageStatusFilterValue,
+        options: () =>
+          STORAGE_STATUS_FILTER_OPTIONS.map((option) => ({
+            value: option.value as string,
+            label: option.label,
+            leading:
+              option.value === 'available'
+                ? filterChipStatusDot('bg-emerald-500')
+                : option.value === 'warning' || option.value === 'attention'
+                  ? filterChipStatusDot('bg-amber-500')
+                  : option.value === 'critical'
+                    ? filterChipStatusDot('bg-red-500')
+                    : option.value === 'offline' || option.value === 'unknown'
+                      ? filterChipStatusDot('bg-slate-400')
+                      : undefined,
+            tone:
+              option.value === 'available'
+                ? 'success'
+                : option.value === 'warning' || option.value === 'attention'
+                  ? 'warning'
+                  : option.value === 'critical'
+                    ? 'danger'
+                    : option.value === 'offline' || option.value === 'unknown'
+                      ? 'muted'
+                      : undefined,
+          })),
+      });
     }
 
     return filters;

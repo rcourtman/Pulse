@@ -1195,6 +1195,11 @@ export interface ResourceTrueNASServiceMeta {
   pids?: number[];
 }
 
+export interface ResourceTrueNASUnreadMeta {
+  kind: 'services' | 'apps' | 'vms' | 'smb-shares' | 'nfs-shares' | 'snapshots' | 'replication';
+  accessDenied?: boolean;
+}
+
 export interface ResourceTrueNASMeta {
   hostname?: string;
   version?: string;
@@ -1210,6 +1215,8 @@ export interface ResourceTrueNASMeta {
   vm?: ResourceTrueNASVMMeta;
   share?: ResourceTrueNASShareMeta;
   services?: ResourceTrueNASServiceMeta[];
+  /** Inventory the latest poll could not read, so an empty list is not "none". */
+  unread?: ResourceTrueNASUnreadMeta[];
 }
 
 interface ResourceKubernetesMetricCapabilities {

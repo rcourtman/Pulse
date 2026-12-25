@@ -1972,6 +1972,9 @@ func resourceFromVMWithBundle(vm *models.VM, bundle *proxmoxGuestIngestBundle) (
 	}
 	sourceID := proxmoxVMSourceID(*vm)
 	metrics := metricsFromVMInto(vm, &bundle.cpuSlab)
+	if vm.Status == "unknown" {
+		metrics.CPU = nil // Nobody read this guest, so 0% would be invented.
+	}
 	bundle.memory = vm.Memory
 	bundle.proxmox = ProxmoxData{
 		SourceID:           sourceID,
@@ -2064,6 +2067,9 @@ func resourceFromContainerWithBundle(ct *models.Container, bundle *proxmoxGuestI
 	}
 	sourceID := proxmoxContainerSourceID(*ct)
 	metrics := metricsFromContainerInto(ct, &bundle.cpuSlab)
+	if ct.Status == "unknown" {
+		metrics.CPU = nil // Nobody read this guest, so 0% would be invented.
+	}
 	bundle.memory = ct.Memory
 	bundle.proxmox = ProxmoxData{
 		SourceID:          sourceID,
@@ -2563,7 +2569,6 @@ func resourceFromPhysicalDisk(disk models.PhysicalDisk) (Resource, ResourceIdent
 			NodeName: disk.Node,
 			Instance: disk.Instance,
 		},
-		Tags: physicalDiskTags(disk),
 	}
 
 	identity := ResourceIdentity{
@@ -2610,20 +2615,6 @@ func convertSMARTAttributes(attrs *models.SMARTAttributes) *SMARTMeta {
 		MediaErrors:          cloneInt64Ptr(attrs.MediaErrors),
 		UnsafeShutdowns:      cloneInt64Ptr(attrs.UnsafeShutdowns),
 	}
-}
-
-func physicalDiskTags(disk models.PhysicalDisk) []string {
-	var tags []string
-	if disk.Type != "" {
-		tags = append(tags, disk.Type)
-	}
-	if disk.Health != "" {
-		tags = append(tags, strings.ToLower(disk.Health))
-	}
-	if disk.Node != "" {
-		tags = append(tags, disk.Node)
-	}
-	return uniqueStrings(tags)
 }
 
 func parseStorageContentTypes(content string) []string {

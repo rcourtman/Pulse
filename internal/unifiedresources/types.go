@@ -1687,6 +1687,16 @@ type TrueNASData struct {
 	VM                    *TrueNASVM       `json:"vm,omitempty"`
 	Share                 *TrueNASShare    `json:"share,omitempty"`
 	Services              []TrueNASService `json:"services,omitempty"`
+	// Unread names inventory the latest poll could not read. Without it an
+	// empty list means there is none.
+	Unread []TrueNASUnread `json:"unread,omitempty"`
+}
+
+// TrueNASUnread is one inventory read that failed: services, apps, vms,
+// smb-shares, nfs-shares, snapshots or replication.
+type TrueNASUnread struct {
+	Kind         string `json:"kind"`
+	AccessDenied bool   `json:"accessDenied,omitempty"`
 }
 
 // TrueNASService contains service.query data for one native TrueNAS system

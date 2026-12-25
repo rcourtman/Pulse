@@ -2734,3 +2734,8 @@ cannot mention a channel or show a disguised link. Mentions the user configured,
 link and custom templates are unchanged. A refused webhook address is shown to the user, so the
 refusal leaves out the address itself and Pulse's DNS server. Proof: `queue_files_test.go` and `chat_text_test.go`
 in `internal/notifications/`.
+
+### Where a mixed batch links (25 December 2026)
+
+Alerts lists no Patrol findings. A batch links to the page of its first entry, which its message
+leads with: `/patrol` for a finding, and the Alerts pages otherwise. Proof: `alert_links_test.go`.

@@ -547,6 +547,34 @@ checks all non-success outcomes through the real point/observation builder.
 The ordinary PBS writer lifecycle checks the same explanation alongside live
 and durable artifact outcomes and feeds desktop/narrow Backups pixel proof.
 
+### A successful inventory read does not hide a failed last backup
+
+Needs attention with reason `source-failed` follows the newest finished backup
+job or artifact from any source, never the inventory read's own result. A job
+that failed after the last good backup sets it; a later success or warning
+clears it. Snapshots and running or unclear attempts do neither, and a failed
+copy with the same backup time as a good backup stays the datastore's problem.
+`jobState` keeps its Reported outcome meaning above.
+
+### An empty PVE listing counts only when the login may see backups — issue #4988
+
+PVE answers `/nodes/{node}/storage/{storage}/content` with HTTP 200 and leaves
+out volumes the login has no rights to. When a listing holds no backup, the
+collector therefore asks `/access/permissions` once per storage name and poll
+(`CanListBackups`: `Datastore.Allocate` on the storage, or
+`Datastore.AllocateSpace` there with propagating `VM.Backup` on `/vms`). Without
+those rights the storage is a denied read: stored points and live files stay,
+nothing is reconciled away and the posture is history-unreadable. A server
+without that endpoint keeps the plain listing. A listing that shows any backup
+is taken as it is: rights given guest by guest are the operator's choice of
+scope, and treating them as unread would keep pruned backups for good. With a
+direct PBS connection a read-only PVE login is a supported setup, so the gap
+stays in the observation but raises no access warning, clears an older one and
+names no unread scope. PBS-type storage is not checked there, because the direct
+connection is authoritative.
+`TestPVEBackupsHiddenFromLoginAreNotReportedMissing` and
+`TestCanListBackupsFollowsProxmoxVolumeRights` pin this.
+
 ### One unread storage does not withdraw backups Pulse did read
 
 A partial PVE or PBS collection still confirms the points it re-read. Collectors
@@ -558,7 +586,9 @@ keeps its older evidence and may have been pruned since, so it never supports
 protection; neither does store-backfilled migration evidence, nor anything
 under denied, unavailable or unknown history. The posture is then Protected with
 partial coverage, and the cross-scope rule matches the unread-source rule: a
-supported current backup is not withdrawn because another source is partial.
+supported current backup is not withdrawn because another source is partial or
+could not be read at all: a failed inventory read never counts as a failed
+backup.
 PBS snapshot-cache reuse within its 10-minute TTL counts as a read of that
 group, exactly as complete collections already treat it.
 
@@ -6560,12 +6590,17 @@ distinct evidence. Storage must not translate unknown telemetry or
 `disk.query` absence into failure, replacement, or recovery.
 
 Locked and unmounted datasets are availability conditions. Readonly is not
-itself a fault: receive-side replication targets classified by native
-replication intent remain healthy. This classification changes storage health
+itself a fault, whether or not Pulse knows the replication task behind it; the
+drawer states it as a fact. This classification changes storage health
 only; it does not widen restore, mutation, replacement, or TrueNAS
 administration authority. Ceph may share the normalized pool-health envelope
 at cluster scope when native Ceph health evidence exists, but no ZFS leaf or
 disk semantics transfer by analogy.
+
+TrueNAS reports a replication task that is switched off as `PENDING`, which maps
+to an unknown outcome. `details.disabled` says why, and the page labels it
+Disabled instead of Unknown. That undated row is removed once the task reports a
+run with a time.
 
 Unified Agent target cache prevention on the shared router is adjacent
 lifecycle/API transport. `/api/agent/version` no-store headers and non-secret
@@ -10817,6 +10852,18 @@ section of the alert thresholds for sessions that can open it. The line says wha
 the alerts cover: the age of the last successful backup, not a failed job. An
 unread config, or alerts switched off altogether, shows no line.
 Proof: `ProxmoxBackupsTable.alertsOff.test.tsx`.
+
+### Patrol reads the backup posture (24 December 2026)
+
+`router_ai_wiring.go` gives Patrol's round the postures that Alerts and Recovery show, for all
+guests at once and within 10 seconds. Patrol reports `source-failed` and leaves excluded guests
+out. It derives no verdict of its own. When not every posture could be read, a problem that was
+open stays open. Proof: `TestPatrolRoundNoticesAFailedBackup`.
+
+### Patrol and set-aside resources (25 December 2026)
+
+The operator-state callback in `router.go` also makes Patrol's next round due. Backup postures and
+recovery data are not touched by it.
 
 ### Failed imports and updates say why (24 December 2026)
 

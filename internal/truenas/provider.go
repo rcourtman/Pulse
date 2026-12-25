@@ -513,8 +513,8 @@ func (p *Provider) Records() []unifiedresources.IngestRecord {
 	return truenasRecordsFromSnapshot(p.Snapshot(), p.connectionID, p.now)
 }
 
-// RecordsFromSnapshot projects an already-classified defensive snapshot using
-// the provider's connection-scoped identity.
+// RecordsFromSnapshot projects a defensive snapshot using the provider's
+// connection-scoped identity.
 func (p *Provider) RecordsFromSnapshot(snapshot *FixtureSnapshot) []unifiedresources.IngestRecord {
 	if p == nil || !IsFeatureEnabled() {
 		return nil
@@ -603,6 +603,7 @@ func truenasRecordsFromSnapshot(snapshot *FixtureSnapshot, connectionID string, 
 				RebuildInProgress:     rebuildInProgress,
 				RebuildSummary:        rebuildSummary,
 				Services:              trueNASServicesFromServices(snapshot.Services),
+				Unread:                trueNASUnreadFromSnapshot(snapshot.Unread),
 			},
 			Tags: []string{
 				"truenas",
@@ -1880,9 +1881,10 @@ func poolScanSummary(pool Pool) string {
 	return summary
 }
 
+// poolScanIsActive reports a scan that has not finished, paused ones included.
 func poolScanIsActive(state string) bool {
 	switch strings.ToUpper(strings.TrimSpace(state)) {
-	case "SCANNING", "RUNNING", "IN_PROGRESS", "INPROGRESS":
+	case "SCANNING", "PAUSED", "RUNNING", "IN_PROGRESS", "INPROGRESS":
 		return true
 	default:
 		return false
@@ -2092,9 +2094,6 @@ func statusFromDataset(dataset Dataset) unifiedresources.ResourceStatus {
 	if !dataset.Mounted {
 		return unifiedresources.StatusOffline
 	}
-	if dataset.ReadOnly && dataset.ReadOnlyReason != DatasetReadOnlyReplicationTarget {
-		return unifiedresources.StatusWarning
-	}
 	return unifiedresources.StatusOnline
 }
 
@@ -2104,9 +2103,6 @@ func datasetStateTag(dataset Dataset) string {
 	}
 	if !dataset.Mounted {
 		return "state:unmounted"
-	}
-	if dataset.ReadOnly && dataset.ReadOnlyReason == DatasetReadOnlyReplicationTarget {
-		return "state:replication-readonly"
 	}
 	if dataset.ReadOnly {
 		return "state:readonly"
@@ -2392,6 +2388,14 @@ func primaryAppImage(app App) string {
 		}
 	}
 	return ""
+}
+
+func trueNASUnreadFromSnapshot(unread []UnreadInventory) []unifiedresources.TrueNASUnread {
+	var out []unifiedresources.TrueNASUnread
+	for _, item := range unread {
+		out = append(out, unifiedresources.TrueNASUnread{Kind: item.Kind, AccessDenied: item.AccessDenied})
+	}
+	return out
 }
 
 func trueNASServicesFromServices(services []Service) []unifiedresources.TrueNASService {
@@ -3166,6 +3170,7 @@ func copyFixtureSnapshot(snapshot *FixtureSnapshot) *FixtureSnapshot {
 	copied.Shares = cloneNetworkShares(snapshot.Shares)
 	copied.ZFSSnapshots = append([]ZFSSnapshot(nil), snapshot.ZFSSnapshots...)
 	copied.ReplicationTasks = append([]ReplicationTask(nil), snapshot.ReplicationTasks...)
+	copied.Unread = append([]UnreadInventory(nil), snapshot.Unread...)
 	return &copied
 }
 

@@ -766,6 +766,8 @@ describe('docsLinks', () => {
     const updates = apiReference.split('- `PUT /api/ai/patrol/updates`')[1].split('\n- `')[0];
     expect(updates).toContain('permission to approve and');
     expect(updates).toContain('Returns `402` without Pro');
+    expect(updates).toContain('Send `carry_on` as `true` to let it go on');
+    expect(updates).toContain('Set `first` on the one');
     const updateNow = apiReference.split('- `POST /api/ai/patrol/updates`')[1].split('\n- `')[0];
     expect(updateNow).toContain('permission to approve and');
     expect(updateNow).toContain('Returns `402` without Pro');
