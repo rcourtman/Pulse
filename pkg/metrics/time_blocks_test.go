@@ -396,7 +396,7 @@ func TestTimeBlockCheckpointWithReader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reader.Rollback()
+	defer func() { _ = reader.Rollback() }()
 	checkOldView := func() {
 		var count int
 		if err := reader.QueryRow("SELECT COUNT(*) FROM metrics").Scan(&count); err != nil || count != 0 {
