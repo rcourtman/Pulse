@@ -2255,13 +2255,16 @@ func (p *PatrolService) GetStatus() PatrolStatus {
 	}
 
 	if !p.lastFullPatrol.IsZero() {
-		status.LastPatrolAt = &p.lastFullPatrol
+		lastPatrol := p.lastFullPatrol
+		status.LastPatrolAt = &lastPatrol
 	}
 	if !p.lastActivity.IsZero() {
-		status.LastActivityAt = &p.lastActivity
+		lastActivity := p.lastActivity
+		status.LastActivityAt = &lastActivity
 	}
 	if strings.TrimSpace(status.BlockedReason) != "" && !p.lastBlockedAt.IsZero() {
-		status.BlockedAt = &p.lastBlockedAt
+		blockedAt := p.lastBlockedAt
+		status.BlockedAt = &blockedAt
 	}
 
 	// Use the tracked next scheduled time (accounts for ticker resets on interval changes)
