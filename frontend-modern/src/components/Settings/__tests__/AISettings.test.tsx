@@ -1355,6 +1355,36 @@ describe('AISettings saved values outside the usual choices', () => {
       expect.anything(),
     );
   });
+
+  it('keeps other unsaved edits when a provider is removed', async () => {
+    const configured = {
+      ...baseSettings(),
+      enabled: true,
+      configured: true,
+      openai_configured: true,
+      groq_configured: true,
+      configured_providers: ['openai' as const, 'groq' as const],
+    };
+    getSettingsMock.mockResolvedValue(configured);
+    updateSettingsMock.mockResolvedValue({
+      ...configured,
+      openai_configured: false,
+      configured_providers: ['groq' as const],
+    });
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderComponent();
+
+    fireEvent.input(await screen.findByLabelText('30-day Budget'), { target: { value: '25' } });
+    fireEvent.click(screen.getByRole('button', { name: /^openai/i }));
+    fireEvent.input(screen.getByLabelText('OpenAI API key'), { target: { value: 'sk-new' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+    await waitFor(() => expect(notificationSuccessMock).toHaveBeenCalledWith('OpenAI removed'));
+    expect(screen.getByLabelText('30-day Budget')).toHaveValue(25);
+    expect(screen.getByLabelText('OpenAI API key')).toHaveValue('');
+    expect(hasUnsavedSettingsPanelDraft()).toBe(true);
+    confirmSpy.mockRestore();
+  });
 });
 
 describe('AISettings provider save failure context', () => {

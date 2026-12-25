@@ -6,6 +6,8 @@ import { getPatrolCostPreview, getPatrolModelGuidance } from '@/api/aiPatrolCost
 import {
   AI_PROVIDERS,
   createInitialProviderHealth,
+  getAIProviderConfig,
+  isModelProviderConfigured,
   isAIProviderConfigured,
   type ProviderHealthState,
   type ProviderTestResult,
@@ -609,6 +611,31 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
     }
   };
 
+  // Setting up or removing a provider saves only that provider. Whatever else
+  // was typed and not saved yet stays in the form.
+  const resetFormAfterProviderChange = (data: AISettingsType, provider: AIProvider) => {
+    const saved = JSON.parse(untrack(savedFormSignature)) as Record<string, unknown>;
+    const config = getAIProviderConfig(provider);
+    const dropped = new Set<string>([
+      'enabled',
+      ...(config.inputField ? [config.inputField] : []),
+      ...(config.extraFields ?? []).map((field) => field.inputField),
+      ...(provider === 'ollama' ? ['clearOllamaPassword'] : []),
+    ]);
+    const kept = Object.entries(untrack(() => ({ ...form }))).filter(
+      ([field, value]) =>
+        !dropped.has(field) &&
+        value !== saved[field] &&
+        !(
+          ['model', 'patrolModel', 'autoFixModel'].includes(field) &&
+          Boolean(value) &&
+          !isModelProviderConfigured(String(value), data)
+        ),
+    );
+    resetForm(data);
+    setForm(Object.fromEntries(kept));
+  };
+
   const loadModels = async () => {
     setModelsLoading(true);
     setModelsError('');
@@ -648,6 +675,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
     provider: AIProvider,
     opts: { notify?: boolean; storeManualResult?: boolean } = {},
   ): Promise<ProviderTestResult> => {
+    const providerName = getAIProviderDisplayName(provider) || provider;
     try {
       const result = await AIAPI.testProvider(provider, selectedModelForProviderTest(provider));
       const message = getProviderTestDiagnosticMessage(result);
@@ -675,9 +703,9 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       }
       if (opts.notify) {
         if (result.success) {
-          notificationStore.success(`${provider}: ${result.message}`);
+          notificationStore.success(`${providerName}: ${result.message}`);
         } else {
-          notificationStore.error(`${provider}: ${result.message}`);
+          notificationStore.error(`${providerName}: ${result.message}`);
         }
       }
       return normalizedResult;
@@ -697,7 +725,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
         setProviderTestResult(result);
       }
       if (opts.notify) {
-        notificationStore.error(`${provider}: ${message}`);
+        notificationStore.error(`${providerName}: ${message}`);
       }
       return result;
     }
@@ -966,7 +994,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       const updated = await AIAPI.updateSettings(payload);
       setSettings(updated);
       setForm('enabled', true);
-      resetForm(updated);
+      resetFormAfterProviderChange(updated, setupProvider());
       syncModelCatalogForSettings(updated);
       hydratePatrolModelReadinessFromSettings(updated);
       handleCloseSetupModal();
@@ -1233,7 +1261,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       logger.error(`[AISettings] Test ${provider} failed:`, error);
       const message = error instanceof Error ? error.message : 'Connection test failed';
       setProviderTestResult({ provider, success: false, message });
-      notificationStore.error(`${provider}: ${message}`);
+      notificationStore.error(`${getAIProviderDisplayName(provider) || provider}: ${message}`);
     } finally {
       setTestingProvider(null);
     }
@@ -1299,7 +1327,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
         newSettings = await AIAPI.updateSettings({ remove_providers: [provider] });
       }
       setSettings(newSettings);
-      resetForm(newSettings);
+      resetFormAfterProviderChange(newSettings, provider);
       syncModelCatalogForSettings(newSettings);
       void runProviderPreflight(newSettings);
       // Removing the last provider disables AI, so Patrol entry points and
