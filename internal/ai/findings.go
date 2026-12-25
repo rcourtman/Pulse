@@ -1941,7 +1941,7 @@ func findOperatorStateDismissCause(f *Finding) string {
 // operatorStateDismissal returns what was recorded with that dismissal.
 func operatorStateDismissal(f *Finding) map[string]string {
 	if f == nil {
-		return ""
+		return nil
 	}
 	for i := len(f.Lifecycle) - 1; i >= 0; i-- {
 		ev := f.Lifecycle[i]
@@ -1955,9 +1955,9 @@ func operatorStateDismissal(f *Finding) map[string]string {
 		// manual operator dismissal that supersedes any earlier
 		// auto-dismiss; stop scanning so a stale earlier cause does
 		// not falsely trigger a wake.
-		return ""
+		return nil
 	}
-	return ""
+	return nil
 }
 
 // syncLoopStateLocked recomputes loop state and records a lifecycle event if it changed.
@@ -3186,23 +3186,46 @@ func (s *FindingsStore) Cleanup(maxAge time.Duration) int {
 // formatted for injection into LLM prompts. This is the core of the "memory" system -
 // it tells the LLM what not to re-raise.
 func (s *FindingsStore) GetDismissedForContext() string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.dismissedContextLocked(nil)
+	return s.GetDismissedForContextForResources(nil)
 }
 
 // GetDismissedForContextForResources returns dismissed/suppressed/snoozed findings
 // limited to the provided resource IDs/names. An empty filter behaves like the
-	lifted := s.operatorStateLifted(time.Now())
 // unscoped context and returns all eligible findings.
 func (s *FindingsStore) GetDismissedForContextForResources(resourceFilter map[string]bool) string {
+	lifted := s.operatorStateLifted(time.Now())
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.dismissedContextLocked(resourceFilter)
+	return s.dismissedContextLocked(resourceFilter, lifted)
 }
 
-func (s *FindingsStore) dismissedContextLocked(resourceFilter map[string]bool) string {
-	var suppressed, dismissed, snoozed []string
+// operatorStateLifted returns the findings that were only quiet because of the
+// operator's settings for their resource, and no longer are.
+func (s *FindingsStore) operatorStateLifted(now time.Time) map[string]bool {
+	s.mu.RLock()
+	provider := s.resourceOperatorStateProvider
+	var silenced []Finding
+	for _, f := range s.findings {
+		if f.ResolvedAt == nil && !f.Suppressed && f.DismissedReason == "expected_behavior" && findOperatorStateDismissCause(f) != "" {
+			silenced = append(silenced, *f)
+		}
+	}
+	s.mu.RUnlock()
+	lifted := make(map[string]bool)
+	for i := range silenced {
+		f := &silenced[i]
+		if provider != nil {
+			if projection, ok := provider.OperatorStateProjection(f.ResourceID, now); ok && projection.suppressesFinding(f) {
+				continue
+			}
+		}
+		lifted[f.ID] = true
+	}
+	return lifted
+}
+
+func (s *FindingsStore) dismissedContextLocked(resourceFilter, lifted map[string]bool) string {
+	var suppressed, dismissed, snoozed, again []string
 	includeFinding := func(f *Finding) bool {
 		if len(resourceFilter) == 0 {
 			return true
@@ -3231,6 +3254,11 @@ func (s *FindingsStore) dismissedContextLocked(resourceFilter map[string]bool) s
 			continue
 		}
 
+		if lifted[f.ID] {
+			again = append(again, fmt.Sprintf("- %s on %s (last seen %s)", f.Title, f.ResourceName, f.LastSeenAt.Format("2006-01-02 15:04")))
+			continue
+		}
+
 		// Collect dismissed/acknowledged findings
 		if f.DismissedReason != "" {
 			note := ""
@@ -3250,11 +3278,18 @@ func (s *FindingsStore) dismissedContextLocked(resourceFilter map[string]bool) s
 		}
 	}
 
+	var result strings.Builder
+	if len(again) > 0 {
+		result.WriteString("\n## Seen While Set Aside\n")
+		result.WriteString("These were quiet because the resource was in maintenance, muted, retired or expected to be offline. That is over. Check each one. Report it again if it is still there:\n")
+		for _, line := range again {
+			result.WriteString(line + "\n")
+		}
+	}
 	if len(suppressed) == 0 && len(dismissed) == 0 && len(snoozed) == 0 {
-		return ""
+		return result.String()
 	}
 
-	var result strings.Builder
 	result.WriteString("\n## Previous Findings - User Feedback\n")
 	result.WriteString("The following findings have been addressed by the user. Do NOT re-raise these unless the situation has significantly worsened:\n\n")
 

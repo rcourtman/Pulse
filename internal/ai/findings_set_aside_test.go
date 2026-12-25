@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -65,6 +66,28 @@ func TestFindingThatWorsensOnASilencedResourceStaysQuiet(t *testing.T) {
 	store.Add(setAsideFinding(FindingSeverityCritical))
 	if got := store.Get("f1"); !got.IsActive() || got.Severity != FindingSeverityCritical {
 		t.Fatalf("after maintenance: %+v", got)
+	}
+}
+
+func TestModelIsNotToldToKeepQuietAfterMaintenance(t *testing.T) {
+	projection := ResourceOperatorStateProjection{MaintenanceWindow: setAsideWindow()}
+	store := setAsideStore(&projection)
+	store.Add(setAsideFinding(FindingSeverityWarning))
+	if text := store.GetDismissedForContext(); !strings.Contains(text, "web answers slowly") {
+		t.Fatalf("during maintenance the model reads %q", text)
+	}
+	projection = ResourceOperatorStateProjection{}
+	text := store.GetDismissedForContext()
+	if strings.Contains(text, "Dismissed by User") || strings.Contains(text, "Do NOT") {
+		t.Fatalf("after maintenance the model reads %q", text)
+	}
+	if !strings.Contains(text, "web answers slowly") || !strings.Contains(text, "Report it again if it is still there") {
+		t.Fatalf("after maintenance the model isn't asked to look again: %q", text)
+	}
+
+	store.Dismiss("f1", "expected_behavior", "")
+	if text := store.GetDismissedForContext(); !strings.Contains(text, "Dismissed by User") {
+		t.Fatalf("a person's own dismissal reads %q", text)
 	}
 }
 
