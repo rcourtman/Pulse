@@ -70,28 +70,16 @@ func TestGetResourceIntelligenceSurvivesQueuedWriter(t *testing.T) {
 		close(writerDone)
 	}()
 
-	// Wait until the writer has either finished (the read holds no
-	// Intelligence lock during subsystem calls) or is queued behind the
-	// read's lock. TryRLock fails once a writer is waiting, so the queued
-	// state is observed directly rather than assumed after a sleep.
+	// The read is parked, so the writer finishes only if the read holds no
+	// Intelligence lock during subsystem calls. If it does hold one, the writer
+	// is queued behind it for as long as the read stays parked. A single failed
+	// TryRLock can't tell the two apart: it also fails in the moment the writer
+	// holds the lock itself.
 	writerQueued := false
-	deadline := time.Now().Add(5 * time.Second)
-wait:
-	for {
-		select {
-		case <-writerDone:
-			break wait
-		default:
-		}
-		if !intel.mu.TryRLock() {
-			writerQueued = true
-			break wait
-		}
-		intel.mu.RUnlock()
-		if time.Now().After(deadline) {
-			t.Fatal("writer neither completed nor queued within 5s")
-		}
-		time.Sleep(time.Millisecond)
+	select {
+	case <-writerDone:
+	case <-time.After(5 * time.Second):
+		writerQueued = true
 	}
 
 	close(timeline.release)
