@@ -1439,6 +1439,7 @@ type Monitor struct {
 	vmAgentMemInFlight             map[string]*guestMemoryFetch    // Guarded by rrdCacheMu; retained until the read returns, even after invalidation.
 	vmFSInfoCache                  map[string]vmFSInfoCacheEntry   // Guarded by rrdCacheMu; completed get-fsinfo replies.
 	removedDockerHosts             map[string]time.Time            // Track deliberately removed Docker hosts (ID -> removal time)
+	dockerBlockedWithHostAgent     map[string]string               // Removed host agent ID -> ID its Docker host is blocked under
 	dockerTokenBindings            map[string]string               // Track token ID -> Docker host identity bindings to enforce uniqueness
 	dockerIdentityFlaps            map[string]*identityFlapTracker // Track per-host identity flapping (cloned VMs sharing machine-id)
 	removedKubernetesClusters      map[string]time.Time            // Track deliberately removed Kubernetes clusters (ID -> removal time)
@@ -8454,8 +8455,9 @@ func populateBroadcastResourceFrontend(
 	if diskReadRate != nil || diskWriteRate != nil {
 		diskIO = feArena.diskIOs.alloc(feArena.cap(1, 256))
 		*diskIO = models.ResourceDiskIOFrontend{
-			ReadRate:  diskReadRate,
-			WriteRate: diskWriteRate,
+			ReadRate:   diskReadRate,
+			WriteRate:  diskWriteRate,
+			MeasuredBy: monitorDiskIOMeasuredBy(resource.Metrics),
 		}
 		if resource.Metrics != nil {
 			if resource.Metrics.DiskReadObservedAt != nil && !resource.Metrics.DiskReadObservedAt.IsZero() {
@@ -8852,6 +8854,7 @@ func monitorResourceToConvertInput(resource unifiedresources.Resource) models.Re
 	}
 	input.DiskReadRate, input.DiskWriteRate = monitorDiskIOMetricInput(resource.Metrics)
 	if (input.DiskReadRate != nil || input.DiskWriteRate != nil) && resource.Metrics != nil {
+		input.DiskIOMeasuredBy = monitorDiskIOMeasuredBy(resource.Metrics)
 		if resource.Metrics.DiskReadObservedAt != nil && !resource.Metrics.DiskReadObservedAt.IsZero() {
 			input.DiskReadObservedAt = resource.Metrics.DiskReadObservedAt.UnixMilli()
 		}
@@ -9401,6 +9404,25 @@ func monitorDiskIOMetricInputWithArena(metrics *unifiedresources.ResourceMetrics
 		write = feArena.allocInt64(int64(math.Round(metrics.DiskWrite.Value)))
 	}
 	return read, write
+}
+
+// monitorDiskIOMeasuredBy names a measurer other than the row's own platform.
+// It is empty when the two directions disagree: one name must fit both.
+func monitorDiskIOMeasuredBy(metrics *unifiedresources.ResourceMetrics) string {
+	if metrics == nil {
+		return ""
+	}
+	read, write := metrics.DiskRead, metrics.DiskWrite
+	switch {
+	case read == nil && write == nil:
+		return ""
+	case read == nil:
+		return string(write.MeasuredBy)
+	case write == nil || write.MeasuredBy == read.MeasuredBy:
+		return string(read.MeasuredBy)
+	default:
+		return ""
+	}
 }
 
 func monitorTemperature(resource *unifiedresources.Resource) *float64 {

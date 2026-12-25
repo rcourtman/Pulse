@@ -225,7 +225,9 @@ export const AvailabilitySettingsPanel: Component = () => {
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
               <div class="text-sm font-semibold text-base-content">
-                {getAvailabilityTargetsSummary(targets(), resourceForTarget, now())}
+                {targets().length === 0 && (loading() || error())
+                  ? 'Availability checks'
+                  : getAvailabilityTargetsSummary(targets(), resourceForTarget, now())}
               </div>
               <p class="mt-1 text-xs leading-5 text-muted">
                 Monitor endpoint-only devices and services with ICMP, TCP, and HTTP probes.
@@ -276,24 +278,26 @@ export const AvailabilitySettingsPanel: Component = () => {
           <Show
             when={sortedTargets().length > 0}
             fallback={
-              <EmptyState
-                variant="panel"
-                icon={<Activity class="h-5 w-5" />}
-                title="No availability checks yet"
-                description="Add a ping, TCP port, MQTT broker, ESPHome device, HTTP health check, or another endpoint that only needs reachability monitoring."
-                actions={
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="mdCompact"
-                    class="min-h-9! gap-2"
-                    onClick={() => openAddDialog('service')}
-                  >
-                    <Plus class="h-4 w-4" />
-                    Add service/device check
-                  </Button>
-                }
-              />
+              <Show when={!loading() && !error()}>
+                <EmptyState
+                  variant="panel"
+                  icon={<Activity class="h-5 w-5" />}
+                  title="No availability checks yet"
+                  description="Add a ping, TCP port, MQTT broker, ESPHome device, HTTP health check, or another endpoint that only needs reachability monitoring."
+                  actions={
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="mdCompact"
+                      class="min-h-9! gap-2"
+                      onClick={() => openAddDialog('service')}
+                    >
+                      <Plus class="h-4 w-4" />
+                      Add service/device check
+                    </Button>
+                  }
+                />
+              </Show>
             }
           >
             <PlatformWindowedList

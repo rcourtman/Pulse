@@ -444,6 +444,8 @@ func actionPreflightReadiness(capability string, result *agentexec.ActionPreflig
 		readiness.Reason = "This container is set to be deleted when it stops, so Pulse could not bring it back if the update failed. Update it by starting it again from the new image."
 	case agentexec.ActionRefusalPackageManagerBusy:
 		readiness.Reason = "The host package manager is busy. Retry readiness after the current package operation finishes."
+	case agentexec.ActionRefusalPackageInstallNotStarted:
+		readiness.Reason = "APT stopped before it installed anything. The Pulse agent's log on the machine has the details."
 	case agentexec.ActionRefusalPackagePreflightFailed:
 		readiness.Reason = "The target agent could not inspect package update feasibility safely."
 	case agentexec.ActionRefusalPackagePreflightTimedOut:

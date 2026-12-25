@@ -248,18 +248,9 @@ const patrolProxmoxGuestGap = "Patrol doesn't update Proxmox software, because i
 // may know nothing else about one that is not connected to it.
 var patrolProxmoxPackages = []string{"proxmox-ve", "pve-manager", "proxmox-backup-server", "proxmox-mailgateway", "proxmox-mailgateway-container", "pmg-api"}
 
-// patrolProxmoxMachine says whether this is a machine that runs Proxmox. The
-// agent installs with "apt-get upgrade", which holds packages back. Proxmox
-// warns that this can leave its own machines partly upgraded or broken.
+// patrolProxmoxMachine says whether this machine runs Proxmox itself.
 func patrolProxmoxMachine(resource unified.Resource) bool {
-	if resource.Type != "" && resource.Type != unified.ResourceTypeAgent {
-		return false
-	}
-	// The agent inside a guest can carry the guest's Proxmox details. They say
-	// what it runs on, not what it runs.
-	inGuest := resource.Agent != nil && (resource.Agent.LinkedVMID != "" || resource.Agent.LinkedContainerID != "")
-	return (resource.Proxmox != nil && !inGuest) || resource.PBS != nil || resource.PMG != nil ||
-		(resource.Agent != nil && strings.Contains(strings.ToLower(resource.Agent.OSName), "proxmox"))
+	return unified.RunsProxmox(resource)
 }
 
 // patrolAgentSilentGap is for a machine that is off. Its last report may be from

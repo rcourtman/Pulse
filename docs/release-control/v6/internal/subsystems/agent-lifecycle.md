@@ -5053,6 +5053,9 @@ those checks without them. Administrator sessions keep the complete read.
    Agents keep reporting md arrays in `diskIO` beside their members. The member
    list lets the server leave an array out of the host disk rate, which
    otherwise counts its I/O twice; monitoring owns that rule.
+   An agent inside a Proxmox VM also supplies that VM's disk rates while it is
+   reporting, so `--disk-exclude` on such an agent narrows the VM's Disk I/O as
+   well as its own machine's. The agent sends nothing new for this.
    Server-side lifecycle admission must preserve that same continuity across
    Pulse restart and upgrade. When a standalone host comes back with the same
    durable machine/report identity and token continuity, the shared admission
@@ -6254,6 +6257,19 @@ finds it held waits for the next check, and an install that finds it held is
 refused before it changes anything. APT's own output is logged on the machine
 and never sent to Pulse. Every attempt also makes the report read APT again, so
 the count it sends is from after the update.
+
+The unit's maximum is three hours for an install and twenty minutes for every
+other command. `NEEDRESTART_MODE=a` lets needrestart restart affected services,
+and `internal/hostagent/needrestart.go` first excludes the agent's own unit; if
+that file can't be written the mode is `l`, which only lists them. An install
+that stops before dpkg changes anything reports `package_install_not_started`,
+or `package_manager_busy` for a lock, without a started mutation. APT exits 0
+when a repository can't be refreshed, so a refresh with a failed source counts
+as incomplete: updates it did find can still be installed, and an empty result is
+refused as `package_index_refresh_failed`. A complete refresh is recorded in
+`/var/lib/apt/periodic/update-success-stamp`, which is what the list age is read
+from. `Dir::Bin::ischroot=/bin/false` keeps Ubuntu's phased updates the same
+inside and outside the sandbox.
 
 The package unit does not name `User=root`. Beside the sandbox properties that
 makes systemd drop CAP_SETUID, APT cannot switch to its `_apt` user, and every
@@ -13108,6 +13124,12 @@ registration, commands, updates and reporting are unchanged.
 
 `internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
 container's status as unknown. What the node's agent checks and installs is unchanged.
+
+### Failed imports and updates say why (24 December 2026)
+
+`internal/api/updates.go` and the configuration import explain a server-side failure better.
+Both concern the Pulse server. Agent registration, commands, updates and reporting are
+unchanged.
 
 ### A stuck command cannot stop host reports (24 December 2026)
 

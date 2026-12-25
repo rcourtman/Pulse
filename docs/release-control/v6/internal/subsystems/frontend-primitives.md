@@ -2103,7 +2103,9 @@ this disclosure in completed action reviews at desktop and narrow widths.
 Disk I/O presentation preserves each observed direction independently. Shared
 formatting renders a missing rate as a dash and measured idle as numeric zero.
 Partial observations cannot form a complete throughput total for sorting or
-comparison. Machines column preferences must preserve an explicit user choice
+comparison. When `diskIO.measuredBy` is `agent`, the VM's Disk I/O chart says so
+in visible text and the Workloads cells say so in their tooltip; the label
+describes the latest reading, not the stored points. Machines column preferences must preserve an explicit user choice
 across the first reload, including default-hidden migrations. Final-source
 browser proof covers Docker host details, Machines column selection and tooltip
 focus/dismissal at desktop, intermediate and narrow widths.
@@ -5746,6 +5748,8 @@ resolves late` in
     `frontend-modern/src/hooks/__tests__/createNonSuspendingQuery.test.tsx`.
 
 ## Current State
+
+The command palette offers Software updates only where `isFeatureAvailable('softwareUpdates')` shows the page. `ActionReviewDialog` takes an optional `confirmLabel`. With it, one press approves and runs the reviewed plan, and the label names what will happen. Without it, approving and running stay separate steps.
 
 Settings > Infrastructure shows optional package checks in a collapsed disclosure and on the individual agent. Local instructions for turning checks on and off remain available independently of the feature release stage. The shell shows no APT upgrade warning.
 
@@ -12532,3 +12536,9 @@ component changes. Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.
 `whatsNewModel.ts` accepts `/summary` as the page of a release note, only in builds that show
 Summary. The card, its link and its picture are unchanged. Proof:
 `components/__tests__/whatsNewModel.test.ts`.
+
+### Failed imports and updates say why (24 December 2026)
+
+`stores/updates.ts` adds the server's explanation to its error toast for a refused (409) or
+stopped (500) update. Other failures, such as a proxy's error page, keep the general
+message. No primitive changed. Proof: `stores/__tests__/updates.test.ts`.

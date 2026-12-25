@@ -4273,6 +4273,8 @@ verdict on its own check.
 
 ## Current State
 
+The deterministic APT finding workflow never offers `install_os_updates` for a machine that `HostView.RunsProxmox` recognises. Proxmox needs a full upgrade, so such a finding stays an explanation without an install action.
+
 Incident summaries use the same package notification gate as alert evaluation to distinguish verified recoveries below the minimum. A held build does not interpret package recovery evidence. No change to Patrol access, model calls or advisory publication.
 
 Package check instructions grant no permission to execute an action. They use existing agent metadata and do not require Patrol or remote commands.

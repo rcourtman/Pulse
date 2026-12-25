@@ -5351,6 +5351,8 @@ vdev layout is reported` in
 
 ## Current State
 
+Installing package updates offers no rollback. Its action result says so, and says when the package manager needs repair. Pulse takes no snapshot or backup first, so nothing in this flow may imply that one exists.
+
 The registry creates and opens Proxmox guest history only in builds with Software updates enabled. A held build ignores an existing history table without deleting its bindings or writing new ones. Existing resource storage and canonical VMID lookup continue to work without that table.
 
 The optional development `agent.packageUpdates.aptInspectionIssue` describes the APT process inside the agent service. A full or read-only temporary directory can be private to that service. Never infer host disk capacity, filesystem health or permission to perform storage cleanup from this field.
@@ -10539,6 +10541,14 @@ that need a look is labelled Attention; its stored value is unchanged.
 `frontend-modern/src/hooks/useUnifiedResources.ts` maps optional `netInObservedAt`, `netOutObservedAt`, `diskReadObservedAt`, and `diskWriteObservedAt` timestamps from `/api/resources` onto `ResourceNetwork` and `ResourceDiskIO`, and `internal/unifiedresources/` preserves those per-direction timestamps across registry merges and presentation coalescing. Storage, backup, and recovery persistence formats and read/write paths are unchanged.
 
 
+### Disk I/O names its measurer (24 December 2026)
+
+`MetricValue.measuredBy` in `internal/unifiedresources/types.go`, mapped by
+`frontend-modern/src/hooks/useUnifiedResources.ts` onto `ResourceDiskIO`, says
+when a VM's disk rates are its linked agent's. It is derived on each read and is
+not stored. Storage, backup and recovery formats and read/write paths do not use
+it, and stored metric History keeps its schema.
+
 ### Topology projection of live storage versus backup consumers (29 November 2026)
 
 `internal/unifiedresources/topology.go` and `internal/api/agent_topology.go` expose read-only storage relationships in `GET /api/agent/topology`: live storage pool consumers emit `stores_on` (`observed`), PBS backup datastores emit `protected_by` (`observed`) so backup targets are never misreported as live VM disk pools, and inferred filesystem-size correlations emit canonical pool-to-guest `mounted_to` (`inferred`). Storage, backup, and recovery persistence formats and read/write paths are unchanged. Verified by `internal/unifiedresources/topology_test.go` and `internal/api/agent_topology_test.go`.
@@ -10862,3 +10872,10 @@ open stays open. Proof: `TestPatrolRoundNoticesAFailedBackup`.
 
 The operator-state callback in `router.go` also makes Patrol's next round due. Backup postures and
 recovery data are not touched by it.
+
+### Failed imports and updates say why (24 December 2026)
+
+Importing a settings backup onto a full disk or into a folder Pulse can't write now says so
+instead of blaming the passphrase. What a backup holds, how an import is applied and undone,
+and recovery data are unchanged. Proof:
+`internal/api/configapi/config_import_storage_failure_test.go`.

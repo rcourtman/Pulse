@@ -6609,6 +6609,8 @@ auto-register mutation boundary.
 
 ## Current State
 
+`install_os_updates` is refused with `proxmox_full_upgrade_required` on a machine that runs a Proxmox product, before approval and again before dispatch. `package_install_not_started` means APT refused before changing anything, so the action ends as not run. A failed `check_os_updates` explains `package_index_refresh_failed` and `package_manager_busy` in its result summary, and a check that finds updates succeeds without installing them. `linkedVmId` and `linkedContainerId` on a resource's `agent` name the guest that agent runs in. The alert configuration accepts `securityUpdateAlerts`, false when absent.
+
 `/api/version` exposes `featurePreview` for binaries eligible for Preview features. Only a literal true enables the Preview stage in a production frontend. Missing, invalid or unreadable values leave it off. The existing `channel` continues to group alpha, beta and RC for updater compatibility. The server never sets the test-only development marker.
 
 Development builds may include `host.packageUpdates.aptInspectionIssue` on a failed, opted-in APT check. The resource projects it as `agent.packageUpdates.aptInspectionIssue`. Allowed values are `tmp-read-only`, `tmp-denied`, `tmp-full`, `timeout` and `output-limit`. Keep `error` set for older readers. Absent or unknown reasons mean the cause is unspecified. No command output or temporary filenames cross this boundary.
@@ -16036,3 +16038,13 @@ off that resource. Proof: `patrol_updates_test.go`.
 `status.gap` of `/api/ai/patrol/updates` also covers a connected agent that says it cannot install
 packages, for example because it is not the systemd service. An agent that is away leaves no gap.
 Saving an operator state makes Patrol's next round due. Proof: `patrol_updates_test.go`.
+
+### Failed imports and updates say why (24 December 2026)
+
+`POST /api/config/import` answers 507 with the cause when the server's disk is full or its
+data folder can't be written. It used to answer 400 and blame the passphrase, which is
+still the answer for a backup it can't read. `POST /api/updates/apply` still answers 500
+when an update stops within its start window, and now names the step it stopped at. That
+text is the manager's own status message, never the raw error, and a status left by an
+earlier update is ignored. Proof: `internal/api/updates_test.go` and
+`internal/api/configapi/config_import_storage_failure_test.go`.

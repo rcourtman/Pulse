@@ -37,6 +37,9 @@ export function useAlertsConfigurationSnapshotState(
   props: UseAlertsConfigurationSnapshotStateProps,
 ) {
   const defaultSnapshot = createDefaultAlertsConfigurationSnapshot();
+  const [securityUpdateAlerts, setSecurityUpdateAlerts] = createSignal(
+    defaultSnapshot.securityUpdateAlerts,
+  );
   const [packageUpdateMinimum, setPackageUpdateMinimum] = createSignal(
     defaultSnapshot.packageUpdateMinimum,
   );
@@ -180,6 +183,7 @@ export function useAlertsConfigurationSnapshotState(
   const applyConfigurationSnapshot = (snapshot: AlertsConfigurationSnapshot) => {
     setIdentitySchemaVersion(snapshot.identitySchemaVersion);
     setPackageUpdateMinimum(snapshot.packageUpdateMinimum);
+    setSecurityUpdateAlerts(snapshot.securityUpdateAlerts);
     setScheduleQuietHours({
       ...snapshot.scheduleQuietHours,
       days: { ...snapshot.scheduleQuietHours.days },
@@ -252,6 +256,7 @@ export function useAlertsConfigurationSnapshotState(
   const captureConfigurationSnapshot = (): AlertsConfigurationSnapshot => ({
     identitySchemaVersion: identitySchemaVersion(),
     packageUpdateMinimum: packageUpdateMinimum(),
+    securityUpdateAlerts: securityUpdateAlerts(),
     scheduleQuietHours: {
       ...scheduleQuietHours(),
       days: { ...scheduleQuietHours().days },
@@ -384,6 +389,8 @@ export function useAlertsConfigurationSnapshotState(
   return {
     packageUpdateMinimum,
     setPackageUpdateMinimum,
+    securityUpdateAlerts,
+    setSecurityUpdateAlerts,
     scheduleQuietHours,
     setScheduleQuietHours,
     scheduleCooldown,

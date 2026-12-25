@@ -63,6 +63,11 @@ export const ActionReviewDialog: Component<{
    * review opened from the resource itself has nowhere new to go.
    */
   showResourceLink?: boolean;
+  /**
+   * Set by a page whose own button asked for this action, so that one press
+   * here both approves and runs it. Both records are still written.
+   */
+  confirmLabel?: string;
 }> = (props) => {
   const [pending, setPending] = createSignal<'review' | 'execution'>();
   const busy = () => pending() !== undefined;
@@ -241,7 +246,9 @@ export const ActionReviewDialog: Component<{
   // to one confirmation: a single click records the approval and dispatches
   // execution. Both lifecycle records are still written server-side.
   const singleConfirmation = createMemo(
-    () => !networkParams() && audit()?.capabilityAutoAuthorization === 'low_risk',
+    () =>
+      !networkParams() &&
+      (Boolean(props.confirmLabel) || audit()?.capabilityAutoAuthorization === 'low_risk'),
   );
   const canExecute = () =>
     !readOnly() &&
@@ -673,13 +680,13 @@ export const ActionReviewDialog: Component<{
                   }
                 >
                   <Button variant="primary" isLoading={busy()} onClick={() => void execute(true)}>
-                    Approve and run
+                    {props.confirmLabel ?? 'Approve and run'}
                   </Button>
                 </Show>
               </Show>
               <Show when={canExecute()}>
                 <Button variant="primary" isLoading={busy()} onClick={() => void execute()}>
-                  Run action
+                  {props.confirmLabel ?? 'Run action'}
                 </Button>
               </Show>
             </footer>

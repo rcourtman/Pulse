@@ -4991,6 +4991,8 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+The agent installer's APT check option only gives permission to look. Its output and the release notes say that checks install nothing, and that installing from Pulse also needs remote commands on that machine. Release notes describe Software updates as an optional Preview, never as an upgrade warning.
+
 ### Unreleased notes: Patrol updates and Patrol without AI (24 December 2026)
 
 `docs/releases/RELEASE_NOTES_UNRELEASED.md` lists scheduled updates by Patrol as a Pro
@@ -5031,6 +5033,14 @@ The experiment adds no installer dependency, network access or service.
 The next release including local APT consent must include the APT change from RELEASE_NOTES_UNRELEASED.md. Preserve the default-off upgrade warning, the Settings > Infrastructure path and the local restart instructions. The next release including the VM memory alert change must likewise carry its warning that some Proxmox VMs stop sending memory alerts, and the Alerts > Thresholds > Proxmox path to keep them.
 
 The v6.12.0 notes must also carry "What moved in v6.12.0" from the same file: Actions inside Alerts, the Availability tab hidden until a first check, Patrol's everyday checks starting for installs that use AI, and the five-minute wait for CPU and critical temperature alerts. `whatsNewModel.test.ts` keeps these in the upgrade notes the app shows.
+
+### Failed imports and updates say why (24 December 2026)
+
+`HandleApplyUpdate` in `internal/api/updates.go` names the step a quick failure stopped at,
+from the manager's status, and points to the server log. What an update downloads, checks,
+installs and rolls back is unchanged. Proof: `internal/api/updates_test.go`.
+
+The same notes must say, in a level-three section that names the release, that updating an agent older than v6.11.0 turns its APT checks off and how to turn them back on. As plain paragraphs that text never reached the published notes.
 
 The same notes must carry "Readings and alerts that may change", and any merge that shifts a reading or raises new alerts adds its line there. Keep it under Upgrade notes: What's New drops a top-level heading it does not recognise.
 
