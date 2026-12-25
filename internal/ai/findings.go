@@ -1741,6 +1741,27 @@ func normalizedFindingTitle(title string) string {
 	return normalizeFindingKey(title)
 }
 
+// distinctNamesakes reports whether two findings are on two resources that only
+// share a name. A disk is named after its model, so two bad disks in one
+// machine often have the same name, as do containers on two hosts. The
+// inventory's ID tells them apart. Storage is left out: Pulse can list one pool
+// under more than one ID.
+func distinctNamesakes(a, b *Finding) bool {
+	left, right := strings.TrimSpace(a.ResourceID), strings.TrimSpace(b.ResourceID)
+	return left != right && standsAlone(left) && standsAlone(right)
+}
+
+func standsAlone(id string) bool {
+	if !patrolRegistryMintedResourceID(id) {
+		return false
+	}
+	switch id[:strings.LastIndexByte(id, '-')] {
+	case "physical_disk", "vm", "system-container", "app-container":
+		return true
+	}
+	return false
+}
+
 func equivalentActiveFinding(existing, incoming *Finding) bool {
 	if existing == nil || incoming == nil || existing.ID == incoming.ID {
 		return false
@@ -1748,6 +1769,9 @@ func equivalentActiveFinding(existing, incoming *Finding) bool {
 	// Somebody asked to be told about this, so it is never folded into a
 	// finding that may already have been announced as something else.
 	if IsPatrolRequestedFinding(incoming) {
+		return false
+	}
+	if distinctNamesakes(existing, incoming) {
 		return false
 	}
 	sameResource := sameFindingResource(existing, incoming)
