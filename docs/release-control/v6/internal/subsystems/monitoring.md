@@ -11947,6 +11947,12 @@ reuse the unified `availability_unreachable` incident path. Verified by
 `availability_cron_test.go`, `availability_test.go`, `availability_push_test.go`,
 and `availability_poller_test.go`.
 
+An interval check records one failure for each missed interval, as a cron check
+does for each missed run, so a failure threshold above one can be reached. A
+check created through the API without a threshold gets the default for its
+protocol: one failure for a push check and two for every other protocol.
+
+
 ### PBS and PMG poll truthfulness, pause isolation, and unified storage reconciliation
 
 `pollPBSInstance` and `pollPMGInstance` in `internal/monitoring/monitor_pbs_pmg.go`

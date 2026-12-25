@@ -75,6 +75,12 @@ func TestProxmoxGuestFeaturesHaveTheirOwnStage(t *testing.T) {
 	}
 }
 
+func TestAvailabilityPushChecksHeld(t *testing.T) {
+	if pushChecksStage != "build" || AvailabilityPushChecks() != current.development {
+		t.Fatal("new push checks require a development build")
+	}
+}
+
 func TestDockerNetworkUpdateHeld(t *testing.T) {
 	if dockerNetworkStage != "build" || DockerNetworkUpdate() != current.development || DockerNetworkReporter("dev") != current.development || DockerNetworkReporter("v6.11.0-beta.1") {
 		t.Fatal("VPN updates require both a development receiver and a development agent")

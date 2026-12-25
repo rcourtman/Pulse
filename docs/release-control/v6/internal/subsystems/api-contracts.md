@@ -15604,7 +15604,13 @@ limiting, and 1 KiB body cap). Frontend entry points in
 `AvailabilityTargetSlot.tsx` and `availabilityTargetPresets.ts` are strictly
 gated behind `availabilityPushChecks` at stage `build` in
 `frontend-modern/src/utils/featureReleases.json` and hidden from production
-builds and shipped guides. Verified by `availability_push_handlers_test.go`,
+builds and shipped guides. The server follows the same stage through
+`featurerelease.AvailabilityPushChecks()`: a build that holds push checks back
+answers a request to create one, turn another check into one, or test an unsaved
+one as it answers any unknown protocol, and an unknown ping address gets a plain
+404. A push check that is already saved keeps accepting pings and alerting, and
+can still be edited, rotated, paused and deleted, so hiding the feature never
+silently stops monitoring. Verified by `availability_push_handlers_test.go`,
 `availability_handlers_test.go`, `route_inventory_test.go`,
 `AvailabilityTargetSlot.test.tsx`, and `npm run lint:feature-releases`.
 

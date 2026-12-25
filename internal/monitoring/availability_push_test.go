@@ -92,6 +92,43 @@ func TestMonitorPushAvailabilityLifecycleIntervalAndStartDuration(t *testing.T) 
 	}
 }
 
+func TestMonitorPushAvailabilityIntervalCountsEachMissedDeadline(t *testing.T) {
+	t.Parallel()
+	m := newPushTestMonitor()
+	target := config.NormalizeAvailabilityTarget(config.AvailabilityTarget{
+		ID: "push-two", Name: "Nightly backup", Protocol: config.AvailabilityProbePush,
+		Enabled: true, FailureThreshold: 2,
+		Push: &config.AvailabilityPushConfig{
+			ScheduleType: config.AvailabilityPushScheduleInterval, IntervalSeconds: 3600, GraceSeconds: 300,
+		},
+	})
+	base := time.Date(2026, 11, 24, 2, 0, 0, 0, time.UTC)
+	m.RecordAvailabilityPushPing(target, AvailabilityPushEventSuccess, "", nil, base)
+
+	for _, step := range []struct {
+		after    time.Duration
+		failures int
+	}{
+		{65 * time.Minute, 0},
+		{66 * time.Minute, 1},
+		{90 * time.Minute, 1},
+		{125 * time.Minute, 1},
+		{126 * time.Minute, 2},
+		{127 * time.Minute, 2},
+	} {
+		now := base.Add(step.after)
+		m.evaluatePushAvailabilityTarget(target, now)
+		status := m.availabilityStatuses[target.ID]
+		if status.ConsecutiveFailures != step.failures {
+			t.Fatalf("after %s: %d failures, want %d", step.after, status.ConsecutiveFailures, step.failures)
+		}
+		resource, _ := availabilityResourceFromTarget(target, status, "default", now)
+		if got, want := len(resource.Incidents) == 1, step.failures == 2; got != want {
+			t.Fatalf("after %s: incident open = %v, want %v", step.after, got, want)
+		}
+	}
+}
+
 func TestMonitorPushAvailabilityCronSchedule(t *testing.T) {
 	t.Parallel()
 	m := newPushTestMonitor()
