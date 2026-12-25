@@ -483,16 +483,43 @@ func TestComputeDiagnosticsTLSRefusalAndVerifiedRecovery(t *testing.T) {
 	}
 }
 
+// deadlineOnSignal is a context whose deadline passes when expire is called, so
+// a test can time out one exact step however slowly the host reaches it.
+type deadlineOnSignal struct {
+	context.Context
+	done   chan struct{}
+	expire func()
+}
+
+func newDeadlineOnSignal(parent context.Context) deadlineOnSignal {
+	done := make(chan struct{})
+	return deadlineOnSignal{Context: parent, done: done, expire: sync.OnceFunc(func() { close(done) })}
+}
+
+func (c deadlineOnSignal) Done() <-chan struct{} { return c.done }
+
+func (c deadlineOnSignal) Err() error {
+	select {
+	case <-c.done:
+		return context.DeadlineExceeded
+	default:
+		return nil
+	}
+}
+
 func TestComputeDiagnosticsTLSHandshakeDeadline(t *testing.T) {
 	t.Parallel()
 	for _, provider := range []string{"pve", "pbs"} {
 		t.Run(provider, func(t *testing.T) {
 			var handshakes, httpReads atomic.Int32
+			// The deadline passes once the handshake is under way.
+			ctx := newDeadlineOnSignal(t.Context())
 			release := make(chan struct{})
 			server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { httpReads.Add(1) }))
 			server.Config.ErrorLog = log.New(io.Discard, "", 0)
 			server.TLS = &tls.Config{GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) {
 				handshakes.Add(1)
+				ctx.expire()
 				<-release
 				return nil, nil
 			}}
@@ -506,8 +533,6 @@ func TestComputeDiagnosticsTLSHandshakeDeadline(t *testing.T) {
 				cfg.PBSInstances = []config.PBSInstance{{Name: "pbs-fixture", Host: server.URL, TokenName: "fixture@pbs!diagnostics", TokenValue: "fixture-token", VerifySSL: true}}
 			}
 			monitor := newMonitorForDiagnostics(t, &config.Config{DataPath: t.TempDir()})
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-			defer cancel()
 			diag := (&Router{config: cfg, monitor: monitor}).computeDiagnostics(ctx)
 			var kind, guidance string
 			if provider == "pve" {

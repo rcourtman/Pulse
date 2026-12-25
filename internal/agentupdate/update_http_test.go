@@ -52,10 +52,10 @@ func main() {
 	if err := os.WriteFile(source, []byte(program), 0600); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
 	binary := filepath.Join(dir, "fixture-agent")
-	cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-ldflags=-s -w -X main.version="+version+" -X main.releaseIdentity=[[pulse-agent-release:v1:v"+strings.TrimPrefix(version, "v")+"]]", "-o", binary, ".")
+	// Compiling the standard library from a cold cache on a busy host can take
+	// minutes; the test run's own timeout bounds it.
+	cmd := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-ldflags=-s -w -X main.version="+version+" -X main.releaseIdentity=[[pulse-agent-release:v1:v"+strings.TrimPrefix(version, "v")+"]]", "-o", binary, ".")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOPROXY=off", "GOWORK=off")
 	if output, err := cmd.CombinedOutput(); err != nil {
