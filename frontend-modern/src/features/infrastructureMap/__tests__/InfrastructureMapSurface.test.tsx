@@ -2296,6 +2296,38 @@ describe('InfrastructureMapSurface spotlight, thermal/disk telemetry, and traffi
     expect(svg.querySelectorAll('.pulse-map-spotlight-lit')).toHaveLength(0);
   });
 
+  it('does not warn about VM memory that may be cache', async () => {
+    const vm = (id: string, source: string) =>
+      resource({
+        id,
+        type: 'vm',
+        name: id,
+        platformType: 'proxmox-pve',
+        parentId: 'pve-mem',
+        status: 'running',
+        memory: {
+          current: 96,
+          total: 16 * 1024 ** 3,
+          used: 0.96 * 16 * 1024 ** 3,
+          observation: { state: 'current', source, observedAt: '2026-12-24T10:00:00Z' },
+        },
+      });
+    resourcesMock.value = [
+      resource({ id: 'pve-mem', type: 'agent', name: 'pve-mem', platformType: 'proxmox-pve' }),
+      vm('appliance', 'status-mem'),
+      vm('measured', 'guest-agent-meminfo'),
+    ];
+    const { container } = render(() => <InfrastructureMapSurface />);
+
+    fireEvent.pointerOver(tile(container, 'appliance'));
+    const inspector = await screen.findByTestId('infrastructure-map-inspector');
+    expect(inspector).toHaveTextContent('Memory 96% (may include cache)');
+    expect(inspector).not.toHaveTextContent('High memory');
+
+    fireEvent.pointerOver(tile(container, 'measured'));
+    await waitFor(() => expect(inspector).toHaveTextContent('High memory (96%)'));
+  });
+
   it('displays host temperature and physical disk summary in hover tooltips and drawer rows', async () => {
     resourcesMock.value = [
       resource({
