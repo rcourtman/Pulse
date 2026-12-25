@@ -9588,3 +9588,11 @@ the order by name are unchanged. Proof: `patrol_rounds_test.go`.
 Provider clients pass error responses through `internal/ai/providers/key_masking.go`, which
 replaces the key or password the request carried. Successful and streaming responses, retries,
 timeouts and error classification are unchanged. Proof: `key_masking_test.go`.
+
+### Watches follow a reloaded monitor (25 December 2026)
+
+A full reload, for example after a node was added, stops the monitor and builds a new
+one. `pointPatrolAtMonitor` in `internal/api/router_ai_wiring.go` then moves Patrol to the
+new alert manager, notifications and history, through `followMonitorAlertManager`. Before,
+watches kept raising their alerts on the manager that had stopped. Proof:
+`TestPatrolHearsAlertsAfterARealMonitorReload`.

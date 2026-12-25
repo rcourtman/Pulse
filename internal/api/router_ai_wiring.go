@@ -292,12 +292,15 @@ func (r *Router) startPatrolWatches(ctx context.Context, orgID string, aiService
 	if patrol == nil {
 		return
 	}
+	follow := func(m *monitoring.Monitor) { pointPatrolAtMonitor(patrol, m) }
 	r.patrolLifecycleMu.Lock()
-	started := r.startedWatchOrgs[orgID]
+	started := r.startedWatchOrgs[orgID] != nil
 	if r.startedWatchOrgs == nil {
-		r.startedWatchOrgs = make(map[string]bool)
+		r.startedWatchOrgs = make(map[string]func(*monitoring.Monitor))
 	}
-	r.startedWatchOrgs[orgID] = true
+	if !started {
+		r.startedWatchOrgs[orgID] = follow
+	}
 	r.patrolLifecycleMu.Unlock()
 	if started {
 		return
@@ -309,22 +312,7 @@ func (r *Router) startPatrolWatches(ctx context.Context, orgID string, aiService
 			log.Error().Err(err).Msg("Failed to initialize AI findings persistence")
 		}
 	}
-	if monitor != nil {
-		patrol.SetWatchHistory(patrolWatchHistory(monitor))
-		if owner := monitor.GetAlertManager(); owner != nil {
-			patrol.SetAlerts(owner)
-		}
-		if nm := monitor.GetNotificationManager(); nm != nil {
-			var alertLifecycle func(string, time.Time) alerts.NotificationOccurrenceLifecycle
-			if owner := monitor.GetAlertManager(); owner != nil {
-				alertLifecycle = owner.NotificationOccurrenceLifecycle
-			}
-			nm.SetOccurrenceLifecycleProvider(patrolFindingNotificationLifecycle(patrol.GetFindings(), alertLifecycle))
-			// Patrol can discard a loaded resolved finding in its first run.
-			// Persist its positive receipt fact before starting that run.
-			nm.ReconcileOccurrenceReceipts()
-		}
-	}
+	follow(monitor)
 
 	// Wire per-resource operator-state into the findings runtime so
 	// new findings raised against a resource the operator has
@@ -384,6 +372,33 @@ func (r *Router) startPatrolWatches(ctx context.Context, orgID string, aiService
 	}
 
 	patrol.StartWatches(ctx)
+}
+
+// pointPatrolAtMonitor connects Patrol's watches and findings to the alerts,
+// notifications and history of the monitor in use. A full reload builds a new
+// monitor, for example after a node was added, and stops the old one. A watch
+// that kept the old one would raise its alerts where nobody sees them.
+func pointPatrolAtMonitor(patrol *ai.PatrolService, monitor *monitoring.Monitor) {
+	if monitor == nil {
+		return
+	}
+	patrol.SetWatchHistory(patrolWatchHistory(monitor))
+	owner := monitor.GetAlertManager()
+	if owner != nil {
+		patrol.SetAlerts(owner)
+	}
+	nm := monitor.GetNotificationManager()
+	if nm == nil {
+		return
+	}
+	var alertLifecycle func(string, time.Time) alerts.NotificationOccurrenceLifecycle
+	if owner != nil {
+		alertLifecycle = owner.NotificationOccurrenceLifecycle
+	}
+	nm.SetOccurrenceLifecycleProvider(patrolFindingNotificationLifecycle(patrol.GetFindings(), alertLifecycle))
+	// Patrol can discard a loaded resolved finding in its first run.
+	// Persist its positive receipt fact before starting that run.
+	nm.ReconcileOccurrenceReceipts()
 }
 
 // organizationOpen is false while an organization is suspended or about to be
