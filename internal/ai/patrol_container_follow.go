@@ -98,6 +98,9 @@ func (f *patrolContainerFollower) moved(references []string, resources map[strin
 		// Two containers with one name leave open which one was meant.
 		if len(matches) == 1 {
 			moved[reference] = matches[0]
+			// An update that fails brings the old one back, maybe before the
+			// next look.
+			next[canonicalPatrolScopeToken(matches[0])] = patrolContainerIdentity{ResourceID: matches[0], HostID: old.HostID, Name: old.Name}
 		}
 	}
 	f.keep(next)

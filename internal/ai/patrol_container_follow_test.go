@@ -234,3 +234,19 @@ func TestPatrolFollowsALockOnItsOwnOnce(t *testing.T) {
 		t.Fatal("the old container lost its lock, and an update that is rolled back brings it back")
 	}
 }
+
+// A new image that turns out unhealthy is there for a moment, and then the
+// container it replaced comes back.
+func TestPatrolInstructionSurvivesAnUpdateThatIsRolledBack(t *testing.T) {
+	h := newWatchHarness(t)
+	h.resource = dockerContainerForFollow("radarr-1", "nas", "radarr")
+	objective := h.watch("Tell me if it stops running")
+	for _, id := range []string{"radarr-1", "radarr-2", "radarr-1"} {
+		h.resource = dockerContainerForFollow(id, "nas", "radarr")
+		h.now = h.now.Add(patrolContainerFollowInterval)
+		h.patrol.followContainers(h.now)
+		if now, _ := h.store.Get(objective.ID, h.now); now.Scope.ResourceIDs[0] != id {
+			t.Fatalf("the instruction is on %v, the container is %s", now.Scope.ResourceIDs, id)
+		}
+	}
+}
