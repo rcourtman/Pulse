@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "4aa4077237564a00ca630c77c0770e8c7f62f0f7",
+  "verified_at": "2026-12-25T01:35:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/patrolRoundsPresentation.ts",
+    "frontend-modern/src/types/api.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/patrolRoundsPresentation.ts": "7c8f636bfdb1c407c262b2bed27073cb1f7d93fb80e15430cb7843599f5e0951",
+    "frontend-modern/src/types/api.ts": "ce4a441a16d2ba159c50b73a93aff1d133bb1a883d84ca8d70c93a6d225aad31"
+  },
+  "routes": [
+    "/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "Two machines with an install that stopped halfway, as one entry under Needs you (rounds reply stubbed in the browser)",
+    "Installs finished in the list of what Patrol checks",
+    "No page errors or horizontal overflow on desktop and phone"
+  ],
+  "interactions": [
+    "Pressed Show all, then opened the entry to read what is wrong on each machine"
+  ]
+}

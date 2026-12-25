@@ -968,8 +968,8 @@ const AgentMachineActionsCell: Component<{
 
               <Show when={props.confirmingRemoval}>
                 <p class="px-2 pb-1.5 pt-1 text-[10px] leading-snug text-muted">
-                  Pulse will forget this machine. The agent stays installed until you run the
-                  uninstall command.
+                  Pulse will forget this machine and any Docker containers on it. The agent stays
+                  installed until you run the uninstall command.
                 </p>
               </Show>
             </div>

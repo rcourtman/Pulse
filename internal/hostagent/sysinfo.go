@@ -3,7 +3,6 @@ package hostagent
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -11,11 +10,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentstate"
+	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/hostmetrics"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/sensors"
@@ -76,18 +75,9 @@ func NewDefaultCollector() SystemCollector {
 	return &defaultCollector{}
 }
 
-const defaultCommandCancelReapGrace = 2 * time.Second
-
-var (
-	errCommandWaitAbandoned = errors.New("command did not exit after cancellation")
-	errCommandWedged        = errors.New("command previously hung after cancellation and has not exited")
-)
-
 type defaultCollector struct {
-	metrics         hostmetrics.Collector
-	cancelReapGrace time.Duration
-	wedgedMu        sync.Mutex
-	wedgedCommands  map[string]int
+	metrics  hostmetrics.Collector
+	commands boundedexec.Guard
 }
 
 // hostInfoWithContext and recoverHostInfo are seams so the Windows host-ID
@@ -229,7 +219,7 @@ func writePrivateAgentState(collector SystemCollector, filename string, data []b
 func (c *defaultCollector) CommandCombinedOutput(ctx context.Context, name string, arg ...string) (string, error) {
 	output := &lockedCombinedBuffer{}
 	err := c.runCommandCombinedOutput(ctx, output, name, arg...)
-	if errors.Is(err, errCommandWaitAbandoned) || errors.Is(err, errCommandWedged) {
+	if boundedexec.Unfinished(err) {
 		return "", err
 	}
 	return output.String(), err
@@ -246,7 +236,7 @@ func (c *defaultCollector) CommandCombinedOutputLimited(
 	}
 	output := &limitedCombinedBuffer{limit: maxBytes}
 	err := c.runCommandCombinedOutput(ctx, output, name, arg...)
-	if errors.Is(err, errCommandWaitAbandoned) || errors.Is(err, errCommandWedged) {
+	if boundedexec.Unfinished(err) {
 		return "", err
 	}
 	if output.Exceeded() {
@@ -255,123 +245,16 @@ func (c *defaultCollector) CommandCombinedOutputLimited(
 	return output.String(), err
 }
 
-func (c *defaultCollector) commandCancelGrace() time.Duration {
-	if c.cancelReapGrace > 0 {
-		return c.cancelReapGrace
-	}
-	return defaultCommandCancelReapGrace
-}
-
-// commandInvocationKey identifies one exact command line. Arguments are part of
-// the key so that one stuck ssh read does not stop reads from other hosts.
-func commandInvocationKey(name string, arg ...string) string {
-	return strings.Join(append([]string{name}, arg...), "\x00")
-}
-
-func (c *defaultCollector) isCommandWedged(key string) bool {
-	c.wedgedMu.Lock()
-	defer c.wedgedMu.Unlock()
-	return c.wedgedCommands[key] > 0
-}
-
-func (c *defaultCollector) incrementWedgedLocked(key string) {
-	if c.wedgedCommands == nil {
-		c.wedgedCommands = make(map[string]int)
-	}
-	c.wedgedCommands[key]++
-}
-
-func (c *defaultCollector) decrementWedgedLocked(key string) {
-	if c.wedgedCommands == nil {
-		return
-	}
-	if c.wedgedCommands[key] <= 1 {
-		delete(c.wedgedCommands, key)
-		return
-	}
-	c.wedgedCommands[key]--
-}
-
 func (c *defaultCollector) runCommandCombinedOutput(
 	ctx context.Context,
 	output io.Writer,
 	name string,
 	arg ...string,
 ) error {
-	key := commandInvocationKey(name, arg...)
-	if c.isCommandWedged(key) {
-		return fmt.Errorf("%w: %s", errCommandWedged, name)
-	}
-
-	grace := c.commandCancelGrace()
 	cmd := exec.CommandContext(ctx, name, arg...)
 	cmd.Stdout = output
 	cmd.Stderr = output
-	cmd.WaitDelay = grace
-
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	err := c.waitCommandWithGrace(ctx, key, name, grace, cmd.Wait)
-	if errors.Is(err, exec.ErrWaitDelay) {
-		// The command itself succeeded; only a child it left behind still held
-		// the output open.
-		return nil
-	}
-	return err
-}
-
-// waitCommandWithGrace prevents an un-reapable child process (such as a process
-// stuck in kernel uninterruptible sleep or a recursive-fault zombie after a GPU
-// driver Oops) from blocking the host report loop forever in waitid after SIGKILL.
-func (c *defaultCollector) waitCommandWithGrace(
-	ctx context.Context,
-	key string,
-	name string,
-	grace time.Duration,
-	waitFn func() error,
-) error {
-	type waitState struct {
-		finished  bool
-		abandoned bool
-	}
-	state := &waitState{}
-	waitCh := make(chan error, 1)
-
-	go func() {
-		err := waitFn()
-		c.wedgedMu.Lock()
-		state.finished = true
-		if state.abandoned {
-			c.decrementWedgedLocked(key)
-		}
-		c.wedgedMu.Unlock()
-		waitCh <- err
-	}()
-
-	select {
-	case err := <-waitCh:
-		return err
-	case <-ctx.Done():
-		// cmd.WaitDelay releases pipes a surviving grandchild holds open after one
-		// grace period. Allow it a second one to return before calling this stuck.
-		timer := time.NewTimer(2 * grace)
-		defer timer.Stop()
-		select {
-		case err := <-waitCh:
-			return err
-		case <-timer.C:
-			c.wedgedMu.Lock()
-			if state.finished {
-				c.wedgedMu.Unlock()
-				return <-waitCh
-			}
-			state.abandoned = true
-			c.incrementWedgedLocked(key)
-			c.wedgedMu.Unlock()
-			return fmt.Errorf("%w: command %s did not exit within %v after cancellation: %w", errCommandWaitAbandoned, name, 2*grace, ctx.Err())
-		}
-	}
+	return c.commands.Run(ctx, cmd)
 }
 
 type lockedCombinedBuffer struct {

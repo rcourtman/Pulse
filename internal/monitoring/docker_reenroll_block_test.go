@@ -92,3 +92,56 @@ func TestDockerRemovalBlockClearsOnFreshTokenReenroll(t *testing.T) {
 		}
 	}
 }
+
+// The order docs/UNIFIED_AGENT.md gives for switching an agent that already
+// reports the whole machine to Docker only: remove the machine, create a new
+// token, reinstall. Changing the options alone leaves the machine to go
+// offline, and a token created before the removal stays blocked.
+func TestSwitchToDockerOnlyNeedsRemovalThenFreshToken(t *testing.T) {
+	monitor := newTestMonitor(t)
+	monitor.config = &config.Config{}
+	monitor.hostTokenBindings = make(map[string]string)
+	monitor.removedHostAgents = make(map[string]time.Time)
+	base := time.Now().UTC().Add(-time.Hour)
+	oldToken := &config.APITokenRecord{ID: "token-old", CreatedAt: base}
+	earlierToken := &config.APITokenRecord{ID: "token-earlier", CreatedAt: base}
+
+	host, err := monitor.ApplyHostReport(hostRemovalLifecycleReport(
+		"machine-alpine-docker", "machine-alpine-docker", "agent-alpine", "alpine-docker", "linux", time.Now().UTC(),
+	), oldToken)
+	if err != nil {
+		t.Fatalf("host report: %v", err)
+	}
+	if _, err := monitor.ApplyDockerReport(reenrollBlockTestReport("agent-alpine", time.Now().UTC()), oldToken); err != nil {
+		t.Fatalf("docker report: %v", err)
+	}
+
+	later := time.Now().Add(time.Hour)
+	monitor.evaluateHostAgents(later)
+	if hosts := monitor.state.GetHosts(); len(hosts) != 1 || hosts[0].Status != "offline" {
+		t.Fatalf("hosts after the machine stopped reporting = %+v, want one offline", hosts)
+	}
+
+	if _, err := monitor.RemoveHostAgent(host.ID); err != nil {
+		t.Fatalf("remove machine: %v", err)
+	}
+	if hosts := monitor.state.GetDockerHosts(); len(hosts) != 0 {
+		t.Fatalf("Docker hosts after removing the machine = %+v, want none", hosts)
+	}
+	for _, token := range []*config.APITokenRecord{oldToken, earlierToken} {
+		if _, err := monitor.ApplyDockerReport(reenrollBlockTestReport("agent-alpine", time.Now().UTC()), token); err == nil {
+			t.Fatalf("report with %s was accepted, want it blocked", token.ID)
+		}
+	}
+
+	freshToken := &config.APITokenRecord{ID: "token-new", CreatedAt: time.Now().UTC().Add(time.Second)}
+	if _, err := monitor.ApplyDockerReport(reenrollBlockTestReport("agent-alpine", time.Now().UTC()), freshToken); err != nil {
+		t.Fatalf("docker report with a new token: %v", err)
+	}
+	if hosts := monitor.state.GetDockerHosts(); len(hosts) != 1 {
+		t.Fatalf("Docker hosts after reinstalling = %+v, want one", hosts)
+	}
+	if hosts := monitor.state.GetHosts(); len(hosts) != 0 {
+		t.Fatalf("hosts after reinstalling Docker-only = %+v, want none", hosts)
+	}
+}

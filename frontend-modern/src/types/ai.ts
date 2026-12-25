@@ -461,6 +461,9 @@ interface AICostProviderModelSummary {
   provider: string;
   model: string;
   input_tokens: number;
+  // Prompt-cache tokens, counted apart from input_tokens.
+  cache_creation_input_tokens?: number;
+  cache_read_input_tokens?: number;
   output_tokens: number;
   total_tokens: number;
   estimated_usd?: number;
@@ -542,6 +545,9 @@ export interface PatrolCostProjection {
   input_usd_per_mtok: number;
   output_usd_per_mtok: number;
   per_run_input_tokens: number;
+  // Prompt-cache tokens, counted apart from per_run_input_tokens.
+  per_run_cache_creation_input_tokens?: number;
+  per_run_cache_read_input_tokens?: number;
   per_run_output_tokens: number;
   per_run_source: PatrolCostPerRunSource;
   history_run_count: number;

@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "06feb46784dbae90f2201d7c4312e6f180c3bc40",
+  "verified_at": "2026-12-25T01:05:36Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/components/AI/AICostDashboard.tsx",
+    "frontend-modern/src/components/patrol/RunHistoryEntry.tsx",
+    "frontend-modern/src/types/ai.ts",
+    "frontend-modern/src/utils/aiPatrolCostPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "5d87d5cd3b3a14aafc7357656963a0ada51a8884fe278ce62a400b50717fb9f2",
+    "frontend-modern/src/components/AI/AICostDashboard.tsx": "64e50a01e38101827b44b88732153198433d49cedff092ce5a8376642d26f622",
+    "frontend-modern/src/components/patrol/RunHistoryEntry.tsx": "dce12df4d776aab0c840b953b8f0107e24abd9e5dbde25459fa04a7f00a6c90a",
+    "frontend-modern/src/types/ai.ts": "2fb54ada683a5944537a944442c4848331178900336d848d4c894341001f0dde",
+    "frontend-modern/src/utils/aiPatrolCostPresentation.ts": "0e518bebcb553e1acc253d60f489c7d532be53c5ab0bbee07d62d7e8d9e46240"
+  },
+  "routes": [
+    "/patrol/activity",
+    "/settings/pulse-intelligence/provider",
+    "/settings/pulse-intelligence/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Light theme on a real local Pulse server whose three manual Patrol runs used a fake OpenAI-compatible server reporting 40,000 prompt tokens per call, 32,000 of them cached",
+    "Provider Usage & Spend at 1440x900: Input 360,000, Output 4,500, Total 364,500 and $0.79 for gpt-4o",
+    "Provider Usage & Spend at 390x844: provider, model and spend shown, token columns hidden as before",
+    "Patrol history run at both sizes: Technical details show 81,000 tokens",
+    "Patrol model estimate at both sizes: about 80k tokens in (64k of them cached) and 1k out per run, about $0.17 a run, wrapping without overflow at 390 pixels"
+  ],
+  "interactions": [
+    "Opened Everything Patrol found, then History, selected a run, returned to History and opened its Technical details at both sizes",
+    "Opened Provider & Models and Patrol settings at both sizes with no page errors and no horizontal overflow"
+  ]
+}

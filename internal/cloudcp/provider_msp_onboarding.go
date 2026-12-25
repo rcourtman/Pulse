@@ -15,6 +15,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/onboarding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/portal"
 	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/registry"
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/licensing"
 )
@@ -45,6 +46,9 @@ func (s *onboardingStudy) until() time.Time {
 
 func onboardingEligible(cfg *CPConfig, now time.Time) bool {
 	if os.Getenv("CP_MSP_ONBOARDING_TELEMETRY") != "true" || mock.IsMockEnabled() {
+		return false
+	}
+	if config.TelemetryDisabledByDoNotTrack() {
 		return false
 	}
 	if v := os.Getenv("PULSE_TELEMETRY"); v != "" && v != "true" && v != "1" {

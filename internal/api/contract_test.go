@@ -16879,6 +16879,7 @@ func TestContract_ActionPlanJSONSnapshot(t *testing.T) {
 		"planHash":"sha256:f028ce06b9cb0f19d2c3dac041be5c904ceb60d55117f0c533f045bef48b4c02",
 		"preflight":{
 			"target":"vm:42",
+			"targetName":"web-42",
 			"currentState":"web-42 is warning",
 			"intendedChange":"Restart the VM",
 			"dryRunAvailable":false,

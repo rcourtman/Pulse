@@ -1696,28 +1696,28 @@ installed acceptance obligations remain separate.
 
 ### Report intake remains safe without unreleased documentation
 
-The bug and prerelease report forms carry their collection and attachment
-precautions in the form itself. A branch-tip troubleshooting link must not be
-needed to understand the advice for an installed release. Keep live API and
-guest-agent checks distinct from downloading an already displayed result;
+The bug form carries its collection and attachment precautions in the form
+itself, in the visible introduction. It stays short: specialist questions live
+in `docs/ISSUE_TRIAGE.md` for a maintainer to ask when a report needs one. A
+branch-tip troubleshooting link must not be needed to understand the advice for
+an installed release. Keep live API and guest-agent checks distinct from downloading an already displayed result;
 never request another run during backup freeze/thaw or an unresponsive-host
 incident merely to file a report. Existing observations and the original
 sequence remain valid evidence.
 
-Both forms require local privacy review even for exports labelled sanitized,
-and warn against attaching credentials, session cookies, secret URLs, private
+The bug and feature forms require local privacy review even for exports labelled
+sanitized, and warn against attaching credentials, session cookies, secret URLs, private
 host/network or personal details, configuration files and raw request exports.
 Removing or pinning a documentation link must not remove those precautions or
-turn evidence fields into mandatory live checks. The existing optional
-attachment fields are `logs` in the bug form and `evidence` in the prerelease
-form; their common label is "Logs, screenshots, or diagnostics". The form
-parsing controls in
+turn evidence fields into mandatory live checks. The bug form's optional
+attachment field is `logs`, labelled "Logs, screenshots, or diagnostics". The
+form parsing controls in
 `scripts/release_control/release_promotion_policy_test.py` and the existing
 community intake tests preserve this installed-version-safe behaviour; they
 are source checks, not native diagnostic, guest-thaw or release acceptance.
 
 The connected report-form regression in
-`frontend-modern/src/utils/__tests__/docsLinks.test.ts` also checks both forms
+`frontend-modern/src/utils/__tests__/docsLinks.test.ts` also checks the bug form
 for self-contained safety/privacy text and rejects candidate or branch-tip
 documentation links. Repository documentation drift and issue-triage controls
 retain their independent intake and runtime-link checks.
@@ -3553,6 +3553,21 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    worker count. The verified dual-SHA Pro path must stage its five archives
    directly from the precompiled public-agent and Pro-server payloads; it must
    not build, sign, and then discard a complete public release packet first.
+   A public server archive carries the agent, privileged helper and action
+   runner for its own platform only. The in-app updater of the installed
+   version unpacks the whole archive, often into a RAM-backed `/tmp`, so other
+   platforms' agents exhaust a 1 GB container. `validate-release.sh` rejects
+   them. The running server fetches other platforms from the same release, for
+   which every agent, including macOS, is published as a bare signed asset.
+   When it cannot, `scripts/install.sh` and `scripts/install.ps1` name the missing
+   file and link to the server's own guide for adding it from the complete archive.
+   `pulse-v<version>.tar.gz` stays complete for offline use, and
+   `install.sh --archive` installs the server for the host's platform from it, after a disk space
+   check that grows with the archive. `validate-release.sh` requires every bare agent file and the
+   server binaries in the complete archive. Pro archives stay
+   complete unless the Pro build sets
+   `PULSE_RELEASE_PLATFORM_ONLY_PRO_ARCHIVES=true` and gives its image build a
+   complete archive of the same agents.
    Container qualification must consume the verified immutable candidate
    archives through `scripts/prepare-release-container-context.sh`, assemble
    the prebuilt runtime, agent, and provider control-plane targets without
@@ -3587,14 +3602,25 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    architecture-bound payload unit; cross-archive deduplication must allow
    those three files to differ while continuing to reject drift in every
    universal agent, installer, and script input.
+   Images keep every agent for use without network access. When the server
+   archives omit them, the preparer adds them from the universal archive of the
+   same candidate and requires files present in both to be identical.
+   Before publication, `scripts/validate-release.sh` requires every bare agent,
+   helper and runner file to be non-empty, listed once in `checksums.txt`, and
+   accompanied by its `.sha256`, `.sig` and `.sshsig` files.
+   For every edition, updating an existing server with `install.sh --archive`
+   takes the version from the archive name and does not need GitHub. A Community
+   server that already runs that version gets the menu, whose reinstall also
+   repairs the service file. With a renamed archive and no `--version`, Pulse Pro is refused and a Community
+   server gets the update menu.
    The container payload must validate the three Windows no-extension aliases
    against their exact `.exe` targets and then omit them, because the image
    recreates those aliases deterministically and the immutable payload
    manifest remains regular-file-only.
    Each alias is a three-member delivery contract: the extensionless binary,
    `.sig`, and `.sshsig` paths must resolve respectively to the signed `.exe`,
-   `.exe.sig`, and `.exe.sshsig` files. Server archives must create those
-   aliases only after signing the complete cross-platform payload, and both
+   `.exe.sig`, and `.exe.sshsig` files. Archives that carry the Windows
+   agents must create those aliases only after signing the payload, and both
    source-built and exact-candidate images must recreate and qualify all three;
    otherwise the download handler rejects the local Windows agent and falls
    through to a release asset with the wrong filename identity.

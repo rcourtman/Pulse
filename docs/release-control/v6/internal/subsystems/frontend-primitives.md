@@ -2004,6 +2004,9 @@ squeezing the figures out of the card. `DisksCard.test.tsx` covers both
 readings and SharedPrimitives.guardrails.test.ts pins the branch and the drawer
 wiring.
 
+A mount listed without capacity, such as a ZFS pool whose `zpool` is stuck, reads
+"Usage unavailable" with no percentage and no bar.
+
 ### Retained RAID state
 
 RaidCard takes the same optional `lastKnownReason`, and the machine drawer
@@ -5761,6 +5764,10 @@ resolves late` in
 
 The command palette offers Software updates only where `isFeatureAvailable('softwareUpdates')` shows the page. `ActionReviewDialog` takes an optional `confirmLabel`. With it, one press approves and runs the reviewed plan, and the label names what will happen. Without it, approving and running stay separate steps.
 
+`stores/patrolUpdates.ts` is the one source for what Patrol decided about an update. Software updates and the Docker table read it, so they share a request, and it asks only where somebody has an update schedule. `features/patrol/patrolUpdateHold.ts` owns the wording. While Patrol holds back, checks or has stopped an update, the page says why and links to Patrol, and its install button is secondary. The button stays available, because installing by hand is the person's own decision.
+
+When a package report has `needsRepair`, Software updates files the machine under unverified reports with the repair commands, whatever its count, and offers no install. A missing `needsRepair` says nothing about the package manager's health.
+
 Settings > Infrastructure shows optional package checks in a collapsed disclosure and on the individual agent. Local instructions for turning checks on and off remain available independently of the feature release stage. The shell shows no APT upgrade warning.
 
 - Unattended Pulse Pro Settings UI (2026-11-30): `UpdatesSettingsPanel`, `useSystemSettingsState`, `useSettingsSystemPanels`, `types/config.ts`, and `updatesPresentation.ts` now support activated Pulse Pro in-app overnight updates on Stable and Preview, track `autoUpdateProConsent` and `autoUpdateEnvLocked`, keep dormant Pro configs off until explicitly opted in, show Pulse Pro's built-in overnight schedule note when active, omit auto-update fields on unrelated saves under `PULSE_DISABLE_AUTO_UPDATE`, and explain `env_disabled`, `pro_not_activated`, and `binary_not_writable` states clearly.
@@ -6990,6 +6997,16 @@ too. Every read of the clock returns the wall clock; the 30-second tick only
 tells readers to re-read, so a cell that mounts between ticks never measures
 from a stale time and a timestamp from the last few seconds never reads as a
 future time.
+Times Pulse compares or sends follow the same clock. Memory freshness
+(`memoryObservation.ts`), the Patrol model check's age
+(`AIModelSelectionSection.tsx`, whose failed-check stamp in
+`useAISettingsState.ts` is server time too) and the discovery scan's age use
+`getServerNow` or `useRelativeTimeNow`, because a browser clock a few seconds
+slow turned fresh memory readings into "Freshness unknown". The server
+offset is ignored below 2.5 seconds, so memory accepts a reading up to 5 seconds
+ahead of the server clock; one further ahead still has no credible time.
+Memory presentation reads `useServerClockOffsetMs`, so rows drawn before the
+first server time are judged again when it arrives.
 Future times have their own formatter. `formatRelativeTime` is past-only: it
 reads a time ahead of `now` as "just now" (compact) or "0s ago", which is right
 for clock skew on something already observed and wrong for an expiry, a
@@ -12570,3 +12587,24 @@ message. No primitive changed. Proof: `stores/__tests__/updates.test.ts`.
 that only contain its letters, so Enter after "apt" opens Software updates and not the Map.
 
 Proof: `components/shared/__tests__/CommandPaletteModal.test.tsx`.
+
+### The remote commands dialog names its agent (25 December 2026)
+
+`EnableRemoteCommandsDialog` sends the agent ID of the machine's own record with its token request,
+and falls back to the ID its caller gives. Its steps, wording and permissions do not change.
+Proof: `components/shared/__tests__/EnableRemoteCommandsDialog.test.tsx`.
+
+
+### Usage telemetry locked by DO_NOT_TRACK (24 December 2026)
+
+The General settings telemetry row takes the name shown by its
+`EnvironmentLockBadge` from the settings state, so the badge reads
+`DO_NOT_TRACK` or `PULSE_TELEMETRY` according to which one locks the switch.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+The Proxmox node table shows a **Maintenance** badge beside the node name. On phones
+it is a spanner icon with the same accessible text, so the row stays one line high. The node drawer's Manage tab says that alerts are paused until
+maintenance ends in Proxmox. Both only report state and add no control. Proof:
+`features/proxmox/__tests__/ProxmoxNodesTable.test.tsx`,
+`components/Workloads/NodeDrawer.test.tsx`.

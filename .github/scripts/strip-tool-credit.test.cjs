@@ -94,6 +94,41 @@ test('does not write clean text or empty a comment', async () => {
   }
 });
 
+test('a comment deleted before the job runs is nothing to clean', async () => {
+  for (const [eventName, payload] of [
+    ['issue_comment', { comment: { id: 8 } }],
+    ['pull_request_review_comment', { comment: { id: 8 }, pull_request: { number: 9 } }],
+  ]) {
+    const run = harness(eventName, payload, {});
+    let calls = 0;
+    run.args.github = {
+      request: async () => {
+        calls += 1;
+        throw Object.assign(new Error('Not Found'), { status: 404 });
+      },
+    };
+    await cleanEvent(run.args);
+    assert.deepEqual(run.failures, []);
+    assert.equal(calls, 1);
+  }
+});
+
+test('other request failures still fail the job', async () => {
+  for (const [eventName, payload, status] of [
+    ['issue_comment', { comment: { id: 8 } }, 403],
+    ['issue_comment', { comment: { id: 8 } }, 500],
+    ['pull_request', { pull_request: { number: 9 } }, 404],
+  ]) {
+    const run = harness(eventName, payload, {});
+    run.args.github = {
+      request: async () => {
+        throw Object.assign(new Error('refused'), { status });
+      },
+    };
+    await assert.rejects(cleanEvent(run.args), { status });
+  }
+});
+
 test('an unsupported event fails without a request', async () => {
   const run = harness('push', {}, {});
   await cleanEvent(run.args);

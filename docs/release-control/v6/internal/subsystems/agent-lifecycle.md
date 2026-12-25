@@ -10974,6 +10974,9 @@ security-privacy contracts own the authoritative behavior and proof.
 The same separation holds when SSO login withdraws roles that a removed group
 role mapping had saved: only the human principal's role list changes, and no
 agent token, enrollment, command session, or report identity is touched.
+A sign-in that reads missing username, email or groups claims from the
+provider's userinfo endpoint is the same kind of change: it completes a human
+sign-in and never contacts, enrolls or authorizes an agent.
 
 ### Resource monitoring policy does not mutate agent lifecycle
 
@@ -12894,6 +12897,12 @@ back to `balloon.current`/`balloon.maximum`. Collection remains strictly
 read-only with no VM lifecycle or configuration authority. Verified by
 `TestCollectLibvirtInventoryUsesReadOnlyBoundedBulkStats`.
 
+A VM without a balloon stats period keeps the reading taken at boot, and
+`balloon.last-update` stops moving. The agent leaves out the three guest counters when
+that time is zero or more than five minutes from the collection time, so the server
+shows the VM's size without a use. A libvirt that reports no time keeps its counters.
+Verified by `TestParseLibvirtDomainStatsDropsStaleBalloonStats`.
+
 
 ### Native DNS resolution availability checks (24 November 2026)
 
@@ -13223,12 +13232,22 @@ unchanged.
 ### A stuck command cannot stop host reports (24 December 2026)
 
 A process stuck in the kernel can outlive SIGKILL, so waiting for it could block the
-report loop for good. `defaultCollector` in `internal/hostagent/sysinfo.go` stops
-waiting four seconds after a command's context ends. It skips that exact command
+report loop for good. Every helper program a host report waits for runs through
+`internal/boundedexec`: smartctl, zpool, zfs, ceph, sensors, mdadm, sysctl, custom
+sensors, and everything `defaultCollector` in `internal/hostagent/sysinfo.go` runs. It
+stops waiting four seconds after a command's context ends. It skips that exact command
 line until the stuck process exits, so stuck processes do not pile up and the same
-tool still works with other arguments. A stuck `nvidia-smi` is logged
-once, and GPU readings return by themselves. Proof: `internal/hostagent/sysinfo_test.go`,
-`internal/hostagent/agent_sensors_test.go`.
+tool still works with other arguments. For smartctl the disk counts instead of the
+arguments, and one report waits for at most one stuck disk; the others are read from the
+next report on. The agent logs a warning when a command gets stuck and a line when it is
+back.
+
+What a stuck tool leaves out is unavailable, never healthy or zero. A stuck disk stays
+listed with its identity, health `UNKNOWN` and an unavailable temperature. A pool whose
+`zpool list` does not answer is listed without capacity instead of with the usage of its
+datasets, which leaves out volumes. Alerts for both hold. Proof:
+`internal/boundedexec/boundedexec_test.go`, `internal/hostagent/stuck_tools_test.go`,
+`internal/hostmetrics/zfs_test.go`, `internal/sensors/collector_test.go`.
 
 ### The typed helper's update memory (24 December 2026)
 
@@ -13307,3 +13326,83 @@ for nothing. Proof: `patrol_updates_test.go`.
 `internal/api/patrol_updates.go` reads `HostPackageUpdateSupportForOrganization` before it offers a
 schedule, and asks the agent for nothing. The refusal at dispatch stays. Proof:
 `patrol_updates_test.go`.
+
+### Repairing a live agent keeps its record (25 December 2026)
+
+An ordinary install token continues an existing record only once that record has gone quiet around
+the time the token was made, which keeps cloned machines apart. Agent Doctor and the remote commands
+dialog replace the token of an agent that still reports, so their token names that agent.
+`staleHostIdentityForReenrollment` drops only the silence check, and only for that record. Machine
+ID, hostname, report address, identity conflict and the unused token are still checked, and so are
+the network cards, because a clone can share all of the others. A clone that reports no card cannot
+be told apart. Agent Doctor shows a repair command only with a token made
+for that agent. Proof: `TestIssue1748RepairTokenKeepsTheLiveAgentsRecord` and
+`InfrastructureAgentDoctorPage.test.tsx`.
+
+### Update status while a container is replaced (25 December 2026)
+
+`internal/api/patrol_updates.go` shares its words for a missing resource with Patrol. Agents are
+asked for nothing new.
+
+
+### Setup commands and scan ages follow the server clock (25 December 2026)
+
+`useNodeModalState.ts` reuses a copied Proxmox setup command only while its token is valid by the
+server's clock, so a slow browser no longer hands out an expired one. The discovery scan's age in
+`InfrastructureSourceManager.tsx`, and the start and result times that
+`useInfrastructureDiscoveryRuntimeState.ts` stamps when the server sends none, use the same clock.
+Token lifetime and scanning are unchanged. Proofs: `useNodeModalState.guidedSetup.test.ts`,
+`InfrastructureSourceManager.test.tsx`, `useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### Assistant responses carry cached token counts (25 December 2026)
+
+`internal/api/ai_handlers.go` adds optional cached token counts to the Assistant execute and
+stream results. What agents report and how they install, enrol and update are unchanged.
+
+### New agents while Pulse cannot resolve their names (25 December 2026)
+
+Agents that register at the same moment no longer wait for each other's dead addresses
+(`internal/api/configapi/config_setup_handlers.go`), so each is answered within the 15 seconds an
+agent waits. When DNS is too slow, Pulse answers 503: after a check the agent leaves its Proxmox
+credentials alone, and it repeats a registration. An agent that gives up while Pulse is still
+contacting addresses is not registered in its absence. Proof: `auto_register_slow_network_test.go`.
+
+### Usage telemetry locked by DO_NOT_TRACK (24 December 2026)
+
+Locking usage telemetry through `DO_NOT_TRACK` in
+`internal/api/system_settings.go` changes only the server's own usage
+telemetry. It changes no agent enrolment, command, update or report behaviour.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+The state comes from the Proxmox API, not from the Pulse agent. Agent enrolment,
+commands, updates and reports are unchanged.
+
+### Reporting an unfinished install (25 December 2026)
+
+The report field `packageUpdates.needsRepair` says that a package is only partly installed, which
+APT's count of waiting updates does not show. A machine's own report reads `/var/lib/dpkg/status`
+under the permission for package update checks and runs no further command. For an LXC container
+the node's agent runs `dpkg --audit`, which was already in its catalog. The field is left out when
+nothing could be read, and by older agents. While it is set, the agent looks again after 5
+minutes. Installs keep their own health checks. Proofs: `package_repair_test.go`,
+`container_package_updates_test.go`.
+
+### Agents for other platforms come from the release (24 December 2026)
+
+A public server archive installs only its own platform's agent, helper and action
+runner. For other platforms, the download endpoints in `internal/api/unified_agent.go`
+fetch the bare signed asset of the server's own release, and skip local agents, helpers
+and runners left by another release. Installers first check a download with a `HEAD`
+request limited to 10 or 30 seconds, so the server answers it from the asset's published
+checksum and signatures, without fetching the binary. A server without access to GitHub needs the agents
+from the universal archive once per server update. Docker images carry them all.
+When the server has no usable copy and GitHub does not deliver one, the response carries
+`X-Pulse-Agent-Unavailable: release-fetch-failed`. `scripts/install.sh`,
+`scripts/install.ps1` and `internal/agentupdate` compare that fixed code and print their
+own steps; they never print text from the server. A `HEAD` gets this answer within 7
+seconds when GitHub cannot be reached or stops responding, because `install.ps1` waits 10. The
+server installer says when agents for other platforms have to come from GitHub. Agents left by an
+earlier version do not count as installed.
+Proof: `unified_agent_more_test.go`, `unified_agent_offline_preflight_test.go`,
+`update_http_test.go`, `build_release_assets_test.go`.

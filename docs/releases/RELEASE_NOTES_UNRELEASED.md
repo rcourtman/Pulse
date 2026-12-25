@@ -2,7 +2,7 @@
 
 ## Highlights
 
-- **New in Preview: Software updates.** See pending package updates and container image changes in one place, with security updates marked. Serious holes in common software are now found faster than ever, many of them with the help of AI, so knowing which machines are behind matters more than it used to. That is why this page exists. Checks are optional: you turn them on or off for each Debian or Ubuntu machine with one command, and they never install anything. If you also allow remote commands on a machine, you can install its updates from the page, one machine at a time, after you confirm. You can get an alert when security updates are waiting.
+- **New in Preview: Software updates.** See pending package updates and container image changes in one place, with security updates marked. Serious holes in common software are now found faster than ever, many of them with the help of AI, so knowing which machines are behind matters more than it used to. That is why this page exists. Checks are optional: you turn them on or off for each Debian or Ubuntu machine with one command, and they never install anything. If you also allow remote commands on a machine, you can install its updates from the page, one machine at a time, after you confirm. You can get an alert when security updates are waiting. For now only alpha and beta builds show the page.
 - **Patrol can keep machines and containers updated (Pro).** Choose which ones and when. Patrol installs one at a time, checks for 15 minutes that everything still works, and stops and tells you if something broke. **Update now** starts it straight away. It is off until you turn it on. See [the Patrol guide](../AI.md#let-patrol-install-updates).
 - A VM no longer sends a memory alert only because Proxmox counts its cached memory as used.
 - **New in Preview: Summary.** One page that says what needs you, worst first, then shows each system as a card with its load and what runs on it, plus backups, checks, disk health and the fullest storage. Alpha and beta builds show it at the left of the navigation. The Map has moved there too: open **Summary**, then **Map**. Links to `/map` still work. To open Pulse on Summary, choose **Make this my start page**.
@@ -28,20 +28,44 @@ This applies if you come to v6.12.0 with Linux agents older than v6.11.0. Those 
 
 Most of these come from corrected readings in v6.12.0, so a change right after the update does not usually mean something new has gone wrong. Pulse does not rewrite stored history, so some charts show a step at the update.
 
+#### Proxmox and backups
+
+- **More backups may show as failed or need attention.** Pulse showed some failed backups as unknown, for example when Proxmox could not get a lock. A guest whose last backup failed could still read **Protected** for up to a week. A backup that Proxmox Backup Server found damaged now says **Verify failed**, not **Unverified**. The problem may be older than the update.
+- **Backup and snapshot alerts may start for single VMs and containers.** If you had turned them on for one guest but left the default off, Pulse ignored that setting. It now works, so those alerts will arrive. Check each guest in **Alerts → Thresholds**.
+- **A failed push sync job on Proxmox Backup Server now raises an alert.** Pulse did not see these jobs before. If one is already failing, the alert appears after the update and your second copy may be out of date.
+- **Pulse no longer calls backups missing when Proxmox hides them from its login.** It says it cannot read their history. This mostly affects read-only tokens. Backups Pulse reads from its own Proxmox Backup Server connection still count.
+- **Some Proxmox VMs stop sending memory alerts.** Pulse no longer alerts on a reading that can count cached memory as used. Open **Alerts → Thresholds → Proxmox** to see which VMs, or to keep the old behaviour.
+- **Disk activity may change for VMs that run a Pulse agent.** The reading now comes from the agent, so it includes passed-through disks that Proxmox does not count. If you turned on a Disk I/O alert for such a VM, it now uses this reading. Containers and VMs without an agent are unchanged.
+- **Ceph health may appear for the first time.** Pulse could not read some Ceph clusters that run an object gateway or RBD mirror.
+
+#### Storage and disks
+
+- **More storage may be listed under Attention.** The filter now includes storage with an open alert, such as a nearly full pool. Pulse used to list it as healthy.
+- **Growth (24h) may change or show a dash.** It showed only part of the change over the day. It now shows all of it, and shows a dash until there is nearly a full day of history.
+- **LVM and btrfs storage no longer shows the health of an unrelated ZFS pool.** Storage switched off in Proxmox shows **Disabled**, not **Offline**.
+- **Some disks may read a few points fuller.** Pulse left out space that the filesystem holds back, so a disk could show 91% in a table while its alert said 93%. Both now show the higher figure. The alert has not changed.
+- **Pulse no longer reads SMART health from NVMe volumes attached over a network.** Check their health on the storage server that provides them. This starts once the agent on that Linux machine has updated.
+- **Two kinds of false alert close by themselves.** One said an NVMe drive had no spare capacity left when the drive does not track it. The other stayed open after you removed a machine's last software RAID array. Both close once the agent on that machine has updated.
+
+#### Docker and Kubernetes
+
 - **Docker memory may read higher, and new memory alerts may appear.** On hosts that use cgroup v1, which includes older Linux versions and some NAS systems, Pulse left out shared memory. A container at 89% of its limit could read 1%. The new reading is the correct one, so a new alert means the container really is close to its limit. Raise the limit, or change the threshold in **Alerts → Thresholds**. This starts once the agent on that host has updated.
 - **Restart loop alerts may appear for containers that never raised one.** Pulse missed a loop that began after someone restarted the container by hand.
-- **TrueNAS memory, network and disk readings may jump.** On SCALE 23.10 to 24.10, memory read about 100% used, network traffic read 125 times too low and disk activity was empty. On CORE and SCALE 22, network traffic read 8 times too high.
-- **More Proxmox backups may show as failed.** Pulse showed some failed backups as unknown, for example when Proxmox could not get a lock.
-- **A failed push sync job on Proxmox Backup Server now raises an alert.** Pulse did not see these jobs before. If one is already failing, the alert appears after the update and your second copy may be out of date.
-- **LVM and btrfs storage no longer shows the health of an unrelated ZFS pool.** Storage switched off in Proxmox shows **Disabled**, not **Offline**.
-- **Ceph health may appear for the first time.** Pulse could not read some Ceph clusters that run an object gateway or RBD mirror.
-- **Pulse no longer reads SMART health from NVMe volumes attached over a network.** Check their health on the storage server that provides them. This starts once the agent on that Linux machine has updated.
-- **Some Proxmox VMs stop sending memory alerts.** Pulse no longer alerts on a reading that can count cached memory as used. Open **Alerts → Thresholds → Proxmox** to see which VMs, or to keep the old behaviour.
-- **Reminders for an open alert may arrive twice as often.** Pulse skipped every second reminder while alert grouping was on. They now follow the cooldown in **Alerts → Schedule**. The update keeps your setting, which is 5 minutes if you never changed it. Raise it if you want fewer. New installs start at one hour.
-- **Port checks show faster response times.** Earlier times included about 250 ms of Pulse's own waiting.
-- **Some disks may read a few points fuller.** Pulse left out space that the filesystem holds back, so a disk could show 91% in a table while its alert said 93%. Both now show the higher figure. The alert has not changed.
 - **Kubernetes may list different pods that need attention.** Failed attempts of a Job that later completed are no longer shown. Once the Kubernetes agent has updated, a pod stuck while being deleted counts too, and stuck pods say why.
+
+#### TrueNAS
+
+- **TrueNAS memory, network and disk readings may jump.** On SCALE 23.10 to 24.10, memory read about 100% used, network traffic read 125 times too low and disk activity was empty. On CORE and SCALE 22, network traffic read 8 times too high. Systems with a bridge, bond or VLAN also counted the same traffic twice or more.
+- **Read-only datasets no longer show as a problem.** Replication targets are normally read-only. Locked and unmounted datasets are still reported.
+
+#### Alerts, history and Patrol
+
+- **Reminders for an open alert may arrive twice as often.** Pulse skipped every second reminder while alert grouping was on. They now follow the cooldown in **Alerts → Schedule**. The update keeps your setting, which is 5 minutes if you never changed it. Raise it if you want fewer. New installs start at one hour.
 - **Some alerts are worded differently.** For containers, "exited with code 137" replaces "is Exited (137) 4 minutes ago". TrueNAS alerts no longer contain HTML tags. Update any filter or automation that matches the old text.
+- **History charts may show gaps.** When storage, a disk or a machine stopped answering, Pulse often stored 0% or repeated the last value. It now leaves a gap. History from before the update keeps the old values until it expires.
+- **Patrol may report problems you have not seen before.** Its everyday checks name disks that failed their health test, ZFS pools that are degraded or faulted, and Kubernetes nodes that are not ready. The problem may be older than the update.
+- **Machines cloned from one image may now appear separately.** If the image already had the Pulse agent installed, Pulse could show the clones as one machine whose readings switched between them. Clones with different hostnames each get their own row once both have reported again.
+- **Port checks show faster response times.** Earlier times included about 250 ms of Pulse's own waiting.
 
 ### What moved in v6.12.0
 
@@ -54,17 +78,19 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 
 This release makes updates safer, but the version you already run carries out the update to this one. Take a [full backup](https://github.com/rcourtman/Pulse/blob/v6.11.0/docs/MIGRATION.md#full-state-recovery) first.
 
-- **Containers with about 1 GB of memory:** an update started inside Pulse can still freeze the container. Follow the [low-memory update steps](https://github.com/rcourtman/Pulse/blob/v6.11.0/docs/AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host) instead.
+- **Containers with about 1 GB of memory:** the Community update is now about a fifth of its earlier size, so an update started inside Pulse should finish. On Pulse Pro it can still freeze the container. Follow the [low-memory update steps](https://github.com/rcourtman/Pulse/blob/v6.11.0/docs/AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host) instead.
 - **Pulse data inside `/opt/pulse`:** do not use **Roll back** while v6.11.0 or earlier is running. It can delete your settings and history. The usual `/etc/pulse` folder is not affected.
-- **Slow connections:** an update that takes more than about 5 minutes to download can fail, which leaves the old version running. Update once with the server installer.
+- **Slow connections:** a download that takes more than about 5 minutes can fail, which leaves the old version running. This now needs a connection slower than about 0.25 MB per second, or 1 MB per second on Pulse Pro. Update once with the server installer.
 - **Docker hosts:** let the Pulse agent update before you update containers from Pulse. The new agent restores most containers that an older agent left half updated. If one is still stopped, start it by hand.
+- **Community servers without GitHub access:** the download for one platform now carries only the agent for that platform. If you monitor other platforms, use the complete archive `pulse-v6.12.0.tar.gz` with the server installer. It needs about 2 GB of free disk space.
 - **Agents that stay on an old version:** run the command from **Agent Doctor** once on that machine. This applies mostly to Windows and to Linux agents that use the privileged helper.
 
 ### Sign-in and permission changes in v6.12.0
 
-Most people don't need to do anything. Check these if you use a sign-in proxy, API tokens or automation.
+Most people don't need to do anything. Check these if you use single sign-on, a sign-in proxy, API tokens or automation.
 
 - **Reverse proxy sign-in without the admin role is limited like any other user.** This only applies if you set `PROXY_AUTH_ROLE_HEADER`. People without the admin role no longer reach user management, audit logs or reports through the proxy. To give someone that access, add them to the group named in `PROXY_AUTH_ADMIN_ROLE`, or make them an administrator in Pulse if you use its roles.
+- **People may get different access at their next single sign-on (OIDC) sign-in, including administrator.** Some providers send a person's groups or email separately from the sign-in token. Pulse did not read them there before, and now it does. A group mapping that never worked can start to give its role, and people Pulse used to turn away may get in. Before you update, open **Settings → Security → Single Sign-On** and check the groups mapped to each role, above all `admin`, and the allowed groups, domains and emails.
 - **A new address needs its password again.** When you change the address of a TrueNAS or vCenter connection, or the issuer of a single sign-on provider, enter its password, API key or client secret again. Connections you leave alone keep working. Scripts that change an address must send the secret too.
 - **API tokens that expire can do less.** They can't change single sign-on providers, and a token they create expires no later than they do. For automation that manages sign-in, use a full-access token without an expiry date. Agents you have already installed keep working.
 - **More agent commands ask for approval.** A command that contains `$` outside single quotes now waits for you, even when it only reads. Approve it in **Alerts → Actions**, or write the value out in full.

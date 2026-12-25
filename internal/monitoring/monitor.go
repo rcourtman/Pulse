@@ -1340,6 +1340,7 @@ type Monitor struct {
 	mockUnifiedViewFixtureAt       time.Time // fixture freshness the published view was built from
 	mockUnifiedViewValid           bool
 	pveClients                     map[string]PVEClientInterface
+	pveHAStatusFailures            pveHAStatusFailures
 	agentProxyTransportFactory     func(agentID, target string) http.RoundTripper
 	pveGuestPublicationMu          sync.RWMutex             // Orders guest/backup publication with connection/runtime replacement and retirement.
 	pveGuestPolls                  map[string]*pveGuestPoll // Guarded by m.mu; canceled cycles retain ownership until completion unless the binding ends.
@@ -3928,6 +3929,8 @@ func nodeFromReadStateView(view *unifiedresources.NodeView) models.Node {
 		IsClusterMember:              view.IsClusterMember(),
 		ClusterName:                  view.ClusterName(),
 		ClusterID:                    view.ClusterID(),
+		HAMaintenance:                view.HAMaintenance(),
+		HAState:                      view.HAState(),
 		PendingUpdates:               view.PendingUpdates(),
 		PendingUpdatesCheckedAt:      view.PendingUpdatesCheckedAt(),
 		PendingUpdatesStatus:         view.PendingUpdatesStatus(),

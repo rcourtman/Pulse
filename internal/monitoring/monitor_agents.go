@@ -4088,6 +4088,12 @@ func hostTokenEnrolledElsewhere(tokenRecord *config.APITokenRecord, hosts []mode
 // monitoring-only token never records that binding, so CanBindInstallToken
 // holds for its whole life. Once it is another host's credential it must not
 // inherit a stopped machine's identity, and the remote config stored under it.
+//
+// A token made to repair one agent names it. The agent usually still reports,
+// and the command can be run much later, so that one record need not be silent
+// (#1748). Because it may be live, a clone with the same machine ID and hostname
+// is told apart by its network cards. Every other check applies to it, and other
+// records follow the ordinary rule.
 func staleHostIdentityForReenrollment(report agentshost.Report, tokenRecord *config.APITokenRecord, hosts []models.Host) string {
 	if tokenRecord == nil || tokenRecord.CreatedAt.IsZero() {
 		return ""
@@ -4106,6 +4112,7 @@ func staleHostIdentityForReenrollment(report agentshost.Report, tokenRecord *con
 		return ""
 	}
 
+	repairID := strings.TrimSpace(tokenRecord.Metadata[agenttokens.RepairAgentIDMetadataKey])
 	var candidateID string
 	for _, candidate := range hosts {
 		if strings.TrimSpace(candidate.MachineID) != machineID ||
@@ -4116,6 +4123,10 @@ func staleHostIdentityForReenrollment(report agentshost.Report, tokenRecord *con
 		candidateReportIP := strings.TrimSpace(candidate.ReportIP)
 		if reportIP != "" && candidateReportIP != "" && !strings.EqualFold(reportIP, candidateReportIP) {
 			continue
+		}
+		if repairID != "" && strings.TrimSpace(candidate.ID) == repairID &&
+			!otherNetworkCards(hostNetworkCards(candidate.NetworkInterfaces), reportNetworkCards(report.Network)) {
+			return repairID
 		}
 		if candidate.LastSeen.After(tokenRecord.CreatedAt.Add(hostAgentHealthWindow(candidate.IntervalSeconds))) {
 			continue
@@ -4130,6 +4141,22 @@ func staleHostIdentityForReenrollment(report agentshost.Report, tokenRecord *con
 		candidateID = matchedID
 	}
 	return candidateID
+}
+
+func hostNetworkCards(network []models.HostNetworkInterface) []string {
+	interfaces := make([]unifiedresources.NetworkInterface, 0, len(network))
+	for _, card := range network {
+		interfaces = append(interfaces, unifiedresources.NetworkInterface{Name: card.Name, MAC: card.MAC})
+	}
+	return dockerNetworkCards(interfaces)
+}
+
+func reportNetworkCards(network []agentshost.NetworkInterface) []string {
+	interfaces := make([]unifiedresources.NetworkInterface, 0, len(network))
+	for _, card := range network {
+		interfaces = append(interfaces, unifiedresources.NetworkInterface{Name: card.Name, MAC: card.MAC})
+	}
+	return dockerNetworkCards(interfaces)
 }
 
 func (m *Monitor) retireSupersededHostTokenBindings(hostID, currentTokenID string) {
@@ -5336,6 +5363,7 @@ func convertHostPackageUpdateStatus(report *agentshost.Report, observedAt time.T
 		ObservedAt:         observedAt.UTC(),
 		RebootRequired:     status.RebootRequired,
 		StaleLists:         status.StaleLists && status.PendingCount <= 0,
+		NeedsRepair:        status.NeedsRepair,
 		KeptBackCount:      max(0, status.KeptBackCount),
 		OSName:             strings.TrimSpace(status.OSName),
 		OSVersion:          strings.TrimSpace(status.OSVersion),

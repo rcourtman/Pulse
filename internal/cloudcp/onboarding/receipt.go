@@ -85,6 +85,9 @@ func Consented(dir, id string) bool {
 	if dir == "" || id == "" || !filepath.IsLocal(id) || filepath.Base(id) != id || id == "." {
 		return false
 	}
+	if config.TelemetryDisabledByDoNotTrack() {
+		return false
+	}
 	if v := os.Getenv("PULSE_TELEMETRY"); v != "" && v != "1" && v != "true" {
 		return false
 	}

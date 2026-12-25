@@ -241,6 +241,7 @@ type ConfigHandlers struct {
 	recentAutoRegMutex       sync.Mutex
 	autoRegisterMutex        registrationGate
 	registrationLookup       func(context.Context, string) ([]string, error)
+	registrationLookups      registrationLookups
 	tenantReloadMutex        sync.Mutex
 	autoRegReloadMutex       sync.Mutex
 	lastAutoRegReload        map[string]time.Time
@@ -1854,7 +1855,7 @@ func findPreferredIP(interfaces []proxmox.NodeNetworkInterface, referenceIP net.
 var (
 	detectPVEClusterContext      = defaultDetectPVECluster
 	validatePVEClusterNode       = validateNodeAPI
-	fetchTLSFingerprint          = tlsutil.FetchFingerprint
+	fetchTLSFingerprint          = tlsutil.FetchFingerprintContext
 	verifyAutoRegisterCredential = defaultVerifyAutoRegisterCredential
 )
 
@@ -1865,11 +1866,11 @@ func (h *ConfigHandlers) detectPVEClusterContext(ctx context.Context, clientConf
 	return detectPVEClusterContext(ctx, clientConfig, nodeName, existingEndpoints)
 }
 
-func (h *ConfigHandlers) fetchTLSFingerprint(host string) (string, error) {
+func (h *ConfigHandlers) fetchTLSFingerprint(ctx context.Context, host string) (string, error) {
 	if h != nil && h.fetchTLSFingerprintFn != nil {
 		return h.fetchTLSFingerprintFn(host)
 	}
-	return fetchTLSFingerprint(host)
+	return fetchTLSFingerprint(ctx, host)
 }
 
 func (h *ConfigHandlers) verifyAutoRegisterCredential(ctx context.Context, nodeType string, clientCfg proxmox.ClientConfig) error {
@@ -1898,7 +1899,7 @@ func ConfigureAutoRegisterNetworkDependencies(
 		}
 	}
 	if fingerprint != nil {
-		fetchTLSFingerprint = fingerprint
+		fetchTLSFingerprint = func(_ context.Context, host string) (string, error) { return fingerprint(host) }
 	}
 	return func() {
 		detectPVEClusterContext = previousDetect

@@ -1700,6 +1700,11 @@ verification remain in the recorded outcome section. The review header uses the
 shared action-state presentation, so rejected actions remain identifiable even
 without an execution receipt. The rejected-state regression and live
 completed/rejected deep-link browser proof cover these historical journeys.
+`ActionPreflight.TargetName` records what the target was called at planning, so a
+container that its own update replaced keeps its name in Actions. The presentation
+takes the kind from the ID when the read has no type. The Docker table's Updates
+cell shows `PatrolUpdateMark` under an available image: whether Patrol keeps the
+container updated, has stopped, or is holding the update back.
 
 Docker container writable/root layer bytes describe image composition, not
 used/total filesystem capacity, and cannot populate `ResourceMetrics.Disk`.
@@ -3967,6 +3972,8 @@ for the column when evidence later appears. The
 compact row action trigger chrome stays under the frontend-primitives
 `ActionIconButton` boundary rather than becoming a unified-resource-local
 button shell.
+Removing a machine also removes the Docker hosts its agent reports, so the
+removal confirmation must name the containers as well as the machine.
 A name saved for a machine in Pulse (`customDisplayName` in agent metadata) is
 a label that `AgentsMachinesTable.tsx` applies to its rows, sorting, search and
 details. Search must keep matching the reported hostname. The table must not
@@ -11956,9 +11963,31 @@ and nothing is guessed: with no better words the line stays as it was.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.
 
+### Action review expiry follows the server clock (25 December 2026)
+
+`features/actions/ActionReviewDialog.tsx` measures a plan's expiry and the age of a receipt wait
+with the server's clock, so a browser clock that is wrong neither hides Approve on a valid plan nor
+keeps it on an expired one. The server still decides every write. Proof:
+`ActionReviewDialog.test.tsx`.
+
+### Package repair state (25 December 2026)
+
+`AgentPackageUpdateMeta.NeedsRepair` carries what the agent reported about a package that is only
+partly installed. It changes neither the resource's status nor its count of updates.
+
 ### Summary opens the disk an alert is about (25 December 2026)
 
 A disk alert is matched to its disk by `device` or, for a disk Proxmox reports, by `disk_path`,
 and its line opens that disk. While readings are out of date Summary doesn't count what runs well.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`, `SummarySurface.test.tsx`.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+Proxmox node facets carry `haMaintenance` and `haState`. Each poll sets or clears
+both. `ProviderMaintenanceCoverageAt` turns an active flag into maintenance coverage
+for that node only: its guests do not inherit it, and no operator state is stored.
+The node table reads `haMaintenance` from the resource and marks the row without
+making it taller: the word on wide screens, an icon with the same accessible text
+on phones.
+Proof: `internal/monitoring/monitor_ha_maintenance_test.go`.

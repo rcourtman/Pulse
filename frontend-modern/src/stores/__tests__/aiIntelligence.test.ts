@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/api/ai', () => ({
   AIAPI: {
@@ -36,6 +36,7 @@ import { getPatrolFindings, reopenFinding, resolveFinding } from '@/api/patrol';
 import { aiIntelligenceStore } from '@/stores/aiIntelligence';
 import { eventBus } from '@/stores/events';
 import { presentationPolicyIsDemoMode } from '@/stores/sessionPresentationPolicy';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 
 function approvalExpiryInMinutes(minutesFromNow: number): string {
   return new Date(Date.now() + minutesFromNow * 60_000).toISOString();
@@ -1191,5 +1192,95 @@ describe('approval read freshness and organisation isolation', () => {
     expect(aiIntelligenceStore.patrolPendingApprovals).toEqual([]);
     expect(aiIntelligenceStore.approvalsError).toBe('unavailable');
     vi.useRealTimers();
+  });
+});
+
+describe('approvals and snoozes when the browser clock is wrong', () => {
+  const SERVER_NOW = Date.parse('2026-12-20T10:00:00Z');
+  const HOUR = 60 * 60_000;
+  const at = (offsetMs: number) => new Date(SERVER_NOW + offsetMs).toISOString();
+  const approval = (expiresInMs: number) => ({
+    id: 'approval-clock',
+    toolId: 'investigation_fix',
+    command: 'systemctl restart pulse-agent',
+    targetType: 'host',
+    targetId: 'finding-clock',
+    targetName: 'node-1',
+    context: 'Restart the agent',
+    riskLevel: 'medium' as const,
+    status: 'pending' as const,
+    requestedAt: at(-60_000),
+    expiresAt: at(expiresInMs),
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(presentationPolicyIsDemoMode).mockReturnValue(false);
+    resetServerClockOffset();
+  });
+  afterEach(async () => {
+    vi.mocked(AIAPI.getPendingApprovals).mockResolvedValueOnce([]);
+    await aiIntelligenceStore.loadPendingApprovals();
+    resetServerClockOffset();
+    vi.useRealTimers();
+  });
+
+  it.each([HOUR, -HOUR])(
+    'keeps an approval until the server says it expired (browser %i ms out)',
+    async (skewMs) => {
+      vi.setSystemTime(SERVER_NOW + skewMs);
+      observeServerClockSample(SERVER_NOW);
+      vi.mocked(AIAPI.getPendingApprovals).mockResolvedValueOnce([approval(5 * 60_000)]);
+      await aiIntelligenceStore.loadPendingApprovals();
+      expect(aiIntelligenceStore.patrolPendingApprovalCount).toBe(1);
+      await vi.advanceTimersByTimeAsync(5 * 60_000 - 1_000);
+      expect(aiIntelligenceStore.patrolPendingApprovalCount).toBe(1);
+      await vi.advanceTimersByTimeAsync(1_100);
+      expect(aiIntelligenceStore.patrolPendingApprovalCount).toBe(0);
+    },
+  );
+
+  it('shows and later expires an approval loaded before the first server time', async () => {
+    vi.setSystemTime(SERVER_NOW + HOUR);
+    vi.mocked(AIAPI.getPendingApprovals).mockResolvedValueOnce([approval(5 * 60_000)]);
+    await aiIntelligenceStore.loadPendingApprovals();
+    observeServerClockSample(SERVER_NOW);
+    expect(aiIntelligenceStore.patrolPendingApprovalCount).toBe(1);
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 100);
+    expect(aiIntelligenceStore.patrolPendingApprovalCount).toBe(0);
+  });
+
+  it.each([HOUR, -HOUR])('reads a snooze by server time (browser %i ms out)', async (skewMs) => {
+    vi.setSystemTime(SERVER_NOW + skewMs);
+    observeServerClockSample(SERVER_NOW);
+    const finding = (id: string, snoozedUntil: string) => ({
+      id,
+      source: 'ai-patrol',
+      severity: 'warning',
+      category: 'performance',
+      resource_id: 'instance:node:1',
+      resource_name: 'node-1',
+      resource_type: 'host',
+      title: id,
+      description: id,
+      detected_at: at(-HOUR),
+      snoozed_until: snoozedUntil,
+    });
+    const records = [finding('snoozed', at(30 * 60_000)), finding('ended', at(-30 * 60_000))];
+    vi.mocked(AIAPI.getUnifiedFindings).mockResolvedValueOnce({
+      findings: records,
+      count: 2,
+    } as Awaited<ReturnType<typeof AIAPI.getUnifiedFindings>>);
+    vi.mocked(getPatrolFindings).mockResolvedValueOnce(
+      records as unknown as Awaited<ReturnType<typeof getPatrolFindings>>,
+    );
+    await aiIntelligenceStore.loadFindings();
+    await aiIntelligenceStore.loadPatrolFindings();
+    for (const findings of [
+      aiIntelligenceStore.findingsSignal(),
+      aiIntelligenceStore.patrolFindingsSignal(),
+    ]) {
+      expect(findings.map((item) => item.status)).toEqual(['snoozed', 'active']);
+    }
   });
 });

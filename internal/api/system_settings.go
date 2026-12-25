@@ -1035,6 +1035,15 @@ func (h *SystemSettingsHandler) HandleResetTelemetryID(w http.ResponseWriter, r 
 	}
 }
 
+// telemetryLockEnvVarName names the environment variable that owns the
+// telemetry choice, so a refused write points at the setting to change.
+func telemetryLockEnvVarName(envOverrides map[string]bool) string {
+	if envOverrides[config.DoNotTrackEnvVar] {
+		return config.DoNotTrackEnvVar
+	}
+	return "PULSE_TELEMETRY"
+}
+
 // HandleUpdateSystemSettings updates the system settings
 func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -1142,6 +1151,7 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	// writers never race with unlocked reads.
 	config.Mu.RLock()
 	telemetryEnvLocked := cfg.EnvOverrides["PULSE_TELEMETRY"] || cfg.EnvOverrides["telemetryEnabled"]
+	telemetryLockEnvVar := telemetryLockEnvVarName(cfg.EnvOverrides)
 	allowedOriginsLocked := cfg.EnvOverrides["ALLOWED_ORIGINS"] || cfg.EnvOverrides["allowedOrigins"]
 	currentAllowedOrigins := cfg.AllowedOrigins
 	guestDockerInventoryLocked := cfg.EnvOverrides["PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY"] ||
@@ -1158,7 +1168,7 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 
 	// Reject early if telemetryEnabled is locked by env var
 	if telemetryFieldPresent && telemetryEnvLocked {
-		writeErrorResponse(w, http.StatusConflict, "env_locked", "telemetryEnabled is locked by the PULSE_TELEMETRY environment variable", nil)
+		writeErrorResponse(w, http.StatusConflict, "env_locked", "telemetryEnabled is locked by the "+telemetryLockEnvVar+" environment variable", nil)
 		return
 	}
 
@@ -1362,6 +1372,7 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	latestUpdateChannel := cfg.UpdateChannel
 	if telemetryFieldPresent && (cfg.EnvOverrides["PULSE_TELEMETRY"] || cfg.EnvOverrides["telemetryEnabled"]) {
 		telemetryEnvLockedNow = true
+		telemetryLockEnvVar = telemetryLockEnvVarName(cfg.EnvOverrides)
 	} else if allowedOriginsUpdated && allowedOriginsLocked && updates.AllowedOrigins != cfg.AllowedOrigins {
 		allowedOriginsLockedNow = true
 	} else if guestDockerInventoryToggleRequested && (cfg.EnvOverrides["PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY"] || cfg.EnvOverrides["enableProxmoxGuestDockerInventory"]) {
@@ -1470,7 +1481,7 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	}
 
 	if telemetryEnvLockedNow {
-		writeErrorResponse(w, http.StatusConflict, "env_locked", "telemetryEnabled is locked by the PULSE_TELEMETRY environment variable", nil)
+		writeErrorResponse(w, http.StatusConflict, "env_locked", "telemetryEnabled is locked by the "+telemetryLockEnvVar+" environment variable", nil)
 		return
 	}
 	if allowedOriginsLockedNow {

@@ -119,6 +119,17 @@ function observation(check: UpdateCheck, resource: Resource, now: number): Updat
         Number.isSafeInteger(check.count) && (check.count ?? -1) >= 0 ? check.count : undefined,
     };
   if (check.source !== 'APT') return check;
+  // An install that stopped halfway can leave nothing waiting, so zero updates
+  // doesn't mean that this machine is up to date.
+  if (check.report?.needsRepair) {
+    return {
+      ...check,
+      count: check.count || undefined,
+      problem: 'Package manager needs repair',
+      inspectionDetail:
+        'An earlier package change was left unfinished, so APT can’t install anything. Run “dpkg --configure -a” and “apt-get -f install” on this machine. If an install is running there right now, wait for it instead. Pulse looks again within minutes.',
+    };
+  }
 
   // Receiving a cached result again cannot make its package lists newer.
   const lists = listProblem(check, now);
@@ -365,11 +376,14 @@ export function softwareUpdateRows(resources: readonly Resource[], now: number):
     if (!reports.length) continue;
     const checks = reports.map((check) => observation(check, resource, now));
     const valid = checks.filter((check) => !check.problem);
-    const state = !valid.length
-      ? 'unknown'
-      : valid.some((check) => check.count)
-        ? 'pending'
-        : 'reported';
+    // Proxmox can report nothing for a machine that needs repair.
+    const broken = checks.some((check) => check.report?.needsRepair);
+    const state =
+      broken || !valid.length
+        ? 'unknown'
+        : valid.some((check) => check.count)
+          ? 'pending'
+          : 'reported';
     rows.push({
       kind,
       id: resource.id,
@@ -412,6 +426,7 @@ export function updateAction(row: UpdateRow): UpdateAction | undefined {
   const { resource } = row;
   const check = row.checks.find((item) => item.source === 'APT');
   const { agent } = resource;
+  if (check?.report?.needsRepair) return;
   if (row.kind !== 'machines' || check?.coverage || check?.count === undefined) return;
   // Only the newest result can be acted on. An old one explains itself.
   if (agent?.stale || resource.status === 'offline') return;

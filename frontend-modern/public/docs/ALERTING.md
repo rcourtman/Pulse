@@ -709,6 +709,12 @@ A Proxmox VM or container and the Pulse agent running inside it count as one
 machine here. Maintenance set on that agent also holds the guest's own alerts,
 such as the one for being powered off.
 
+Pulse also follows Proxmox's own maintenance mode. When you put a cluster node into
+maintenance with `ha-manager crm-command node-maintenance enable <node>`, Pulse marks
+it **Maintenance** in the Proxmox node list and pauses that node's alerts and new
+Patrol findings until Proxmox ends maintenance. Its guests keep alerting. If Pulse
+cannot read the state from Proxmox for 15 minutes, the node's alerts resume.
+
 Per-resource monitoring modes (**Normal monitoring**, **Expected offline**,
 **Mute all attention**, and **Retire from monitoring**) also live in the
 resource's **Manage** tab under **Operator overrides**. If you mute a resource

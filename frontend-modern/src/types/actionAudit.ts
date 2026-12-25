@@ -102,6 +102,8 @@ interface ActionPolicyDecisionProvenance {
 
 interface ActionAuditPreflight {
   target?: string;
+  /** The target's name when the action was planned. */
+  targetName?: string;
   currentState?: string;
   intendedChange?: string;
   dryRunAvailable: boolean;

@@ -104,6 +104,11 @@ func (m *Monitor) installOperatorIntentResolver(store ResourceStoreInterface) {
 				}
 			}
 		}
+		if !covered {
+			if resources, ok := resolver.(unifiedresources.ReadState); ok {
+				coverage, covered = unifiedresources.ProviderMaintenanceCoverageAt(now, resources, resourceID)
+			}
+		}
 		if covered {
 			startAt, endAt := coverage.Occurrence.StartAt, coverage.Occurrence.EndAt
 			context.MaintenanceStartAt = &startAt

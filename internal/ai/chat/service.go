@@ -951,10 +951,14 @@ func (s *Service) ExecuteStream(ctx context.Context, req ExecuteRequest, callbac
 
 	// Send done event with token usage for this request.
 	done := DoneData{
-		SessionID:          session.ID,
-		Model:              selectedModel,
-		InputTokens:        loop.GetTotalInputTokens(),
-		OutputTokens:       loop.GetTotalOutputTokens(),
+		SessionID:    session.ID,
+		Model:        selectedModel,
+		InputTokens:  loop.GetTotalInputTokens(),
+		OutputTokens: loop.GetTotalOutputTokens(),
+
+		CacheCreationInputTokens: loop.GetTotalCacheCreationTokens(),
+		CacheReadInputTokens:     loop.GetTotalCacheReadTokens(),
+
 		ContextLimitTokens: providers.ContextWindowTokens(selectedModel),
 	}
 	s.mu.RLock()
@@ -2939,6 +2943,9 @@ func (s *Service) ExecutePatrolStream(ctx context.Context, req PatrolRequest, ca
 		Model:        patrolModel,
 		InputTokens:  tempLoop.GetTotalInputTokens(),
 		OutputTokens: tempLoop.GetTotalOutputTokens(),
+
+		CacheCreationInputTokens: tempLoop.GetTotalCacheCreationTokens(),
+		CacheReadInputTokens:     tempLoop.GetTotalCacheReadTokens(),
 	})
 	callback(StreamEvent{Type: "done", Data: doneData})
 

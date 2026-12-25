@@ -1,4 +1,5 @@
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import WrenchIcon from 'lucide-solid/icons/wrench';
 import { PatrolWatchMark } from '@/features/patrol/PatrolWatchMark';
 import {
   describeHostRowStatus,
@@ -649,6 +650,8 @@ export const ProxmoxNodesTable: Component<{
                   const currentNode = drawerNode();
                   return currentNode ? hasCurrentProxmoxUpdateEvidence(currentNode) : false;
                 };
+                const haMaintenance = () =>
+                  Boolean(node.proxmox?.haMaintenance || drawerNode()?.haMaintenance);
                 // The node's own alerts, the set its drawer lists, as on every
                 // other host table. Matching on the node name would also tint
                 // the row for any guest's alert, with nothing in it to say why.
@@ -726,37 +729,50 @@ export const ProxmoxNodesTable: Component<{
                                 showReadings() || nodeAlert().reason ? dotLabel() : undefined
                               }
                             />
-                            <div class="min-w-0 flex-1">
-                              <span class="flex min-w-0 items-center gap-1.5">
-                                <ResourceNameWithWebInterfaceLink
-                                  name={name()}
-                                  url={externalUrl()}
-                                  class={`min-w-0 ${usesCondensedIdentity() ? '[&>a]:hidden' : ''}`}
-                                  nameClass="truncate font-semibold text-base-content"
-                                  title={
-                                    nativeNodeName() && nativeNodeName() !== name()
-                                      ? `${name()} · Proxmox node ${nativeNodeName()}`
-                                      : `Open ${name()} web interface`
-                                  }
-                                >
-                                  <PlatformHostScopeNameButton
+                            <div class="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
+                              <div class="min-w-0 flex-1">
+                                <span class="flex min-w-0 items-center gap-1.5">
+                                  <ResourceNameWithWebInterfaceLink
                                     name={name()}
-                                    workloadNoun="guests"
-                                    controlsId="proxmox-guests-section"
-                                    selected={isGuestFilterSelected()}
-                                    onSelect={showGuests}
+                                    url={externalUrl()}
+                                    class={`min-w-0 ${usesCondensedIdentity() ? '[&>a]:hidden' : ''}`}
+                                    nameClass="truncate font-semibold text-base-content"
+                                    title={
+                                      nativeNodeName() && nativeNodeName() !== name()
+                                        ? `${name()} · Proxmox node ${nativeNodeName()}`
+                                        : `Open ${name()} web interface`
+                                    }
                                   >
-                                    {visibleNodeLabel()}
-                                  </PlatformHostScopeNameButton>
-                                </ResourceNameWithWebInterfaceLink>
-                                <PatrolWatchMark resourceId={node.id} />
-                              </span>
-                              <Show when={!showReadings()}>
+                                    <PlatformHostScopeNameButton
+                                      name={name()}
+                                      workloadNoun="guests"
+                                      controlsId="proxmox-guests-section"
+                                      selected={isGuestFilterSelected()}
+                                      onSelect={showGuests}
+                                    >
+                                      {visibleNodeLabel()}
+                                    </PlatformHostScopeNameButton>
+                                  </ResourceNameWithWebInterfaceLink>
+                                  <PatrolWatchMark resourceId={node.id} />
+                                </span>
+                                <Show when={!showReadings()}>
+                                  <span
+                                    class="block text-[10px] leading-tight font-semibold text-base-content"
+                                    title={readingState().detail}
+                                  >
+                                    {readingState().label}
+                                  </span>
+                                </Show>
+                              </div>
+                              <Show when={haMaintenance()}>
                                 <span
-                                  class="block text-[10px] leading-tight font-semibold text-base-content"
-                                  title={readingState().detail}
+                                  class="inline-flex shrink-0 items-center rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-medium whitespace-nowrap text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
+                                  title="Proxmox HA maintenance mode is active. Node alerts are suppressed until maintenance ends in Proxmox."
+                                  data-testid="proxmox-node-ha-maintenance-badge"
                                 >
-                                  {readingState().label}
+                                  {/* One line per row: the phone column only has room for an icon. */}
+                                  <WrenchIcon class="h-3 w-3 sm:hidden" aria-hidden="true" />
+                                  <span class="sr-only sm:not-sr-only">Maintenance</span>
                                 </span>
                               </Show>
                             </div>

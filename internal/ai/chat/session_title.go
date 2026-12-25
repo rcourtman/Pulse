@@ -127,7 +127,8 @@ func (s *Service) generateSessionTitle(ctx context.Context, sessionID string) er
 	if err != nil {
 		return fmt.Errorf("generate session title: %w", err)
 	}
-	if costStore != nil && response != nil && (response.InputTokens != 0 || response.OutputTokens != 0) {
+	if costStore != nil && response != nil && (response.InputTokens != 0 || response.OutputTokens != 0 ||
+		response.CacheCreationInputTokens != 0 || response.CacheReadInputTokens != 0) {
 		costStore.Record(cost.UsageEvent{
 			Timestamp:                time.Now(),
 			Provider:                 provider.Name(),
