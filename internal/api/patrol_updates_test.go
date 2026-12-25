@@ -657,3 +657,13 @@ func TestPatrolOffersNoScheduleToAnAgentThatCannotInstall(t *testing.T) {
 		}
 	}
 }
+
+func TestPatrolDoesNotUpdateWhereAnInstallStoppedHalfway(t *testing.T) {
+	f := newUpdateInstallerFixture(t, func(resource *unified.Resource) {
+		updates := resource.Agent.PackageUpdates
+		updates.PendingCount, updates.Packages, updates.NeedsRepair = 0, nil, true
+	})
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); status.Gap != ai.PatrolPackagesNeedRepair || status.CanCheck {
+		t.Fatalf("status = %+v", status)
+	}
+}

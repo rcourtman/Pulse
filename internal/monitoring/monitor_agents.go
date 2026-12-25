@@ -4925,6 +4925,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	if diskWriteRate >= 0 {
 		host.DiskWriteRate = diskWriteRate
 	}
+	host.DiskIORatesKnown = len(host.DiskIO) > 0 && diskReadRate >= 0 && diskWriteRate >= 0
 
 	m.state.UpsertHost(host)
 	if tokenRecord != nil && tokenRecord.ID != "" && host.TokenID == tokenRecord.ID {
@@ -5208,6 +5209,7 @@ func convertHostPackageUpdateStatus(report *agentshost.Report, observedAt time.T
 		ObservedAt:         observedAt.UTC(),
 		RebootRequired:     status.RebootRequired,
 		StaleLists:         status.StaleLists && status.PendingCount <= 0,
+		NeedsRepair:        status.NeedsRepair,
 		KeptBackCount:      max(0, status.KeptBackCount),
 		OSName:             strings.TrimSpace(status.OSName),
 		OSVersion:          strings.TrimSpace(status.OSVersion),

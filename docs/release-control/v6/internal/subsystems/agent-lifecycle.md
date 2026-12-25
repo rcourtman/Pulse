@@ -5053,6 +5053,9 @@ those checks without them. Administrator sessions keep the complete read.
    Agents keep reporting md arrays in `diskIO` beside their members. The member
    list lets the server leave an array out of the host disk rate, which
    otherwise counts its I/O twice; monitoring owns that rule.
+   An agent inside a Proxmox VM also supplies that VM's disk rates while it is
+   reporting, so `--disk-exclude` on such an agent narrows the VM's Disk I/O as
+   well as its own machine's. The agent sends nothing new for this.
    Server-side lifecycle admission must preserve that same continuity across
    Pulse restart and upgrade. When a standalone host comes back with the same
    durable machine/report identity and token continuity, the shared admission
@@ -13172,3 +13175,13 @@ for nothing. Proof: `patrol_updates_test.go`.
 `internal/api/patrol_updates.go` reads `HostPackageUpdateSupportForOrganization` before it offers a
 schedule, and asks the agent for nothing. The refusal at dispatch stays. Proof:
 `patrol_updates_test.go`.
+
+### Reporting an unfinished install (25 December 2026)
+
+The report field `packageUpdates.needsRepair` says that a package is only partly installed, which
+APT's count of waiting updates does not show. A machine's own report reads `/var/lib/dpkg/status`
+under the permission for package update checks and runs no further command. For an LXC container
+the node's agent runs `dpkg --audit`, which was already in its catalog. The field is left out when
+nothing could be read, and by older agents. While it is set, the agent looks again after 5
+minutes. Installs keep their own health checks. Proofs: `package_repair_test.go`,
+`container_package_updates_test.go`.

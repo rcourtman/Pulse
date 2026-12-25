@@ -97,6 +97,11 @@ export type WorkloadGuest = (VM | Container) & {
    */
   disksFromAgent?: boolean;
   /**
+   * Set when `diskRead` and `diskWrite` are the linked Pulse agent's rates. It
+   * also sees disks passed through to the VM, which Proxmox does not count.
+   */
+  diskIOFromAgent?: boolean;
+  /**
    * Producer of the selected interface list. False means Proxmox, so a
    * silent linked agent cannot mark those platform details last known.
    * Legacy callers without this field keep the agent freshness behaviour.

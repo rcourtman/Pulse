@@ -37,7 +37,10 @@ import {
 } from '@/components/shared/summaryInteractionA11y';
 import { SummaryRowActionButton } from '@/components/shared/SummaryRowActionButton';
 import { createRowTextSelectionGuard, nativeRowClickTarget } from '@/components/shared/Table';
-import { getWorkloadGuestDiskStatusMessage } from '@/utils/workloadGuestPresentation';
+import {
+  DISK_IO_FROM_AGENT_LABEL,
+  getWorkloadGuestDiskStatusMessage,
+} from '@/utils/workloadGuestPresentation';
 import { getMetricSeverity } from '@/utils/metricThresholds';
 import {
   getWorkloadMemoryGuestKind,
@@ -427,6 +430,8 @@ export function GuestRow(props: GuestRowProps) {
       formatValue: formatMetricPercent,
       valueLabelContext: () => diskValueLabelContext(),
     });
+  const diskIOSourceNote = () =>
+    props.guest.diskIOFromAgent ? DISK_IO_FROM_AGENT_LABEL : undefined;
   const renderRateSparkline = (metric: WorkloadRateMetric) => {
     const isNetwork = metric === 'netIo';
     const live = () => isRunning() && telemetryAvailable(isNetwork ? 'networkIO' : 'diskIO');
@@ -1278,6 +1283,7 @@ export function GuestRow(props: GuestRowProps) {
                         relativeEmphasis={diskIOEmphasis()}
                         colorByRate={props.ioColorByRate}
                         stale={!!props.guest.telemetryStale}
+                        sourceNote={diskIOSourceNote()}
                       />
                       <span class="inline-flex w-3 justify-center font-mono text-amber-700 dark:text-amber-400">
                         W
@@ -1288,6 +1294,7 @@ export function GuestRow(props: GuestRowProps) {
                         relativeEmphasis={diskIOEmphasis()}
                         colorByRate={props.ioColorByRate}
                         stale={!!props.guest.telemetryStale}
+                        sourceNote={diskIOSourceNote()}
                       />
                     </div>
                   }

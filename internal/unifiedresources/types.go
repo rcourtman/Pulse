@@ -343,6 +343,10 @@ type MetricValue struct {
 	Percent    float64    `json:"percent,omitempty"`
 	Unit       string     `json:"unit,omitempty"`
 	Source     DataSource `json:"-"`
+	// MeasuredBy names who measured a Proxmox VM's disk rate when that is not
+	// Proxmox: "agent" for the VM's linked agent. Source stays the source that
+	// delivered the value, whose freshness decides whether it is current.
+	MeasuredBy DataSource `json:"measuredBy,omitempty"`
 	// Memory provenance travels with the selected numeric metric, not a
 	// different platform facet retained on a cross-source merged guest.
 	Observation models.MemoryObservation `json:"observation,omitzero"`
@@ -966,6 +970,9 @@ type AgentPackageUpdateMeta struct {
 	// StaleLists is set when nothing is waiting, but only because the package
 	// lists were never fetched or are over a month old.
 	StaleLists bool `json:"staleLists,omitempty"`
+	// NeedsRepair is set when the package manager reports a package that is only
+	// partly installed. What is waiting doesn't show that.
+	NeedsRepair bool `json:"needsRepair,omitempty"`
 	// KeptBackCount is how many more updates exist that a plain upgrade leaves
 	// out: pinned, still being phased in, or in need of a new package.
 	KeptBackCount int `json:"keptBackCount,omitempty"`
@@ -1063,6 +1070,7 @@ type AgentData struct {
 	NetOutRate       float64                      `json:"netOutRate,omitempty"`
 	DiskReadRate     float64                      `json:"diskReadRate,omitempty"`
 	DiskWriteRate    float64                      `json:"diskWriteRate,omitempty"`
+	DiskIORatesKnown bool                         `json:"-"` // see models.Host.DiskIORatesKnown
 	// Internal link hints to proxmox resources.
 	LinkedNodeID string `json:"-"`
 	// The guest this agent runs in, by its ProxmoxData.SourceID. The Software

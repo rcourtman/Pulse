@@ -72,7 +72,10 @@ type packageUpdateManager struct {
 	// staleLists says whether the package lists were never fetched or are too
 	// old to tell that nothing is waiting.
 	staleLists func(context.Context, time.Time) (bool, error)
-	lease      *packageManagerLease
+	// needsRepair says whether a package is only partly installed. It answers
+	// true only when it is sure.
+	needsRepair func(context.Context) bool
+	lease       *packageManagerLease
 	// maintenance is held while packages are installed, and by the agent's
 	// self-update. Restarting the agent stops the unit the install runs in.
 	maintenance *sync.Mutex
@@ -187,6 +190,13 @@ func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) a
 		if err != nil && !force {
 			snapshot.Error = m.inspectionError(ctx, err)
 		}
+	}
+	// APT counts a package that was only partly installed as up to date.
+	if force {
+		// An install asks this itself, and the next report asks again.
+		snapshot.NeedsRepair = m.cached != nil && m.cached.NeedsRepair
+	} else if m.needsRepair != nil && ctx.Err() == nil {
+		snapshot.NeedsRepair = m.needsRepair(ctx)
 	}
 	if m.osRelease != nil && ctx.Err() == nil {
 		snapshot.OSName, snapshot.OSVersion = m.osRelease(ctx)
@@ -650,6 +660,10 @@ func (m *packageUpdateManager) storeSnapshot(snapshot agentexec.HostPackageUpdat
 // keepFor is how long the cached snapshot stands.
 func (m *packageUpdateManager) keepFor() time.Duration {
 	if m.slow == 0 {
+		if m.cached != nil && m.cached.NeedsRepair {
+			// Another install may be running now, or somebody is repairing it.
+			return packageUpdateSlowRetry
+		}
 		return m.cacheTTL
 	}
 	wait := packageUpdateSlowRetry

@@ -499,6 +499,8 @@ export interface HostPackageUpdateStatus {
   rebootRequired?: boolean;
   /** Nothing is waiting, but only according to lists over a month old. */
   staleLists?: boolean;
+  /** A package is only partly installed. Left out when that could not be checked. */
+  needsRepair?: boolean;
   /** Further updates that a plain upgrade leaves out. */
   keptBackCount?: number;
   error?: string;

@@ -16052,3 +16052,9 @@ when an update stops within its start window, and now names the step it stopped 
 text is the manager's own status message, never the raw error, and a status left by an
 earlier update is ignored. Proof: `internal/api/updates_test.go` and
 `internal/api/configapi/config_import_storage_failure_test.go`.
+
+### `needsRepair` on package updates (25 December 2026)
+
+`packageUpdates.needsRepair` on hosts and unified resources is true when a package is only partly
+installed. A missing value is not a statement that all is well. `pendingCount` stays as APT
+reports it. `status.gap` of `/api/ai/patrol/updates` covers it. Proof: `patrol_updates_test.go`.

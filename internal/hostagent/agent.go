@@ -449,6 +449,7 @@ func New(cfg Config) (*Agent, error) {
 		inspector.manager.logger = logger
 		if runtime.GOOS == "linux" {
 			inspector.manager.staleLists = localAPTListsStale
+			inspector.manager.needsRepair = localPackagesNeedRepair
 		}
 	}
 	if inspector, ok := packageUpdates.(*packageUpdateInspector); ok && allowAPTMetadata(agentVersion, cfg.EnableAPTUpdateChecks) {
@@ -1620,6 +1621,7 @@ func packageUpdateStatusFromSnapshot(snapshot agentexec.HostPackageUpdateSnapsho
 		CheckedAt:          snapshot.CheckedAt,
 		RebootRequired:     snapshot.RebootRequired,
 		StaleLists:         snapshot.StaleLists,
+		NeedsRepair:        snapshot.NeedsRepair,
 		KeptBackCount:      snapshot.KeptBackCount,
 		OSName:             snapshot.OSName,
 		OSVersion:          snapshot.OSVersion,
