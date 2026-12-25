@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "0ce12367e9b958e39635909814867cb43c9f13ef",
+  "verified_at": "2026-12-25T09:42:01Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Login.tsx",
+    "frontend-modern/src/components/SSOReturnError.tsx",
+    "frontend-modern/src/components/Settings/SSOProvidersPanel.tsx",
+    "frontend-modern/src/components/Settings/settingsPanelRegistryContext.tsx",
+    "frontend-modern/src/components/Settings/ssoProvidersModel.ts",
+    "frontend-modern/src/components/Settings/useSSOProvidersState.ts",
+    "frontend-modern/src/utils/ssoProviderPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Login.tsx": "bb9ad0e33e15aaa02cb54a43ee9c5f89071cc9c0f80e95304511ad7b6064ad78",
+    "frontend-modern/src/components/SSOReturnError.tsx": "ae40c794888b49219b7eb2e2443a7dff61781337558c7e5b2ffd00e5d495111f",
+    "frontend-modern/src/components/Settings/SSOProvidersPanel.tsx": "40840b16446d7082f819ed3b88aa45f07cc051815c00fbecc51ca04a14a2c2e6",
+    "frontend-modern/src/components/Settings/settingsPanelRegistryContext.tsx": "d29f136a380d67ff9b6415a51f6269bf95cf91f3b8999b7dcfb5c631111341ce",
+    "frontend-modern/src/components/Settings/ssoProvidersModel.ts": "e60ce476a208d2e56cc6e98ddeb846d35f505ffb5e57f525496afb8fc22c1d28",
+    "frontend-modern/src/components/Settings/useSSOProvidersState.ts": "058dbf9881ed7683bd8e01d5b9283aa6a336b2403fe4302bfbcb187b800073cb",
+    "frontend-modern/src/utils/ssoProviderPresentation.ts": "47913f13b681a0f8e29393c9e86863565717eae38935fa08dfadb84b33cd6ef0"
+  },
+  "routes": [
+    "/",
+    "/settings/security-sso"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of this change embedded in a disposable server, with a stand-in OIDC provider that refuses the client secret and a SAML provider whose metadata address does not answer. Light theme. No page errors, and no sideways scroll with the disable confirmation open.",
+    "Sign-in page at 390 after each failed sign-in: the refused secret says to check the Client ID and secret, and the SAML provider that is down returns there with its reason.",
+    "Sign-in page at 390 with the local form hidden and no enabled provider: it names ?show_local=true, and that address shows the form.",
+    "Provider editor at 1280: HTTP 404, HTTP 503, a loopback address, a closed port and an invalid address each give their own advice. At 390 the later tests met the limit of 10 a minute and said so.",
+    "Secret field at both widths: keeps the saved secret for the saved Issuer URL, and asks for it again for another address."
+  ],
+  "interactions": [
+    "Tested six Issuer URLs in the OIDC editor at each width, then cancelled the edit.",
+    "At 1280, turned off one of two enabled providers: no question. Turned off the last one: it asked. Cancelled, and the provider stayed on.",
+    "At 390, turned off the last provider and confirmed: it was turned off and the dialog closed.",
+    "Opened the delete confirmation for the last provider at both widths and cancelled it."
+  ]
+}

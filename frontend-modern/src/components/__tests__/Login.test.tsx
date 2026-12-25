@@ -154,6 +154,7 @@ describe('Login', () => {
       await screen.findByRole('heading', { name: 'No sign-in options on this page' }),
     ).toBeVisible();
     expect(screen.getByText(/Ask your Pulse administrator how to sign in/)).toBeVisible();
+    expect(screen.getByText('?show_local=true')).toBeVisible();
     expect(screen.queryByLabelText('Username')).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.getByRole('link', { name: 'Can’t sign in?' })).toHaveAttribute(

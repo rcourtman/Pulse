@@ -126,6 +126,20 @@ export function getSSOConnectionTestErrorMessage(): string {
   return 'Unable to run the connection test.';
 }
 
+export function getSSOConnectionTestLimitedMessage(): string {
+  return 'Too many connection tests or sign-in attempts. Wait a minute, then test again.';
+}
+
+function discoveryStatusAdvice(status: number): string {
+  if (status === 401 || status === 403) {
+    return 'The OIDC discovery document must be readable without signing in. Check the access rules of the provider and any proxy in front of it.';
+  }
+  if (status >= 500) {
+    return 'The provider, or a proxy in front of it, has a fault. Check that it is running, then test again.';
+  }
+  return 'No OIDC discovery document at this Issuer URL. Check its path, and any proxy in front of it.';
+}
+
 export function getSSODraftTestFinding(source: SSOProviderTestSource, body: unknown) {
   // Classify only structured findings for the source that was checked.
   // Provider text, URLs, XML and error details do not belong in this result.
@@ -145,9 +159,29 @@ export function getSSODraftTestFinding(source: SSOProviderTestSource, body: unkn
   const code = body.error;
   switch (source) {
     case 'oidc-issuer':
-      return code === 'issuer_mismatch'
-        ? finding('Issuer mismatch', 'Check the exact Issuer URL in your IdP settings.')
-        : null;
+      if (typeof code === 'string' && /^HTTP \d{3}$/.test(code)) {
+        return finding(`Answered ${code}`, discoveryStatusAdvice(Number(code.slice(5))));
+      }
+      switch (code) {
+        case 'issuer_mismatch':
+          return finding('Issuer mismatch', 'Check the exact Issuer URL in your IdP settings.');
+        case 'invalid_url':
+          return finding('Invalid Issuer URL', 'Enter a full HTTP or HTTPS Issuer URL.');
+        case 'fetch_failed':
+          return finding(
+            'Provider not reached',
+            'Check the address, port and TLS certificate from the Pulse server. Loopback and link-local addresses are blocked unless PULSE_SSO_TRUSTED_ORIGINS lists them.',
+          );
+        case 'read_failed':
+        case 'parse_failed':
+        case 'missing_discovery_issuer':
+          return finding(
+            'Not an OIDC provider',
+            'This address answered, but not with a usable OIDC discovery document. Check the Issuer URL.',
+          );
+        default:
+          return null;
+      }
     case 'saml-metadata-url':
       switch (code) {
         case 'invalid_url':

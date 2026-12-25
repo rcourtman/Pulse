@@ -10392,6 +10392,13 @@ the label "Open Summary", only in builds that show Summary, as it already does f
 `/software-updates`. Elsewhere the link is left out. Proof:
 `frontend-modern/src/components/__tests__/whatsNewModel.test.ts`.
 
+### Reverse proxy note limited to Pulse Pro (25 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` now says that the limit on reverse proxy users without
+the admin role only affects Pulse Pro. Community refused those people before, because
+`RequirePermission` rejects them while the default authorizer is active. Release promotion,
+artifacts and installers are unchanged.
+
 ### Agent files when going back a version (25 December 2026)
 
 A backup made by an update from inside Pulse includes the agent installers and their signatures.

@@ -13407,6 +13407,12 @@ earlier version do not count as installed.
 Proof: `unified_agent_more_test.go`, `unified_agent_offline_preflight_test.go`,
 `update_http_test.go`, `build_release_assets_test.go`.
 
+### Clearer single sign-on failures and agent boundaries (25 December 2026)
+
+The changes to `internal/api/saml_handlers.go`, `internal/api/saml_refusal.go` and
+`internal/api/oidc_handlers.go` only pick the code a failed browser sign-in returns with, and what
+is logged about it. Agent enrolment, tokens, reports and commands are unchanged.
+
 ### Installing agents after an update and while Pulse is busy (25 December 2026)
 
 An update from inside Pulse replaces `scripts/install.sh` and `scripts/install.ps1` together with

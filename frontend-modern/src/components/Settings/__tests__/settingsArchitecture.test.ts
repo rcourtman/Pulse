@@ -678,4 +678,14 @@ describe('User Access reader projection', () => {
     expect(isChatGPTSignInOffered(settings(['openai']))).toBe(false);
     expect(isChatGPTSignInOffered(null)).toBe(false);
   });
+
+  it('warns about the last sign-in option only when the sign-in page would be empty', () => {
+    // A sign-in proxy lets people in without the page, as on the server.
+    expect(settingsPanelRegistryContextSource).toMatch(
+      /localLoginHidden=\{\s*params\.securityStatus\(\)\?\.hideLocalLogin === true &&\s*!params\.securityStatus\(\)\?\.hasProxyAuth/,
+    );
+    // Turning off and deleting share one rule and one notice.
+    expect(ssoProvidersStateSource).toContain('const isLastSignInOption =');
+    expect(ssoProvidersPanelSource.match(/<LastSignInOptionNotice \/>/g)).toHaveLength(2);
+  });
 });

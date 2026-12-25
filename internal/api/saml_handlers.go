@@ -172,7 +172,7 @@ func (r *Router) handleSAMLLogin(w http.ResponseWriter, req *http.Request) {
 
 	provider := r.getSSOProvider(providerID)
 	if provider == nil || provider.Type != config.SSOProviderTypeSAML || !provider.Enabled {
-		writeErrorResponse(w, http.StatusNotFound, "provider_not_found", "SAML provider not found or not enabled", nil)
+		r.failSAMLLogin(w, req, http.StatusNotFound, "provider_not_found", "SAML provider not found or not enabled")
 		return
 	}
 
@@ -196,14 +196,14 @@ func (r *Router) handleSAMLLogin(w http.ResponseWriter, req *http.Request) {
 		// after the input is complete; do not hold configuration locks over I/O.
 		provider = r.getSSOProvider(providerID)
 		if provider == nil || provider.Type != config.SSOProviderTypeSAML || !provider.Enabled {
-			writeErrorResponse(w, http.StatusNotFound, "provider_not_found", "SAML provider not found or not enabled", nil)
+			r.failSAMLLogin(w, req, http.StatusNotFound, "provider_not_found", "SAML provider not found or not enabled")
 			return
 		}
 	}
 
 	if err := r.syncSAMLPublicURL(); err != nil {
 		log.Error().Err(err).Str("provider_id", providerID).Msg("Failed to synchronize SAML public URL")
-		writeErrorResponse(w, http.StatusInternalServerError, "saml_init_failed", "Failed to synchronize SAML provider", nil)
+		r.failSAMLLogin(w, req, http.StatusInternalServerError, "saml_init_failed", "Failed to synchronize SAML provider")
 		return
 	}
 
@@ -211,14 +211,14 @@ func (r *Router) handleSAMLLogin(w http.ResponseWriter, req *http.Request) {
 	if service == nil || !service.matchesConfig(provider.SAML) {
 		if err := r.samlManager.EnsureProvider(req.Context(), providerID, provider.SAML); err != nil {
 			log.Error().Err(err).Str("provider_id", providerID).Msg("Failed to initialize SAML provider")
-			writeErrorResponse(w, http.StatusInternalServerError, "saml_init_failed", "Failed to initialize SAML provider", nil)
+			r.failSAMLLogin(w, req, http.StatusInternalServerError, "saml_init_failed", "Failed to initialize SAML provider")
 			return
 		}
 		service = r.samlManager.GetService(providerID)
 	}
 
 	if service == nil {
-		writeErrorResponse(w, http.StatusInternalServerError, "saml_init_failed", "SAML provider is unavailable", nil)
+		r.failSAMLLogin(w, req, http.StatusInternalServerError, "saml_init_failed", "SAML provider is unavailable")
 		return
 	}
 
@@ -226,13 +226,13 @@ func (r *Router) handleSAMLLogin(w http.ResponseWriter, req *http.Request) {
 	loginToken, err := samlLoginToken(req)
 	if err != nil {
 		log.Error().Err(err).Str("provider_id", providerID).Msg("Failed to create SAML login binding")
-		writeErrorResponse(w, http.StatusInternalServerError, "saml_auth_failed", "Failed to create authentication request", nil)
+		r.failSAMLLogin(w, req, http.StatusInternalServerError, "saml_auth_failed", "Failed to create authentication request")
 		return
 	}
 	redirectURL, err := service.makeAuthRequest(req, returnTo, sessionHash(loginToken))
 	if err != nil {
 		log.Error().Err(err).Str("provider_id", providerID).Msg("Failed to create SAML auth request")
-		writeErrorResponse(w, http.StatusInternalServerError, "saml_auth_failed", "Failed to create authentication request", nil)
+		r.failSAMLLogin(w, req, http.StatusInternalServerError, "saml_auth_failed", "Failed to create authentication request")
 		return
 	}
 	cookiePolicy := getBrowserCookiePolicy(req)
@@ -255,6 +255,17 @@ func (r *Router) handleSAMLLogin(w http.ResponseWriter, req *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{
 		"authorizationUrl": redirectURL,
 	})
+}
+
+// failSAMLLogin reports a login that could not start. A GET is the sign-in
+// page's own button, so the browser goes back there with a reason instead of
+// being left on a JSON document. Callers that POST read the JSON themselves.
+func (r *Router) failSAMLLogin(w http.ResponseWriter, req *http.Request, status int, code, message string) {
+	if req.Method == http.MethodGet {
+		r.redirectSAMLError(w, req, "/", code)
+		return
+	}
+	writeErrorResponse(w, status, code, message, nil)
 }
 
 // handleSAMLACS handles the SAML Assertion Consumer Service (callback)
@@ -316,10 +327,15 @@ func (r *Router) handleSAMLACS(w http.ResponseWriter, req *http.Request) {
 			log.Warn().Err(err).Str("provider_id", providerID).Str("client_ip", GetClientIP(req)).Msg("SAML Response does not answer a login started in this browser")
 			LogAuditEventForTenant(GetOrgID(req.Context()), "saml_login", "", GetClientIP(req), req.URL.Path, false, "SAML response does not answer a login started in this browser")
 		} else {
-			log.Error().Err(err).Str("provider_id", providerID).Msg("Failed to process SAML response")
-			LogAuditEventForTenant(GetOrgID(req.Context()), "saml_login", "", GetClientIP(req), req.URL.Path, false, "SAML response validation failed: "+err.Error())
+			reason := samlRefusalReason(err)
+			log.Error().Err(err).Str("reason", reason).Str("provider_id", providerID).Msg("Failed to process SAML response")
+			LogAuditEventForTenant(GetOrgID(req.Context()), "saml_login", "", GetClientIP(req), req.URL.Path, false, "SAML response validation failed: "+reason)
 		}
-		r.redirectSAMLError(w, req, relayState, "saml_validation_failed")
+		code := "saml_validation_failed"
+		if isSAMLMissingSubject(err) {
+			code = "missing_subject"
+		}
+		r.redirectSAMLError(w, req, relayState, code)
 		return
 	}
 

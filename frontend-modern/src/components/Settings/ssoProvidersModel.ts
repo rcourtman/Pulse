@@ -363,3 +363,21 @@ export const buildMetadataPreviewPayload = (form: ProviderForm) => ({
   type: 'saml' as const,
   metadataUrl: form.samlIdpMetadataUrl.trim(),
 });
+
+// Mirrors the server's rule for when a saved client secret must be entered
+// again: case, a default port or a trailing slash is not a new address.
+const issuerAddress = (raw: string) => {
+  const trimmed = raw.trim();
+  try {
+    const url = new URL(trimmed);
+    const account = url.username || url.password ? `${url.username}:${url.password}@` : '';
+    const path = url.pathname.replace(/\/+$/, '');
+    return `${url.protocol}//${account}${url.host}${path}${url.search}${url.hash}`;
+  } catch {
+    return trimmed;
+  }
+};
+
+export function ssoIssuerChanged(saved: string | undefined, current: string): boolean {
+  return current.trim() !== '' && issuerAddress(saved ?? '') !== issuerAddress(current);
+}

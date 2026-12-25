@@ -1140,12 +1140,8 @@ describe('docsLinks', () => {
   );
 
   it('ships the Patrol cost preview, model guidance and address probe contracts', () => {
-    const apiReference = readFileSync(path.join(repoRoot, 'docs', 'API.md'), 'utf8');
-    const shippedApiReference = readFileSync(
-      path.join(frontendRoot, 'public', 'docs', 'API.md'),
-      'utf8',
-    );
-    for (const reference of [apiReference, shippedApiReference]) {
+    for (const root of [path.join(repoRoot, 'docs'), path.join(frontendRoot, 'public', 'docs')]) {
+      const reference = readFileSync(path.join(root, 'API.md'), 'utf8');
       expect(reference).toContain('`GET /api/ai/patrol/cost-preview`');
       expect(reference).toContain('`GET /api/ai/patrol/model-guidance`');
       expect(reference).toContain('recommended schedule');
@@ -1157,6 +1153,15 @@ describe('docsLinks', () => {
       expect(reference).toContain('Changing `issuerUrl` without entering `clientSecret` again');
       expect(reference).toContain('A demo leaves `email` out');
       expect(reference).toContain('Add `"repairAgentId": "<agent ID>"` with `type` `host`');
+    }
+  });
+
+  it('explains the sign-in failures people see on the sign-in page', () => {
+    for (const root of [path.join(repoRoot, 'docs'), path.join(frontendRoot, 'public', 'docs')]) {
+      const guide = readFileSync(path.join(root, 'OIDC.md'), 'utf8');
+      for (const code of ['invalid_client', 'exchange_failed', 'saml_init_failed']) {
+        expect(guide).toContain(`| **\`${code}\`** |`);
+      }
     }
   });
 });

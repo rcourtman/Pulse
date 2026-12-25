@@ -104,7 +104,12 @@ func TestSAMLSPInvalidSavedPathsCannotInitializeOrAdvertise(t *testing.T) {
 				}{{"metadata", r.handleSAMLMetadata}, {"login", r.handleSAMLLogin}} {
 					rr := httptest.NewRecorder()
 					run.handle(rr, httptest.NewRequest("GET", "https://pulse.lan/api/saml/setup/"+run.path, nil))
-					if rr.Code == http.StatusOK || rr.Code == http.StatusFound || rr.Header().Get("Location") != "" {
+					// A failed login may only send the browser back to Pulse's own page.
+					wantTarget := ""
+					if run.path == "login" {
+						wantTarget = samlInitFailedTarget
+					}
+					if rr.Code == http.StatusOK || (rr.Code == http.StatusFound) != (wantTarget != "") || rr.Header().Get("Location") != wantTarget || len(rr.Result().Cookies()) != 0 {
 						t.Fatalf("unsafe provider served a transport target: %d %s", rr.Code, rr.Body.String())
 					}
 				}
