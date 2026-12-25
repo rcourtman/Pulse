@@ -15471,6 +15471,16 @@ the existing four readiness checks unchanged.
 `internal/api/update_readiness_test.go` and
 `internal/updates/ephemeral_data_test.go` verify this contract.
 
+### A shared name does not join two sites' agents (24 December 2026)
+
+In `systems[]` of `/api/connections`, an agent that matches a connection only by name is
+not attached when that connection's own host already has an agent, from a link or a shared
+address (`Pulse#891`). It keeps a row of its own. Agents that share the connection's IP
+address attach first, so the order of agent IDs does not matter. An agent on another
+cluster member does not count as the connection's own. The payload's shape is unchanged.
+Proof: `TestResolveAgentAttachmentsKeepsSameNamedMachineOffAnotherSitesConnection`,
+`TestPrimariesWithHostAgentIgnoresOtherClusterMembers`.
+
 ### Notification health reports Apprise destination status (21 November 2026)
 
 `GET /api/notifications/health` (`internal/api/alerting/notifications.go`)
@@ -15767,6 +15777,16 @@ when physical disk monitoring is on and the dialog is not in guided setup.
 Verified by `frontend-modern/src/api/__tests__/nodes.test.ts`,
 `frontend-modern/src/utils/__tests__/nodeModalPresentation.test.ts`,
 `NodeModalMonitoringSection.test.tsx` and `useNodeModalState.guidedSetup.test.ts`.
+
+### A retained guest disk reading carries its time (24 December 2026)
+
+`proxmox.diskObservedAt` on a VM resource is an optional RFC 3339 time: when the
+guest supplied the disk reading that a `prev-` `diskStatusReason` marks as
+retained. It is omitted otherwise, and clients must not substitute the
+resource's last-seen time. The disk reason vocabulary gains
+`agent-command-unsupported` (and its `prev-` form) for a guest agent that
+answered but does not provide the filesystem command. Those replies read
+`agent-error` before. `resourceStateAdapters.test.ts` covers the client side.
 
 ### Per-guest display-ignored metrics on `/api/guests/metadata` (22 December 2026)
 

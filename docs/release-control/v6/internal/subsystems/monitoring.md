@@ -2652,6 +2652,18 @@ expiry in cluster/node collectors, cancelled detail, current zero recovery,
 unchanged prior History and alert continuity. These are synthetic source checks,
 not native thaw, QEMU-only Windows acceptance or completion of #2439/#2619.
 
+A guest agent that answers "I do not provide this command" has finished the
+exchange, so no other read of that VM is paused. Four replies count:
+`unsupported command: X`, `The command X has not been found`, `The command X has
+been disabled for this instance`, and `this feature or command is not currently
+supported`. The last names no command, so it counts only behind Proxmox's own
+prefix for the requested VM and command. The disk reason is
+`agent-command-unsupported`, not `agent-error`. Any reply whose completion is
+uncertain still pauses every guest command for that VM for a minute: the guest
+agent is one serial channel, and a late reply can be taken for the answer to a
+backup's thaw (#2439). `TestGuestPollContinuesAfterUnsupportedFilesystemCommand`
+polls each reply end to end.
+
 ### Automatic Proxmox agent attribution preserves distinct FQDNs
 
 Hostname-only attribution uses the common full-hostname equivalence rule:
@@ -3635,7 +3647,8 @@ answering slowly can stretch that by a poll. This lowers the odds; the race
 remains, so the workaround above stays.
 
 A completed reply is reused, including an empty one or one whose counters can't
-be used. A failed or deferred read never is. A lock outranks a young reply, and an
+be used, and so is an answer that the guest agent does not provide the command
+(#2619). Any other failed or deferred read never is. A lock outranks a young reply, and an
 expired reply during a lock or replication sends nothing. A stopped listing, an
 agent status reporting unavailable, or falling uptime drops the reply, so the
 guest gets its own read when it returns; an agent that dies while its status still

@@ -534,7 +534,9 @@ separately from current CPU, memory and I/O. A retained `prev-` value may popula
 only the labelled last-known legend, never the current fallback or chart geometry.
 The added presentation input does not create a polling timer, trigger a guest
 read, or change History target/range ownership. Stable-target context updates
-reuse the mounted chart and existing query; the drawer's pre-existing target
+reuse the mounted chart and existing query. A retained reading's age uses the
+drawer's existing shared clock, and the row reads that clock only while a dated
+retained reading is shown. The drawer's pre-existing target
 recomputation on guest-snapshot changes is unchanged. Mounted regressions in
 `GuestDrawer.test.tsx` and `GuestDrawerHistory.disk-provenance.test.tsx` verify
 the actual fallback/resumption path and request counts. This is presentation

@@ -1713,7 +1713,13 @@ and the sparkline's native hover title.
 The full fixed-reason explanation is ordinary assistive text as well as the
 existing cell title and drawer content, not a live region repeated across a
 fleet. Retained sparkline values are announced as **last known**, never current;
-other metrics keep their existing current-value semantics. The inline sparkline
+other metrics keep their existing current-value semantics. When the API supplies
+`diskObservedAt`, the explanation dates the retained reading ("Using last known
+disk stats, read 4 mins ago.") and the age follows the shared relative-time
+clock in the row, drawer and resource History. Without it no age is claimed.
+`agent-command-unsupported` says the VM's guest agent cannot report disk usage
+and names the Pulse Agent as the alternative. It is a fixed property of that
+guest, so it is not amber. The inline sparkline
 plot yields width to the numeric value instead of reserving 40px and clipping
 that value in canonical phone columns. Clearing only a VM
 operation lock does not clear a reason still supplied for an in-flight read.
@@ -6201,6 +6207,9 @@ forms as lookup candidates. Threshold rows carry that chain as
 connectivity, offline state, edit, remove) strips the historical keys and
 writes only the name key; docker surfaces must not derive container override
 keys locally from resource-id parsing.
+Machine and storage group names on that page come from `buildMachineQualifiers`
+and `buildStorageNodeLabels` in the same file. A table must not group machines or
+Proxmox nodes by bare name, because two sites can reuse one.
 
 The frontend already has several guardrail tests. The next step is to keep
 turning repeated local patterns into explicit shared primitives with hard usage
@@ -11251,6 +11260,11 @@ Verification connects `useThresholdsGuestData.test.ts`, both layouts in
 `ResourceTable.test.tsx`, and the production hook/table/editor browser fixture
 `guest-filesystem-thresholds.cjs`. Presentation proof is not native guest
 recovery, thaw/writes/liveness, alert delivery or installed/released acceptance.
+
+### Same-named Proxmox nodes on the overview (24 December 2026)
+
+The Nodes table under `frontend-modern/src/features/` keeps its VM and container badges. Two
+nodes with one name now each count only the guests of their own connection (`Pulse#891`).
 
 ### Canonical History follows the filesystem producer (12 October 2026)
 
