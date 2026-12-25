@@ -1186,7 +1186,11 @@
       animation-duration: 0.01ms !important;
       animation-delay: 0ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
+      /* Zero, not nearly zero. Any duration makes each size change a transition
+         that shows only on the next frame. Rows swapped into a long list then
+         moved before the spacer above them did, and Safari left the focused
+         row behind the phone's bottom bar. */
+      transition-duration: 0s !important;
       transition-delay: 0ms !important;
     }
   }

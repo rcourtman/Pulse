@@ -201,6 +201,21 @@ test("a control that takes focus comes to rest above the bottom navigation bar",
     )
     .toBeGreaterThan(200);
 
+  // With reduced motion a size change must count at once. As a transition,
+  // however short, it waits for the next frame, and the space above a long
+  // list then arrives after the rows it makes room for and moves them.
+  const spacerHeights = await page.evaluate(() => {
+    const spacer = document.createElement("div");
+    spacer.style.height = "10px";
+    document.querySelector(".app-scroll-shell")!.append(spacer);
+    const before = spacer.getBoundingClientRect().height;
+    spacer.style.height = "50px";
+    const after = spacer.getBoundingClientRect().height;
+    spacer.remove();
+    return { before, after };
+  });
+  expect(spacerHeights).toEqual({ before: 10, after: 50 });
+
   // The page scrolls inside the app, and the bar is fixed over the foot of
   // that scroll area. Give focus to controls down the page, as Tab would,
   // and see where the browser brings each to rest.

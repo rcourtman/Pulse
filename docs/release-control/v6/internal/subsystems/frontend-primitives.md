@@ -4122,6 +4122,9 @@ not a replacement status card, CTA band, or page-local nested card.
    transitions instead of inline styles or page-local animation wrappers. The
    same global CSS owner must provide the `prefers-reduced-motion` disable path
    for these fills so feature surfaces inherit one accessibility policy.
+   Under reduced motion the global transition duration is exactly `0s`. A
+   near-zero duration still delays every size change by a frame, which moves
+   windowed rows before their spacers and can leave a focused row out of sight.
    Numeric readout motion belongs to
    `frontend-modern/src/components/shared/AnimatedNumber.tsx` and its
    `useAnimatedNumberState` owner. Feature surfaces may opt metric labels and
