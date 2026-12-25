@@ -72,11 +72,7 @@ func (n *NotificationManager) checkpointPendingFiringGroupLocked(queue *Notifica
 				due = *bucket.nextRetryAt
 				enqueue = queue.enqueueHeldFiring
 			}
-			// Queue timestamps have second precision; truncation must never
-			// allow a send before either policy deadline.
-			if rounded := due.Truncate(time.Second); rounded.Before(due) {
-				due = rounded.Add(time.Second)
-			}
+			due = queueDeadline(due)
 			row := &QueuedNotification{Type: queueTypeForNotificationDeliveryJob(bucket.job),
 				DestinationID: notificationDestinationIDForJob(bucket.job), Alerts: bucket.job.Alerts,
 				Config: configJSON, NextRetryAt: &due, ReceiptEpoch: deliveryJobEpoch(job)}

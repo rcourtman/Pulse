@@ -2215,6 +2215,18 @@ func TestCalculateBackoffForRetryHonorsServerHintAndBounds(t *testing.T) {
 	}
 }
 
+func TestQueueDeadlineNeverShortensADelay(t *testing.T) {
+	t.Parallel()
+	second := time.Unix(1800000000, 0)
+	for _, offset := range []time.Duration{0, time.Nanosecond, 600 * time.Millisecond, time.Second - time.Nanosecond} {
+		target := second.Add(offset)
+		got := queueDeadline(target)
+		if got.Nanosecond() != 0 || got.Before(target) || got.Sub(target) >= time.Second {
+			t.Errorf("deadline for %v = %v, want the first whole second at or after the target", target, got)
+		}
+	}
+}
+
 func TestNotificationQueueHonorsRetryAfterHintOnRateLimitedFailure(t *testing.T) {
 	t.Parallel()
 	nq, err := NewNotificationQueue(t.TempDir())
@@ -2253,7 +2265,7 @@ func TestNotificationQueueHonorsRetryAfterHintOnRateLimitedFailure(t *testing.T)
 		t.Fatalf("status = %q, want %q", status, QueueStatusPending)
 	}
 	delay := time.Unix(nextRetryUnix, 0).Sub(before)
-	if delay < 70*time.Second || delay > 85*time.Second {
-		t.Fatalf("scheduled retry delay = %v, want ~75s from Retry-After hint", delay)
+	if delay < 75*time.Second || delay > 85*time.Second {
+		t.Fatalf("scheduled retry delay = %v, want at least the 75s Retry-After hint", delay)
 	}
 }

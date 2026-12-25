@@ -2545,7 +2545,7 @@ retries (`1s`, `2s`, `4s` for attempts 0–2) so transient blips and delivery
 rehearsals recover within seconds, then stretches later retries across roughly
 33 minutes (`30s`, `2m`, `5m`, `10m`, capped at `15m` for attempt 7+) so brief
 ISP, DNS, SMTP, or webhook outages recover without dead-lettering alerts.
-`scheduleRetryWithClass` passes the classified `NotificationFailureClass` into
+`scheduleRetryWithHint` passes the classified `NotificationFailureClass` into
 `calculateBackoffForClass`, enforcing a 60-second minimum floor from attempt 3
 onward for `NotificationFailureRateLimited` responses so persistent HTTP 429s
 cool down cleanly. On HTTP 429 and 503 responses, `readWebhookResponse` also
@@ -2556,9 +2556,14 @@ clamped delay (capped at 15 minutes) onto `NotificationFailureError`, and
 `scheduleRetryWithHint` / `calculateBackoffForRetry` so queued webhooks, chat
 providers, and Apprise HTTP targets respect destination cooldowns instead of
 hammering rate-limited endpoints.
+Queue deadlines have one-second precision. `queueDeadline` rounds a fractional
+retry deadline up to the next whole second, just as it does for a firing group
+saved at shutdown. Another alert waking the worker must never shorten the
+receiver's requested wait. A whole-second deadline stays unchanged.
 
 `TestCalculateBackoff`, `TestCalculateBackoffForClass_RateLimitedFloor`,
 `TestCalculateBackoffForRetryHonorsServerHintAndBounds`,
+`TestQueueDeadlineNeverShortensADelay`,
 `TestNotificationQueueHonorsRetryAfterHintOnRateLimitedFailure`,
 `TestReadWebhookResponsePropagatesRetryAfterAndDiscordResetHeader`, and
 the full `internal/notifications` suite (including rehearsal, acknowledgement
