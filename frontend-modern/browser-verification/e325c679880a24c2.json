@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "e508779052b9349274805d9bd6b07779f02f88f8",
+  "verified_at": "2026-12-25T00:08:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/alerts.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/alerts.ts": "b10b626a50266ae678735c529f6a08e54c7f964d1ee09c41ad070737afbf3a3b"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Storage with a faulted or degraded ZFS device, a failed sync job or an open usage alert is highlighted and listed first",
+    "A guest with an open alert on one of its filesystems is highlighted, using one alert added to the demo data",
+    "No horizontal overflow and no page errors at either width"
+  ],
+  "interactions": [
+    "Opened the guest's drawer and read its filesystem alert"
+  ]
+}
