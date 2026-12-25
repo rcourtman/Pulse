@@ -499,9 +499,16 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 		state = strings.ToLower(strings.TrimSpace(container.Status))
 	}
 
+	m.checkDockerContainerOOMKill(host, container, resourceID, containerName, instanceName, nodeName)
 	if state != "running" {
-		m.checkDockerContainerState(host, container, resourceID, containerName, instanceName, nodeName)
-		m.clearDockerContainerMetricAlerts(resourceID, "cpu", "memory", "disk")
+		// Running out of memory is why it stopped, so that alert covers both.
+		stateID := canonicalDiscreteStateStateID(resourceID, "runtime-state")
+		if m.alertOpen(buildCanonicalStateID(resourceID, resourceID+"-oom-kill")) && !m.alertOpen(stateID) {
+			m.clearDockerContainerStateAlert(resourceID)
+		} else {
+			m.checkDockerContainerState(host, container, resourceID, containerName, instanceName, nodeName)
+		}
+		m.closeStoppedDockerContainerAlerts(resourceID)
 	} else {
 		if dockerJustRestartedContainer(container) {
 			m.holdAlert(canonicalDiscreteStateStateID(resourceID, "runtime-state"))
@@ -543,7 +550,12 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 			m.clearDockerContainerMetricAlerts(resourceID, "cpu")
 		}
 
-		if thresholds.Memory != nil {
+		memoryAlertID := canonicalMetricStateID(resourceID, "memory")
+		if thresholds.Memory != nil && container.MemoryLimit > 0 && !m.alertOpen(memoryAlertID) &&
+			m.alertOpen(buildCanonicalStateID(resourceID, resourceID+"-memory-limit")) {
+			// The open limit alert is about the same reading.
+			m.forgetDockerContainerMetricRuns(resourceID, "docker container memory limit alert open", "memory")
+		} else if thresholds.Memory != nil {
 			memMetadata := map[string]interface{}{
 				"resourceType":     resourceType,
 				"hostId":           host.ID,
@@ -626,7 +638,6 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 
 	// Docker-specific checks
 	m.checkDockerContainerRestartLoop(host, container, resourceID, containerName, instanceName, nodeName)
-	m.checkDockerContainerOOMKill(host, container, resourceID, containerName, instanceName, nodeName)
 	m.checkDockerContainerMemoryLimit(host, container, resourceID, containerName, instanceName, nodeName)
 	m.checkDockerContainerImageUpdate(host, container, resourceID, containerName, instanceName, nodeName)
 }
@@ -1325,7 +1336,7 @@ func (m *Manager) checkDockerContainerHealth(host models.DockerHost, container m
 		return
 	}
 	if state != "" && state != "running" {
-		m.clearDockerContainerHealthAlert(resourceID)
+		m.clearAlertWithResolution(buildCanonicalStateID(resourceID, resourceID+"-health"), &AlertResolution{Reason: AlertResolutionContainerStopped})
 		return
 	}
 
@@ -1400,6 +1411,22 @@ func (m *Manager) checkDockerContainerHealth(host models.DockerHost, container m
 		Str("host", host.DisplayName).
 		Str("health", container.Health).
 		Msg("Docker container health alert raised")
+}
+
+// closeStoppedDockerContainerAlerts closes the usage alerts of a container that
+// is not running. The usage is gone, but not because the problem was solved.
+func (m *Manager) closeStoppedDockerContainerAlerts(resourceID string) {
+	for _, metric := range []string{"cpu", "memory", "disk"} {
+		m.clearAlertWithResolution(canonicalMetricStateID(resourceID, metric), &AlertResolution{Reason: AlertResolutionContainerStopped})
+	}
+	m.forgetDockerContainerMetricRuns(resourceID, "docker container not running")
+}
+
+func (m *Manager) alertOpen(alertID string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	_, open := m.getActiveAlertNoLock(alertID)
+	return open
 }
 
 func (m *Manager) clearDockerContainerHealthAlert(resourceID string) {
@@ -1608,6 +1635,10 @@ func (m *Manager) checkDockerContainerOOMKill(host models.DockerHost, container 
 func (m *Manager) checkDockerContainerMemoryLimit(host models.DockerHost, container models.DockerContainer, resourceID, containerName, instanceName, nodeName string) {
 	// Only check if container is running and has a memory limit
 	state := strings.ToLower(strings.TrimSpace(container.State))
+	if state != "" && state != "running" {
+		m.clearAlertWithResolution(buildCanonicalStateID(resourceID, resourceID+"-memory-limit"), &AlertResolution{Reason: AlertResolutionContainerStopped})
+		return
+	}
 	if state != "running" || container.MemoryLimit <= 0 {
 		m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-memory-limit"))
 		return
@@ -1629,6 +1660,18 @@ func (m *Manager) checkDockerContainerMemoryLimit(host models.DockerHost, contai
 
 	// Calculate percentage of limit used
 	limitPercent := (float64(container.MemoryUsage) / float64(container.MemoryLimit)) * 100
+
+	// An open memory alert is about the same reading. A second alert only adds
+	// something when it is the more severe one.
+	if !m.alertOpen(buildCanonicalStateID(resourceID, resourceID+"-memory-limit")) {
+		m.mu.RLock()
+		memory, open := m.getActiveAlertNoLock(canonicalMetricStateID(resourceID, "memory"))
+		covered := open && (memory.Level == AlertLevelCritical || criticalThreshold <= 0 || limitPercent < criticalThreshold)
+		m.mu.RUnlock()
+		if covered {
+			return
+		}
+	}
 
 	activation := warnThreshold
 	if activation <= 0 {

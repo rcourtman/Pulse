@@ -86,7 +86,12 @@ func TestDockerContainerStateStillAlertsOnStoppedServices(t *testing.T) {
 			m.CheckDockerHost(host)
 			m.CheckDockerHost(host)
 
-			if !testHasActiveAlert(t, m, dockerStateAlertID(host)) {
+			if tc.container.OOMKilled != nil {
+				// The memory alert says why it stopped and stands for both.
+				if unreadSectionAlert(t, m, "docker-container-oom-kill") == nil || testHasActiveAlert(t, m, dockerStateAlertID(host)) {
+					t.Fatalf("alerts for a container killed for memory = %+v, want only the memory kill", m.GetActiveAlerts())
+				}
+			} else if !testHasActiveAlert(t, m, dockerStateAlertID(host)) {
 				t.Fatalf("expected a state alert for an exited container (%s)", tc.name)
 			}
 		})

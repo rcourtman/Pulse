@@ -3432,6 +3432,19 @@ alert open.
 Proof: `internal/monitoring/removed_connection_alert_test.go` and
 `internal/alerts/removed_connection_alerts_test.go`.
 
+### One cause, one container alert
+
+A container's memory metric and its memory limit read the same number, so
+whichever alert opens first stands for both. The limit alert still opens next to
+an open memory warning when it is critical. A container killed for running out of
+memory gets that alert and no second one about its state. If both alerts of a
+pair are already open, as after an upgrade, both run to their own end.
+
+When a container stops, its health, CPU, memory, disk and memory limit alerts
+close with the `container_stopped` resolution, because a stopped container has
+not recovered. The state alert covers the stop itself.
+`internal/alerts/docker_one_cause_test.go` pins this.
+
 ### A recreated container
 
 A recreated container has a new runtime ID and so its own alerts. `CheckDockerHost`
