@@ -3233,6 +3233,15 @@ func (s *FindingsStore) dismissedContextLocked(resourceFilter, lifted map[string
 		return resourceFilter[f.ResourceID] || resourceFilter[f.ResourceName]
 	}
 
+	// Several resources can share a name (disks are named by their model), so
+	// each line says which one the user meant.
+	subject := func(f *Finding) string {
+		if f.ResourceID == "" || f.ResourceID == f.ResourceName {
+			return f.ResourceName
+		}
+		return fmt.Sprintf("%s (ID: %s)", f.ResourceName, f.ResourceID)
+	}
+
 	for _, f := range s.findings {
 		if !includeFinding(f) {
 			continue
@@ -3245,7 +3254,7 @@ func (s *FindingsStore) dismissedContextLocked(resourceFilter, lifted map[string
 				note = " - User note: " + f.UserNote
 			}
 			suppressed = append(suppressed,
-				fmt.Sprintf("- %s on %s: %s%s", f.Title, f.ResourceName, f.DismissedReason, note))
+				fmt.Sprintf("- %s on %s: %s%s", f.Title, subject(f), f.DismissedReason, note))
 			continue
 		}
 
@@ -3266,7 +3275,7 @@ func (s *FindingsStore) dismissedContextLocked(resourceFilter, lifted map[string
 				note = " - User note: " + f.UserNote
 			}
 			dismissed = append(dismissed,
-				fmt.Sprintf("- %s on %s (%s)%s", f.Title, f.ResourceName, f.DismissedReason, note))
+				fmt.Sprintf("- %s on %s (%s)%s", f.Title, subject(f), f.DismissedReason, note))
 			continue
 		}
 
@@ -3274,7 +3283,7 @@ func (s *FindingsStore) dismissedContextLocked(resourceFilter, lifted map[string
 		if f.IsSnoozed() {
 			snoozed = append(snoozed,
 				fmt.Sprintf("- %s on %s (snoozed until %s)",
-					f.Title, f.ResourceName, f.SnoozedUntil.Format("Jan 2")))
+					f.Title, subject(f), f.SnoozedUntil.Format("Jan 2")))
 		}
 	}
 
