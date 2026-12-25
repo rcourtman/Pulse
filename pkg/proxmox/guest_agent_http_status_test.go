@@ -349,6 +349,8 @@ func TestGuestAgentHTTPTerminalFailuresRemainCommandBound(t *testing.T) {
 		{"version-not-supported", "info", "unsupported command: guest-info"},
 		{"file-read-not-supported", "file-read", "unsupported command: guest-file-read"},
 		{"pve-wrapper", "get-fsinfo", "VM 105 qmp command 'guest-get-fsinfo' failed - unsupported command: guest-get-fsinfo"},
+		{"pve-wrapper-not-currently-supported", "get-fsinfo", `{"data":null,"message":"VM 105 qmp command 'guest-get-fsinfo' failed - this feature or command is not currently supported\n"}`},
+		{"pve-wrapper-disabled", "get-fsinfo", `{"data":null,"message":"VM 105 qmp command 'guest-get-fsinfo' failed - The command guest-get-fsinfo has been disabled for this instance"}`},
 		{"not-running", "get-fsinfo", `{"data":null,"message":"QEMU guest agent is not running"}`},
 	}
 	for _, tc := range cases {

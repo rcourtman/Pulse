@@ -1314,13 +1314,17 @@ describe('ProxmoxNodesTable', () => {
     expect(row).toHaveTextContent('2d 4h');
   });
 
-  it('counts same-named-node guests only within the matching provider', () => {
+  // A real server sends the node name as platformId for both sites (#891).
+  it.each([
+    ['connection names', 'site-a', 'site-b'],
+    ['the shared node name', 'pve-1', 'pve-1'],
+  ])('counts same-named-node guests by provider when platformId holds %s', (_, siteA, siteB) => {
     render(() => (
       <ProxmoxNodesTable
         nodes={[
           makeNodeResource({
             id: 'site-a-node',
-            platformId: 'site-a',
+            platformId: siteA,
             proxmox: {
               instance: 'site-a',
               clusterName: 'production',
@@ -1329,7 +1333,7 @@ describe('ProxmoxNodesTable', () => {
           }),
           makeNodeResource({
             id: 'site-b-node',
-            platformId: 'site-b',
+            platformId: siteB,
             proxmox: {
               instance: 'site-b',
               clusterName: 'production',
@@ -1343,7 +1347,7 @@ describe('ProxmoxNodesTable', () => {
             type: 'vm',
             name: 'site-b-vm',
             displayName: 'site-b-vm',
-            platformId: 'site-b',
+            platformId: siteB,
             platformType: 'proxmox-pve',
             sourceType: 'api',
             status: 'running',

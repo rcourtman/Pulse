@@ -704,6 +704,11 @@ func (m *Monitor) fetchVMFSInfo(ctx context.Context, instanceName string, res pr
 			Int("vmid", res.VMID).
 			Time("readAt", entry.fetchedAt).
 			Msg("Reusing guest filesystem reply; no guest agent command sent")
+		if entry.unsupported {
+			reason := proxmox.GuestAgentReasonCommandUnsupported
+			logVMFilesystemUnavailable(ctx, instanceName, res, reason)
+			return nil, reason, false, vmFSInfoRead{}
+		}
 		read := vmFSInfoRead{observedAt: entry.fetchedAt, reused: true}
 		if len(entry.filesystems) == 0 {
 			logVMFilesystemUnavailable(ctx, instanceName, res, "no-filesystems")
@@ -726,14 +731,17 @@ func (m *Monitor) fetchVMFSInfo(ctx context.Context, instanceName string, res pr
 			return nil, reason, false, vmFSInfoRead{}
 		}
 		reason := classifyGuestAgentDiskStatusError(err)
+		if reason == proxmox.GuestAgentReasonCommandUnsupported && ctx.Err() == nil {
+			m.storeVMFSInfo(instanceName, res.Node, res.VMID, res.Uptime, vmFSInfoCacheEntry{unsupported: true, fetchedAt: time.Now()})
+		}
 		logVMFilesystemUnavailable(ctx, instanceName, res, reason)
-		return nil, classifyGuestAgentDiskStatusError(err), false, vmFSInfoRead{}
+		return nil, reason, false, vmFSInfoRead{}
 	}
 	read := vmFSInfoRead{observedAt: time.Now()}
 	// A cancelled collection is obsolete; it must not repopulate what a newer
 	// lifecycle may have cleared while its command ran.
 	if ctx.Err() == nil {
-		m.storeVMFSInfo(instanceName, res.Node, res.VMID, res.Uptime, fsInfo, read.observedAt)
+		m.storeVMFSInfo(instanceName, res.Node, res.VMID, res.Uptime, vmFSInfoCacheEntry{filesystems: fsInfo, fetchedAt: read.observedAt})
 	}
 	if len(fsInfo) == 0 {
 		logVMFilesystemUnavailable(ctx, instanceName, res, "no-filesystems")
@@ -764,6 +772,8 @@ func logVMFilesystemUnavailable(ctx context.Context, instanceName string, res pr
 		message = "Guest filesystem query was not authorised; check the existing credential's access to this VM. Do not broaden shared roles or change guest-agent and backup settings to diagnose missing readings."
 	case "agent-timeout":
 		message = "Guest filesystem query did not complete; check disk usage inside the guest. Keep existing guest-agent and backup settings."
+	case proxmox.GuestAgentReasonCommandUnsupported:
+		message = "The guest agent answered that it cannot report filesystems; check disk usage inside the guest. Keep existing guest-agent and backup settings."
 	case "no-filesystems":
 		message = "Guest agent returned no filesystem readings; check disk usage inside the guest. Keep existing guest-agent and backup settings."
 	}

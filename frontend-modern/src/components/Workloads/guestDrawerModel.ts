@@ -149,11 +149,12 @@ export const getGuestDrawerMemoryReading = getWorkloadMemoryObservationPresentat
 
 export const getGuestDrawerDeferredMetrics = (
   guest: Guest,
+  now?: () => number,
 ): Record<string, GuestDrawerHistoryDeferredMetric> => {
   const metrics: Record<string, GuestDrawerHistoryDeferredMetric> = {};
   // History judges the aggregate disk metric by the same rule as the
   // filesystem rows, so a linked agent's reading follows that agent.
-  const disk = getWorkloadGuestDiskRead(guest, isGuestDrawerVM(guest));
+  const disk = getWorkloadGuestDiskRead(guest, isGuestDrawerVM(guest), now);
   if (disk.state !== 'current') {
     metrics.disk = {
       lastKnownValue: disk.state === 'last-known' ? getGuestDrawerDiskUsage(guest) : undefined,

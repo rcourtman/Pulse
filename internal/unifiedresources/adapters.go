@@ -1966,6 +1966,15 @@ type proxmoxGuestIngestBundle struct {
 
 var emptyProxmoxHostnames = []string{}[:0:0]
 
+// retainedGuestDiskObservedAt gives a held guest disk reading its original
+// time. A current reading needs none, and an unknown time stays unknown.
+func retainedGuestDiskObservedAt(vm *models.VM) time.Time {
+	if !strings.HasPrefix(vm.DiskStatusReason, "prev-") || vm.DiskObservation.Source != "guest-agent" {
+		return time.Time{}
+	}
+	return vm.DiskObservation.ObservedAt
+}
+
 func resourceFromVM(vm models.VM) (Resource, ResourceIdentity) {
 	return resourceFromVMWithBundle(&vm, &proxmoxGuestIngestBundle{})
 }
@@ -1995,6 +2004,7 @@ func resourceFromVMWithBundle(vm *models.VM, bundle *proxmoxGuestIngestBundle) (
 		LastBackup:         vm.LastBackup,
 		BackupInProgress:   vm.BackupInProgress,
 		DiskStatusReason:   vm.DiskStatusReason,
+		DiskObservedAt:     retainedGuestDiskObservedAt(vm),
 		DiskObservation:    vm.DiskObservation,
 		GuestAgentEvidence: vm.GuestAgentEvidence,
 		GuestAgentStatus:   vm.GuestAgentStatus,

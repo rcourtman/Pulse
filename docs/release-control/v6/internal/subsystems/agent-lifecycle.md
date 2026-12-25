@@ -12786,6 +12786,13 @@ users who land in the `PULSE_TENANT_ID` workspace. A resource an agent reports
 into the default organization keeps it listed. Agent and API-token routing,
 enrolment and commands do not change.
 
+### An agent keeps its row beside a same-named machine (24 December 2026)
+
+`internal/api/connections_grouping.go` no longer folds an agent into another site's
+connection on its hostname alone when that connection's host already has an agent
+(`Pulse#891`). Its row, version and commands are then reachable in Settings. Enrollment,
+identity, linking and removal are unchanged.
+
 ### SAML login admission and agent boundaries (16 November 2026)
 
 The shared `internal/api/saml_handlers.go` login POST validates its optional

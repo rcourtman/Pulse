@@ -186,8 +186,14 @@ export function getProxmoxProviderScope(resource: Resource): string {
   );
 }
 
+// A server reports a PVE row's platformId as its node name, which two sites can
+// share (#891), so that value says nothing about which connection it came from.
 const getProxmoxProviderScopes = (resource: Resource): string[] =>
-  [resource.proxmox?.instance, resource.platformId, resource.clusterId]
+  [
+    resource.proxmox?.instance,
+    resource.platformId === getResourceNodeName(resource) ? undefined : resource.platformId,
+    resource.clusterId,
+  ]
     .filter((scope): scope is string => typeof scope === 'string' && scope.trim().length > 0)
     .map((scope) => scope.trim());
 

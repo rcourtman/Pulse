@@ -135,6 +135,23 @@ order, so after a restart a saved key can belong to the other machine.
 `useThresholdsDockerData.test.ts`, `ResourceTable.test.tsx` and
 `AlertIntentPolicyPanel.test.tsx` carry the proof.
 
+### Same-named machines and Proxmox nodes on Alert Thresholds (24 December 2026)
+
+Machine Disks and Storage grouped rows by bare name, so two machines or two sites'
+nodes called `pve` shared one group. Each now keeps its own. A shared machine name
+gains the first of hostname, IP address, agent ID or resource ID that the others
+lack, on its Machines row and its disk and sensor group headers. A shared node name
+gains its connection, `pve (office)`, or reads as the connection name when that
+already starts with the node name. Shortening keeps a node's full name when two would
+read alike, so `pve.home.lan` and `pve.office.lan` are not both `pve`. Storage read from
+`/api/resources` takes its node from `proxmox` instead of sitting under "Unassigned" until
+live data arrives. Only Proxmox storage takes a connection: other
+platforms send the storage's own ID as its instance, and splitting on it would
+give every pool its own group. A group header takes the node shown
+under its name before one that only calls itself that. Unique names read as before.
+No evaluation, persistence or saved key changes. `thresholdsSameNamedMachines.test.ts` carries
+the proof.
+
 ### Host names and searches on Alert Thresholds (5 November 2026)
 
 Docker and Proxmox rows no longer keep only a name's first word, drop a cluster

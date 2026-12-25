@@ -1,4 +1,10 @@
-import { resolveBackupThresholds, type BackupStatus, type BackupThresholds } from '@/utils/format';
+import {
+  formatRelativeTime,
+  resolveBackupThresholds,
+  type BackupStatus,
+  type BackupThresholds,
+} from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 // The age-derived BackupStatus plus the overlay state for a backup that is
 // running right now. 'running' never comes from getBackupInfo (which only
@@ -136,7 +142,13 @@ export function getWorkloadsGuestNetworkEmptyState(): string {
   return 'No IP assigned';
 }
 
-export function getWorkloadGuestDiskStatusMessage(reason?: string): string {
+// Pass a live `now` so a mounted view keeps the age moving. It is read only
+// for a retained reading with a known time.
+export function getWorkloadGuestDiskStatusMessage(
+  reason?: string,
+  observedAt?: string,
+  now: () => number = getServerNow,
+): string {
   const carriedForward = reason?.startsWith('prev-') ?? false;
   const normalizedReason = carriedForward ? reason?.slice(5) : reason;
 
@@ -178,6 +190,8 @@ export function getWorkloadGuestDiskStatusMessage(reason?: string): string {
         return 'Only special filesystems detected (ISO/squashfs). This is normal for Live systems.';
       case 'agent-error':
         return 'Error communicating with guest agent.';
+      case 'agent-command-unsupported':
+        return "This VM's guest agent cannot report disk usage. A Pulse Agent inside the VM can report it instead.";
       case 'no-data':
         return 'No disk data available from Proxmox API.';
       case 'vm-stopped':
@@ -189,13 +203,18 @@ export function getWorkloadGuestDiskStatusMessage(reason?: string): string {
     }
   })();
 
-  return carriedForward ? `Using last known disk stats. ${message}` : message;
+  if (!carriedForward) return message;
+  const observedMs = observedAt ? Date.parse(observedAt) : NaN;
+  const age = observedMs > 0 ? formatRelativeTime(observedMs, { now: now() }) : '';
+  return `Using last known disk stats${age ? `, read ${age}` : ''}. ${message}`;
 }
 
 interface WorkloadGuestDiskReadSource {
   status?: string;
   /** Proxmox's reason for its own guest filesystem read. */
   diskStatusReason?: string;
+  /** When the guest supplied a retained reading. */
+  diskObservedAt?: string;
   /** `disks` came from the linked Pulse agent because Proxmox reported none. */
   disksFromAgent?: boolean;
   agentStale?: boolean;
@@ -222,6 +241,7 @@ const DISK_READ_ACTIONABLE_REASONS = new Set(['permission-denied', 'agent-error'
 export function getWorkloadGuestDiskRead(
   guest: WorkloadGuestDiskReadSource,
   isVM: boolean,
+  now?: () => number,
 ): WorkloadGuestDiskRead {
   const reason = isVM ? guest.diskStatusReason : undefined;
   // Power-state updates can arrive without a filesystem-read reason, while
@@ -256,7 +276,7 @@ export function getWorkloadGuestDiskRead(
   if (!reason) return { state: 'current', message: null, needsAction: false };
   return {
     state: reason.startsWith('prev-') ? 'last-known' : 'unavailable',
-    message: getWorkloadGuestDiskStatusMessage(reason),
+    message: getWorkloadGuestDiskStatusMessage(reason, guest.diskObservedAt, now),
     needsAction: DISK_READ_ACTIONABLE_REASONS.has(reason.replace(/^prev-/, '')),
   };
 }

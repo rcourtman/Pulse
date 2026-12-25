@@ -742,7 +742,7 @@ describe('docsLinks', () => {
     expect(apiReference).toContain('](#resource-maintenance-and-operator-state)');
   });
 
-  it('ships the Pulse Mobile retirement, plan-free history ranges and health verdict rules in the published API reference', () => {
+  it('ships the Pulse Mobile retirement, plan-free history ranges, guest reading ages and health verdict rules in the published API reference', () => {
     const apiReference = readFileSync(path.join(repoRoot, 'docs', 'API.md'), 'utf8');
     const shippedAPIReference = readFileSync(
       path.join(frontendRoot, 'public', 'docs', 'API.md'),
@@ -756,6 +756,12 @@ describe('docsLinks', () => {
     const availability = apiReference.split('`POST /api/availability-history`')[1].split('\n')[0];
     expect(availability).toContain('Ranges are not plan-limited');
     expect(availability).not.toContain('402');
+    // A kept disk reading has to say when it was taken and why it is not newer.
+    const guestReadings = apiReference
+      .split('#### Guest readings: availability and age')[1]
+      .split('\n#### ')[0];
+    expect(guestReadings).toContain('`proxmox.diskObservedAt`');
+    expect(guestReadings).toContain('`agent-command-unsupported`');
     // Connecting an app stores its secret, which no answer may return.
     const app = apiReference.split('`GET /api/ai/patrol/app?resource_id={resource_id}`')[1];
     expect(app.split('\n- `PUT')[0]).toContain('The secret is never returned');
