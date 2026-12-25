@@ -1294,83 +1294,27 @@ func TestPerformUpdateErrors(t *testing.T) {
 		}
 	})
 
-	t.Run("BackupRenameError", func(t *testing.T) {
-		// Only the Windows path moves the running binary aside; elsewhere the
-		// staged binary is renamed over it (update_recovery_test.go).
-		origGOOS := runtimeGOOS
-		t.Cleanup(func() { runtimeGOOS = origGOOS })
-		runtimeGOOS = goOSWindows
+	t.Run("WindowsBackupLinkError", func(t *testing.T) {
+		isolateRecoveryPlatformProbes(t)
+		binary := useRecoveryPlatform(t, goOSWindows)
+		dir, execPath := writeTempExec(t)
+		stubRecoveryProcess(t, execPath, nil)
+		rec := recordUpdateFS(t, execPath)
+		origLink := linkFn
+		t.Cleanup(func() { linkFn = origLink })
+		linkFn = func(string, string) error { return errors.New("links unavailable") }
 		u := newUpdaterForTest("https://example")
-		_, execPath := writeTempExec(t)
-		data := []byte{'M', 'Z', 0x90, 0x00, 0x01, 0x02, 0x03, 0x04}
-
-		origRename := renameFn
-		origRestart := restartProcessFn
-		t.Cleanup(func() {
-			renameFn = origRename
-			restartProcessFn = origRestart
-		})
-		renameFn = func(oldPath, newPath string) error {
-			if strings.HasSuffix(newPath, ".backup") {
-				return errors.New("backup fail")
+		u.client = recoveryUpdateClient("1.1.0", binary, http.StatusOK, "")
+		err := u.performUpdateWithExecPathForVersion(context.Background(), execPath, "6.0.0")
+		if err == nil || !strings.Contains(err.Error(), "rollback link") {
+			t.Fatalf("update without a backup: %v", err)
+		}
+		requireFile(t, execPath, "old-binary")
+		requireMissing(t, execPath+".backup", filepath.Join(dir, updateTrialFile))
+		for _, op := range rec.ops() {
+			if op == "rename" || op == "restart" {
+				t.Fatalf("attempted to switch without a backup: %v", rec.ops())
 			}
-			return origRename(oldPath, newPath)
-		}
-		restartProcessFn = func(string) error { return nil }
-
-		u.client = &http.Client{
-			Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
-				return &http.Response{
-					StatusCode: http.StatusOK,
-					Status:     "200 OK",
-					Body:       io.NopCloser(bytes.NewReader(data)),
-					Header:     http.Header{"X-Checksum-Sha256": []string{checksum(data)}},
-				}, nil
-			}),
-		}
-
-		if err := u.performUpdateWithExecPathForVersion(context.Background(), execPath, "6.0.0"); err == nil {
-			t.Fatalf("expected backup rename error")
-		}
-	})
-
-	t.Run("ReplaceRenameError", func(t *testing.T) {
-		// The second rename exists only on the Windows path (see above).
-		origGOOS := runtimeGOOS
-		t.Cleanup(func() { runtimeGOOS = origGOOS })
-		runtimeGOOS = goOSWindows
-		u := newUpdaterForTest("https://example")
-		_, execPath := writeTempExec(t)
-		data := []byte{'M', 'Z', 0x90, 0x00, 0x01, 0x02, 0x03, 0x04}
-
-		origRename := renameFn
-		origRestart := restartProcessFn
-		t.Cleanup(func() {
-			renameFn = origRename
-			restartProcessFn = origRestart
-		})
-		var calls int32
-		renameFn = func(oldPath, newPath string) error {
-			if atomic.AddInt32(&calls, 1) == 2 {
-				return errors.New("replace fail")
-			}
-			return origRename(oldPath, newPath)
-		}
-		restartProcessFn = func(string) error { return nil }
-
-		u.client = &http.Client{
-			Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
-				return &http.Response{
-					StatusCode: http.StatusOK,
-					Status:     "200 OK",
-					Body:       io.NopCloser(bytes.NewReader(data)),
-					Header:     http.Header{"X-Checksum-Sha256": []string{checksum(data)}},
-				}, nil
-			}),
-		}
-
-		if err := u.performUpdateWithExecPathForVersion(context.Background(), execPath, "6.0.0"); err == nil {
-			t.Fatalf("expected replace rename error")
 		}
 	})
 }

@@ -82,35 +82,50 @@ func writeUpdateRecord(path string, record any) error {
 	return os.Rename(file.Name(), path)
 }
 
-// beginUpdateTrial records the replacement about to be made. On platforms that
-// rename over the running binary it first links that binary to backupPath;
-// Windows moves it there itself. It reports whether a rollback will be possible.
+// keepExecutable gives a running image a second name without moving the
+// service path. A previous failed attempt may already have left the link.
+func keepExecutable(execPath, linkPath string) error {
+	if existing, err := os.Lstat(linkPath); err == nil {
+		if running, err := os.Stat(execPath); err == nil && os.SameFile(existing, running) {
+			return nil
+		}
+	}
+	if err := os.Remove(linkPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return linkFn(execPath, linkPath)
+}
+
+// beginUpdateTrial records the replacement about to be made. It reports
+// whether the previous executable can be restored after a failed start.
 func (u *Updater) beginUpdateTrial(execPath, backupPath, version, sha256 string) bool {
 	trialPath := filepath.Join(filepath.Dir(execPath), updateTrialFile)
 	var trial updateTrial
-	if readUpdateRecord(trialPath, &trial) != nil || runtimeGOOS == goOSWindows {
+	if readUpdateRecord(trialPath, &trial) != nil {
 		trial = updateTrial{PreviousVersion: u.cfg.CurrentVersion}
 	}
-	if runtimeGOOS != goOSWindows {
-		// A backup already on trial is the last version known to keep running.
-		// The version running now has not shown that, so it does not replace it.
-		_, err := os.Stat(backupPath)
-		if err != nil || trial.SHA256 == "" {
-			if err := os.Remove(backupPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-				u.logger.Warn().Err(err).Str("path", backupPath).Msg("Could not remove an old agent backup; this update cannot be rolled back automatically")
-				return false
-			}
-			if err := linkFn(execPath, backupPath); err != nil {
-				u.logger.Warn().Err(err).Str("path", backupPath).Msg("Could not keep the running agent as a backup; this update cannot be rolled back automatically")
-				return false
-			}
-			trial.PreviousVersion = u.cfg.CurrentVersion
+	// Keep the last proven version if another update arrives during a trial.
+	_, err := os.Stat(backupPath)
+	newBackup := err != nil || trial.SHA256 == ""
+	if newBackup {
+		if err := keepExecutable(execPath, backupPath); err != nil {
+			u.logger.Warn().Err(err).Str("path", backupPath).Msg("Could not keep the running agent for automatic rollback")
+			return false
 		}
+		trial.PreviousVersion = u.cfg.CurrentVersion
+	} else if runtimeGOOS == goOSWindows {
+		// Windows requires a link to the running image itself. Leave the
+		// previous backup and trial intact until this version has stayed up.
+		u.logger.Warn().Msg("Waiting for the running Windows agent to finish its update trial")
+		return false
 	}
 	trial.Version, trial.SHA256, trial.Starts = version, strings.ToLower(sha256), 0
 	trial.PersistentCopies = nil
 	if err := writeUpdateRecord(trialPath, trial); err != nil {
-		u.logger.Warn().Err(err).Msg("Could not record the agent update; it cannot be rolled back automatically")
+		if newBackup && runtimeGOOS == goOSWindows {
+			_ = os.Remove(backupPath)
+		}
+		u.logger.Warn().Err(err).Msg("Could not record the agent update for automatic rollback")
 		return false
 	}
 	return true
@@ -119,9 +134,7 @@ func (u *Updater) beginUpdateTrial(execPath, backupPath, version, sha256 string)
 // abandonUpdateTrial forgets a replacement that did not happen.
 func (u *Updater) abandonUpdateTrial(execPath, backupPath string) {
 	_ = os.Remove(filepath.Join(filepath.Dir(execPath), updateTrialFile))
-	if runtimeGOOS != goOSWindows {
-		_ = os.Remove(backupPath)
-	}
+	_ = os.Remove(backupPath)
 }
 
 // notePersistentCopy adds a boot-time copy that now holds the new version.
@@ -230,15 +243,10 @@ func restorePreviousExecutable(execPath, backupPath string) error {
 	if runtimeGOOS != goOSWindows {
 		return renameFn(backupPath, execPath)
 	}
-	// This process runs from execPath, so Windows needs it moved aside first.
-	failedPath := execPath + ".failed"
-	if err := renameReplacement(execPath, failedPath); err != nil {
+	if err := keepExecutable(execPath, execPath+".failed"); err != nil {
 		return err
 	}
-	if err := renameReplacement(backupPath, execPath); err != nil {
-		return errors.Join(err, renameReplacement(failedPath, execPath))
-	}
-	return nil
+	return renameReplacement(backupPath, execPath)
 }
 
 // confirmUpdateAfter ends the trial once this process has run for period, and

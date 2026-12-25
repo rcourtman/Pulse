@@ -114,6 +114,12 @@ func (p *signedWindowsTransport) ServeHTTP(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		p.versionChecks++
+		target := packet.After
+		// The valid case models an already running service. Its startup
+		// check finds no update. Only a later report announces the change.
+		if p.mode == "valid" && p.versionChecks == 1 {
+			target = packet.Before
+		}
 		p.mu.Unlock()
 		// Do not let replacement outrun the independent original SCM PID read.
 		select {
@@ -124,7 +130,7 @@ func (p *signedWindowsTransport) ServeHTTP(w http.ResponseWriter, r *http.Reques
 			http.Error(w, "baseline observation missing", http.StatusServiceUnavailable)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]string{"version": packet.After})
+		_ = json.NewEncoder(w).Encode(map[string]string{"version": target})
 		return
 	}
 	p.mu.Lock()
@@ -162,7 +168,11 @@ func (p *signedWindowsTransport) ServeHTTP(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		p.reports = append(p.reports, report.Agent)
-		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "agentId": signedWindowsID})
+		ack := map[string]any{"success": true, "agentId": signedWindowsID}
+		if p.mode == "valid" && p.versionChecks > 0 {
+			ack["serverVersion"] = packet.After
+		}
+		_ = json.NewEncoder(w).Encode(ack)
 	default:
 		// Remote-config polling is not part of this updater fixture.
 		http.NotFound(w, r)
@@ -307,6 +317,21 @@ for ($i=0; $i -lt 30; $i++) {
 	for _, scenario := range []struct{ name, refusal string }{
 		{"bad-signature", "signature verification failed"}, {"wrong-identity", "downloaded executable identity:"}, {"valid", ""},
 	} {
+		if scenario.name == "valid" {
+			// A queued report belongs to this installation. The Windows
+			// service must read --state-dir, not the system drive's default.
+			queued := []host.Report{{
+				Agent: host.AgentInfo{ID: signedWindowsID, Version: packet.Before, UpdatedFrom: "v5.1.36"},
+				Host:  host.HostInfo{Hostname: signedWindowsID},
+			}}
+			data, err := json.Marshal(queued)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(state, "report-buffer.json"), data, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
 		transport.mu.Lock()
 		transport.mode, transport.downloads, transport.versionChecks, transport.unexpected, transport.reports = scenario.name, 0, 0, 0, nil
 		transport.versionReady = make(chan struct{})
@@ -395,6 +420,17 @@ for ($i=0; $i -lt 30; $i++) {
 		observe()
 		if current.Downloads != 1 || current.VersionChecks < 1 || current.Unexpected != 0 {
 			t.Fatal("canonical request/authentication count differs; fallback is not acceptance")
+		}
+		if scenario.name == "valid" {
+			if current.VersionChecks < 2 {
+				t.Fatal("service did not recheck the version after the server upgrade")
+			}
+			transport.mu.Lock()
+			first := transport.reports[0]
+			transport.mu.Unlock()
+			if first.Version != packet.Before || first.UpdatedFrom != "v5.1.36" {
+				t.Fatal("service did not drain the configured installation's queued report first")
+			}
 		}
 		current.AfterPID, current.Executable, current.SavedRetained, current.Connected, current.UpdatedFrom = after.PID, expected, true, true, observed.UpdatedFrom
 		t.Logf("%s: one authenticated canonical download, exact SCM executable and connected identity; saved token/CA/state retained", scenario.name)

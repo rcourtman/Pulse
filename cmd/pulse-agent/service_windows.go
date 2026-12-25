@@ -93,6 +93,7 @@ func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, cha
 			Interval:            ws.cfg.Interval,
 			HostnameOverride:    ws.cfg.HostnameOverride,
 			AgentID:             ws.cfg.AgentID,
+			StateDir:            ws.cfg.StateDir,
 			AgentType:           "unified",
 			AgentVersion:        Version,
 			Tags:                ws.cfg.Tags,
@@ -105,7 +106,6 @@ func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, cha
 			Logger:              &ws.logger,
 			AppliedConfig:       ws.cfg.AppliedConfig,
 			AvailabilityTargets: ws.cfg.AvailabilityTargets,
-			UpdateStatus:        updater.Snapshot,
 			ModuleStatus:        runtimeStatus.moduleStatuses,
 			Observers:           hostObserverTargets(ws.cfg.Observers),
 
@@ -115,6 +115,7 @@ func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, cha
 			// state and would let it enable commands on a monitoring-only service.
 			CommandAuthorityProfile: ws.cfg.CommandAuthorityProfile,
 		}
+		wireUpdaterHooks(&hostCfg, updater)
 		agent, err := hostagent.New(hostCfg)
 		if err != nil {
 			ws.logger.Error().Err(err).Msg("Failed to create host agent")

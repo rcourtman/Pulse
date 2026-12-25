@@ -17,6 +17,17 @@
 
 ## Purpose
 
+### Windows services check for upgrades on host reports (25 December 2026)
+
+The Windows service uses the configured state directory for host reports.
+It drains that installation's queue before sending a fresh report. The
+service and foreground agent both use `wireUpdaterHooks`. When
+a host report acknowledges a newer server version, the updater checks the
+target through its authenticated version endpoint. The report cannot select
+the download. The hourly check remains the fallback. In
+`TestWindowsSignedAutomaticUpdate`, the service first finds its own version,
+then learns of the upgrade on a report and replaces itself through SCM.
+
 ### A privileged update that cannot be committed is held back (24 December 2026)
 
 `cmd/pulse-agent/main.go` records the version as failed whenever the rollback deadline passes, also when it was ready and reporting but the helper could not commit it. The retry then waits an hour, doubling to a day, instead of downloading the same version every two minutes.
@@ -2155,8 +2166,10 @@ before renaming over the service path, then syncs its directory. Staged-sync
 failure preserves the old executable. Directory-sync failure reports uncertain
 durability and retains any backup while recording current visible replacement
 evidence. Persistent appliance copies use the same file/rename/directory order.
-The existing Windows two-rename missing-path crash gap remains a separate
-platform limitation. Barrier ordering and model tests do not establish physical
+Windows flushes the open download, links the running executable to a backup,
+and uses one replacement rename for both update and rollback. The old service
+path stays in place if the filesystem refuses the link or the replacement.
+Barrier ordering and model tests do not establish physical
 power-loss durability on every filesystem or storage device.
 
 Before staging or activation, the helper must establish that the signed target
@@ -13274,8 +13287,13 @@ Proof: `internal/agenthelper/update_activation_test.go`.
 `internal/agentupdate/replace_files.go` waits up to about ten seconds for another
 process to let go of an executable while the agent swaps itself, and puts the
 service executable back from its backup at the next check when a swap could not. The
-staged self-test gets the launch retries the identity probe has. The gap between
-the two Windows renames remains. Proof: `internal/agentupdate/replace_files_test.go`
+staged self-test gets the launch retries the identity probe has. Windows now
+uses `FileRenameInfoEx` with POSIX replacement semantics to switch a running
+image without leaving the service path empty. The updater keeps its proven
+backup through the trial and defers a second swap until the first has settled.
+The crash model in `internal/agentupdate/update_recovery_test.go` checks the
+visible service path and the possible disk states at each operation.
+Proof: `internal/agentupdate/replace_files_test.go`
 and `replace_files_windows_test.go`, which runs on the native Windows job.
 
 ### Downloads of killed agent updates (24 December 2026)
