@@ -5801,7 +5801,8 @@ are derived by the same model for Alerts, Patrol and post-window verification;
 consumers read the active occurrence, never the one-shot fields, which a
 recurring schedule leaves nil. `ActiveMaintenanceCoverageAt` is the one
 inheritance rule: own window plus ancestor windows scoped
-`resource_and_descendants`, latest active end wins, maintenance only. SQLite
+`resource_and_descendants`, latest active end wins, maintenance only. For Alerts, a window
+on the agent linked to a Proxmox guest covers that guest too, whatever its scope. SQLite
 persists recurrence JSON and scope in additive columns while legacy one-shot
 rows retain their existing meaning. Scheduling, updating, changing scope, or
 clearing either form remains an atomic operator-state plus resource-timeline

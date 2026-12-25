@@ -12017,3 +12017,13 @@ list could not be read. A PBS poll that listed datastores closes the alerts of t
 no longer listed. The rules are in `alerts.md`.
 
 Proof: `internal/monitoring/removed_connection_alert_test.go`.
+
+### Maintenance on a guest's agent holds the guest's alerts (25 December 2026)
+
+A Proxmox guest and the agent inside it are one machine under two resources.
+`operatorIntentIdentity` keeps the agent linked to each guest with the read state of the
+published generation, and the operator intent resolver adds that agent's active window to the
+guest's own coverage. Only maintenance carries over, not muting or an expected offline state.
+A guest that two agents claim gets neither.
+
+Proof: `internal/monitoring/guest_agent_maintenance_test.go`.
