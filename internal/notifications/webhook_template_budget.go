@@ -63,6 +63,7 @@ func executeWebhookTemplate(tmpl *template.Template, data WebhookPayloadData) ([
 type webhookTemplateBudget struct {
 	text     int64
 	steps    int64
+	time     time.Duration
 	deadline time.Time
 }
 
@@ -71,7 +72,7 @@ func (b *webhookTemplateBudget) spendStep(n int64) error { return b.spend(&b.ste
 
 func (b *webhookTemplateBudget) spend(left *int64, n int64) error {
 	if b.deadline.IsZero() {
-		b.deadline = time.Now().Add(maxWebhookTemplateTime)
+		b.deadline = time.Now().Add(b.time)
 	}
 	if n > *left || time.Now().After(b.deadline) {
 		b.text, b.steps = 0, 0
@@ -84,7 +85,13 @@ func (b *webhookTemplateBudget) spend(left *int64, n int64) error {
 // parseCustomWebhookTemplate parses a template somebody submitted. Every loop
 // pass and template call, the only ways to repeat work, spends the budget.
 func parseCustomWebhookTemplate(name, source string) (*template.Template, error) {
-	budget := &webhookTemplateBudget{text: maxWebhookTemplateText, steps: maxWebhookTemplateSteps}
+	return parseTimedWebhookTemplate(name, source, maxWebhookTemplateTime)
+}
+
+// parseTimedWebhookTemplate lets tests allow for the race detector, which runs
+// templates about ten times slower.
+func parseTimedWebhookTemplate(name, source string, limit time.Duration) (*template.Template, error) {
+	budget := &webhookTemplateBudget{text: maxWebhookTemplateText, steps: maxWebhookTemplateSteps, time: limit}
 	tmpl, err := template.New(name).Funcs(budget.limitFuncs(templateFuncMap())).Parse(source)
 	if err != nil {
 		return nil, err

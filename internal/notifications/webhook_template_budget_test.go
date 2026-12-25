@@ -101,7 +101,7 @@ func TestCustomWebhookTemplateLimitsAllowCommonShapes(t *testing.T) {
 		`{{$f := "15:04"}}{{with index .Alerts 0}}{{$f | .StartTime.Format | printf "%s!"}}{{end}}`: "09:07!",
 		`{{(index .Alerts 0).StartTime.UTC.Format "Jan 2"}}`:                                        "Nov 5",
 	} {
-		tmpl, err := parseCustomWebhookTemplate("webhook", source)
+		tmpl, err := parseTimedWebhookTemplate("webhook", source, time.Minute)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -123,7 +123,7 @@ func TestCustomWebhookTemplateLimitsAllowGroupingInALargeOutage(t *testing.T) {
 		`{{range $.Alerts}}{{if eq .ID $a.ID}}{{break}}{{end}}{{if eq .Node $a.Node}}{{$new = false}}{{end}}{{end}}{{if $new}}` +
 		`
 {{$a.Node}}:{{range $b := $.Alerts}}{{if eq $b.Node $a.Node}} {{$b.ResourceName}}/{{$b.Type}} {{printf "%.1f" $b.Value}} {{$b.Message}};{{end}}{{end}}{{end}}{{end}}`
-	tmpl, err := parseCustomWebhookTemplate("webhook", source)
+	tmpl, err := parseTimedWebhookTemplate("webhook", source, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
