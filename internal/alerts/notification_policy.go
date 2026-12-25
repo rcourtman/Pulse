@@ -507,6 +507,10 @@ const (
 	// come back. A window closes its alerts without looking at the problem, so
 	// until every check has run again "resolved" may not be true.
 	maintenanceRecoverySettle = recentlyResolvedRetention
+	// quietFiringRestoreGrace is how long after a start a message from quiet
+	// hours waits for a check to see the problem again. It may have ended while
+	// Pulse was off. An alert that no check confirms or closes is sent after that.
+	quietFiringRestoreGrace = 5 * time.Minute
 )
 
 // HoldNotification reports whether a queued message about an alert has to wait
@@ -514,7 +518,8 @@ const (
 // first attempt, without holding any of its own locks.
 //
 // A firing waits while its alert is acknowledged, snoozed or in maintenance, and
-// a warning also waits when the critical message that replaces it is owed. A
+// a warning also waits when the critical message that replaces it is owed. One
+// from quiet hours waits after a start until a check sees the problem again. A
 // recovery from a maintenance window waits until the window is over and the
 // alert has had time to come back.
 func (m *Manager) HoldNotification(alert *Alert, resolved bool) bool {
@@ -543,6 +548,10 @@ func (m *Manager) HoldNotification(alert *Alert, resolved bool) bool {
 			return true
 		}
 		if suppressed, _ := m.operatorSuppressionForAlertNoLock(active, now); suppressed {
+			return true
+		}
+		if _, waited := alert.Metadata[MetadataQuietHoursReplayAt]; waited && active.LastSeen.Before(m.unifiedIncidentTrackingSince) &&
+			now.Sub(m.unifiedIncidentTrackingSince) < quietFiringRestoreGrace {
 			return true
 		}
 		return active.NotificationHeld && active.Level == AlertLevelCritical && alert.Level != AlertLevelCritical

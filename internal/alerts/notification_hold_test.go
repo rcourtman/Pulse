@@ -134,3 +134,59 @@ func TestRecoveryFromMaintenanceWaitsForTheWindow(t *testing.T) {
 		})
 	}
 }
+
+// Pulse was off when quiet hours ended. The problem may have ended meanwhile, so
+// the message waits until its alert was checked again, but not for ever.
+func TestQuietHoursFiringWaitsForItsAlertAfterARestart(t *testing.T) {
+	storage := func(usage float64) models.Storage {
+		return models.Storage{ID: "local", Name: "local", Node: "pve1", Instance: "home", Status: "available",
+			Total: 1000, Used: int64(usage * 10), Free: int64(1000 - usage*10), Usage: usage}
+	}
+	start := func(t *testing.T, dataDir string) *Manager {
+		m := NewManagerWithDataDir(dataDir)
+		t.Cleanup(m.Stop)
+		cfg := m.GetConfig()
+		cfg.Enabled, cfg.ActivationState = true, ActivationActive
+		cfg.TimeThresholds = map[string]int{"storage": 0}
+		m.UpdateConfig(cfg)
+		return m
+	}
+	for name, tc := range map[string]struct {
+		quiet bool
+		after func(*Manager)
+		held  bool
+	}{
+		"not checked yet":           {true, func(*Manager) {}, true},
+		"still full":                {true, func(m *Manager) { m.CheckStorage(storage(90)) }, false},
+		"not a quiet hours message": {false, func(*Manager) {}, false},
+		"nothing checks it": {true, func(m *Manager) {
+			m.mu.Lock()
+			m.now = func() time.Time { return time.Now().Add(quietFiringRestoreGrace) }
+			m.mu.Unlock()
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dataDir := t.TempDir()
+			first := start(t, dataDir)
+			first.CheckStorage(storage(90))
+			open := first.GetActiveAlerts()
+			if len(open) != 1 {
+				t.Fatalf("%d open alerts, want 1", len(open))
+			}
+			queued := open[0].ForDelivery()
+			if tc.quiet {
+				markQuietHoursNotificationReplay(queued, "critical-only", time.Now().Add(-time.Minute))
+			}
+			if first.HoldNotification(queued, false) {
+				t.Fatal("held without a restart")
+			}
+			first.Stop()
+
+			second := start(t, dataDir)
+			tc.after(second)
+			if got := second.HoldNotification(queued, false); got != tc.held {
+				t.Fatalf("held = %v, want %v", got, tc.held)
+			}
+		})
+	}
+}
