@@ -1706,6 +1706,16 @@ them proves a later attempt fails. TLS is deliberately on the retrying side: a
 handshake can fail transiently during rotation, and the cost of one wasted
 ladder is lower than the cost of dropping a recoverable notification.
 
+Two receivers say something else with their HTTP status than the shared table.
+Apprise answers 424 when a target could not be reached, so the Apprise sender
+declares it `server_error`. With several possible targets the failure also lowers
+the attempt budget to three (`NotificationFailureError.MaxAttempts`), because
+Apprise does not say who already has the message. Apprise answers 204 when it had
+nothing to send to, which is a configuration failure. Old Microsoft Teams
+connectors answer 200 and report the failure in the body. `readWebhookResponse`
+looks for that one fixed phrase in the first 4 KB, declares `server_error` and
+keeps nothing of the body. Proof: `apprise_could_not_send_test.go`.
+
 Payload template parse, execution and JSON-validation failures are declared
 configuration failures at the renderer. Ordinary and enhanced delivery,
 including plain-text ntfy, share that renderer; ntfy retains plain-text payloads

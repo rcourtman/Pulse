@@ -2329,7 +2329,7 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 		// configuration, or rejection verdict cannot change the answer, and
 		// only delays the dead letter the operator needs to act on.
 		retryable := failureClass.Retryable()
-		if notif.Attempts >= notif.MaxAttempts || !retryable {
+		if notif.Attempts >= attemptBudget(err, notif.MaxAttempts) || !retryable {
 			isolated := false
 			if notif.ProviderAcceptedAt == nil && isWebhookPayloadRejectionError(err) {
 				var isoErr error

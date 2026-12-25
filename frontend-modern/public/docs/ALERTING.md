@@ -297,6 +297,13 @@ URL credentials (`URL userinfo is not allowed`), query strings or fragments
 Alert severity maps automatically to Apprise notification types (`failure` for
 critical, `warning` for warning, and `info` for info or resolved alerts).
 
+When the Apprise server reports that it could not reach a target (HTTP 424),
+Pulse tries again. With one target it uses its ordinary retries. With several
+targets or a **Config key** it makes at most two more attempts, a minute apart,
+because targets that already got the message get it again. HTTP 204 means that
+Apprise had nothing to send to, for example because of a mistyped **Config
+key**. Pulse shows it as a configuration problem.
+
 In **Alerts → Notifications**, Pulse checks Apprise settings inline before
 saving or sending a test. When Apprise is enabled, saving is blocked if CLI
 **Delivery targets** or the HTTP **Server URL** are blank, or if changing the

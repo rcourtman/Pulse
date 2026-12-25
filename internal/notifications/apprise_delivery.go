@@ -252,6 +252,19 @@ func (n *NotificationManager) sendAppriseViaCLI(cfg AppriseConfig, title, body s
 	return nil
 }
 
+// Apprise answers 424 when at least one target could not be reached, which often
+// clears by itself. It does not say which one. With a single target nobody got
+// the message, so it keeps the ordinary retries. Otherwise a repeat can reach
+// targets that did get it, so there are only two, a minute apart.
+func appriseCouldNotSend(cfg AppriseConfig, cause error) error {
+	failure := &NotificationFailureError{Class: NotificationFailureServerError, Err: cause, HTTPStatus: http.StatusFailedDependency}
+	if cfg.ConfigKey != "" || len(cfg.Targets) != 1 {
+		failure.MaxAttempts = 3
+		failure.RetryAfter = time.Minute
+	}
+	return failure
+}
+
 func (n *NotificationManager) sendAppriseViaHTTP(cfg AppriseConfig, title, body, notifyType string) error {
 	if cfg.ServerURL == "" {
 		return FailfWithClass(NotificationFailureConfiguration, "apprise server URL is not configured")
@@ -336,12 +349,24 @@ func (n *NotificationManager) sendAppriseViaHTTP(cfg AppriseConfig, title, body,
 	// Share the bounded response verdict with webhooks. Receiving 2xx headers
 	// does not make a failed body read successful delivery or a durable receipt.
 	result, err := readWebhookResponse(resp)
+	if resp.StatusCode == http.StatusFailedDependency {
+		err = appriseCouldNotSend(cfg, err)
+	}
 	if err != nil {
 		operation := "read Apprise server response"
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			operation = fmt.Sprintf("apprise server returned HTTP %d", resp.StatusCode)
 		}
 		return safeAppriseError(operation, err)
+	}
+
+	if resp.StatusCode == http.StatusNoContent {
+		// Older Apprise servers answer 204 when they had nothing to send to.
+		operation := "apprise server has no targets to send to (HTTP 204)"
+		if cfg.ConfigKey != "" {
+			operation = "apprise server has nothing saved under this config key (HTTP 204)"
+		}
+		return safeAppriseError(operation, FailfWithClass(NotificationFailureConfiguration, "nothing was sent"))
 	}
 
 	if result.responseBytes > 0 {
