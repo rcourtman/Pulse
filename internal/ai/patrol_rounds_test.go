@@ -875,3 +875,29 @@ func TestPatrolRoundSaysWhyANodeWithoutAnAgentNeedsSomebody(t *testing.T) {
 	}
 	t.Fatal("the node was not checked")
 }
+
+func TestPatrolRoundMissingBackupIsNotFineAgain(t *testing.T) {
+	h := newRoundHarness(t, roundContainer())
+	h.resources[0].Proxmox.LastBackup = time.Time{}
+	failed := map[string]recoverymodel.ProtectionPosture{"pihole": {Reason: recoverymodel.ProtectionReasonSourceFailed}}
+	postures, complete := failed, true
+	h.patrol.SetBackupPostures(func(context.Context, []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+		return postures, complete
+	})
+	h.round(0)
+	postures, complete = nil, false
+	h.round(patrolRoundInterval)
+	if check := h.check("pihole", PatrolRoundBackup); check.State != PatrolRoundUnknown || len(h.patrol.Log()) != 1 {
+		t.Fatalf("without the history: %+v, log %+v", check, h.patrol.Log())
+	}
+
+	// The only backup, which was too old, is deleted.
+	postures, complete = nil, true
+	h.resources[0].Proxmox.LastBackup = h.now.Add(-40 * 24 * time.Hour)
+	h.round(patrolRoundInterval)
+	h.resources[0].Proxmox.LastBackup = time.Time{}
+	h.round(patrolRoundInterval)
+	if entry := h.patrol.Log()[0]; entry.Kind != PatrolLogChanged || entry.Check != PatrolRoundBackup {
+		t.Fatalf("deleted: %+v", h.patrol.Log())
+	}
+}

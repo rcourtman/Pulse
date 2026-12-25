@@ -194,7 +194,7 @@ const (
 	PatrolLogProblem PatrolLogKind = "problem"
 	PatrolLogCleared PatrolLogKind = "cleared"
 	// PatrolLogChanged is a problem that ended without being solved, such as an
-	// unhealthy container that was stopped.
+	// unhealthy container that was stopped or an old backup that was deleted.
 	PatrolLogChanged PatrolLogKind = "changed"
 	PatrolLogUpdated PatrolLogKind = "updated"
 	PatrolLogFailed  PatrolLogKind = "failed"
@@ -1065,7 +1065,7 @@ func (r *patrolRounds) keepOpen(resourceID string, checks []PatrolRoundCheck, id
 		return
 	}
 	for i := range checks {
-		if check := &checks[i]; check.ID == id && check.State == PatrolRoundOK {
+		if check := &checks[i]; check.ID == id && (check.State == PatrolRoundOK || check.State == PatrolRoundNote) {
 			check.State, check.Summary = PatrolRoundUnknown, summary
 		}
 	}
@@ -1129,7 +1129,7 @@ func (r *patrolRounds) follow(looked *PatrolRoundResource, open []PatrolRoundChe
 		case (check.State == PatrolRoundOK || check.State == PatrolRoundNote) && at >= 0:
 			open = slices.Delete(open, at, at+1)
 			entry.Kind = PatrolLogCleared
-			if check.State == PatrolRoundNote && (check.ID == PatrolRoundRunning || check.ID == PatrolRoundHealth) {
+			if check.State == PatrolRoundNote && (check.ID == PatrolRoundRunning || check.ID == PatrolRoundHealth || check.ID == PatrolRoundBackup) {
 				entry.Kind = PatrolLogChanged
 			}
 		default:
