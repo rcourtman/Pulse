@@ -143,7 +143,9 @@ describe('InfrastructureInstallerSection', () => {
     expect(checkbox).toHaveAccessibleDescription(
       /masked on the host first, but masking can miss some.*leave this off if your logs hold secrets/,
     );
-    expect(checkbox).toHaveAccessibleDescription(/rerun the installer with --disable-failure-logs/);
+    expect(checkbox).toHaveAccessibleDescription(
+      /run the installer on that machine with --update --disable-failure-logs/,
+    );
 
     fireEvent.click(checkbox);
     expect(stateOverrides.setEnableFailureLogs).toHaveBeenCalledWith(true);

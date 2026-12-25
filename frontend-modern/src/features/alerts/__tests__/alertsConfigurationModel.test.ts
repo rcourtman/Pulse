@@ -204,6 +204,22 @@ describe('alertsConfigurationModel', () => {
     expect(result.alertConfig?.overrides).toEqual({ 'guest-1': { disabled: true } });
   });
 
+  it('keeps security update warnings off until someone turns them on, and saves the choice', () => {
+    const snapshot = createDefaultAlertsConfigurationSnapshot();
+    expect(snapshot.securityUpdateAlerts).toBe(false);
+    expect(readAlertsConfigurationSnapshot({} as AlertConfig).securityUpdateAlerts).toBe(false);
+
+    snapshot.securityUpdateAlerts = true;
+    const { alertConfig } = buildAlertsConfigurationPayload({
+      snapshot,
+      rawOverridesConfig: {},
+    });
+    expect(alertConfig).toMatchObject({ securityUpdateAlerts: true, packageUpdateMinimum: 0 });
+    expect(readAlertsConfigurationSnapshot(alertConfig as AlertConfig).securityUpdateAlerts).toBe(
+      true,
+    );
+  });
+
   it('returns the canonical docker-gap validation error before save', () => {
     const snapshot = createDefaultAlertsConfigurationSnapshot();
     snapshot.dockerDefaults.serviceWarnGapPercent = 60;

@@ -45,9 +45,18 @@ type PatrolUpdatePlan struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 	Revision   uint64    `json:"revision"`
 
+	// First is set on the one machine of a schedule that a person wants updated
+	// before the others.
+	First bool `json:"first,omitempty"`
+	// CarryOn comes with a save when a person looked at what Patrol stopped at.
+	// Without it, changing the hours leaves a stop as it is.
+	CarryOn bool `json:"-"`
+
 	// Stopped is set after an update failed. Patrol leaves the resource alone
-	// until a person saves the schedule again.
+	// until a person lets it carry on.
 	Stopped bool `json:"stopped,omitempty"`
+	// Held is why nothing gets installed, for as long as that lasts.
+	Held *PatrolUpdateHeld `json:"held,omitempty"`
 	// Machine is the one the schedule was made for.
 	Machine PatrolUpdateMachine `json:"machine,omitzero"`
 	// MachineSince is when a person let the schedule carry on for another guest.
@@ -102,6 +111,33 @@ func (m PatrolUpdateMachine) learned(now PatrolUpdateMachine) PatrolUpdateMachin
 		Name:     cmp.Or(now.Name, m.Name),
 		AgentID:  cmp.Or(now.AgentID, m.AgentID),
 	}
+}
+
+// PatrolUpdateHeld is a reason that can last many windows.
+type PatrolUpdateHeld struct {
+	Since   time.Time `json:"since"`
+	Summary string    `json:"summary"`
+	// ByOther is set when the reason is a failed update on another machine. That
+	// one needs a person, and this one doesn't.
+	ByOther bool `json:"by_other,omitempty"`
+}
+
+// patrolBackupTooOld starts a reason that goes on with the age.
+const patrolBackupTooOld = "Not installed, because the last backup is "
+
+// samePatrolHold is true for the same reason a day later, when a backup is only
+// a day older.
+func samePatrolHold(a, b string) bool {
+	return a == b || (strings.HasPrefix(a, patrolBackupTooOld) && strings.HasPrefix(b, patrolBackupTooOld))
+}
+
+// still keeps when a reason began for as long as it is the same one.
+func (h *PatrolUpdateHeld) still(run PatrolUpdateRun, byOther bool) *PatrolUpdateHeld {
+	held := &PatrolUpdateHeld{Since: run.At, Summary: run.Summary, ByOther: byOther}
+	if h != nil && samePatrolHold(h.Summary, run.Summary) {
+		held.Since = h.Since
+	}
+	return held
 }
 
 // PatrolUpdateAsk is a person who doesn't want to wait for the next window.
@@ -208,6 +244,11 @@ func (p PatrolUpdatePlan) normalized() (PatrolUpdatePlan, error) {
 		return invalid(fmt.Sprintf("The backup age must be between 0 and %d days.", patrolUpdateMaxBackupDays))
 	}
 	return p, nil
+}
+
+func (p PatrolUpdatePlan) sameSchedule(other PatrolUpdatePlan) bool {
+	return slices.Equal(p.Days, other.Days) && p.StartMinute == other.StartMinute && p.EndMinute == other.EndMinute &&
+		p.Timezone == other.Timezone && p.BackupDays == other.BackupDays
 }
 
 func (p PatrolUpdatePlan) windowMinutes() int {
@@ -356,8 +397,9 @@ func (s *PatrolUpdatePlanStore) List() []PatrolUpdatePlan {
 	return plans
 }
 
-// Save stores a person's schedule. Saving clears a stop after a failure. A run
-// that is under way stays tracked.
+// Save stores a person's schedule. A stop after a failure, and the machine the
+// schedule is for, change only when the person lets Patrol carry on. A run that
+// is under way stays tracked.
 func (s *PatrolUpdatePlanStore) Save(plan PatrolUpdatePlan, now time.Time) (PatrolUpdatePlan, error) {
 	if s == nil {
 		return PatrolUpdatePlan{}, errors.New("patrol update storage is unavailable")
@@ -379,13 +421,27 @@ func (s *PatrolUpdatePlanStore) Save(plan PatrolUpdatePlan, now time.Time) (Patr
 			return fmt.Errorf("%w: Patrol can keep at most %d things updated.", ErrPatrolUpdatePlanInvalid, maxPatrolUpdatePlans)
 		}
 		plan.Revision, plan.UpdatedAt = current.Revision+1, now.UTC()
-		plan.Stopped, plan.LastRun, plan.Watch, plan.Progress = false, current.LastRun, current.Watch, PatrolUpdateProgress{}
+		plan.Stopped = current.Stopped && !plan.CarryOn
+		if !plan.CarryOn && !current.Machine.Same(plan.Machine) {
+			plan.Machine = current.Machine
+		}
+		plan.CarryOn, plan.Held = false, nil
+		plan.LastRun, plan.Watch, plan.Progress = current.LastRun, current.Watch, PatrolUpdateProgress{}
 		if current.Progress.RequestID != "" {
 			plan.Progress = current.Progress
 		}
 		plan.MachineSince = current.MachineSince
 		if !current.Machine.sameGuest(plan.Machine) {
 			plan.MachineSince = plan.UpdatedAt
+		}
+		if plan.First {
+			// Only one can go first.
+			for otherKey, other := range plans {
+				if other.First && other.sameSchedule(plan) {
+					other.First = false
+					plans[otherKey] = other
+				}
+			}
 		}
 		plans[key] = plan
 		return nil

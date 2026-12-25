@@ -1702,6 +1702,9 @@ to every viewer, but its `Check Patrol model` settings link renders only when
 banner in `PatrolIntelligenceWorkspace.tsx` applies. Read-only sessions and
 sessions without `pulseIntelligenceRead` see the error without a link to a
 settings page they cannot use; `RunHistoryEntry.test.tsx` covers both.
+The token count in a row's Technical details adds cached prompt tokens to
+ordinary input and output, so a run whose prompt mostly came from the provider's
+cache still shows every token it used.
 That active-runtime label must stay operational rather than verdict-like: the
 header chip should communicate that Patrol is enabled or available, not imply
 that infrastructure health is currently good merely because the runtime is on.
@@ -3409,3 +3412,33 @@ filtered to it. When update checks are off, a schedule asks for those before it 
 commands, because they give Pulse less and are enough to see what is waiting.
 Proofs: `patrol_rounds_test.go`, `patrol_updates_test.go`, `PatrolWatchStrip.test.tsx`,
 `resourcePagePath.test.ts`, `KubernetesPageSurfaceUrlFilters.test.tsx`.
+
+### Choosing what goes first (24 December 2026)
+
+The form for a schedule offers **Update first** when it covers several things. The heading of the
+schedule names the choice. **Carry on** is the only control that restarts a schedule Patrol
+stopped, here and on the machine's own Patrol tab. A machine that waits because of a failure
+elsewhere is not marked as needing somebody. Several failed or old backups are one entry.
+Proofs: `PatrolUpdatesPanel.test.tsx`, `PatrolUpdateSchedule.test.tsx`.
+
+### Saying what a page can't do (25 December 2026)
+
+Where upgrade buttons are hidden, both update cards say in words that a schedule needs Pulse Pro.
+The form refuses hours shorter than an hour before it sends anything, and what could not be saved
+stays chosen. The mark on a resource says what Patrol's last check found, and does not claim that
+nothing needs anybody, because an alert may be open. Proofs: `PatrolUpdatesPanel.test.tsx`,
+`PatrolUpdateSchedule.test.tsx`.
+
+### Approvals, snoozes and suppressions follow the server clock (25 December 2026)
+
+`stores/aiIntelligence.ts` decides whether an approval is still open and whether a finding is
+still snoozed by the server's clock, and re-times approval expiry when the first server time
+arrives after the approvals. A browser clock that ran fast hid pending approvals and showed
+snoozed findings as active. `PatrolAttentionWorkbench.tsx` sends a suppression end counted from
+server time, so the chosen duration is the one that applies. Expiry rules and payload shapes are
+unchanged. Proofs: `aiIntelligence.test.ts`, `PatrolAttentionWorkbench.test.tsx`.
+
+### Installs finished (25 December 2026)
+
+What Patrol checks lists **Installs finished** ahead of security updates. It is not a reason to
+offer **Let Patrol keep them updated**. Proof: `patrolRounds.test.tsx`.

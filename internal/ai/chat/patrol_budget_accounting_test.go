@@ -2,8 +2,13 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"math"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/cost"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/providers"
@@ -250,5 +255,54 @@ func TestExecutePatrolStream_RecordsUsageFromInterruptedStreamWithoutDone(t *tes
 	events := costStore.ListEvents(30)
 	if len(events) != 2 || events[0].InputTokens != 45_000 || events[1].InputTokens != 45_000 {
 		t.Fatalf("expected both interrupted attempts recorded in costStore, got %+v", events)
+	}
+}
+
+// A Patrol run on an OpenAI-compatible service that served most of the prompt
+// from its cache must reach the ledger, and the mid-run budget, at the cached
+// price while still reporting every token it sent.
+func TestExecutePatrolStream_SeparatesOpenAICachedInput(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"All clear\"},\"finish_reason\":\"stop\"}]}\n\n" +
+			"data: {\"choices\":[],\"usage\":{\"prompt_tokens\":40000,\"completion_tokens\":500,\"prompt_tokens_details\":{\"cached_tokens\":32000}}}\n\n" +
+			"data: [DONE]\n\n"))
+	}))
+	defer server.Close()
+	store, err := NewSessionStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewSessionStore: %v", err)
+	}
+	costStore := cost.NewStore(30)
+	service := &Service{
+		started: true, sessions: store, costStore: costStore,
+		executor: tools.NewPulseToolExecutor(tools.ExecutorConfig{}),
+		cfg:      &config.AIConfig{PatrolModel: "openai:gpt-4o-mini"},
+		providerFactory: func(string) (providers.StreamingProvider, error) {
+			return providers.NewOpenAICompatibleClient("openai", "key", "gpt-4o-mini", server.URL, 5*time.Second), nil
+		},
+	}
+	var done DoneData
+	resp, err := service.ExecutePatrolStream(context.Background(), PatrolRequest{Prompt: "check fleet", MaxTurns: 1}, func(event StreamEvent) {
+		if event.Type == "done" {
+			if err := json.Unmarshal(event.Data, &done); err != nil {
+				t.Errorf("done event: %v", err)
+			}
+		}
+	})
+	if err != nil {
+		t.Fatalf("ExecutePatrolStream: %v", err)
+	}
+	if resp.InputTokens != 8000 || resp.CacheReadInputTokens != 32000 {
+		t.Fatalf("input/cached = %d/%d, want 8000/32000", resp.InputTokens, resp.CacheReadInputTokens)
+	}
+	if done.InputTokens+done.CacheReadInputTokens != 40000 {
+		t.Fatalf("done event = %+v, want 40000 prompt tokens", done)
+	}
+	totals := costStore.GetSummary(30).Totals
+	want := 0.008*0.15 + 0.032*0.075 + 0.0005*0.60
+	if totals.TotalTokens != 40500 || math.Abs(totals.EstimatedUSD-want) > 1e-9 {
+		t.Fatalf("ledger = %d tokens $%f, want 40500 tokens $%f", totals.TotalTokens, totals.EstimatedUSD, want)
 	}
 }

@@ -38,6 +38,8 @@ type NodeFrontend struct {
 	ConnectionHealth             string       `json:"connectionHealth"`
 	IsClusterMember              bool         `json:"isClusterMember,omitempty"`
 	ClusterName                  string       `json:"clusterName,omitempty"`
+	HAMaintenance                bool         `json:"haMaintenance,omitempty"`
+	HAState                      string       `json:"haState,omitempty"`
 	TemperatureMonitoringEnabled *bool        `json:"temperatureMonitoringEnabled,omitempty"` // Per-node temperature monitoring override
 	LinkedAgentID                string       `json:"linkedAgentId,omitempty"`                // ID of linked agent (for "Via agent" badge)
 }
@@ -1171,6 +1173,8 @@ type ResourceDiskIOFrontend struct {
 	WriteRate       *int64 `json:"writeRate,omitempty"`
 	ReadObservedAt  int64  `json:"readObservedAt,omitempty"`
 	WriteObservedAt int64  `json:"writeObservedAt,omitempty"`
+	// MeasuredBy is "agent" when a Proxmox VM's rates are its linked agent's.
+	MeasuredBy string `json:"measuredBy,omitempty"`
 }
 
 // ResourceIdentityFrontend contains identity info for deduplication.

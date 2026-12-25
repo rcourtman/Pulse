@@ -448,6 +448,7 @@ describe('resourceDetailDrawerTrueNASModel', () => {
     const dataset = baseResource({
       type: 'storage',
       platformScopes: ['truenas'],
+      tags: ['truenas', 'dataset', 'zfs', 'state:readonly'],
       storage: { type: 'zfs-dataset', topology: 'dataset', platform: 'truenas' },
     });
     expect(cards(dataset)).toEqual([]);
@@ -456,6 +457,12 @@ describe('resourceDetailDrawerTrueNASModel', () => {
         .find((section) => section.label === 'Storage')
         ?.rows.map((row) => row.label),
     ).toContain('State');
+    // Read-only is a fact, not a fault, so it carries no tone.
+    expect(
+      buildTrueNASDetailSections(dataset)
+        .flatMap((section) => section.rows)
+        .find((row) => row.label === 'Read-only'),
+    ).toEqual({ label: 'Read-only', value: 'Yes' });
     const disk = baseResource({
       type: 'physical_disk',
       platformScopes: ['truenas'],

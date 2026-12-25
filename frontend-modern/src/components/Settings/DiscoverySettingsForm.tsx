@@ -182,14 +182,17 @@ export const DiscoverySettingsForm: Component<DiscoverySettingsFormProps> = (pro
                     </span>
                     <For each={COMMON_DISCOVERY_SUBNETS}>
                       {(preset) => {
-                        const baseValue = props.currentDraftSubnetValue();
-                        const currentSelections = props.parseSubnetList(baseValue);
-                        const isActive = currentSelections.includes(preset);
+                        // Read the draft on each use: <For> runs this callback once per
+                        // preset, so a captured list would drop earlier picks.
+                        const currentSelections = () =>
+                          props.parseSubnetList(props.currentDraftSubnetValue());
+                        const isActive = () => currentSelections().includes(preset);
                         return (
                           <button
                             type="button"
+                            aria-pressed={isActive()}
                             class={`rounded border px-2.5 py-1 text-[0.7rem] transition-colors ${
-                              isActive
+                              isActive()
                                 ? 'border-blue-500 bg-blue-600 text-white dark:border-blue-400 dark:bg-blue-500'
                                 : 'border-border text-base-content hover:border-blue-400 hover:bg-blue-50 dark:hover:border-blue-500 dark:hover:bg-blue-900/25'
                             }`}
@@ -197,8 +200,8 @@ export const DiscoverySettingsForm: Component<DiscoverySettingsFormProps> = (pro
                               if (scanScopeLocked()) {
                                 return;
                               }
-                              let selections = [...currentSelections];
-                              if (isActive) {
+                              let selections = [...currentSelections()];
+                              if (isActive()) {
                                 selections = selections.filter((item) => item !== preset);
                               } else {
                                 selections.push(preset);

@@ -152,6 +152,8 @@ export interface Node {
   connectionHealth: string;
   isClusterMember?: boolean; // True if part of a cluster
   clusterName?: string; // Name of cluster (empty if standalone)
+  haMaintenance?: boolean; // True when Proxmox HA reports LRM maintenance mode
+  haState?: string; // Normalized Proxmox HA LRM state (e.g. "maintenance", "active")
   linkedAgentId?: string; // ID of Pulse agent running on this node (for merging)
 }
 
@@ -497,6 +499,12 @@ export interface HostPackageUpdateStatus {
   aptMetadataIssue?: 'lists-missing' | 'refresh-unknown' | 'unverifiable' | 'incomplete';
   aptInspectionIssue?: 'tmp-read-only' | 'tmp-denied' | 'tmp-full' | 'timeout' | 'output-limit';
   rebootRequired?: boolean;
+  /** Nothing is waiting, but only according to lists over a month old. */
+  staleLists?: boolean;
+  /** A package is only partly installed. Left out when that could not be checked. */
+  needsRepair?: boolean;
+  /** Further updates that a plain upgrade leaves out. */
+  keptBackCount?: number;
   error?: string;
 }
 
@@ -504,6 +512,7 @@ interface HostPackageUpdate {
   name: string;
   installedVersion?: string;
   availableVersion?: string;
+  security?: boolean;
 }
 
 export interface HostStorageCleanupStatus {

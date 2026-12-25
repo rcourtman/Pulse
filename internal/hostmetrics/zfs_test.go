@@ -2,11 +2,16 @@ package hostmetrics
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
@@ -1232,4 +1237,56 @@ func withinPercent(got, want int64, pct float64) bool {
 		diff = -diff
 	}
 	return diff <= pct
+}
+
+// Dataset usage leaves out volumes, so falling back to it while zpool is stuck
+// could report a full pool as empty and clear its alert.
+func TestSummarizeZFSPoolsReportsUnansweredZpoolAsUnavailable(t *testing.T) {
+	originalQuery := queryZpoolStats
+	t.Cleanup(func() { queryZpoolStats = originalQuery })
+	datasets := []zfsDatasetUsage{{Pool: "tank", Dataset: "tank", Mountpoint: "/tank", Total: 1000, Used: 1, Free: 999}}
+
+	expired, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, tc := range map[string]struct {
+		ctx context.Context
+		err error
+	}{
+		"abandoned":   {context.Background(), boundedexec.ErrAbandoned},
+		"still stuck": {context.Background(), boundedexec.ErrStillStuck},
+		"timed out":   {expired, errors.New("signal: killed")},
+	} {
+		queryZpoolStats = func(context.Context, []string) (map[string]zpoolStats, error) { return nil, tc.err }
+		disks := summarizeZFSPools(tc.ctx, datasets)
+		if len(disks) != 1 || disks[0].Device != "tank" || disks[0].Mountpoint != "/tank" ||
+			disks[0].TotalBytes != 0 || disks[0].UsedBytes != 0 || disks[0].Usage != 0 {
+			t.Errorf("%s: disks = %+v, want tank listed without capacity", name, disks)
+		}
+	}
+}
+
+// A process that keeps the output open after the deadline stands in for a tool
+// that cannot be killed: both keep an unbounded wait from ending.
+func TestZFSCommandsStopWaitingAfterTheirDeadline(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a POSIX shell")
+	}
+	tool := filepath.Join(t.TempDir(), "tool")
+	if err := os.WriteFile(tool, []byte("#!/bin/sh\nsleep 20 &\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, run := range map[string]func(context.Context, string, ...string) ([]byte, []byte, error){
+		"zpool": runZpoolCommand, "zfs": runZFSCommand,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+			defer cancel()
+			start := time.Now()
+			_, _, _ = run(ctx, tool, name)
+			if elapsed := time.Since(start); elapsed > 10*time.Second {
+				t.Fatalf("waited %v for a tool with a 200ms deadline", elapsed)
+			}
+		})
+	}
 }

@@ -1,6 +1,7 @@
 package hostagent
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -82,6 +83,36 @@ func aptMetadataAt(dir string, checkedAt time.Time) (time.Time, string) {
 		return time.Time{}, agentshost.APTRefreshUnknown
 	}
 	return latest, ""
+}
+
+// recordAPTRefresh sets the time that APT's own hook for desktop systems sets
+// after a complete refresh. Without that hook nothing on the machine would
+// show that the lists are current.
+func recordAPTRefresh(at time.Time) error {
+	return recordAPTRefreshIn("/var/lib/apt", at)
+}
+
+func recordAPTRefreshIn(dir string, at time.Time) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := root.Mkdir("periodic", 0o755); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	const stamp = "periodic/update-success-stamp"
+	if info, err := root.Lstat(stamp); err == nil && !info.Mode().IsRegular() {
+		return errors.New("the refresh time is not a regular file")
+	}
+	file, err := root.OpenFile(stamp, os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	return root.Chtimes(stamp, at, at)
 }
 
 const (
@@ -173,6 +204,11 @@ func aptIndexIssue(root *os.Root) string {
 				continue
 			}
 			info, err := root.Lstat("lists/" + name)
+			if err == nil && info.Mode()&os.ModeSymlink != 0 {
+				// APT links to the index of a repository on this machine
+				// instead of copying it.
+				return ""
+			}
 			if err != nil || !info.Mode().IsRegular() {
 				return agentshost.APTMetadataUnverifiable
 			}
@@ -185,4 +221,45 @@ func aptIndexIssue(root *os.Root) string {
 		}
 	}
 	return agentshost.APTScanIncomplete
+}
+
+// localPackagesNeedRepair reads what dpkg keeps, as APT does for its
+// simulation. The report on this machine runs no command besides that one.
+func localPackagesNeedRepair(context.Context) bool {
+	return packagesNeedRepairAt("/var/lib/dpkg/status")
+}
+
+func packagesNeedRepairAt(path string) bool {
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	lines := bufio.NewReader(file)
+	for start := true; ; {
+		line, err := lines.ReadSlice('\n')
+		if start && partlyInstalled(string(line)) {
+			return true
+		}
+		if err != nil && !errors.Is(err, bufio.ErrBufferFull) {
+			return false
+		}
+		// The rest of a line that is too long is not the start of one.
+		start = err == nil
+	}
+}
+
+// partlyInstalled reads a line such as "Status: install ok half-configured":
+// what is wanted, whether it has to be reinstalled, and how far it got.
+func partlyInstalled(line string) bool {
+	status, found := strings.CutPrefix(line, "Status:")
+	fields := strings.Fields(status)
+	if !found || len(fields) != 3 {
+		return false
+	}
+	switch fields[2] {
+	case "half-installed", "unpacked", "half-configured", "triggers-awaited", "triggers-pending":
+		return true
+	}
+	return fields[1] != "ok"
 }

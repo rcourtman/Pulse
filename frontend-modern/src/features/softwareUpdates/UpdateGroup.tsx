@@ -15,6 +15,7 @@ import {
 import ChevronRight from 'lucide-solid/icons/chevron-right';
 import CircleAlert from 'lucide-solid/icons/circle-alert';
 import { TableCardHeader } from '@/components/shared/TableCardHeader';
+import { PatrolUpdateMark } from '@/features/patrol/PatrolUpdateMark';
 import { formatRelativeTime } from '@/utils/format';
 import {
   primarySections,
@@ -40,22 +41,26 @@ function powerSummary(rows: UpdateRow[]) {
 
 function Report(props: { row: UpdateRow; now: number; commonProblem?: string }) {
   const row = () => props.row;
-  const primary = () => row().checks.find((check) => !check.problem) ?? row().checks[0];
+  // Proxmox also counts updates that need a new package, so two good reports can
+  // differ. The larger one says what is waiting.
+  const primary = () =>
+    row()
+      .checks.filter((check) => !check.problem)
+      .sort((a, b) => (b.count ?? 0) - (a.count ?? 0))[0] ?? row().checks[0];
   const summary = () => {
-    if (row().conflict) return 'Reports disagree';
     const check = primary();
-    if (check.problem)
-      return check.count
-        ? `Last reported · ${check.count} ${check.count === 1 ? 'package' : 'packages'}`
-        : '';
-    const source = check.source !== 'Image registry' ? check.source + ' · ' : '';
-    if (check.source === 'Image registry') return check.count ? 'New image' : 'No updates reported';
-    if (check.count) return `${source}${check.count} ${check.count === 1 ? 'package' : 'packages'}`;
-    return (
-      source + (check.source === 'APT' ? 'No updates found in local lists' : 'No updates reported')
-    );
+    const packages = `${check.count} ${check.count === 1 ? 'package' : 'packages'}`;
+    if (check.source === 'Image registry') {
+      if (check.problem) return check.count ? 'Last reported · New image' : '';
+      return check.count ? 'New image' : 'No updates reported';
+    }
+    if (check.problem) return check.count ? `Last reported · ${packages}` : '';
+    if (check.count) return `${check.source} · ${packages}`;
+    return `${check.source} · ${
+      check.source === 'APT' ? 'No updates found in local lists' : 'No updates reported'
+    }`;
   };
-  const refresh = () => !row().conflict && !primary().problem && primary().aptRefreshMarkerAt;
+  const refresh = () => !primary().problem && primary().aptRefreshMarkerAt;
   const age = (stamp: number) => formatRelativeTime(stamp, { compact: true, now: props.now });
   return (
     <>
@@ -71,16 +76,31 @@ function Report(props: { row: UpdateRow; now: number; commonProblem?: string }) 
             >
               {summary()}
             </span>
+            <Show when={row().security}>
+              {(count) => (
+                <span class="rounded border border-amber-300 bg-amber-50 px-1.5 text-xs font-medium text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+                  {count()} security
+                </span>
+              )}
+            </Show>
             <Show when={row().reboot}>
               <span class="rounded border border-border px-1.5 text-xs font-medium">
                 Restart required
               </span>
             </Show>
+            <Show when={row().state === 'pending'}>
+              <PatrolUpdateMark resourceId={row().id} />
+            </Show>
           </span>
           <Show when={!props.commonProblem && problems(row())}>
             {(problem) => <span class="block text-xs">{problem()}</span>}
           </Show>
-          <Show when={refresh()}>
+          <Show when={primary().caveat}>
+            {(caveat) => (
+              <span class="block text-xs text-muted">{caveat()}. There may be more.</span>
+            )}
+          </Show>
+          <Show when={!primary().caveat && refresh()}>
             {(stamp) => (
               <time
                 class="block text-xs text-muted"
@@ -102,7 +122,7 @@ function Report(props: { row: UpdateRow; now: number; commonProblem?: string }) 
       <TableCell
         class={getPlatformTableCellClassForKind('numeric-value') + ' tabular-nums text-muted'}
       >
-        <Show when={!row().conflict && primary().checkedAt}>
+        <Show when={primary().checkedAt}>
           {(stamp) => (
             <time
               dateTime={new Date(stamp()).toISOString()}

@@ -28,7 +28,11 @@ import { getServerNow, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { MAP_DOCKED_QUERY } from './useMapNavigation';
 import type { MapInspectTarget } from './infrastructureMapLayout';
-import { MAP_LINK_SATURATED_PERCENT, type MapHealth } from './infrastructureMapModel';
+import {
+  MAP_LINK_SATURATED_PERCENT,
+  formatMapMemory,
+  type MapHealth,
+} from './infrastructureMapModel';
 import {
   collectActiveTrafficTiles,
   collectExposedEntries,
@@ -235,7 +239,7 @@ const tileMetrics = (tile: DiagramTile, nowMs?: number): string =>
     tile.sizeLabel && !tile.caption.includes(tile.sizeLabel) ? tile.sizeLabel : '',
     tile.vdevLayout ?? '',
     tile.cpu !== undefined ? `CPU ${Math.round(tile.cpu)}%` : '',
-    tile.memory !== undefined ? `Mem ${Math.round(tile.memory)}%` : '',
+    formatMapMemory('Mem', tile),
     tile.temperatureC !== undefined ? `${Math.round(tile.temperatureC)}°C` : '',
     formatDrawerGpu(tile),
     formatDrawerNet(tile),

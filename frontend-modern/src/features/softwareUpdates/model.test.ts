@@ -8,6 +8,7 @@ import {
   matchesUpdate,
   sectionFor,
   softwareUpdateRows,
+  updateAction,
   updateCoverage,
 } from './model';
 
@@ -63,18 +64,25 @@ describe('Software update evidence', () => {
     });
     const items = [off, partial, missing, image, local];
     expect(updateCoverage(items)).toEqual({
-      machines: { pending: 1, reported: 0, unknown: 1, excluded: 1 },
+      machines: { pending: 1, reported: 0, unknown: 0, excluded: 2 },
       images: { pending: 0, reported: 0, unknown: 1, excluded: 1 },
       reboot: 0,
+      security: 0,
     });
     expect(items.filter((item) => matchesCoverage(item, { kind: 'images' }))).toEqual([
       image,
       local,
     ]);
     expect(
-      items.filter((item) => matchesCoverage(item, { kind: 'machines', bucket: 'unknown' })),
-    ).toEqual([missing]);
-    expect(items.map(bucketFor)).toEqual(['excluded', 'pending', 'unknown', 'unknown', 'excluded']);
+      items.filter((item) => matchesCoverage(item, { kind: 'machines', bucket: 'excluded' })),
+    ).toEqual([off, missing]);
+    expect(items.map(bucketFor)).toEqual([
+      'excluded',
+      'pending',
+      'excluded',
+      'unknown',
+      'excluded',
+    ]);
     expect(items.map(sectionFor)).toEqual([
       'disabled',
       'packages',
@@ -120,7 +128,7 @@ describe('Software update evidence', () => {
             pendingUpdatesCheckedAt: checkedAt,
           },
         }),
-      ).toMatchObject({ state: 'pending', conflict: false });
+      ).toMatchObject({ state: 'pending' });
     },
   );
   it('distinguishes checked zero from a missing report', () => {
@@ -160,28 +168,28 @@ describe('Software update evidence', () => {
       });
     },
   );
-  it('ages the refresh independently of the check and keeps the old observation inspectable', () => {
-    const marker = now - 24 * 60 * 60_000;
-    const resource = machine({
-      agent: apt({
-        pendingCount: 1,
-        rebootRequired: true,
-        aptRefreshMarkerAt: new Date(marker).toISOString(),
-        packages: [{ name: 'curl' }],
-      }),
-    });
-    expect(softwareUpdateRows([resource], now)[0].state).toBe('pending');
-    expect(softwareUpdateRows([resource], now + 1)[0]).toMatchObject({
+  it('drops an old all-clear, but keeps updates that old lists still show', () => {
+    const marker = now - 2 * 24 * 60 * 60_000;
+    const report = (pendingCount: number) =>
+      machine({
+        agent: apt({
+          pendingCount,
+          rebootRequired: true,
+          aptRefreshMarkerAt: new Date(marker).toISOString(),
+          packages: pendingCount ? [{ name: 'curl' }] : [],
+        }),
+      });
+    const problem = 'APT list refresh over 2 days ago';
+    expect(softwareUpdateRows([report(0)], now)[0].state).toBe('reported');
+    expect(softwareUpdateRows([report(0)], now + 1)[0]).toMatchObject({
       state: 'unknown',
       reboot: true,
-      checks: [
-        {
-          count: 1,
-          aptRefreshMarkerAt: marker,
-          problem: 'APT list refresh over 24 hours ago',
-          packages: [{ name: 'curl' }],
-        },
-      ],
+      checks: [{ count: 0, aptRefreshMarkerAt: marker, problem }],
+    });
+    expect(softwareUpdateRows([report(1)], now)[0].checks[0].caveat).toBeUndefined();
+    expect(softwareUpdateRows([report(1)], now + 1)[0]).toMatchObject({
+      state: 'pending',
+      checks: [{ count: 1, caveat: problem, problem: undefined, packages: [{ name: 'curl' }] }],
     });
   });
   it('keeps independent Proxmox evidence when the agent is stale or the list age is unknown', () => {
@@ -192,7 +200,7 @@ describe('Software update evidence', () => {
     } as const;
     for (const agent of [{ ...apt(), stale: true }, apt({ aptRefreshMarkerAt: undefined })]) {
       expect(row({ agent }).state).toBe('unknown');
-      expect(row({ agent, proxmox })).toMatchObject({ state: 'pending', conflict: false });
+      expect(row({ agent, proxmox })).toMatchObject({ state: 'pending' });
     }
   });
   it('does not let refresh evidence override opt-out, failure or an expired check', () => {
@@ -217,13 +225,16 @@ describe('Software update evidence', () => {
       checks: [{ count: 250, packages }],
     });
   });
-  it('reports conflicting checks without summing or silently picking a source', () => {
+  it('counts a machine as waiting when either source found updates', () => {
     const proxmox = {
       pendingUpdatesStatus: 'checked',
       pendingUpdatesCheckedAt: checkedAt,
       pendingUpdates: 2,
     } as const;
-    expect(row({ agent: apt(), proxmox })).toMatchObject({ state: 'unknown', conflict: true });
+    expect(row({ agent: apt(), proxmox })).toMatchObject({
+      state: 'pending',
+      checks: [{ count: 0 }, { count: 2 }],
+    });
     expect(row({ agent: apt({ pendingCount: 2 }), proxmox }).state).toBe('pending');
     expect(row({ agent: apt({ error: 'failed' }), proxmox }).state).toBe('pending');
     expect(row({ proxmox: { ...proxmox, pendingUpdatesStatus: 'stale' } }).state).toBe('unknown');
@@ -287,6 +298,175 @@ describe('Software update evidence', () => {
   );
 });
 
+describe('Machines on the page', () => {
+  const host = (fields: Partial<Resource['agent']>, rest: Partial<Resource> = {}) =>
+    row({ agent: { agentId: 'one', ...fields }, ...rest });
+
+  it('shows a guest and the agent inside it once', () => {
+    const resources = [
+      machine({
+        id: 'vm',
+        type: 'vm',
+        name: 'web',
+        parentName: 'pve1',
+        proxmox: { sourceId: 'lab:pve1:101', vmid: 101 },
+      }),
+      machine({ id: 'agent', agent: { ...apt({ pendingCount: 2 }), linkedVmId: 'lab:pve1:101' } }),
+    ];
+    expect(softwareUpdateRows(resources, now)).toMatchObject([
+      { id: 'agent', state: 'pending', guest: 'VM 101', parent: 'pve1' },
+    ]);
+    expect(softwareUpdateRows(resources.slice(0, 1), now)).toMatchObject([{ id: 'vm' }]);
+  });
+
+  it('reads an LXC container through the agent on its node', () => {
+    const inside = (packageUpdates: Partial<HostPackageUpdateStatus>) =>
+      row({
+        type: 'system-container',
+        proxmox: {
+          vmid: 200,
+          packageUpdates: {
+            supported: true,
+            manager: 'apt',
+            pendingCount: 0,
+            checkedAt,
+            ...packageUpdates,
+          },
+        },
+      });
+    expect(
+      inside({ pendingCount: 2, packages: [{ name: 'vim' }, { name: 'openssl', security: true }] }),
+    ).toMatchObject({
+      state: 'pending',
+      security: 1,
+      checks: [{ fromNode: true, packages: [{ name: 'openssl' }, { name: 'vim' }] }],
+    });
+    expect(inside({}).state).toBe('reported');
+    expect(inside({ staleLists: true }).checks[0].problem).toBe(
+      'Package lists are over a month old',
+    );
+    expect(inside({ error: 'failed' }).state).toBe('unknown');
+  });
+
+  it('never calls a machine with unfinished packages up to date, or offers an install', () => {
+    const broken = (pendingCount: number, extra: Partial<Resource> = {}) =>
+      row({
+        ...extra,
+        agent: {
+          commandsEnabled: true,
+          aptCheckState: 'enabled',
+          packageUpdates: {
+            supported: true,
+            manager: 'apt',
+            pendingCount,
+            checkedAt,
+            aptRefreshMarkerAt: checkedAt,
+            needsRepair: true,
+          },
+        },
+        capabilities: [{ name: 'install_os_updates' }] as Resource['capabilities'],
+      });
+    const none = broken(0);
+    expect(sectionFor(none)).toBe('verify');
+    expect(none.checks[0]).toMatchObject({
+      problem: 'Package manager needs repair',
+      count: undefined,
+    });
+    expect(updateAction(none)).toBeUndefined();
+    const some = broken(3);
+    expect(some.state).toBe('unknown');
+    expect(updateAction(some)).toBeUndefined();
+    const proxmox = {
+      pendingUpdatesStatus: 'checked',
+      pendingUpdatesCheckedAt: checkedAt,
+      pendingUpdates: 0,
+    } as Resource['proxmox'];
+    expect(broken(0, { proxmox }).state).toBe('unknown');
+  });
+
+  it('leaves systems without APT out of the machines to check', () => {
+    for (const osName of ['VMware ESXi', 'TrueNAS SCALE', 'Fedora Linux', 'Arch Linux', 'macOS']) {
+      expect(sectionFor(host({ osName }))).toBe('unsupported');
+    }
+    expect(sectionFor(row({ platformType: 'vmware-vsphere' }))).toBe('unsupported');
+    for (const osName of ['Debian GNU/Linux', 'Ubuntu', 'Linux Mint', 'Raspbian GNU/Linux']) {
+      expect(sectionFor(host({ osName, architecture: 'aarch64' }))).toBe('missingPackages');
+    }
+    expect(bucketFor(host({ aptCheckState: 'enabled' }))).toBe('unknown');
+  });
+
+  it('respects a machine that is off, whatever access Proxmox gave', () => {
+    const proxmox = {
+      pendingUpdatesStatus: 'unavailable',
+      pendingUpdatesReason: 'permission_denied',
+    } as const;
+    expect(sectionFor(host({ aptCheckState: 'disabled' }, { proxmox }))).toBe('disabled');
+  });
+
+  it('keeps a known new image when its container stops', () => {
+    const image = (fields: Partial<Resource>) =>
+      row({
+        type: 'app-container',
+        docker: { updateStatus: { updateAvailable: true, lastChecked: checkedAt } },
+        ...fields,
+      });
+    expect(image({ status: 'offline' }).state).toBe('pending');
+  });
+});
+
+describe('Installing by hand', () => {
+  const waiting = { ...apt({ pendingCount: 2 }), commandsEnabled: true };
+  const offer = (name: string) => [{ name }] as Resource['capabilities'];
+
+  it('offers what the server offers', () => {
+    expect(
+      updateAction(row({ agent: waiting, capabilities: offer('install_os_updates') })),
+    ).toEqual({ name: 'install_os_updates' });
+    expect(
+      updateAction(
+        row({ agent: { ...waiting, ...apt() }, capabilities: offer('check_os_updates') }),
+      ),
+    ).toEqual({ name: 'check_os_updates' });
+    expect(updateAction(row({ agent: waiting }))).toBeUndefined();
+  });
+
+  it('gives the server’s reason, or says how to allow it', () => {
+    const reason = 'The Pulse agent on this machine is not connected.';
+    expect(
+      updateAction(
+        row({
+          agent: waiting,
+          capabilities: offer('install_os_updates'),
+          actionReadiness: [
+            { name: 'install_os_updates', available: false, reason },
+          ] as Resource['actionReadiness'],
+        }),
+      ),
+    ).toEqual({ unavailable: reason });
+    expect(updateAction(row({ agent: { ...waiting, commandsEnabled: false } }))).toMatchObject({
+      needsCommands: true,
+    });
+  });
+
+  it('never offers an install where it doesn’t belong', () => {
+    const capabilities = offer('install_os_updates');
+    expect(updateAction(row({ agent: waiting, capabilities, proxmox: {} }))).toEqual({
+      unavailable: expect.stringContaining('in Proxmox'),
+    });
+    const guest = { ...waiting, linkedVmId: 'lab:pve1:101' };
+    expect(updateAction(row({ agent: guest, capabilities, proxmox: {} }))).toEqual({
+      name: 'install_os_updates',
+    });
+    expect(updateAction(row({ agent: guest, capabilities, proxmox: {}, pbs: {} }))).toEqual({
+      unavailable: expect.stringContaining('in Proxmox'),
+    });
+    expect(updateAction(row({ agent: waiting, capabilities, status: 'offline' }))).toBeUndefined();
+    expect(
+      updateAction(row({ agent: { ...waiting, aptCheckState: 'disabled' }, capabilities })),
+    ).toBeUndefined();
+  });
+});
+
 describe('APT inspection failures', () => {
   it.each([
     ['tmp-read-only', 'APT temporary folder is read-only', 'PrivateTmp=true'],
@@ -320,7 +500,6 @@ describe('APT inspection failures', () => {
       },
     });
     expect(hybrid.state).toBe('pending');
-    expect(hybrid.conflict).toBe(false);
     expect(row({ agent: { ...agent, aptCheckState: 'disabled' } }).checks[0].coverage).toBe(
       'disabled',
     );

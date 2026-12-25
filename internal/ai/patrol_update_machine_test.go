@@ -91,6 +91,7 @@ func TestPatrolWantsABackupOfTheNewGuest(t *testing.T) {
 		current, _ := store.Get(plan.ResourceID)
 		plan.BackupDays, plan.Revision = 7, current.Revision
 		plan.Machine = PatrolUpdateMachine{GuestUID: uid, AgentID: agent}
+		plan.CarryOn = true
 		saved, err := store.Save(plan, at)
 		if err != nil {
 			t.Fatal(err)
@@ -105,6 +106,11 @@ func TestPatrolWantsABackupOfTheNewGuest(t *testing.T) {
 	}
 	if agent := save("u1", "a2", now.Add(time.Minute)); !allowed(agent, now.Add(-time.Hour)) {
 		t.Fatal("another agent in the same guest changes nothing about its backup")
+	}
+	changed, _ := store.Get("pihole")
+	changed.Machine = PatrolUpdateMachine{GuestUID: "u2", AgentID: "a2"}
+	if kept, err := store.Save(changed, now.Add(2*time.Minute)); err != nil || kept.Machine.GuestUID != "u1" {
+		t.Fatalf("saving other hours moved the schedule to another guest: %+v, %v", kept.Machine, err)
 	}
 	save("u2", "a2", now.Add(time.Hour))
 	plan := save("u2", "a2", now.Add(2*time.Hour))

@@ -1,7 +1,11 @@
 import type { Resource, ResourceMetric, ResourceType } from '@/types/resource';
 import { buildProxmoxBackupsPath } from '@/routing/resourceLinks';
 import { formatProxmoxVersion } from '@/utils/proxmoxVersion';
-import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
+import {
+  isAddressSearch,
+  matchesSearchTermSplit,
+  splitSearchExclusions,
+} from '@/utils/searchQuery';
 
 export type ProxmoxPageTabId = 'overview' | 'storage' | 'replication' | 'backups' | 'ceph' | 'mail';
 
@@ -277,10 +281,17 @@ export const filterProxmoxNodes = (
   const searchValuesByNodeId = new Map(
     nodes.map((node) => [node.id, getProxmoxSearchValues(node)] as const),
   );
+  // Fields that keep a guest's node in view when searched for. They do not
+  // exclude it: "-prod" hides the guests tagged prod, not every node with one.
+  const guestTagsByNodeId = new Map(nodes.map((node) => [node.id, [] as string[]] as const));
+  const guestAddressesByNodeId = new Map(nodes.map((node) => [node.id, [] as string[]] as const));
+  const terms = split.alternatives ?? [split.needle];
   for (const guest of guests) {
     const owningNode = resolveNode(guest);
     if (!owningNode) continue;
     searchValuesByNodeId.get(owningNode.id)?.push(...getProxmoxSearchValues(guest));
+    guestTagsByNodeId.get(owningNode.id)?.push(...(guest.tags ?? []));
+    guestAddressesByNodeId.get(owningNode.id)?.push(...(guest.identity?.ips ?? []));
   }
 
   return nodes.filter((node) => {
@@ -291,7 +302,12 @@ export const filterProxmoxNodes = (
       .map(String)
       .join(' ')
       .toLowerCase();
-    return matchesSearchTermSplit(haystack, split);
+    if (!matchesSearchTermSplit(haystack, { ...split, needle: '' })) return false;
+    const text = `${haystack} ${(guestTagsByNodeId.get(node.id) ?? []).join(' ')}`.toLowerCase();
+    const addresses = (guestAddressesByNodeId.get(node.id) ?? []).join(' ').toLowerCase();
+    return terms.some(
+      (term) => text.includes(term) || (isAddressSearch(term) && addresses.includes(term)),
+    );
   });
 };
 

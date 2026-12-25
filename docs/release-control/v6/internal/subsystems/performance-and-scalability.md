@@ -795,6 +795,12 @@ negative epochs, unsorted/degenerate spans and caps from unlimited to one point.
 with equal-time, fractional, negative and explicit-zero observations. Source
 parity and consuming browser evidence remain separate acceptance obligations.
 
+When another user owns the data directory, as on a Kubernetes volume, a new
+`metrics.db` lives in its own `metrics/` folder there (`pkg/db/owned_path.go`).
+A database an older version left directly in such a directory is moved there
+with its log; in an owned directory it keeps its path. The ownership check is
+unchanged.
+
 ## Canonical Files
 
 - `frontend-modern/src/utils/workloadDiskUsage.ts` — aggregate disk numeric/current-reading admission.
@@ -1224,6 +1230,9 @@ the group for each container. Release builds keep the existing inventory.
    `frontend-modern/src/hooks/useWorkloads.ts` must consume canonical
    `platformScopes`; page surfaces must not rebuild platform membership with
    ad hoc source or runtime scans.
+   `useWorkloads.ts` copies the disk I/O measurer onto the guest once as
+   `diskIOFromAgent`. `GuestRow` reads that flag for its tooltip and adds no
+   per-row scan, request or subscription.
    Workload active-alert decoration must consume the alerts store's existing
    `detectionEnabled` accessor and websocket read model. External notification
    activation may not trigger a second resource scan, clear cached active
@@ -3656,6 +3665,8 @@ its warning threshold (below it the caveat is title and assistive text only);
 rows whose reading is current and cache-aware keep returning no presentation
 without formatting a date or source label (`memoryObservation.test.ts` pins
 both paths).
+Each classification also reads the server clock offset signal, which changes
+only when the measured offset does, so rows gain no periodic re-render.
 Tooltip headings, numeric values and neutral labels use theme-aware text so
 the source caveat and composition remain readable on both light and dark surfaces.
 An unavailable reading, including the shared bar's explicit unavailable input,
@@ -5064,3 +5075,9 @@ hold them only until it is next rebuilt. Rows drawn one by one keep reading
 `SummarySurface` uses the same rounds store as the rows and the tab bar, so it adds
 no request of its own. Counting instructions and schedules reads two stores that are
 already in memory. Proof: `SummarySurface.test.tsx`, `patrol_rounds_test.go`.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+The maintenance state costs one extra Proxmox request per clustered connection per
+node poll, limited to five seconds. Standalone nodes make no extra request. The node
+drawer and the resource adapters only pass two more fields through.

@@ -78,6 +78,7 @@ describe('Infrastructure settings VMware reader wiring', () => {
         setSavingTemperatureSetting: setEnabled,
         loadSecurityStatus: async () => undefined,
         initializeSystemSettingsState: async () => undefined,
+        hasLoadedSystemSettings: () => false,
       });
     });
     await waitFor(() => expect(result.initialLoadComplete()).toBe(true));

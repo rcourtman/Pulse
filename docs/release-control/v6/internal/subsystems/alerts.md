@@ -1104,6 +1104,15 @@ Availability incident and alert identity belongs to the source-owned
 machine, but it must not copy the check incident onto that machine or create a
 second alert lifecycle. Failure, recovery, history, acknowledgement, and
 notification routing therefore remain stable under relinking and restart.
+An open check alert closes only on a pass, a pause or the deletion of the check.
+Failures below the threshold, as after a Pulse restart, a check that has not run
+yet, a location that is not back and a probe that stopped reporting hold it. A
+certificate alert waits for a check that reached the server. A restored provider
+incident whose machine has not been read since the start waits up to ten minutes
+for it. A silent probe machine is judged only once Pulse itself has been up for
+the reporting window. `availability_restart_test.go` pins these, and that node,
+PBS, PMG, Docker host, machine, connection and storage alerts stay open on the
+first failure after a restart.
 Certificate validity uses that same source-owned incident lifecycle. Codes
 prefixed `certificate_` map to alert type `certificate`: expiry-window incidents
 are warning, while expired, not-yet-valid, and untrusted incidents are critical.
@@ -1907,6 +1916,8 @@ inspectability, or convert missing/stale evidence into health.
 ## Current State
 
 Threshold acceptance, evaluation, persistence and delayed delivery use the same Software updates eligibility as the server. A held build clears the package minimum and cannot restore a package alert. Eligibility alone never configures a threshold or grants commands.
+
+Package updates have two warnings, both of type `package-updates` and both off by default: `packageUpdateMinimum` counts every waiting update, and `securityUpdateAlerts` warns about any security update. Updates seen in old or undated lists are real, so they can start a warning. Only a count from lists refreshed within two days can end one. A machine that is offline, stale, failing its check or not yet back after a restart keeps its warning for up to 72 hours, so its return repeats nothing. Withdrawn permission, a shared identity or another reporter retires it silently. A guest whose own agent reports is warned about once, on that agent. For a Proxmox node the count from Proxmox wins, because it includes updates that the agent's plain upgrade leaves out.
 
 The notification-retention query `NotificationOccurrenceLifecycle` supplies
 exact occurrence facts from a matching live active alert or healthy authoritative
@@ -5040,9 +5051,8 @@ Their stable native ID suppresses only the duplicate synthetic pool/vdev state,
 missing-member, or scan condition; distinct read/write/checksum evidence
 continues to participate. Pulse does not send a second TrueNAS email stream.
 Intentional stopped apps and other stable conditions remain suppressible
-through the canonical per-resource or global alert configuration, and readonly
-replication targets do not produce incidents when native replication evidence
-classifies them as healthy.
+through the canonical per-resource or global alert configuration, and a
+read-only dataset does not produce an incident.
 
 Ceph contributes one cluster-scoped provider incident only for native
 `HEALTH_WARN` or `HEALTH_ERR` evidence. It shares the same confirmation,
@@ -6586,6 +6596,7 @@ it says and which moves keep a draft are unchanged.
 
 ### Interrupt pending metric runs and forget disabled offline confirmations across guests, PBS, PMG, nodes, hosts, and Docker hosts (22 December 2026)
 
+- A guest with status `unknown` could not be read. It neither opens nor clears a powered-off alert: an open one stays until Proxmox reports the guest's state again. Metric alerts follow the non-running rule below.
 - Non-running Proxmox guests (`stopped`, `paused`, `suspended`) and guests with `thresholds.Disabled` interrupt pending sustained-for metric runs (top-level CPU, memory, disk, I/O, and per-filesystem disks) and clear pending intent in addition to clearing active metric alerts, so powered-off or disabled intervals never count toward `DelaySeconds` when the guest resumes. `suppressGuestAlerts` drops pending top-level and per-filesystem disk runs across every reducer mirror state and clears matching `intentPending`.
 - Offline PBS and PMG evaluations interrupt or drop pending non-connectivity metric/anomaly runs across all reducer mirror states (preserving PMG's active offline confirmation run via `State.DropPendingForResourceExcept`) before clearing active metric alerts.
 - Disabling connectivity or all alerts globally or per-resource across Proxmox guests (`DisableAllGuestsOffline`), PBS (`DisableAllPBS`, `DisableAllPBSOffline`, `Disabled`, `DisableConnectivity`), PMG (`DisableAllPMG`, `DisableAllPMGOffline`, `Disabled`, `DisableConnectivity`), nodes (`DisableAllNodes`, `Disabled`, `DisableAllNodesOffline`, `DisableConnectivity`), host agents (`DisableAllAgents`, `DisableAllAgentsOffline`, `Disabled`, `DisableConnectivity`), and Docker hosts (`DisableAllDockerHosts`, `DisableAllDockerHostsOffline`, `Disabled`, `DisableConnectivity`) forgets pending confirmation/metric runs across all reducer mirror states and clears pending intent so re-enabling requires a fresh confirmation or sustained-for window.
@@ -6727,3 +6738,27 @@ Rounding had stored 60 seconds after any alert setting was saved. A window kept
 while grouping is off is saved too, since `enabled: false` alone stops grouping.
 The slider moves in half minutes, so 30 seconds can be chosen again.
 Proof: `alertsConfigurationModel.snapshot.test.ts`.
+
+### The webhook form's example escapes text (24 December 2026)
+
+`WebhookConfigForm.tsx` shows an example payload with `| jsonString` after every text
+variable and says why under the field. The rules for payloads are in `notifications.md`.
+
+Proof: `components/Alerts/WebhookConfig.test.tsx`.
+
+### An open webhook form is not lost without asking (25 December 2026)
+
+`components/Alerts/webhookDraft.ts` says whether the webhook form holds edits. `pages/Alerts.tsx`
+asks before any change of page while it does. That includes the other configuration tabs, which
+keep the page's own edits but not this form.
+
+Proof: `alertConfigPresentation.test.ts`, `components/Alerts/WebhookConfig.persistence.test.tsx`.
+
+### A reinstalled Docker host is awaited before it is called offline (25 December 2026)
+
+While `dockerHostAwaitingHandover` holds, a silent Docker host gets
+`HandleDockerHostAwaited` instead of `HandleDockerHostOffline`. Its container alerts stay
+open and pending container runs start over, but nothing counts towards its offline alert.
+The wait ends four health windows after its last report, and the usual offline
+confirmations come after that.
+Proof: `TestDockerContainerSustainedForRunRestartsAfterReportingLeaseExpires`.

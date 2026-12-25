@@ -250,7 +250,16 @@ func hostPackageCheckFoundUpdates(capability string, result *agentexec.HostUpdat
 }
 
 func hostPackageResultSummary(capability string, result agentexec.HostUpdateResultPayload) string {
-	if strings.TrimSpace(capability) != hostPackageCheckCapability || !result.Success {
+	if strings.TrimSpace(capability) != hostPackageCheckCapability {
+		return hostUpdateResultSummary(result)
+	}
+	if !result.Success {
+		switch result.ReasonCode {
+		case agentexec.ActionRefusalPackageIndexRefreshFailed:
+			return "Some package lists could not be refreshed, and the others show no updates. Check that this machine can reach its package repositories, then try again."
+		case agentexec.ActionRefusalPackageManagerBusy:
+			return "Another package manager is running on this machine, such as its own daily update. Wait a few minutes, then try again."
+		}
 		return hostUpdateResultSummary(result)
 	}
 	switch waiting := result.After.PendingCount; waiting {
@@ -302,6 +311,9 @@ func (e hostUpdateActionExecutor) validateResource(ctx context.Context, resource
 	if !ok || capability.InternalHandler != hostPackageUpdateActionHandler {
 		return fmt.Errorf("host does not currently advertise typed OS updates")
 	}
+	if name == hostPackageUpdateCapability && unified.RunsProxmox(resource) {
+		return errHostUpdateProxmoxMachine
+	}
 	// A container's updates come from its node's agent, whose live session
 	// answers for commands and receipts below.
 	if resource.Agent != nil && subject.vmid == 0 {
@@ -346,6 +358,8 @@ func (e hostUpdateActionExecutor) validateResource(ctx context.Context, resource
 	return nil
 }
 
+var errHostUpdateProxmoxMachine = errors.New("machines that run Proxmox need a full upgrade")
+
 // hostPackageUpdateSessionError is a connected agent that cannot install
 // package updates, with the reason it gave.
 type hostPackageUpdateSessionError struct{ unavailable string }
@@ -361,7 +375,7 @@ func (e *hostPackageUpdateSessionError) reason() string {
 	case agentexec.ProxmoxGuestStartUnavailableNotSystemdService:
 		return "The Pulse agent installs updates only when it runs as the pulse-agent systemd service, and on this machine it does not."
 	default:
-		return "The Pulse agent on this machine could not set up the protected environment it installs updates in. Its log says why."
+		return "The Pulse agent on this machine could not set up the protected environment it installs updates in. That needs systemd and D-Bus. The agent's log says what went wrong."
 	}
 }
 
@@ -379,6 +393,9 @@ func hostUpdateUnavailableReasonCode(err error) string {
 	var session *hostPackageUpdateSessionError
 	if errors.As(err, &session) {
 		return "package_updates_unavailable"
+	}
+	if errors.Is(err, errHostUpdateProxmoxMachine) {
+		return "proxmox_full_upgrade_required"
 	}
 	message := strings.ToLower(err.Error())
 	switch {
@@ -413,6 +430,8 @@ func hostUpdateUnavailableReason(err error, resource unified.Resource) string {
 		return session.reason()
 	}
 	switch hostUpdateUnavailableReasonCode(err) {
+	case "proxmox_full_upgrade_required":
+		return "Pulse doesn't install updates on machines that run Proxmox, because Proxmox needs a full upgrade that can also remove packages. Update it in Proxmox, under Updates."
 	case "unsupported_resource":
 		return "This resource is not an agent-managed host."
 	case actionlifecycle.ReasonCodeHostCommandsDisabled:

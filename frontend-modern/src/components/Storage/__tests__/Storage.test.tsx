@@ -760,6 +760,21 @@ describe('Storage', () => {
     });
   });
 
+  it('shows the status filter that narrows Physical Disks and offers it only while set', () => {
+    hookResources = [buildStorageResource('storage-1', 'Node-Store', 'pve1')];
+    nodeResources = [...nodeResources, buildPhysicalDiskResource('sdb', 'node-2', 'pve2')];
+
+    render(() => <Storage />);
+
+    setStorageFilter('Status', 'Critical');
+    fireEvent.click(screen.getByRole('tab', { name: 'Physical Disks' }));
+    expect(queryStorageChip('Status')).toHaveTextContent('Status:Critical');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Status filter' }));
+    expect(queryStorageChip('Status')).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Status: Critical' })).not.toBeInTheDocument();
+  });
+
   it('restores view and filters from URL params', () => {
     hookResources = [buildStorageResource('storage-1', 'Node-Store', 'pve1')];
     nodeResources = [...nodeResources, buildPhysicalDiskResource('sdb', 'node-2', 'pve2')];

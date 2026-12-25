@@ -179,7 +179,7 @@ const (
 
 // DefaultConfig returns sensible defaults for metrics storage
 func DefaultConfig(dataDir string) StoreConfig {
-	dbPath := filepath.Join(dataDir, "metrics.db")
+	dbPath := pdb.PathInOwnedDir(dataDir, "metrics.db")
 	if resolvedDBPath, err := resolveStoreDBPath(dbPath); err == nil {
 		dbPath = resolvedDBPath
 	}

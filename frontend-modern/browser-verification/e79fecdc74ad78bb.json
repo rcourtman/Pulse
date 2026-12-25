@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "base_sha": "5d1bb0600f8aa5e8ff7b843f2fbc181caa847cac",
+  "verified_at": "2026-12-25T00:22:18Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx",
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts",
+    "frontend-modern/src/components/Alerts/webhookDraft.ts",
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/features/summary/summaryModel.ts",
+    "frontend-modern/src/pages/Alerts.tsx",
+    "frontend-modern/src/utils/alertConfigPresentation.ts",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx": "eff588af0825555c7c943b19823a30aa07651a6142ac6dfc7734057782520b61",
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx": "d04fa513e62d56b028928bdd4bb3e2cb20b673118e93e9aa8b51937eb1eb6044",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts": "2a45278a36f924c1c8919b6b2606dd81d1316ee70adfee6c842aade0418e2270",
+    "frontend-modern/src/components/Alerts/webhookDraft.ts": "c98911f78368b6a891c950193103e539b249d2a6c56734e17d52ca7b3d22a73e",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "442bc2b2e3aac976b8c63985e6b54700b7820495ff245c2fd2cac925dc0af503",
+    "frontend-modern/src/features/summary/summaryModel.ts": "ac82bfbf15fdc0c2e48ee7d9255b11853de873163e9d90f450473206de413c32",
+    "frontend-modern/src/pages/Alerts.tsx": "ece46262e0e5f5709f2fad408633c67971960d01faa7f9a6b170171b29f571e1",
+    "frontend-modern/src/utils/alertConfigPresentation.ts": "b3c02acbdbec6ff4a0c55e2ca7def1c5283ddccb428f803183c3aee2984dbbeb",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "88558c874f5229ec74262d67fdd77f7a6fa7ca0cd53ec661ec381ba1c7310288"
+  },
+  "routes": [
+    "/summary",
+    "/proxmox/storage",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Summary on demo data with 8 Proxmox nodes, and with a 66 character storage name put into Fullest storage at 390 pixels: every percentage ends at 364 pixels. Without the change they end at 603.",
+    "Summary at 390 pixels with the API and live updates cut off and the clock moved 8 minutes: 'These readings are out of date', '4 critical.' and no count of what runs well.",
+    "The webhook form after the server refused a private address.",
+    "The result of a test email at 390 pixels, sent to a mail server that answers 502 to STARTTLS."
+  ],
+  "interactions": [
+    "Opened the worn Samsung SSD from Summary: the Proxmox disks page opened, searched to that disk. The build without the change opened the Proxmox overview.",
+    "Left the refused webhook form: Pulse asked first. Declining kept the page and the name typed, and accepting left the page.",
+    "Sent a test email and read the advice under the error.",
+    "No horizontal overflow at 390 pixels. The only console errors were the two refused webhook saves, sent on purpose."
+  ],
+  "browser": "Playwright Chromium against the built app"
+}

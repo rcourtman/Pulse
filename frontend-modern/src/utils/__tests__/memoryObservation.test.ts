@@ -1,5 +1,7 @@
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
+import { createMemo, createRoot } from 'solid-js';
 import type { WorkloadGuest } from '@/types/workloads';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import {
   getCurrentWorkloadMemoryUsage,
   getWorkloadMemoryObservationPresentation,
@@ -439,5 +441,65 @@ describe('TrueNAS API memory source', () => {
     expect(presentation.summary).toBe('Current · TrueNAS API · 2026-09-30 11:00:00 UTC');
     expect(presentation.message).not.toContain('stopped reporting');
     expect(getCurrentWorkloadMemoryUsage(input)).toBe(32);
+  });
+});
+
+describe('memory freshness when the browser clock is wrong', () => {
+  const SERVER_NOW = Date.parse('2026-10-01T12:00:00Z');
+  const readingAt = (offsetMs: number) =>
+    guest({
+      memory: {
+        ...guest().memory,
+        observation: {
+          state: 'current',
+          source: 'agent',
+          observedAt: new Date(SERVER_NOW + offsetMs).toISOString(),
+        },
+      },
+    });
+  const setBrowserClock = (skewMs: number) =>
+    vi.spyOn(Date, 'now').mockReturnValue(SERVER_NOW + skewMs);
+
+  beforeEach(resetServerClockOffset);
+  afterEach(resetServerClockOffset);
+
+  it.each([-3_600_000, -5_000, 3_600_000])(
+    'keeps a reading current once the server time is known (browser %i ms out)',
+    (skewMs) => {
+      setBrowserClock(skewMs);
+      observeServerClockSample(SERVER_NOW);
+      const input = readingAt(-1_000);
+      expect(getWorkloadMemoryObservationPresentation(input)?.state).toBe('current');
+      expect(getCurrentWorkloadMemoryUsage(input)).toBe(25);
+    },
+  );
+
+  it('tolerates the small skew the server clock deliberately ignores', () => {
+    setBrowserClock(-2_400);
+    expect(observeServerClockSample(SERVER_NOW)).toBe(false);
+    expect(getCurrentWorkloadMemoryUsage(readingAt(0))).toBe(25);
+  });
+
+  it.each([-3_600_000, 0, 3_600_000])(
+    'still calls a reading from the future unknown (browser %i ms out)',
+    (skewMs) => {
+      setBrowserClock(skewMs);
+      observeServerClockSample(SERVER_NOW);
+      for (const ahead of [6_000, 60_000, 365 * 24 * 3_600_000]) {
+        expect(getWorkloadMemoryObservationPresentation(readingAt(ahead))?.state).toBe('unknown');
+        expect(getCurrentWorkloadMemoryUsage(readingAt(ahead))).toBeNull();
+      }
+    },
+  );
+
+  it('re-reads mounted values when the first server time arrives after them', () => {
+    setBrowserClock(-3_600_000);
+    createRoot((dispose) => {
+      const usage = createMemo(() => getCurrentWorkloadMemoryUsage(readingAt(-1_000)));
+      expect(usage()).toBeNull();
+      observeServerClockSample(SERVER_NOW);
+      expect(usage()).toBe(25);
+      dispose();
+    });
   });
 });

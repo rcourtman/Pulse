@@ -126,7 +126,12 @@ class RelayAndMapDocsTest(unittest.TestCase):
         self.assertEqual(manifest["display"], "standalone")
         self.assertEqual(manifest["start_url"], "./")
         self.assertEqual(manifest["scope"], "./")
-        self.assertIn('href="/manifest.webmanifest"', index_html)
+        # Browsers fetch a manifest without cookies unless told otherwise, so a
+        # proxy with its own sign-in would answer with its sign-in page.
+        self.assertIn(
+            '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />',
+            index_html,
+        )
         self.assertIn('href="/apple-touch-icon.png"', index_html)
         self.assertIn('"application/manifest+json"', embed)
         self.assertIn('"image/png"', embed)
@@ -147,6 +152,7 @@ class RelayAndMapDocsTest(unittest.TestCase):
         self.assertIn('display: "standalone"', relay_doc)
         self.assertIn("without requiring a signed-in session", relay_doc)
         self.assertIn("does not\n  install a service worker", relay_doc)
+        self.assertIn("only offer to install Pulse when you open it over\n  HTTPS", relay_doc)
 
 
 if __name__ == "__main__":

@@ -22,7 +22,9 @@ type fakeContainerNode struct {
 	pending string
 	found   string
 	listing string
-	hangs   bool
+	// audit is what dpkg says about packages that are only partly installed.
+	audit string
+	hangs bool
 	// hangsAt is the command from which nothing answers any more.
 	hangsAt  string
 	noLists  bool
@@ -50,6 +52,8 @@ func newFakeContainerNode(t *testing.T) *fakeContainerNode {
 			return typedActionCommandResult{exitCode: 2, err: errors.New("typed action exited with status 2")}
 		case strings.Contains(command, " ls "):
 			return typedActionCommandResult{stdout: node.listing}
+		case strings.HasSuffix(command, "dpkg --audit"):
+			return typedActionCommandResult{stdout: node.audit}
 		case strings.Contains(command, " -s "):
 			return typedActionCommandResult{stdout: node.pending}
 		case strings.HasSuffix(command, "apt-get update"):
@@ -60,7 +64,7 @@ func newFakeContainerNode(t *testing.T) *fakeContainerNode {
 		}
 		return typedActionCommandResult{}
 	}
-	node.updates = newContainerPackageUpdates(typed, newPackageManagerLease(), &sync.Mutex{}, zerolog.Nop())
+	node.updates = newContainerPackageUpdates(typed, newPackageManagerLease(), &sync.RWMutex{}, zerolog.Nop())
 	node.updates.readConfig = func(vmid int) ([]byte, error) {
 		switch vmid {
 		case 105:
@@ -295,5 +299,37 @@ func TestSlowPreflightDoesNotBlameThePackageManager(t *testing.T) {
 	node.updates.preflight(context.Background(), containerUpdateRequest(105, scopedAPTUpgradeInventoryHash("lxc:105", "")))
 	if len(node.commands) != 2 {
 		t.Fatalf("ran %v", node.commands)
+	}
+}
+
+// An install that stopped halfway leaves nothing waiting, as far as APT knows.
+func TestContainerPackageUpdatesSayWhenAnInstallStoppedHalfway(t *testing.T) {
+	node := newFakeContainerNode(t)
+	node.listing = "drwxr-xr-x 3 0 0 812 " + strconv.FormatInt(time.Now().Unix(), 10) + " deb.debian.org_debian_dists_bookworm_main_binary-amd64_Packages\n"
+	manager := node.updates.manager(105)
+	now := time.Now()
+	manager.now = func() time.Time { return now }
+	look := func(after time.Duration) *agentshost.PackageUpdateStatus {
+		now = now.Add(after)
+		node.updates.inspect(context.Background(), 105)
+		inventory := &agentshost.ProxmoxLXCInventory{Containers: []agentshost.ProxmoxLXCContainer{{VMID: 105}}}
+		node.updates.annotate(inventory)
+		return inventory.Containers[0].PackageUpdates
+	}
+	node.audit = "The following packages are only half configured:\n demo\n"
+	if status := look(0); !status.NeedsRepair || status.PendingCount != 0 || status.Error != "" {
+		t.Fatalf("status = %+v", status)
+	}
+	// Whoever repairs it doesn't have to wait for the usual half hour.
+	node.audit = ""
+	if status := look(packageUpdateSlowRetry); status.NeedsRepair {
+		t.Fatalf("after the repair: %+v", status)
+	}
+	node.audit, node.hangsAt = "broken", "dpkg --audit"
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	now = now.Add(packageUpdateCacheTTL)
+	if snapshot := manager.Snapshot(ctx, false); snapshot.NeedsRepair {
+		t.Fatal("claimed what it could not check")
 	}
 }

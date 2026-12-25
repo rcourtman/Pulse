@@ -115,3 +115,39 @@ func TestGuestClockRejectsAmbiguousEvidence(t *testing.T) {
 		t.Error("duplicate markers accepted")
 	}
 }
+
+// A job that ends in warnings names no guest in its status. The log does.
+func TestVzdumpWarningsStayWithTheirGuest(t *testing.T) {
+	start := time.Date(2026, 7, 4, 1, 0, 0, 0, time.UTC)
+	job := models.BackupTask{Instance: "lab", Node: "pve1", Type: "vzdump", Status: "WARNINGS: 2", StartTime: start, EndTime: start.Add(time.Minute)}
+	lines := testLogLines(
+		"INFO: Starting Backup of VM 101 (qemu)",
+		"INFO: Finished Backup of VM 101 (00:00:10)",
+		"INFO: Starting Backup of VM 102 (lxc)",
+		"WARN: skipped a mount point",
+		"WARN: could not freeze the filesystem",
+		"INFO: Finished Backup of VM 102 (00:00:10)",
+		"INFO: Starting Backup of VM 103 (qemu)",
+		"WARN: slow storage",
+		"ERROR: Backup of VM 103 failed - no space left",
+		"INFO: Starting Backup of VM 104 (qemu)",
+		"INFO: Finished Backup of VM 104 (00:00:10)",
+		"WARN: uploading backup task log failed",
+		"INFO: Backup job finished with errors",
+		"WARN: job note after the guests",
+		"TASK WARNINGS: 5",
+	)
+	tasks := parseVzdumpJobLog(job, testJobUPID, lines)
+	want := []string{"OK", "WARNINGS: 2", "error", "WARNINGS: 1"}
+	if len(tasks) != len(want) {
+		t.Fatalf("got %d guests, want %d", len(tasks), len(want))
+	}
+	for i, task := range tasks {
+		if task.Status != want[i] {
+			t.Errorf("guest %d status = %q, want %q", task.VMID, task.Status, want[i])
+		}
+	}
+	if !backupGuestLogComplete(job, lines, tasks) {
+		t.Error("a guest that ended with warnings has a verdict, so the log is complete")
+	}
+}

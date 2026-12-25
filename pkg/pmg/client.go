@@ -359,7 +359,7 @@ func NewClientWithContext(ctx context.Context, cfg ClientConfig) (*Client, error
 			if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
 				err = fmt.Errorf("%w: %w", ctxErr, err)
 			}
-			return nil, fmt.Errorf("authentication failed: %w", err)
+			return nil, securityutil.WrapSignInError("authentication failed", err)
 		}
 	}
 
@@ -471,6 +471,9 @@ type authHTTPError struct {
 	body   string
 }
 
+// HTTPStatusCode is the status the server answered the login with.
+func (e *authHTTPError) HTTPStatusCode() int { return e.status }
+
 func (e *authHTTPError) Error() string {
 	if e.status == http.StatusUnauthorized || e.status == http.StatusForbidden {
 		return fmt.Sprintf("authentication failed (status %d): %s", e.status, e.body)
@@ -506,7 +509,7 @@ func (c *Client) ensureAuth(ctx context.Context) error {
 		// Re-authentication must happen without holding c.mu because authenticate()
 		// updates auth state through handleAuthResponse(), which also acquires c.mu.
 		if err := c.authenticate(ctx); err != nil {
-			return fmt.Errorf("re-authentication failed: %w", err)
+			return securityutil.WrapSignInError("re-authentication failed", err)
 		}
 	}
 

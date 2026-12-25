@@ -77,8 +77,6 @@ echo ""
 # ============================================
 
 cat > "$COMPOSE_FILE" << COMPOSE_EOF
-version: '3.8'
-
 services:
   pulse:
     image: \${PULSE_IMAGE:-${DEFAULT_PULSE_IMAGE}}
@@ -93,6 +91,7 @@ services:
       - pulse-data:/data
     environment:
       - TZ=\${TZ:-UTC}
+      - PULSE_DEPLOYMENT_METHOD=docker_compose
     healthcheck:
       # Use the image's HTTPS-aware probe; HTTP is only for images without it.
       test: ["CMD-SHELL", "if [ -x /docker-healthcheck.sh ]; then exec /docker-healthcheck.sh; else exec wget --quiet --tries=1 --spider http://localhost:7655/api/health; fi"]
@@ -142,9 +141,12 @@ echo "    --security-opt apparmor=unconfined \\"
 echo "    --restart unless-stopped \\"
 echo "    -p ${PULSE_PORT}:7655 \\"
 echo "    -v pulse-data:/data \\"
+echo "    -e PULSE_DEPLOYMENT_METHOD=docker_run \\"
 echo "    ${PULSE_IMAGE}"
 echo ""
-echo "Access Pulse at: http://$(hostname -I | awk '{print $1}'):${PULSE_PORT}"
+echo "Then open http://$(hostname -I | awk '{print $1}'):${PULSE_PORT} (use the deployment host's address)"
+echo "and paste the setup token this prints:"
+echo "  docker exec pulse /app/pulse bootstrap-token"
 echo ""
 echo "Notes:"
 echo "  - For temperature monitoring, use the unified agent on Proxmox hosts."

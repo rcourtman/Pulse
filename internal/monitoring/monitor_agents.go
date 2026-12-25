@@ -614,6 +614,23 @@ func dockerHostClaimedByOtherHostAgent(dockerHost models.DockerHost, others []co
 	return false
 }
 
+// otherRecordOwnsDockerHost reports whether dockerHost runs on the machine of
+// another enrolled record that shares the removed one's machine ID and token:
+// a clone's record, or the current record of a machine whose old name is being
+// removed. Neither the machine ID nor the token is then evidence that the
+// Docker host goes with the removed record.
+func otherRecordOwnsDockerHost(dockerHost models.DockerHost, removed config.HostContinuityEntry, others []config.HostContinuityEntry) bool {
+	for _, other := range others {
+		if other.TokenID == "" || other.TokenID != removed.TokenID || !hostAgentIdentifiersMatch(other.MachineID, removed.MachineID) {
+			continue
+		}
+		if hostAgentHostnamesMatch(other.Hostname, dockerHost.Hostname) && !hostAgentHostnamesMatch(removed.Hostname, dockerHost.Hostname) {
+			return true
+		}
+	}
+	return false
+}
+
 // removeDockerHostsForHostAgent removes the Docker hosts of a removed host
 // agent. Host and machine IDs are reported by the agent and can be shared:
 // cloned VMs keep one machine ID, and a report can name any other machine's.
@@ -636,6 +653,9 @@ func (m *Monitor) removeDockerHostsForHostAgent(
 		if !dockerHostBelongsToHostAgent(dockerHost, hostID, host, continuity) {
 			continue
 		}
+		if otherRecordOwnsDockerHost(dockerHost, continuity, otherHostAgents) {
+			continue
+		}
 		sharesCredential := tokenID != "" && strings.TrimSpace(dockerHost.TokenID) == tokenID
 		if !sharesCredential && (ownCredentialOnly || dockerHostClaimedByOtherHostAgent(dockerHost, otherHostAgents)) {
 			continue
@@ -645,6 +665,7 @@ func (m *Monitor) removeDockerHostsForHostAgent(
 			continue
 		}
 		m.finalizeDockerHostRemoval(removedDockerHost, removedAt)
+		m.noteDockerBlockedWithHostAgent(hostID, removedDockerHost.ID)
 		removedCount++
 	}
 	// A Docker host that has not reported since Pulse started is known only by
@@ -661,6 +682,17 @@ func (m *Monitor) removeDockerHostsForHostAgent(
 		}
 	}
 	return removedCount
+}
+
+// noteDockerBlockedWithHostAgent remembers the ID an operator will name to let
+// the Docker host beside a removed host agent report again.
+func (m *Monitor) noteDockerBlockedWithHostAgent(hostID, dockerHostID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.dockerBlockedWithHostAgent == nil {
+		m.dockerBlockedWithHostAgent = make(map[string]string)
+	}
+	m.dockerBlockedWithHostAgent[hostID] = dockerHostID
 }
 
 var (
@@ -789,15 +821,26 @@ func (m *Monitor) removeHostAgentLockedWithCredential(hostID, requiredTokenID st
 	// another enrolled host's own is dropped here, and removing the fork
 	// cannot stop the host it collided with from reporting.
 	otherHostAgents := m.enrolledHostAgentsExcept(hostID)
-	if hostIdentityEnrolledElsewhere(tombstone.ReportHostID, otherHostAgents) {
+	// A clone reports the ID of the machine it shares an image with, which may
+	// itself have been removed and be on its way back.
+	if tombstone.SharesMachineID || hostIdentityEnrolledElsewhere(tombstone.ReportHostID, otherHostAgents) {
 		tombstone.ReportHostID = ""
 	}
-	if hostIdentityEnrolledElsewhere(tombstone.AgentReportedID, otherHostAgents) {
+	if tombstone.SharesMachineID || hostIdentityEnrolledElsewhere(tombstone.AgentReportedID, otherHostAgents) {
 		tombstone.AgentReportedID = ""
 	}
 	tokenID := strings.TrimSpace(host.TokenID)
 	hostname := strings.TrimSpace(host.Hostname)
 	tokenStillUsed := m.hostAgentTokenUsedOutsideRemoval(tokenID, hostID, host, tombstone)
+	// A clone, or a renamed machine's current record, that has not reported
+	// since a restart is known only from its continuity entry, and revoking the
+	// token it shares with this record would lock it out.
+	for _, other := range otherHostAgents {
+		if tokenID != "" && other.TokenID == tokenID && other.LastSeen.After(m.hostContinuitySince(removedAt)) &&
+			hostAgentIdentifiersMatch(other.MachineID, tombstone.MachineID) {
+			tokenStillUsed = true
+		}
+	}
 	// High #1, #3 & Medium #1: For collector self-uninstall:
 	// 1) Require positive TokenHash proof + live owner/scope/org verification BEFORE
 	//    writing any tombstone.
@@ -1161,6 +1204,9 @@ func (m *Monitor) lookupRemovedHostAgentForHash(identifier, hostname, machineID,
 			continue
 		}
 		if removedHostAgentMatchesReport(entry, identifier, hostname, machineID, tokenID) {
+			if m.removedHostIsAnotherMachine(entry, identifier, hostname) {
+				continue
+			}
 			return entry, true
 		}
 	}
@@ -1178,6 +1224,95 @@ func (m *Monitor) lookupRemovedHostAgentForHash(identifier, hostname, machineID,
 	}
 
 	return models.RemovedHostAgent{}, false
+}
+
+// removedHostIsAnotherMachine reports whether a removal block that matches a
+// report by token and machine ID belongs to a different record from the one the
+// report resolved to. Cloned machines share both, and so does the record a
+// renamed machine left under its old hostname, so removing one record must not
+// stop the enrolled other from reporting.
+func (m *Monitor) removedHostIsAnotherMachine(entry models.RemovedHostAgent, identifier, hostname string) bool {
+	for _, removedID := range []string{entry.ID, entry.ReportHostID, entry.AgentReportedID} {
+		if hostAgentIdentifiersMatch(removedID, identifier) {
+			return false
+		}
+	}
+	if strings.TrimSpace(entry.Hostname) == "" || hostAgentHostnamesMatch(entry.Hostname, hostname) {
+		return false
+	}
+	// The other record vouches only for a report under its own hostname. After
+	// a restart, a removed machine that changed hostname resolves to it too.
+	if live, ok := m.hostByID(identifier); ok {
+		return hostAgentHostnamesMatch(live.Hostname, hostname)
+	}
+	if m.hostContinuityStore == nil {
+		return false
+	}
+	enrolled, ok := m.hostContinuityStore.Get(identifier)
+	return ok && enrolled.RemovedAt.IsZero() && hostAgentHostnamesMatch(enrolled.Hostname, hostname)
+}
+
+// removedHostAgentForDockerReport returns the removal block of the host agent
+// beside a Docker module. Removing a host agent also blocks its Docker host,
+// but that block is kept in memory under the Docker host's own ID: a restart
+// drops it, and a machine that changed hostname may resolve to another ID.
+func (m *Monitor) removedHostAgentForDockerReport(report agentsdocker.Report, tokenRecord *config.APITokenRecord) (models.RemovedHostAgent, bool) {
+	if tokenRecord == nil || m.hostContinuityStore == nil {
+		return models.RemovedHostAgent{}, false
+	}
+	tokenID := strings.TrimSpace(tokenRecord.ID)
+	removedAgents := m.state.GetRemovedHostAgents()
+	if tokenID == "" || len(removedAgents) == 0 {
+		return models.RemovedHostAgent{}, false
+	}
+	own, known := m.hostContinuityStore.SameMachine(tokenID, report.Host.MachineID, report.Host.Hostname)
+	if known && own.RemovedAt.IsZero() {
+		return models.RemovedHostAgent{}, false
+	}
+	for _, entry := range removedAgents {
+		if known && entry.ID != own.HostID {
+			// The removal of this very machine decides, not that of its clone.
+			continue
+		}
+		if entry.TokenID != tokenID || !hostAgentIdentifiersMatch(entry.MachineID, report.Host.MachineID) ||
+			(entry.RemovedTokenHash != "" && tokenRecord.Hash != "" && entry.RemovedTokenHash != tokenRecord.Hash) {
+			continue
+		}
+		if removed, ok := m.hostContinuityStore.Get(entry.ID); ok && removed.DockerAllowed {
+			continue
+		}
+		return entry, true
+	}
+	return models.RemovedHostAgent{}, false
+}
+
+// allowDockerBesideRemovedHostAgent lifts what removedHostAgentForDockerReport
+// refuses for one Docker host. A clone's machine ID names the other machine, so
+// only its own record ID stands for it. A Docker host known by another ID is
+// found by the block the operator is answering.
+func (m *Monitor) allowDockerBesideRemovedHostAgent(dockerHostID string) error {
+	if m.hostContinuityStore == nil {
+		return nil
+	}
+	for _, entry := range m.state.GetRemovedHostAgents() {
+		_, cloned := m.clonedHostEntry(entry.ID)
+		m.mu.RLock()
+		blockedAs := m.dockerBlockedWithHostAgent[entry.ID]
+		m.mu.RUnlock()
+		if blockedAs != dockerHostID && !hostAgentIdentifiersMatch(entry.ID, dockerHostID) &&
+			(cloned || (!hostAgentIdentifiersMatch(entry.MachineID, dockerHostID) &&
+				!hostAgentIdentifiersMatch(entry.ReportHostID, dockerHostID) &&
+				!hostAgentIdentifiersMatch(entry.AgentReportedID, dockerHostID))) {
+			continue
+		}
+		if err := m.hostContinuityStore.AllowRemovedDocker(entry.ID); err != nil {
+			return err
+		}
+		m.mu.Lock()
+		delete(m.dockerBlockedWithHostAgent, entry.ID)
+		m.mu.Unlock()
+	}
+	return nil
 }
 
 func removedHostAgentMatchesReport(entry models.RemovedHostAgent, identifier, hostname, machineID, tokenID string) bool {
@@ -1799,6 +1934,11 @@ func (m *Monitor) AllowDockerHostReenroll(hostID string) error {
 	if hostID == "" {
 		return fmt.Errorf("docker host id is required")
 	}
+	// The removed host agent beside it blocks its reports too
+	// (removedHostAgentForDockerReport), also when no block of its own is left.
+	if err := m.allowDockerBesideRemovedHostAgent(hostID); err != nil {
+		return fmt.Errorf("allow docker host %q beside its removed host agent: %w", hostID, err)
+	}
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -2130,8 +2270,10 @@ func (m *Monitor) persistedHostHeldByAnotherToken(hostID, tokenID string) (model
 func forkedHostIdentifier(tokenID, hostname, hostID string) string {
 	seed := strings.Join([]string{tokenID, hostname, hostID}, "|")
 	sum := sha1.Sum([]byte(seed))
-	suffix := hex.EncodeToString(sum[:4])
+	return forkedHostIdentifierPrefix(hostID) + hex.EncodeToString(sum[:4])
+}
 
+func forkedHostIdentifierPrefix(hostID string) string {
 	base := hostID
 	if base == "" {
 		base = "agent"
@@ -2139,7 +2281,129 @@ func forkedHostIdentifier(tokenID, hostname, hostID string) string {
 	if len(base) > 40 {
 		base = base[:40]
 	}
-	return fmt.Sprintf("%s-%s", base, suffix)
+	return base + "-"
+}
+
+// forkBaseEntry returns the enrolled record that fork's ID was derived from
+// (forkedHostIdentifier) because both report one machine ID under one token.
+func (m *Monitor) forkBaseEntry(fork config.HostContinuityEntry) (config.HostContinuityEntry, bool) {
+	for _, base := range m.hostContinuityStore.RecentEntries(time.Time{}) {
+		if base.HostID != fork.HostID && base.TokenID != "" && base.TokenID == fork.TokenID &&
+			hostAgentIdentifiersMatch(base.MachineID, fork.MachineID) &&
+			!hostAgentHostnamesMatch(base.Hostname, fork.Hostname) &&
+			strings.HasPrefix(fork.HostID, forkedHostIdentifierPrefix(base.HostID)) {
+			return base, true
+		}
+	}
+	return config.HostContinuityEntry{}, false
+}
+
+// hostSharesMachineID reports whether the record this report resolved to is one
+// of two cloned machines rather than a renamed one. A renamed machine never
+// reports under its old hostname again, so any record of the machine ID under
+// another hostname having reported between two of its own proves two machines.
+// While the base record is enrolled, only an unproven record can give proof, so
+// renaming the first of two clones still settles once its old record is silent.
+func (m *Monitor) hostSharesMachineID(identifier string, receivedAt time.Time) bool {
+	if m.hostContinuityStore == nil {
+		return false
+	}
+	prior, ok := m.hostContinuityStore.Get(identifier)
+	if !ok || prior.SharesMachineID {
+		return ok
+	}
+	if hostAgentIdentifiersMatch(identifier, prior.ReportHostID) ||
+		receivedAt.Sub(prior.LastSeen) > hostAgentHealthWindow(prior.IntervalSeconds) {
+		return false
+	}
+	base, hasBase := m.forkBaseEntry(prior)
+	for _, other := range m.hostContinuityStore.RecentEntries(prior.LastSeen) {
+		if !other.LastSeen.After(prior.LastSeen) || other.TokenID == "" || other.TokenID != prior.TokenID ||
+			!hostAgentIdentifiersMatch(other.MachineID, prior.MachineID) ||
+			hostAgentHostnamesMatch(other.Hostname, prior.Hostname) {
+			continue
+		}
+		if strings.HasPrefix(other.HostID, forkedHostIdentifierPrefix(prior.HostID)) {
+			// The other was split from this record, so it is the clone.
+			continue
+		}
+		if hasBase && other.SharesMachineID && other.HostID != base.HostID {
+			// Known to be a machine of its own, so its report does not say
+			// whether this one is the base machine under a new hostname.
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// removedCloneBlocks reports whether a clone with this machine ID was removed
+// and is still blocked. A new hostname may then be the removed machine's, so it
+// must not retire the record of the other machine for being silent.
+func (m *Monitor) removedCloneBlocks(tokenID, machineID string) bool {
+	for _, removed := range m.state.GetRemovedHostAgents() {
+		if removed.TokenID == tokenID && hostAgentIdentifiersMatch(removed.MachineID, machineID) {
+			if _, cloned := m.clonedHostEntry(removed.ID); cloned {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// renamedHostRecord returns the record a machine left under its previous
+// hostname, once it has been silent long enough to prove the rename. After a
+// restart that record is only in the continuity store, and silence counts from
+// the restart: before it, Pulse was not listening.
+func (m *Monitor) renamedHostRecord(hosts []models.Host, boundID, baseID, tokenID, machineID, hostname string, now time.Time) (models.Host, bool) {
+	var bound config.HostContinuityEntry
+	if m.hostContinuityStore != nil {
+		bound, _ = m.hostContinuityStore.Get(boundID)
+	}
+	if bound.SharesMachineID || m.removedCloneBlocks(tokenID, machineID) {
+		return models.Host{}, false
+	}
+	if stale, ok := hostRenameHealSource(hosts, baseID, tokenID, machineID, hostname, now); ok || bound.HostID == "" {
+		return stale, ok
+	}
+	if hostAgentIdentifiersMatch(boundID, bound.ReportHostID) {
+		// An ordinary machine, on the ID it reports.
+		return models.Host{}, false
+	}
+	base, ok := m.forkBaseEntry(bound)
+	if !ok {
+		return models.Host{}, false
+	}
+	for _, host := range hosts {
+		if host.ID == base.HostID {
+			return hostRenameHealSource(hosts, base.HostID, tokenID, machineID, hostname, now)
+		}
+	}
+	if base.LastSeen.Before(m.startTime) {
+		base.LastSeen = m.startTime
+	}
+	return hostRenameHealSource([]models.Host{hostFromContinuityEntry(base)}, base.HostID, tokenID, machineID, hostname, now)
+}
+
+// establishedForkID returns the record this machine already has when baseID,
+// the ID its report asks for, is held by a machine under another hostname.
+// Token bindings and live hosts do not survive a restart, so without it the
+// first of two clones to report would take the other's record.
+func (m *Monitor) establishedForkID(hosts []models.Host, baseID, tokenID, machineID, hostname string) (string, bool) {
+	if m.hostContinuityStore == nil {
+		return "", false
+	}
+	own, ok := m.hostContinuityStore.SameMachine(tokenID, machineID, hostname)
+	if !ok || own.HostID == baseID {
+		return "", false
+	}
+	for _, host := range hosts {
+		if host.ID == baseID {
+			return own.HostID, !hostAgentHostnamesMatch(host.Hostname, hostname)
+		}
+	}
+	holder, held := m.hostContinuityStore.Get(baseID)
+	return own.HostID, !held || !hostAgentHostnamesMatch(holder.Hostname, hostname)
 }
 
 // MatchHostConfigContinuity resolves a host identity for agent config fetches
@@ -2218,6 +2482,7 @@ func (m *Monitor) persistHostContinuity(host models.Host, report agentshost.Repo
 		LinkedVMID:           strings.TrimSpace(host.LinkedVMID),
 		LinkedContainerID:    strings.TrimSpace(host.LinkedContainerID),
 		IsLegacy:             host.IsLegacy,
+		SharesMachineID:      host.SharesMachineID,
 		LastSeen:             host.LastSeen.UTC(),
 		IntervalSeconds:      host.IntervalSeconds,
 		ReportObservedAt:     order.ObservedAt.UTC(),
@@ -2361,6 +2626,7 @@ func hostFromContinuityEntry(entry config.HostContinuityEntry) models.Host {
 		TokenHash:         strings.TrimSpace(entry.TokenHash),
 		Platform:          platformsupport.NormalizeAgentReportedPlatform(entry.Platform),
 		IsLegacy:          entry.IsLegacy,
+		SharesMachineID:   entry.SharesMachineID,
 		IntervalSeconds:   entry.IntervalSeconds,
 		NodeLinkSource:    entry.NodeLinkSource,
 		LinkedNodeID:      strings.TrimSpace(entry.LinkedNodeID),
@@ -2474,6 +2740,10 @@ func (m *Monitor) RebuildTokenBindings() {
 		agentID := dockerHostStableID(host)
 		if agentID == "" {
 			agentID = strings.TrimSpace(host.AgentID())
+		}
+		if entry, ok := m.clonedHostEntry(agentID); ok && entry.TokenID == tokenID {
+			// A clone's module reports beside the one the token is bound to.
+			continue
 		}
 		if agentID != "" {
 			newDockerBindings[tokenID] = agentID
@@ -2661,7 +2931,7 @@ func dockerTokenEnrolledElsewhere(tokenRecord *config.APITokenRecord, dockerHost
 	return false
 }
 
-func (m *Monitor) supersedeStaleDockerHostDuplicates(current models.DockerHost, tokenRecord *config.APITokenRecord, hosts []*unifiedresources.DockerHostView) {
+func (m *Monitor) supersedeStaleDockerHostDuplicates(current models.DockerHost, tokenRecord *config.APITokenRecord, hosts []*unifiedresources.DockerHostView, cards []string) {
 	if tokenRecord == nil || tokenRecord.CreatedAt.IsZero() {
 		return
 	}
@@ -2686,6 +2956,16 @@ func (m *Monitor) supersedeStaleDockerHostDuplicates(current models.DockerHost, 
 		if !unifiedresources.HostnamesEquivalent(stale.Hostname(), hostname) {
 			continue
 		}
+		// The same agent under a new token continues its record once that is
+		// silent; see dockerHostHandoverFor. Until then removing it would lose
+		// the ID. An agent that has the plain ID, or other network cards, has
+		// nothing to continue, but the record may be another machine's, so it
+		// must be silent as well.
+		if strings.TrimSpace(stale.AgentID()) == strings.TrimSpace(current.AgentID) &&
+			((isSeparateDockerHostID(currentID) && !otherNetworkCards(dockerNetworkCards(stale.NetworkInterfaces()), cards)) ||
+				time.Since(stale.LastSeen()) <= dockerAgentHealthWindow(stale.IntervalSeconds())) {
+			continue
+		}
 		if stale.LastSeen().After(tokenRecord.CreatedAt.Add(dockerAgentHealthWindow(stale.IntervalSeconds()))) {
 			continue
 		}
@@ -2699,36 +2979,158 @@ func (m *Monitor) supersedeStaleDockerHostDuplicates(current models.DockerHost, 
 	}
 
 	for _, stale := range candidates {
-		staleID := dockerHostStableID(stale)
-
-		removed, ok := m.state.RemoveDockerHost(staleID)
-		if !ok {
-			continue
-		}
-		m.state.RemoveConnectionHealth(dockerConnectionPrefix + staleID)
-
-		m.mu.Lock()
-		if removed.TokenID != "" && removed.TokenID != current.TokenID {
-			delete(m.dockerTokenBindings, removed.TokenID)
-		}
-		if cmd, ok := m.dockerCommands[staleID]; ok {
-			delete(m.dockerCommandIndex, cmd.status.ID)
-		}
-		delete(m.dockerCommands, staleID)
-		m.clearDockerHostIdentityTrackingLocked(staleID)
-		m.mu.Unlock()
-
-		if m.alertManager != nil {
-			m.alertManager.HandleDockerHostRemoved(removed)
-			m.SyncAlertState()
-		}
-
-		log.Info().
-			Str("dockerHost", removed.Hostname).
-			Str("staleDockerHostID", staleID).
-			Str("replacementDockerHostID", current.ID).
-			Msg("Superseded stale Docker host record after agent re-enrollment")
+		m.removeSupersededDockerHost(dockerHostStableID(stale), current, "Superseded stale Docker host record after agent re-enrollment")
 	}
+}
+
+// removeSupersededDockerHost drops a Docker record that current replaces. It
+// is not a removal by the operator, so it leaves no block.
+func (m *Monitor) removeSupersededDockerHost(staleID string, current models.DockerHost, reason string) {
+	removed, ok := m.state.RemoveDockerHost(staleID)
+	if !ok {
+		return
+	}
+	m.state.RemoveConnectionHealth(dockerConnectionPrefix + staleID)
+
+	m.mu.Lock()
+	if removed.TokenID != "" && removed.TokenID != current.TokenID {
+		delete(m.dockerTokenBindings, removed.TokenID)
+	}
+	if cmd, ok := m.dockerCommands[staleID]; ok {
+		delete(m.dockerCommandIndex, cmd.status.ID)
+	}
+	delete(m.dockerCommands, staleID)
+	m.clearDockerHostIdentityTrackingLocked(staleID)
+	m.mu.Unlock()
+
+	if m.alertManager != nil {
+		m.alertManager.HandleDockerHostRemoved(removed)
+		m.SyncAlertState()
+	}
+
+	log.Info().
+		Str("dockerHost", removed.Hostname).
+		Str("staleDockerHostID", staleID).
+		Str("replacementDockerHostID", current.ID).
+		Msg(reason)
+}
+
+// clonedHostEntry returns the continuity entry of a host agent record kept
+// apart from the machine whose machine ID it shares.
+func (m *Monitor) clonedHostEntry(hostID string) (config.HostContinuityEntry, bool) {
+	if m.hostContinuityStore == nil {
+		return config.HostContinuityEntry{}, false
+	}
+	entry, ok := m.hostContinuityStore.Get(hostID)
+	return entry, ok && entry.SharesMachineID
+}
+
+// clonedDockerHostID returns the ID of the host agent record that a Docker
+// report belongs to when that record shares its machine ID with another
+// machine. The record of a removed clone counts, so its Docker reports meet
+// its own removal block instead of landing on the other machine.
+func (m *Monitor) clonedDockerHostID(report agentsdocker.Report, tokenRecord *config.APITokenRecord) string {
+	if tokenRecord == nil || m.hostContinuityStore == nil {
+		return ""
+	}
+	entry, ok := m.hostContinuityStore.SameMachine(tokenRecord.ID, report.Host.MachineID, report.Host.Hostname)
+	if !ok || !entry.SharesMachineID {
+		return ""
+	}
+	return entry.HostID
+}
+
+// clonedDockerHostReportsAs reports whether agentID is the ID a clone's Docker
+// module gives itself, which Pulse replaced with hostID.
+func (m *Monitor) clonedDockerHostReportsAs(hostID, agentID string) bool {
+	entry, ok := m.clonedHostEntry(hostID)
+	return ok && (normalizeDockerHostID(entry.ReportHostID) == agentID ||
+		normalizeDockerHostID(entry.AgentReportedID) == agentID ||
+		normalizeDockerHostID(entry.MachineID) == agentID)
+}
+
+// dropDockerHostHeldForClone removes the record a clone's Docker reports went
+// into before Pulse knew that two machines were reporting. When the other
+// machine runs Docker too, its next report recreates it.
+func (m *Monitor) dropDockerHostHeldForClone(current models.DockerHost, hosts []*unifiedresources.DockerHostView) {
+	for _, held := range hosts {
+		if held != nil && dockerHostStableID(held) != current.ID &&
+			strings.TrimSpace(held.TokenID()) == current.TokenID &&
+			hostAgentIdentifiersMatch(held.MachineID(), current.MachineID) &&
+			unifiedresources.HostnamesEquivalent(held.Hostname(), current.Hostname) {
+			m.removeSupersededDockerHost(dockerHostStableID(held), current, "Moved a cloned machine's Docker host to its own record")
+		}
+	}
+}
+
+// dropLeftoverSeparateDockerHost removes the separate record of an agent that
+// has the plain ID, which a report still being applied during the handover can
+// put back.
+func (m *Monitor) dropLeftoverSeparateDockerHost(current models.DockerHost, hosts []*unifiedresources.DockerHostView) {
+	if current.TokenID == "" || isSeparateDockerHostID(current.ID) {
+		return
+	}
+	for _, held := range hosts {
+		if held != nil && isSeparateDockerHostID(dockerHostStableID(held)) &&
+			strings.TrimSpace(held.TokenID()) == current.TokenID &&
+			strings.TrimSpace(held.AgentID()) == current.AgentID &&
+			strings.TrimSpace(held.MachineID()) == current.MachineID &&
+			unifiedresources.HostnamesEquivalent(held.Hostname(), current.Hostname) {
+			m.removeSupersededDockerHost(dockerHostStableID(held), current, "Removed a leftover record of a Docker host that continues its earlier one")
+		}
+	}
+}
+
+// dockerReportStreamRetired reports whether hostID's report order refuses the
+// report's agent process. With no record of the host left, which is so after a
+// restart, there is nothing for that refusal to protect.
+func (m *Monitor) dockerReportStreamRetired(hostID string, report agentsdocker.Report) bool {
+	streamID, _, sequenced := agentshost.ParseReportSequenceID(report.SequenceID)
+	if !sequenced {
+		return false
+	}
+	m.hostReportOrderMu.Lock()
+	defer m.hostReportOrderMu.Unlock()
+	hostID = strings.TrimSpace(hostID)
+	order, known := m.hostReportOrders["docker:"+hostID]
+	if !known && m.dockerReportOrderStore != nil {
+		if saved, ok := m.dockerReportOrderStore.Get(hostID); ok {
+			order = hostReportOrderFromDockerEntry(saved)
+		}
+	}
+	return containsHostReportStream(order.RetiredStreamIDs, streamID)
+}
+
+// forgetDockerReportStreams lets a new agent process take over hostID's report
+// order. A stream retired there would otherwise be refused for good.
+func (m *Monitor) forgetDockerReportStreams(hostID string) {
+	m.hostReportOrderMu.Lock()
+	defer m.hostReportOrderMu.Unlock()
+	if m.hostReportOrders == nil {
+		m.hostReportOrders = make(map[string]hostReportOrder)
+	}
+	// The empty entry also hides the saved one, which the next report replaces.
+	m.hostReportOrders["docker:"+strings.TrimSpace(hostID)] = hostReportOrder{}
+}
+
+// retireReplacedDockerToken ends the old token's hold on a Docker host whose
+// reinstalled agent now reports with another one. A command queued for the old
+// agent must not reach the new one.
+func (m *Monitor) retireReplacedDockerToken(hostID, oldTokenID, newTokenID string) {
+	m.mu.Lock()
+	delete(m.dockerTokenBindings, oldTokenID)
+	if cmd, ok := m.dockerCommands[hostID]; ok {
+		delete(m.dockerCommandIndex, cmd.status.ID)
+		delete(m.dockerCommands, hostID)
+	}
+	m.state.SetDockerHostCommand(hostID, nil)
+	m.mu.Unlock()
+
+	log.Info().
+		Str("dockerHostID", hostID).
+		Str("previousTokenID", oldTokenID).
+		Str("tokenID", newTokenID).
+		Msg("Docker host continues under its reinstalled agent's new token")
 }
 
 // ApplyDockerReport ingests a Docker / Podman module report into the shared state.
@@ -2762,6 +3164,17 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		return m.dockerMachineIDRevisit(identifier, machineID, time.Now())
 	}
 	identifier, legacyIDs, previous, hasPrevious := resolveDockerHostIdentifier(report, tokenRecord, dockerHosts, machineRevisit)
+	handover := m.dockerHostHandoverFor(report, tokenRecord, dockerHosts, time.Now())
+	if handover != nil {
+		identifier = handover.hostID
+	}
+	// Cloned machines give one machine ID, and usually one agent ID, but the
+	// host agent beside this module already has a record of its own.
+	clonedHostID := m.clonedDockerHostID(report, tokenRecord)
+	if clonedHostID != "" {
+		identifier, legacyIDs, handover = clonedHostID, nil, nil
+		report.Agent.ID = clonedHostID
+	}
 	if strings.TrimSpace(identifier) == "" {
 		return models.DockerHost{}, fmt.Errorf("docker report missing agent identifier")
 	}
@@ -2796,6 +3209,13 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		}
 	}
 
+	if !wasRemoved {
+		if entry, ok := m.removedHostAgentForDockerReport(report, tokenRecord); ok {
+			removedAt, wasRemoved = entry.RemovedAt, true
+			m.noteDockerBlockedWithHostAgent(entry.ID, identifier)
+		}
+	}
+
 	if wasRemoved {
 		log.Info().
 			Str("dockerHostID", identifier).
@@ -2819,6 +3239,19 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		}
 	}
 
+	// The record may have changed hands while this report waited: the old agent
+	// reported again, or the new one took over. The next report is judged again.
+	if handover != nil {
+		current := m.dockerHostHandoverFor(report, tokenRecord, dockerHosts, receivedAt)
+		if current == nil || current.hostID != identifier {
+			return models.DockerHost{}, fmt.Errorf("docker host %q changed while its report was being accepted", identifier)
+		}
+		handover = current
+	} else if tokenRecord != nil && clonedHostID == "" && hasPrevious &&
+		previous.TokenID() != "" && previous.TokenID() != tokenRecord.ID {
+		return models.DockerHost{}, fmt.Errorf("docker host %q now reports with another API token", identifier)
+	}
+
 	hostname := strings.TrimSpace(report.Host.Hostname)
 	if hostname == "" {
 		return models.DockerHost{}, fmt.Errorf("docker report missing hostname")
@@ -2830,12 +3263,17 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 	// exact previous binding.
 	var rollbackTokenBinding func()
 	var newlyBoundTokenID, newlyBoundAgentID string
-	if tokenRecord != nil && tokenRecord.ID != "" {
+	if tokenRecord != nil && tokenRecord.ID != "" && clonedHostID == "" {
 		tokenID := strings.TrimSpace(tokenRecord.ID)
 		agentID, tokenBindingAliases := resolveDockerTokenBindingIdentity(identifier, report, previous, hasPrevious)
 
 		m.mu.Lock()
 		boundAgentID, existed := m.dockerTokenBindings[tokenID]
+		if existed && handover != nil {
+			// It is bound to the separate record this agent had until now.
+			delete(m.dockerTokenBindings, tokenID)
+			existed = false
+		}
 		if existed {
 			if !dockerTokenBindingMatches(boundAgentID, tokenBindingAliases) {
 				m.mu.Unlock()
@@ -2890,6 +3328,9 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		m.mu.Unlock()
 	}
 
+	if handover != nil || (!hasPrevious && m.dockerReportStreamRetired(identifier, report)) {
+		m.forgetDockerReportStreams(identifier)
+	}
 	if _, accepted, err := m.reserveDockerReportOrder(identifier, report, receivedAt); err != nil {
 		if rollbackTokenBinding != nil {
 			rollbackTokenBinding()
@@ -2910,6 +3351,9 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			Time("reportTimestamp", report.Timestamp).
 			Msg("Ignored stale or duplicate Docker report state while refreshing receipt-time liveness")
 		return existing, nil
+	}
+	if handover != nil {
+		m.retireReplacedDockerToken(identifier, handover.oldTokenID, tokenRecord.ID)
 	}
 	if newlyBoundTokenID != "" {
 		log.Debug().
@@ -3295,6 +3739,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 	if inventoryComplete {
 		host.InventoryObservedAt = observedAt
 	}
+	host.SharesMachineID = clonedHostID != ""
 	if !inventoryComplete && previousState.ID != "" {
 		preserveDockerInventorySnapshot(&host, previousState)
 	}
@@ -3309,6 +3754,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 
 	if tokenRecord != nil {
 		host.TokenID = tokenRecord.ID
+		host.TokenCreatedAt = tokenRecord.CreatedAt
 		host.TokenName = tokenRecord.Name
 		host.TokenHint = tokenHintFromRecord(tokenRecord)
 		if tokenRecord.LastUsedAt != nil {
@@ -3320,6 +3766,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		}
 	} else if hasPrevious {
 		host.TokenID = previous.TokenID()
+		host.TokenCreatedAt = previousState.TokenCreatedAt
 		host.TokenName = previous.TokenName()
 		host.TokenHint = previous.TokenHint()
 		host.TokenLastUsedAt = previous.TokenLastUsedAt()
@@ -3337,7 +3784,23 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		onboarding.Accepted(m.GetOrgID(), receivedAt)
 	}
 	m.state.SetConnectionHealth(dockerConnectionPrefix+host.ID, true)
-	m.supersedeStaleDockerHostDuplicates(host, tokenRecord, dockerHosts)
+	if clonedHostID != "" {
+		m.dropDockerHostHeldForClone(host, dockerHosts)
+		// Never the original's record, only one of this clone's own.
+		cloneRecords := slices.DeleteFunc(slices.Clone(dockerHosts), func(view *unifiedresources.DockerHostView) bool {
+			_, clone := m.clonedHostEntry(dockerHostStableID(view))
+			return !clone
+		})
+		m.supersedeStaleDockerHostDuplicates(host, tokenRecord, cloneRecords, dockerReportNetworkCards(report))
+	} else {
+		m.supersedeStaleDockerHostDuplicates(host, tokenRecord, dockerHosts, dockerReportNetworkCards(report))
+		m.dropLeftoverSeparateDockerHost(host, dockerHosts)
+	}
+	if handover != nil {
+		for _, id := range handover.dropIDs {
+			m.removeSupersededDockerHost(id, host, "Removed another record of a Docker host that continues its earlier one")
+		}
+	}
 
 	// Check if the host was previously hidden and is now visible again
 	if hasPrevious && previous.Hidden() && !host.Hidden {
@@ -3896,6 +4359,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		sum := sha1.Sum([]byte(seed))
 		baseIdentifier = fmt.Sprintf("agent-%s", hex.EncodeToString(sum[:6]))
 	}
+	reportedIdentifier := baseIdentifier
 	if persisted, ok := m.matchPersistedHostContinuity(report, tokenRecord); ok {
 		if hostContinuityDeniesToken(persisted, tokenRecord) {
 			return models.Host{}, false, fmt.Errorf(
@@ -3943,16 +4407,16 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 			// sharing a machine ID (#1584). Once the pre-rename record has
 			// clearly stopped reporting, the collision is proven to be a
 			// rename, not a clone, so heal back to the base identity that
-			// workload modules still report under (#1667).
-			if boundID != baseIdentifier {
-				if stale, ok := hostRenameHealSource(existingHostModels, baseIdentifier, tokenID, strings.TrimSpace(report.Host.MachineID), hostname, receivedAt); ok {
-					m.removeSupersededHostRecord(stale.ID, baseIdentifier, "Superseded stale pre-rename host record to heal forked identity")
-					m.removeSupersededHostRecord(boundID, baseIdentifier, "Retired forked host identity after rename heal")
-					m.mu.Lock()
-					m.hostTokenBindings[bindingKey] = baseIdentifier
-					m.mu.Unlock()
-					identifier = baseIdentifier
-				}
+			// workload modules still report under (#1667). A clone seen
+			// reporting beside that record keeps its own ID when the other
+			// machine is switched off.
+			if stale, ok := m.renamedHostRecord(existingHostModels, boundID, baseIdentifier, tokenID, reportMachineID, hostname, receivedAt); ok {
+				m.removeSupersededHostRecord(stale.ID, stale.ID, "Superseded stale pre-rename host record to heal forked identity")
+				m.removeSupersededHostRecord(boundID, stale.ID, "Retired forked host identity after rename heal")
+				m.mu.Lock()
+				m.hostTokenBindings[bindingKey] = stale.ID
+				m.mu.Unlock()
+				identifier = stale.ID
 			}
 		} else {
 			bindingID := baseIdentifier
@@ -3961,8 +4425,14 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 				bindingID = reusedStaleID
 			}
 			heldLive := false
+			if reusedStaleID == "" {
+				if ownID, ok := m.establishedForkID(existingHostModels, bindingID, tokenID, reportMachineID, hostname); ok {
+					bindingID = ownID
+					heldLive = true
+				}
+			}
 			for _, candidate := range existingHostModels {
-				if strings.TrimSpace(candidate.ID) != bindingID {
+				if heldLive || strings.TrimSpace(candidate.ID) != bindingID {
 					continue
 				}
 				heldLive = true
@@ -3976,7 +4446,8 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 				// A colliding record that stopped reporting under its old
 				// hostname is a rename, not a clone: supersede it and keep
 				// the base identity instead of forking (#1667).
-				if stale, ok := hostRenameHealSource(existingHostModels, bindingID, tokenID, strings.TrimSpace(report.Host.MachineID), hostname, receivedAt); ok {
+				if stale, ok := hostRenameHealSource(existingHostModels, bindingID, tokenID, strings.TrimSpace(report.Host.MachineID), hostname, receivedAt); ok &&
+					!m.removedCloneBlocks(tokenID, reportMachineID) {
 					m.removeSupersededHostRecord(stale.ID, bindingID, "Superseded stale pre-rename host record instead of forking identity")
 					break
 				}
@@ -4049,6 +4520,19 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		// removed host's block must not capture it (#1753).
 		if baseBlocked, baseRemoved := m.lookupRemovedHostAgentForHash(baseIdentifier, hostname, report.Host.MachineID, tokenID, tokenHash); baseRemoved {
 			blocked, wasRemoved = baseBlocked, true
+		}
+	}
+	if !wasRemoved && identifier != reportedIdentifier && !hadPriorHostBinding {
+		// A machine removed while its clone stays enrolled resolves to the clone's
+		// record, or to a new one beside it, when it is reinstalled. Its own
+		// removal names its machine ID and hostname together.
+		for _, entry := range m.state.GetRemovedHostAgents() {
+			if hostAgentIdentifiersMatch(entry.MachineID, report.Host.MachineID) &&
+				hostAgentHostnamesMatch(entry.Hostname, hostname) &&
+				removedHostAgentAllowsFreshReenroll(entry, identifier, report, tokenRecord) {
+				blocked, wasRemoved = entry, true
+				break
+			}
 		}
 	}
 	if wasRemoved && removedHostAgentAllowsFreshReenroll(blocked, identifier, report, tokenRecord) {
@@ -4437,6 +4921,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		}
 	}
 	host.APTCheckState = aptCheckState(report, prior)
+	host.SharesMachineID = m.hostSharesMachineID(identifier, receivedAt)
 	// Link host agent to matching PVE node/VM/container by hostname
 	// This prevents duplication when users install agents on PVE cluster nodes
 	linkedNodeID, linkedVMID, linkedContainerID := m.findLinkedProxmoxEntityFromPrior(
@@ -4563,6 +5048,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	if diskWriteRate >= 0 {
 		host.DiskWriteRate = diskWriteRate
 	}
+	host.DiskIORatesKnown = len(host.DiskIO) > 0 && diskReadRate >= 0 && diskWriteRate >= 0
 
 	m.state.UpsertHost(host)
 	if tokenRecord != nil && tokenRecord.ID != "" && host.TokenID == tokenRecord.ID {
@@ -4846,6 +5332,8 @@ func convertHostPackageUpdateStatus(report *agentshost.Report, observedAt time.T
 		ObservedAt:         observedAt.UTC(),
 		RebootRequired:     status.RebootRequired,
 		StaleLists:         status.StaleLists && status.PendingCount <= 0,
+		NeedsRepair:        status.NeedsRepair,
+		KeptBackCount:      max(0, status.KeptBackCount),
 		OSName:             strings.TrimSpace(status.OSName),
 		OSVersion:          strings.TrimSpace(status.OSVersion),
 		Error:              strings.TrimSpace(status.Error),
@@ -6231,6 +6719,10 @@ func (m *Monitor) evaluateDockerAgents(now time.Time) {
 			if m.alertManager != nil {
 				hostCopy := *host.Expired
 				hostCopy.Status = "offline"
+				if dockerHostAwaitingHandover(hostCopy, m.state.GetDockerHosts(), now) {
+					m.alertManager.HandleDockerHostAwaited(hostCopy)
+					continue
+				}
 				m.alertManager.HandleDockerHostOffline(hostCopy)
 			}
 		}

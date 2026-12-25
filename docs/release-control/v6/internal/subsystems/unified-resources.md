@@ -1700,6 +1700,11 @@ verification remain in the recorded outcome section. The review header uses the
 shared action-state presentation, so rejected actions remain identifiable even
 without an execution receipt. The rejected-state regression and live
 completed/rejected deep-link browser proof cover these historical journeys.
+`ActionPreflight.TargetName` records what the target was called at planning, so a
+container that its own update replaced keeps its name in Actions. The presentation
+takes the kind from the ID when the read has no type. The Docker table's Updates
+cell shows `PatrolUpdateMark` under an available image: whether Patrol keeps the
+container updated, has stopped, or is holding the update back.
 
 Docker container writable/root layer bytes describe image composition, not
 used/total filesystem capacity, and cannot populate `ResourceMetrics.Disk`.
@@ -1747,6 +1752,10 @@ one canonical resource. A matching Pulse host report and Docker report merge
 into one `agent` resource with Agent and Docker facets, and the Hosts and
 Docker-host views must return that same canonical ID. A Docker-only resource
 keeps its `docker-host` contract type and is not admitted to the Hosts view.
+A Proxmox VM or container whose runtime status is `unknown` has no CPU metric.
+Proxmox listed it without a reading, so 0% would be invented. A stopped guest
+keeps its true 0%.
+
 For Docker and Podman container resources, the canonical CPU metric represents
 host-capacity-normalized utilization. Runtime-native per-core CPU percent is
 kept on Docker metadata as raw evidence and must not replace the canonical
@@ -2291,8 +2300,8 @@ returns nothing for healthy pools, datasets, and disks, so their Health cell
 stays empty and the status dot alone says healthy. A non-healthy row carries
 the reasons TrueNAS gave, in order: native TrueNAS alert text on that
 resource, storage and physical-disk risk summaries, then the dataset state tag
-(`state:locked`, `state:unmounted`, `state:readonly`, which is the only place
-the provider says why a dataset is impaired). Without any of those it falls
+(`state:locked`, `state:unmounted`; `state:readonly` is not a fault). Without
+any of those it falls
 back to the pool state, the disk health value, or an impaired TrueNAS source.
 The first reason renders in the desktop Health column on the row's single line,
 coloured by bucket, with a count for the rest and the full list in the title
@@ -3732,8 +3741,8 @@ The Overview tab's Needs attention list merges open alerts with the health
 presenter's reasons (`getResourceHealthIssuePresentation`), skipping only the
 reasons an open alert already states, so one matching alert never hides the
 rest. The presenter keeps every incident summary, not only the rollup, adds a
-TrueNAS dataset's state (`state:readonly`, `state:locked`, `state:unmounted`)
-because a read-only dataset raises no incident, and uses the rollup's category
+TrueNAS dataset's fault state (`state:locked`, `state:unmounted`) but never
+`state:readonly`, which is not a fault, and uses the rollup's category
 label (Resource Health Issue, Capacity Pressure) only when no reason is more
 specific.
 Below the charts, the resource and Docker host Overviews read their
@@ -3963,6 +3972,8 @@ for the column when evidence later appears. The
 compact row action trigger chrome stays under the frontend-primitives
 `ActionIconButton` boundary rather than becoming a unified-resource-local
 button shell.
+Removing a machine also removes the Docker hosts its agent reports, so the
+removal confirmation must name the containers as well as the machine.
 A name saved for a machine in Pulse (`customDisplayName` in agent metadata) is
 a label that `AgentsMachinesTable.tsx` applies to its rows, sorting, search and
 details. Search must keep matching the reported hostname. The table must not
@@ -4782,9 +4793,9 @@ Keep the optional installed image inventory on the reporting agent's package sna
 
 The agent's aptCheckState distinguishes permission from a package count. A disabled state needs the existing APT capability observation. Unsupported and unknown observations cannot be counted as disabled machines. Count each reporting agent once across linked resources.
 
-Software updates groups each eligible resource once, including machines with both agent and Proxmox evidence. Count containers individually and ignore their host aggregate. Keep actionable updates ahead of missing reports. A check that is off, unsupported, local or pinned is separate from a check that needs investigation. Only group a machine as excluded when it has no other report. Restart flags can overlap any count and are never added to the total.
+Software updates groups each eligible resource once, including machines with both agent and Proxmox evidence. Count containers individually and ignore their host aggregate. A guest and the agent inside it are one row, joined by `agent.linkedVmId` or `agent.linkedContainerId` and the guest's `proxmox.sourceId`. An LXC container without its own agent uses `proxmox.packageUpdates`, which the agent on its node reports. A positive count stays actionable when the list age is old or unknown, with that caveat, and only a zero count is withheld. Different counts from the agent and Proxmox are both valid. Machines that were never set up, or have no APT, do not need checking. Keep actionable updates ahead of missing reports. A check that is off, unsupported, local or pinned is separate from a check that needs investigation. Only group a machine as excluded when it has no other report. Restart flags can overlap any count and are never added to the total.
 
-Show independent source problems before the package inventory. A package name search includes reported historical versions and distinguishes these from current results. Report incomplete inventories without inferring that a missing package is current. Use the existing resource destination only when it can focus the resource. Viewing or filtering reports does not request a new check.
+Show independent source problems before the package inventory. A package name search includes reported historical versions and distinguishes these from current results. Report incomplete inventories without inferring that a missing package is current. Use the existing resource destination only when it can focus the resource. Viewing or filtering reports does not request a new check. An expanded row can plan `install_os_updates` or `check_os_updates` for that one resource, and nothing runs until the person confirms it in the action review. `RunsProxmox` is the one test for a machine that runs Proxmox itself, where installing is refused with `proxmox_full_upgrade_required`.
 
 ### Infrastructure Map macOS host version normalization and storage capacity bytes projection (27 November 2026)
 
@@ -5760,7 +5771,12 @@ when a Proxmox or VMware platform CPU observation exists, semantic authority
 precedes freshness so an in-guest agent never replaces it. Manual guest-agent
 links are direction-independent: the hypervisor guest remains the canonical
 resource and metrics target, each selected metric retains its real source, and
-agent-only fields are preserved. This selection policy belongs in
+agent-only fields are preserved. `MetricValue.source` names the source whose
+freshness governs the value. `MetricValue.measuredBy` is set only when another
+source took the reading: a Proxmox VM's disk rates can be its linked agent's
+(#3830), delivered by the Proxmox poll or, once that poll is stale, merged from
+the agent directly. It is `agent` in both cases, so clients label the reading
+without inferring it from `source`. This selection policy belongs in
 `internal/unifiedresources/registry.go` and
 `internal/unifiedresources/presentation_coalesce.go`, not in platform-page
 rendering or frontend fallback code.
@@ -11850,7 +11866,8 @@ minutes. `agentUpdatesItself` (`features/platformPage/agentVersion.ts`) reads th
 facet's `agentUpdate`, now typed on `ResourceAgentMeta`, and `collectOutdatedAgentHosts`
 leaves such an agent out of the platform notices and the Machines marker. An agent is
 still named when its updates are off or failed, when it last looked over two hours ago,
-when an update has run for ten minutes, and when it reports none of this. Settings and
+when an update has run for ten minutes, and when it reports none of this. One that has just
+started and not looked yet counts as updating itself, because it looks within seconds. Settings and
 Agent Doctor are unchanged. Proof: `features/platformPage/agentVersion.test.ts`.
 
 The Machines table explains **Last seen** in its heading's tooltip instead of a line above
@@ -11881,6 +11898,14 @@ both within one resource's line and in the list. A reading too old to trust does
 better. Severity still comes first, and no alert is hidden or closed by this.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Kubernetes roles are not machines (24 December 2026)
+
+`resolveType` in `frontend-modern/src/hooks/useUnifiedResources.ts` reads a type it doesn't
+know as `agent`. Every canonical Kubernetes type needs its own case there. Without one, roles
+and bindings appeared as nodes once a drawer had loaded all resources.
+
+Proof: `useUnifiedResources.test.ts`.
 
 ### One node from a link (24 December 2026)
 
@@ -11936,3 +11961,32 @@ their own unless a disk says what is wrong with it. Verdicts, their order and wh
 and nothing is guessed: with no better words the line stays as it was.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Action review expiry follows the server clock (25 December 2026)
+
+`features/actions/ActionReviewDialog.tsx` measures a plan's expiry and the age of a receipt wait
+with the server's clock, so a browser clock that is wrong neither hides Approve on a valid plan nor
+keeps it on an expired one. The server still decides every write. Proof:
+`ActionReviewDialog.test.tsx`.
+
+### Package repair state (25 December 2026)
+
+`AgentPackageUpdateMeta.NeedsRepair` carries what the agent reported about a package that is only
+partly installed. It changes neither the resource's status nor its count of updates.
+
+### Summary opens the disk an alert is about (25 December 2026)
+
+A disk alert is matched to its disk by `device` or, for a disk Proxmox reports, by `disk_path`,
+and its line opens that disk. While readings are out of date Summary doesn't count what runs well.
+
+Proof: `features/summary/__tests__/summaryModel.test.ts`, `SummarySurface.test.tsx`.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+Proxmox node facets carry `haMaintenance` and `haState`. Each poll sets or clears
+both. `ProviderMaintenanceCoverageAt` turns an active flag into maintenance coverage
+for that node only: its guests do not inherit it, and no operator state is stored.
+The node table reads `haMaintenance` from the resource and marks the row without
+making it taller: the word on wide screens, an icon with the same accessible text
+on phones.
+Proof: `internal/monitoring/monitor_ha_maintenance_test.go`.

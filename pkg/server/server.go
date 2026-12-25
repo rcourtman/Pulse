@@ -173,6 +173,11 @@ func Run(ctx context.Context, version string) (runErr error) {
 		return err
 	}
 
+	// Settle an import that a crash cut short before anything reads its files.
+	if err := config.RecoverInterruptedImports(config.ResolveRuntimeDataDir("")); err != nil {
+		return fmt.Errorf("failed to recover interrupted configuration import: %w", err)
+	}
+
 	// Bootstrap only a blank destination, before ordinary loading creates state.
 	if ShouldAutoImport() {
 		if err := PerformAutoImport(); err != nil {
@@ -791,19 +796,7 @@ shutdown:
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer shutdownCancel()
 
-	if redirectSrv != nil {
-		if err := redirectSrv.Shutdown(shutdownCtx); err != nil {
-			log.Error().Err(err).Msg("HTTP redirect server shutdown error")
-		}
-	}
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Error().Err(err).Msg("Server shutdown error")
-	}
-	if agentSrv != nil {
-		if err := agentSrv.Shutdown(shutdownCtx); err != nil {
-			log.Error().Err(err).Msg("Agent ingest server shutdown error")
-		}
-	}
+	stopHTTPServers(shutdownCtx, httpDrainTimeout, redirectSrv, srv, agentSrv)
 
 	// Stop periodic telemetry heartbeats before tearing down subsystems or mock
 	// mode, and capture any runtime failure snapshot while RBAC managers,
@@ -860,6 +853,33 @@ shutdown:
 	}
 	log.Info().Msg("Server stopped")
 	return runErr
+}
+
+// httpDrainTimeout is how long shutdown waits for requests in flight. Event
+// streams (logs, Patrol, update progress) stay open until the browser leaves,
+// and Docker kills the process 10 seconds after asking it to stop, so waiting
+// for them would cost the state that is saved after this step.
+const httpDrainTimeout = 3 * time.Second
+
+// stopHTTPServers lets requests in flight finish within one shared drain
+// period, then closes the connections that are still open. Nil servers are
+// skipped.
+func stopHTTPServers(ctx context.Context, drain time.Duration, servers ...*http.Server) {
+	drainCtx, cancel := context.WithTimeout(ctx, drain)
+	defer cancel()
+	for _, server := range servers {
+		if server == nil {
+			continue
+		}
+		err := server.Shutdown(drainCtx)
+		if errors.Is(err, context.DeadlineExceeded) {
+			log.Info().Str("addr", server.Addr).Msg("Closing HTTP connections still open at shutdown")
+			err = server.Close()
+		}
+		if err != nil {
+			log.Error().Err(err).Str("addr", server.Addr).Msg("HTTP server shutdown error")
+		}
+	}
 }
 
 // agentIngestHandler restricts a handler to the complete agent control plane.

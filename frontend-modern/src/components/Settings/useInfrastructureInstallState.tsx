@@ -576,14 +576,7 @@ Pulse prepares the first-host install token from setup so you can move straight 
       caCertPath: selectedCustomCaPath(),
       extraArgs: getInstallerExtraArgs(),
     });
-    const windowsInteractiveCommand = buildWindowsAgentInstallCommand({
-      baseUrl: url,
-      token: currentToken(),
-      insecure: insecureMode(),
-      caCertPath: selectedCustomCaPath(),
-      extraEnvAssignments: getPowerShellInstallEnv(),
-    });
-    const windowsParameterizedCommand = buildWindowsAgentInstallCommand({
+    const windowsCommand = buildWindowsAgentInstallCommand({
       baseUrl: url,
       token,
       insecure: insecureMode(),
@@ -592,8 +585,7 @@ Pulse prepares the first-host install token from setup so you can move straight 
     });
     const commands = buildCommandsByPlatform(
       unixCommand,
-      windowsInteractiveCommand,
-      windowsParameterizedCommand,
+      windowsCommand,
       token
         ? buildUnixAgentInstallCommand({
             baseUrl: url,

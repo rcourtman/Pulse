@@ -1,5 +1,7 @@
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SettingsAPI } from '@/api/settings';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import { useInfrastructureDiscoveryRuntimeState } from '../useInfrastructureDiscoveryRuntimeState';
 
 const apiFetchMock = vi.hoisted(() => vi.fn());
@@ -32,7 +34,7 @@ vi.mock('@/api/settings', () => ({
   },
 }));
 
-const mountHook = () => {
+const mountHook = (settingsLoaded = true) => {
   let dispose = () => {};
   let state!: ReturnType<typeof useInfrastructureDiscoveryRuntimeState>;
 
@@ -72,6 +74,7 @@ const mountHook = () => {
       normalizeSubnetList: (value) => value.trim(),
       isValidCIDR: () => true,
       applySavedDiscoverySubnet: () => {},
+      hasLoadedSystemSettings: () => settingsLoaded,
     });
   });
 
@@ -79,6 +82,19 @@ const mountHook = () => {
 };
 
 describe('useInfrastructureDiscoveryRuntimeState', () => {
+  it('does not replace a saved subnet that never loaded', async () => {
+    vi.mocked(SettingsAPI.updateSystemSettings).mockClear();
+    const { dispose, state } = mountHook(false);
+
+    expect(await state.handleDiscoveryEnabledChange(true)).toBe(false);
+    expect(await state.commitDiscoverySubnet('10.0.0.0/24')).toBe(false);
+    await state.handleDiscoveryModeChange('custom');
+
+    expect(SettingsAPI.updateSystemSettings).not.toHaveBeenCalled();
+    expect(notificationStoreMock.error).toHaveBeenCalledTimes(3);
+    dispose();
+  });
+
   afterEach(() => {
     apiFetchMock.mockReset();
     notificationStoreMock.success.mockReset();
@@ -123,6 +139,24 @@ describe('useInfrastructureDiscoveryRuntimeState', () => {
     expect(notificationStoreMock.success).toHaveBeenCalledWith('Discovery scan complete', 2000);
 
     dispose();
+  });
+
+  it('stamps a manual scan with server time, which its age is measured from', async () => {
+    const serverNow = Date.parse('2026-12-20T10:00:00Z');
+    const now = vi.spyOn(Date, 'now').mockReturnValue(serverNow - 3_600_000);
+    resetServerClockOffset();
+    observeServerClockSample(serverNow);
+    apiFetchMock.mockResolvedValue({ ok: true, json: async () => ({ servers: [], errors: [] }) });
+    const { dispose, state } = mountHook();
+    try {
+      await state.triggerDiscoveryScan();
+      expect(state.discoveryScanStatus().lastScanStartedAt).toBe(serverNow);
+      expect(state.discoveryScanStatus().lastResultAt).toBe(serverNow);
+    } finally {
+      dispose();
+      now.mockRestore();
+      resetServerClockOffset();
+    }
   });
 
   it('normalizes cached discovery updated timestamps into millisecond result times', async () => {

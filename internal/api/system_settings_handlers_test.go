@@ -636,3 +636,104 @@ func TestSystemSettingsHandler_GetMonitor_TenantErrorFailsClosed(t *testing.T) {
 		t.Fatalf("expected tenant org lookup for acme, got %q", provider.orgID)
 	}
 }
+
+func TestHandleUpdateSystemSettings_ValidatesPublicURL(t *testing.T) {
+	tempDir := t.TempDir()
+	hash, err := internalauth.HashPassword("synthetic-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{DataPath: tempDir, ConfigPath: tempDir, AuthUser: "admin", AuthPass: hash}
+	persistence := config.NewConfigPersistence(tempDir)
+	handler := newTestSystemSettingsHandler(cfg, persistence, &mockMonitor{}, func() {}, func() error { return nil })
+	post := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/system-settings", bytes.NewBufferString(body))
+		req.SetBasicAuth("admin", "synthetic-password")
+		rec := httptest.NewRecorder()
+		handler.HandleUpdateSystemSettings(rec, req)
+		return rec
+	}
+
+	for _, value := range []string{"pulse.local", "pulse.local:7655", "not a url", "ftp://pulse.local", "https://"} {
+		if rec := post(`{"publicURL":"` + value + `"}`); rec.Code != http.StatusBadRequest {
+			t.Errorf("publicURL %q: status = %d, want 400", value, rec.Code)
+		}
+	}
+	if cfg.PublicURL != "" {
+		t.Fatalf("rejected address was applied: %q", cfg.PublicURL)
+	}
+	for _, value := range []string{" http://192.0.2.10:7655 ", "https://pulse.example.com/base/", ""} {
+		if rec := post(`{"publicURL":"` + value + `"}`); rec.Code != http.StatusOK {
+			t.Errorf("publicURL %q: status = %d, body %s", value, rec.Code, rec.Body.String())
+		}
+	}
+
+	// The settings form resends every field, so an address saved before this
+	// check must not block an unrelated change.
+	settings := config.DefaultSystemSettings()
+	settings.PublicURL = "pulse.local"
+	if err := persistence.SaveSystemSettings(*settings); err != nil {
+		t.Fatal(err)
+	}
+	if rec := post(`{"publicURL":"pulse.local","pvePollingInterval":60}`); rec.Code != http.StatusOK {
+		t.Errorf("unchanged older address: status = %d, body %s", rec.Code, rec.Body.String())
+	}
+}
+
+// With neither SSO nor proxy sign-in, hiding the local form leaves the sign-in
+// page with nothing on it. Installs that already hide it must keep saving.
+func TestHandleUpdateSystemSettings_RefusesHidingTheOnlySignIn(t *testing.T) {
+	hash, err := internalauth.HashPassword("synthetic-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name          string
+		body          string
+		sso           bool
+		proxySecret   string
+		alreadyHidden bool
+		envLocked     bool
+		want          int
+		wantHidden    bool
+	}{
+		{"no other sign-in", `{"hideLocalLogin":true}`, false, "", false, false, http.StatusConflict, false},
+		{"refused with other changes", `{"hideLocalLogin":true,"theme":"dark"}`, false, "", false, false, http.StatusConflict, false},
+		{"SSO enabled", `{"hideLocalLogin":true}`, true, "", false, false, http.StatusOK, true},
+		{"proxy sign-in", `{"hideLocalLogin":true}`, false, "proxy-secret", false, false, http.StatusOK, true},
+		{"already hidden", `{"hideLocalLogin":true,"theme":"dark"}`, false, "", true, false, http.StatusOK, true},
+		{"set by environment", `{"hideLocalLogin":true,"theme":"dark"}`, false, "", false, true, http.StatusOK, true},
+		{"showing it again", `{"hideLocalLogin":false}`, false, "", true, false, http.StatusOK, false},
+		{"unrelated change", `{"theme":"dark"}`, false, "", false, false, http.StatusOK, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			cfg := &config.Config{DataPath: dir, ConfigPath: dir, AuthUser: "admin", AuthPass: hash, ProxyAuthSecret: tc.proxySecret, EnvOverrides: map[string]bool{}}
+			if tc.envLocked {
+				cfg.EnvOverrides["PULSE_AUTH_HIDE_LOCAL_LOGIN"] = true
+			}
+			persistence := config.NewConfigPersistence(dir)
+			settings := config.DefaultSystemSettings()
+			settings.HideLocalLogin = tc.alreadyHidden
+			if err := persistence.SaveSystemSettings(*settings); err != nil {
+				t.Fatal(err)
+			}
+			handler := newTestSystemSettingsHandler(cfg, persistence, &mockMonitor{}, func() {}, func() error { return nil })
+			handler.SetSSOEnabledFunc(func() bool { return tc.sso })
+			req := httptest.NewRequest(http.MethodPost, "/api/system-settings", bytes.NewBufferString(tc.body))
+			req.SetBasicAuth("admin", "synthetic-password")
+			rec := httptest.NewRecorder()
+			handler.HandleUpdateSystemSettings(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.want, rec.Body.String())
+			}
+			saved, err := persistence.LoadSystemSettings()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if saved.HideLocalLogin != tc.wantHidden || (rec.Code != http.StatusOK && saved.Theme != settings.Theme) {
+				t.Fatalf("saved hideLocalLogin = %v (want %v), theme = %q", saved.HideLocalLogin, tc.wantHidden, saved.Theme)
+			}
+		})
+	}
+}

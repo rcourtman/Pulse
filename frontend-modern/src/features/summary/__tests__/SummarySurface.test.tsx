@@ -358,6 +358,17 @@ describe('SummarySurface', () => {
     );
   });
 
+  it('does not say how much runs well from readings that are out of date', () => {
+    state.resources = () => estate().map((item) => ({ ...item, lastSeen: now - 3_600_000 }));
+    state.alerts = { a: alert('a') };
+    open();
+    expect(
+      screen.getByRole('heading', { name: 'These readings are out of date' }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('summary-running')).toHaveTextContent('1 critical.');
+    expect(screen.getByTestId('summary-running')).not.toHaveTextContent('running well');
+  });
+
   it('gives a healthy estate a plain all clear', () => {
     state.resources = () => estate().filter((item) => item.id !== 'vm-1');
     state.alerts = {};

@@ -176,11 +176,14 @@ func NewActionRunnerClient(config ActionRunnerClientConfig, agentID, hostname, v
 		logger = &nop
 	}
 	lease := newPackageManagerLease()
+	packageUpdates := newPackageUpdateManager(runtime.GOOS, lease)
+	packageUpdates.recordRefresh = recordAPTRefresh
+	packageUpdates.needrestartMode = needrestartModeFor(*logger)
 	client := NewCommandClient(Config{
 		PulseURL: config.PulseURL, APIToken: config.APIToken, StateDir: config.StateDir,
 		InsecureSkipVerify: config.InsecureSkipVerify, CACertPath: config.CACertPath,
 		ServerFingerprint: config.ServerFingerprint, Logger: logger,
-		packageUpdates:                   newPackageUpdateManager(runtime.GOOS, lease),
+		packageUpdates:                   packageUpdates,
 		storageCleanup:                   newStorageCleanupManager(runtime.GOOS, lease),
 		DockerContainerUpdater:           config.DockerContainerUpdater,
 		DockerContainerLifecycleOperator: config.DockerContainerLifecycleOperator,

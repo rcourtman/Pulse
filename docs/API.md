@@ -698,9 +698,10 @@ pulse_api GET /api/connections
 
 Stateless HTTPS product fingerprinting before credential entry across Proxmox VE (`8006`, `/`), Proxmox Backup Server (`8007`, `/`), Proxmox Mail Gateway (`8006`, `/`), VMware vCenter (`443`, `/sdk/vimServiceVersions.xml`), and TrueNAS (`443`, `/api/v2.0/system/product_name`). No configuration is persisted.
 
-- Accepts a JSON body up to 4 KiB (`{ "address": "host[:port]" }`, with `address` up to 512 bytes accepting `host`, `host:port`, `ip`, `ip:port`, or `scheme://host[:port]`). Omitting the port probes all five default targets concurrently, while supplying an explicit port narrows probing to targets on that port.
+- Accepts a JSON body up to 4 KiB (`{ "address": "host[:port]" }`, with `address` up to 512 bytes accepting `host`, `host:port`, `ip`, `ip:port`, or `scheme://host[:port]`). Omitting the port probes all five default targets concurrently, while an explicit default port narrows probing to the products that use it. Any other explicit port is tried for all five.
 - Enforces tight probe bounds (2-second dial timeout, 3-second total request budget, at most 5 concurrent probes, and a 64 KiB response read cap per target) plus outbound host validation and tenant outbound destination policy (`400` `invalid_request` / `invalid_address` for malformed input, `403` for tenant-blocked addresses, `503` `connections_unavailable` when the connections service is unavailable, `405` for non-POST).
 - Returns `{ "candidates": [{ "type", "host", "port", "hints": { "product", "fingerprint" } }], "probedMs": <int> }`, capturing each matching server's leaf TLS certificate SHA-256 fingerprint (`SHA256:<hex>`) for trust verification without trusting unverified certificates.
+- Adds `"unreachable": true` when nothing at the address accepted a connection. An address that answers but matches no supported product returns an empty `candidates` list without it.
 
 #### Runtime Workload Inventory Sources
 `GET /api/runtime/inventory-sources` (authenticated, `monitoring:read`)
@@ -840,6 +841,7 @@ Response:
   "planHash": "sha256:...",
   "preflight": {
     "target": "vm:42",
+    "targetName": "web-42",
     "currentState": "web-42 is warning",
     "intendedChange": "Restart the VM",
     "dryRunAvailable": false,
@@ -1202,7 +1204,11 @@ within that request. Cancelled or timed-out callers leave the wait immediately
 instead of queuing behind an unresolvable hostname, and Pulse rechecks the
 configured hostname set after admission so concurrent registrations are
 included. `v6.10.0` and `v6.11.0-rc.2` do not include this
-change. On those releases, unresolvable agent short hostnames can queue
+change. Starting in `v6.12.0`, a request runs up to 32 lookups at once, shares
+lookups with requests open at the same time, and contacts candidate and
+existing Proxmox addresses without holding up other agents. If the configured
+hostnames do not resolve within 10 seconds, the answer is HTTP `503` and
+nothing changes. Agents try again later. On those releases, unresolvable agent short hostnames can queue
 registration requests behind DNS lookups unless the hostnames resolve locally
 (for example via `/etc/hosts`).
 
@@ -1997,7 +2003,7 @@ Auto-update consent fields returned on `GET` (the two consent fields are omitted
 Updates provided system settings fields (partial JSON patch). Requires instance admin + `settings:write`.
 - Environment-locked fields return HTTP `409` with error code `env_locked` before any part of the patch is persisted:
   - `autoUpdateEnabled: true` when `PULSE_DISABLE_AUTO_UPDATE` (or `envOverrides.autoUpdateEnabled`) is active.
-  - `telemetryEnabled` when `PULSE_TELEMETRY` locks it.
+  - `telemetryEnabled` when `PULSE_TELEMETRY` or `DO_NOT_TRACK` locks it.
   - `allowedOrigins` when changed while `ALLOWED_ORIGINS` locks it (unchanged values are accepted without copying into `system.json`).
 - Including `enableProxmoxGuestDockerInventory` (with any value) while `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY` locks it returns HTTP `400` (`env_override`).
 - Sending `autoUpdateEnabled: true` on `updateChannel: "rc"` without `autoUpdatePreviewConsent: true` (or on Pulse Pro without `autoUpdateProConsent: true`) normalizes `autoUpdateEnabled` back to `false`.
@@ -2811,14 +2817,19 @@ Runs a focused investigation for an alert payload (used by the UI).
 - `PUT /api/ai/patrol/updates` (`ai:execute`, and permission to approve and
   execute actions, Pro only)
   - Body: `{"resource_id", "days", "start_minute", "end_minute", "timezone",
-    "backup_days", "revision"}`. `days` holds `mon` to `sun`, empty for every day.
+    "backup_days", "revision", "first", "carry_on"}`. `days` holds `mon` to `sun`, empty for every day.
     The minutes count from midnight in `timezone`. Lets Patrol install updates on
     this one resource in that window. Returns `402` without Pro, `409` when the
     schedule changed since `revision`, and `422` when Patrol can't update it, or
     when `backup_days` is set for something Proxmox doesn't back up. An API token
     must belong to a person who may approve and run actions. `plan.machine` records
     which guest the schedule is for. If another guest gets the same VMID, Patrol
-    sets `changed` in `status` and stops until the schedule is saved again.
+    sets `changed` in `status` and stops. It also stops after a failed update, and
+    sets `plan.stopped`. Send `carry_on` as `true` to let it go on, for the guest that
+    is there now. Without it, a save changes only the schedule. Set `first` on the one
+    resource that gets updates before the others with the same schedule. It is taken
+    off the one that had it. `plan.held` says since when, and why, nothing is
+    installed. Its `by_other` is set when the cause is a failed update elsewhere.
 - `POST /api/ai/patrol/updates` (`ai:execute`, and permission to approve and
   execute actions, Pro only)
   - Body: `{"resource_id", "revision"}`. Installs what is waiting without waiting

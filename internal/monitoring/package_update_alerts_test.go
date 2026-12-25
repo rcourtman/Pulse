@@ -93,8 +93,8 @@ func testPackageWebhook(t *testing.T, remaining int) {
 		initial := manager.GetActiveAlerts()[0]
 		host.PackageUpdates = nil
 		syncHost()
-		if len(manager.GetActiveAlerts()) != 0 || len(manager.GetRecentlyResolved()) != 0 {
-			t.Fatal("a startup heartbeat is not a recovery")
+		if len(manager.GetActiveAlerts()) != 1 || len(manager.GetRecentlyResolved()) != 0 {
+			t.Fatal("a startup heartbeat is neither a recovery nor a reason to drop the alert")
 		}
 		p := report.Host.PackageUpdates
 		if remaining == 0 {

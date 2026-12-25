@@ -324,3 +324,22 @@ func TestRunLocalProbesDoNotRequireReadableAgentID(t *testing.T) {
 		})
 	}
 }
+
+// The agent may not restart to update itself while it replaces a container or
+// installs packages, which only works if all three hold the same lock.
+func TestRunSharesOneMaintenanceLock(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	evidence := spyIdentityStartup(t, cancel)
+	err := run(ctx, []string{
+		"-token", "deadbeef", "-state-dir", t.TempDir(),
+		"-enable-host", "-enable-docker", "-enable-kubernetes",
+	}, func(string) string { return "" })
+	if err != nil && !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	lock := evidence.updater.Maintenance
+	if lock == nil || evidence.docker.Maintenance != lock || evidence.host.Maintenance != lock {
+		t.Fatalf("updater %p, docker %p and host %p do not share a lock", lock, evidence.docker.Maintenance, evidence.host.Maintenance)
+	}
+}

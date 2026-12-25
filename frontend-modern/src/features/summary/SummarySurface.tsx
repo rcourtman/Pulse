@@ -218,6 +218,8 @@ export function SummarySurface() {
           : 'ok';
   /** The other half of the answer: how much is as it should be. */
   const runningWell = () => {
+    // Old readings don't say what runs now, and "0 of 36" would read as an outage.
+    if (model.samplesExpired) return '';
     const running = model.hosts.flatMap((host) => host.guests.filter((guest) => !guest.off));
     const well = running.filter((guest) => guest.tone === 'ok').length;
     if (running.length === 0) {
@@ -530,7 +532,7 @@ export function SummarySurface() {
                     </A>
                   </Show>
                 </div>
-                <ul class="grid gap-x-3 sm:grid-cols-3">
+                <ul class="grid grid-cols-1 gap-x-3 sm:grid-cols-3">
                   <For each={pools()}>{(pool) => <PoolRow pool={pool} />}</For>
                 </ul>
                 <Show when={model.pools.length > pools().length}>

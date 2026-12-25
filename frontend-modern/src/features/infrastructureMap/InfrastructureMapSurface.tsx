@@ -108,6 +108,8 @@ import {
   MAP_LINK_SATURATED_PERCENT,
   MAP_LIVE_SAMPLE_MAX_AGE_MS,
   MAP_TRAFFIC_ACTIVE_BYTES,
+  formatMapMemory,
+  memoryPressureOf,
 } from './infrastructureMapModel';
 import {
   applyMapSpotlight,
@@ -523,14 +525,15 @@ const buildHitInspectorSummary = (
   if (hit.cpu !== undefined && hit.cpu >= 75 && !hasAnomalyMatching(/\bcpu\b/i)) {
     pushAnomaly(`High CPU (${Math.round(hit.cpu)}%)`, hit.cpu >= 90 ? 'danger' : 'warning');
   }
+  const memoryPressure = memoryPressureOf(hit);
   if (
-    hit.memory !== undefined &&
-    hit.memory >= 75 &&
+    memoryPressure !== undefined &&
+    memoryPressure >= 75 &&
     !hasAnomalyMatching(/\bmem(ory)?\b|\bram\b/i)
   ) {
     pushAnomaly(
-      `High memory (${Math.round(hit.memory)}%)`,
-      hit.memory >= 90 ? 'danger' : 'warning',
+      `High memory (${Math.round(memoryPressure)}%)`,
+      memoryPressure >= 90 ? 'danger' : 'warning',
     );
   }
 
@@ -538,7 +541,7 @@ const buildHitInspectorSummary = (
   const metrics = [
     hit.spiking ? 'Peak activity' : '',
     hit.cpu !== undefined ? `CPU ${Math.round(hit.cpu)}%` : '',
-    hit.memory !== undefined ? `Memory ${Math.round(hit.memory)}%` : '',
+    formatMapMemory('Memory', hit),
     hit.temperatureC !== undefined ? `${Math.round(hit.temperatureC)}°C` : '',
     formatNetTelemetry(hit.netRxBytes, hit.netTxBytes),
     formatDiskTelemetry(hit.diskReadBytes, hit.diskWriteBytes),
@@ -673,7 +676,7 @@ const hitLines = (hit: MapHit, density?: MapDensity): string[] =>
     ...(hit.links ?? []),
     [
       hit.cpu !== undefined ? `CPU ${Math.round(hit.cpu)}%` : '',
-      hit.memory !== undefined ? `Memory ${Math.round(hit.memory)}%` : '',
+      formatMapMemory('Memory', hit),
       hit.temperatureC !== undefined ? `${Math.round(hit.temperatureC)}°C` : '',
       formatNetTelemetry(hit.netRxBytes, hit.netTxBytes),
       formatDiskTelemetry(hit.diskReadBytes, hit.diskWriteBytes),

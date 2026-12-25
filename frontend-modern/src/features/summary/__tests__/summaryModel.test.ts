@@ -619,6 +619,34 @@ describe('buildSummaryModel', () => {
     expect(model.needs.map((need) => need.subject)).toEqual(['studio (nvme0n1)']);
   });
 
+  it('opens the disk an alert names, not the page of the machine it is in', () => {
+    const node = resource({
+      id: 'node-9',
+      type: 'agent',
+      name: 'pve-9',
+      agent: { agentId: 'pve-9-id' },
+      proxmox: { instance: 'Lab', nodeName: 'pve-9' },
+    } as unknown as Named);
+    const open = (over: Partial<Alert>) =>
+      build([node, wornDisk('node-9')], {
+        alerts: [alert({ id: 'a', type: 'disk-wearout', resourceId: 'unknown', ...over })],
+      });
+    const agent = open({
+      resourceId: 'agent:pve-9-id/disk:nvme0n1',
+      metadata: { device: 'nvme0n1' },
+    });
+    const proxmox = open({
+      resourceId: 'Lab:pve-9:disk:dev-nvme0n1',
+      node: 'pve-9',
+      metadata: { disk_path: '/dev/nvme0n1' },
+    });
+    for (const model of [agent, proxmox]) {
+      expect(model.needs.map((need) => need.href)).toEqual([
+        '/proxmox/storage?tab=disks&q=fast-ssd',
+      ]);
+    }
+  });
+
   it('counts the disks that report their health, and says how many do not', () => {
     const disk = (id: string, health: string, verdict: 'ok' | 'stale'): Resource =>
       resource({

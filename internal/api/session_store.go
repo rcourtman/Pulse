@@ -614,6 +614,22 @@ func (s *SessionStore) removeSessionsForUser(username string) []string {
 	return deletedKeys
 }
 
+// removeRecoverySessions deletes every recovery session, whatever its user, and
+// returns the removed keys.
+func (s *SessionStore) removeRecoverySessions() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var deletedKeys []string
+	for key, session := range s.sessions {
+		if session != nil && session.RecoveryBypass {
+			delete(s.sessions, key)
+			deletedKeys = append(deletedKeys, key)
+		}
+	}
+	return deletedKeys
+}
+
 // cleanup removes expired sessions
 func (s *SessionStore) cleanup() {
 	s.mu.Lock()

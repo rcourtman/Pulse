@@ -12,6 +12,7 @@ import { copyToClipboard } from '@/utils/clipboard';
 import { loadRuntimeBranding, updateDockerUpdateActionsSetting } from '@/stores/systemSettings';
 import type { AutoUpdateCapability, ReportBrandSettings } from '@/types/config';
 import {
+  SETTINGS_NOT_LOADED_MESSAGE,
   BACKUP_INTERVAL_OPTIONS,
   getCheckForUpdatesErrorMessage,
   getBackupIntervalSelectValue,
@@ -34,6 +35,10 @@ interface UseSystemSettingsStateParams {
   loadSecurityStatus: () => Promise<void>;
   setDiscoveryEnabled: Setter<boolean>;
   applySavedDiscoverySubnet: (subnet?: string | null) => void;
+}
+
+function isCompletePulseURL(value: string): boolean {
+  return /^https?:\/\/[^\s/?#]+[^\s?#]*$/i.test(value);
 }
 
 export function useSystemSettingsState({
@@ -124,6 +129,8 @@ export function useSystemSettingsState({
     );
   const telemetryEnabledLocked = () =>
     Boolean(envOverrides().telemetryEnabled || envOverrides()['PULSE_TELEMETRY']);
+  const telemetryLockEnvVar = () =>
+    envOverrides()['DO_NOT_TRACK'] ? 'DO_NOT_TRACK' : 'PULSE_TELEMETRY';
   const pvePollingEnvLocked = () =>
     Boolean(envOverrides().pvePollingInterval || envOverrides().PVE_POLLING_INTERVAL);
   const backupPollingEnvLocked = () =>
@@ -167,11 +174,12 @@ export function useSystemSettingsState({
     return { logoBase64: trimmed, logoFormat: format };
   }
 
-  const loadReadOnlyRuntimeDisplay = async () => {
+  const loadReadOnlyRuntimeDisplay = async (isLatest: () => boolean) => {
     // Viewers and org owners cannot read the admin settings payload, but they
     // still need the effective server-wide state of read-only controls.
     try {
       const runtimeDisplay = await SettingsAPI.getRuntimeDisplay();
+      if (!isLatest()) return;
       const dockerActionsDisabled = runtimeDisplay.disableDockerUpdateActions ?? false;
       setDisableDockerUpdateActions(dockerActionsDisabled);
       updateDockerUpdateActionsSetting(dockerActionsDisabled);
@@ -194,6 +202,7 @@ export function useSystemSettingsState({
 
     try {
       const runtimeBranding = await SettingsAPI.getRuntimeBranding();
+      if (!isLatest()) return;
       if (runtimeBranding?.enabled) {
         setReportBrandDisplayName(runtimeBranding.displayName ?? '');
         const parsedLogo = parseRuntimeBrandLogoDataUrl(runtimeBranding.logoDataUrl ?? '');
@@ -204,19 +213,23 @@ export function useSystemSettingsState({
         setReportBrandLogoBase64('');
         setReportBrandLogoFormat('');
       }
+      loadedSettings = 'branding';
     } catch (runtimeBrandingError) {
       logger.warn('Failed to load runtime branding', runtimeBrandingError);
     }
   };
 
   const initializeSystemSettingsState = async () => {
+    const load = ++latestLoad;
+    const isLatest = () => load === latestLoad;
     if (!sessionCanReadSystemSettings()) {
-      await loadReadOnlyRuntimeDisplay();
+      await loadReadOnlyRuntimeDisplay(isLatest);
       return;
     }
 
     try {
       const systemSettings = await SettingsAPI.getSystemSettings();
+      if (!isLatest()) return;
       applyPVEPollingSeconds(
         typeof systemSettings.pvePollingInterval === 'number'
           ? systemSettings.pvePollingInterval
@@ -229,6 +242,7 @@ export function useSystemSettingsState({
       setAllowEmbedding(systemSettings.allowEmbedding ?? false);
       setAllowedEmbedOrigins(systemSettings.allowedEmbedOrigins || '');
       setWebhookAllowedPrivateCIDRs(systemSettings.webhookAllowedPrivateCIDRs || '');
+      savedPublicURL = (systemSettings.publicURL || '').trim();
       setPublicURL(systemSettings.publicURL || '');
       setTemperatureMonitoringEnabled(
         typeof systemSettings.temperatureMonitoringEnabled === 'boolean'
@@ -241,9 +255,13 @@ export function useSystemSettingsState({
         systemSettings.enableProxmoxGuestDockerInventory ?? false,
       );
       setTelemetryEnabled(systemSettings.telemetryEnabled ?? true);
-      setReportBrandDisplayName(systemSettings.reportBranding?.displayName ?? '');
-      setReportBrandLogoBase64(systemSettings.reportBranding?.logoBase64 ?? '');
-      setReportBrandLogoFormat(systemSettings.reportBranding?.logoFormat ?? '');
+      // Branding stays editable while access is unknown, so a retry can find an
+      // edit to it here.
+      if (loadedSettings !== 'branding' || !hasUnsavedChanges()) {
+        setReportBrandDisplayName(systemSettings.reportBranding?.displayName ?? '');
+        setReportBrandLogoBase64(systemSettings.reportBranding?.logoBase64 ?? '');
+        setReportBrandLogoFormat(systemSettings.reportBranding?.logoFormat ?? '');
+      }
 
       if (typeof systemSettings.backupPollingEnabled === 'boolean') {
         setBackupPollingEnabled(systemSettings.backupPollingEnabled);
@@ -300,9 +318,11 @@ export function useSystemSettingsState({
       if (systemSettings.envOverrides) {
         setEnvOverrides(systemSettings.envOverrides);
       }
+      loadedSettings = 'system';
     } catch (error) {
       logger.error('Failed to load settings', error);
-      await loadReadOnlyRuntimeDisplay();
+      if (!isLatest()) return;
+      await loadReadOnlyRuntimeDisplay(isLatest);
     }
 
     if (isHostedModeEnabled() || !sessionCanReadSystemSettings()) {
@@ -333,8 +353,38 @@ export function useSystemSettingsState({
     }
   };
 
+  let savedPublicURL = '';
+  // Saving sends every field, so until the saved values have loaded it would
+  // replace them with this form's defaults.
+  let loadedSettings: 'none' | 'branding' | 'system' = 'none';
+  // Sessions without access to system settings can only edit branding.
+  const hasLoadedSystemSettings = () =>
+    loadedSettings === 'system' ||
+    (loadedSettings === 'branding' && !sessionCanReadSystemSettings());
+  // Only the newest load may fill the form. A slow answer to an earlier one
+  // would otherwise replace what a retry has loaded since.
+  let latestLoad = 0;
+
   const saveSettings = async () => {
     const initiatingTab = activeTab();
+    const pulseURL = publicURL().trim();
+    if (getSettingsTabSaveBehavior(initiatingTab) === 'system' && !hasLoadedSystemSettings()) {
+      notificationStore.error(SETTINGS_NOT_LOADED_MESSAGE);
+      return;
+    }
+    if (
+      initiatingTab === 'system-network' &&
+      pulseURL &&
+      pulseURL !== savedPublicURL &&
+      !envOverrides().publicURL &&
+      !isCompletePulseURL(pulseURL)
+    ) {
+      // Agent install commands are built from this address and fail without it.
+      notificationStore.error(
+        'The Pulse URL must be a full address starting with http:// or https://, for example https://pulse.example.com',
+      );
+      return;
+    }
     try {
       if (getSettingsTabSaveBehavior(initiatingTab) === 'system') {
         const brandingPayload = {
@@ -380,30 +430,23 @@ export function useSystemSettingsState({
             allowEmbedding: allowEmbedding(),
             allowedEmbedOrigins: allowedEmbedOrigins(),
             webhookAllowedPrivateCIDRs: webhookAllowedPrivateCIDRs(),
-            publicURL: publicURL(),
+            publicURL: pulseURL,
             reportBranding: brandingPayload,
           });
+          savedPublicURL = pulseURL;
           await loadRuntimeBranding();
         }
       }
 
-      const isNetworkTab = initiatingTab === 'system-network';
-      notificationStore.success(
-        isNetworkTab
-          ? 'Settings saved successfully. Service restart may be required for network changes.'
-          : 'Settings saved successfully.',
-      );
+      notificationStore.success('Settings saved successfully.');
       setHasUnsavedChanges(false);
 
       // Saving an update channel changes the comparison being requested.
       // Replace the old channel's cached verdict with a fresh check.
       if (initiatingTab === 'system-updates') await checkForUpdates();
 
-      if (isNetworkTab) {
-        setTimeout(() => {
-          window.location.reload();
-        }, 3000);
-      }
+      // The status carries the address that copied agent commands use.
+      if (initiatingTab === 'system-network') await loadSecurityStatus();
     } catch (error) {
       notificationStore.error(
         getSystemSettingsSaveErrorMessage(error instanceof Error ? error.message : undefined),
@@ -710,6 +753,7 @@ export function useSystemSettingsState({
     reportBrandLogoFormat,
     setReportBrandLogoFormat,
     telemetryEnabledLocked,
+    telemetryLockEnvVar,
     savingTelemetry,
     handleTelemetryEnabledChange,
     telemetryPreview,
@@ -749,6 +793,7 @@ export function useSystemSettingsState({
     backupIntervalSelectValue,
     backupIntervalSummary,
     initializeSystemSettingsState,
+    hasLoadedSystemSettings,
     saveSettings,
     checkForUpdates,
     handleInstallUpdate,

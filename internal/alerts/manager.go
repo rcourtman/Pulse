@@ -48,9 +48,10 @@ type Manager struct {
 	config                     AlertConfig
 	activeAlerts               map[string]*Alert
 	// Complete package generations must not interleave their reconciliation.
-	packageSyncMu    sync.Mutex
-	packageChecks    map[string]packageCheck // protected by mu, never persisted
-	activeAlertAlias map[string]string
+	packageSyncMu      sync.Mutex
+	packageChecks      map[string]packageCheck // protected by mu, never persisted
+	packageSyncStarted time.Time               // protected by packageSyncMu
+	activeAlertAlias   map[string]string
 	// activeRecoveryState is a lock-independent projection of activeAlerts.
 	// Lifecycle emission can run while m.mu is held, so durable-store failure
 	// recovery must never reacquire m.mu to produce the JSON recovery mirror.
@@ -156,6 +157,7 @@ type unifiedIncidentTracker struct {
 	unifiedIncidentConfirmations map[string]int       // Track consecutive provider-incident observations before activation
 	unifiedIncidentFirstSeen     map[string]time.Time // Preserve the first confirmed observation as lifecycle start
 	unifiedIncidentRecoveries    map[string]int       // Track consecutive healthy observations before provider-incident recovery
+	unifiedIncidentTrackingSince time.Time            // Alerts last seen before this were restored and not read again yet
 }
 
 func newUnifiedIncidentTracker() unifiedIncidentTracker {
@@ -163,6 +165,7 @@ func newUnifiedIncidentTracker() unifiedIncidentTracker {
 		unifiedIncidentConfirmations: make(map[string]int),
 		unifiedIncidentFirstSeen:     make(map[string]time.Time),
 		unifiedIncidentRecoveries:    make(map[string]int),
+		unifiedIncidentTrackingSince: time.Now(),
 	}
 }
 

@@ -13,6 +13,7 @@ import {
   getNodeModalTestResultPresentation,
   type NodeModalFormData,
 } from '@/utils/nodeModalPresentation';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 import {
   buildClusterEndpointOverridesPayload,
@@ -162,6 +163,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
     return authType === 'token' && setupMode !== 'manual' ? setupMode : null;
   };
   const quickSetupCommandReady = () => quickSetupBootstrap() !== null;
+  const quickSetupUrl = () => quickSetupBootstrap()?.response.url ?? '';
 
   const quickSetupExpiryLabel = () => {
     const expiry = quickSetupExpiry();
@@ -285,7 +287,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
 
     const cacheKey = quickSetupCacheKey(type, backupPerms);
     const cached = quickSetupBootstrap();
-    const nowUnix = Date.now() / 1000;
+    const nowUnix = getServerNow() / 1000;
     if (cached && cached.cacheKey === cacheKey && cached.response.expires > nowUnix) {
       setQuickSetupTokenHint(cached.response.tokenHint);
       setQuickSetupExpiry(cached.response.expires);
@@ -910,6 +912,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
     quickSetupExpiryLabel,
     guidedSetupMode,
     quickSetupCommandReady,
+    quickSetupUrl,
     quickSetupOutdated,
     quickSetupTokenHint,
     setAgentInstallEnableCommands,

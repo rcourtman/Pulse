@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/bootstrap"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 )
 
 func TestShowBootstrapTokenUsesBootstrapExitOnMissingToken(t *testing.T) {
@@ -43,6 +45,35 @@ func TestShowBootstrapTokenPrintsToken(t *testing.T) {
 
 	if !strings.Contains(output, "test-token") {
 		t.Fatalf("output = %q", output)
+	}
+	if strings.Contains(output, `"level":"debug"`) || strings.Contains(output, "looking for encryption key") {
+		t.Fatalf("expected clean CLI output without debug log lines, got: %q", output)
+	}
+}
+
+func TestShowBootstrapTokenKeepsInternalLogsOutOfTheWay(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PULSE_DATA_DIR", dir)
+	if _, err := bootstrap.Persist(dir, "test-token", time.Now().UTC()); err != nil {
+		t.Fatalf("Persist: %v", err)
+	}
+
+	var logs bytes.Buffer
+	oldLogger, oldLevel := log.Logger, zerolog.GlobalLevel()
+	log.Logger = zerolog.New(&logs)
+	zerolog.SetGlobalLevel(zerolog.TraceLevel)
+	defer func() {
+		log.Logger = oldLogger
+		zerolog.SetGlobalLevel(oldLevel)
+	}()
+
+	captureOutput(t, func() { ShowBootstrapToken(&BootstrapDeps{}) })
+
+	if logs.Len() != 0 {
+		t.Fatalf("logs printed around the token: %s", logs.String())
+	}
+	if zerolog.GlobalLevel() != zerolog.TraceLevel {
+		t.Fatalf("global log level not restored: %s", zerolog.GlobalLevel())
 	}
 }
 

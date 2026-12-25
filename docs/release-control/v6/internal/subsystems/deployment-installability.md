@@ -125,12 +125,12 @@ performed by these registered installer tests.
 ### Removal refusals distinguish retained files from running services
 
 A missing saved URL with collector credentials refuses before stopping or
-disabling services, and says so. Failure to confirm server removal occurs after
-the applicable service stop/disable steps; its error must retain that ordering,
-state that retained credentials/service files do not establish running
-monitoring, and disclose that no automatic restart was attempted. Recovery
-requires trusted connectivity and reconciliation of the same-instance record
-and stopped/disabled service state before another removal attempt.
+disabling services, and says so. So does a saved plain HTTP URL to another
+machine, because the removal request is never sent there. Failure to confirm
+server removal occurs after the applicable service stop/disable steps; its
+error must say the agent was stopped, was not restarted, and kept its files and
+token. Both print how to finish by hand: remove the machine in Pulse, move the
+named token files aside, run the uninstall again.
 
 The existing Unix state fixture checks both refusal stages without changing
 its synthetic files. `TestAgentInstalledRemovalSavedTransport` exercises the
@@ -155,6 +155,15 @@ download architecture, and retain synthetic installed files unchanged. Separate
 real-CLI removal controls bind saved CA/pin and exact server confirmation to
 confined teardown; service/process doubles are not native acceptance.
 
+### Agent installer refuses hosts that cannot run a service
+
+`scripts/install.sh` checks for a usable service manager before it downloads or
+replaces anything, and exits 14 with "Nothing was changed" when there is none.
+systemd counts only when it is running, not when just its tools are installed.
+Failed preflight checks are named in text output as well as in the JSON events,
+and a failed download separates certificate problems from an unreachable
+address. The monitoring summary is printed only by an install or update.
+
 ### Agent installer completion retains failed startup
 
 The shared Unix agent completion path must return service-start failure exit
@@ -172,6 +181,14 @@ checks the production verification/completion/JSON chain, caller exit, both
 health-check modes, existing authentication refusal and synthetic state
 preservation. Confined observation doubles are not native service acceptance
 or proof of the cause of a reported offline host.
+
+### Agent installer completion works for plain LAN HTTP servers
+
+`scripts/install.sh` cannot use the authenticated registration lookup when the
+Pulse URL is non-loopback HTTP or has an unverified certificate. It then takes
+the result from the installed agent's local listener and log, so a delivered
+report completes the install and a rejected token exits 18 (`auth_rejected`)
+instead of reporting success. No token is sent for this check.
 
 ### Served agent installers publish as a complete script bundle
 
@@ -1299,7 +1316,11 @@ best-effort reload exception. Runtime paths are checked as a complete set before
 deletion: unresolved, root, equal or overlapping configuration paths (including
 symlinked parents) stop rather than consume recovery state in the runtime phase.
 The menu retains its separate data/account choices; `--uninstall` retains its
-existing full-removal intent. Account-removal failure is incomplete, not an
+existing full-removal intent. `--uninstall` and `--reset` name what they delete
+and ask for confirmation on a terminal before touching any unit or file; only an
+explicit yes proceeds, and a cancelled run exits nonzero. With no terminal, or with input and output both
+redirected, they proceed without asking so automation keeps working.
+`TestRootInstallAsksBeforeDeletingData` covers both entries. Account-removal failure is incomplete, not an
 ignored success. Configuration/credentials are deleted last, after applicable
 runtime, local legacy, reload, account and log work succeeds. Any earlier failure
 retains that configuration and stops; previously removed runtime files are not
@@ -1675,28 +1696,28 @@ installed acceptance obligations remain separate.
 
 ### Report intake remains safe without unreleased documentation
 
-The bug and prerelease report forms carry their collection and attachment
-precautions in the form itself. A branch-tip troubleshooting link must not be
-needed to understand the advice for an installed release. Keep live API and
-guest-agent checks distinct from downloading an already displayed result;
+The bug form carries its collection and attachment precautions in the form
+itself, in the visible introduction. It stays short: specialist questions live
+in `docs/ISSUE_TRIAGE.md` for a maintainer to ask when a report needs one. A
+branch-tip troubleshooting link must not be needed to understand the advice for
+an installed release. Keep live API and guest-agent checks distinct from downloading an already displayed result;
 never request another run during backup freeze/thaw or an unresponsive-host
 incident merely to file a report. Existing observations and the original
 sequence remain valid evidence.
 
-Both forms require local privacy review even for exports labelled sanitized,
-and warn against attaching credentials, session cookies, secret URLs, private
+The bug and feature forms require local privacy review even for exports labelled
+sanitized, and warn against attaching credentials, session cookies, secret URLs, private
 host/network or personal details, configuration files and raw request exports.
 Removing or pinning a documentation link must not remove those precautions or
-turn evidence fields into mandatory live checks. The existing optional
-attachment fields are `logs` in the bug form and `evidence` in the prerelease
-form; their common label is "Logs, screenshots, or diagnostics". The form
-parsing controls in
+turn evidence fields into mandatory live checks. The bug form's optional
+attachment field is `logs`, labelled "Logs, screenshots, or diagnostics". The
+form parsing controls in
 `scripts/release_control/release_promotion_policy_test.py` and the existing
 community intake tests preserve this installed-version-safe behaviour; they
 are source checks, not native diagnostic, guest-thaw or release acceptance.
 
 The connected report-form regression in
-`frontend-modern/src/utils/__tests__/docsLinks.test.ts` also checks both forms
+`frontend-modern/src/utils/__tests__/docsLinks.test.ts` also checks the bug form
 for self-contained safety/privacy text and rejects candidate or branch-tip
 documentation links. Repository documentation drift and issue-triage controls
 retain their independent intake and runtime-link checks.
@@ -2760,6 +2781,11 @@ the content-free scope and receiver/client rollout boundary visible. The note
 is source disclosure, not a release qualification or permission to deploy.
 `whatsNewModel.test.ts` verifies the notice and rollout limits remain in the
 post-update packet. Existing exact-candidate release gates remain unchanged.
+
+The Helm chart's default `strategy.type` is `Recreate`: two Pulse pods must
+never run on one data volume during an upgrade. An operator's explicit
+`RollingUpdate` still applies. A release first installed by Helm 4 with an older
+chart needs `--server-side=false` once for this change (`docs/KUBERNETES.md`).
 
 ## Canonical Files
 
@@ -4991,6 +5017,8 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+The agent installer's APT check option only gives permission to look. Its output and the release notes say that checks install nothing, and that installing from Pulse also needs remote commands on that machine. Release notes describe Software updates as an optional Preview, never as an upgrade warning.
+
 ### Unreleased notes: Patrol updates and Patrol without AI (24 December 2026)
 
 `docs/releases/RELEASE_NOTES_UNRELEASED.md` lists scheduled updates by Patrol as a Pro
@@ -5031,6 +5059,14 @@ The experiment adds no installer dependency, network access or service.
 The next release including local APT consent must include the APT change from RELEASE_NOTES_UNRELEASED.md. Preserve the default-off upgrade warning, the Settings > Infrastructure path and the local restart instructions. The next release including the VM memory alert change must likewise carry its warning that some Proxmox VMs stop sending memory alerts, and the Alerts > Thresholds > Proxmox path to keep them.
 
 The v6.12.0 notes must also carry "What moved in v6.12.0" from the same file: Actions inside Alerts, the Availability tab hidden until a first check, Patrol's everyday checks starting for installs that use AI, and the five-minute wait for CPU and critical temperature alerts. `whatsNewModel.test.ts` keeps these in the upgrade notes the app shows.
+
+### Failed imports and updates say why (24 December 2026)
+
+`HandleApplyUpdate` in `internal/api/updates.go` names the step a quick failure stopped at,
+from the manager's status, and points to the server log. What an update downloads, checks,
+installs and rolls back is unchanged. Proof: `internal/api/updates_test.go`.
+
+The same notes must say, in a level-three section that names the release, that updating an agent older than v6.11.0 turns its APT checks off and how to turn them back on. As plain paragraphs that text never reached the published notes.
 
 The same notes must carry "Readings and alerts that may change", and any merge that shifts a reading or raises new alerts adds its line there. Keep it under Upgrade notes: What's New drops a top-level heading it does not recognise.
 
@@ -10298,6 +10334,30 @@ coverage, suppression, fail-safe handling, and readiness payload output.
 `go.mod` and `go.sum` add pure-Go `github.com/miekg/dns v1.1.73` for native DNS
 resolution checks (`A`, `AAAA`, `CNAME`, `TXT`, `MX`, `NS`, `SRV`, `PTR` over
 UDP or TCP) with `CGO_ENABLED=0` static build compatibility preserved.
+
+### Server installer completion and failure output (24 December 2026)
+
+systemd reports a `Type=simple` service active as soon as its process exists.
+After the active readback, `start_pulse` therefore compares `NRestarts` and
+`MainPID` across five seconds, looks once more if they changed, and fails when
+Pulse is still being restarted, before any completion marker or success message. An unreadable counter is not a failure. When the journal
+shows the port is taken, the output names the effective port and the drop-in
+that changes it. `current_frontend_port` reads the data directory's `.env`,
+then the unit's effective environment, so drop-ins are honoured.
+
+`install_dependencies` leaves apt alone when every tool is present, does not
+stop on a failed index refresh, and prints apt's own error when the packages
+cannot be installed. `build_printed_management_command` never repeats an
+install-time `--version`; a prerelease version prints `--rc`.
+
+### Container data folder errors (24 December 2026)
+
+`docker-entrypoint.sh` prints the change that fixes it when the data directory
+is mounted read-only, or when a container started with `--user` cannot write to
+it. It never refuses to run: one-off commands work without writing, and a
+server that cannot start still exits by itself. Root's permission error is
+ignored, because a root-squashed network share can be writable by the pulse user.
+`TestDockerEntrypointExplainsAnUnwritableDataDir` covers the messages.
 
 ### Release notes can open Summary (24 December 2026)
 

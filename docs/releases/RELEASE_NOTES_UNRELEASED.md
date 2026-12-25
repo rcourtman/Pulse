@@ -2,14 +2,14 @@
 
 ## Highlights
 
-- **New in Preview: Software updates.** See pending package updates and container image changes in one place. Package update checks are optional: you turn them on or off for each Linux machine with one command. Checks never install packages.
+- **New in Preview: Software updates.** See pending package updates and container image changes in one place, with security updates marked. Serious holes in common software are now found faster than ever, many of them with the help of AI, so knowing which machines are behind matters more than it used to. That is why this page exists. Checks are optional: you turn them on or off for each Debian or Ubuntu machine with one command, and they never install anything. If you also allow remote commands on a machine, you can install its updates from the page, one machine at a time, after you confirm. You can get an alert when security updates are waiting. For now only alpha and beta builds show the page.
 - **Patrol can keep machines and containers updated (Pro).** Choose which ones and when. Patrol installs one at a time, checks for 15 minutes that everything still works, and stops and tells you if something broke. **Update now** starts it straight away. It is off until you turn it on. See [the Patrol guide](../AI.md#let-patrol-install-updates).
 - A VM no longer sends a memory alert only because Proxmox counts its cached memory as used.
 - **New in Preview: Summary.** One page that says what needs you, worst first, then shows each system as a card with its load and what runs on it, plus backups, checks, disk health and the fullest storage. Alpha and beta builds show it at the left of the navigation. The Map has moved there too: open **Summary**, then **Map**. Links to `/map` still work. To open Pulse on Summary, choose **Make this my start page**.
 
 ## Breaking changes
 
-Earlier Linux agents checked for pending APT updates automatically. **Upgrading the agent turns these checks off by default.** Other monitoring continues. A missing package count means the current count is unknown.
+**Updating a Linux agent older than v6.11.0 turns its package update checks (APT) off by default.** Other monitoring continues. The upgrade notes say how to turn them back on.
 
 **Some Proxmox VMs stop sending memory alerts.** Without the QEMU guest agent or a Pulse agent, Pulse has only Proxmox's memory reading for a VM, and that reading can count cached memory as used. Pulse no longer alerts on it. Windows VMs keep their alerts if the QEMU guest agent has reported that they run Windows. An alert already open on such a reading closes by itself, usually about 15 minutes after the upgrade.
 
@@ -17,9 +17,12 @@ Earlier Linux agents checked for pending APT updates automatically. **Upgrading 
 
 Open **Alerts > Thresholds > Proxmox** to see which VMs send no memory alerts. To get alerts for them, set up the QEMU guest agent on a Linux VM or install a Pulse agent in it. To keep alerts on Proxmox's reading as before, turn on **Alert on Proxmox's reading** there.
 
-Open **Settings > Infrastructure > Package update checks (APT)** to review each agent. To turn checks on or off for a machine, copy the command shown there and run it on that machine. To make the change by hand, set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` or `PULSE_ENABLE_APT_UPDATE_CHECKS=false` in the agent's service environment and restart the agent.
+### Package update checks turn off when an older agent updates
 
-The agent uses local package lists, sends results to Pulse and any configured observers, and does not install updates. Remote commands can stay off. See [the agent guide](../UNIFIED_AGENT.md) for systemd instructions and the data included in each report.
+This applies if you come to v6.12.0 with Linux agents older than v6.11.0. Those agents checked for pending APT updates automatically. Newer ones wait until you allow it on each machine, so package counts disappear after the agent updates. A missing count means unknown, not zero.
+
+- **To turn checks on or off:** open **Settings > Infrastructure > Package update checks (APT)**, copy the command and run it as root on that machine. Without systemd, set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` or `PULSE_ENABLE_APT_UPDATE_CHECKS=false` in the agent's service environment and restart the agent.
+- **What the checks do:** the agent reads local package lists and sends the result to Pulse and any configured observers. The checks install nothing. Where remote commands are on, turning on the checks also lets Pulse install updates that someone confirmed or scheduled. See [the agent guide](https://github.com/rcourtman/Pulse/blob/v6.11.0/docs/UNIFIED_AGENT.md).
 
 ### Readings and alerts that may change
 
@@ -36,6 +39,8 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **Some Proxmox VMs stop sending memory alerts.** Pulse no longer alerts on a reading that can count cached memory as used. Open **Alerts → Thresholds → Proxmox** to see which VMs, or to keep the old behaviour.
 - **Reminders for an open alert may arrive twice as often.** Pulse skipped every second reminder while alert grouping was on. They now follow the cooldown in **Alerts → Schedule**. The update keeps your setting, which is 5 minutes if you never changed it. Raise it if you want fewer. New installs start at one hour.
 - **Port checks show faster response times.** Earlier times included about 250 ms of Pulse's own waiting.
+- **Some disks may read a few points fuller.** Pulse left out space that the filesystem holds back, so a disk could show 91% in a table while its alert said 93%. Both now show the higher figure. The alert has not changed.
+- **Kubernetes may list different pods that need attention.** Failed attempts of a Job that later completed are no longer shown. Once the Kubernetes agent has updated, a pod stuck while being deleted counts too, and stuck pods say why.
 - **Some alerts are worded differently.** For containers, "exited with code 137" replaces "is Exited (137) 4 minutes ago". TrueNAS alerts no longer contain HTML tags. Update any filter or automation that matches the old text.
 
 ### What moved in v6.12.0
@@ -52,7 +57,7 @@ This release makes updates safer, but the version you already run carries out th
 - **Containers with about 1 GB of memory:** an update started inside Pulse can still freeze the container. Follow the [low-memory update steps](https://github.com/rcourtman/Pulse/blob/v6.11.0/docs/AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host) instead.
 - **Pulse data inside `/opt/pulse`:** do not use **Roll back** while v6.11.0 or earlier is running. It can delete your settings and history. The usual `/etc/pulse` folder is not affected.
 - **Slow connections:** an update that takes more than about 5 minutes to download can fail, which leaves the old version running. Update once with the server installer.
-- **Docker hosts:** let the Pulse agent update before you update containers from Pulse. An older agent that stops halfway can lose the container it was updating.
+- **Docker hosts:** let the Pulse agent update before you update containers from Pulse. The new agent restores most containers that an older agent left half updated. If one is still stopped, start it by hand.
 - **Agents that stay on an old version:** run the command from **Agent Doctor** once on that machine. This applies mostly to Windows and to Linux agents that use the privileged helper.
 
 ### Sign-in and permission changes in v6.12.0

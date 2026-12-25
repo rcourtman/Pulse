@@ -991,3 +991,31 @@ func TestNetdataMemoryGraphsAreReadInMebibytes(t *testing.T) {
 		t.Fatalf("bytes were converted: available = %d, ARC = %d", system.MemoryAvailableBytes, system.ARCSizeBytes)
 	}
 }
+
+// A bridge, bond or VLAN carries the same traffic as the ports under it.
+func TestNetworkTotalDoesNotCountStackedInterfacesTwice(t *testing.T) {
+	rate := func(in, out float64) map[string]any {
+		return map[string]any{"received_bytes_rate": in, "sent_bytes_rate": out}
+	}
+	for _, tc := range []struct {
+		name       string
+		interfaces map[string]any
+		in, out    float64
+	}{
+		{"SCALE bridge", map[string]any{"eno1": rate(1000, 500), "br0": rate(990, 495)}, 1000, 500},
+		{"SCALE bond and VLAN", map[string]any{"eno1": rate(600, 300), "eno2": rate(400, 200), "bond0": rate(1000, 500), "vlan20": rate(700, 100)}, 1000, 500},
+		{"only stacked interfaces reported", map[string]any{"bond0": rate(1000, 500)}, 1000, 500},
+	} {
+		got := parseSystemTelemetry(map[string]any{"interfaces": tc.interfaces}, 2, time.Now())
+		if got.NetInRate != tc.in || got.NetOutRate != tc.out {
+			t.Errorf("%s: in=%v out=%v, want %v and %v", tc.name, got.NetInRate, got.NetOutRate, tc.in, tc.out)
+		}
+	}
+
+	const at = 1789000000
+	graph := func(id string, bits float64) trueNASReportingGetDataResponse {
+		return trueNASReportingGetDataResponse{Name: "interface", Identifier: id, Legend: []string{"rx", "tx"}, Start: at, End: at, Step: 10, Data: []any{[]any{bits, bits}}}
+	}
+	history := parseSystemMetricHistory([]trueNASReportingGetDataResponse{graph("lagg0", 8000), graph("igb0", 4000), graph("igb1", 4000), graph("bridge1", 8000)})
+	assertCOREPoint(t, history.NetInRate, 0, at, 1000)
+}

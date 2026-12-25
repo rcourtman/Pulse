@@ -46,8 +46,10 @@ describe('SetupWizard', () => {
 
   it('routes first-run setup through the completion handoff before infrastructure install', () => {
     const onComplete = vi.fn();
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 
     render(() => <SetupWizard onComplete={onComplete} />);
+    expect(scrollTo).not.toHaveBeenCalled();
 
     expect(
       screen.getByText('Step indicator 0:Unlock server > Security > First source'),
@@ -56,6 +58,9 @@ describe('SetupWizard', () => {
     expect(
       screen.getByText('Step indicator 1:Unlock server > Security > First source'),
     ).toBeInTheDocument();
+
+    // Each step opens at its heading, not where the last step's button was.
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 0 });
 
     fireEvent.click(screen.getByRole('button', { name: 'Security complete' }));
     expect(

@@ -2773,7 +2773,7 @@ func TestInstallSHChecksDiskHeadroomBeforeDownload(t *testing.T) {
 
 	for _, needle := range []string{
 		`json_event "preflight" "disk_ok" "Sufficient disk space for agent install"`,
-		`json_event "preflight" "disk_low"`,
+		`preflight_failure "disk_low"`,
 	} {
 		if !strings.Contains(script, needle) {
 			t.Fatalf("install.sh preflight-only mode missing disk headroom reporting: %s", needle)
@@ -4118,6 +4118,55 @@ func TestInstallSHUsesCanonicalFreeBSDAgentTeardown(t *testing.T) {
 	for _, needle := range required {
 		if !strings.Contains(script, needle) {
 			t.Fatalf("install.sh missing canonical FreeBSD teardown contract: %s", needle)
+		}
+	}
+}
+
+// Installs and updates rewrite the SysV script, so a machine's own settings,
+// such as its package check choice, live in /etc/default.
+func TestInstallSHSysVScriptReadsLocalSettings(t *testing.T) {
+	t.Parallel()
+	content, err := os.ReadFile(repoFile("scripts", "install.sh"))
+	if err != nil {
+		t.Fatalf("read install.sh: %v", err)
+	}
+	const opening = `if [ -r "/etc/default/$NAME" ]; then`
+	_, rest, found := strings.Cut(string(content), opening)
+	body, _, closed := strings.Cut(rest, "\nfi\n")
+	if !found || !closed {
+		t.Fatal("install.sh no longer reads /etc/default/pulse-agent")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "pulse-agent"), []byte("PULSE_ENABLE_APT_UPDATE_CHECKS=true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := strings.ReplaceAll("NAME=pulse-agent\n"+opening+body+"\nfi\n", "/etc/default", dir) +
+		`sh -c 'printf %s "$PULSE_ENABLE_APT_UPDATE_CHECKS"'`
+	output, err := exec.Command("sh", "-c", script).CombinedOutput()
+	if err != nil || string(output) != "true" {
+		t.Fatalf("the agent would not see the setting: %q, %v", output, err)
+	}
+}
+
+// Removing the agent also removes the choice to check for package updates, so
+// a later install starts with checks off.
+func TestInstallSHUninstallRemovesThePackageCheckChoice(t *testing.T) {
+	t.Parallel()
+	content, err := os.ReadFile(repoFile("scripts", "install.sh"))
+	if err != nil {
+		t.Fatalf("read install.sh: %v", err)
+	}
+	_, uninstall, found := strings.Cut(string(content), "\nif [[ \"$UNINSTALL\" == \"true\" ]]; then")
+	uninstall, _, closed := strings.Cut(uninstall, "\nfi\n")
+	if !found || !closed {
+		t.Fatal("install.sh has no uninstall section")
+	}
+	for _, needle := range []string{
+		`rm -f "/etc/systemd/system/${AGENT_NAME}.service.d/zz-pulse-apt-checks.conf"`,
+		`rm -f /etc/needrestart/conf.d/pulse-agent.conf`,
+	} {
+		if !strings.Contains(uninstall, needle) {
+			t.Errorf("uninstall leaves something behind: missing %s", needle)
 		}
 	}
 }
@@ -6651,7 +6700,7 @@ func TestInstallSHOfflineInstallerAndUninstallUseAuthenticatedLifecycleTransport
 		`verify_download_signature "$installer_tmp" "$installer_signature"`,
 		`collector-uninstall`,
 		`run_collector_lifecycle_command "${uninstall_args[@]}"`,
-		`Pulse did not durably confirm collector removal; local credentials and service files were retained.`,
+		`Pulse did not confirm the removal, so the agent's files and saved token were kept.`,
 	} {
 		if !strings.Contains(script, required) {
 			t.Fatalf("installer lifecycle transport contract missing %q", required)
@@ -7455,7 +7504,7 @@ func TestCheckDockerEnvironmentUsesConfiguredImageAndDocs(t *testing.T) {
 		t.Fatalf("expected docker environment check to exit non-zero:\n%s", out)
 	}
 	got := string(out)
-	if !strings.Contains(got, "docker run -d -p 7655:7655 example/pulse-enterprise:latest") {
+	if !strings.Contains(got, "docker run -d -p 7655:7655 -v pulse_data:/data --name pulse --restart unless-stopped example/pulse-enterprise:latest") {
 		t.Fatalf("docker guidance missing configured image repo:\n%s", got)
 	}
 	if !strings.Contains(got, "https://github.com/example/pulse-fork/blob/v9.9.9/docs/DOCKER.md") {
@@ -7569,7 +7618,7 @@ printf 'Data: %s\n' "$PULSE_DATA_DIR"
 	}
 }
 
-func TestBuildPrintedManagementCommandPreservesForcedVersion(t *testing.T) {
+func TestBuildPrintedManagementCommandDropsInstallTimeVersion(t *testing.T) {
 	t.Parallel()
 	script := `
 		GITHUB_REPO="rcourtman/Pulse"
@@ -7590,11 +7639,12 @@ func TestBuildPrintedManagementCommandPreservesForcedVersion(t *testing.T) {
 	if len(lines) != 2 {
 		t.Fatalf("expected 2 commands, got %d:\n%s", len(lines), out)
 	}
-	if got := lines[0]; got != "/bin/update --version v1.2.3" {
-		t.Fatalf("update command missing version pin: %s", lines[0])
+	// A pinned update command would reinstall the same version forever.
+	if got := lines[0]; got != "/bin/update" {
+		t.Fatalf("update command = %q, want no version pin", got)
 	}
-	if got := lines[1]; got != "/bin/update --version v1.2.3 --reset" {
-		t.Fatalf("reset command missing version pin: %s", lines[1])
+	if got := lines[1]; got != "/bin/update --reset" {
+		t.Fatalf("reset command = %q, want no version pin", got)
 	}
 }
 
@@ -8172,6 +8222,62 @@ func TestInstallSHRegistrationRetryWindowOutlastsFirstReportCycle(t *testing.T) 
 	}
 }
 
+// TestInstallSHUsesAgentReportOutcomeWhenServerLookupCannotRun covers a Pulse
+// server on plain LAN HTTP: the lookup refuses that address, so every install
+// used to wait 30 seconds, warn, and call a rejected token a success.
+func TestInstallSHUsesAgentReportOutcomeWhenServerLookupCannotRun(t *testing.T) {
+	t.Parallel()
+	functions := extractInstallShellFunction(t, "agent_report_delivery_state") + "\n" +
+		extractInstallShellFunction(t, "verify_agent_server_registration_with_retry")
+	const (
+		delivered = `pulse_agent_destination_delivery_up{destination="primary",module="host",role="primary"} 1`
+		failing   = `pulse_agent_destination_delivery_up{destination="primary",module="host",role="primary"} 0`
+		observer  = `pulse_agent_destination_delivery_up{destination="second",module="host",role="observer"} 1`
+		started   = `{"level":"info","message":"Starting Pulse Unified Agent"}`
+		rejected  = `{"level":"error","endpoint":"/api/agents/agent/report","status_code":401,"message":"rejected"}`
+		configErr = `{"level":"warn","endpoint":"/api/agents/agent/a/config","status_code":403}`
+	)
+	for _, tc := range []struct {
+		name, healthURL string
+		metrics, log    []string
+		want            string
+	}{
+		{"delivered", "http://127.0.0.1:9191/readyz", []string{delivered}, []string{rejected, started}, "rc=0"},
+		{"rejected", "http://127.0.0.1:9191/readyz", []string{failing}, []string{started, rejected}, "rc=2"},
+		{"rejection from an earlier run", "http://127.0.0.1:9191/readyz", []string{failing}, []string{rejected, started}, "rc=1"},
+		{"only an observer delivered", "http://127.0.0.1:9191/readyz", []string{failing, observer}, []string{started, configErr}, "rc=1"},
+		{"server proof required", "", []string{delivered}, []string{started, rejected}, "rc=1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			metrics := filepath.Join(dir, "metrics")
+			log := filepath.Join(dir, "agent.log")
+			for path, lines := range map[string][]string{metrics: tc.metrics, log: tc.log} {
+				if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			script := fmt.Sprintf(`set -o pipefail
+PULSE_URL=http://192.168.1.10:7655
+AGENT_NAME=pulse-agent
+AGENT_LOG_FILE=%q
+curl() { [[ "${!#}" == http://127.0.0.1:9191/metrics ]] && cat %q; }
+journalctl() { return 1; }
+sleep() { :; }
+verify_agent_server_registration() { return 1; }
+`, log, metrics) + functions + fmt.Sprintf(`
+rc=0
+verify_agent_server_registration_with_retry "" %q || rc=$?
+echo "rc=$rc"
+`, tc.healthURL)
+			out, err := exec.Command("bash", "-c", script).CombinedOutput()
+			if err != nil || strings.TrimSpace(string(out)) != tc.want {
+				t.Fatalf("got %q (%v), want %s", out, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestInstallSHRejectedCredentialPreventsSuccessfulCompletion(t *testing.T) {
 	t.Parallel()
 	completeFlow := extractInstallShellFunction(t, "complete_installation_flow")
@@ -8403,13 +8509,62 @@ func TestInstallSHWarnAgentTokenRejectedIsActionable(t *testing.T) {
 		t.Fatalf("bash: %v\n%s", err, out)
 	}
 	for _, needle := range []string{
-		"rejected this agent's API token",
-		"Re-run the full agent install command",
-		"mint a fresh token",
+		"rejected this agent's token",
+		"Create a new token in Pulse",
+		"run the install command",
 	} {
 		if !strings.Contains(string(out), needle) {
 			t.Fatalf("warn_agent_token_rejected missing %q:\n%s", needle, out)
 		}
+	}
+}
+
+// TestInstallSHChecksServiceManagerBeforeInstalling covers plain containers:
+// the installer used to download and install the binary, then fail or leave a
+// half-finished install because nothing could run the service.
+func TestInstallSHChecksServiceManagerBeforeInstalling(t *testing.T) {
+	t.Parallel()
+	content, err := os.ReadFile(repoFile("scripts", "install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if check, download := strings.Index(string(content), "\nrequire_supported_service_manager\n"),
+		strings.Index(string(content), "TMP_BIN=$(mktemp)"); check < 0 || check > download {
+		t.Fatal("service manager check does not run before the download")
+	}
+	fn := extractInstallShellFunction(t, "require_supported_service_manager")
+	for _, tc := range []struct {
+		name, tools string
+		dirs        []string
+		want        string
+	}{
+		{"systemd running", "systemctl", []string{"/run/systemd/system"}, "supported"},
+		{"systemd not running", "systemctl", []string{"/etc/init.d"}, "systemd is installed but not running"},
+		{"OpenRC", "rc-service", []string{"/etc/init.d"}, "supported"},
+		{"SysV", "", []string{"/etc/init.d"}, "supported"},
+		{"none", "", nil, "No supported service manager found"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			for _, dir := range tc.dirs {
+				if err := os.MkdirAll(filepath.Join(root, dir), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rooted := fn
+			for _, prefix := range []string{"/usr/", "/etc/", "/sbin/", "/run/"} {
+				rooted = strings.ReplaceAll(rooted, " "+prefix, " "+root+prefix)
+			}
+			script := fmt.Sprintf(`OS=linux TRUENAS=false EXIT_PREFLIGHT_FAILED=14 TOOLS=%q
+command() { [[ " $TOOLS " == *" $2 "* ]]; }
+systemctl() { return 1; }
+fail() { echo "$1"; exit "$2"; }
+`, tc.tools) + rooted + "\nrequire_supported_service_manager\necho supported\n"
+			out, err := exec.Command("bash", "-c", script).CombinedOutput()
+			if (err == nil) != (tc.want == "supported") || !strings.Contains(string(out), tc.want) {
+				t.Fatalf("got %q (%v), want %q", out, err, tc.want)
+			}
+		})
 	}
 }
 
@@ -8737,6 +8892,9 @@ func TestInstallSHLeastPrivilegeProfilesKeepCollectorBinaryRootOwned(t *testing.
 			root := t.TempDir()
 			stateDir := filepath.Join(root, "state")
 			binary := filepath.Join(root, "bin", "pulse-agent")
+			if err := os.Mkdir(stateDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
 			trace := filepath.Join(root, "operations")
 			script := `
 		set -euo pipefail
@@ -8899,6 +9057,41 @@ func TestInstallSHTypedPrivilegeHelperUpdateFilesystemBoundary(t *testing.T) {
 		if !strings.Contains(script, required) {
 			t.Fatalf("install.sh missing typed helper update boundary %q", required)
 		}
+	}
+}
+
+// On a first install the service account must own its state directory before
+// the update quarantine is made inside it, or the agent cannot save anything.
+func TestInstallSHLeastPrivilegeFirstInstallCreatesCollectorOwnedState(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	state := filepath.Join(root, "pulse-agent")
+	script := `
+set -euo pipefail
+LEAST_PRIVILEGE_USER=pulse-agent PRIVILEGED_HELPER_ENABLED=true ENABLE_DOCKER=false
+EXIT_GENERAL=1 EXIT_MISSING_ARGS=16
+STATE_DIR="` + state + `" INSTALL_DIR="` + root + `"
+: > "$INSTALL_DIR/pulse-agent-binary"; BINARY_NAME=pulse-agent-binary
+fail() { printf '%s\n' "$1" >&2; exit "$2"; }
+id() { return 0; }
+chown() { [[ -e "${!#}" ]] && printf 'chown %s\n' "$*"; }
+install() { printf 'install %s\n' "$*"; mkdir "${!#}"; }
+` + extractInstallShellFunction(t, "provision_least_privilege_user") + `
+provision_least_privilege_user
+echo again
+provision_least_privilege_user
+`
+	out, err := exec.Command("bash", "-c", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("provision the service account: %v\n%s", err, out)
+	}
+	first, second, _ := strings.Cut(string(out), "again\n")
+	create := "install -d -o pulse-agent -g pulse-agent -m 0700 " + state + "\n"
+	if !strings.HasPrefix(first, create) || !strings.Contains(first, "chown -R pulse-agent:pulse-agent "+state) {
+		t.Fatalf("first install did not create the state directory for the service account:\n%s", first)
+	}
+	if strings.Contains(second, "install ") {
+		t.Fatalf("an existing state directory was created again:\n%s", second)
 	}
 }
 
@@ -11079,5 +11272,31 @@ echo "$COMMAND_AUTHORITY/$ENABLE_COMMANDS"
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// The copied install command runs the preflight in plain text, so a failure has
+// to name its reason there too.
+func TestAgentPreflightNamesFailureInPlainText(t *testing.T) {
+	cmd := exec.Command("bash", repoFile("scripts", "install.sh"), "--url", "http://127.0.0.1:1", "--insecure",
+		"--state-dir", t.TempDir(), "--preflight-only", "--non-interactive")
+	out, err := cmd.CombinedOutput()
+	if err == nil || strings.Count(string(out), "[ERROR] Cannot reach Pulse at http://127.0.0.1:1.") != 1 || strings.Contains(string(out), `{"phase"`) {
+		t.Fatalf("plain-text preflight failure is unclear: %v\n%s", err, out)
+	}
+}
+
+func TestAgentPreflightNamesLowDiskOnce(t *testing.T) {
+	bin := t.TempDir()
+	df := "#!/bin/sh\nprintf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/x 100 99 1 99%% /\\n'\n"
+	if err := os.WriteFile(filepath.Join(bin, "df"), []byte(df), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("bash", repoFile("scripts", "install.sh"), "--url", "http://127.0.0.1:1", "--insecure",
+		"--state-dir", t.TempDir(), "--preflight-only", "--non-interactive")
+	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	out, err := cmd.CombinedOutput()
+	if err == nil || strings.Count(string(out), "[ERROR] Not enough free disk space") != 1 {
+		t.Fatalf("low disk space was not named exactly once: %v\n%s", err, out)
 	}
 }

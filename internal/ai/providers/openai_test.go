@@ -182,6 +182,56 @@ func TestOpenAIClient_ChatStream_RetriesTransientStartupError(t *testing.T) {
 	assert.Equal(t, "ok", content)
 }
 
+// The OpenCode gateway answers Go plan completions that carry no session ID
+// with HTTP 400 MissingSessionID (#7409).
+func TestOpenAIClient_OpenCodeGatewayGetsSessionID(t *testing.T) {
+	const goPlanURL = "https://opencode.ai/inference/go/openai/v1"
+	var sessions []string
+	gateway := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		session := r.Header.Get("x-opencode-session")
+		sessions = append(sessions, session)
+		assert.Equal(t, "Pulse", r.Header.Get("User-Agent"))
+		status, contentType := http.StatusOK, "application/json"
+		body := `{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}`
+		if session == "" {
+			status = http.StatusBadRequest
+			body = `{"type":"error","error":{"type":"MissingSessionID","message":"Request is missing x-opencode-session"}}`
+		} else if r.Header.Get("Accept") == "text/event-stream" {
+			contentType = "text/event-stream"
+			body = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n" +
+				"data: [DONE]\n"
+		}
+		return &http.Response{
+			StatusCode: status,
+			Header:     http.Header{"Content-Type": []string{contentType}},
+			Body:       io.NopCloser(strings.NewReader(body)),
+		}, nil
+	})}
+	client := NewOpenAIClient("sk-test", "openai:m", goPlanURL, 0)
+	client.client, client.streamClient = gateway, gateway
+
+	request := ChatRequest{Messages: []Message{{Role: "user", Content: "Hi"}}}
+	_, err := client.Chat(context.Background(), request)
+	require.NoError(t, err)
+	require.NoError(t, client.ChatStream(context.Background(), request, func(StreamEvent) {}))
+	require.Len(t, sessions, 2)
+	assert.Equal(t, sessions[0], sessions[1], "one client keeps one session")
+	assert.NotEqual(t, sessions[0], NewOpenAIClient("sk-test", "openai:m", goPlanURL, 0).gatewaySessionID)
+
+	for _, target := range []string{
+		openaiAPIURL,
+		"https://openrouter.ai/api/v1/chat/completions",
+		"http://localhost:8080/v1/chat/completions",
+		"https://opencode.ai.example.com/v1/chat/completions",
+		"https://example.com/opencode.ai/v1/chat/completions",
+	} {
+		req := httptest.NewRequest(http.MethodPost, target, nil)
+		NewOpenAIClient("sk-test", "openai:m", target, 0).applyProviderHeaders(req)
+		assert.Empty(t, req.Header.Get("x-opencode-session"), target)
+		assert.Empty(t, req.Header.Get("User-Agent"), target)
+	}
+}
+
 func TestNewOpenAIClient_StreamTimeouts(t *testing.T) {
 	// The waits for the stream to start (response headers, first chunk) honor
 	// the configured request timeout: local backends hold headers during model

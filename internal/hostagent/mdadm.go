@@ -2,6 +2,7 @@ package hostagent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
@@ -44,8 +46,7 @@ var (
 	}
 	resolveMdadmBinary    = resolveMdadmPath
 	mdadmRunCommandOutput = func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, name, args...)
-		return cmd.Output()
+		return boundedexec.Output(ctx, name, args...)
 	}
 )
 
@@ -130,6 +131,12 @@ func listArrayDevices(_ context.Context) ([]string, error) {
 // every md device the kernel currently exposes.
 func listMDStatArrays(_ context.Context) ([]agentshost.RAIDArray, error) {
 	output, err := readProcMDStat()
+	if errors.Is(err, os.ErrNotExist) {
+		// The file appears with the md module, which stays unloaded after a
+		// reboot once the last array is gone. That is an empty inventory, not
+		// a failed read (#7015).
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}

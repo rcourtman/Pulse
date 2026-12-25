@@ -241,6 +241,7 @@ type ConfigHandlers struct {
 	recentAutoRegMutex       sync.Mutex
 	autoRegisterMutex        registrationGate
 	registrationLookup       func(context.Context, string) ([]string, error)
+	registrationLookups      registrationLookups
 	tenantReloadMutex        sync.Mutex
 	autoRegReloadMutex       sync.Mutex
 	lastAutoRegReload        map[string]time.Time
@@ -945,8 +946,10 @@ func classifyConnectionTestError(err error) string {
 		return "Authentication failed (HTTP 401). Verify the username with realm (for example root@pam) or API token ID and secret."
 	case containsAny("server gave http response to https client", "malformed http response", "first record does not look like a tls handshake"):
 		return "Protocol mismatch. Proxmox endpoints require https:// (for example https://host:8006 for PVE or :8007 for PBS)."
-	case containsAny("x509", "certificate", "tls:", "unknown authority", "fingerprint mismatch", "handshake failure", "bad certificate"):
-		return "TLS certificate verification failed. Keep verification enabled. Check the hostname and trust chain. Verify pins independently."
+	case containsAny("fingerprint mismatch"):
+		return "This server's certificate does not match the SSL Fingerprint. It may have been renewed. Check the new fingerprint on the server itself before you change it here."
+	case containsAny("x509", "certificate", "tls:", "unknown authority", "handshake failure", "bad certificate"):
+		return "Pulse does not trust this server's certificate. On the server, run pvenode cert info (not the pve-root-ca.pem entry) or proxmox-backup-manager cert info, and paste its SHA-256 into SSL Fingerprint."
 	case containsAny("connection refused"):
 		return "Connection refused. Verify the host address and port (Proxmox VE uses 8006, PBS uses 8007) and confirm the service is running."
 	case containsAny("deadline exceeded", "timed out", "i/o timeout"):
@@ -1852,7 +1855,7 @@ func findPreferredIP(interfaces []proxmox.NodeNetworkInterface, referenceIP net.
 var (
 	detectPVEClusterContext      = defaultDetectPVECluster
 	validatePVEClusterNode       = validateNodeAPI
-	fetchTLSFingerprint          = tlsutil.FetchFingerprint
+	fetchTLSFingerprint          = tlsutil.FetchFingerprintContext
 	verifyAutoRegisterCredential = defaultVerifyAutoRegisterCredential
 )
 
@@ -1863,11 +1866,11 @@ func (h *ConfigHandlers) detectPVEClusterContext(ctx context.Context, clientConf
 	return detectPVEClusterContext(ctx, clientConfig, nodeName, existingEndpoints)
 }
 
-func (h *ConfigHandlers) fetchTLSFingerprint(host string) (string, error) {
+func (h *ConfigHandlers) fetchTLSFingerprint(ctx context.Context, host string) (string, error) {
 	if h != nil && h.fetchTLSFingerprintFn != nil {
 		return h.fetchTLSFingerprintFn(host)
 	}
-	return fetchTLSFingerprint(host)
+	return fetchTLSFingerprint(ctx, host)
 }
 
 func (h *ConfigHandlers) verifyAutoRegisterCredential(ctx context.Context, nodeType string, clientCfg proxmox.ClientConfig) error {
@@ -1896,7 +1899,7 @@ func ConfigureAutoRegisterNetworkDependencies(
 		}
 	}
 	if fingerprint != nil {
-		fetchTLSFingerprint = fingerprint
+		fetchTLSFingerprint = func(_ context.Context, host string) (string, error) { return fingerprint(host) }
 	}
 	return func() {
 		detectPVEClusterContext = previousDetect

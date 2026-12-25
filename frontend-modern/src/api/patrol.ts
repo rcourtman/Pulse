@@ -435,12 +435,21 @@ export interface PatrolUpdateSchedule {
   timezone: string;
   /** Install only with a backup this recent. 0 does not ask for one. */
   backup_days: number;
+  /** Set on the one that gets updates before the others with these hours do. */
+  first?: boolean;
 }
 
 export interface PatrolUpdatePlan extends PatrolUpdateSchedule {
   revision: number;
-  /** Set after an update failed. Saving the schedule again carries on. */
+  /** Set after an update failed, until someone lets Patrol carry on. */
   stopped?: boolean;
+  /** Why nothing gets installed, for as long as that lasts. */
+  held?: {
+    since: string;
+    summary: string;
+    /** The cause is a failed update on something else, so nothing is wrong here. */
+    by_other?: boolean;
+  };
   last_run?: {
     at: string;
     state: 'installed' | 'checked' | 'skipped' | 'running' | 'failed';
@@ -506,10 +515,12 @@ export async function savePatrolUpdates(
   resourceId: string,
   schedule: PatrolUpdateSchedule,
   revision: number,
+  /** Go on after Patrol stopped, on what is there now. */
+  carryOn = false,
 ): Promise<PatrolUpdateView> {
   return apiFetchJSON<PatrolUpdateView>('/api/ai/patrol/updates', {
     method: 'PUT',
-    body: JSON.stringify({ ...schedule, resource_id: resourceId, revision }),
+    body: JSON.stringify({ ...schedule, resource_id: resourceId, revision, carry_on: carryOn }),
     headers: { 'Content-Type': 'application/json' },
   });
 }
@@ -1242,6 +1253,9 @@ export interface PatrolRunRecord {
   triage_skipped_llm?: boolean;
   ai_analysis?: string;
   input_tokens?: number;
+  // Prompt-cache tokens, counted apart from input_tokens.
+  cache_creation_input_tokens?: number;
+  cache_read_input_tokens?: number;
   output_tokens?: number;
   tool_calls?: ToolCallRecord[];
   tool_call_count: number;

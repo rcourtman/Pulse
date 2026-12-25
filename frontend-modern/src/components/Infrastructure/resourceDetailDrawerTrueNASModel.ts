@@ -369,6 +369,8 @@ const buildTrueNASStorageSections = (
     row('Kind', storageKindLabel(storage)),
     // A pool states its state in its health card; a dataset here.
     pool ? null : stateRow,
+    // Normal for a replica, so it is stated here and never flagged.
+    row('Read-only', resource.tags?.includes('state:readonly') ? 'Yes' : null),
     wrapRow('Pool', asString(storage.pool) ?? asString(resource.parentName)),
     wrapRow('Path', asString(storage.path)),
     row('Protection', storageProtectionLabel(storage.protection)),

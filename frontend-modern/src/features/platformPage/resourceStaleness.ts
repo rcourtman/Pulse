@@ -6,7 +6,7 @@ import {
   hasUnrelatedImpairedSourceFor,
 } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
-import { buildProviderStaleNotice } from '@/utils/truenasDatasetState';
+import { buildProviderStaleNotice, resolveTrueNASSourceEntry } from '@/utils/truenasDatasetState';
 
 export { hasUnrelatedImpairedSourceFor };
 
@@ -302,7 +302,9 @@ export const getPlatformResourceStaleNotice = (
   const providerLabel = platform === 'truenas' ? 'TrueNAS' : 'vCenter';
   const sourceEntry =
     platform === 'truenas'
-      ? (resource.sourceStatus?.truenas ?? getResourceSourceStatus(resource, 'truenas'))
+      ? resolveTrueNASSourceEntry(
+          resource.sourceStatus?.truenas ?? getResourceSourceStatus(resource, 'truenas'),
+        )
       : (resource.sourceStatus?.vmware ??
         resource.sourceStatus?.['vmware-vsphere'] ??
         getResourceSourceStatus(resource, 'vmware-vsphere'));

@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { StorageRecord } from '@/features/storageBackups/models';
 import {
   asStorageAlertRecord,
-  EMPTY_STORAGE_ALERT_STATE,
+  getAlertStorageId,
   getStorageRecordAlertResourceIds,
-  mergeStorageAlertRowState,
 } from '@/features/storageBackups/storageAlertState';
 import { getStorageAlertForecastDaysToFull } from '@/features/storageBackups/storageRowAlertPresentation';
 import type { Alert } from '@/types/api';
@@ -41,42 +40,11 @@ describe('storageAlertState', () => {
     expect(asStorageAlertRecord(null)).toEqual({});
   });
 
-  it('merges alert row state without losing severity or acknowledgement semantics', () => {
-    expect(
-      mergeStorageAlertRowState(
-        {
-          ...EMPTY_STORAGE_ALERT_STATE,
-          hasAlert: true,
-          alertCount: 1,
-          severity: 'warning',
-          acknowledgedCount: 1,
-          hasAcknowledgedOnlyAlert: true,
-          headline: 'Over 85% usage limit',
-          headlineCompact: 'Over 85%',
-        },
-        {
-          ...EMPTY_STORAGE_ALERT_STATE,
-          hasAlert: true,
-          alertCount: 2,
-          severity: 'critical',
-          hasUnacknowledgedAlert: true,
-          unacknowledgedCount: 2,
-          headline: 'Full within a day',
-          headlineCompact: 'Full <1d',
-        },
-      ),
-    ).toEqual({
-      hasAlert: true,
-      alertCount: 3,
-      severity: 'critical',
-      hasUnacknowledgedAlert: true,
-      unacknowledgedCount: 2,
-      acknowledgedCount: 1,
-      hasAcknowledgedOnlyAlert: false,
-      // The more severe side explains the row.
-      headline: 'Full within a day',
-      headlineCompact: 'Full <1d',
-    });
+  it('gives a storage the alerts of the ZFS pool and devices inside it', () => {
+    const storageIdOf = (resourceId: string) => getAlertStorageId({ resourceId } as Alert);
+    expect(storageIdOf('lab-pve1-local-zfs/zfs-pool:rpool')).toBe('lab-pve1-local-zfs');
+    expect(storageIdOf('lab-pve1-local-zfs/zfs-pool:rpool/device:sdb2')).toBe('lab-pve1-local-zfs');
+    expect(storageIdOf('pbs-1/archive')).toBe('pbs-1/archive');
   });
 
   it('derives storage alert candidate ids canonically', () => {

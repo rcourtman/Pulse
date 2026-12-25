@@ -1,4 +1,5 @@
 import { createSignal, For, Index, Show } from 'solid-js';
+import { UpdateActions } from './UpdateActions';
 import { UpdateSetup } from './UpdateSetup';
 import { RecordOwnerLink } from '@/features/platformPage/RecordOwnerLink';
 import { matchingPackages, type UpdateCheck, type UpdateRow } from './model';
@@ -6,7 +7,12 @@ import { matchingPackages, type UpdateCheck, type UpdateRow } from './model';
 function PackageVersion(props: { pkg: ReturnType<typeof matchingPackages>[number] }) {
   return (
     <span class="grid gap-1 sm:grid-cols-3 sm:gap-4">
-      <span class="font-medium">{props.pkg.name}</span>
+      <span class="flex flex-wrap items-baseline gap-x-2 font-medium">
+        {props.pkg.name}
+        <Show when={props.pkg.security}>
+          <span class="text-xs font-medium text-amber-800 dark:text-amber-300">Security</span>
+        </Show>
+      </span>
       <span>
         <span class="text-muted">Installed </span>
         {props.pkg.installedVersion || 'unknown'}
@@ -67,15 +73,29 @@ function PackageVersions(props: {
           Version details unavailable for {omitted()} {omitted() === 1 ? 'package' : 'packages'}.
         </p>
       </Show>
+      <Show when={!props.check.problem && props.check.keptBack}>
+        {(count) => (
+          <p class="text-xs text-muted">
+            APT is holding back {count()} more. {count() === 1 ? 'It is' : 'They are'} pinned, still
+            being rolled out, or {count() === 1 ? 'needs' : 'need'} a new package, as new kernels
+            do. Install {count() === 1 ? 'it' : 'them'} on the machine itself.
+          </p>
+        )}
+      </Show>
     </>
   );
 }
+
+const refreshAdvice =
+  'APT compares against lists stored on the machine, and they need a regular refresh. Run “apt-get update” there, or set up unattended-upgrades to refresh them every day.';
 
 function CheckGuidance(props: { row: UpdateRow; check: UpdateCheck }) {
   const hint = () => {
     const { resource, guest } = props.row;
     const check = props.check;
+    if (check.caveat) return refreshAdvice;
     if (!check.problem) return;
+    if (check.report?.needsRepair && check.inspectionDetail) return check.inspectionDetail;
     if (check.source === 'Proxmox') {
       return resource.proxmox?.pendingUpdatesReason === 'permission_denied'
         ? 'Ask the Proxmox administrator to check the connection’s access to node updates. APT permission is separate.'
@@ -90,19 +110,21 @@ function CheckGuidance(props: { row: UpdateRow; check: UpdateCheck }) {
     if (agent?.identityConflict)
       return 'Resolve the shared agent identity before trusting a report for this machine.';
     if (check.coverage === 'unsupported')
-      return 'This agent can’t report APT updates on this system.';
+      return 'Pulse checks packages only on systems that use APT, such as Debian and Ubuntu.';
     if (check.coverage === 'disabled')
       return agent?.aptCheckState === 'disabled-after-upgrade'
         ? 'Older agents checked automatically. You can leave checks off or resume them on this machine.'
         : 'This agent won’t send an APT count or package versions while checks are off.';
     if (resource.status === 'offline' || agent?.stale)
       return 'Check the connection when this machine is online again.';
+    if (agent?.aptCheckState === 'enabled' && !agent.packageUpdates)
+      return 'APT checks are on. The first report arrives a few minutes after the agent starts.';
     if (check.coverage === 'missingPackages') {
-      if (agent?.aptCheckState === 'enabled')
-        return 'APT checks are allowed. Check that the agent is sending host reports.';
       if (agent?.agentId) return 'Check host monitoring and local APT permission on this agent.';
       return guest
-        ? 'Check for a Pulse agent inside this guest. The node’s package report doesn’t cover guests.'
+        ? resource.type === 'system-container'
+          ? 'Two ways to check this container: turn checks on for the agent on its Proxmox node, with remote commands, or run an agent inside it.'
+          : 'Run a Pulse agent inside this VM and turn checks on there. The node’s own report doesn’t cover its VMs.'
         : 'Check for a Pulse agent with host monitoring and local APT permission on this machine.';
     }
     if (agent?.packageUpdates?.error)
@@ -110,8 +132,7 @@ function CheckGuidance(props: { row: UpdateRow; check: UpdateCheck }) {
         check.inspectionDetail ??
         'Check the agent logs and local APT configuration. Remote commands can stay off.'
       );
-    if (check.count !== undefined && !check.aptRefreshMarkerAt && !check.metadataDetail)
-      return 'Check local lists and the agent version. Older agents may omit refresh times.';
+    if (check.count !== undefined) return refreshAdvice;
   };
   const showSetup = () => {
     const { coverage } = props.check;
@@ -164,26 +185,33 @@ function SourceDetails(props: { row: UpdateRow; check: UpdateCheck }) {
       </Show>
       <Show when={check().source === 'APT' && check().count !== undefined}>
         <Show
-          when={check().aptRefreshMarkerAt}
+          when={!check().fromNode}
           fallback={
             <p class="text-muted">
-              {check().metadataDetail ??
-                'The agent could not confirm when the local package lists were refreshed.'}
+              Checked by the agent on this container’s Proxmox node, against the lists inside the
+              container.
             </p>
           }
         >
-          {(when) => (
-            <p class="text-muted">
-              APT recorded a list refresh on{' '}
-              <time dateTime={new Date(when()).toISOString()}>
-                {new Date(when()).toLocaleString()}
-              </time>
-              . Some repositories may have failed to refresh.
-            </p>
-          )}
-        </Show>
-        <Show when={check().problem && check().aptRefreshMarkerAt}>
-          <p>Check the package lists on this machine before relying on this count.</p>
+          <Show
+            when={check().aptRefreshMarkerAt}
+            fallback={
+              <p class="text-muted">
+                {check().metadataDetail ??
+                  'The agent could not confirm when the local package lists were refreshed.'}
+              </p>
+            }
+          >
+            {(when) => (
+              <p class="text-muted">
+                APT recorded a list refresh on{' '}
+                <time dateTime={new Date(when()).toISOString()}>
+                  {new Date(when()).toLocaleString()}
+                </time>
+                . Some repositories may have failed to refresh.
+              </p>
+            )}
+          </Show>
         </Show>
       </Show>
       <CheckGuidance row={props.row} check={check()} />
@@ -216,6 +244,8 @@ export default function UpdateDetails(props: {
 }) {
   const resource = () => props.row.resource;
   const apt = () => props.row.checks.find((check) => check.source === 'APT');
+  const differs = () =>
+    new Set(props.row.checks.flatMap((check) => (check.problem ? [] : [check.count]))).size > 1;
   return (
     <Show
       when={props.expanded}
@@ -244,12 +274,13 @@ export default function UpdateDetails(props: {
             name={props.row.name}
           />
         </div>
-        <Show when={props.row.conflict}>
+        <Show when={differs()}>
           <p>
-            Compare the check times and confirm the package count on the machine before planning
-            updates.
+            Proxmox also counts updates that need a new package, so its number can be higher than
+            the agent’s.
           </p>
         </Show>
+        <UpdateActions row={props.row} />
         <Show when={apt()}>
           {(check) => <PackageVersions check={check()} matches={props.matches} />}
         </Show>

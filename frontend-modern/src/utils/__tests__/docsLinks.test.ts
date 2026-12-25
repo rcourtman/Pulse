@@ -144,6 +144,10 @@ describe('docsLinks', () => {
         expect(shipped).toContain(
           "Delivery failures return `400` with JSON `error`, optional `detail`, and the queue classifier's `failureClass`.",
         );
+        // An agent must be able to tell "DNS is slow" from "not registered".
+        expect(shipped.replace(/\s+/g, ' ')).toContain(
+          'do not resolve within 10 seconds, the answer is HTTP `503` and nothing changes',
+        );
         expect(shipped).toContain('`meta.collection`');
         expect(shipped).toContain('"backups_disabled"');
         expect(shipped).toContain('"datastores_disabled"');
@@ -748,6 +752,7 @@ describe('docsLinks', () => {
     expect(shippedAPIReference).toBe(apiReference);
     expect(apiReference).toContain('## 📱 Relay / Pulse Mobile (retiring 31 March 2027)');
     expect(apiReference).not.toContain('Mobile Remote Access');
+    expect(apiReference).toContain('when `PULSE_TELEMETRY` or `DO_NOT_TRACK` locks it');
     const availability = apiReference.split('`POST /api/availability-history`')[1].split('\n')[0];
     expect(availability).toContain('Ranges are not plan-limited');
     expect(availability).not.toContain('402');
@@ -766,6 +771,8 @@ describe('docsLinks', () => {
     const updates = apiReference.split('- `PUT /api/ai/patrol/updates`')[1].split('\n- `')[0];
     expect(updates).toContain('permission to approve and');
     expect(updates).toContain('Returns `402` without Pro');
+    expect(updates).toContain('Send `carry_on` as `true` to let it go on');
+    expect(updates).toContain('Set `first` on the one');
     const updateNow = apiReference.split('- `POST /api/ai/patrol/updates`')[1].split('\n- `')[0];
     expect(updateNow).toContain('permission to approve and');
     expect(updateNow).toContain('Returns `402` without Pro');
@@ -884,6 +891,7 @@ describe('docsLinks', () => {
     const shipped = readFileSync(path.join(frontendRoot, 'public', 'docs', 'API.md'), 'utf8');
     const setup = apiReference.split('### Setup Script URL')[1].split('### Auto-Register')[0];
     expect(shipped).toBe(apiReference);
+    expect(apiReference).toContain('"targetName": "web-42"');
     expect(setup).toContain('identical credential-free commands');
     expect(setup).toContain('`downloadURL` equals the tokenless `url`');
     expect(setup).toContain('paste the token only at its prompt');
@@ -1130,7 +1138,7 @@ describe('docsLinks', () => {
     runtimeDocsLinkScanTimeoutMs,
   );
 
-  it('ships the Patrol cost preview and model guidance contract', () => {
+  it('ships the Patrol cost preview, model guidance and address probe contracts', () => {
     const apiReference = readFileSync(path.join(repoRoot, 'docs', 'API.md'), 'utf8');
     const shippedApiReference = readFileSync(
       path.join(frontendRoot, 'public', 'docs', 'API.md'),
@@ -1140,6 +1148,8 @@ describe('docsLinks', () => {
       expect(reference).toContain('`GET /api/ai/patrol/cost-preview`');
       expect(reference).toContain('`GET /api/ai/patrol/model-guidance`');
       expect(reference).toContain('recommended schedule');
+      expect(reference).toContain('explicit default port narrows probing');
+      expect(reference).toContain('Any other explicit port is tried for all five.');
       // A saved secret stays with the address it was entered for.
       expect(reference).toContain('Stored secrets are only kept for the same address');
       expect(reference).toContain('The stored password is only kept for the same address');

@@ -73,6 +73,8 @@ interface GuestDrawerHistoryChartConfig {
   label: string;
   unit: string;
   color: string;
+  /** Byte series recorded with this percentage; the readout quotes it, the chart does not draw it. */
+  amountMetric?: string;
 }
 
 export interface GuestDrawerHistoryGroupConfig {
@@ -210,7 +212,13 @@ export const GUEST_DRAWER_HISTORY_GROUPS: GuestDrawerHistoryGroupConfig[] = [
     unit: '%',
     series: [
       { metric: 'cpu', label: 'CPU', unit: '%', color: '#8b5cf6' },
-      { metric: 'memory', label: 'Memory', unit: '%', color: '#f59e0b' },
+      {
+        metric: 'memory',
+        label: 'Memory',
+        unit: '%',
+        color: '#f59e0b',
+        amountMetric: 'memoryused',
+      },
       { metric: 'disk', label: 'Disk', unit: '%', color: '#10b981' },
     ],
   },
@@ -442,10 +450,14 @@ export const buildGuestDrawerHistoryBandPath = (
 export const getGuestDrawerHistoryValueLabel = (
   points: readonly AggregatedMetricPoint[],
   unit: string,
+  /** Byte amounts by time. A time without one keeps its percentage alone. */
+  amounts?: ReadonlyMap<number, number>,
 ): string => {
   const latest = points[points.length - 1];
   if (!latest) return '-';
-  return formatHistoryChartTooltipValue(latest.value, unit);
+  const value = formatHistoryChartTooltipValue(latest.value, unit);
+  const amount = amounts?.get(latest.timestamp);
+  return amount === undefined ? value : `${value} (${formatBytes(amount)})`;
 };
 
 export const getEffectiveHiddenHistoryMetrics = (

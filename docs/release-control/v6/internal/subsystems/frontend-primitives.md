@@ -2004,6 +2004,9 @@ squeezing the figures out of the card. `DisksCard.test.tsx` covers both
 readings and SharedPrimitives.guardrails.test.ts pins the branch and the drawer
 wiring.
 
+A mount listed without capacity, such as a ZFS pool whose `zpool` is stuck, reads
+"Usage unavailable" with no percentage and no bar.
+
 ### Retained RAID state
 
 RaidCard takes the same optional `lastKnownReason`, and the machine drawer
@@ -2103,7 +2106,9 @@ this disclosure in completed action reviews at desktop and narrow widths.
 Disk I/O presentation preserves each observed direction independently. Shared
 formatting renders a missing rate as a dash and measured idle as numeric zero.
 Partial observations cannot form a complete throughput total for sorting or
-comparison. Machines column preferences must preserve an explicit user choice
+comparison. When `diskIO.measuredBy` is `agent`, the VM's Disk I/O chart says so
+in visible text and the Workloads cells say so in their tooltip; the label
+describes the latest reading, not the stored points. Machines column preferences must preserve an explicit user choice
 across the first reload, including default-hidden migrations. Final-source
 browser proof covers Docker host details, Machines column selection and tooltip
 focus/dismissal at desktop, intermediate and narrow widths.
@@ -2384,6 +2389,11 @@ or a live/retained fallback. Pointer and keyboard inspection use the same
 single-time rule, and leaving inspection restores that default. Each panel owns
 its own timestamp. Only a panel with no stored observations may show explicitly
 qualified current, last-known or unknown-freshness fallback values.
+Proxmox guest Memory readouts also quote the recorded `memoryused`
+bytes (`amountMetric`) in the legend, its reserved width and the slider text.
+The amount must share the percentage's exact timestamp; without one the
+percentage stands alone, never an amount derived from the current memory size.
+The axis, line, band, peak and alert labels stay in percent.
 `GuestDrawerHistory.readout.test.tsx` verifies the default, fallback transition,
 zero, panel independence, inspection, refresh and access-denial boundaries;
 the existing pointer and sparse controls preserve dated interaction and geometry.
@@ -4159,6 +4169,11 @@ not a replacement status card, CTA band, or page-local nested card.
    if the shell exposes a shortcut hint, it must name an actual key chord,
    otherwise the hint must remain unset so the shared `SearchInput` renders no
    shortcut chip.
+   The unsaved changes bar for system settings belongs to
+   `frontend-modern/src/components/Settings/SettingsPageShell.tsx`, after the
+   panel in document order and pinned to the foot of the scroll area above the
+   phone navigation bar. Save must stay in view from any scroll position, and
+   text fields mark the form changed on input, not only when they lose focus.
    Native select state belongs to the shared
    `frontend-modern/src/components/shared/FormSelect.tsx` primitive. It must
    apply controlled `value` props after options are mounted so settings panels
@@ -5749,6 +5764,12 @@ resolves late` in
 
 ## Current State
 
+The command palette offers Software updates only where `isFeatureAvailable('softwareUpdates')` shows the page. `ActionReviewDialog` takes an optional `confirmLabel`. With it, one press approves and runs the reviewed plan, and the label names what will happen. Without it, approving and running stay separate steps.
+
+`stores/patrolUpdates.ts` is the one source for what Patrol decided about an update. Software updates and the Docker table read it, so they share a request, and it asks only where somebody has an update schedule. `features/patrol/patrolUpdateHold.ts` owns the wording. While Patrol holds back, checks or has stopped an update, the page says why and links to Patrol, and its install button is secondary. The button stays available, because installing by hand is the person's own decision.
+
+When a package report has `needsRepair`, Software updates files the machine under unverified reports with the repair commands, whatever its count, and offers no install. A missing `needsRepair` says nothing about the package manager's health.
+
 Settings > Infrastructure shows optional package checks in a collapsed disclosure and on the individual agent. Local instructions for turning checks on and off remain available independently of the feature release stage. The shell shows no APT upgrade warning.
 
 - Unattended Pulse Pro Settings UI (2026-11-30): `UpdatesSettingsPanel`, `useSystemSettingsState`, `useSettingsSystemPanels`, `types/config.ts`, and `updatesPresentation.ts` now support activated Pulse Pro in-app overnight updates on Stable and Preview, track `autoUpdateProConsent` and `autoUpdateEnvLocked`, keep dormant Pro configs off until explicitly opted in, show Pulse Pro's built-in overnight schedule note when active, omit auto-update fields on unrelated saves under `PULSE_DISABLE_AUTO_UPDATE`, and explain `env_disabled`, `pro_not_activated`, and `binary_not_writable` states clearly.
@@ -6978,6 +6999,16 @@ too. Every read of the clock returns the wall clock; the 30-second tick only
 tells readers to re-read, so a cell that mounts between ticks never measures
 from a stale time and a timestamp from the last few seconds never reads as a
 future time.
+Times Pulse compares or sends follow the same clock. Memory freshness
+(`memoryObservation.ts`), the Patrol model check's age
+(`AIModelSelectionSection.tsx`, whose failed-check stamp in
+`useAISettingsState.ts` is server time too) and the discovery scan's age use
+`getServerNow` or `useRelativeTimeNow`, because a browser clock a few seconds
+slow turned fresh memory readings into "Freshness unknown". The server
+offset is ignored below 2.5 seconds, so memory accepts a reading up to 5 seconds
+ahead of the server clock; one further ahead still has no credible time.
+Memory presentation reads `useServerClockOffsetMs`, so rows drawn before the
+first server time are judged again when it arrives.
 Future times have their own formatter. `formatRelativeTime` is past-only: it
 reads a time ahead of `now` as "just now" (compact) or "0s ago", which is right
 for clock skew on something already observed and wrong for an expiry, a
@@ -7636,6 +7667,10 @@ route-path wiring, and command selection, and
 owns canonical command construction plus query normalization and filtering
 policy. Future command-palette work should extend those owners instead of
 pushing route construction or search policy back into the shared shell.
+From two characters on, the palette also lists up to eight monitored resources by
+name, VMID, address or exact tag, after the matching pages.
+`buildCommandPaletteResourceCommands` ranks them, and `buildResourcePagePath` says
+where each one opens.
 The palette search composes `SearchField` as an editable list-autocomplete
 combobox: DOM focus remains on the search input while arrow-key selection is
 exposed through `aria-activedescendant`, and the active listbox option remains
@@ -12536,3 +12571,37 @@ component changes. Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.
 `whatsNewModel.ts` accepts `/summary` as the page of a release note, only in builds that show
 Summary. The card, its link and its picture are unchanged. Proof:
 `components/__tests__/whatsNewModel.test.ts`.
+
+### Summary's fullest storage fits a phone (25 December 2026)
+
+A list that is a grid only from a breakpoint up still sets `grid-cols-1` below it. Without that
+the column takes its widest name's width, nothing truncates, and the readings leave the screen.
+
+Layout has no unit test here. The browser receipt recorded with this change measured it.
+
+### Failed imports and updates say why (24 December 2026)
+
+`stores/updates.ts` adds the server's explanation to its error toast for a refused (409) or
+stopped (500) update. Other failures, such as a proxy's error page, keep the general
+message. No primitive changed. Proof: `stores/__tests__/updates.test.ts`.
+
+### Ctrl+K lists the page a word names first (25 December 2026)
+
+`filterCommandPaletteCommands` puts entries that have the query as a whole keyword before those
+that only contain its letters, so Enter after "apt" opens Software updates and not the Map.
+
+Proof: `components/shared/__tests__/CommandPaletteModal.test.tsx`.
+
+### Usage telemetry locked by DO_NOT_TRACK (24 December 2026)
+
+The General settings telemetry row takes the name shown by its
+`EnvironmentLockBadge` from the settings state, so the badge reads
+`DO_NOT_TRACK` or `PULSE_TELEMETRY` according to which one locks the switch.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+The Proxmox node table shows a **Maintenance** badge beside the node name. On phones
+it is a spanner icon with the same accessible text, so the row stays one line high. The node drawer's Manage tab says that alerts are paused until
+maintenance ends in Proxmox. Both only report state and add no control. Proof:
+`features/proxmox/__tests__/ProxmoxNodesTable.test.tsx`,
+`components/Workloads/NodeDrawer.test.tsx`.

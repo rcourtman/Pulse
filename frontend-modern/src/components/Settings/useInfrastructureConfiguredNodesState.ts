@@ -376,7 +376,7 @@ export const useInfrastructureConfiguredNodesState = ({
       } else {
         await NodesAPI.addNode(nodeData as NodeConfig);
         await loadNodes();
-        notificationStore.success('Node added successfully');
+        notificationStore.success('Node saved. Pulse is connecting to it now.');
       }
 
       setShowNodeModal(false);

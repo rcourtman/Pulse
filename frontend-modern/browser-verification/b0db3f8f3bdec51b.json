@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "219f44efaf6faa30f8a3109ff368d278494d5735",
+  "verified_at": "2026-12-25T02:36:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "b09d7436f92c24b9d4d53d4680e8459c798da7730a25c6ea4f0d6bfab19d784c"
+  },
+  "routes": [
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Real server built from this parent with mock data, four machines",
+    "Removal confirmation after the first click names the machine and any Docker containers on it, unclipped and inside the window at every width",
+    "Light at 1440 pixels, dark at 1280 and 390, no horizontal overflow and no page errors"
+  ],
+  "interactions": [
+    "Opened a machine's actions menu and chose Remove from Pulse: the confirmation showed and nothing was deleted",
+    "Pressed Escape and reopened the menu: the confirmation had gone",
+    "Confirmed at 1440 pixels with the delete calls stubbed: one went to the agent and one to its saved details"
+  ]
+}

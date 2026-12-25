@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "base_sha": "9fdbb4d65a9a7ac88c8bffd835ce8483d62069b6",
+  "verified_at": "2026-12-25T02:53:56Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/components/Settings/DiagnosticsResultsPanel.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts",
+    "frontend-modern/src/components/Settings/useInfrastructureDiscoveryRuntimeState.ts",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts",
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx",
+    "frontend-modern/src/hooks/useUnifiedResources.ts",
+    "frontend-modern/src/types/api.ts",
+    "frontend-modern/src/types/resource.ts",
+    "frontend-modern/src/utils/memoryObservation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "3d3b98cb35686a35488075c495e99a2f3637f8b9b3ce5eeb8ceab05986a330dc",
+    "frontend-modern/src/components/Settings/DiagnosticsResultsPanel.tsx": "5cfa5db1cc2162f294065eb3fcac89dc26847adcd0fec8110837e20fede6dac7",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx": "4648bfc8c0e2a3aea7741a2eb6d88c081f58dfe04752bedeba193975d2ef3cd9",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts": "d1ac7a08a10a80050016495454a3cf080bb01b367a7206da376cd2b0b6c97158",
+    "frontend-modern/src/components/Settings/useInfrastructureDiscoveryRuntimeState.ts": "695dcfdf4491a630e14dbb997a8cc0570ff4cdf0dfccc493abeae42405ffe3b6",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts": "a999a92066caa25743f35ac8d6d1eb7cf96779f894fb0170f57bc24439452976",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts": "186ba7903d7d2857117fbd09bc87e09271e4d2eb838a6c18fa75c5103c37dc27",
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx": "c55706dfa2cd4953f00a38c02273c1834b55e99f7404b15765e4d528954b8a43",
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "c46f592ff5ebbb0df68e5e379453a7b905f39d9a0e42f44659d565b75e6a0220",
+    "frontend-modern/src/types/api.ts": "8e5b03692a531b5a9e2889700d0ce3ff0c4585048f9a68f9609129526a1aed7a",
+    "frontend-modern/src/types/resource.ts": "c847eb87eee5011696cbad02dada726c8e5abc60a149f8007b7b9eae894d67df",
+    "frontend-modern/src/utils/memoryObservation.ts": "6f604b29104e9c0a130588623ae3b4536b228ea36295d1bcbf6c33f45ebd3d1e"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/patrol",
+    "/patrol/activity",
+    "/actions?action=demo-action-install-updates",
+    "/settings/infrastructure",
+    "/settings/system-general",
+    "/settings/system-network",
+    "/settings/support/diagnostics",
+    "/settings/pulse-intelligence/provider",
+    "/settings/pulse-intelligence/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Joined branch served by the Go server. No page errors and no horizontal page overflow on the listed routes",
+    "Clock pass in mock mode at 1280 with the page clock exact and 5 s slow, and at 390 with it exact and 1 h fast. Some API answers were rewritten to carry times relative to the real time",
+    "Clock pass: memory readings current and memory>1 kept 834 guests, a 5 minute approval stayed visible, a snoozed finding stayed hidden, a scan 5 s old read Last scanned 5s ago, an action with a 10 minute expiry kept Reject, and a model check read last evaluated just now",
+    "Proxmox maintenance (throwaway sample data): badge on the node, and the maintenance notice on the drawer's Manage tab",
+    "Patrol history with stubbed counts of 16,000 new, 64,000 cached and 1,000 output: Technical details read 81,000 tokens",
+    "Diagnostics with no connections: PVE total 0 and PBS not configured, AI runtime disabled. With stubbed connections: one PVE online, one PBS online and one offline",
+    "Server started with DO_NOT_TRACK=1: the usage data switch is off and disabled, and its lock names DO_NOT_TRACK",
+    "System settings request aborted in the browser: network discovery said nothing was saved and sent no write",
+    "AI turned on with an Ollama address that refuses connections: a toast says it is on, then another says Pulse cannot use Ollama yet"
+  ],
+  "interactions": [
+    "Searched guests for memory>1",
+    "Suppressed an alert for 1 hour. The request, stopped in the browser, ended 60 real minutes later",
+    "Copied the Proxmox setup command twice in the Add dialog. A valid command was reused",
+    "Expanded a node in maintenance and opened its Manage tab",
+    "Opened Everything Patrol found, then History, a run and its Technical details",
+    "Ran diagnostics with and without connections",
+    "Tried to save a Pulse URL without http: the page explained why and sent nothing",
+    "Tried to turn usage data on through the settings API and got 409 naming DO_NOT_TRACK",
+    "Pressed Automatic scanning while the settings could not load",
+    "Turned Pulse Intelligence on"
+  ]
+}

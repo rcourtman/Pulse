@@ -1,12 +1,14 @@
 package ai
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	recoverymodel "github.com/rcourtman/pulse-go-rewrite/internal/recovery/model"
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
@@ -515,5 +517,129 @@ func TestPatrolLogDoesNotCallAStoppedContainerFineAgain(t *testing.T) {
 	h.round(5 * time.Minute)
 	if got := last(); got.Kind != PatrolLogChanged || got.Summary != "Not running." {
 		t.Fatalf("stopped: %+v", got)
+	}
+}
+
+func TestPatrolRoundNoticesAFailedBackup(t *testing.T) {
+	h := newRoundHarness(t, roundContainer())
+	postures, complete := map[string]recoverymodel.ProtectionPosture{}, true
+	h.patrol.SetBackupPostures(func(_ context.Context, ids []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+		if len(ids) != 1 || ids[0] != "pihole" {
+			t.Errorf("asked about %v", ids)
+		}
+		return postures, complete
+	})
+	look := func() PatrolRoundCheck {
+		h.round(patrolRoundInterval)
+		return h.check("pihole", PatrolRoundBackup)
+	}
+	if check := look(); check.State != PatrolRoundOK {
+		t.Fatalf("nothing known against it: %+v", check)
+	}
+	postures["pihole"] = recoverymodel.ProtectionPosture{State: recoverymodel.ProtectionStateAttention, Reason: recoverymodel.ProtectionReasonSourceFailed}
+	if check := look(); check.State != PatrolRoundAttention || check.Summary != "Its last backup failed. The last good one is 24 hours old." {
+		t.Fatalf("a failed backup: %+v", check)
+	}
+	// Not being able to look doesn't mean that it is over.
+	postures, complete = nil, false
+	if check := look(); check.State != PatrolRoundUnknown {
+		t.Fatalf("without the history: %+v", check)
+	}
+	postures, complete = map[string]recoverymodel.ProtectionPosture{"pihole": {State: recoverymodel.ProtectionStateExcluded, Reason: recoverymodel.ProtectionReasonExcluded}}, true
+	if check := look(); check.State != PatrolRoundOK || check.Summary != "You left it out of the backup checks." {
+		t.Fatalf("a guest that needs no backup: %+v", check)
+	}
+	if entries := h.patrol.Log(); len(entries) != 3 {
+		t.Fatalf("log: %+v", entries)
+	}
+	h.resources[0].Proxmox.LastBackup = time.Time{}
+	postures = map[string]recoverymodel.ProtectionPosture{"pihole": {Reason: recoverymodel.ProtectionReasonSourceFailed}}
+	if check := look(); check.Summary != "Its last backup failed, and Pulse can't see an earlier good one." {
+		t.Fatalf("none ever worked: %+v", check)
+	}
+}
+
+func TestPatrolRoundLeavesAloneWhatSomebodySetAside(t *testing.T) {
+	window := &ResourceOperatorStateMaintenanceWindow{}
+	for name, test := range map[string]struct {
+		state ResourceOperatorStateProjection
+		quiet bool
+		says  string
+	}{
+		"muted":            {ResourceOperatorStateProjection{MonitoringMode: "muted"}, true, "You muted this."},
+		"retired":          {ResourceOperatorStateProjection{LifecycleState: "retired"}, true, "You marked this as retired."},
+		"maintenance":      {ResourceOperatorStateProjection{MaintenanceWindow: window}, true, "This is in maintenance."},
+		"expected offline": {ResourceOperatorStateProjection{MonitoringMode: "expected_offline"}, true, "You expect this to be off."},
+		"normal":           {ResourceOperatorStateProjection{MonitoringMode: "normal", IntentionallyOffline: true}, false, ""},
+	} {
+		const id = "radarr"
+		running, broken := roundDocker("running", 0), roundDocker("restarting", 0)
+		running.ID, broken.ID, running.Status = id, id, unifiedresources.StatusOnline
+		h := newRoundHarness(t, running)
+		h.round(0)
+		var state *ResourceOperatorStateProjection
+		h.patrol.findings.SetResourceOperatorStateProvider(ResourceOperatorStateProviderFunc(func(asked string, _ time.Time) (ResourceOperatorStateProjection, bool) {
+			if state == nil || asked != id {
+				return ResourceOperatorStateProjection{}, false
+			}
+			return *state, true
+		}))
+		written := len(h.patrol.Log())
+
+		h.resources[0] = broken
+		state = &test.state
+		round := h.round(patrolRoundInterval)
+		if quiet := round.Attention == 0 && len(h.patrol.Log()) == written; quiet != test.quiet {
+			t.Errorf("%s: %d need somebody, log %+v", name, round.Attention, h.patrol.Log())
+		}
+		if check := h.check(id, PatrolRoundRunning); !strings.HasPrefix(check.Summary, test.says) {
+			t.Errorf("%s: %+v", name, check)
+		}
+
+		// What is still wrong afterwards is said then, once.
+		state = nil
+		h.round(patrolRoundInterval)
+		if round := h.round(patrolRoundInterval); round.Attention != 1 || len(h.patrol.Log()) != written+1 {
+			t.Errorf("%s, afterwards: %d need somebody, log %+v", name, round.Attention, h.patrol.Log())
+		}
+
+		// Setting it aside later neither ends the problem nor starts it again.
+		state = &test.state
+		h.round(patrolRoundInterval)
+		state = nil
+		if h.round(patrolRoundInterval); len(h.patrol.Log()) != written+1 {
+			t.Errorf("%s, set aside later: %+v", name, h.patrol.Log())
+		}
+	}
+}
+
+func TestPatrolRoundStillChecksWhatIsExpectedToBeOff(t *testing.T) {
+	state := ResourceOperatorStateProjection{MonitoringMode: "expected_offline"}
+	checks := []PatrolRoundCheck{{ID: PatrolRoundRunning, State: PatrolRoundNote}, {ID: PatrolRoundBackup, State: PatrolRoundAttention}}
+	h := newRoundHarness(t)
+	h.patrol.findings.SetResourceOperatorStateProvider(ResourceOperatorStateProviderFunc(func(string, time.Time) (ResourceOperatorStateProjection, bool) { return state, true }))
+	h.patrol.leaveAlone("vm-1", checks, h.now)
+	if checks[0].State != PatrolRoundOK || checks[1].State != PatrolRoundAttention {
+		t.Fatalf("checks = %+v", checks)
+	}
+}
+
+func TestPatrolRoundNoticesAnInstallThatStoppedHalfway(t *testing.T) {
+	container := roundContainer()
+	updates := &unifiedresources.AgentPackageUpdateMeta{Supported: true, Manager: "apt", NeedsRepair: true}
+	container.Agent, container.Proxmox = nil, &unifiedresources.ProxmoxData{PackageUpdates: updates}
+	h := newRoundHarness(t, container)
+	h.round(0)
+	if check := h.check(container.ID, PatrolRoundPackages); check.State != PatrolRoundNote {
+		t.Fatalf("while it may still be installing: %+v", check)
+	}
+	h.round(patrolRoundRepairGrace)
+	if check := h.check(container.ID, PatrolRoundPackages); check.State != PatrolRoundAttention || !strings.Contains(check.Summary, "dpkg --audit") {
+		t.Fatalf("afterwards: %+v", check)
+	}
+	updates.NeedsRepair = false
+	h.round(patrolRoundInterval)
+	if check := h.check(container.ID, PatrolRoundPackages); check.State != PatrolRoundOK {
+		t.Fatalf("once repaired: %+v", check)
 	}
 }

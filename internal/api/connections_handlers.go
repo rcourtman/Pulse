@@ -158,9 +158,10 @@ func (h *ConnectionsHandlers) HandleProbe(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	candidates, elapsed := runProbe(r.Context(), host, port, probeHTTPClient())
+	candidates, elapsed, unreachable := runProbe(r.Context(), host, port, probeHTTPClient())
 	writeJSON(w, http.StatusOK, ProbeResponse{
-		Candidates: candidates,
-		ProbedMs:   elapsed.Milliseconds(),
+		Candidates:  candidates,
+		ProbedMs:    elapsed.Milliseconds(),
+		Unreachable: unreachable,
 	})
 }

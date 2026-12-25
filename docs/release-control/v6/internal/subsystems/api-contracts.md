@@ -21,6 +21,10 @@
 
 ## Purpose
 
+### Recovered nodes come from the newest readable copy (24 December 2026)
+
+When `nodes.enc` cannot be decrypted, `LoadNodesConfig` restores the newest copy this key opens, counting `.corrupted-*` files as well as `.backup`. The set-aside file wins when both carry the same timestamp.
+
 ### Recovery posture `excluded` state and `excludeFromCoverage` alert override (21 December 2026)
 
 `GET /api/recovery/postures` accepts `state=excluded` and evaluates per-workload Recovery Coverage exclusions persisted on `AlertConfig.Overrides[resourceID].Backup.ExcludeFromCoverage` (`PUT /api/alerts/config`, `#4909`). Excluded workloads return `state: "excluded"` and `reason: "excluded"` while retaining any observed backup evidence. `PUT /api/alerts/config` retains existing RBAC/token write enforcement (`viewer` receives HTTP 403). Covered by `TestHandleListProtectionPosturesRespectsCoverageExclusions` and `TestAlertPolicyRoutesAdmitRBACAlertWriteGrant`.
@@ -1263,6 +1267,16 @@ branch controls cover defaults, saved/partial/failed patches and readback.
 `TestContract_PMGUncollectedDatasetsRemainAbsent` preserves missing optional
 readings across the existing PMG endpoint; it adds no route or payload dataset.
 
+### Saved Pulse URL must be a complete address
+
+`POST /api/system/settings/update` trims a string `publicURL` and returns
+`400 validation_error` before any save when a changed, non-empty value is not
+an absolute `http://` or `https://` base URL. Empty still selects automatic
+detection. A value equal to the saved one is accepted unchecked, because the
+settings form resends every field and an address saved before this rule must not
+block unrelated settings. `TestHandleUpdateSystemSettings_ValidatesPublicURL`
+binds the boundary.
+
 ### Origin-trust reversal and consistent webhook placeholders
 
 `POST /api/system/settings/update` treats the presence of a string
@@ -1279,6 +1293,12 @@ comma-separated exact-origin matching and embedding policy stay independent.
 `TestAllowedOriginsGetUsesDeploymentPolicy` bind these boundaries to the real
 handlers, middleware, persisted settings, settings reload and production config
 loader. This is source acceptance, not an installed deployment observation.
+
+`POST /api/system/settings/update` answers `409` `no_other_sign_in` when a request
+turns `hideLocalLogin` on while no SSO provider is enabled and no proxy sign-in is
+configured. It changes nothing in that case. Installs that already hide the form,
+or that are told to by `PULSE_AUTH_HIDE_LOCAL_LOGIN`, keep saving as before, and
+the setting still only hides the form: it does not change which logins are accepted.
 
 Webhook Create, Update and saved-form Test use one masked-value resolver.
 `***REDACTED***` means keep the corresponding saved value, not omit the field:
@@ -1954,6 +1974,10 @@ Proofs: `TestPatrolInvestigationTelemetry*`,
 `TestPatrolInvestigationRunTelemetryPreviewIsAggregateOnly`. Receiver tests
 reject inconsistent partitions and older-schema spoofing. Aggregate proofs
 retain null counts for unmeasured/older installs and reject extra content.
+
+The deploy store opened by `internal/api/router.go` follows the same rule as the
+metrics store: in a data directory another user owns, `deploy.db` lives in its
+own `deploy/` folder, and one already there is moved into it.
 
 ## Canonical Files
 
@@ -4345,7 +4369,11 @@ a new API state machine, queue contract, or verification-accounting field.
    approval-required plans land as `pending_approval`, and retries with the same
    deterministic action identity must return the existing audit without
    rewinding an approved, executing, or terminal record or duplicating its
-   lifecycle events. MCP, CLI, and UI consumers may
+   lifecycle events. `plan.preflight.targetName` keeps the name the target had
+   when it was planned, outside the plan hash. When the target's ID no longer
+   resolves, as after a container update that replaced it, action reads return
+   that name in `resource` with an empty type. A target that resolves keeps its
+   current name. MCP, CLI, and UI consumers may
    adapt this payload, but they must not become the source of truth for action
    planning semantics.
    The plan/decision/execution lifecycle itself is transport-independent and
@@ -5374,14 +5402,19 @@ a new API state machine, queue contract, or verification-accounting field.
     not the agent payload timestamp. The endpoint must not introduce new
     persisted per-connection state. The probe
     endpoint must remain admin-gated (`RequireAdmin` + `ScopeSettingsWrite`)
-    to block unauthenticated SSRF against internal hosts. That same probe path
+    to block unauthenticated SSRF against internal hosts. An explicit default
+    port narrows the fingerprints to the products that use it; any other
+    explicit port is tried for every product under the same bounds. That same probe path
     must also validate user-supplied addresses before probing, reject metadata,
     link-local, multicast, and unspecified destinations, and pin each outbound
     dial to the permitted IPs from the validating resolution so DNS rebinding
     cannot swap the target between validation and connect time. Within that
     pinned set the dialer tries each permitted IP in resolution order, so a
     host whose first address family is unreachable (e.g. `localhost` resolving
-    to `::1` while the service listens only on `127.0.0.1`) still connects. That same `/api/connections`
+    to `::1` while the service listens only on `127.0.0.1`) still connects.
+    When no probed target accepted a connection the response carries
+    `unreachable: true`, so an address that does not answer is not presented
+    as an unsupported platform. That same `/api/connections`
     payload now also owns the additive `systems[]` grouping contract for the
     infrastructure settings source manager. Those grouped rows must stay
     source-oriented and backend-authored: one primary source row may carry
@@ -6605,9 +6638,16 @@ auto-register mutation boundary.
     claims. OIDC and SAML providers with `allowedEmails` or `allowedDomains`
     must reject an assertion that omits the email claim; absence is not a way
     around an allowlist. Group restrictions remain independently mandatory
-    when configured.
+    when configured. An OIDC claim is missing only after
+    `internal/api/oidc_service.go` has asked the provider's userinfo endpoint
+    for the configured username, email or groups claims that the verified ID
+    token leaves out. A claim present in the ID token, including an empty
+    groups list, is never replaced, and an unusable userinfo answer leaves the
+    claim missing.
 
 ## Current State
+
+`install_os_updates` is refused with `proxmox_full_upgrade_required` on a machine that runs a Proxmox product, before approval and again before dispatch. `package_install_not_started` means APT refused before changing anything, so the action ends as not run. A failed `check_os_updates` explains `package_index_refresh_failed` and `package_manager_busy` in its result summary, and a check that finds updates succeeds without installing them. `linkedVmId` and `linkedContainerId` on a resource's `agent` name the guest that agent runs in. The alert configuration accepts `securityUpdateAlerts`, false when absent.
 
 `/api/version` exposes `featurePreview` for binaries eligible for Preview features. Only a literal true enables the Preview stage in a production frontend. Missing, invalid or unreadable values leave it off. The existing `channel` continues to group alpha, beta and RC for updater compatibility. The server never sets the test-only development marker.
 
@@ -11188,9 +11228,13 @@ when requested. If the current token is absent or Pulse still receives 401
 after repair, the generated script must direct the operator to
 Install/Configure for explicit token rotation and re-registration instead of
 silently minting a replacement token from repair mode.
+At the PVE menu only a listed choice acts: any other terminal answer is asked
+again and closed input cancels. Runs without a terminal still default to
+Install, and `PULSE_SETUP_ACTION` is used as given.
 That same payload must also keep PBS token-copy guidance truthful: the
 one-time token banner may only be emitted from the successful token-create
-branch, not before the creation result is known.
+branch, and only when the token value could not be read. Otherwise the value is
+printed once, in the manual setup details after automatic registration failed.
 That same payload must also keep PBS auto-register attempt guidance truthful:
 the generated script may only print its attempt banner on the branch that is
 actually about to send the registration request, not before token-unavailable
@@ -14601,6 +14645,17 @@ Patrol stream response without changing its request shape.
 `ai_handlers_more_test.go` covers the export in both formats with a cached
 Anthropic event.
 
+### Assistant results carry prompt-cache buckets
+
+`POST /api/ai/execute`, the Kubernetes analysis response, the execute and
+alert-investigation stream `complete` events and the chat `done` event add
+optional `cache_creation_input_tokens` and `cache_read_input_tokens`. They are
+omitted when zero and disjoint from `input_tokens`, which stays the uncached
+count, so a client that wants every prompt token adds the three. The frontend
+types for cost summaries, Patrol runs and the Patrol cost projection declare the
+buckets those endpoints already returned. No route, scope or existing field
+changed.
+
 ### Pulse Mobile pairing readiness wording
 
 The onboarding readiness diagnostics for a disabled or unconnected relay name
@@ -15587,6 +15642,10 @@ and lists `/pwa-192.png`, `/pwa-512.png` (purpose `any`) and
 `/pwa-maskable-512.png` (purpose `maskable`). There is no service worker
 and no offline cache: an installed Pulse is the same online app in its own
 window.
+The manifest link carries `crossorigin="use-credentials"`. Browsers otherwise
+fetch a manifest without cookies or Basic credentials, so a proxy with its own
+sign-in answered with its sign-in page and Pulse could not be installed. The
+link stays same-origin, so no CORS header is involved.
 
 `internal/api/frontend_embed.go` serves `.webmanifest` as
 `application/manifest+json` and `.png` as `image/png` instead of the
@@ -15950,6 +16009,15 @@ request in `metadata.request` and `metadata.requestId`. Delivery diagnosis and d
 events may carry the reason `already_requested`. The router hands each organization's alert
 manager to its Patrol service before watches start. No endpoint changed shape.
 
+### Diagnostics follows a connection's disk settings (24 December 2026)
+
+`checkPhysicalDisks` in `internal/api/diagnostics.go` does not call Proxmox when physical
+disk monitoring is off or the connection reads disks only from Pulse Agent
+(`Pulse#4504`). `physicalDisks.testResult` then starts with "Not checked", with
+`nodesChecked` 0 and no node results. Nodes the connection leaves out are skipped and not
+counted. The payload shape is unchanged.
+Proof: `TestCheckPhysicalDisks_FollowsConnectionDiskSettings`.
+
 ### A container Proxmox cannot describe (24 December 2026)
 
 When Proxmox reports a container's status as unknown, the update view says that Proxmox
@@ -16023,3 +16091,76 @@ Patrol had a problem with is now in a different state that isn't healthy, such a
 unhealthy container that stopped. Such an entry was sent as `cleared` before. Clients that
 don't know the kind can show it as a plain entry. Proof: `patrol_rounds_test.go`,
 `patrolRounds.test.tsx`.
+
+### Carrying on is asked for by name (24 December 2026)
+
+`PUT /api/ai/patrol/updates` takes `first` and `carry_on`. Without `carry_on` a save keeps
+`plan.stopped` and the guest the schedule was made for. The audit entry says when it was sent.
+`plan.held` carries `since`, `summary` and `by_other`. A client that leaves out `first` takes it
+off that resource. Proof: `patrol_updates_test.go`.
+
+### Update gaps for agents that cannot install (25 December 2026)
+
+`status.gap` of `/api/ai/patrol/updates` also covers a connected agent that says it cannot install
+packages, for example because it is not the systemd service. An agent that is away leaves no gap.
+Saving an operator state makes Patrol's next round due. Proof: `patrol_updates_test.go`.
+
+### Failed imports and updates say why (24 December 2026)
+
+`POST /api/config/import` answers 507 with the cause when the server's disk is full or its
+data folder can't be written. It used to answer 400 and blame the passphrase, which is
+still the answer for a backup it can't read. `POST /api/updates/apply` still answers 500
+when an update stops within its start window, and now names the step it stopped at. That
+text is the manager's own status message, never the raw error, and a status left by an
+earlier update is ignored. Proof: `internal/api/updates_test.go` and
+`internal/api/configapi/config_import_storage_failure_test.go`.
+
+### Settings read server timestamps on the server clock (25 December 2026)
+
+The Proxmox setup command's `expires` and the discovery `timestamp` are compared with the server's
+clock (`getServerNow`) in `useNodeModalState.ts` and `useInfrastructureDiscoveryRuntimeState.ts`,
+not the browser's. No endpoint, field or unit changed. Proofs:
+`useNodeModalState.guidedSetup.test.ts`, `useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### Auto-register while DNS is slow (25 December 2026)
+
+`POST /api/auto-register` contacts candidate addresses, and signs in to an existing connection,
+without holding the registration gate (`internal/api/configapi/config_setup_handlers.go`). After
+taking the gate again it reads the token's authority and the saved connections afresh. A host
+chosen under authority the token no longer has is chosen again. Name lookups
+(`internal/api/configapi/registration_dns.go`) are shared only between requests that overlap. A
+request that cannot look up every configured name within 10 seconds gets HTTP 503, never
+`registered: false`, and saves nothing. Request and success shapes are unchanged. Proof:
+`auto_register_slow_network_test.go`.
+
+### Usage telemetry locked by DO_NOT_TRACK (24 December 2026)
+
+`POST /api/system/settings/update` refuses `telemetryEnabled` with 409
+`env_locked` when `DO_NOT_TRACK` decides usage telemetry, as it already does for
+`PULSE_TELEMETRY`. The message names the variable in charge, and
+`GET /api/system/settings` reports it as `envOverrides.DO_NOT_TRACK` next to
+`envOverrides.telemetryEnabled`.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+Node resources add the optional fields `haMaintenance` (boolean) and `haState`
+(string), left out when unset. The Patrol operator-state projection reports a node's
+Proxmox maintenance as a maintenance window with the reason
+`Proxmox HA maintenance mode`, unless an operator window already covers the node.
+
+### `needsRepair` on package updates (25 December 2026)
+
+`packageUpdates.needsRepair` on hosts and unified resources is true when a package is only partly
+installed. A missing value is not a statement that all is well. `pendingCount` stays as APT
+reports it. `status.gap` of `/api/ai/patrol/updates` covers it. Proof: `patrol_updates_test.go`.
+
+### A recovery session administers Pulse (25 December 2026)
+
+A recovery session passes the instance administrator checks whatever its user name, so it can
+repair sign-in when no local administrator is configured. It got `403` there before.
+`settingsCapabilities` in `GET /api/security/status` and `/api/config/export` and `/import` for the
+default organization follow the same rule. How a recovery session is created, and its limit to the
+machine Pulse runs on, are unchanged. Routes behind `RequirePermission` and the default
+organization's access admit it too. Action routes still need a role grant. Platform administrator routes do not, and `billingAdmin` now says
+so. Setting up or changing the administrator password ends every recovery session.
+Proof: `internal/api/router_recovery_test.go`.

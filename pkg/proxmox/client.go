@@ -111,6 +111,28 @@ func (f *FlexInt) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// cpuCount reads a guest's CPU count. A container with a cpulimit and no cores
+// reports the limit itself, such as 0.5, and older versions send it as text.
+// Part of a CPU counts as one, so a limited guest never reads as having none.
+type cpuCount int
+
+func (c *cpuCount) UnmarshalJSON(data []byte) error {
+	raw := strings.Trim(string(data), `"`)
+	if raw == "null" {
+		return nil
+	}
+	value, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return err
+	}
+	count, err := floatToIntTrunc(math.Ceil(value))
+	if err != nil {
+		return err
+	}
+	*c = cpuCount(count)
+	return nil
+}
+
 func parseFlexibleIntString(raw string) (int, error) {
 	if strings.ContainsAny(raw, ".eE") {
 		parsed, err := strconv.ParseFloat(raw, 64)
@@ -444,7 +466,7 @@ func NewClientWithTransport(ctx context.Context, cfg ClientConfig, transport htt
 	if cfg.Password != "" && cfg.TokenName == "" {
 		if err := client.authenticate(ctx); err != nil {
 			httpClient.CloseIdleConnections()
-			return nil, fmt.Errorf("authentication failed: %w", err)
+			return nil, securityutil.WrapSignInError("authentication failed", err)
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -637,6 +659,9 @@ type authHTTPError struct {
 	body   string
 }
 
+// HTTPStatusCode is the status the server answered the login with.
+func (e *authHTTPError) HTTPStatusCode() int { return e.status }
+
 func (e *authHTTPError) Error() string {
 	if e.status == http.StatusUnauthorized || e.status == http.StatusForbidden {
 		return fmt.Sprintf("authentication failed (status %d): %s", e.status, e.body)
@@ -668,7 +693,7 @@ func (c *Client) requestWithRetryUsingClient(ctx context.Context, method, path s
 	auth, generation := c.authSnapshot()
 	if c.config.Password != "" && auth.tokenName == "" && time.Now().After(auth.expiresAt) {
 		if err := c.renewAuthentication(ctx, generation); err != nil {
-			return nil, fmt.Errorf("re-authentication failed: %w", err)
+			return nil, securityutil.WrapSignInError("re-authentication failed", err)
 		}
 		auth, generation = c.authSnapshot()
 	}
@@ -730,7 +755,7 @@ func (c *Client) requestWithRetryUsingClient(ctx context.Context, method, path s
 		// Retry once after forcing re-authentication on 401.
 		if resp.StatusCode == http.StatusUnauthorized && !retriedAfter401 && c.config.Password != "" && auth.tokenName == "" {
 			if err := c.renewAuthentication(ctx, generation); err != nil {
-				return nil, fmt.Errorf("re-authentication failed after 401: %w", err)
+				return nil, securityutil.WrapSignInError("re-authentication failed after 401", err)
 			}
 			return c.requestWithRetryUsingClient(ctx, method, path, data, true, httpClient)
 		}
@@ -1580,6 +1605,76 @@ func (c *Client) GetContainerSnapshots(ctx context.Context, node string, vmid in
 		return nil, err
 	}
 	return readSnapshotInventory(resp, vmid)
+}
+
+// HAStatusEntry represents an entry returned by /cluster/ha/status/current.
+type HAStatusEntry struct {
+	ID        string `json:"id"`
+	Type      string `json:"type"`   // "quorum", "master", "lrm", "service"
+	Node      string `json:"node"`   // Node name for LRM/master/service entries
+	Status    string `json:"status"` // Human-readable status string (e.g. "pve1 (maintenance mode, ...)")
+	State     string `json:"state"`  // Structured state when present (e.g. "maintenance", "active", "idle")
+	Timestamp int64  `json:"timestamp"`
+}
+
+// NodeName returns the Proxmox node name associated with this HA status entry.
+func (e HAStatusEntry) NodeName() string {
+	if node := strings.TrimSpace(e.Node); node != "" {
+		return node
+	}
+	id := strings.TrimSpace(e.ID)
+	if strings.HasPrefix(strings.ToLower(id), "lrm:") {
+		return strings.TrimSpace(id[4:])
+	}
+	return ""
+}
+
+// IsLRMMaintenance reports whether this entry represents a node LRM in HA maintenance mode.
+func (e HAStatusEntry) IsLRMMaintenance() bool {
+	if !strings.EqualFold(strings.TrimSpace(e.Type), "lrm") {
+		return false
+	}
+	state := strings.ToLower(strings.TrimSpace(e.State))
+	if state == "maintenance" || strings.Contains(state, "maintenance") {
+		return true
+	}
+	status := strings.ToLower(strings.TrimSpace(e.Status))
+	return status == "maintenance" || strings.Contains(status, "maintenance mode")
+}
+
+// NormalizedLRMState returns a concise state token for an LRM entry.
+func (e HAStatusEntry) NormalizedLRMState() string {
+	if e.IsLRMMaintenance() {
+		return "maintenance"
+	}
+	if state := strings.ToLower(strings.TrimSpace(e.State)); state != "" {
+		return state
+	}
+	status := strings.TrimSpace(e.Status)
+	if start := strings.Index(status, "("); start >= 0 {
+		rest := status[start+1:]
+		if end := strings.IndexAny(rest, ",)"); end > 0 {
+			return strings.ToLower(strings.TrimSpace(rest[:end]))
+		}
+	}
+	return strings.ToLower(status)
+}
+
+// GetClusterHAStatus returns the current HA manager status entries (/cluster/ha/status/current).
+func (c *Client) GetClusterHAStatus(ctx context.Context) ([]HAStatusEntry, error) {
+	resp, err := c.get(ctx, "/cluster/ha/status/current")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	var result struct {
+		Data []HAStatusEntry `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, err
+	}
+	return result.Data, nil
 }
 
 // ClusterStatus represents the cluster status response

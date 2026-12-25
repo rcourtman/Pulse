@@ -21,6 +21,10 @@
 
 ## Purpose
 
+### The deploy store follows the metrics store's folder rule (24 December 2026)
+
+`internal/api/router.go` opens `deploy.db` through `pkg/db.PathInOwnedDir`, so on a volume Pulse does not own it lives in `deploy/`. Recovery storage paths and backup contents are unchanged.
+
 ### Per-workload Recovery Coverage exclusion posture state (21 December 2026)
 
 `ProtectionStateExcluded` (`"excluded"`) and `ProtectionReasonExcluded` (`"excluded"`) represent workloads intentionally excluded from Recovery Coverage via `AlertConfig.Overrides[resourceID].Backup.ExcludeFromCoverage` (`#4909`). `ProtectionPosture.WithCoverageExcluded()` sets `state: "excluded"`, `reason: "excluded"`, and an explicit explanation while preserving observed timestamps, freshness, verification, coverage, provider states, repository IDs, and evidence IDs when backups exist. `Store.ListProtectionPostures`, `RecoveryHandlers.HandleListProtectionPostures`, and `AttentionHandlers.loadProtectionPostures` accept `ProtectionPostureQuery.ExcludedResourceIDs` from the tenant's live `AlertConfig`, so excluded workloads are never reported as `unprotected` or `unknown`. Covered by `TestProtectionPostureWithCoverageExcluded`, `TestStore_ListProtectionPosturesWithCoverageExclusions`, and `TestHandleListProtectionPosturesRespectsCoverageExclusions`.
@@ -547,6 +551,34 @@ checks all non-success outcomes through the real point/observation builder.
 The ordinary PBS writer lifecycle checks the same explanation alongside live
 and durable artifact outcomes and feeds desktop/narrow Backups pixel proof.
 
+### A successful inventory read does not hide a failed last backup
+
+Needs attention with reason `source-failed` follows the newest finished backup
+job or artifact from any source, never the inventory read's own result. A job
+that failed after the last good backup sets it; a later success or warning
+clears it. Snapshots and running or unclear attempts do neither, and a failed
+copy with the same backup time as a good backup stays the datastore's problem.
+`jobState` keeps its Reported outcome meaning above.
+
+### An empty PVE listing counts only when the login may see backups — issue #4988
+
+PVE answers `/nodes/{node}/storage/{storage}/content` with HTTP 200 and leaves
+out volumes the login has no rights to. When a listing holds no backup, the
+collector therefore asks `/access/permissions` once per storage name and poll
+(`CanListBackups`: `Datastore.Allocate` on the storage, or
+`Datastore.AllocateSpace` there with propagating `VM.Backup` on `/vms`). Without
+those rights the storage is a denied read: stored points and live files stay,
+nothing is reconciled away and the posture is history-unreadable. A server
+without that endpoint keeps the plain listing. A listing that shows any backup
+is taken as it is: rights given guest by guest are the operator's choice of
+scope, and treating them as unread would keep pruned backups for good. With a
+direct PBS connection a read-only PVE login is a supported setup, so the gap
+stays in the observation but raises no access warning, clears an older one and
+names no unread scope. PBS-type storage is not checked there, because the direct
+connection is authoritative.
+`TestPVEBackupsHiddenFromLoginAreNotReportedMissing` and
+`TestCanListBackupsFollowsProxmoxVolumeRights` pin this.
+
 ### One unread storage does not withdraw backups Pulse did read
 
 A partial PVE or PBS collection still confirms the points it re-read. Collectors
@@ -558,7 +590,9 @@ keeps its older evidence and may have been pruned since, so it never supports
 protection; neither does store-backfilled migration evidence, nor anything
 under denied, unavailable or unknown history. The posture is then Protected with
 partial coverage, and the cross-scope rule matches the unread-source rule: a
-supported current backup is not withdrawn because another source is partial.
+supported current backup is not withdrawn because another source is partial or
+could not be read at all: a failed inventory read never counts as a failed
+backup.
 PBS snapshot-cache reuse within its 10-minute TTL counts as a read of that
 group, exactly as complete collections already treat it.
 
@@ -5321,6 +5355,8 @@ vdev layout is reported` in
 
 ## Current State
 
+Installing package updates offers no rollback. Its action result says so, and says when the package manager needs repair. Pulse takes no snapshot or backup first, so nothing in this flow may imply that one exists.
+
 The registry creates and opens Proxmox guest history only in builds with Software updates enabled. A held build ignores an existing history table without deleting its bindings or writing new ones. Existing resource storage and canonical VMID lookup continue to work without that table.
 
 The optional development `agent.packageUpdates.aptInspectionIssue` describes the APT process inside the agent service. A full or read-only temporary directory can be private to that service. Never infer host disk capacity, filesystem health or permission to perform storage cleanup from this field.
@@ -6558,12 +6594,17 @@ distinct evidence. Storage must not translate unknown telemetry or
 `disk.query` absence into failure, replacement, or recovery.
 
 Locked and unmounted datasets are availability conditions. Readonly is not
-itself a fault: receive-side replication targets classified by native
-replication intent remain healthy. This classification changes storage health
+itself a fault, whether or not Pulse knows the replication task behind it; the
+drawer states it as a fact. This classification changes storage health
 only; it does not widen restore, mutation, replacement, or TrueNAS
 administration authority. Ceph may share the normalized pool-health envelope
 at cluster scope when native Ceph health evidence exists, but no ZFS leaf or
 disk semantics transfer by analogy.
+
+TrueNAS reports a replication task that is switched off as `PENDING`, which maps
+to an unknown outcome. `details.disabled` says why, and the page labels it
+Disabled instead of Unknown. That undated row is removed once the task reports a
+run with a time.
 
 Unified Agent target cache prevention on the shared router is adjacent
 lifecycle/API transport. `/api/agent/version` no-store headers and non-secret
@@ -8875,6 +8916,9 @@ defaults to zero for older identities, so upgrade withdraws no saved role, and
 it marks role lists written by an SSO group role mapping for withdrawal at
 login once that mapping is removed. No backup, restore, retention, or recovery
 state reads or writes it.
+Claims read from an OIDC provider's userinfo endpoint live only for that
+sign-in. Neither the answer nor the access token used to fetch it is saved, so
+they add nothing to the data directory, backups or recovery state.
 
 ### Resource monitoring lifecycle preserves recovery evidence
 
@@ -10504,6 +10548,14 @@ that need a look is labelled Attention; its stored value is unchanged.
 `frontend-modern/src/hooks/useUnifiedResources.ts` maps optional `netInObservedAt`, `netOutObservedAt`, `diskReadObservedAt`, and `diskWriteObservedAt` timestamps from `/api/resources` onto `ResourceNetwork` and `ResourceDiskIO`, and `internal/unifiedresources/` preserves those per-direction timestamps across registry merges and presentation coalescing. Storage, backup, and recovery persistence formats and read/write paths are unchanged.
 
 
+### Disk I/O names its measurer (24 December 2026)
+
+`MetricValue.measuredBy` in `internal/unifiedresources/types.go`, mapped by
+`frontend-modern/src/hooks/useUnifiedResources.ts` onto `ResourceDiskIO`, says
+when a VM's disk rates are its linked agent's. It is derived on each read and is
+not stored. Storage, backup and recovery formats and read/write paths do not use
+it, and stored metric History keeps its schema.
+
 ### Topology projection of live storage versus backup consumers (29 November 2026)
 
 `internal/unifiedresources/topology.go` and `internal/api/agent_topology.go` expose read-only storage relationships in `GET /api/agent/topology`: live storage pool consumers emit `stores_on` (`observed`), PBS backup datastores emit `protected_by` (`observed`) so backup targets are never misreported as live VM disk pools, and inferred filesystem-size correlations emit canonical pool-to-guest `mounted_to` (`inferred`). Storage, backup, and recovery persistence formats and read/write paths are unchanged. Verified by `internal/unifiedresources/topology_test.go` and `internal/api/agent_topology_test.go`.
@@ -10782,6 +10834,12 @@ Asking Patrol about a disk raises `requested-disk` or `requested-disk-forecast` 
 machine, through the wiring in `internal/api/router_ai_wiring.go`. Storage pools, backups,
 their alerts and recovery data are unchanged.
 
+### Diagnostics does not wake drives the settings protect (24 December 2026)
+
+Listing a node's disks makes Proxmox wake sleeping hard drives. `internal/api/diagnostics.go`
+skips that call where disk polling does. Stored disk readings and recovery data are unchanged.
+Proof: `TestCheckPhysicalDisks_FollowsConnectionDiskSettings`.
+
 ### A container Proxmox cannot describe (24 December 2026)
 
 `internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
@@ -10815,3 +10873,62 @@ section of the alert thresholds for sessions that can open it. The line says wha
 the alerts cover: the age of the last successful backup, not a failed job. An
 unread config, or alerts switched off altogether, shows no line.
 Proof: `ProxmoxBackupsTable.alertsOff.test.tsx`.
+
+### Patrol reads the backup posture (24 December 2026)
+
+`router_ai_wiring.go` gives Patrol's round the postures that Alerts and Recovery show, for all
+guests at once and within 10 seconds. Patrol reports `source-failed` and leaves excluded guests
+out. It derives no verdict of its own. When not every posture could be read, a problem that was
+open stays open. Proof: `TestPatrolRoundNoticesAFailedBackup`.
+
+### Patrol and set-aside resources (25 December 2026)
+
+The operator-state callback in `router.go` also makes Patrol's next round due. Backup postures and
+recovery data are not touched by it.
+
+### Kubernetes roles are not machines (24 December 2026)
+
+`frontend-modern/src/hooks/useUnifiedResources.ts` reads Kubernetes roles and role bindings
+as their own types. Storage, backup and recovery resources are typed as before.
+
+### Failed imports and updates say why (24 December 2026)
+
+Importing a settings backup onto a full disk or into a folder Pulse can't write now says so
+instead of blaming the passphrase. What a backup holds, how an import is applied and undone,
+and recovery data are unchanged. Proof:
+`internal/api/configapi/config_import_storage_failure_test.go`.
+
+### Assistant responses carry cached token counts (25 December 2026)
+
+`internal/api/ai_handlers.go` adds optional cached token counts to the Assistant execute and
+stream results. Backups, recovery data and stored file formats are unchanged.
+
+### Registering a backup server while DNS is slow (25 December 2026)
+
+`internal/api/configapi/config_setup_handlers.go` checks a re-registered Proxmox Backup Server's
+new credential without holding up other registrations, then saves it on the connection as it
+stands at that moment. `internal/api/configapi/registration_dns.go` answers 503 when names cannot
+be looked up in time, so a slow resolver does not add the same backup server twice. Backup
+readings and recovery data are unchanged. Proof: `auto_register_slow_network_test.go`.
+
+### Usage telemetry locked by DO_NOT_TRACK (24 December 2026)
+
+Usage telemetry locked by `DO_NOT_TRACK` in `internal/api/system_settings.go` is
+an environment decision and is never written to `system.json`, so backups and
+restores keep the saved `telemetryEnabled` choice.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+Node maintenance is live state and is not saved as an operator override, so backups
+and restores do not carry it. Storage and recovery readings are unchanged.
+
+### Package repair state (25 December 2026)
+
+`agent.go` and `patrol_updates.go` carry whether a package is only partly installed. Storage
+cleanup, backup postures and recovery data do not use it.
+
+### A recovery session administers Pulse (25 December 2026)
+
+The sign-in recovery session can export and import the default organization's configuration, as a
+local administrator can. Archive contents and import rules are unchanged.
+Proof: `internal/api/router_recovery_test.go`.

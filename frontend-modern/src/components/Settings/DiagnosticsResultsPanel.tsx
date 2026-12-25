@@ -31,6 +31,12 @@ import type { DiagnosticsData } from '@/components/Settings/diagnosticsModel';
 
 const DOCKER_PODMAN_SOURCE_LABEL = getSourcePlatformLabel('docker');
 
+// With nothing configured there is nothing to be healthy or broken.
+const connectionCardStatus = (connections: { connected: boolean }[] | null | undefined) => {
+  if (!connections?.length) return 'info';
+  return connections.every((connection) => connection.connected) ? 'success' : 'warning';
+};
+
 const DiagnosticCard: Component<{
   children: JSX.Element;
   icon: Component<{ class?: string }>;
@@ -145,9 +151,7 @@ export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = 
           <DiagnosticCard
             title="PVE Nodes"
             icon={Server}
-            status={
-              props.diagnosticsData?.nodes?.every((node) => node.connected) ? 'success' : 'warning'
-            }
+            status={connectionCardStatus(props.diagnosticsData?.nodes)}
           >
             <div class="mb-2 flex items-center justify-between">
               <span>Total Nodes</span>
@@ -177,13 +181,7 @@ export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = 
           <DiagnosticCard
             title="PBS Instances"
             icon={HardDrive}
-            status={
-              props.diagnosticsData?.pbs?.every((pbs) => pbs.connected)
-                ? 'success'
-                : props.diagnosticsData?.pbs?.length
-                  ? 'warning'
-                  : 'info'
-            }
+            status={connectionCardStatus(props.diagnosticsData?.pbs)}
           >
             <Show
               when={(props.diagnosticsData?.pbs?.length || 0) > 0}
@@ -510,36 +508,42 @@ export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = 
                   />
                 </div>
               </div>
-              <div class="space-y-2 text-xs">
-                <MetricRow label="Model" value={props.diagnosticsData?.aiChat?.model} />
-                <MetricRow label="Port" value={props.diagnosticsData?.aiChat?.port} mono />
-                <MetricRow
-                  label="Status"
-                  value={props.diagnosticsData?.aiChat?.healthy ? 'Healthy' : 'Unhealthy'}
-                />
-              </div>
-              <div class="mt-3 flex items-center justify-between border-t border-border-subtle pt-3 text-xs">
-                <span class="text-muted">Runtime connection</span>
-                <div class="flex items-center gap-1.5">
-                  <Show
-                    when={props.diagnosticsData?.aiChat?.assistantRuntimeConnected}
-                    fallback={<XCircle class="h-3.5 w-3.5 text-rose-400" />}
-                  >
-                    <CheckCircle class="h-3.5 w-3.5 text-emerald-400" />
-                  </Show>
-                  <span
-                    class={
-                      props.diagnosticsData?.aiChat?.assistantRuntimeConnected
-                        ? 'text-green-700 dark:text-green-300'
-                        : 'text-slate-500'
-                    }
-                  >
-                    {props.diagnosticsData?.aiChat?.assistantRuntimeConnected
-                      ? 'Connected'
-                      : 'Disconnected'}
-                  </span>
+              <Show
+                when={
+                  props.diagnosticsData?.aiChat?.enabled || props.diagnosticsData?.aiChat?.running
+                }
+              >
+                <div class="space-y-2 text-xs">
+                  <MetricRow label="Model" value={props.diagnosticsData?.aiChat?.model} />
+                  <MetricRow label="Port" value={props.diagnosticsData?.aiChat?.port} mono />
+                  <MetricRow
+                    label="Status"
+                    value={props.diagnosticsData?.aiChat?.healthy ? 'Healthy' : 'Unhealthy'}
+                  />
                 </div>
-              </div>
+                <div class="mt-3 flex items-center justify-between border-t border-border-subtle pt-3 text-xs">
+                  <span class="text-muted">Runtime connection</span>
+                  <div class="flex items-center gap-1.5">
+                    <Show
+                      when={props.diagnosticsData?.aiChat?.assistantRuntimeConnected}
+                      fallback={<XCircle class="h-3.5 w-3.5 text-rose-400" />}
+                    >
+                      <CheckCircle class="h-3.5 w-3.5 text-emerald-400" />
+                    </Show>
+                    <span
+                      class={
+                        props.diagnosticsData?.aiChat?.assistantRuntimeConnected
+                          ? 'text-green-700 dark:text-green-300'
+                          : 'text-slate-500'
+                      }
+                    >
+                      {props.diagnosticsData?.aiChat?.assistantRuntimeConnected
+                        ? 'Connected'
+                        : 'Disconnected'}
+                    </span>
+                  </div>
+                </div>
+              </Show>
               <Show when={(props.diagnosticsData?.aiChat?.notes?.length || 0) > 0}>
                 <ul class="mt-3 list-disc rounded-sm bg-amber-50 p-2 pl-4 text-xs text-amber-700 dark:bg-amber-900/25 dark:text-amber-400">
                   <For each={props.diagnosticsData?.aiChat?.notes || []}>

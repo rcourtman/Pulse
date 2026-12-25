@@ -1071,6 +1071,30 @@ describe('useUnifiedResources', () => {
     dispose();
   });
 
+  it('keeps Kubernetes roles and bindings from being listed as machines', async () => {
+    const types = ['k8s-role', 'k8s-cluster-role', 'k8s-role-binding', 'k8s-cluster-role-binding'];
+    apiFetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: types.map((type) => ({ ...v2Resource, id: type, name: type, type })),
+        meta: { totalPages: 1 },
+      }),
+    });
+
+    let dispose = () => {};
+    let result: ReturnType<UseUnifiedResourcesModule['useUnifiedResources']> | undefined;
+    createRoot((d) => {
+      dispose = d;
+      result = useUnifiedResources({ query: 'platform=kubernetes', cacheKey: 'k8s-rbac-types' });
+    });
+
+    await waitForResourceCount(() => result!.resources().length, types.length);
+    expect(result!.resources().map((resource) => resource.type)).toEqual(types);
+
+    dispose();
+  });
+
   it('loads physical disks beyond the first resource page without dropping wide-node inventory', async () => {
     const firstPage = Array.from({ length: 100 }, (_, index) => ({
       ...v2Resource,
@@ -1891,6 +1915,36 @@ describe('useUnifiedResources', () => {
     });
     await result!.refetch();
     expect(result!.resources()[0]?.diskIO).toEqual({ readRate: 0, writeRate: undefined });
+    dispose();
+  });
+
+  // #3830: a VM's rates can be its linked agent's. One direction from each
+  // source has no single measurer to name.
+  it.each([
+    ['agent', 'agent', 'agent'],
+    ['agent', undefined, undefined],
+    [undefined, undefined, undefined],
+  ])('names the disk I/O measurer (read %s, write %s)', async (read, write, expected) => {
+    setWsConnected(false);
+    setWsInitialDataReceived(false);
+    setWsState('resources', []);
+    const metrics = {
+      diskRead: { value: 5, measuredBy: read },
+      diskWrite: { value: 6, measuredBy: write },
+    };
+    apiFetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ data: [{ ...v2Resource, metrics }] }),
+    });
+    let dispose = () => {};
+    let result: ReturnType<UseUnifiedResourcesModule['useUnifiedResources']> | undefined;
+    createRoot((d) => {
+      dispose = d;
+      result = useUnifiedResources();
+    });
+    await result!.refetch();
+    expect(result!.resources()[0]?.diskIO).toMatchObject({ readRate: 5, writeRate: 6 });
+    expect(result!.resources()[0]?.diskIO?.measuredBy).toBe(expected);
     dispose();
   });
 

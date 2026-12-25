@@ -16879,6 +16879,7 @@ func TestContract_ActionPlanJSONSnapshot(t *testing.T) {
 		"planHash":"sha256:f028ce06b9cb0f19d2c3dac041be5c904ceb60d55117f0c533f045bef48b4c02",
 		"preflight":{
 			"target":"vm:42",
+			"targetName":"web-42",
 			"currentState":"web-42 is warning",
 			"intendedChange":"Restart the VM",
 			"dryRunAvailable":false,
@@ -21562,7 +21563,7 @@ func TestContract_HostUpdatesUseTypedFingerprintBoundAgentOperation(t *testing.T
 	}
 	for _, snippet := range []string{
 		"if before.InventoryHash != strings.TrimSpace(req.ExpectedInventoryHash)",
-		"\"--no-remove\"",
+		"aptInstallArgs  = []string{\"-y\", \"--no-remove\"",
 		"\"Dpkg::Options::=--force-confold\"",
 		"m.run(ctx, nil, \"dpkg\", \"--audit\")",
 	} {
@@ -21570,9 +21571,9 @@ func TestContract_HostUpdatesUseTypedFingerprintBoundAgentOperation(t *testing.T
 			t.Fatalf("host update runtime missing fail-closed command-catalog invariant %q", snippet)
 		}
 	}
-	refreshIndex := strings.Index(runtimeSrc, `m.run(ctx, nil, "apt-get", "update")`)
+	refreshIndex := strings.Index(runtimeSrc, `m.run(ctx, nil, "apt-get", aptUpdateArgs...)`)
 	mutationIndex := strings.Index(runtimeSrc, "result.MutationStarted = true")
-	installIndex := strings.Index(runtimeSrc, `m.run(ctx, env, "apt-get", "-y", "--no-remove"`)
+	installIndex := strings.Index(runtimeSrc, `m.run(ctx, env, "apt-get", aptInstallArgs...)`)
 	if refreshIndex < 0 || mutationIndex <= refreshIndex || installIndex <= mutationIndex {
 		t.Fatal("host update MutationStarted must be set only immediately before the fixed install command, after refresh and preflight")
 	}

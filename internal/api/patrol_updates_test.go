@@ -257,6 +257,10 @@ func TestPatrolUpdateScheduleRequests(t *testing.T) {
 	if response := send(http.MethodPost, "", ask); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"due":true`) {
 		t.Fatalf("now: %d %s", response.Code, response.Body)
 	}
+	first := strings.TrimSuffix(good, "}") + `,"revision":1,"first":true,"carry_on":true}`
+	if response := send(http.MethodPut, "", first); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"first":true`) {
+		t.Fatalf("the one that goes first: %d %s", response.Code, response.Body)
+	}
 	if response := send(http.MethodPost, "", strings.Replace(ask, "host-1", "host-2", 1)); response.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("now, without a schedule: %d %s", response.Code, response.Body)
 	}
@@ -636,5 +640,30 @@ func TestPatrolNamesTheImageToGoBackTo(t *testing.T) {
 	}
 	if got := patrolImageByDigest("nginx", ""); got != "" {
 		t.Errorf("without a digest: %q", got)
+	}
+}
+
+func TestPatrolOffersNoScheduleToAnAgentThatCannotInstall(t *testing.T) {
+	f := newUpdateInstallerFixture(t, nil)
+	support := agentexec.HostPackageUpdateSupport{Unavailable: agentexec.ProxmoxGuestStartUnavailableNotSystemdService}
+	f.installer.support = func(string) agentexec.HostPackageUpdateSupport { return support }
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); !strings.Contains(status.Gap, "pulse-agent systemd service") {
+		t.Fatalf("status = %+v", status)
+	}
+	// An agent that is away, or that can install, leaves no gap.
+	for _, support = range []agentexec.HostPackageUpdateSupport{{}, {Ready: true}} {
+		if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); status.Gap != "" {
+			t.Fatalf("%+v: status = %+v", support, status)
+		}
+	}
+}
+
+func TestPatrolDoesNotUpdateWhereAnInstallStoppedHalfway(t *testing.T) {
+	f := newUpdateInstallerFixture(t, func(resource *unified.Resource) {
+		updates := resource.Agent.PackageUpdates
+		updates.PendingCount, updates.Packages, updates.NeedsRepair = 0, nil, true
+	})
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); status.Gap != ai.PatrolPackagesNeedRepair || status.CanCheck {
+		t.Fatalf("status = %+v", status)
 	}
 }

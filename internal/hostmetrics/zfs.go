@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	"github.com/rs/zerolog/log"
 )
@@ -102,12 +103,32 @@ func summarizeZFSPools(ctx context.Context, datasets []zfsDatasetUsage) []agents
 		return disksFromZpoolStats(pools, stats, mountpoints, bestDatasets)
 	}
 
+	if err != nil && (boundedexec.Unfinished(err) || ctx.Err() != nil) {
+		log.Debug().Err(err).Msg("zfs: zpool did not answer, reporting pool usage as unavailable")
+		return unavailableZFSDisks(pools, mountpoints)
+	}
 	if err != nil {
 		log.Debug().Err(err).Msg("zfs: zpool stats unavailable, using fallback")
 	} else {
 		log.Debug().Msg("zfs: zpool stats query returned no data, using fallback")
 	}
 	return fallbackZFSDisks(bestDatasets, mountpoints)
+}
+
+// unavailableZFSDisks lists pools without capacity, which the server reads as
+// an unavailable reading. The dataset fallback is wrong here: it leaves out
+// volumes and other datasets, so a full pool could look empty and its alert
+// would clear only because zpool did not answer.
+func unavailableZFSDisks(pools []string, mountpoints map[string]string) []agentshost.Disk {
+	disks := make([]agentshost.Disk, 0, len(pools))
+	for _, pool := range pools {
+		mountpoint := mountpoints[pool]
+		if mountpoint == "" {
+			mountpoint = fmt.Sprintf("zpool:%s", pool)
+		}
+		disks = append(disks, newZFSDisk(pool, mountpoint, 0, 0, 0))
+	}
+	return disks
 }
 
 // newZFSDisk constructs a Disk entry for a ZFS pool with computed usage.
@@ -381,7 +402,10 @@ func runZFSCommand(ctx context.Context, name string, args ...string) ([]byte, []
 	stderr := limitedBuffer{maxBytes: maxZFSCommandOutputSize}
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	err := cmd.Run()
+	err := boundedexec.Run(ctx, cmd)
+	if boundedexec.Unfinished(err) {
+		return nil, nil, err
+	}
 	if stdout.exceeded || stderr.exceeded {
 		return stdout.Bytes(), stderr.Bytes(), errZpoolCommandOutputTooLarge
 	}
@@ -489,7 +513,10 @@ func runZpoolCommand(ctx context.Context, name string, args ...string) ([]byte, 
 	stderr := limitedBuffer{maxBytes: maxZpoolCommandOutputSize}
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	err := cmd.Run()
+	err := boundedexec.Run(ctx, cmd)
+	if boundedexec.Unfinished(err) {
+		return nil, nil, err
+	}
 	if stdout.exceeded || stderr.exceeded {
 		return stdout.Bytes(), stderr.Bytes(), errZpoolCommandOutputTooLarge
 	}

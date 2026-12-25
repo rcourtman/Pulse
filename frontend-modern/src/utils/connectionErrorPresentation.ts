@@ -29,6 +29,7 @@ const TIMEOUT_HINT =
   'Check the host is reachable, the port is correct, and the network path is open.';
 const TLS_HINT =
   "Keep TLS verification enabled. Check the certificate's hostname, expiry and trusted chain. Independently verify its identity before adding or replacing a saved fingerprint.";
+const SELF_SIGNED_HINT = `A new server usually has a self-signed certificate. Read its SHA-256 fingerprint on the server itself and save it on this connection. ${TLS_HINT}`;
 const AUTH_HINT =
   'Check the configured user, realm and token ID, and whether the credential has expired or been revoked. Replace it only if invalidity is confirmed.';
 const DENIED_HINT =
@@ -50,7 +51,7 @@ const SERVER_ERROR: HumanizedConnectionError = {
 // Use the first explicit response status, not a number in an endpoint or a
 // quoted provider explanation. A 403/5xx mentioning authentication is not a 401.
 const HTTP_STATUS_PATTERN =
-  /\b(?:API error|HTTP(?: error| status(?: code)?)?|status(?: code)?)[\s:]+([45]\d{2})\b|^([45]\d{2})\b/i;
+  /\b(?:API error|HTTP(?: error| status(?: code)?)?|status(?: code)?)[\s:=]+([45]\d{2})\b|^([45]\d{2})\b/i;
 
 const HUMANIZED_PATTERNS: { match: RegExp; headline: string; hint: string | null }[] = [
   {
@@ -79,9 +80,11 @@ const HUMANIZED_PATTERNS: { match: RegExp; headline: string; hint: string | null
     hint: TLS_HINT,
   },
   {
-    match: /x509:.*signed by unknown authority|certificate signed by unknown/i,
+    // A stock self-signed certificate has no IP SANs, so opening it by IP
+    // address fails on the name before the trust check is reached.
+    match: /certificate signed by unknown|doesn't contain any IP SANs/i,
     headline: 'TLS certificate not trusted',
-    hint: TLS_HINT,
+    hint: SELF_SIGNED_HINT,
   },
   {
     match: /x509:.*expired|certificate has expired/i,
@@ -131,7 +134,9 @@ export const humanizeConnectionError = (raw?: string | null): HumanizedConnectio
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  const cleaned = stripImplementationPrefixes(trimmed);
+  // Older TrueNAS has no WebSocket API, so Pulse tries it and then REST. The
+  // WebSocket 404 is expected there. Only the REST answer says what is wrong.
+  const cleaned = stripImplementationPrefixes(trimmed).replace(/^.*\bwebsocket=.*?\brest=/, '');
   const statusMatch = cleaned.match(HTTP_STATUS_PATTERN);
   if (statusMatch) {
     const status = Number(statusMatch[1] ?? statusMatch[2]);

@@ -284,8 +284,12 @@ export const Login: Component<LoginProps> = (props) => {
       } else if (response.status === 401) {
         // Invalid credentials with attempt information
         if (data.remaining !== undefined && data.remaining > 0) {
+          const message = data.message || 'Invalid username or password.';
+          // The server already names the number of attempts left.
           setError(
-            `${data.message || 'Invalid username or password.'} (${data.remaining} ${data.remaining === 1 ? 'attempt' : 'attempts'} remaining)`,
+            /attempts? remaining/i.test(message)
+              ? message
+              : `${message} (${data.remaining} ${data.remaining === 1 ? 'attempt' : 'attempts'} remaining)`,
           );
         } else if (data.locked) {
           setError(data.message || 'Invalid username or password. Account is now locked.');

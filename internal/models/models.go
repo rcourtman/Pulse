@@ -316,6 +316,8 @@ type Node struct {
 	IsClusterMember              bool                   `json:"isClusterMember"` // True if part of a cluster
 	ClusterName                  string                 `json:"clusterName"`     // Name of cluster (empty if standalone)
 	ClusterID                    string                 `json:"clusterId,omitempty"`
+	HAMaintenance                bool                   `json:"haMaintenance,omitempty"`
+	HAState                      string                 `json:"haState,omitempty"`
 	ProviderScopedIdentity       bool                   `json:"providerScopedIdentity,omitempty"`
 	// TLSFingerprint is the TOFU-captured TLS certificate fingerprint recorded
 	// in configuration for this node's API endpoint, when known. It is machine
@@ -383,10 +385,13 @@ type VM struct {
 	DiskRead           int64                   `json:"diskRead"`
 	DiskWrite          int64                   `json:"diskWrite"`
 	IORateValidity     IORateValidity          `json:"-"`
-	Uptime             int64                   `json:"uptime"`
-	Template           bool                    `json:"template"`
-	OnBoot             *bool                   `json:"onBoot,omitempty"`
-	LastBackup         time.Time               `json:"lastBackup,omitempty"`
+	// DiskIOAgentObservedAt is set only while DiskRead and DiskWrite are the
+	// linked in-guest agent's rates, to when that agent reported them.
+	DiskIOAgentObservedAt time.Time `json:"-"`
+	Uptime                int64     `json:"uptime"`
+	Template              bool      `json:"template"`
+	OnBoot                *bool     `json:"onBoot,omitempty"`
+	LastBackup            time.Time `json:"lastBackup,omitempty"`
 	// BackupInProgress reports that a backup of this guest is running right
 	// now (a live vzdump task, or an in-flight PBS snapshot). LastBackup
 	// still points at the most recent COMPLETED backup while this is set.
@@ -551,6 +556,9 @@ type Host struct {
 	NetOutRate    float64 `json:"netOutRate,omitempty"`
 	DiskReadRate  float64 `json:"diskReadRate,omitempty"`
 	DiskWriteRate float64 `json:"diskWriteRate,omitempty"`
+	// DiskIORatesKnown separates a measured zero from rates this report could
+	// not establish: no reported disks, or no earlier sample to compare with.
+	DiskIORatesKnown bool `json:"-"`
 
 	// Linking: When this host agent is running on a known PVE node/VM/container
 	NodeLinkSource    string `json:"-"`                           // manual, unlinked, automatic; empty means legacy/unknown
@@ -562,6 +570,11 @@ type Host struct {
 	// agent's complete md inventory, so alerting may treat a missing array as
 	// retired. It describes one report, so it is not persisted or served.
 	RAIDInventoryComplete bool `json:"-"`
+
+	// SharesMachineID marks a record Pulse keeps under an ID of its own
+	// because another machine reports the same machine ID, as machines cloned
+	// from one image do. The machine ID names the other record.
+	SharesMachineID bool `json:"-"`
 }
 
 // HostPackageUpdateStatus is the server-side normalized package posture
@@ -582,6 +595,12 @@ type HostPackageUpdateStatus struct {
 	// StaleLists is set when nothing is waiting, but only because the package
 	// lists were never fetched or are over a month old.
 	StaleLists bool `json:"staleLists,omitempty"`
+	// NeedsRepair is set when the package manager reports a package that is only
+	// partly installed. What is waiting doesn't show that.
+	NeedsRepair bool `json:"needsRepair,omitempty"`
+	// KeptBackCount is how many more updates exist that a plain upgrade leaves
+	// out: pinned, still being phased in, or in need of a new package.
+	KeptBackCount int `json:"keptBackCount,omitempty"`
 	// OSName and OSVersion identify the system inside an LXC container, which
 	// Proxmox itself can't tell. A machine reports its own separately.
 	OSName    string `json:"osName,omitempty"`
@@ -1227,54 +1246,56 @@ type DiskIO struct {
 
 // DockerHost represents a Docker host reporting metrics via the external agent.
 type DockerHost struct {
-	ID                  string                   `json:"id"`
-	AgentID             string                   `json:"agentId"`
-	Hostname            string                   `json:"hostname"`
-	DisplayName         string                   `json:"displayName"`
-	CustomDisplayName   string                   `json:"customDisplayName,omitempty"` // User-defined custom name
-	MachineID           string                   `json:"machineId,omitempty"`
-	OS                  string                   `json:"os,omitempty"`
-	KernelVersion       string                   `json:"kernelVersion,omitempty"`
-	Architecture        string                   `json:"architecture,omitempty"`
-	Runtime             string                   `json:"runtime,omitempty"`
-	RuntimeVersion      string                   `json:"runtimeVersion,omitempty"`
-	DockerVersion       string                   `json:"dockerVersion,omitempty"`
-	CollectionMode      string                   `json:"collectionMode,omitempty"`
-	CPUs                int                      `json:"cpus"`
-	TotalMemoryBytes    int64                    `json:"totalMemoryBytes"`
-	UptimeSeconds       int64                    `json:"uptimeSeconds"`
-	CPUUsage            float64                  `json:"cpuUsagePercent"`
-	LoadAverage         []float64                `json:"loadAverage,omitempty"`
-	Memory              Memory                   `json:"memory"`
-	Disks               []Disk                   `json:"disks,omitempty"`
-	NetworkInterfaces   []HostNetworkInterface   `json:"networkInterfaces,omitempty"`
-	Status              string                   `json:"status"`
-	LastSeen            time.Time                `json:"lastSeen"`
-	InventoryObservedAt time.Time                `json:"inventoryObservedAt,omitempty"`
-	IntervalSeconds     int                      `json:"intervalSeconds"`
-	AgentVersion        string                   `json:"agentVersion,omitempty"`
-	AgentModules        []AgentModuleStatus      `json:"agentModules,omitempty"`
-	Containers          []DockerContainer        `json:"containers"`
-	Images              []DockerImage            `json:"images,omitempty"`
-	Volumes             []DockerVolume           `json:"volumes,omitempty"`
-	Networks            []DockerNetwork          `json:"networks,omitempty"`
-	Services            []DockerService          `json:"services,omitempty"`
-	Tasks               []DockerTask             `json:"tasks,omitempty"`
-	Nodes               []DockerNode             `json:"nodes,omitempty"`
-	Secrets             []DockerSecret           `json:"secrets,omitempty"`
-	Configs             []DockerConfig           `json:"configs,omitempty"`
-	StorageUsage        *DockerStorageUsage      `json:"storageUsage,omitempty"`
-	Swarm               *DockerSwarmInfo         `json:"swarm,omitempty"`
-	Security            *DockerHostSecurity      `json:"security,omitempty"`
-	Temperature         *float64                 `json:"temperature,omitempty"` // Optional host temperature in Celsius
-	TokenID             string                   `json:"tokenId,omitempty"`
-	TokenName           string                   `json:"tokenName,omitempty"`
-	TokenHint           string                   `json:"tokenHint,omitempty"`
-	TokenLastUsedAt     *time.Time               `json:"tokenLastUsedAt,omitempty"`
-	Hidden              bool                     `json:"hidden"`
-	PendingUninstall    bool                     `json:"pendingUninstall"`
-	Command             *DockerHostCommandStatus `json:"command,omitempty"`
-	IsLegacy            bool                     `json:"isLegacy,omitempty"`
+	ID                  string                 `json:"id"`
+	AgentID             string                 `json:"agentId"`
+	Hostname            string                 `json:"hostname"`
+	DisplayName         string                 `json:"displayName"`
+	CustomDisplayName   string                 `json:"customDisplayName,omitempty"` // User-defined custom name
+	MachineID           string                 `json:"machineId,omitempty"`
+	OS                  string                 `json:"os,omitempty"`
+	KernelVersion       string                 `json:"kernelVersion,omitempty"`
+	Architecture        string                 `json:"architecture,omitempty"`
+	Runtime             string                 `json:"runtime,omitempty"`
+	RuntimeVersion      string                 `json:"runtimeVersion,omitempty"`
+	DockerVersion       string                 `json:"dockerVersion,omitempty"`
+	CollectionMode      string                 `json:"collectionMode,omitempty"`
+	CPUs                int                    `json:"cpus"`
+	TotalMemoryBytes    int64                  `json:"totalMemoryBytes"`
+	UptimeSeconds       int64                  `json:"uptimeSeconds"`
+	CPUUsage            float64                `json:"cpuUsagePercent"`
+	LoadAverage         []float64              `json:"loadAverage,omitempty"`
+	Memory              Memory                 `json:"memory"`
+	Disks               []Disk                 `json:"disks,omitempty"`
+	NetworkInterfaces   []HostNetworkInterface `json:"networkInterfaces,omitempty"`
+	Status              string                 `json:"status"`
+	LastSeen            time.Time              `json:"lastSeen"`
+	InventoryObservedAt time.Time              `json:"inventoryObservedAt,omitempty"`
+	IntervalSeconds     int                    `json:"intervalSeconds"`
+	AgentVersion        string                 `json:"agentVersion,omitempty"`
+	AgentModules        []AgentModuleStatus    `json:"agentModules,omitempty"`
+	Containers          []DockerContainer      `json:"containers"`
+	Images              []DockerImage          `json:"images,omitempty"`
+	Volumes             []DockerVolume         `json:"volumes,omitempty"`
+	Networks            []DockerNetwork        `json:"networks,omitempty"`
+	Services            []DockerService        `json:"services,omitempty"`
+	Tasks               []DockerTask           `json:"tasks,omitempty"`
+	Nodes               []DockerNode           `json:"nodes,omitempty"`
+	Secrets             []DockerSecret         `json:"secrets,omitempty"`
+	Configs             []DockerConfig         `json:"configs,omitempty"`
+	StorageUsage        *DockerStorageUsage    `json:"storageUsage,omitempty"`
+	Swarm               *DockerSwarmInfo       `json:"swarm,omitempty"`
+	Security            *DockerHostSecurity    `json:"security,omitempty"`
+	Temperature         *float64               `json:"temperature,omitempty"` // Optional host temperature in Celsius
+	TokenID             string                 `json:"tokenId,omitempty"`
+	TokenName           string                 `json:"tokenName,omitempty"`
+	TokenHint           string                 `json:"tokenHint,omitempty"`
+	TokenLastUsedAt     *time.Time             `json:"tokenLastUsedAt,omitempty"`
+	// TokenCreatedAt is when TokenID was minted, zero when unknown.
+	TokenCreatedAt   time.Time                `json:"-"`
+	Hidden           bool                     `json:"hidden"`
+	PendingUninstall bool                     `json:"pendingUninstall"`
+	Command          *DockerHostCommandStatus `json:"command,omitempty"`
+	IsLegacy         bool                     `json:"isLegacy,omitempty"`
 	// IdentityConflict is set while multiple distinct machines appear to be
 	// reporting under this host's identity (e.g. cloned VMs sharing the same
 	// /etc/machine-id). Nil when no conflict is active.
@@ -1289,6 +1310,9 @@ type DockerHost struct {
 	// FailureLogsEnabled is the agent's local failure-logs setting.
 	FailureLogsEnabled bool `json:"failureLogsEnabled,omitempty"`
 	LiveLogsEnabled    bool `json:"liveLogsEnabled,omitempty"`
+
+	// SharesMachineID is Host.SharesMachineID for the machine this runs on.
+	SharesMachineID bool `json:"-"`
 }
 
 func (h DockerHost) NormalizeCollections() DockerHost {

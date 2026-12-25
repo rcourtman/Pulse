@@ -357,6 +357,11 @@ entries sharing the same name untouched.
 `TestRefreshAvailabilityTargetsPrunesDeletedSchedulerAndStalenessState`, and
 `TestAvailabilityConcurrentPollAndRefreshIsRaceFree` verify these boundaries.
 
+While Pulse is down no machine can report. A probe machine whose last heartbeat
+is from before the start counts as offline only after Pulse has been up for one
+reporting window, so its open probe alert stays open until then
+(`TestAvailabilityProbeAlertStaysOpenAfterPulseWasDown`).
+
 A panic escaping a scheduled task is recovered at the task boundary in both
 worker modes. Unwinding releases the queue claim before logging the task type
 and connection, but the running marker remains until the recovery log returns:
@@ -2123,6 +2128,12 @@ case-conflicting credentials, extra JSON values, incomplete reads and oversized
 tails fail without replacing the retained tuple or advancing PVE generation.
 Validation errors contain no response credentials. A malformed success is not
 a provider credential refusal and does not trigger JSON-to-form fallback.
+A PVE, PBS or PMG password sign-in that got no answer (refused, timed out,
+cancelled or untrusted certificate) is a connection failure, never an
+authentication failure. `WrapSignInError` keeps the authentication label for
+answered refusals only, so test-connection messages, auth-failure counts and
+cluster failover do not blame the credentials.
+`TestPasswordSignInFailureNamesTheRealProblem` covers all three products.
 
 `session_response_admission_test.go` in both client packages exercises these
 controls and eight joined expired readers, zero subsequent API/form requests
@@ -2834,6 +2845,15 @@ sequence up to the configured cap and single half-open probe window; prolonged
 failure cannot turn that cap into an immediate retry or a past retry timestamp.
 A successful poll still resets the failure count, interval and outstanding
 error, and one connection's failures do not block another connection.
+
+The cap is one minute (`maxPollRetryDelay`), shared by the breaker and the
+transient backoff. It bounds how long a server that has come back is still
+shown offline, so an ordinary reboot does not leave its page stale for minutes.
+`TestReturningServerIsReadAgainWithinAMinute` runs outages of different lengths
+through the ordinary planner, worker, backoff and breaker. A connection that
+refuses Pulse's credentials keeps the older five-minute limit
+(`maxRefusedRetryDelay`), because each retry can be a login attempt that a
+lockout policy counts.
 
 The active queue places a transient retry at the later of its selected
 backoff and the breaker deadline. If a plan or explicit request is already
@@ -3789,6 +3809,12 @@ that exception. Explicit degradation/failures remain critical and scrub/resync
 never hide a member deficit. `TestRAIDRequiredMembersReportAndReadState` pins
 the wire/ingestion/snapshot/readback and canonical alert/risk paths; storage
 health tests pin legacy compatibility and reconstruction/maintenance boundaries.
+
+### PVE listings that hide backups — issue #4988
+
+The PVE backup poll treats an empty content listing as absence evidence only
+after `CanListBackups` confirms the login's rights, asked once per storage name
+and poll and only for listings with no backup in them. The storage-recovery contract holds the resulting posture and notice rules.
 
 ### Retired md arrays on a reporting host — issue #7015
 
@@ -5129,6 +5155,18 @@ downstream surfaces can warn, and it must clear on its own once only one
 machine keeps reporting for the window. Monitoring must not auto-split the
 collapsed identity: the machine ID is the identity key, and the remedy
 (regenerating the clone's machine-id) belongs to the operator.
+The one exception is a clone whose unified agent already has a host record of
+its own. `HostContinuityEntry.SharesMachineID` marks that record once the host
+it was forked from has reported between two of its own reports, which a renamed
+machine never does. Docker reports from that machine ID, hostname and token
+then go to the marked record's ID and are never keyed by the machine ID.
+Removing a host agent also refuses the Docker reports that give its token and
+machine ID, across a restart and under a new hostname, unless another enrolled
+record reports that hostname.
+`HostContinuityEntry.DockerAllowed` keeps an operator's Docker re-enrol across
+that restart, for the one removed record it was given for. While the host a record was forked from is enrolled, reports from
+a record already marked are not proof, so a renamed first machine still takes
+its old record back once that is silent.
 A report from the Proxmox LXC probe has no token or machine ID, and its hostname
 only says what the guest calls itself, so hostname must never identify it: two
 guests sharing a name would alternately overwrite one row (#2681). Its
@@ -5875,6 +5913,13 @@ agent, including Docker/Podman runtime reports and active alerts keyed to the
 removed host. Pulse must republish the remaining unified read state after the
 cleanup so readers cannot retain orphaned runtime or alert projections.
 
+### Container events are read only to recover an update (24 December 2026)
+
+`ContainerEvents` in `internal/dockeragent/docker_client.go` reads back the
+daemon's own event log, container events only, when the agent starts and finds a
+backup container without a record. The events are not reported to Pulse and feed
+no metric. The agent-lifecycle contract owns the recovery rule.
+
 ## Canonical Files
 
 1. `internal/monitoring/monitor.go`
@@ -6501,13 +6546,11 @@ service-history reads plus denial/recovery without fabricated samples.
     connection-local pool list, preserve the boot-pool role, and derive
     path-only leaf devices without matching pool or disk identities across
     configured appliances.
-    Read-only dataset health must retain replication intent from
-    `replication.query`: `SET` and `REQUIRE` target roots may normalize
-    receive-side read-only datasets and descendants only after the poller maps a
-    local/PULL task or uniquely matches a remote PUSH target host to one
-    configured connection. Missing or ambiguous remote identity fails closed,
-    `IGNORE` never normalizes read-only state, and locked, unmounted, pool
-    failure, disk failure, or unavailable state remains fault-bearing.
+    A read-only dataset is healthy: replication receivers are read-only by
+    default, and the sender may be a system Pulse does not monitor.
+    Read-only travels as the `state:readonly` tag, which the resource drawer
+    states as a fact. Locked, unmounted, pool failure, disk failure, or
+    unavailable state remains fault-bearing.
     TrueNAS VMs and network shares follow the same provider-owned inventory
     boundary: `vm.query` data publishes native `TrueNASData.VM` on canonical
     `vm` resources, while SMB/NFS share data from `sharing.smb.query` and
@@ -6859,6 +6902,8 @@ and confirmed-empty rosters, recovery, and isolation from another tenant.
 
 
 ## Current State
+
+An agent's package report may carry `keptBackCount`, the updates that a plain `apt-get upgrade` holds back. Monitoring keeps it apart from `pendingCount`: it is shown, never counted as installable, and never starts or ends an alert.
 
 Admit list evidence and bounded failure reasons only from compatible, opted-in reports on an eligible server. Guest retention uses the same build policy as persistent identity. Preview eligibility does not enable kernel inventory or advisory classification.
 
@@ -8114,12 +8159,28 @@ payloads from the active metrics-target read-state before serialization so
 as `/api/resources`; storage resources must not fall back to generated
 `Resource.ID` values when the unified resource registry can resolve a
 source-owned `storage` target.
+A running Proxmox VM's disk rates come from its linked Pulse agent while that
+agent is inside its source lease and has a known read and write rate, because
+Proxmox counts only the virtual disks it provides (#3830).
+`preferLinkedHostAgentDiskIO` replaces both directions together and never adds
+the two sources; otherwise Proxmox's rates stand, and Proxmox's tracker is
+sampled every poll so that fallback has a baseline. The replacement happens on
+`models.VM` itself, so live rows, History and Disk I/O thresholds read one
+value. `Host.DiskIORatesKnown` separates an agent's measured zero from a report
+that has no rate yet. Containers are excluded: an agent there reads the node's
+kernel. The poll still delivers and dates the row; `VM.DiskIOAgentObservedAt`
+carries the agent's own report time and marks the reading as the agent's.
+`guest_linked_agent_disk_io_test.go` covers both sources, each fallback, the
+wire label and History.
+
 That same broadcast projection owns aggregate resource disk I/O. When the
 canonical unified-resource metrics include `diskRead` or `diskWrite`,
 `internal/monitoring/monitor.go` must project those rates into
 `ResourceFrontend.diskIO` through the shared resource converter, so
 `/api/state` and websocket consumers read disk throughput from the same
 freshness-gated resource metrics contract as CPU, memory, disk, and network.
+`ResourceFrontend.diskIO.measuredBy` is `agent` when a VM's rates are its linked
+agent's, and absent when they are the platform's or the directions disagree.
 That broadcast projection carries no per-resource alert copy:
 `ResourceFrontend` has no `alerts` field and `ResourceConvertInput` no alert
 input, because open alerts reach clients once, through the state-level
@@ -9511,19 +9572,20 @@ null, empty, missing, unknown, or unavailable SMART telemetry to canonical
 `UNKNOWN` health with no replacement-required risk. Explicit SMART failure and
 native failure states such as `FAULTED`, `FAILED`, `OFFLINE`, `REMOVED`, and
 `UNAVAIL` must continue to produce canonical disk-health risk.
-That same boundary owns boot-pool and replication-target storage posture.
+That same boundary owns boot-pool and dataset storage posture.
 `internal/truenas/client.go` must collect `boot.get_state` through the
 connection's negotiated transport, use REST only on a version-gated legacy
 connection, merge it only within the current configured connection, and use
 its vdev leaves to enrich boot-disk pool membership and native ZFS state.
-`internal/monitoring/truenas_poller.go` must correlate
-`replication.query` intent across providers within the same organization using
-local/PULL ownership or a unique configured/observed target-host match for
-remote PUSH tasks. The resulting `SET`/`REQUIRE` receive-side read-only posture
-is healthy, while ordinary read-only datasets remain warning and locked or
-unmounted datasets remain offline. Correlation must fail closed when target
-identity is absent or ambiguous, and common pool or dataset names on another
-connection are never sufficient identity.
+Read-only datasets are healthy whether or not Pulse knows the replication task
+that made them so, while locked or unmounted datasets remain offline. Common
+pool or dataset names on another connection are never sufficient identity.
+Services, apps, VMs, SMB shares, NFS shares, snapshots and replication tasks are
+optional reads: one failing never fails the poll, but it must be named in
+`TrueNASData.Unread` on the system so consumers do not present the empty list as
+"none". A method or endpoint the TrueNAS release does not have (JSON-RPC -32601,
+REST 404 or 405) is not a failed read. `Unread` describes the latest successful
+poll only and clears when the read succeeds.
 That same boundary now also owns recent aggregate TrueNAS disk temperature
 history. `internal/truenas/client.go` must ingest `disk.temperature_agg`, and
 `internal/truenas/provider.go` must project the returned min/avg/max readings
@@ -10119,8 +10181,9 @@ process cannot overwrite the replacement. `internal/monitoring/monitor_host_agen
 proves stable-ID reuse, overlap handoff, clone-safety vetoes, duplicate cleanup,
 and the live-generation guard.
 
-Docker reporting can still fork to a token-scoped record during that
-re-enrollment. Monitoring then removes the older Docker host record, its
+Docker reporting continues the old record under the new token during that
+re-enrollment (see "A reinstalled Docker agent keeps its host's ID"). When the agent ID
+changed too, it forks to another record. Monitoring then removes the older Docker host record, its
 containers, token binding, queued command and offline alert when machine ID
 and equivalent hostname match and its last report is no later than token
 creation plus one of that record's own health windows. The agent's own host
@@ -10165,8 +10228,8 @@ device, a recovered pool, or a zero-error observation.
 The poller keys system and child source identity by configured connection.
 Appliances with matching hostnames, restored pool GUIDs, or matching pool names
 remain separate through refresh, cache rebuild, restart, and registry ingest.
-Replication-target readonly classification remains a separate native-evidence
-step and cannot hide locked or unmounted dataset state.
+A read-only dataset is healthy, which cannot hide locked or unmounted dataset
+state.
 
 TrueNAS pool and dataset storage facets carry `StorageMeta.Enabled` and
 `Active` like every other storage producer, because the AI storage tools and
@@ -11365,6 +11428,26 @@ matching the existing setter during live monitor dependency rebinding. The
 `TestBackupHealthRecoveryRebindingCanOverlapActiveReaders` race proof exercises
 rebinding while both consumers remain active.
 
+### Container CPU counts can be fractions
+
+A container with a CPU limit and no cores reports the limit as its CPU count,
+for example `0.5`, and older versions send it as text. The guest lists accept
+both and count part of a CPU as one. A single such row must never reject the
+cluster list. Proof: `TestClusterResourcesAcceptFractionalCPUCount`.
+
+### Guests Proxmox lists without readings
+
+Five minutes after a node stops reporting, Proxmox drops its guests'
+statistics. The cluster list then carries only id, VMID, node, kind and status
+`unknown`, plus cluster configuration such as tags. That row proves the guest
+exists and is not a reading of it. `internal/monitoring/pve_unread_guests.go`
+publishes the last known name, tags, sizes and addresses with status `unknown`
+and the original `LastSeen`, and with no CPU, memory, disk or I/O usage. A
+known template stays a template. A row that is gone still removes the guest,
+and the next row with readings replaces everything. After a restart the name
+comes from saved guest metadata. Proof:
+`TestGuestsOnALongDeadNodeKeepWhatIsKnown`.
+
 ### Proxmox guest retention in development builds (18 December 2026)
 
 A complete cluster guest list can leave an online node empty after a move
@@ -11929,7 +12012,7 @@ preserve operator-configured display-ignore keys (`cpu`, `memory`, `disk`,
 
 ### Per-connection TrueNAS and per-target Availability cadence evidence (22 December 2026)
 
-- **TrueNAS (`internal/monitoring/truenas_poller.go`):** `rebuildCachedRecordsForOrg` stamps each connection's effective runtime poll cadence (`trueNASExpectedUpdateIntervalSeconds(p.effectiveRuntimePollInterval(instance))`) onto `SourceStatus[SourceTrueNAS].ExpectedUpdateIntervalSeconds` via `withTrueNASRecordCadence` (allocating fresh record slices and `SourceStatus` maps so concurrent readers are never mutated). Live `SyncConfig` updates that change only `PollIntervalSecs` re-stamp the connection's cached records immediately so slower connections stay fresh between scheduled polls and shortened intervals expire stale sightings without waiting for the next poll.
+- **TrueNAS (`internal/monitoring/truenas_poller.go`):** `rebuildCachedRecordsForOrg` stamps each connection's effective runtime poll cadence (`trueNASExpectedUpdateIntervalSeconds(p.effectiveRuntimePollInterval(instance))`) onto `SourceStatus[SourceTrueNAS].ExpectedUpdateIntervalSeconds` via `withTrueNASRecordPollState` (allocating fresh record slices and `SourceStatus` maps so concurrent readers are never mutated). Live `SyncConfig` updates that change only `PollIntervalSecs` re-stamp the connection's cached records immediately so slower connections stay fresh between scheduled polls and shortened intervals expire stale sightings without waiting for the next poll. A failed poll keeps the retained records and stamps a short, fixed reason on `SourceStatus[SourceTrueNAS].Error` until a poll succeeds; the raw error stays on the connection. The sighting still goes `stale` on its normal deadline, and TrueNAS pages show a stale sighting that carries an error as a failed collection, never as plain silence. An online sighting that carries an error stays current.
 - **Availability (`internal/monitoring/availability_poller.go`):** `availabilityValidityWindow` is shared between `availabilityEvidenceEnvelope` and `availabilityReportSourceStatus`, carrying `ceil(validityWindow / 2s)` onto `SourceStatus[SourceAvailability].ExpectedUpdateIntervalSeconds` for local checks (`2 * PollIntervalSecs`), remote/multi-location probes (`availabilityProbeStaleWindow`), and push checks (`EffectivePushValidityWindow`), keeping healthy slower targets fresh across their configured validity windows while still marking missed schedules stale.
 
 Verified by `TestTrueNASPollerRecordsCarryConnectionPollCadenceAndLiveUpdates` and `TestAvailabilityResourceCadenceMatchesLocalRemoteProbeAndPushWindows` in `internal/monitoring/collector_cadence_test.go`.
@@ -11945,8 +12028,8 @@ Proof: `internal/api/platform_connection_secret_address_test.go`.
 
 `acknowledgeDockerCommand` refuses a token other than the one recorded for the command's
 host. Each report records its token before a command is handed out, so an agent whose
-token was replaced still matches. Such an agent has a host record with a new ID, and its
-acknowledgement under its own agent ID is now accepted. Hosts without a recorded token
+token was replaced still matches. An agent whose host record has another ID may
+acknowledge under its own agent ID. Hosts without a recorded token
 accept any caller the route admits. Proof: `docker_command_token_test.go`.
 
 ### Temperature reads check the host name first (24 December 2026)
@@ -12007,3 +12090,42 @@ runs through the pool's name, or when that pool is `rpool`, which Proxmox create
 own disk is ZFS. `local` on ext4 no longer shows or repeats another pool's faults.
 
 Proof: `TestMatchZFSPoolForStorageKeepsLocalMatches`.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+For a clustered Proxmox VE connection, each node poll also reads
+`GET /cluster/ha/status/current` and records whether each node's local resource
+manager is in maintenance mode. If that read fails, the last-known state is kept for
+at most 15 minutes from the first failure and then dropped, so a revoked permission
+cannot silence a node for good. While it is active, the node's alert intent resolves
+to maintenance. Operator overrides are read first and are never written. Proof:
+`internal/monitoring/monitor_ha_maintenance_test.go`, `pkg/proxmox/ha_status_test.go`.
+
+### Package repair state (25 December 2026)
+
+Host reports and LXC inventories pass `needsRepair` through unchanged, next to `staleLists`.
+
+### A reinstalled Docker agent keeps its host's ID (25 December 2026)
+
+A Docker report with a new token continues the record that has the same agent ID, machine
+ID and hostname, so container IDs, schedules and alerts survive. Those three are the
+agent's own claims, so `dockerHostHandoverFor` never hands over a record that still
+reports: until then the agent has a separate record. A token created after the record's
+last report, give or take one health window, needs more than one window of silence. Any
+other token needs more than three, must come from Pulse's installer and must be newer than
+the record's own, both ages known. When the agent has several earlier records, all must
+qualify, and the one with the plain ID is kept. These prevent it: a token used elsewhere,
+an identity conflict, a command under way on the separate record, a separate record that
+went unheard too, a status-only report, or no network cards to compare with the record's.
+A record whose cards share no address is another machine, which
+`supersedeStaleDockerHostDuplicates` removes under its usual token rule once it is silent.
+It treats a silent record the same way when the agent already has the plain ID, and leaves
+other records with the same agent ID alone.
+
+While the same agent reports under a later token, the offline checks start only four
+health windows after the last report. The usual confirmations come on top. The handover cancels the old agent's queued command, releases its token and
+forgets the ID's report streams, as does a first report after a restart from a process the
+saved order had retired. A report whose token no longer owns the record is refused.
+Removal blocks still apply.
+
+Proof: `docker_host_token_replacement_test.go`.
