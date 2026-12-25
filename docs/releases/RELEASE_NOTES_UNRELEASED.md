@@ -88,6 +88,7 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **Actions is now inside Alerts.** Open **Alerts → Actions** to review approvals and past results. The Alerts tab counts waiting approvals in blue. Existing `/actions` links still work.
 - **The Availability tab appears once you have a check.** Without one, the tab is hidden. Add your first check in **Settings → Availability checks**.
 - **Patrol's everyday checks start by themselves.** They use no AI, change nothing and send no notifications. In stable releases you see them once AI is turned on. Beta versions can show them without AI too. They stay off if you had turned Patrol off. Turn them on or off with **Everyday checks** in **Settings → Pulse Intelligence → Patrol**.
+- **Hovering a Docker host or container now shows its recent history.** Small charts replace the bars on that row, as on the Proxmox page. To see the bars and their details instead, open **View** above the containers list and set **Row hover** to **Details**. The choice also applies to the Proxmox and vSphere pages.
 - **CPU and critical temperature alerts wait five minutes.** Short bursts no longer open an alert. A delay you set yourself still applies.
 
 ### Updating safely to v6.12.0
