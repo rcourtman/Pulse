@@ -8875,6 +8875,9 @@ defaults to zero for older identities, so upgrade withdraws no saved role, and
 it marks role lists written by an SSO group role mapping for withdrawal at
 login once that mapping is removed. No backup, restore, retention, or recovery
 state reads or writes it.
+Claims read from an OIDC provider's userinfo endpoint live only for that
+sign-in. Neither the answer nor the access token used to fetch it is saved, so
+they add nothing to the data directory, backups or recovery state.
 
 ### Resource monitoring lifecycle preserves recovery evidence
 

@@ -6605,7 +6605,12 @@ auto-register mutation boundary.
     claims. OIDC and SAML providers with `allowedEmails` or `allowedDomains`
     must reject an assertion that omits the email claim; absence is not a way
     around an allowlist. Group restrictions remain independently mandatory
-    when configured.
+    when configured. An OIDC claim is missing only after
+    `internal/api/oidc_service.go` has asked the provider's userinfo endpoint
+    for the configured username, email or groups claims that the verified ID
+    token leaves out. A claim present in the ID token, including an empty
+    groups list, is never replaced, and an unusable userinfo answer leaves the
+    claim missing.
 
 ## Current State
 
