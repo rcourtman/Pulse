@@ -69,7 +69,7 @@ read unexpected && exit 99
 exit 0
 `)
 	result := runPackageInspectionCommand(context.Background())
-	want := "cwd=/\nargs=-s -o Debug::NoLocking=1 upgrade\nlocale=C\npath=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nconfig=unset\ntoken=unset\n"
+	want := "cwd=/\nargs=-s -o Debug::NoLocking=1 -o Dir::Bin::ischroot=/bin/false upgrade\nlocale=C\npath=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nconfig=unset\ntoken=unset\n"
 	if result.err != nil || result.exitCode != 0 || result.stdout != want {
 		t.Fatalf("fixed local read: result=%+v, want stdout %q", result, want)
 	}
@@ -89,8 +89,8 @@ func TestPackageInspectionAdapterRefusesActionsAndCallerConfiguration(t *testing
 		{"apt-get", []string{"upgrade"}, nil},
 		{"apt-get", []string{"clean"}, nil},
 		{"dpkg", []string{"--audit"}, nil},
-		{"apt-get", []string{"-s", "-o", "Debug::NoLocking=1", "upgrade", "extra"}, nil},
-		{"apt-get", []string{"-s", "-o", "Debug::NoLocking=1", "upgrade"}, []string{"APT_CONFIG=/tmp/config"}},
+		{"apt-get", []string{"-s", "-o", "Debug::NoLocking=1", "-o", "Dir::Bin::ischroot=/bin/false", "upgrade", "extra"}, nil},
+		{"apt-get", []string{"-s", "-o", "Debug::NoLocking=1", "-o", "Dir::Bin::ischroot=/bin/false", "upgrade"}, []string{"APT_CONFIG=/tmp/config"}},
 	} {
 		result := runPackageInspectionInvocation(context.Background(), tc.env, tc.name, tc.args...)
 		if result.err == nil || result.exitCode != -1 || resolved {
@@ -241,11 +241,11 @@ func TestPackageInspectionDoesNotChangeRunnerPreflightOrApply(t *testing.T) {
 		invocation := name + " " + strings.Join(args, " ")
 		calls = append(calls, invocation)
 		switch invocation {
-		case "apt-get -s -o Debug::NoLocking=1 upgrade":
+		case "apt-get -s -o Debug::NoLocking=1 -o Dir::Bin::ischroot=/bin/false upgrade":
 			if !installed {
 				return packageUpdateCommandResult{stdout: inspectionFixtureUpdates}
 			}
-		case "apt-get -y --no-remove -o Dpkg::Options::=--force-confold upgrade":
+		case "apt-get -y --no-remove -o Dpkg::Options::=--force-confold -o Dir::Bin::ischroot=/bin/false upgrade":
 			installed = true
 		case "apt-get update", "dpkg --audit":
 		default:
@@ -264,7 +264,7 @@ func TestPackageInspectionDoesNotChangeRunnerPreflightOrApply(t *testing.T) {
 	if !result.Success || result.Verification != agentexec.HostUpdateVerificationVerified || !installed || result.After.PendingCount != 0 {
 		t.Fatalf("runner result=%+v", result)
 	}
-	want := []string{"apt-get -s -o Debug::NoLocking=1 upgrade", "dpkg --audit", "apt-get -s -o Debug::NoLocking=1 upgrade", "apt-get update", "apt-get -s -o Debug::NoLocking=1 upgrade", "dpkg --audit", "apt-get -y --no-remove -o Dpkg::Options::=--force-confold upgrade", "apt-get -s -o Debug::NoLocking=1 upgrade", "dpkg --audit"}
+	want := []string{"apt-get -s -o Debug::NoLocking=1 -o Dir::Bin::ischroot=/bin/false upgrade", "dpkg --audit", "apt-get -s -o Debug::NoLocking=1 -o Dir::Bin::ischroot=/bin/false upgrade", "apt-get update", "apt-get -s -o Debug::NoLocking=1 -o Dir::Bin::ischroot=/bin/false upgrade", "dpkg --audit", "apt-get -y --no-remove -o Dpkg::Options::=--force-confold -o Dir::Bin::ischroot=/bin/false upgrade", "apt-get -s -o Debug::NoLocking=1 -o Dir::Bin::ischroot=/bin/false upgrade", "dpkg --audit"}
 	if !reflect.DeepEqual(calls, want) {
 		t.Fatalf("runner calls=%q, want %q", calls, want)
 	}

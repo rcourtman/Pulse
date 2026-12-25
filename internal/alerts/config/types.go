@@ -400,6 +400,8 @@ type GuestLookup struct {
 type AlertConfig struct {
 	// Zero keeps machine package notifications off, including on upgrade.
 	PackageUpdateMinimum uint32 `json:"packageUpdateMinimum,omitempty"`
+	// SecurityUpdateAlerts warns when a machine has any security update waiting.
+	SecurityUpdateAlerts bool `json:"securityUpdateAlerts,omitempty"`
 	// IdentitySchemaVersion records which persisted alert-identity migration
 	// has been applied. It is additive so older Pulse releases safely ignore it;
 	// after a rollback, a newer release can rerun the idempotent migration.
@@ -513,6 +515,7 @@ func NormalizeAlertConfigAliases(config *AlertConfig) {
 
 	if !featurerelease.SoftwareUpdates() {
 		config.PackageUpdateMinimum = 0
+		config.SecurityUpdateAlerts = false
 	}
 
 	if config.TimeThresholds != nil {

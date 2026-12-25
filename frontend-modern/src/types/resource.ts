@@ -690,6 +690,9 @@ export interface ResourceAgentMeta {
   rebuildInProgress?: boolean;
   rebuildSummary?: string;
   commandsEnabled?: boolean;
+  /** The guest this agent runs in, by that guest's Proxmox sourceId. */
+  linkedVmId?: string;
+  linkedContainerId?: string;
   /** What the agent says about updating itself. Missing on agents that do not report it. */
   agentUpdate?: Agent['agentUpdate'];
   aptCheckState?: 'automatic' | 'enabled' | 'disabled' | 'disabled-after-upgrade' | 'unsupported';
@@ -769,6 +772,8 @@ export interface ResourceProxmoxMeta {
   loadAverage?: number[];
   temperatureMonitoringEnabled?: boolean;
   pendingUpdatesCheckedAt?: string;
+  /** What the agent on this LXC container's node found inside it. */
+  packageUpdates?: HostPackageUpdateStatus;
   pendingUpdatesStatus?: 'checked' | 'stale' | 'unavailable' | 'not_checked';
   pendingUpdatesReason?:
     'permission_denied' | 'source_unavailable' | 'check_failed' | 'node_offline';

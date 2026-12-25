@@ -138,19 +138,19 @@ test("upgrades stay quiet and explain optional checks in Infrastructure settings
   await expect(help.getByText(/Older agents checked automatically/)).toBeVisible();
   await expect(help.getByText(/PULSE_ENABLE_APT/)).toHaveCount(0);
   await help.getByRole("button", { name: "What the agent checks and shares" }).click();
-  await expect(help.getByText(/Preview and development agents/)).toHaveCount(0);
+  await expect(help.getByText(/names, sizes and dates of the local/)).toHaveCount(0);
   const list = help.getByRole("region", { name: "APT checks by agent" });
   await expect(list.getByText("mercury")).toHaveCount(1);
   await expect(list.getByText("No report")).toBeVisible();
   for (const status of [
     "Off after upgrade",
     "Off",
-    "Unsupported",
     "On",
     "Check failed",
   ]) {
     await expect(list.getByText(status, { exact: true })).toBeVisible();
   }
+  await expect(list.getByText("Unsupported", { exact: true })).toHaveCount(0);
   for (const [action, value] of [["off", "false"], ["on", "true"]]) {
     const steps = help.getByRole("button", { name: "How to turn checks " + action });
     await steps.press("Enter");
@@ -266,6 +266,7 @@ test("Preview builds open software updates from the header and on reload", async
               name: "openssl",
               installedVersion: "1.0",
               availableVersion: "1.1",
+              security: true,
             },
           ],
         },
@@ -302,7 +303,7 @@ test("Preview builds open software updates from the header and on reload", async
           manager: "apt",
           pendingCount: 0,
           checkedAt,
-          aptRefreshMarkerAt: new Date(Date.now() - 48 * 3600000).toISOString(),
+          aptRefreshMarkerAt: new Date(Date.now() - 72 * 3600000).toISOString(),
         },
       },
     },
@@ -311,7 +312,9 @@ test("Preview builds open software updates from the header and on reload", async
       id: "unknown-lists",
       name: "Mirror",
       displayName: "Mirror",
+      capabilities: [{ name: "install_os_updates", type: "common" }],
       agent: {
+        commandsEnabled: true,
         packageUpdates: {
           supported: true,
           manager: "apt",
@@ -401,10 +404,13 @@ test("Preview builds open software updates from the header and on reload", async
   await expect(grant).toBeVisible();
   await expect(guide.getByText(/CHECKS=false/)).toHaveCount(0);
   await guide.getByRole("button", { name: "What the agent checks and shares" }).click();
-  await expect(guide.getByText(/Preview and development agents/)).toBeVisible();
+  await expect(guide.getByText(/names, sizes and dates of the local/)).toBeVisible();
   await expect(guide.getByText(/Kernel inventory/)).toHaveCount(0);
   await expect(
-    page.getByText("apt-get -s -o Debug::NoLocking=1 upgrade", { exact: true }),
+    page.getByText(
+      "apt-get -s -o Debug::NoLocking=1 -o Dir::Bin::ischroot=/bin/false upgrade",
+      { exact: true },
+    ),
   ).toBeVisible();
   await permission.press("Space");
   await expect(grant).toBeHidden();
@@ -420,7 +426,7 @@ test("Preview builds open software updates from the header and on reload", async
   await expect(setup).toBeFocused();
   const machines = page.getByRole("group", { name: "Machines" });
   const images = page.getByRole("group", { name: "Container images" });
-  await expect(machines).toContainText("2 of 12");
+  await expect(machines).toContainText("3 of 9");
   await expect(images).toContainText("1 of 2");
   await expect(page.getByRole("row", { name: /Old agent/ })).toContainText(
     "Installed image digest unavailable",
@@ -428,13 +434,10 @@ test("Preview builds open software updates from the header and on reload", async
   const changed = images.getByRole("button", { name: /Changed 1/ });
   await changed.press("Enter");
   await expect(changed).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText(/APT counts need/)).toHaveCount(0);
-  await expect(
-    page.getByText(/Security fixes are not classified/),
-  ).toBeVisible();
+  await expect(page.getByText(/lists stored on each machine/)).toHaveCount(0);
   await expect(page.getByRole("row", { name: /Web service/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Gateway/ })).toHaveCount(0);
-  const pending = machines.getByRole("button", { name: /With updates 1/ });
+  const pending = machines.getByRole("button", { name: /With updates 2/ });
   await pending.press("Space");
   await expect(page.getByRole("row", { name: /Web service/ })).toHaveCount(0);
   await expect(page.getByRole("row", { name: /Gateway/ })).toBeVisible();
@@ -454,20 +457,25 @@ test("Preview builds open software updates from the header and on reload", async
     "APT list refresh recorded 12h ago",
   );
   await expect(
-    page.getByText(/Some repositories may still be out of date/),
+    page.getByText(/lists stored on each machine/),
   ).toBeVisible();
   await gateway.press("Enter");
   await expect(page.getByText(/APT recorded a list refresh on/)).toBeVisible();
-  await expect(page.getByText("openssl", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^openssl\s*Security$/)).toBeVisible();
   await expect(
     page.getByText(/Version details unavailable for 2 packages/),
   ).toBeVisible();
+  // A machine that runs Proxmox is updated there.
+  await expect(page.getByText(/Update this machine in Proxmox/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Install updates/ })).toHaveCount(0);
   await gateway.press("Space");
   await expect(gateway).toHaveAttribute("aria-expanded", "false");
-  await machines.getByRole("button", { name: /Needs checking 10/ }).click();
-  await expect(
-    page.getByRole("button", { name: /Quiet/ }).locator("xpath=ancestor::tr"),
-  ).toContainText("No package report from an agent");
+  const security = page.getByRole("button", { name: "Security updates 1" });
+  await security.press("Enter");
+  await expect(gateway.locator("xpath=ancestor::tr")).toContainText("1 security");
+  await expect(orchard).toHaveCount(0);
+  await security.press("Enter");
+  await machines.getByRole("button", { name: /Needs checking 6/ }).click();
   const archive = page.getByRole("button", { name: /Archive/ });
   await expect(archive.locator("xpath=ancestor::tr")).toContainText(
     "APT temporary folder is read-only",
@@ -492,30 +500,31 @@ test("Preview builds open software updates from the header and on reload", async
   }
   const vault = page.getByRole("button", { name: /Vault/ });
   await expect(vault.locator("xpath=ancestor::tr")).toContainText(
-    "APT list refresh over 24 hours ago",
+    "APT list refresh over 2 days ago",
   );
   await vault.press("Enter");
   await expect(
     page.getByText("The agent last reported 0 pending packages."),
   ).toBeVisible();
+  // Old or undated lists can't show an all-clear, but what they show is waiting.
+  await pending.press("Enter");
   const mirror = page.getByRole("row", { name: /Mirror/ });
-  await expect(mirror).toContainText("APT list refresh unknown");
+  await expect(mirror).toContainText("There may be more");
   // On phones the row is the touch target. The chevron remains keyboard accessible.
   if (test.info().project.use.hasTouch) await mirror.tap();
   else await mirror.click();
-  await expect(mirror.getByRole("button")).toHaveAttribute(
-    "aria-expanded",
-    "true",
-  );
   await expect(
-    page.getByText("The agent last reported 2 pending packages."),
+    mirror.getByRole("button", { name: "Mirror", expanded: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Install updates on Mirror" }),
   ).toBeVisible();
   await expect(page.getByText(/No updates found in local lists/)).toHaveCount(
     0,
   );
   await page.getByRole("searchbox", { name: /Search systems/ }).fill("openssl");
   await page.getByRole("button", { name: "Clear filters" }).click();
-  const guests = page.getByRole("button", { name: /No package report 3/ });
+  const guests = page.getByRole("button", { name: /Not set up 3/ });
   await expect(guests).toHaveAttribute("aria-expanded", "false");
   await guests.press("Enter");
   const guest = page.getByRole("button", { name: /LXC 101/ });
@@ -527,7 +536,7 @@ test("Preview builds open software updates from the header and on reload", async
   await expect(
     page.getByRole("link", { name: "Open cloudworker" }),
   ).toHaveAttribute("href", /lab-guest-101/);
-  await expect(page.getByText(/inside this guest/)).toBeVisible();
+  await expect(page.getByText(/Two ways to check this container/)).toBeVisible();
   const guestSetup = page.getByRole("button", { name: "Package setup" });
   await guestSetup.press("Enter");
   await expect(guide.getByRole("button", { name: "Machines" })).toHaveAttribute(
@@ -539,7 +548,7 @@ test("Preview builds open software updates from the header and on reload", async
   await expect(guestSetup).toBeFocused();
   await guests.press("Space");
   await expect(guest).toHaveCount(0);
-  const excluded = page.getByRole("button", { name: /Off or excluded 1/ });
+  const excluded = page.getByRole("button", { name: /Off or not set up 4/ });
   await excluded.click();
   await expect(
     page.getByRole("button", { name: /Library/ }).locator("xpath=ancestor::tr"),
@@ -548,7 +557,7 @@ test("Preview builds open software updates from the header and on reload", async
   await excluded.press("Space");
   const search = page.getByRole("searchbox", { name: /Search systems/ });
   await search.fill("openssl");
-  await expect(page.getByText("openssl", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^openssl\s*Security$/)).toBeVisible();
   await expect(page.locator("[data-inline-detail-row]")).toContainText(
     "Available 1.1",
   );

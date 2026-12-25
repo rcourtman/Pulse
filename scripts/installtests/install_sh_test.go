@@ -4122,6 +4122,55 @@ func TestInstallSHUsesCanonicalFreeBSDAgentTeardown(t *testing.T) {
 	}
 }
 
+// Installs and updates rewrite the SysV script, so a machine's own settings,
+// such as its package check choice, live in /etc/default.
+func TestInstallSHSysVScriptReadsLocalSettings(t *testing.T) {
+	t.Parallel()
+	content, err := os.ReadFile(repoFile("scripts", "install.sh"))
+	if err != nil {
+		t.Fatalf("read install.sh: %v", err)
+	}
+	const opening = `if [ -r "/etc/default/$NAME" ]; then`
+	_, rest, found := strings.Cut(string(content), opening)
+	body, _, closed := strings.Cut(rest, "\nfi\n")
+	if !found || !closed {
+		t.Fatal("install.sh no longer reads /etc/default/pulse-agent")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "pulse-agent"), []byte("PULSE_ENABLE_APT_UPDATE_CHECKS=true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := strings.ReplaceAll("NAME=pulse-agent\n"+opening+body+"\nfi\n", "/etc/default", dir) +
+		`sh -c 'printf %s "$PULSE_ENABLE_APT_UPDATE_CHECKS"'`
+	output, err := exec.Command("sh", "-c", script).CombinedOutput()
+	if err != nil || string(output) != "true" {
+		t.Fatalf("the agent would not see the setting: %q, %v", output, err)
+	}
+}
+
+// Removing the agent also removes the choice to check for package updates, so
+// a later install starts with checks off.
+func TestInstallSHUninstallRemovesThePackageCheckChoice(t *testing.T) {
+	t.Parallel()
+	content, err := os.ReadFile(repoFile("scripts", "install.sh"))
+	if err != nil {
+		t.Fatalf("read install.sh: %v", err)
+	}
+	_, uninstall, found := strings.Cut(string(content), "\nif [[ \"$UNINSTALL\" == \"true\" ]]; then")
+	uninstall, _, closed := strings.Cut(uninstall, "\nfi\n")
+	if !found || !closed {
+		t.Fatal("install.sh has no uninstall section")
+	}
+	for _, needle := range []string{
+		`rm -f "/etc/systemd/system/${AGENT_NAME}.service.d/zz-pulse-apt-checks.conf"`,
+		`rm -f /etc/needrestart/conf.d/pulse-agent.conf`,
+	} {
+		if !strings.Contains(uninstall, needle) {
+			t.Errorf("uninstall leaves something behind: missing %s", needle)
+		}
+	}
+}
+
 func TestInstallSHUsesCanonicalSysVEnablementHelper(t *testing.T) {
 	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.sh"))
