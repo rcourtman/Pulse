@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -247,6 +248,10 @@ func TestPatrolHearsAlertsAfterARealMonitorReload(t *testing.T) {
 	after := reloadable.GetMonitor()
 	if after.GetAlertManager() == before.GetAlertManager() {
 		t.Fatal("the reload kept the alert manager, so this test proves nothing")
+	}
+	// Watches raise their alerts there, and findings ask it whether messages go out.
+	if watched := reflect.ValueOf(patrol).Elem().FieldByName("watchAlerts").Elem().Pointer(); watched != reflect.ValueOf(after.GetAlertManager()).Pointer() {
+		t.Error("after the reload watches still raise their alerts on the old alert manager")
 	}
 
 	// Fired.

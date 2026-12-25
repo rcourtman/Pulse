@@ -87,7 +87,7 @@ export const StoragePoolRow: Component<StoragePoolRowProps> = (props) => {
   const isPhoneLayout = () => props.layoutMode === 'narrow' || props.layoutMode === 'compact';
   const stateTextClass = () =>
     isPhoneLayout()
-      ? 'block whitespace-normal wrap-anywhere text-[11px] font-semibold leading-tight'
+      ? 'line-clamp-2 whitespace-normal wrap-anywhere text-[11px] font-semibold leading-tight'
       : STORAGE_POOL_ROW_ISSUE_TEXT_CLASS;
   const isStale = createMemo(() => props.record.freshness === 'stale');
   const staleClock = createMemo(() => (isStale() ? useRelativeTimeNow() : null));

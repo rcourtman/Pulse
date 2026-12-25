@@ -2328,7 +2328,9 @@ recovery, the cause of a reported guest failure, or installed/release acceptance
 A poll's copy of a connection shares its `ClusterEndpoints` list with the live
 config, which replication and other background polls read. `updateClusterEndpointStatus`
 changed that list in place without `m.mu`. It now builds a new list and swaps it in
-under `m.mu`, as do the two endpoint discovery writes. Proof:
+under `m.mu`. Endpoint discovery does the same: it normalises copies, publishes them
+under `m.mu`, and saves and redials from copies taken under it. Settings handlers
+edit connections under `config.Mu`, not `m.mu`, so that overlap is still open. Proof:
 `monitor_pve_cluster_race_test.go`.
 
 ### Repeatable resource wiring publishes a complete binding once
@@ -3829,6 +3831,25 @@ expiry keeps its existing whole-host RAID clear.
 `internal/alerts/host_raid_lifecycle_test.go` pins the confirmation, the held
 incomplete/legacy path, partial retirement and re-raising on return.
 
+### Kubernetes inventories close alerts
+
+After each resource publication `closeAlertsOfGoneKubernetesObjects` gives the
+alert manager the Kubernetes resource IDs, each cluster's report time and
+whether its pod and node lists were complete, and the clusters removed from
+Pulse. Completeness comes from the cluster state only when that state is the
+report the publication was built from. `podsTruncated` is copied from the report
+and is neither persisted nor served. An older agent that sends exactly
+`kubernetesDefaultPodLimit` pods counts as cut off.
+
+### Sections an agent could not read
+
+Ingestion copies `unraidUnavailable` onto the per-report `models.Host`, and
+`unreadContainers` and `host.swarm.servicesUnavailable` onto the per-report
+`models.DockerHost`. Like `raidInventoryComplete` they describe one report and
+are never persisted or served. Alerting uses them to hold what is open.
+`TestReportsCarryWhatTheAgentCouldNotRead` pins the copy and that an agent
+sends none of them when nothing failed.
+
 ### Single-pass live broadcast projection — issue #2199
 
 A frontend broadcast lists the continuity-aware read store once, coalesces host
@@ -4911,6 +4932,10 @@ accepted stream, sequence, observation time, transport receipt time, and
 retired streams are persisted separately from operator-managed Docker host
 metadata before telemetry state is replaced, so a server restart cannot let a
 buffered complete inventory overwrite a newer helper-degraded status report.
+When that record cannot be saved, for example because the disk is full, the
+report is still used and the order is kept in memory. Refusing it would lose the
+host's alerts and then report the host offline. Only a late report that arrives
+after a restart during such a failure can then be taken once for a new one.
 Legacy reports without a sequence retain timestamp-based reconnect-burst
 protection, but a clock correction after a normal report interval must be
 admitted rather than freezing telemetry indefinitely.
@@ -5418,6 +5443,10 @@ authoritative membership read is retired only after two consecutive
 confirmations; the first omission remains in durable endpoint configuration so
 a monitor restart resets the confirmation window rather than converting
 uncertainty into removal. A newly reported member is admitted immediately.
+A confirmed removal stands until the cluster lists the node again. The resource
+registry keeps the node for minutes longer, and `snapshotPrevNodes` leaves it out so
+that copy cannot bring the node back as offline and raise its alerts again
+(`TestRemovedPVENodeStaysRemovedWhileTheRegistryStillListsIt`).
 Cluster display names are not global identity: config consolidation requires
 overlapping endpoint authority, and different provider instances with the same
 cluster/member names stay distinct in node and storage identity.
@@ -8490,6 +8519,18 @@ the actual HTTP, poll and store flow after a cold monitor replacement.
 retained reader across warm/cold VM and LXC inventories, rejected partial data,
 accepted peer updates and complete-empty recovery. These are synthetic reads,
 not native guest recovery, backup/restore or filesystem/thaw acceptance.
+Backup inventory writes follow change, not poll count, whether or not the poll
+could see everything. `internal/monitoring/recovery_ingest.go` skips an
+incomplete read only when its observation and every point match the last read it
+wrote for that connection, so the stored observation keeps confirming exactly
+the points stored with it. Any difference, including a point the read no longer
+returns, writes the read in full; running points are always renewed, stored
+postures are still re-evaluated on the steady cadence, and an incomplete read
+never becomes removal authority. A read ends the steady state of its own
+connection only, so one unreachable server cannot make the others rewrite their
+history. `TestRecoveryIngestSkipsUnchangedIncompleteRead`,
+`TestRecoveryIngestUnreachableConnectionLeavesOthersUnwritten` and
+`TestPVEBackupLastingGapWritesReadableBackupsOnce` hold this boundary.
 That same guest-monitoring boundary also owns linked host-agent precedence for
 Proxmox VMs. When a VM has a live linked Pulse host agent, the canonical disk
 inventory and aggregate disk summary must prefer that linked host-agent disk
@@ -12129,6 +12170,26 @@ saved order had retired. A report whose token no longer owns the record is refus
 Removal blocks still apply.
 
 Proof: `docker_host_token_replacement_test.go`.
+
+### Removed Proxmox connections and PBS datastores (25 December 2026)
+
+`New` hands the configured PVE, PBS and PMG connections to
+`resolveRemovedConnectionAlerts`, which closes the alerts read from any other. With no
+server configured, `savedServerListIsEmpty` decides whether the last one was removed or the
+list could not be read. A PBS poll that listed datastores closes the alerts of those that are
+no longer listed. The rules are in `alerts.md`.
+
+Proof: `internal/monitoring/removed_connection_alert_test.go`.
+
+### Maintenance on a guest's agent holds the guest's alerts (25 December 2026)
+
+A Proxmox guest and the agent inside it are one machine under two resources.
+`operatorIntentIdentity` keeps the agent linked to each guest with the read state of the
+published generation, and the operator intent resolver adds that agent's active window to the
+guest's own coverage. Only maintenance carries over, not muting or an expected offline state.
+A guest that two agents claim gets neither.
+
+Proof: `internal/monitoring/guest_agent_maintenance_test.go`.
 
 ### A repair token continues a live host record (25 December 2026)
 

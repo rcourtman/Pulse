@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "29e337bf675d293b2d6d76051ade1a44f9a827a0",
+  "verified_at": "2026-12-24T11:14:28Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "43801653e81fa72d0b69aa58e7cbcd4937c867bda9319230d371eed987244342"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 320,
+      "height": 568
+    },
+    {
+      "width": 390,
+      "height": 664
+    }
+  ],
+  "states": [
+    "Map with attention, traffic, routing and network chips at 320, 390, 412 and 750x342.",
+    "Chromium 1243 phone emulation against the mock estate, with this commit and the other phone layout commits beside it applied together. WebKit and a real iPhone were not available. At 1440 px a comparison of every element's box on eight pages with the build before found only live values changed."
+  ],
+  "interactions": [
+    "Tapped a tile and opened its drawer on a phone.",
+    "Compared the controls above the map before and after."
+  ]
+}

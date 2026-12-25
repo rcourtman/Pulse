@@ -166,6 +166,18 @@ describe('FindingsPanel overdue commitments filter', () => {
     expect(screen.queryByText('Active finding with no dismissal')).not.toBeInTheDocument();
   });
 
+  it('wraps a finding title on a phone and keeps its buttons in one row', async () => {
+    mockState.findings = [makeFinding({ id: 'active-1', title: 'Active finding' })];
+
+    render(() => <FindingsPanel findingsSource="patrol" />);
+
+    const title = await screen.findByText('Active finding');
+    expect(title).toHaveClass('sm:truncate');
+    expect(title).not.toHaveClass('truncate');
+    const actions = screen.getByRole('button', { name: /^Review issue for/ }).parentElement;
+    expect(actions).not.toHaveClass('flex-col');
+  });
+
   it('hides the Overdue chip when no will_fix_later commitment is past its deadline', async () => {
     const future = '2099-01-01T00:00:00Z';
     mockState.findings = [

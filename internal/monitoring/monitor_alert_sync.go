@@ -136,9 +136,64 @@ func (m *Monitor) syncUnifiedResourceAlertsToState(resources []unifiedresources.
 		}
 		scope.run(func() { m.alertManager.CheckUnifiedResourceWithCapacityTrend(input, capacityTrends[input.ID]) })
 	}
+	m.closeAlertsOfGoneKubernetesObjects(resources, scope)
 	scope.run(func() { m.alertManager.SyncPackageUpdateAlerts(resources) })
 	scope.run(func() { m.alertManager.SyncUnifiedResourceIncidents(resources) })
 	m.syncAlertsToState()
+}
+
+// kubernetesDefaultPodLimit is how many pods an agent reports by default. An
+// older agent does not say that it left pods out, so a list of exactly this
+// length counts as cut off.
+const kubernetesDefaultPodLimit = 200
+
+// closeAlertsOfGoneKubernetesObjects tells the alert manager which clusters'
+// inventories resources holds, so that alerts about pods and nodes those no
+// longer contain, or about clusters that were removed from Pulse, can close.
+func (m *Monitor) closeAlertsOfGoneKubernetesObjects(resources []unifiedresources.Resource, scope mockModeScope) {
+	if m.state == nil || !m.alertManager.HasKubernetesAlerts() {
+		return
+	}
+	inventory := alerts.KubernetesInventory{Resources: make(map[string]string), Removed: make(map[string]string)}
+	reports := make(map[string]alerts.KubernetesClusterReport)
+	hasNodes := make(map[string]bool)
+	for i := range resources {
+		data := resources[i].Kubernetes
+		if data == nil || data.ClusterID == "" {
+			continue
+		}
+		inventory.Resources[unifiedresources.CanonicalResourceID(resources[i].ID)] = data.ClusterID
+		if data.NodeUID != "" {
+			hasNodes[data.ClusterID] = true
+		}
+		if resources[i].Type == unifiedresources.ResourceTypeK8sCluster {
+			reports[data.ClusterID] = alerts.KubernetesClusterReport{Name: data.ClusterName, ObservedAt: resources[i].LastSeen}
+		}
+	}
+	for _, cluster := range m.state.GetKubernetesClusters() {
+		report, ok := reports[cluster.ID]
+		if !ok {
+			continue
+		}
+		// The state can already hold a newer report than resources does, and
+		// what that one left out says nothing about this one.
+		if !report.ObservedAt.Equal(cluster.LastSeen) {
+			report.ObservedAt = time.Time{}
+		}
+		report.PodsComplete = !cluster.PodsTruncated
+		// Every cluster has nodes, so a list without any was not read.
+		report.NodesComplete = hasNodes[cluster.ID]
+		reports[cluster.ID] = report
+	}
+	inventory.Clusters = reports
+	for _, cluster := range m.state.GetRemovedKubernetesClusters() {
+		name := cluster.DisplayName
+		if name == "" {
+			name = cluster.Name
+		}
+		inventory.Removed[cluster.ID] = name
+	}
+	scope.run(func() { m.alertManager.ReconcileKubernetesAlerts(inventory) })
 }
 
 // migrateAlertIdentities persists the alert identity migration that resources

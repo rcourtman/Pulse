@@ -244,25 +244,25 @@ describe('platform overview layout guardrails', () => {
       /sortKey="capacity"[\s\S]{0,120}?class="platform-table-phone-hidden md:w-\[16%\]"\s*bandWidth=\{13\.1\}/,
     );
     expect(kubernetesDeploymentsTableSource).toMatch(
-      /sortKey="namespace"[\s\S]{0,120}?class="platform-table-mobile-w-15 md:w-\[18%\]"/,
+      /sortKey="scope"[\s\S]{0,120}?class="platform-table-mobile-w-25 k8s-deployment-scope-column md:w-\[22%\]"/,
     );
     expect(kubernetesPodsTableSource).toMatch(
-      /sortKey="scope"[\s\S]{0,120}?class="platform-table-mobile-w-15 md:w-\[13%\]"/,
+      /sortKey="scope"[\s\S]{0,120}?class="platform-table-mobile-w-20 md:w-\[13%\]"/,
     );
     expect(kubernetesPodsTableSource).toMatch(
       /sortKey="node"[\s\S]{0,120}?class="platform-table-phone-hidden md:w-\[12%\]"/,
     );
     expect(kubernetesServicesTableSource).toMatch(
-      /sortKey="scope"[\s\S]{0,120}?class="platform-table-mobile-w-15 md:w-\[15%\]"/,
+      /sortKey="scope"[\s\S]{0,120}?class="platform-table-mobile-w-20 md:w-\[15%\]"/,
     );
     expect(kubernetesNetworkingTableSource).toMatch(
-      /sortKey="scope"[\s\S]{0,120}?class="platform-table-mobile-w-20 md:w-\[14%\]"/,
+      /sortKey="scope"[\s\S]{0,120}?class="platform-table-mobile-w-25 md:w-\[14%\]"/,
     );
     expect(kubernetesStorageTableSource).toMatch(
       /sortKey="class"[\s\S]{0,120}?class="platform-table-mobile-w-20 md:w-\[10%\]"/,
     );
     expect(kubernetesConfigTableSource).toMatch(
-      /sortKey="scope"[\s\S]{0,120}?class="platform-table-mobile-w-20 md:w-\[10%\]"/,
+      /sortKey="scope"[\s\S]{0,120}?class="platform-table-mobile-w-25 md:w-\[10%\]"/,
     );
     expect(kubernetesPolicyTableSource).toContain(
       "getPlatformTableHeadClassForKind('text')} platform-table-mobile-w-15 md:w-[12%]",

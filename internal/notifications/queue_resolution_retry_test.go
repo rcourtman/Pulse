@@ -41,10 +41,8 @@ func TestResolvedTerminalFiringIsNotReplayedAfterRestart(t *testing.T) {
 			healthCallbacks := 0
 			q.SetDeliveryHealthChangedCallback(func() {
 				healthCallbacks++
-				// Callback must run after both the DB mutex and alert gate
-				// are released, and see the committed cancellation.
-				release := q.acquireAlertDeliveryGates([]string{"healthy"}, true)
-				defer release()
+				// Callback must run after the DB mutex is released, and see
+				// the committed cancellation.
 				stats, err := q.GetQueueStats()
 				if err != nil {
 					t.Error(err)

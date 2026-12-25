@@ -64,6 +64,7 @@ func convertPoolInfoToModel(poolInfo *proxmox.ZFSPoolInfo) *models.ZFSPool {
 		WriteErrors:    proxmoxPool.WriteErrors,
 		ChecksumErrors: proxmoxPool.ChecksumErrors,
 		Devices:        make([]models.ZFSDevice, 0, len(proxmoxPool.Devices)),
+		DetailsRead:    poolInfo.State != "", // Only the detail request reports it.
 	}
 
 	// Convert devices
@@ -362,6 +363,7 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 			// Get ZFS pool status for this node if any storage is ZFS
 			// This is now production-ready with proper API integration
 			var zfsPoolMap = make(map[string]*models.ZFSPool)
+			zfsUnread := false
 
 			if enableZFSMonitoring {
 				// Always fetch ZFS pool details when ZFS monitoring is enabled (it
@@ -384,6 +386,7 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 						}
 					}
 				} else {
+					zfsUnread = true
 					// Log but don't fail - ZFS monitoring is optional
 					log.Debug().
 						Err(err).
@@ -468,6 +471,8 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 					Enabled:  storage.Enabled == 1,
 					Active:   storage.Active == 1,
 					LastSeen: startTime.UTC(),
+
+					ZFSUnread: zfsUnread,
 				}
 
 				if hasClusterConfig {

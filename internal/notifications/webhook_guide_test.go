@@ -162,7 +162,7 @@ func TestWebhookGuidePSAGroupMembershipAndInfo(t *testing.T) {
 	for _, members := range [][]*alerts.Alert{{primary, info}, {primary, critical}, {primary, critical, info}} {
 		require.NoError(t, manager.sendGroupedWebhook(webhook, members))
 		request, payload := webhookGuideRead(t, requests)
-		require.Equal(t, "primary:alert", request.eventID, "changed groups can have the same correlation header")
+		require.Equal(t, "primary:alert", request.eventID, "a ticket is correlated by the first alert")
 		require.Equal(t, len(members), payload.AlertCount)
 		require.Len(t, payload.Members, len(members))
 		for index, alert := range members {

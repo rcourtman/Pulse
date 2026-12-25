@@ -892,7 +892,7 @@ func TestBuildEnhancedWebhookTestConfig_FallsBackToGenericTemplate(t *testing.T)
 
 	assert.Equal(t, "unknown-service", webhook.Service)
 	assert.Contains(t, webhook.PayloadTemplate, `"source": "pulse-monitoring"`)
-	assert.Contains(t, webhook.PayloadTemplate, `"resourceName": "{{.ResourceName}}"`)
+	assert.Contains(t, webhook.PayloadTemplate, `"resourceName": "{{.ResourceName | jsonString}}"`)
 }
 
 func TestEnhancedWebhook_UsesCanonicalTransportSanitization(t *testing.T) {

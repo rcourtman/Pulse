@@ -577,6 +577,7 @@ func (m *Manager) safeCallEscalateCallbackWithKind(alert *Alert, level int, repe
 	}
 
 	alertCopy := cloneAlertForOutput(alert)
+	alertCopy.Reminder = repeat
 	m.dispatchCallback(true, func() {
 		defer func() {
 			if r := recover(); r != nil {

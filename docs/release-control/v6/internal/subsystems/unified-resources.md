@@ -2223,6 +2223,17 @@ page-local derivation or generic host columns. HorizontalPodAutoscaler rows in
 the same workflow preserve scale target, min/max replica bounds, current and
 desired replicas, and metric source types instead of routing HPA rows through the
 generic controller/event inventory table.
+The Kubernetes workload, service, storage, configuration and event tables place
+a row with one Scope column, `cluster/namespace`, through `KubernetesScopeText`.
+With one cluster in view it shows the namespace alone. With several, a narrow
+cell stays on one line and shortens the cluster first, keeping its opening
+letters, so the namespace shows as far as the cell allows. Deployments shows
+the Scope column until its table is 72rem wide, and separate, separately
+sortable Namespace and Cluster columns from there up, so one form always shows.
+Phones keep the column in every table except Storage, Autoscaling and Events,
+whose phone rows have no track left. Storage and Autoscaling bring it back with
+the `sm` columns, and Events with the `lg` ones, because a narrower Events row
+would have to cut the message to fit it.
 
 Container runtime navigation is a unified-resource consumer boundary: the
 `/docker` route is the Docker / Podman runtime lens, not an exclusive owning
@@ -5817,7 +5828,8 @@ are derived by the same model for Alerts, Patrol and post-window verification;
 consumers read the active occurrence, never the one-shot fields, which a
 recurring schedule leaves nil. `ActiveMaintenanceCoverageAt` is the one
 inheritance rule: own window plus ancestor windows scoped
-`resource_and_descendants`, latest active end wins, maintenance only. SQLite
+`resource_and_descendants`, latest active end wins, maintenance only. For Alerts, a window
+on the agent linked to a Proxmox guest covers that guest too, whatever its scope. SQLite
 persists recurrence JSON and scope in additive columns while legacy one-shot
 rows retain their existing meaning. Scheduling, updating, changing scope, or
 clearing either form remains an atomic operator-state plus resource-timeline
@@ -11990,3 +12002,9 @@ The node table reads `haMaintenance` from the resource and marks the row without
 making it taller: the word on wide screens, an icon with the same accessible text
 on phones.
 Proof: `internal/monitoring/monitor_ha_maintenance_test.go`.
+
+### The Machines Attention filter counts open alerts (25 December 2026)
+
+A machine with an open, unacknowledged alert is listed under Attention instead of Healthy,
+from the same alerts that tint its row. Offline machines stay under Offline.
+Proof: `AgentsMachinesTable.test.tsx`.

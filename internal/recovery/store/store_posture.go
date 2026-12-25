@@ -307,34 +307,61 @@ func (s *Store) UpsertProtectionProviderObservations(
 
 	affectedKeys := make(map[string]struct{})
 	for scope := range affectedScopes {
-		rows, err := s.db.QueryContext(ctx, `
-			SELECT DISTINCT subject_key
-			FROM recovery_points
-			WHERE provider = ? AND provider_scope = ?
-			  AND subject_key IS NOT NULL AND TRIM(subject_key) != ''
-		`, string(scope.provider), scope.scope)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var key string
-			if err := rows.Scan(&key); err != nil {
-				_ = rows.Close()
-				return err
-			}
-			if key = strings.TrimSpace(key); key != "" {
-				affectedKeys[key] = struct{}{}
-			}
-		}
-		if err := rows.Err(); err != nil {
-			_ = rows.Close()
-			return err
-		}
-		if err := rows.Close(); err != nil {
+		if err := s.addProviderScopeSubjectKeys(ctx, scope.provider, scope.scope, affectedKeys); err != nil {
 			return err
 		}
 	}
 	return s.RefreshProtectionPostures(ctx, sortedStringSet(affectedKeys))
+}
+
+// RefreshProviderScopeProtectionPostures re-evaluates every subject with a
+// stored point from one provider connection against the current time. It covers
+// subjects the connection's latest poll could not read, which that poll's own
+// points cannot name.
+func (s *Store) RefreshProviderScopeProtectionPostures(
+	ctx context.Context,
+	provider recovery.Provider,
+	scope string,
+) error {
+	if err := s.ensureInitialized(); err != nil {
+		return err
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	keys := make(map[string]struct{})
+	if err := s.addProviderScopeSubjectKeys(ctx, provider, strings.TrimSpace(scope), keys); err != nil {
+		return err
+	}
+	return s.RefreshProtectionPostures(ctx, sortedStringSet(keys))
+}
+
+func (s *Store) addProviderScopeSubjectKeys(
+	ctx context.Context,
+	provider recovery.Provider,
+	scope string,
+	keys map[string]struct{},
+) error {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT DISTINCT subject_key
+		FROM recovery_points
+		WHERE provider = ? AND provider_scope = ?
+		  AND subject_key IS NOT NULL AND TRIM(subject_key) != ''
+	`, string(provider), scope)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return err
+		}
+		if key = strings.TrimSpace(key); key != "" {
+			keys[key] = struct{}{}
+		}
+	}
+	return rows.Err()
 }
 
 func (s *Store) loadUnsettledProtectionSubjects(ctx context.Context) error {

@@ -33,14 +33,14 @@ func GetWebhookTemplates() []WebhookTemplate {
 				"username": "Pulse Monitoring",
 				{{if .Mention}}"content": "{{.Mention | jsonString}}",{{end}}
 				"embeds": [{
-					"title": "Pulse Alert: {{.Level | title | jsonString}}",
+					"title": "{{.Reason | reasonPrefix}}Pulse Alert: {{.Level | title | jsonString}}",
 					"description": "{{.Message | chatText | jsonString}}",
 					"color": {{if eq .Level "critical"}}15158332{{else if eq .Level "warning"}}15105570{{else}}3447003{{end}},
 					"fields": [
 						{"name": "Resource", "value": "{{.ResourceName | chatText | jsonString}}", "inline": true},
 						{"name": "Node", "value": "{{.Node | chatText | jsonString}}", "inline": true},
 						{"name": "Type", "value": "{{.Type | alertType | jsonString}}", "inline": true},
-						{{if or .Value .Threshold}}{"name": "Value", "value": "{{.ValueFormatted | jsonString}}", "inline": true},
+						{{if .HasReading}}{"name": "Value", "value": "{{.ValueFormatted | jsonString}}", "inline": true},
 						{"name": "Threshold", "value": "{{.ThresholdFormatted | jsonString}}", "inline": true},{{end}}
 						{"name": "Duration", "value": "{{.Duration | jsonString}}", "inline": true}
 					],
@@ -54,14 +54,14 @@ func GetWebhookTemplates() []WebhookTemplate {
 				"username": "Pulse Monitoring",
 				{{if .Mention}}"content": "{{.Mention | jsonString}}",{{end}}
 				"embeds": [{
-					"title": "Resolved: {{.ResourceName | chatText | jsonString}}",
+					"title": "{{if .NotRecovered}}Closed{{else}}Resolved{{end}}: {{if gt .AlertCount 1}}{{.AlertCount}} alerts{{else}}{{.ResourceName | chatText | jsonString}}{{end}}",
 					"description": "{{.Message | chatText | jsonString}}",
 					"color": {{if .NotRecovered}}3447003{{else}}3066993{{end}},
 					"fields": [
-						{"name": "Resource", "value": "{{.ResourceName | chatText | jsonString}}", "inline": true},
+						{{if le .AlertCount 1}}{"name": "Resource", "value": "{{.ResourceName | chatText | jsonString}}", "inline": true},
 						{"name": "Node", "value": "{{.Node | chatText | jsonString}}", "inline": true},
 						{"name": "Type", "value": "{{.Type | alertType | jsonString}}", "inline": true},
-						{"name": "Duration", "value": "{{.Duration | jsonString}}", "inline": true},
+						{"name": "Duration", "value": "{{.Duration | jsonString}}", "inline": true},{{end}}
 						{"name": "Resolved At", "value": "{{.ResolvedAt | jsonString}}", "inline": true}
 					],
 					"timestamp": "{{.Timestamp | jsonString}}",
@@ -82,13 +82,13 @@ func GetWebhookTemplates() []WebhookTemplate {
 			Headers:     map[string]string{"Content-Type": "application/json"},
 			PayloadTemplate: `{
 				"chat_id": "{{.ChatID | jsonString}}",
-				"text": "<b>Pulse Alert: {{.Level | title | html | jsonString}}</b>\n\n{{.Message | html | jsonString}}\n\n<b>Details:</b>\n• Resource: {{.ResourceName | html | jsonString}}\n• Node: {{.Node | html | jsonString}}\n• Type: {{.Type | alertType | html | jsonString}}{{if or .Value .Threshold}}\n• Value: {{.ValueFormatted | html | jsonString}}\n• Threshold: {{.ThresholdFormatted | html | jsonString}}{{end}}\n• Duration: {{.Duration | html | jsonString}}\n\n{{if .AlertURL}}<a href=\"{{.AlertURL | html | jsonString}}\">View in Pulse</a>{{else}}View in Pulse{{end}}",
+				"text": "<b>{{.Reason | reasonPrefix}}Pulse Alert: {{.Level | title | html | jsonString}}</b>\n\n{{.Message | html | jsonString}}\n\n<b>Details:</b>\n• Resource: {{.ResourceName | html | jsonString}}\n• Node: {{.Node | html | jsonString}}\n• Type: {{.Type | alertType | html | jsonString}}{{if .HasReading}}\n• Value: {{.ValueFormatted | html | jsonString}}\n• Threshold: {{.ThresholdFormatted | html | jsonString}}{{end}}\n• Duration: {{.Duration | html | jsonString}}\n\n{{if .AlertURL}}<a href=\"{{.AlertURL | html | jsonString}}\">View in Pulse</a>{{else}}View in Pulse{{end}}",
 				"parse_mode": "HTML",
 				"disable_web_page_preview": true
 			}`,
 			ResolvedPayloadTemplate: `{
 				"chat_id": "{{.ChatID | jsonString}}",
-				"text": "<b>Resolved: {{.ResourceName | html | jsonString}}</b>\n\n{{.Message | html | jsonString}}\n\n<b>Details:</b>\n• Resource: {{.ResourceName | html | jsonString}}\n• Node: {{.Node | html | jsonString}}\n• Type: {{.Type | alertType | html | jsonString}}\n• Duration: {{.Duration | html | jsonString}}\n• Resolved At: {{.ResolvedAt | html | jsonString}}{{if .AlertURL}}\n\n<a href=\"{{.AlertURL | html | jsonString}}\">View in Pulse</a>{{end}}",
+				"text": "<b>{{if .NotRecovered}}Closed{{else}}Resolved{{end}}: {{if gt .AlertCount 1}}{{.AlertCount}} alerts{{else}}{{.ResourceName | html | jsonString}}{{end}}</b>\n\n{{.Message | html | jsonString}}\n\n{{if le .AlertCount 1}}<b>Details:</b>\n• Resource: {{.ResourceName | html | jsonString}}\n• Node: {{.Node | html | jsonString}}\n• Type: {{.Type | alertType | html | jsonString}}\n• Duration: {{.Duration | html | jsonString}}\n{{end}}• Resolved At: {{.ResolvedAt | html | jsonString}}{{if .AlertURL}}\n\n<a href=\"{{.AlertURL | html | jsonString}}\">View in Pulse</a>{{end}}",
 				"parse_mode": "HTML",
 				"disable_web_page_preview": true
 			}`,
@@ -105,20 +105,20 @@ func GetWebhookTemplates() []WebhookTemplate {
 			Method:             "POST",
 			Headers:            map[string]string{"Content-Type": "application/json"},
 			PayloadTemplate: `{
-				"text": "{{if .Mention}}{{.Mention | jsonString}} {{end}}Pulse Alert: {{.Level | title | jsonString}} - {{.ResourceName | slackText | jsonString}}",
+				"text": "{{if .Mention}}{{.Mention | slackMention | jsonString}} {{end}}{{.Reason | reasonPrefix}}Pulse Alert: {{.Level | title | jsonString}} - {{.ResourceName | slackText | jsonString}}",
 				"blocks": [
 					{{if .Mention}}{
 						"type": "section",
 						"text": {
 							"type": "mrkdwn",
-							"text": "{{.Mention | jsonString}}"
+							"text": "{{.Mention | slackMention | jsonString}}"
 						}
 					},{{end}}
 					{
 						"type": "header",
 						"text": {
 							"type": "plain_text",
-							"text": "Pulse Alert: {{.Level | title | jsonString}}",
+							"text": "{{.Reason | reasonPrefix}}Pulse Alert: {{.Level | title | jsonString}}",
 							"emoji": true
 						}
 					},
@@ -135,37 +135,37 @@ func GetWebhookTemplates() []WebhookTemplate {
 							{"type": "mrkdwn", "text": "*Resource:*\n{{.ResourceName | slackText | jsonString}}"},
 							{"type": "mrkdwn", "text": "*Node:*\n{{.Node | slackText | jsonString}}"},
 							{"type": "mrkdwn", "text": "*Type:*\n{{.Type | alertType | jsonString}}"},
-							{{if or .Value .Threshold}}{"type": "mrkdwn", "text": "*Value:*\n{{.ValueFormatted | jsonString}}"},
+							{{if .HasReading}}{"type": "mrkdwn", "text": "*Value:*\n{{.ValueFormatted | jsonString}}"},
 							{"type": "mrkdwn", "text": "*Threshold:*\n{{.ThresholdFormatted | jsonString}}"},{{end}}
 							{"type": "mrkdwn", "text": "*Duration:*\n{{.Duration | jsonString}}"}
 						]
-					},
+					}{{if .AlertURL}},
 					{
 						"type": "context",
 						"elements": [
 							{
 								"type": "mrkdwn",
-								"text": "{{if .AlertURL}}View in <{{.AlertURL | jsonString}}|Pulse> | {{end}}Alert Identifier: {{.ID | slackText | jsonString}}"
+								"text": "<{{.AlertURL | jsonString}}|View in Pulse>"
 							}
 						]
-					}
+					}{{end}}
 				]
 			}`,
 			ResolvedPayloadTemplate: `{
-				"text": "{{if .Mention}}{{.Mention | jsonString}} {{end}}Resolved: {{.Message | slackText | jsonString}}",
+				"text": "{{if .Mention}}{{.Mention | slackMention | jsonString}} {{end}}{{if .NotRecovered}}Closed{{else}}Resolved{{end}}: {{if and .NotRecovered (le .AlertCount 1)}}{{.ResourceName | slackText | jsonString}}. {{end}}{{.Message | slackText | jsonString}}",
 				"blocks": [
 					{{if .Mention}}{
 						"type": "section",
 						"text": {
 							"type": "mrkdwn",
-							"text": "{{.Mention | jsonString}}"
+							"text": "{{.Mention | slackMention | jsonString}}"
 						}
 					},{{end}}
 					{
 						"type": "header",
 						"text": {
 							"type": "plain_text",
-							"text": "Resolved: {{.ResourceName | jsonString}}",
+							"text": "{{if .NotRecovered}}Closed{{else}}Resolved{{end}}: {{if gt .AlertCount 1}}{{.AlertCount}} alerts{{else}}{{.ResourceName | jsonString}}{{end}}",
 							"emoji": true
 						}
 					},
@@ -179,20 +179,11 @@ func GetWebhookTemplates() []WebhookTemplate {
 					{
 						"type": "section",
 						"fields": [
-							{"type": "mrkdwn", "text": "*Resource:*\n{{.ResourceName | slackText | jsonString}}"},
+							{{if le .AlertCount 1}}{"type": "mrkdwn", "text": "*Resource:*\n{{.ResourceName | slackText | jsonString}}"},
 							{"type": "mrkdwn", "text": "*Node:*\n{{.Node | slackText | jsonString}}"},
 							{"type": "mrkdwn", "text": "*Type:*\n{{.Type | alertType | jsonString}}"},
-							{"type": "mrkdwn", "text": "*Duration:*\n{{.Duration | jsonString}}"},
+							{"type": "mrkdwn", "text": "*Duration:*\n{{.Duration | jsonString}}"},{{end}}
 							{"type": "mrkdwn", "text": "*Resolved At:*\n{{.ResolvedAt | jsonString}}"}
-						]
-					},
-					{
-						"type": "context",
-						"elements": [
-							{
-								"type": "mrkdwn",
-								"text": "Alert Identifier: {{.ID | slackText | jsonString}}"
-							}
 						]
 					}
 				]
@@ -213,16 +204,16 @@ func GetWebhookTemplates() []WebhookTemplate {
 				"@type": "MessageCard",
 				"@context": "http://schema.org/extensions",
 				"themeColor": "{{if eq .Level "critical"}}FF0000{{else if eq .Level "warning"}}FFA500{{else}}00FF00{{end}}",
-				"summary": "Pulse Alert: {{.Level | title | jsonString}} - {{.ResourceName | chatText | jsonString}}",
+				"summary": "{{.Reason | reasonPrefix}}Pulse Alert: {{.Level | title | jsonString}} - {{.ResourceName | chatText | jsonString}}",
 				{{if .Mention}}"text": "{{.Mention | jsonString}}",{{end}}
 				"sections": [{
-					"activityTitle": "Pulse Alert: {{.Level | title | jsonString}}",
+					"activityTitle": "{{.Reason | reasonPrefix}}Pulse Alert: {{.Level | title | jsonString}}",
 					"activitySubtitle": "{{.Message | chatText | jsonString}}",
 					"facts": [
 						{"name": "Resource", "value": "{{.ResourceName | chatText | jsonString}}"},
 						{"name": "Node", "value": "{{.Node | chatText | jsonString}}"},
 						{"name": "Type", "value": "{{.Type | alertType | jsonString}}"},
-						{{if or .Value .Threshold}}{"name": "Value", "value": "{{.ValueFormatted | jsonString}}"},
+						{{if .HasReading}}{"name": "Value", "value": "{{.ValueFormatted | jsonString}}"},
 						{"name": "Threshold", "value": "{{.ThresholdFormatted | jsonString}}"},{{end}}
 						{"name": "Duration", "value": "{{.Duration | jsonString}}"},
 						{"name": "Instance", "value": "{{.Instance | jsonString}}"}
@@ -242,16 +233,16 @@ func GetWebhookTemplates() []WebhookTemplate {
 				"@type": "MessageCard",
 				"@context": "http://schema.org/extensions",
 				"themeColor": "{{if .NotRecovered}}0076D7{{else}}2DC72D{{end}}",
-				"summary": "Resolved: {{.ResourceName | chatText | jsonString}}",
+				"summary": "{{if .NotRecovered}}Closed{{else}}Resolved{{end}}: {{if gt .AlertCount 1}}{{.AlertCount}} alerts{{else}}{{.ResourceName | chatText | jsonString}}{{end}}",
 				{{if .Mention}}"text": "{{.Mention | jsonString}}",{{end}}
 				"sections": [{
-					"activityTitle": "Resolved: {{.ResourceName | chatText | jsonString}}",
+					"activityTitle": "{{if .NotRecovered}}Closed{{else}}Resolved{{end}}: {{if gt .AlertCount 1}}{{.AlertCount}} alerts{{else}}{{.ResourceName | chatText | jsonString}}{{end}}",
 					"activitySubtitle": "{{.Message | chatText | jsonString}}",
 					"facts": [
-						{"name": "Resource", "value": "{{.ResourceName | chatText | jsonString}}"},
+						{{if le .AlertCount 1}}{"name": "Resource", "value": "{{.ResourceName | chatText | jsonString}}"},
 						{"name": "Node", "value": "{{.Node | chatText | jsonString}}"},
 						{"name": "Type", "value": "{{.Type | alertType | jsonString}}"},
-						{"name": "Duration", "value": "{{.Duration | jsonString}}"},
+						{"name": "Duration", "value": "{{.Duration | jsonString}}"},{{end}}
 						{"name": "Resolved At", "value": "{{.ResolvedAt | jsonString}}"}
 					],
 					"markdown": true
@@ -275,7 +266,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 				"event_action": "trigger",
 				"dedup_key": "{{.ID | jsonString}}",
 				"payload": {
-					"summary": "{{.Message | jsonString}}",
+					"summary": "{{if .ResourceName}}{{.ResourceName | jsonString}}{{if and .Node (ne .Node .ResourceName)}} on {{.Node | jsonString}}{{end}}: {{end}}{{.Message | jsonString}}",
 					"timestamp": "{{.Timestamp | jsonString}}",
 					"severity": "{{if eq .Level "critical"}}critical{{else if eq .Level "warning"}}warning{{else}}info{{end}}",
 					"source": "{{if .Node}}{{.Node | jsonString}}{{else if .ResourceName}}{{.ResourceName | jsonString}}{{else}}pulse-monitoring{{end}}",
@@ -285,10 +276,11 @@ func GetWebhookTemplates() []WebhookTemplate {
 					"custom_details": {
 						"alert_identifier": "{{.ID | jsonString}}",
 						"resource_type": "{{.Type | jsonString}}",
-						"current_value": "{{.ValueFormatted | jsonString}}",
-						"threshold": "{{.ThresholdFormatted | jsonString}}",
+						{{if .HasReading}}"current_value": "{{.ValueFormatted | jsonString}}",
+						"threshold": "{{.ThresholdFormatted | jsonString}}",{{end}}
 						"duration": "{{.Duration | jsonString}}",
-						"instance": "{{.Instance | jsonString}}"
+						"instance": "{{.Instance | jsonString}}",
+						"reason": "{{.Reason | jsonString}}"
 					}
 				},
 				{{if .AlertURL}}"client_url": "{{.AlertURL | jsonString}}",
@@ -306,15 +298,13 @@ func GetWebhookTemplates() []WebhookTemplate {
 			Instructions: "1. In PagerDuty, go to Configuration > Services\n2. Add an integration > Events API V2\n3. Copy the Integration Key\n4. Add the key as a custom field named 'routing_key'\n\nNote: PagerDuty recommends using Events API v2 for new integrations.",
 		},
 		{
-			Service:            "teams-adaptive",
-			Label:              "Teams (Adaptive)",
-			MentionPlaceholder: "@General or user email",
-			MentionHelp:        "Teams: Use channel names like @General",
-			Name:               "Microsoft Teams (Adaptive Card)",
-			Description:        "Teams with Adaptive Cards",
-			URLPattern:         "https://{tenant}.webhook.office.com/webhookb2/{webhook_path}",
-			Method:             "POST",
-			Headers:            map[string]string{"Content-Type": "application/json"},
+			Service:     "teams-adaptive",
+			Label:       "Teams (Adaptive)",
+			Name:        "Microsoft Teams (Adaptive Card)",
+			Description: "Teams with Adaptive Cards",
+			URLPattern:  "https://{tenant}.webhook.office.com/webhookb2/{webhook_path}",
+			Method:      "POST",
+			Headers:     map[string]string{"Content-Type": "application/json"},
 			PayloadTemplate: `{
 				"type": "message",
 				"attachments": [{
@@ -326,7 +316,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 						"body": [
 							{
 								"type": "TextBlock",
-								"text": "Pulse Alert: {{.Level | title | jsonString}}",
+								"text": "{{.Reason | reasonPrefix}}Pulse Alert: {{.Level | title | jsonString}}",
 								"weight": "Bolder",
 								"size": "Large",
 								"color": "{{if eq .Level "critical"}}Attention{{else if eq .Level "warning"}}Warning{{else}}Good{{end}}"
@@ -343,10 +333,9 @@ func GetWebhookTemplates() []WebhookTemplate {
 									{"title": "Resource", "value": "{{.ResourceName | chatText | jsonString}}"},
 									{"title": "Node", "value": "{{.Node | chatText | jsonString}}"},
 									{"title": "Type", "value": "{{.Type | alertType | jsonString}}"},
-									{{if or .Value .Threshold}}{"title": "Current Value", "value": "{{.ValueFormatted | jsonString}}"},
+									{{if .HasReading}}{"title": "Current Value", "value": "{{.ValueFormatted | jsonString}}"},
 									{"title": "Threshold", "value": "{{.ThresholdFormatted | jsonString}}"},{{end}}
-									{"title": "Duration", "value": "{{.Duration | jsonString}}"},
-									{"title": "Alert Identifier", "value": "{{.ID | chatText | jsonString}}"}
+									{"title": "Duration", "value": "{{.Duration | jsonString}}"}
 								]
 							}
 						]{{if .AlertURL}},
@@ -369,7 +358,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 						"body": [
 							{
 								"type": "TextBlock",
-								"text": "Resolved: {{.ResourceName | chatText | jsonString}}",
+								"text": "{{if .NotRecovered}}Closed{{else}}Resolved{{end}}: {{if gt .AlertCount 1}}{{.AlertCount}} alerts{{else}}{{.ResourceName | chatText | jsonString}}{{end}}",
 								"weight": "Bolder",
 								"size": "Large",
 								"color": "{{if .NotRecovered}}Accent{{else}}Good{{end}}"
@@ -383,12 +372,11 @@ func GetWebhookTemplates() []WebhookTemplate {
 							{
 								"type": "FactSet",
 								"facts": [
-									{"title": "Resource", "value": "{{.ResourceName | chatText | jsonString}}"},
+									{{if le .AlertCount 1}}{"title": "Resource", "value": "{{.ResourceName | chatText | jsonString}}"},
 									{"title": "Node", "value": "{{.Node | chatText | jsonString}}"},
 									{"title": "Type", "value": "{{.Type | alertType | jsonString}}"},
-									{"title": "Duration", "value": "{{.Duration | jsonString}}"},
-									{"title": "Resolved At", "value": "{{.ResolvedAt | jsonString}}"},
-									{"title": "Alert Identifier", "value": "{{.ID | chatText | jsonString}}"}
+									{"title": "Duration", "value": "{{.Duration | jsonString}}"},{{end}}
+									{"title": "Resolved At", "value": "{{.ResolvedAt | jsonString}}"}
 								]
 							}
 						]
@@ -408,8 +396,8 @@ func GetWebhookTemplates() []WebhookTemplate {
 			PayloadTemplate: `{
 				"token": "{{.CustomFields.token | jsonString}}",
 				"user": "{{.CustomFields.user | jsonString}}",
-				"title": "Pulse Alert: {{.Level | title | jsonString}} - {{.ResourceName | jsonString}}",
-				"message": "{{.Message | jsonString}}\n\n• Resource: {{.ResourceName | jsonString}}{{if .Node}}\n• Node: {{.Node | jsonString}}{{end}}\n• Type: {{.Type | alertType | jsonString}}{{if or .Value .Threshold}}\n• Value: {{.ValueFormatted | jsonString}}\n• Threshold: {{.ThresholdFormatted | jsonString}}{{end}}\n• Duration: {{.Duration | jsonString}}",
+				"title": "{{.Reason | reasonPrefix}}Pulse Alert: {{.Level | title | jsonString}} - {{.ResourceName | jsonString}}",
+				"message": "{{.Message | jsonString}}\n\n• Resource: {{.ResourceName | jsonString}}{{if .Node}}\n• Node: {{.Node | jsonString}}{{end}}\n• Type: {{.Type | alertType | jsonString}}{{if .HasReading}}\n• Value: {{.ValueFormatted | jsonString}}\n• Threshold: {{.ThresholdFormatted | jsonString}}{{end}}\n• Duration: {{.Duration | jsonString}}",
 				"priority": {{if .CustomFields.priority}}{{.CustomFields.priority}}{{else}}{{if eq .Level "critical"}}1{{else if eq .Level "warning"}}0{{else}}-1{{end}}{{end}},
 				"sound": "{{if .CustomFields.sound}}{{.CustomFields.sound | jsonString}}{{else}}{{if eq .Level "critical"}}siren{{else if eq .Level "warning"}}tugboat{{else}}pushover{{end}}{{end}}",
 				{{if .CustomFields.device}}"device": "{{.CustomFields.device | jsonString}}",{{end}}
@@ -420,8 +408,8 @@ func GetWebhookTemplates() []WebhookTemplate {
 			ResolvedPayloadTemplate: `{
 				"token": "{{.CustomFields.token | jsonString}}",
 				"user": "{{.CustomFields.user | jsonString}}",
-				"title": "Resolved: {{.ResourceName | jsonString}}",
-				"message": "{{.Message | jsonString}}\n\n• Resource: {{.ResourceName | jsonString}}{{if .Node}}\n• Node: {{.Node | jsonString}}{{end}}\n• Type: {{.Type | alertType | jsonString}}\n• Duration: {{.Duration | jsonString}}\n• Resolved At: {{.ResolvedAt | jsonString}}",
+				"title": "{{if .NotRecovered}}Closed{{else}}Resolved{{end}}: {{if gt .AlertCount 1}}{{.AlertCount}} alerts{{else}}{{.ResourceName | jsonString}}{{end}}",
+				"message": "{{.Message | jsonString}}\n\n{{if le .AlertCount 1}}• Resource: {{.ResourceName | jsonString}}{{if .Node}}\n• Node: {{.Node | jsonString}}{{end}}\n• Type: {{.Type | alertType | jsonString}}\n• Duration: {{.Duration | jsonString}}\n{{end}}• Resolved At: {{.ResolvedAt | jsonString}}",
 				"priority": -1,
 				"sound": "pushover",
 				{{if .CustomFields.device}}"device": "{{.CustomFields.device | jsonString}}",{{end}}
@@ -438,8 +426,8 @@ func GetWebhookTemplates() []WebhookTemplate {
 			Method:      "POST",
 			Headers:     map[string]string{"Content-Type": "application/json"},
 			PayloadTemplate: `{
-				"message": "**{{if eq .Level "critical"}}CRITICAL{{else if eq .Level "warning"}}WARNING{{else}}INFO{{end}}**: **{{.ResourceName | chatText | jsonString}}**{{if and .Node (ne .Node .ResourceName)}} on **{{.Node | chatText | jsonString}}**{{end}}\n\n{{.Message | chatText | jsonString}}\n\n**Alert Details:**\n- **Resource:** {{.ResourceName | chatText | jsonString}}\n- **Node:** {{.Node | chatText | jsonString}}\n- **Type:** {{.Type | alertType | jsonString}}{{if or .Value .Threshold}}\n- **Current:** {{.ValueFormatted | jsonString}}\n- **Threshold:** {{.ThresholdFormatted | jsonString}}{{end}}\n- **Duration:** {{.Duration | jsonString}}\n- **Alert Identifier:** {{.ID | chatText | jsonString}}{{if .AlertURL}}\n\n[View in Pulse]({{.AlertURL | jsonString}}){{end}}",
-				"title": "{{.ResourceName | jsonString}} - {{.Type | alertType | jsonString}} {{.Level | upper | jsonString}} Alert",
+				"message": "**{{.Reason | reasonPrefix}}{{if eq .Level "critical"}}CRITICAL{{else if eq .Level "warning"}}WARNING{{else}}INFO{{end}}**: **{{.ResourceName | chatText | jsonString}}**{{if and .Node (ne .Node .ResourceName)}} on **{{.Node | chatText | jsonString}}**{{end}}\n\n{{.Message | chatText | jsonString}}\n\n**Alert Details:**\n- **Resource:** {{.ResourceName | chatText | jsonString}}\n- **Node:** {{.Node | chatText | jsonString}}\n- **Type:** {{.Type | alertType | jsonString}}{{if .HasReading}}\n- **Current:** {{.ValueFormatted | jsonString}}\n- **Threshold:** {{.ThresholdFormatted | jsonString}}{{end}}\n- **Duration:** {{.Duration | jsonString}}{{if .AlertURL}}\n\n[View in Pulse]({{.AlertURL | jsonString}}){{end}}",
+				"title": "{{.Reason | reasonPrefix}}{{.ResourceName | jsonString}} - {{.Type | alertType | jsonString}} {{.Level | upper | jsonString}} Alert",
 				"priority": {{if eq .Level "critical"}}10{{else if eq .Level "warning"}}5{{else}}2{{end}},
 				"extras": {
 					"client::display": {
@@ -454,13 +442,14 @@ func GetWebhookTemplates() []WebhookTemplate {
 						"value": {{.Value}},
 						"threshold": {{.Threshold}},
 						"duration": "{{.Duration | jsonString}}",
-						"instance": "{{.Instance | jsonString}}"
+						"instance": "{{.Instance | jsonString}}",
+						"reason": "{{.Reason | jsonString}}"
 					}
 				}
 			}`,
 			ResolvedPayloadTemplate: `{
-				"message": "**RESOLVED**: **{{.ResourceName | chatText | jsonString}}**{{if and .Node (ne .Node .ResourceName)}} on **{{.Node | chatText | jsonString}}**{{end}}\n\n{{.Message | chatText | jsonString}}\n\n**Details:**\n- **Resource:** {{.ResourceName | chatText | jsonString}}\n- **Node:** {{.Node | chatText | jsonString}}\n- **Type:** {{.Type | alertType | jsonString}}\n- **Duration:** {{.Duration | jsonString}}\n- **Resolved At:** {{.ResolvedAt | jsonString}}\n- **Alert Identifier:** {{.ID | chatText | jsonString}}",
-				"title": "Resolved: {{.ResourceName | jsonString}} - {{.Type | alertType | jsonString}}",
+				"message": "**{{if .NotRecovered}}CLOSED{{else}}RESOLVED{{end}}**: {{if gt .AlertCount 1}}**{{.AlertCount}} alerts**{{else}}**{{.ResourceName | chatText | jsonString}}**{{if and .Node (ne .Node .ResourceName)}} on **{{.Node | chatText | jsonString}}**{{end}}{{end}}\n\n{{.Message | chatText | jsonString}}\n\n{{if le .AlertCount 1}}**Details:**\n- **Resource:** {{.ResourceName | chatText | jsonString}}\n- **Node:** {{.Node | chatText | jsonString}}\n- **Type:** {{.Type | alertType | jsonString}}\n- **Duration:** {{.Duration | jsonString}}\n{{end}}- **Resolved At:** {{.ResolvedAt | jsonString}}",
+				"title": "{{if .NotRecovered}}Closed{{else}}Resolved{{end}}: {{if gt .AlertCount 1}}{{.AlertCount}} alerts{{else}}{{.ResourceName | jsonString}}{{end}}{{if le .AlertCount 1}} - {{.Type | alertType | jsonString}}{{end}}",
 				"priority": 2,
 				"extras": {
 					"client::display": {
@@ -490,7 +479,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 				// Note: Title, Priority, and Tags headers should be added dynamically based on alert level
 				// For now, we'll use static reasonable defaults that won't break
 			},
-			PayloadTemplate: `{{if eq .Level "critical"}}CRITICAL{{else if eq .Level "warning"}}WARNING{{else}}INFO{{end}}: {{.ResourceName}}{{if and .Node (ne .Node .ResourceName)}} on {{.Node}}{{end}}
+			PayloadTemplate: `{{.Reason | reasonPrefix}}{{if eq .Level "critical"}}CRITICAL{{else if eq .Level "warning"}}WARNING{{else}}INFO{{end}}: {{.ResourceName}}{{if and .Node (ne .Node .ResourceName)}} on {{.Node}}{{end}}
 
 {{.Message}}
 
@@ -498,12 +487,11 @@ Alert Details:
 - Resource: {{.ResourceName}}
 - Node: {{.Node}}
 - Type: {{.Type | alertType}}
-{{if or .Value .Threshold}}- Current: {{.ValueFormatted}}
+{{if .HasReading}}- Current: {{.ValueFormatted}}
 - Threshold: {{.ThresholdFormatted}}
-{{end}}- Duration: {{.Duration}}
-- Alert Identifier: {{.ID}}
+{{end}}- Duration: {{.Duration}}{{if .AlertURL}}
 
-View in Pulse: {{.AlertURL}}`,
+View in Pulse: {{.AlertURL}}{{end}}`,
 			Instructions: "1. Choose a topic name (e.g., 'my-pulse-alerts')\n2. URL format: https://ntfy.sh/YOUR_TOPIC\n   Or for self-hosted: https://your-ntfy-server/YOUR_TOPIC\n3. For authentication, add a custom header:\n   • Header Name: Authorization\n   • Header Value: Bearer YOUR_TOKEN (or Basic base64_encoded_credentials)\n4. Subscribe to the topic in your ntfy app using the same topic name",
 		},
 		{
@@ -519,12 +507,12 @@ View in Pulse: {{.AlertURL}}`,
 			PayloadTemplate: `{
 				"username": "Pulse Monitoring",
 				"icon_url": "https://raw.githubusercontent.com/rcourtman/Pulse/main/frontend-modern/public/android-chrome-192x192.png",
-				"text": "{{if .Mention}}{{.Mention | jsonString}}\n\n{{end}}{{if eq .Level "critical"}}:rotating_light: **CRITICAL ALERT**{{else if eq .Level "warning"}}:warning: **WARNING ALERT**{{else}}:information_source: **INFO**{{end}}\n\n**{{.ResourceName | chatText | jsonString}}**{{if and .Node (ne .Node .ResourceName)}} on **{{.Node | chatText | jsonString}}**{{end}}\n\n{{.Message | chatText | jsonString}}\n\n| Detail | Value |\n|:-------|:------|\n| Resource | {{.ResourceName | chatText | jsonString}} |\n| Node | {{.Node | chatText | jsonString}} |\n| Type | {{.Type | alertType | jsonString}} |{{if or .Value .Threshold}}\n| Current | {{.ValueFormatted | jsonString}} |\n| Threshold | {{.ThresholdFormatted | jsonString}} |{{end}}\n| Duration | {{.Duration | jsonString}} |\n| Alert Identifier | {{.ID | chatText | jsonString}} |{{if .AlertURL}}\n\n[View in Pulse]({{.AlertURL | jsonString}}){{end}}"
+				"text": "{{if .Mention}}{{.Mention | jsonString}}\n\n{{end}}{{if eq .Level "critical"}}:rotating_light: **{{.Reason | reasonPrefix}}CRITICAL ALERT**{{else if eq .Level "warning"}}:warning: **{{.Reason | reasonPrefix}}WARNING ALERT**{{else}}:information_source: **{{.Reason | reasonPrefix}}INFO**{{end}}\n\n**{{.ResourceName | chatText | jsonString}}**{{if and .Node (ne .Node .ResourceName)}} on **{{.Node | chatText | jsonString}}**{{end}}\n\n{{.Message | chatText | jsonString}}\n\n| Detail | Value |\n|:-------|:------|\n| Resource | {{.ResourceName | chatText | jsonString}} |\n| Node | {{.Node | chatText | jsonString}} |\n| Type | {{.Type | alertType | jsonString}} |{{if .HasReading}}\n| Current | {{.ValueFormatted | jsonString}} |\n| Threshold | {{.ThresholdFormatted | jsonString}} |{{end}}\n| Duration | {{.Duration | jsonString}} |{{if .AlertURL}}\n\n[View in Pulse]({{.AlertURL | jsonString}}){{end}}"
 			}`,
 			ResolvedPayloadTemplate: `{
 				"username": "Pulse Monitoring",
 				"icon_url": "https://raw.githubusercontent.com/rcourtman/Pulse/main/frontend-modern/public/android-chrome-192x192.png",
-				"text": "{{if .Mention}}{{.Mention | jsonString}}\n\n{{end}}{{if .NotRecovered}}:arrow_right:{{else}}:white_check_mark:{{end}} **RESOLVED**\n\n**{{.ResourceName | chatText | jsonString}}**{{if and .Node (ne .Node .ResourceName)}} on **{{.Node | chatText | jsonString}}**{{end}}\n\n{{.Message | chatText | jsonString}}\n\n| Detail | Value |\n|:-------|:------|\n| Resource | {{.ResourceName | chatText | jsonString}} |\n| Node | {{.Node | chatText | jsonString}} |\n| Type | {{.Type | alertType | jsonString}} |\n| Duration | {{.Duration | jsonString}} |\n| Resolved At | {{.ResolvedAt | jsonString}} |\n| Alert Identifier | {{.ID | chatText | jsonString}} |"
+				"text": "{{if .Mention}}{{.Mention | jsonString}}\n\n{{end}}{{if .NotRecovered}}:arrow_right:{{else}}:white_check_mark:{{end}} **{{if .NotRecovered}}CLOSED{{else}}RESOLVED{{end}}**\n\n{{if gt .AlertCount 1}}**{{.AlertCount}} alerts**{{else}}**{{.ResourceName | chatText | jsonString}}**{{if and .Node (ne .Node .ResourceName)}} on **{{.Node | chatText | jsonString}}**{{end}}{{end}}\n\n{{.Message | chatText | jsonString}}\n\n| Detail | Value |\n|:-------|:------|\n{{if le .AlertCount 1}}| Resource | {{.ResourceName | chatText | jsonString}} |\n| Node | {{.Node | chatText | jsonString}} |\n| Type | {{.Type | alertType | jsonString}} |\n| Duration | {{.Duration | jsonString}} |\n{{end}}| Resolved At | {{.ResolvedAt | jsonString}} |"
 			}`,
 			Instructions: "1. In Mattermost, go to Integrations > Incoming Webhooks\n2. Create a new webhook and select the channel\n3. Copy the webhook URL and paste it here\n\nNote: This template uses Markdown formatting which is fully supported by Mattermost.",
 		},
@@ -538,9 +526,10 @@ View in Pulse: {{.AlertURL}}`,
 			Headers:     map[string]string{"Content-Type": "application/json"},
 			PayloadTemplate: `{
 				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}Pulse {{.Level | title | jsonString}}: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
-				"details": "{{.Message | jsonString}}\n\nResource: {{.ResourceName | jsonString}}\nNode: {{.Node | jsonString}}\nType: {{.Type | jsonString}}{{if or .Value .Threshold}}\nValue: {{.ValueFormatted | jsonString}} (threshold {{.ThresholdFormatted | jsonString}}){{end}}\nDuration: {{.Duration | jsonString}}\nAlert ID: {{.ID | jsonString}}{{if .AlertURL}}\nPulse URL: {{.AlertURL | jsonString}}{{end}}",
+				"details": "{{with .Reason | reasonSentence}}{{.}}\n\n{{end}}{{.Message | jsonString}}\n\nResource: {{.ResourceName | jsonString}}\nNode: {{.Node | jsonString}}\nType: {{.Type | jsonString}}{{if .HasReading}}\nValue: {{.ValueFormatted | jsonString}} (threshold {{.ThresholdFormatted | jsonString}}){{end}}\nDuration: {{.Duration | jsonString}}\nAlert ID: {{.ID | jsonString}}{{if .AlertURL}}\nPulse URL: {{.AlertURL | jsonString}}{{end}}",
 				"priority_id": {{if eq .Level "critical"}}1{{else if eq .Level "warning"}}2{{else}}3{{end}},
 				"event": "{{.Event | jsonString}}",
+				"reason": "{{.Reason | jsonString}}",
 				"pulse_alert_id": "{{.ID | jsonString}}",
 				"pulse_message_key": "{{.MessageKey | jsonString}}",
 				"pulse_level": "{{.Level | jsonString}}",
@@ -552,7 +541,7 @@ View in Pulse: {{.AlertURL}}`,
 				"source": "pulse-monitoring"
 			}`,
 			ResolvedPayloadTemplate: `{
-				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}Resolved: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
+				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}{{if .NotRecovered}}Closed{{else}}Resolved{{end}}: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
 				"details": "{{.Message | jsonString}}\n\nResource: {{.ResourceName | jsonString}}\nNode: {{.Node | jsonString}}\nDuration: {{.Duration | jsonString}}\nResolved At: {{.ResolvedAt | jsonString}}\nAlert ID: {{.ID | jsonString}}{{if .AlertURL}}\nPulse URL: {{.AlertURL | jsonString}}{{end}}",
 				"event": "resolved",
 				"resolved": true,
@@ -579,7 +568,7 @@ View in Pulse: {{.AlertURL}}`,
 			Headers:     map[string]string{"Content-Type": "application/json"},
 			PayloadTemplate: `{
 				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}Pulse {{.Level | title | jsonString}}: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
-				"initialDescription": "{{.Message | jsonString}}\n\nResource: {{.ResourceName | jsonString}}\nNode: {{.Node | jsonString}}\nType: {{.Type | jsonString}}{{if or .Value .Threshold}}\nValue: {{.ValueFormatted | jsonString}} (threshold {{.ThresholdFormatted | jsonString}}){{end}}\nDuration: {{.Duration | jsonString}}\nAlert ID: {{.ID | jsonString}}{{if .AlertURL}}\nPulse URL: {{.AlertURL | jsonString}}{{end}}",
+				"initialDescription": "{{with .Reason | reasonSentence}}{{.}}\n\n{{end}}{{.Message | jsonString}}\n\nResource: {{.ResourceName | jsonString}}\nNode: {{.Node | jsonString}}\nType: {{.Type | jsonString}}{{if .HasReading}}\nValue: {{.ValueFormatted | jsonString}} (threshold {{.ThresholdFormatted | jsonString}}){{end}}\nDuration: {{.Duration | jsonString}}\nAlert ID: {{.ID | jsonString}}{{if .AlertURL}}\nPulse URL: {{.AlertURL | jsonString}}{{end}}",
 				"severity": "{{if eq .Level "critical"}}High{{else if eq .Level "warning"}}Medium{{else}}Low{{end}}",
 				"impact": "{{if eq .Level "critical"}}High{{else}}Medium{{end}}",
 				"priority": {
@@ -592,13 +581,14 @@ View in Pulse: {{.AlertURL}}`,
 					"name": "{{.TenantName | jsonString}}"
 				},{{end}}
 				"event": "{{.Event | jsonString}}",
+				"reason": "{{.Reason | jsonString}}",
 				"pulse_alert_id": "{{.ID | jsonString}}",
 				"pulse_message_key": "{{.MessageKey | jsonString}}",{{if .TenantID}}
 				"tenant_id": "{{.TenantID | jsonString}}",{{end}}
 				"timestamp": "{{.Timestamp | jsonString}}"
 			}`,
 			ResolvedPayloadTemplate: `{
-				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}Resolved: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
+				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}{{if .NotRecovered}}Closed{{else}}Resolved{{end}}: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
 				"initialDescription": "{{.Message | jsonString}}\n\nResource: {{.ResourceName | jsonString}}\nNode: {{.Node | jsonString}}\nDuration: {{.Duration | jsonString}}\nResolved At: {{.ResolvedAt | jsonString}}\nAlert ID: {{.ID | jsonString}}{{if .AlertURL}}\nPulse URL: {{.AlertURL | jsonString}}{{end}}",
 				"event": "resolved",
 				"resolved": true,
@@ -627,6 +617,7 @@ View in Pulse: {{.AlertURL}}`,
 			Headers:     map[string]string{"Content-Type": "application/json"},
 			PayloadTemplate: `{
 				"event": "{{.Event | jsonString}}",
+				"reason": "{{.Reason | jsonString}}",
 				"alert": {
 					"id": "{{.ID | jsonString}}",
 					"message_key": "{{.MessageKey | jsonString}}",

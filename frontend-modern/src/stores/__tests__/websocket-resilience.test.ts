@@ -421,6 +421,131 @@ describe('websocket store resilience', () => {
     }
   });
 
+  it('replaces a socket that does not answer after the page wakes', async () => {
+    apiFetchJSONMock.mockResolvedValue([]);
+    const { store, dispose } = await createStoreHarness();
+    try {
+      vi.advanceTimersByTime(1);
+      const deadSocket = currentInstance!;
+      deadSocket.onmessage?.({
+        data: JSON.stringify({ type: 'initialState', data: { resources: [], activeAlerts: [] } }),
+      } as MessageEvent);
+      vi.advanceTimersByTime(20_000);
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('online'));
+      expect(deadSocket.send).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(3_999);
+      expect(instances).toHaveLength(1);
+      vi.advanceTimersByTime(1);
+      expect(instances).toHaveLength(2);
+      expect(store.connected()).toBe(false);
+      expect(store.reconnecting()).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(store.connected()).toBe(true);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('keeps a socket that answers after the page wakes, and does not ask a busy one', async () => {
+    apiFetchJSONMock.mockResolvedValue([]);
+    const { store, dispose } = await createStoreHarness();
+    try {
+      vi.advanceTimersByTime(1);
+      const socket = currentInstance!;
+      socket.onmessage?.({
+        data: JSON.stringify({ type: 'initialState', data: { resources: [], activeAlerts: [] } }),
+      } as MessageEvent);
+      vi.advanceTimersByTime(5_000);
+      window.dispatchEvent(new Event('pageshow'));
+      expect(socket.send).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(10_000);
+      window.dispatchEvent(new Event('pageshow'));
+      expect(socket.send).toHaveBeenCalledTimes(1);
+      socket.onmessage?.({
+        data: JSON.stringify({ type: 'pong', data: { timestamp: Date.now() } }),
+      } as MessageEvent);
+      vi.advanceTimersByTime(5_000);
+      expect(instances).toHaveLength(1);
+      expect(store.connected()).toBe(true);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('leaves a first snapshot that is still downloading alone when the page wakes', async () => {
+    apiFetchJSONMock.mockResolvedValue([]);
+    const { dispose } = await createStoreHarness();
+    try {
+      vi.advanceTimersByTime(1);
+      currentInstance!.onmessage?.({ data: JSON.stringify({ type: 'welcome' }) } as MessageEvent);
+      vi.advanceTimersByTime(20_000);
+      window.dispatchEvent(new Event('online'));
+      vi.advanceTimersByTime(5_000);
+      expect(instances).toHaveLength(1);
+    } finally {
+      dispose();
+    }
+  });
+
+  it.each([
+    { code: 4403, later: 1 },
+    { code: 1006, later: 2 },
+  ])('lets a close during the wake check decide what happens next ($code)', async (row) => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    apiFetchJSONMock.mockResolvedValue([]);
+    const { dispose } = await createStoreHarness();
+    try {
+      vi.advanceTimersByTime(1);
+      const socket = currentInstance!;
+      socket.onmessage?.({
+        data: JSON.stringify({ type: 'initialState', data: { resources: [], activeAlerts: [] } }),
+      } as MessageEvent);
+      vi.advanceTimersByTime(20_000);
+      window.dispatchEvent(new Event('online'));
+      vi.advanceTimersByTime(3_500);
+      socket.readyState = MockWebSocketClass.CLOSED;
+      socket.onclose?.({ code: row.code, reason: '' } as CloseEvent);
+      vi.advanceTimersByTime(20_000);
+      expect(instances).toHaveLength(row.later);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('replaces a socket stuck closing when the page wakes', async () => {
+    apiFetchJSONMock.mockResolvedValue([]);
+    const { dispose } = await createStoreHarness();
+    try {
+      vi.advanceTimersByTime(1);
+      currentInstance!.readyState = MockWebSocketClass.CLOSING;
+      window.dispatchEvent(new Event('online'));
+      expect(instances).toHaveLength(2);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('skips the reconnect wait when the network returns, but not after cleanup', async () => {
+    apiFetchJSONMock.mockResolvedValue([]);
+    const { dispose } = await createStoreHarness();
+    try {
+      vi.advanceTimersByTime(1);
+      currentInstance!.onclose?.({ code: 1006, reason: '' } as CloseEvent);
+      expect(instances).toHaveLength(1);
+      window.dispatchEvent(new Event('online'));
+      expect(instances).toHaveLength(2);
+      vi.advanceTimersByTime(10_000);
+      expect(instances).toHaveLength(2);
+    } finally {
+      dispose();
+    }
+    window.dispatchEvent(new Event('online'));
+    expect(instances).toHaveLength(2);
+  });
+
   it('does not let malformed messages postpone detection of a silent server', async () => {
     apiFetchJSONMock.mockResolvedValue([]);
     const { dispose } = await createStoreHarness();
@@ -490,7 +615,7 @@ describe('websocket store resilience', () => {
       vi.advanceTimersByTime(1);
       expect(store.activeAlertsHydrationStatus()).toBe('pending');
 
-      vi.advanceTimersByTime(4_998);
+      vi.advanceTimersByTime(1_498);
       expect(apiFetchJSONMock).not.toHaveBeenCalled();
       vi.advanceTimersByTime(2);
       await flushMicrotasks();

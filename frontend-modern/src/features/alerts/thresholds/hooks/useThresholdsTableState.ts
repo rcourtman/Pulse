@@ -5,6 +5,7 @@ import { ALERT_THRESHOLDS_QUERY_PARAMS } from '@/routing/resourceLinks';
 import type { PMGThresholdDefaults, SnapshotAlertConfig, BackupAlertConfig } from '@/types/alerts';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { isTrueNASSystemResource } from '@/utils/agentResources';
+import { isAlertsConfigurationPath } from '@/utils/alertConfigPresentation';
 import { logger } from '@/utils/logger';
 import {
   AGENT_DISKS_EMPTY_STATE,
@@ -174,10 +175,10 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
 
   const [overrideFilter, setOverrideFilter] = createSignal('all');
   const [editingId, setEditingId] = createSignal<string | null>(null);
-  const [editingThresholds, setEditingThresholds] = createSignal<
+  const [editingThresholds, setEditingThresholdDraft] = createSignal<
     Record<string, number | undefined>
   >({});
-  const [editingNote, setEditingNote] = createSignal('');
+  const [editingNote, setEditingNoteDraft] = createSignal('');
   const [bulkEditIds, setBulkEditIds] = createSignal<string[]>([]);
   const [bulkEditColumns, setBulkEditColumns] = createSignal<string[]>([]);
   const [isBulkEditDialogOpen, setIsBulkEditDialogOpen] = createSignal(false);
@@ -913,21 +914,56 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     defaults: Record<string, number | undefined>,
     note?: string,
   ) => {
+    keepOpenEdit();
     setEditingId(resourceId);
-    setEditingThresholds({ ...defaults, ...currentThresholds });
-    setEditingNote(note ?? '');
+    setEditingThresholdDraft({ ...defaults, ...currentThresholds });
+    setEditingNoteDraft(note ?? '');
   };
 
   const cancelEdit = () => {
+    openEditChanged = false;
+    props.setOpenEdit?.(null);
     setEditingId(null);
-    setEditingThresholds({});
-    setEditingNote('');
+    setEditingThresholdDraft({});
+    setEditingNoteDraft('');
   };
+
+  // A changed row counts as unsaved while it is still open, so the page offers
+  // Save and asks before it is left. Opening a row to look at it does not.
+  let openEditChanged = false;
+  const markOpenEditChanged = () => {
+    if (openEditChanged) return;
+    openEditChanged = true;
+    props.setOpenEdit?.(keepOpenEdit);
+  };
+  const setEditingThresholds = (value: Record<string, number | undefined>) => {
+    setEditingThresholdDraft(value);
+    markOpenEditChanged();
+  };
+  const setEditingNote = (value: string) => {
+    setEditingNoteDraft(value);
+    markOpenEditChanged();
+  };
+  const saveEdit = (resourceId: string) => {
+    if (openEditChanged) persistEdit(resourceId);
+    // Nothing changed, or the resource is gone, so there is nothing to keep.
+    if (editingId() !== null) cancelEdit();
+  };
+  function keepOpenEdit() {
+    const resourceId = editingId();
+    if (resourceId !== null && openEditChanged) saveEdit(resourceId);
+  }
+  onCleanup(() => {
+    // Moving to another alert settings tab keeps every other edit, so it keeps
+    // this one. Leaving the settings has already asked.
+    if (isAlertsConfigurationPath(location.pathname)) keepOpenEdit();
+    props.setOpenEdit?.(null);
+  });
 
   const {
     handleSaveBulkEdit: persistBulkEdit,
     removeOverride,
-    saveEdit,
+    saveEdit: persistEdit,
     toggleBackup,
     toggleSnapshot,
     updateGuestBackupFreshness: persistGuestBackupFreshness,

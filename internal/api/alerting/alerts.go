@@ -38,7 +38,7 @@ type AlertManager interface {
 	DiagnoseAlertDelivery(alertIdentifier string) (alerts.AlertDeliveryDiagnosis, bool)
 	DiagnoseActiveAlertDeliveries() []alerts.AlertDeliveryDiagnosis
 	AlertEvents(filter eventlog.Filter) ([]eventlog.Event, error)
-	NotifyOpenAlerts()
+	NotifyOpenAlerts(waiting func(alertID string, start time.Time) bool)
 	ClearAlertHistory() error
 	UnacknowledgeAlert(id string) error
 	AcknowledgeAlert(id, user string) error
@@ -375,10 +375,12 @@ func (h *AlertHandlers) UpdateAlertConfig(w http.ResponseWriter, r *http.Request
 	)
 	notificationMgr.SetInitialNotifyTarget(updatedConfig.Schedule.InitialNotify)
 	notificationMgr.SetNotifyOnResolve(updatedConfig.Schedule.NotifyOnResolve)
+	// Quiet hours may have been switched off or moved.
+	notificationMgr.RecheckHeldNotifications()
 
 	// Delivery is on from here even if the save below fails.
 	if !wasDelivering && deliversAlerts(updatedConfig) {
-		monitor.GetAlertManager().NotifyOpenAlerts()
+		monitor.GetAlertManager().NotifyOpenAlerts(notificationMgr.WaitingFirings())
 	}
 
 	// Save to persistent storage. Failure here used to be swallowed (logged
@@ -429,8 +431,9 @@ func (h *AlertHandlers) ActivateAlerts(w http.ResponseWriter, r *http.Request) {
 
 	// Update config
 	monitor.GetAlertManager().UpdateConfig(config)
-	monitor.GetNotificationManager().SetEnabled(deliversAlerts(config))
-	monitor.GetAlertManager().NotifyOpenAlerts()
+	notificationMgr := monitor.GetNotificationManager()
+	notificationMgr.SetEnabled(deliversAlerts(config))
+	monitor.GetAlertManager().NotifyOpenAlerts(notificationMgr.WaitingFirings())
 
 	// Save to persistent storage
 	if err := monitor.GetConfigPersistence().SaveAlertConfig(config); err != nil {

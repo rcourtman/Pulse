@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
 vi.mock('@/hooks/useResources', () => ({
   useResources: () => ({
     resources: () => state.resources(),
+    snapshot: () => state.resources(),
     loading: () => state.loading,
     error: () => state.error,
     refetch: vi.fn(),

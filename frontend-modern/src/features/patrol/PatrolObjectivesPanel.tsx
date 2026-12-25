@@ -567,7 +567,7 @@ export const PatrolObjectivesPanel: Component = () => {
               </Show>
             </div>
           </div>
-          <footer class="flex flex-col-reverse gap-2 border-t border-border px-5 py-4 sm:flex-row sm:justify-end">
+          <footer class="flex gap-2 border-t border-border px-5 py-3 max-sm:[&>button]:flex-1 sm:justify-end sm:py-4">
             <Button onClick={closeDialog} disabled={saving()}>
               Cancel
             </Button>

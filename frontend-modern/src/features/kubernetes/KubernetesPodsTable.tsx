@@ -203,7 +203,7 @@ export const KubernetesPodsTable: Component<{
               kind="text"
               sort={sort}
               sortKey="scope"
-              class="platform-table-mobile-w-15 md:w-[13%]"
+              class="platform-table-mobile-w-20 md:w-[13%]"
             >
               Scope
             </PlatformSortableTableHead>
@@ -238,7 +238,7 @@ export const KubernetesPodsTable: Component<{
               kind="numeric-value"
               sort={sort}
               sortKey="restarts"
-              class="platform-table-mobile-w-20 md:w-[7%] platform-table-narrow-hidden"
+              class="platform-table-mobile-w-15 md:w-[7%] platform-table-narrow-hidden"
             >
               Restarts
             </PlatformSortableTableHead>
@@ -345,11 +345,7 @@ export const KubernetesPodsTable: Component<{
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('text')} text-base-content`}
                       >
-                        <KubernetesScopeText
-                          resource={resource}
-                          singleCluster={singleCluster()}
-                          class="block max-w-full truncate"
-                        />
+                        <KubernetesScopeText resource={resource} singleCluster={singleCluster()} />
                       </TableCell>
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('text')} platform-table-phone-hidden text-base-content`}

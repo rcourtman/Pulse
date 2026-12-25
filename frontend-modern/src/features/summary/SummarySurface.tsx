@@ -77,7 +77,7 @@ const LINES_PER_HOST = 3;
 const linkClass = 'text-blue-700 hover:underline dark:text-blue-300';
 
 export function SummarySurface() {
-  const { resources, loading, error, refetch } = useResources();
+  const { resources, snapshot, loading, error, refetch } = useResources();
   const ws = useWebSocket();
   const kioskMode = useKioskMode();
   const { isMobile, isAtLeast } = useBreakpoint();
@@ -98,8 +98,8 @@ export function SummarySurface() {
     const alerts = Object.values({ ...ws.activeAlerts });
     const nowMs = now();
     return buildSummaryModel({
-      resources: resources(),
-      map: buildInfrastructureMapModel(resources(), {
+      resources: snapshot(),
+      map: buildInfrastructureMapModel(snapshot(), {
         nowMs,
         activeAlerts: Object.fromEntries(alerts.map((alert) => [alert.id, alert] as const)),
       }),

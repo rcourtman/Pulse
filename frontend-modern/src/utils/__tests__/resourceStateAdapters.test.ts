@@ -1,3 +1,5 @@
+import { createMemo, createRoot } from 'solid-js';
+import { createStore } from 'solid-js/store';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -2959,4 +2961,38 @@ it('replaces recovered availability without replacing independent metrics', () =
   expect(merged.cpu).toEqual({ current: 44 });
   expect(merged.memory).toEqual(previous.memory);
   expect(merged.disk).toEqual(previous.disk);
+});
+
+it('merges a changed row over the stored one without going through its store proxy', () => {
+  const row = (current: number): Resource => ({
+    id: 'agent-1',
+    type: 'agent',
+    name: 'host',
+    displayName: 'host',
+    platformId: 'agent-1',
+    platformType: 'agent',
+    sourceType: 'agent',
+    status: 'online',
+    lastSeen: current,
+    sources: ['agent'],
+    cpu: { current },
+    agent: { agentId: 'agent-1', hostname: 'host' },
+    platformData: { sources: ['agent'], agent: { agentId: 'agent-1', hostname: 'host' } },
+  });
+  const changed = new Set(['agent-1']);
+  createRoot((dispose) => {
+    const [stored, setStored] = createStore<Resource[]>([row(1)]);
+    let runs = 0;
+    const merged = createMemo(() => {
+      runs += 1;
+      return mergeCanonicalResourceDeltaSnapshot([row(2)], stored, changed);
+    });
+    expect(merged()).toEqual(mergeCanonicalResourceDeltaSnapshot([row(2)], [row(1)], changed));
+
+    // A read through the proxy would be tracked, and is several times slower.
+    setStored(0, 'agent', 'hostname', 'renamed');
+    merged();
+    expect(runs).toBe(1);
+    dispose();
+  });
 });

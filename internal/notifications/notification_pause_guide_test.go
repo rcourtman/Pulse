@@ -3,6 +3,7 @@ package notifications
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -87,10 +88,11 @@ func TestQueuedWebhookPolicyChangeCannotRecallInFlight(t *testing.T) {
 	}
 }
 
-// Global pause is cancellation, unlike a quiet-hours hold. Exercise real
-// enqueue, buffered grouping, pause, resume and persistent reconstruction;
-// neither resume nor the retained-failure retry button restores cancelled work.
-func TestGlobalNotificationPauseDoesNotCatchUpCancelledWork(t *testing.T) {
+// Turning delivery off is a hold. Exercise real enqueue, buffered grouping,
+// pause, resume and persistent reconstruction: work admitted before the pause
+// survives once per destination, an alert that clears meanwhile does not, and
+// alerts raised during the pause are left to their owner.
+func TestGlobalNotificationPauseHoldsAdmittedWork(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	open := func() *NotificationManager {
@@ -99,59 +101,62 @@ func TestGlobalNotificationPauseDoesNotCatchUpCancelledWork(t *testing.T) {
 		t.Cleanup(m.Stop)
 		return m
 	}
+	pending := func(m *NotificationManager) map[string]int {
+		counts := map[string]int{}
+		for _, row := range quietReplayRows(t, m.queue) {
+			if row.Status == QueueStatusPending {
+				for _, alert := range row.Alerts {
+					counts[alert.ID]++
+				}
+			}
+		}
+		return counts
+	}
+	raised := func(id string) *alerts.Alert {
+		return &alerts.Alert{ID: id, ResourceName: "synthetic-node", Type: "cpu",
+			Level: alerts.AlertLevelWarning, StartTime: time.Now().Add(-time.Minute)}
+	}
 	m := open()
 	m.SetGroupingConfig(false, 0, false, false)
-	alert := &alerts.Alert{ID: "pending-before-pause", ResourceName: "synthetic-node", Type: "cpu",
-		Level: alerts.AlertLevelWarning, StartTime: time.Now().Add(-time.Minute)}
-	m.SendAlert(alert)
-	rows, err := m.queue.GetPending(10)
-	if err != nil || len(rows) != 1 {
-		t.Fatalf("pending before pause = %d, %v; want one delivery", len(rows), err)
-	}
-	for _, kind := range []string{"webhook_resolved", "email", "email_resolved", "apprise", "apprise_resolved"} {
-		if err := m.queue.Enqueue(&QueuedNotification{ID: kind, Type: kind, Config: []byte(`{}`),
-			Alerts: []*alerts.Alert{alert}, CreatedAt: time.Now()}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := m.queue.Enqueue(&QueuedNotification{ID: "retained-failure", Type: "webhook", Status: QueueStatusDLQ,
-		Config: []byte(`{}`), Alerts: []*alerts.Alert{alert}, CreatedAt: time.Now()}); err != nil {
-		t.Fatal(err)
-	}
+	queued, clears, buffered := raised("queued"), raised("clears"), raised("buffered")
+	m.SendAlert(queued)
+	m.SendAlert(clears)
 	m.SetGroupingConfig(true, 3600, false, false)
-	buffered := alert.Clone()
-	buffered.ID = "buffered-before-pause"
 	m.SendAlert(buffered)
 	if len(m.pendingAlerts) != 1 {
 		t.Fatal("fixture did not buffer one alert group")
 	}
 	m.SetEnabled(false)
 	if len(m.pendingAlerts) != 0 || m.groupTimer != nil {
-		t.Fatal("pause did not clear buffered groups and their timer")
+		t.Fatal("pause left a buffered group with a running timer")
 	}
-	paused := alert.Clone()
-	paused.ID = "during-pause"
-	m.SendAlert(paused)
-	m.SetEnabled(true)
-	if len(m.pendingAlerts) != 0 {
-		t.Fatal("resume recreated a buffered group")
+	m.SendAlert(raised("during-pause"))
+	m.CancelResolvedAlert(clears)
+	m.SendResolvedAlert(&alerts.ResolvedAlert{Alert: clears, ResolvedTime: time.Now()})
+	want := map[string]int{"queued": 1, "buffered": 1}
+	if got := pending(m); !maps.Equal(got, want) {
+		t.Fatalf("waiting while paused = %v, want %v", got, want)
 	}
 	m.Stop()
-	m = open() // Saved queue, fully enabled policy, no automatic workers.
-	rows, err = m.queue.GetPending(10)
-	if err != nil || len(rows) != 0 {
-		t.Fatalf("pending after resume/reconstruction = %d, %v; want none", len(rows), err)
+	m = open()
+	m.SetEnabled(false)
+	waiting := m.WaitingFirings()
+	if !waiting(queued.ID, queued.StartTime) || waiting(clears.ID, clears.StartTime) {
+		t.Fatal("the alert owner is not told which alerts still wait")
 	}
-	stats, err := m.queue.GetQueueStats()
-	if err != nil || stats["cancelled"] != 6 || stats["dlq"] != 1 || len(stats) != 2 {
-		t.Fatalf("retained queue = %v, %v; want six cancelled deliveries and one separate retained failure", stats, err)
+	m.SetEnabled(true)
+	m.RecheckHeldNotifications() // Saving the alert settings does both.
+	if due, err := m.queue.GetPending(pendingPerDestination); err != nil || len(due) != 0 {
+		t.Fatalf("%d old messages go out before the current ones (%v)", len(due), err)
 	}
-	if count, err := m.queue.RetryTerminalFailures(); err != nil || count != 1 {
-		t.Fatalf("retained-failure retry = %d, %v; want only the separate failure", count, err)
+	if got := pending(m); !maps.Equal(got, want) {
+		t.Fatalf("waiting after restart and resume = %v, want %v", got, want)
 	}
-	rows, err = m.queue.GetPending(10)
-	if err != nil || len(rows) != 1 || rows[0].ID != "retained-failure" {
-		t.Fatalf("retry rows = %+v, %v; want only the original retained failure, no cancelled replay", rows, err)
+	// The owner sends the open alerts with a current reading. Each replaces the
+	// copy that waited, so nobody gets both.
+	m.SetGroupingConfig(false, 0, false, false)
+	m.SendAlert(queued)
+	if got := pending(m); !maps.Equal(got, want) {
+		t.Fatalf("after the owner sent the alert again = %v, want %v", got, want)
 	}
-	t.Log("pause cancels pending work and drops buffered/paused alerts; resume/restart/retry creates no catch-up")
 }

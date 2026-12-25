@@ -1,5 +1,7 @@
 package notifications
 
+import "time"
+
 // Delivery health is the queue's own verdict on whether configured
 // destinations are reaching anyone. It lives here, next to the queue that
 // produces the counts, so the API surface and the monitoring loop that raises
@@ -36,6 +38,29 @@ const (
 // the earliest and the next follows two minutes later, while Pulse gives up
 // only after about half an hour.
 const retryingAttentionAttempts = 4
+
+// stuckDestinationAge is how long a destination must have been failing before
+// attempts at different messages count together. A receiver that hangs gets one
+// message at a time, so with many waiting none reaches its own fourth attempt
+// for a long time.
+const stuckDestinationAge = 2 * time.Minute
+
+// stuckDeliveriesLocked counts the messages that failed at least once at
+// destinations where they add up to retryingAttentionAttempts failures and the
+// first of them is old enough. Call with nq.mu held.
+func (nq *NotificationQueue) stuckDeliveriesLocked() (int, error) {
+	var stuck int
+	err := nq.db.QueryRow(`
+		SELECT COALESCE(SUM(waiting), 0) FROM (
+			SELECT COUNT(DISTINCT n.id) AS waiting
+			FROM notification_queue n JOIN notification_audit a ON a.notification_id = n.id
+			WHERE n.status IN ('pending', 'sending') AND COALESCE(n.last_error, '') NOT IN ('', ?, ?)
+			GROUP BY n.type, n.config
+			HAVING MAX(a.success) = 0 AND COUNT(*) >= ? AND MIN(a.timestamp) <= ?
+		)`, notificationSettlementPendingMessage, notificationOccurrencePendingMessage,
+		retryingAttentionAttempts, time.Now().Add(-stuckDestinationAge).Unix()).Scan(&stuck)
+	return stuck, err
+}
 
 // DeliveryHealth is a content-free view of delivery outcomes. It carries no
 // destination, alert, or recipient identity.

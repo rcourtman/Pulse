@@ -397,7 +397,7 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             ("ALERT_DESTINATIONS_DELIVERY_DISMISS_CONFIRM_LABEL = 'Confirm dismiss'", destinations_presentation),
             ("ALERT_DESTINATIONS_DELIVERY_CONFIRM_CANCEL_LABEL = 'Cancel'", destinations_presentation),
             ('aria-label="Confirm retained delivery action"', delivery_health_card),
-            ("alertTypeDisplayLabel(event.alertType)", delivery_log_card),
+            ("resourceAndTypeLabel(event.resourceName || event.alertId, event.alertType)", delivery_log_card),
             ('data-testid="rehearsal-summary-status"', delivery_rehearsal),
             ("In progress", delivery_rehearsal),
             ("formatAlertSeverityLabel(run().level)", delivery_rehearsal),
@@ -527,8 +527,8 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             '"@type": "MessageCard"',
             '{{if .Mention}}"text": "{{.Mention | jsonString}}",{{end}}',
             '{"name": "Value", "value": "{{.ValueFormatted | jsonString}}"}',
-            'Service:            "teams-adaptive"',
-            'Label:              "Teams (Adaptive)"',
+            'Service:     "teams-adaptive"',
+            'Label:       "Teams (Adaptive)"',
             '"contentType": "application/vnd.microsoft.card.adaptive"',
             '"version": "1.4"',
             '"color": "{{if .NotRecovered}}Accent{{else}}Good{{end}}"',
@@ -546,7 +546,7 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             "The built-in Adaptive Card template does not render `{{.Mention}}`, so customize the payload template if you need mentions. Its `Current Value` and `Threshold` facts use `{{.ValueFormatted}}` and `{{.ThresholdFormatted}}`.",
             "renders optional `{{.Mention}}` in `text`, shows `{{.ValueFormatted}}` and `{{.ThresholdFormatted}}` values, and includes an `OpenUri` **View in Pulse** button on firing alerts.",
             "Pulse appends `%` for `cpu`, `memory`, `disk`, `usage`, `disk-wearout`, `docker-container-memory-limit`, and `docker-service-health`.",
-            "It appends `MB/s` for `diskRead`, `diskWrite`, `networkIn`, and `networkOut`, and `°C` for `temperature` and `diskTemperature`. Other alert types such as offline, backup-age, and restart-loop carry no unit. Every built-in service template renders these fields.",
+            "It appends `MB/s` for `diskRead`, `diskWrite`, `networkIn`, and `networkOut`, and `°C` for `temperature` and `diskTemperature`. It appends `days` for `backup-age`, `minutes` for `message-age`, and `days` or `GiB` for `snapshot-age`. Other alert types such as offline and restart-loop carry no unit. Every built-in service template renders these fields.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)

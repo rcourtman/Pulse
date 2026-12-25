@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "cbbd108806cd636f2a44a885f5dd361d29516e10",
+  "verified_at": "2026-12-24T11:08:05Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/components/Login.tsx",
+    "frontend-modern/src/index.css"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "8f4a3f8e0275c9ed492190cb5a34783812f8d308a2a051dd7c29624450138ecb",
+    "frontend-modern/src/components/Login.tsx": "44b97e2d4f9684af4d9ce7f7c9a4236a42a9a04480235fd62a3635ee4f7f1022",
+    "frontend-modern/src/index.css": "223393d99190fff6503efebdadf6b8772b5b9a36e4fd60af3066fc7224ec3fce"
+  },
+  "routes": [
+    "/",
+    "/proxmox/overview",
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 320,
+      "height": 568
+    },
+    {
+      "width": 390,
+      "height": 664
+    }
+  ],
+  "states": [
+    "Signed out at 320x568: the form and its button are on screen without scrolling. Signed in at every phone size: the navigation bar sits on the bottom edge.",
+    "Chromium 1243 phone emulation against the mock estate, with this commit and the other phone layout commits beside it applied together. WebKit and a real iPhone were not available. At 1440 px a comparison of every element's box on eight pages with the build before found only live values changed."
+  ],
+  "interactions": [
+    "Submitted a wrong password on phones and read the error.",
+    "Scrolled Proxmox Overview to its end on a phone."
+  ]
+}

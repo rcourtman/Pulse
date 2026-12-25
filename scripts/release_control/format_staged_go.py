@@ -71,9 +71,60 @@ def staged_mode(path: str) -> str:
     return parts[0]
 
 
-def gofmt_bytes(data: bytes) -> bytes:
+def pinned_toolchain() -> str | None:
+    """The Go toolchain go.mod declares, which is the one CI formats with."""
+    go_mod = REPO_ROOT / "go.mod"
+    if not go_mod.is_file():
+        return None
+    declared: dict[str, str] = {}
+    for line in go_mod.read_text(encoding="utf-8").splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] in ("go", "toolchain"):
+            declared.setdefault(parts[0], parts[1])
+    if "toolchain" in declared:
+        return declared["toolchain"]
+    if "go" in declared:
+        return f"go{declared['go']}"
+    return None
+
+
+def gofmt_command() -> str:
+    """gofmt from the pinned toolchain.
+
+    gofmt's alignment rules change between Go releases, and GOTOOLCHAIN=auto
+    never downgrades, so the gofmt on PATH can rewrite files that CI then
+    rejects. Fall back to it only when the pinned toolchain can't be found.
+    """
+    toolchain = pinned_toolchain()
+    if toolchain is None:
+        return "gofmt"
+    try:
+        result = subprocess.run(
+            ["go", "env", "GOROOT"],
+            cwd=REPO_ROOT,
+            env={**os.environ, "GOTOOLCHAIN": toolchain},
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    else:
+        name = "gofmt.exe" if os.name == "nt" else "gofmt"
+        candidate = Path(result.stdout.strip()) / "bin" / name
+        if candidate.is_file():
+            return str(candidate)
+    print(
+        f"WARNING: gofmt from {toolchain} is unavailable, so the gofmt on PATH is used. "
+        "Its formatting may differ from CI's.",
+        file=sys.stderr,
+    )
+    return "gofmt"
+
+
+def gofmt_bytes(data: bytes, *, command: str = "gofmt") -> bytes:
     result = subprocess.run(
-        ["gofmt", "-s"],
+        [command, "-s"],
         cwd=REPO_ROOT,
         check=True,
         capture_output=True,
@@ -112,10 +163,11 @@ def format_staged_go_files() -> int:
     formatted_count = 0
     synced_count = 0
     index_only_count = 0
+    command = gofmt_command()
 
     for path in paths:
         before = staged_blob(path)
-        after = gofmt_bytes(before)
+        after = gofmt_bytes(before, command=command)
         if after == before:
             continue
         write_blob_to_index(path, mode=staged_mode(path), data=after)

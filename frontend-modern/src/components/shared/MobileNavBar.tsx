@@ -1,4 +1,5 @@
 import { For, Show, onCleanup, onMount, type JSX } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import ChevronsUpDownIcon from 'lucide-solid/icons/chevrons-up-down';
 import EllipsisIcon from 'lucide-solid/icons/ellipsis';
 import { type MobileNavBarProps, useMobileNavBarState } from './useMobileNavBarState';
@@ -41,7 +42,6 @@ function MobileNavDestinationContent(props: {
     if (!utility || utility.id === 'alerts' || !utility.count || utility.count <= 0) return null;
     return utility.count;
   };
-  const Icon = tab().icon;
   const isMenu = () => props.variant === 'menu';
 
   const renderCountBadges = () => (
@@ -101,7 +101,7 @@ function MobileNavDestinationContent(props: {
       </span>
       <span class="order-1 flex shrink-0 items-center justify-center gap-1">
         <span aria-hidden="true" class="inline-flex items-center justify-center">
-          <Icon class={props.iconClass} />
+          <Dynamic component={tab().icon} class={props.iconClass} />
         </span>
         <Show when={!isMenu()}>
           {renderCountBadges()}

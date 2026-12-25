@@ -38,4 +38,15 @@ describe('PatrolWatchMark', () => {
     expect(fine.querySelector('svg')).toHaveClass('text-patrol');
     expect(fine.querySelector('.bg-amber-500')).toBeNull();
   });
+
+  it('shows only a problem on a phone, as its dot', () => {
+    const attention = mark([watch('tripped')]);
+    expect(attention).not.toHaveClass('max-sm:hidden');
+    expect(attention.querySelector('svg')).toHaveClass('max-sm:hidden');
+    // The logo carried the name, and a phone does not draw it.
+    expect(attention).toHaveAccessibleName(/^Patrol/);
+    expect(attention.querySelector('.bg-amber-500')).not.toHaveClass('max-sm:hidden');
+    cleanup();
+    expect(mark([watch('unknown')])).toHaveClass('max-sm:hidden');
+  });
 });

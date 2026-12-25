@@ -46,7 +46,7 @@ func (m *Manager) NotificationOccurrenceLifecycle(id string, start time.Time) No
 	}
 	m.mu.RLock()
 	for _, alert := range m.activeAlerts {
-		if alert != nil && (alert.ID == id || exportedAlertID(alert, alert.ID) == id) && alert.StartTime.Equal(start) {
+		if alert.isOccurrence(id, start) {
 			m.mu.RUnlock()
 			return NotificationOccurrenceLifecycle{State: NotificationOccurrenceActive}
 		}
@@ -101,7 +101,7 @@ func (m *Manager) NotificationOccurrenceLifecycle(id string, start time.Time) No
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	for _, alert := range m.activeAlerts {
-		if alert != nil && (alert.ID == id || exportedAlertID(alert, alert.ID) == id) && alert.StartTime.Equal(start) {
+		if alert.isOccurrence(id, start) {
 			return NotificationOccurrenceLifecycle{State: NotificationOccurrenceActive}
 		}
 	}

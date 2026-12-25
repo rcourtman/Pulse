@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "67c2bf7da89b86c0594907e2bd9f68e5e8649e8d",
+  "verified_at": "2026-12-25T06:24:56Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx": "e24c6699a650c6100b8c93ecb0025b9b816c8d52be832afc68cd473ecf29197a",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx": "76cb308fa04630df81cb1e3887c7df63bee1c407f5d729bcd07221257dc39aec",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts": "98959d712e33c15a9786eae05bb26cbedfac129fb0b08d8281f00a1b728649ac"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/docker",
+    "/alerts/thresholds/systems"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Threshold rows with the same name on several machines (13 names on the Proxmox tab at 1440, 7 on Systems at both widths).",
+    "A row in edit mode with a changed value and the unsaved changes bar."
+  ],
+  "interactions": [
+    "At both widths: opened the last of several rows with one name, changed the value and pressed Enter. Focus went back to the edit button of that same row.",
+    "Saved the change on the Proxmox tab. One override was stored and the bar closed."
+  ],
+  "limits": [
+    "Mock data, light theme and Chromium only. The update check failed because the test machine had no internet."
+  ]
+}

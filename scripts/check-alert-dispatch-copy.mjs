@@ -82,14 +82,14 @@ try {
       route.fulfill({ json: [] }),
     );
     await page.goto("http://127.0.0.1:5198/qualification");
-    await page.getByText(/^Dispatch requested .*next eligible/).waitFor();
-    assert.equal(await page.getByText(/^Dispatch requested /).count(), 2);
+    await page.getByText(/^Notification queued .*can repeat after/).waitFor();
+    assert.equal(await page.getByText(/^Notification queued /).count(), 2);
     assert.equal(await page.getByText(/^Notified /).count(), 0);
     assert.equal(
       await page.getByText("Notification pending", { exact: true }).count(),
       1,
     );
-    for (const label of await page.getByText(/^Dispatch requested /).all()) {
+    for (const label of await page.getByText(/^Notification queued /).all()) {
       assert.equal(
         await label.evaluate((el) => {
           const r = document.createRange();

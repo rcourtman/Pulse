@@ -209,6 +209,14 @@ export function getAlertResourceEnabledDefault(metric: string): number {
 export const ALERT_RESOURCE_METRIC_OFF_VALUE = -1;
 
 /**
+ * Fresh and stale hours color backup ages and raise no alert. The server reads
+ * a zero there as unset and applies 24 and 72, so there is no Off to offer.
+ */
+export function alertResourceMetricCanBeOff(metric: string): boolean {
+  return metric !== 'fresh hours' && metric !== 'stale hours';
+}
+
+/**
  * The alert engine disables a metric whenever its trigger is `<= 0`
  * (`internal/alerts/canonical_metric.go`), so every editor surface has to read
  * `0` as Off too: older builds advertised `0` as the disable value and those
@@ -295,6 +303,15 @@ export function resolveAlertResourceGlobalDefaultCell(
     isOff: follows ? Boolean(fallback?.off) : isAlertResourceMetricOff(value ?? 0),
     enableValue: fallback && !fallback.off ? undefined : explicitEnableValue,
   };
+}
+
+/** Enter closes the row's fields, so the keyboard goes back to its edit button. */
+export function focusAlertResourceEditButton(resourceId: string) {
+  queueMicrotask(() => {
+    [...document.querySelectorAll<HTMLElement>('button[data-edit-resource]')]
+      .find((button) => button.dataset.editResource === resourceId)
+      ?.focus();
+  });
 }
 
 export function getAlertResourceMetricDelayOverride(

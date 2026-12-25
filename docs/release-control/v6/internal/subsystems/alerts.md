@@ -351,6 +351,16 @@ Overview at desktop/narrow viewports. This aligns observation admission only: no
 collector, guest operation, schema, historical rewrite or notification transport
 changes, and no installed recovery or inbox claim.
 
+### Agent alerts that share an ID judge the worst
+
+Alert IDs keep only letters and digits of a name, so `/mnt/a-b` and `/mnt/a/b`,
+`/mnt/фото` and `/mnt/видео`, two arrays or two custom sensors can share one
+alert. The IDs stay as they are, because overrides and open alerts are saved
+under them. `worstPerSharedID` picks the item furthest above its own threshold
+(or in the worst state) for the shared alert, as disk temperature does. A
+filesystem without a reading ranks above a healthy one, so the alert holds.
+`host_shared_identity_test.go` pins this.
+
 ### Unavailable agent filesystems are not recovered disk alerts
 
 Host filesystem thresholds use the canonical disk-observation admission: a
@@ -834,6 +844,20 @@ Only the retired array clears; other arrays on the host keep their alerts.
 `internal/alerts/host_raid_lifecycle_test.go` pins the confirmed clear and
 re-raise, the incomplete-inventory hold and the one-of-several retirement.
 
+### A section the agent could not read is not a recovery
+
+A report can miss a section because reading it failed. The agent says so and
+alerting holds what it already had (`HeldAt`) instead of closing it and opening
+it again. `unraidUnavailable` holds the array alert. `unreadContainers` names
+listed containers whose details failed to read, and holds their alerts, runs,
+restart counts and pending update age. `servicesUnavailable` holds every Swarm
+service alert, and the services this node infers from its own containers are not
+evaluated. A custom sensor whose read failed keeps an open value alert unless
+it is set to alert on errors. Older agents do not mark a missing Unraid section,
+so `hostRAIDAbsenceConfirmations` such reports in a row close that alert. Their
+missing containers and services still close at once.
+`internal/alerts/unread_section_test.go` pins each case.
+
 ### Retained occurrence re-fires preserve incident truth
 
 A reducer re-fire inside the retention window keeps its original occurrence
@@ -1256,6 +1280,16 @@ Numeric threshold editing is owned by
 The table and card layouts delegate global defaults and resource overrides to
 that control, so input bounds, empty-input handling and Off/inherit transitions
 cannot diverge by layout. Table rows save when focus leaves the owning row.
+A row counts as unsaved as soon as something in it changes, while it is still
+open (`openEdit` on the Alerts page, reported by `useThresholdsTableState.ts`),
+so Save Changes keeps it, leaving the alert settings asks first, and moving to
+another settings tab or opening another row keeps it. Opening a row without
+changing it is not a change. Enter in a threshold field closes the row and
+keeps the change.
+An emptied global default keeps its value and shows it again when the field is
+left. A global default switched Off and back On returns to the value it had,
+also from another table that shows the same default. Fresh and stale hours
+offer no Off, because the server reads zero there as unset.
 Focus movement between sliders, inputs, toggles and Cancel stays inside that
 edit, so Cancel cannot commit the value before its click runs. Cards retain
 explicit Save. The responsive table owner identifies the active layout.
@@ -1571,7 +1605,7 @@ isolation rules.
 The fold keeps only each snapshot's newest evidence envelope
 (`newestHistoryEvidence`, by `observedAt` then position), and history output
 applies the same rule to live overlays and the JSON fallback. A resolved
-alert's trail of up to 64 envelopes was about 83% of its snapshot. The event log
+alert's trail of up to 64 envelopes (before runs were collapsed) was about 83% of its snapshot. The event log
 still stores every snapshot whole. `TestHistoryEntriesKeepOnlyTheNewestEvidence`,
 `TestHistoryOverlayKeepsOnlyTheNewestEvidence` and
 `TestHistoryFallbackKeepsOnlyTheNewestEvidence` pin this.
@@ -1653,9 +1687,12 @@ must expose `pending` or `unavailable` truth and must not turn an empty local
 store into a "No active alerts" all-clear. An unintentional socket close before
 that first alert snapshot starts one throttled active-alert REST recovery from
 the canonical store, and an open connection that remains alert-snapshot-free
-for five seconds starts the same recovery rather than waiting for the
+for 1.5 seconds starts the same recovery rather than waiting for the
 ninety-second heartbeat timeout; pages must not own an independent alert fetch
 or cache.
+When the page becomes visible again, is restored, or the network returns, the
+same store skips any reconnect wait, or pings a socket that has been silent for
+ten seconds and replaces it if nothing arrives within four.
 That response may refresh display truth but must leave `rawActiveAlerts`
 baseline-free, and an alert revision plus request-generation fence must discard
 it if newer socket truth, a URL-scope switch, or disposal wins the race. Once a
@@ -1727,6 +1764,11 @@ resolved alert compatibility payloads carry an additive canonical operational
 record, latest transition, and bounded evidence envelopes; legacy alert paths
 must migrate through `internal/alerts/operational_contract.go` and name their
 limited provenance honestly rather than inventing confirmed provider evidence.
+A run of observations that differ only in time and value keeps its opening and
+its newest envelope (`appendOperationalEvidence`). Every active alert is saved
+with its evidence each minute, so a full trail wrote about 900 MB a day for a few
+alerts that stood still. A change of source, completeness, confidence,
+permissions or reason starts a new run.
 Acknowledgement remains distinct from resolution, and every resolution
 transition references recovery evidence separate from its trigger evidence.
 A resolved alert may carry a typed `AlertResolution`
@@ -1737,6 +1779,7 @@ closes the alerts of a Docker host that was removed from Pulse, and
 `agent_removed` those of a removed Pulse agent. `agent_silent` closes a storage
 operation alert whose agent stopped reporting. `not_checked` closes an alert
 that nothing has checked for 24 hours, in the hourly `cleanupStaleMaps` sweep.
+`no_longer_monitored` closes the alerts of a removed Proxmox connection or node.
 An open metric alert is sent again after each cooldown. New installs start at 60
 minutes; a saved config without a cooldown keeps the 5 it ran with
 (`internal/config/alert_cooldown_default_test.go`).
@@ -1744,7 +1787,8 @@ Every pass over a silent agent or Docker host marks its open alerts with
 `Alert.HeldAt`, unless those alerts are switched off, and so does every
 report that keeps a container's alert open between two restarts. `HeldAt` counts
 as an observation for the sweep and for alert retention, so a held alert stays
-open however long the silence lasts. It is saved, and stripped from every copy
+open however long the silence lasts. An alert about a custom sensor's value does not
+get it while the sensor cannot be read, so it closes a day after the last reading. It is saved, and stripped from every copy
 that leaves the manager. A Docker host still silent after a Pulse restart is known
 only by its open alerts. `HoldSilentDockerHostAlerts` holds those until it reports,
 it or its agent is removed, another host reports its hostname, or 30 days have
@@ -2545,6 +2589,11 @@ runtime must migrate the active alert, history entry, acknowledgment record,
 suppression/rate-limit/flapping tracking, and guest per-disk metric identity
 to the current canonical state instead of reopening a duplicate alert or
 resolving only the stale node-scoped identity.
+The alert keeps the ID it first fired with in `DeliveryID`. Delivery receipts,
+queued messages and receiver incident keys use that ID for the whole occurrence,
+through `Alert.ForDelivery`, so the recovery reaches whoever got the alert and
+closes the same PagerDuty incident. `NotificationOccurrenceLifecycle` accepts
+both IDs. Proof: `TestRecoveryOfAGuestThatMovedNodesIsSent`.
 Metric alerts stored under a canonical state key must also clear through that
 same identity. Hysteresis resolution must derive the active-alert storage key
 from the existing alert and canonical state ID; removing only the legacy
@@ -2599,9 +2648,12 @@ Acknowledgement is canonical incident state across reducer families. It may be
 set only on a firing incident, remains attached through per-observation alert
 rebuilds, and is removed explicitly by unacknowledge. Resolution makes the
 acknowledgement record inactive rather than deleting it, so a reactivation
-within one hour restores the original user and acknowledgement time; after that
-inactive retention, reactivation is unacknowledged. The reducer enforces this
-boundary on its observation clock, matching the manager's one-hour cleanup TTL,
+within the five-minute refire window restores the original user and
+acknowledgement time. A later one is a new occurrence that nobody has seen, so it
+is unacknowledged and notifies. It used to stay silent for an hour. The reducer
+draws this line on its observation clock (`AckRetention = RefireRetention`) and
+the manager on its own (`ackRecord.appliesToRefire`). The manager's one-hour
+cleanup only frees memory. `internal/alerts/acknowledged_rise_test.go` pins it,
 and parity must cover acknowledgement, unacknowledgement, rebuild, short
 resolve/re-fire restoration, and expiry for both metric and discrete families.
 
@@ -3230,6 +3282,13 @@ alert. `shouldPreserveAlertOutsideNodeCleanup` now keeps any alert carrying
 `internal/alerts/alerts_test.go` pins both signals, and its
 sibling pins that a guest alert on a removed Proxmox node is still removed.
 
+A live poll calls `CleanupAlertsForPolledNodes` with the inventory of the one connection it
+read. That inventory only drops a node after two cluster status reads without it, so the
+alerts of a missing node close with the `no_longer_monitored` resolution and whoever was told
+hears about it. They used to vanish without a message. Another PVE connection's alerts wait
+for its own poll, because after a restart its nodes are not in the state yet.
+`TestCleanupAlertsForPolledNodesResolvesRemovedNodeAlerts` pins this.
+
 ### Agent disk temperature alerts judge the reading the disk shows
 
 `CheckHost` judges each agent disk on the temperature, collection state and
@@ -3314,7 +3373,7 @@ an install with delivery pending it was declared flapping on the fifth poll,
 which paused it, withheld it from firing subscribers, dropped its notification
 when delivery was turned on, raised the flapping callback, and stopped its own
 evaluation for the hold, so it stayed active after the reading had dropped
-(the hold shares `suppressedUntil` with the minimum-delta rule). With delivery
+(the hold then shared `suppressedUntil` with the minimum-delta rule). With delivery
 on and a one-minute reminder cooldown the fifth notification did the same.
 `internal/alerts/flapping_steady_alert_test.go` drives the real storage
 evaluation for a steady alert with delivery on, pending and on with
@@ -3355,6 +3414,15 @@ notifications are paused does not delay the alert after they are resumed.
 `TestOutageHeldByHourlyLimitIsAnnouncedWhenTheHourPasses` in
 `internal/alerts/held_notification_test.go` drive real storage outages.
 
+### A usage alert that returns is judged on every reading (25 December 2026)
+
+For `SuppressionWindow` after a usage alert started, a new one within
+`MinimumDelta` of the last value is not raised. The rule used to set
+`suppressedUntil`, so no reading was looked at until the window ended, and an
+alert that came back and then turned critical stayed unseen. It now decides on
+each reading. A value further away, or a critical one after a warning, is raised
+at once. Proof: `internal/alerts/returning_alert_test.go`.
+
 ### A restart does not send alerts again (24 December 2026)
 
 Ten seconds after a restore, `scheduleRestoredCriticalAlert` announces a restored
@@ -3369,13 +3437,35 @@ its recovery window. Proof: `internal/alerts/restored_critical_alert_test.go`.
 
 When `POST /api/alerts/activate` or `PUT /api/alerts/config` turns delivery on,
 `NotifyOpenAlerts` dispatches every open alert that has no `LastNotified`, plus every open
-critical one, through the ordinary delivery policy. Acknowledged alerts are left out, a
+critical one, and every open one whose message still waits in the queue, through the
+ordinary delivery policy. Acknowledged alerts are left out, a
 snooze, quiet hours and monitor-only still apply, and a warning sent before a pause is not
-repeated. Notification grouping combines them into one message per window. Before, only
+repeated. The queue reports what waits (`NotificationManager.WaitingFirings`), and the new
+message replaces that copy, so nobody gets both. Notification grouping combines them into one message per window. Before, only
 criticals were sent, and a warning that is not a metric is dispatched only when it fires, so
 it was never announced. `checkRateLimit` takes no hourly slot while delivery is off. The
 dispatch comes before the save, because delivery is on in memory even when the save fails.
 Proof: `internal/alerts/delivery_turned_on_test.go`.
+
+### What happens while an alert is acknowledged is not lost (25 December 2026)
+
+An alert that turns critical while it is acknowledged owes that message
+(`NotificationHeld`). Nothing is sent until it is unacknowledged. Then the critical
+message goes out once, unless the alert eased again. An alert that nobody was told
+about is announced on unacknowledge too. A message that already waits in the queue
+when its alert is acknowledged or snoozed is held there and not cancelled
+(`HoldNotification`, see the notifications contract).
+Proof: `internal/alerts/acknowledged_rise_test.go`, `notification_hold_test.go`.
+
+### Every machine problem has a quiet-hours category (25 December 2026)
+
+`quietHoursCategoryForAlert` names a category for every alert about a machine or
+service. `host-offline`, RAID, storage topology, disk temperature, custom sensors,
+Docker service health, backup and snapshot age, external probes and requested apps
+had none, so their critical alerts went out although the box was ticked, and
+"Expected offline" did not cover an agent that stopped reporting. Alerts about Pulse
+itself (delivery, dead man's switch, metrics storage) have none on purpose.
+Proof: `internal/alerts/quiet_category_test.go`.
 
 ### A deleted Proxmox guest's alerts resolve (24 December 2026)
 
@@ -3391,19 +3481,97 @@ alerts follow their own inventories.
 
 Proof: `internal/monitoring/removed_guest_alert_test.go`.
 
-### A removed Proxmox server's availability alerts resolve (24 December 2026)
+### A removed Proxmox server's alerts resolve (25 December 2026)
 
 Removing or renaming a server rebuilds the monitor. Once delivery is wired, the new monitor
 calls `ResolveRemovedConnectionAlerts` with the configured PVE, PBS and PMG connections. It
-resolves, with a recovery, only the connection alert of those three types and the offline
-alert a PBS or PMG server raises about itself. The match is on alert type and exact identity,
-because a datastore resource can have an ID such as `pbs-f611797ee465f279`. A removed server's
-other alerts are not closed here. When all three lists are empty nothing resolves, because an
-unreadable server list also loads as empty. Removing the last server therefore leaves its
-alert open.
+closes every alert read from a connection that is not among them, for whoever was told, with
+the `no_longer_monitored` resolution, so the message does not read as a recovery. A renamed
+server raises its open problems again under the new name.
+
+`proxmoxConnectionOfAlert` names the connection. For the connection alert and the alerts a PBS
+or PMG server raises about itself it is the exact resource ID, because a datastore resource can
+have an ID such as `pbs-f611797ee465f279`. For a PBS datastore it is the server's ID in
+`Alert.Instance`. For a PVE node, guest, storage or disk it is `Alert.Instance`, which holds the
+connection's name or its cluster's. Backup-age, package, requested and provider incident alerts
+have their own owners and are left alone, as is anything read from another platform.
+
+When all three lists are empty the saved list decides, because an unreadable one also loads as
+empty. The last server counts as removed only when `nodes.enc` exists, reads as empty and has no
+`nodes.enc.corrupted-*` file beside it.
+
+A datastore deleted in PBS resolves through `SyncStorageAlertsForInstance` after a poll that
+listed at least one datastore. An empty list can also mean a token that lost its access.
 
 Proof: `internal/monitoring/removed_connection_alert_test.go` and
 `internal/alerts/removed_connection_alerts_test.go`.
+
+### One cause, one container alert
+
+A container's memory metric and its memory limit read the same number, so
+whichever alert opens first stands for both. The limit alert still opens next to
+an open memory warning when it is critical. A container killed for running out of
+memory gets that alert and no second one about its state. If both alerts of a
+pair are already open, as after an upgrade, both run to their own end.
+
+When a container stops, its health, CPU, memory, disk and memory limit alerts
+close with the `container_stopped` resolution, because a stopped container has
+not recovered. The state alert covers the stop itself.
+`internal/alerts/docker_one_cause_test.go` pins this.
+
+### A recreated container
+
+A recreated container has a new runtime ID and so its own alerts. `CheckDockerHost`
+closes what is gone before it evaluates what is there, so the last message about
+the container is the current one. When the new container still has the same
+health, state or pending update problem, the old alert closes with the
+`container_recreated` resolution instead of as a recovery.
+
+A pending update belongs to the container's name and image
+(`dockerUpdateTrackingContainerKey`), not to its ID, so recreating it does not
+restart the delay, and `carryRecreatedDockerUpdateAges` hands over the start of
+an open update alert after a restart. Another image under the same name waits
+its own delay. `internal/alerts/docker_recreated_test.go` pins this.
+
+### An open agent alert follows a rename
+
+Each breaching reading of an agent metric also refreshes the open alert's
+`ResourceName` and `Node`, so reminders and the recovery name the machine as it
+is called now. Monitoring decides when a new name is the same machine.
+
+### Alerts of Kubernetes objects that are gone close
+
+A pod or node that left its cluster is never evaluated again, so its alert used
+to stay open until the stale sweep. `ReconcileKubernetesAlerts` in
+`internal/alerts/kubernetes_lifecycle.go` closes it with the `kubernetes_gone`
+resolution once `kubernetesAbsenceConfirmations` reports in a row leave the
+object out, and closes every alert of a cluster that was removed from Pulse with
+`kubernetes_cluster_removed`. `Alert.Connection` holds `kubernetes:<cluster ID>`
+from the first publication that contains the object, so the match survives a
+restart. An alert saved without it is matched by cluster name while exactly one
+cluster has that name.
+
+Only reports count, not time: a silent cluster closes nothing. A report whose
+pod list was cut off at the agent's limit, or that has no node at all, says
+nothing about a missing pod or node and restarts the count.
+`internal/alerts/kubernetes_lifecycle_test.go` and
+`internal/monitoring/kubernetes_alert_lifecycle_test.go` pin this.
+
+### One failing PBS datastore sends one message (25 December 2026)
+
+A datastore whose status cannot be read, or that is offline, used to raise four messages.
+The server's critical `pbs_datastore_state` incident now speaks for all of them. Its
+`notifiedDatastores` metadata names the datastores it was about when it was last sent.
+While it is open and critical, `internal/alerts/pbs.go` does not open the offline alert of a
+datastore on that list, nor the connection-degraded alert when only
+`pbs_datastore_status` or `pbs_namespace_discovery` failed, nor the server's
+`pbs_datastore_error` incident for the same datastores. Alerts that are already open keep
+their own lifecycle, so an upgrade resolves nothing early. A datastore that fails later is not
+on the list and raises its own offline alert. When the server's incident is switched off by
+an override, the datastore's offline alert speaks instead, and the connection stays quiet
+for as long as that one is open.
+
+Proof: `internal/alerts/pbs_datastore_single_message_test.go`.
 
 ### A deleted TrueNAS or vSphere connection's alerts resolve (24 December 2026)
 
@@ -3637,12 +3805,19 @@ recovery or replace an existing incident's identity/start time. Capacity and
 pool-health evaluation remain independent and may still use valid observations.
 Normalised `offline` and `unavailable` observations do not feed capacity
 evaluation, preserving the existing rule that offline capacity is not actionable.
-The existing non-failing treatment of available, online, active, inactive and
+An `inactive` Proxmox storage counts as lost only when it is enabled, belongs to the
+node that reported it, and was active earlier in this run of Pulse or already has an open
+alert (`storageStoppedBeingActive`). It then opens the same alert as `offline`, after the
+same two polls. Storage never seen active, such as a USB disk left unmounted, stays
+quiet, so an upgrade or restart raises nothing for it. The cost is that storage lost while
+Pulse was not running is not reported. An `inactive` answer for storage that should be active
+is not a recovery either, and a row kept from an earlier poll is no new evidence.
+The existing non-failing treatment of available, online, active and
 disabled statuses remains unchanged; explicit connectivity-disable policy still
 clears the incident. `TestStorageUnknownConnectivityDoesNotRecover` and
 `TestStorageKnownConnectivityRecoveryCompatibility` in
-`internal/alerts/alerts_test.go` pin unknown-observation preservation, independent
-capacity activation, normalised offline activation and confirmed recovery.
+`internal/alerts/alerts_test.go` and `internal/alerts/storage_inactive_test.go` pin
+unknown-observation preservation, lost storage, independent capacity activation, normalised offline activation and confirmed recovery.
 Proxmox node alert evaluation now lives in `internal/alerts/node.go`. That file
 owns node metric and temperature projection, node offline lifecycle handling,
 and instance-scoped node display-name cache updates; future Proxmox node alert behavior should extend that resource
@@ -3902,6 +4077,9 @@ Proxmox disk health alert evaluation now lives in
 identity, disk health assessment alerts, known-firmware health suppression, and
 SSD wearout alerts; future Proxmox disk-health behavior should extend that
 checker owner rather than expanding the central Manager file.
+An `UNKNOWN` or empty health answer is an observation gap. It opens nothing, and it closes a
+failed disk's alert only when another serial now has that path. `PASSED` and `OK` close it.
+`TestFailedDiskAlertStaysWhileHealthCannotBeRead` pins this.
 PVE disk-health and wearout occurrences retain the existing
 `instance:node:disk:sanitized-device-path` resource reference. The shared
 constructor in unified resources must produce the same identity as the alert
@@ -4186,8 +4364,12 @@ initial raised notification. Resolved notifications must not fan out when the
 alert was never notified or was already acknowledged, and monitoring-driven
 escalation delivery must consult the same quiet-hours suppression path while
 still letting canonical escalation state reach websocket consumers.
-The alert manager drops a recovery only for acknowledgement, snooze, operator
-policy and monitor-only alerts. Whether the firing was delivered is decided by
+The alert manager drops a recovery only for acknowledgement, snooze, monitor-only
+alerts and operator policy other than maintenance. A maintenance window closes its
+alerts without looking at the problem, so `ShouldSuppressResolvedNotification`
+marks that recovery and `HoldNotification` keeps it in the queue until the window
+is over, the resource is not offline and the alert has had five minutes to come
+back. If it comes back, the recovery keeps waiting until it is over. Whether the firing was delivered is decided by
 the delivery receipt, not by `LastNotified`, which a re-fired occurrence does not
 carry over. Quiet hours hold a recovery in the queue, at the severity that
 destination was sent, instead of dropping it. A recovery released together with
@@ -4832,7 +5014,12 @@ Expiry runs as an explicit `unsnoozed` transition and restores `acknowledged`
 or `open` according to the underlying alert without resolving the incident.
 Skipped escalation levels are not replayed in a burst: the remaining schedule
 resumes from the unsnooze transition while the incident's original start time
-and duration remain intact. The alerts overview exposes preset bounded holds,
+and duration remain intact. The same holds for every other wait. `EscalationFrom`
+moves on while an alert is acknowledged, monitor-only or a supported symptom, and
+while escalation or delivery is off, and starts at the first notification. Levels
+count from the later of it and the start, so they come one after another.
+Before, all overdue levels were sent within seconds
+(`internal/alerts/escalation_wait_test.go`). The alerts overview exposes preset bounded holds,
 the exact local expiry, and an explicit Resume action over this API-owned state.
 
 ### Canonical threshold-override succession
@@ -5054,7 +5241,8 @@ read-only dataset does not produce an incident.
 Ceph contributes one cluster-scoped provider incident only for native
 `HEALTH_WARN` or `HEALTH_ERR` evidence. It shares the same confirmation,
 recovery, history, and suppression machinery but cannot manufacture a disk
-incident from cluster health.
+incident from cluster health. Nor does `HEALTH_ERR` mark the cluster's pools as unavailable
+storage.
 
 `internal/alerts/unified_incident_confirmation_test.go`,
 `internal/truenas/provider_pool_health_contract_test.go`, and
@@ -5082,7 +5270,9 @@ policy removal or expiry, and post-mutation reconciliation are exercised across
 provider incidents, metric and canonical lifecycle writers in
 `internal/alerts/alert_admission_test.go`.
 Operator suppression is never converted into a quiet-hours replay, including
-for recovery notifications carrying stale replay metadata. The internal alert
+for recovery notifications carrying stale replay metadata. The recovery of an
+alert that a maintenance window closed is held on its own terms (see
+`HoldNotification`), because the people who got the alert are owed the end of it. The internal alert
 dispatch path applies this terminal decision even for an already-active alert
 between a policy save and its reconciliation: it neither invokes a delivery
 callback nor marks the alert notified, and it removes stale replay metadata.
@@ -5129,7 +5319,10 @@ it must carry delivery evidence, not only configuration. It renders the
 notifications-owned delivery log (`AlertDeliveryLogCard` fed by
 `useNotificationDeliveryLog` over `GET /api/notifications/delivery-log`) as a
 newest-first record of real alert delivery attempts with plain-language
-outcome labels, destination names resolved from the loaded webhook configs,
+outcome labels, a “Resolved” mark on all-clear messages, the machine and
+reading each message was about (named from the retained queue row, with the
+alert identifier kept as hover text and used only when no name is retained),
+destination names resolved from the loaded webhook configs,
 failure classes, and secret-redacted error text. The card names its retention
 windows separately: completed attempts remain for seven days while
 dead-letter attempts can remain for 30 days. Retained terminal failures say
@@ -5560,9 +5753,9 @@ in Chromium with scripted API completions; it is not installed delivery proof.
 ### Alert status distinguishes dispatch from destination evidence
 
 The active alert card renders a valid diagnosis `lastNotified` timestamp as
-“Dispatch requested”, never “Notified”: the alert manager records this field
-before invoking delivery callbacks. A cooldown's `nextEligibleAt` is labelled
-“next eligible”, not a promised send time. Neither field proves destination
+“Notification queued”, never “Notified” or “Sent”: the alert manager records
+this field before invoking delivery callbacks. A cooldown's `nextEligibleAt` is
+labelled “can repeat after”, not a promised send time. Neither field proves destination
 acceptance or recipient receipt; that evidence must not be inferred from the
 muted presentation tone. Missing or invalid timestamps retain the existing
 pending/cooldown fallback; acknowledged alerts retain their badge without a
@@ -6711,9 +6904,16 @@ Proofs: `internal/alerts/requested_test.go`, `features/alerts/__tests__/helpers.
 Proxmox reports only devices that have a problem, so a recovered pool arrives without any.
 `checkZFSPoolHealth` then clears the pool's device alerts, provided the pool is `ONLINE`
 and has a scan or status line. A pool without either is one whose details could not be
-read, and its device alerts stay.
+read, and its device and error alerts stay. When Proxmox does not answer the pool list at
+all, the storage carries `ZFSUnread` and none of its pool alerts change.
 
-Proof: `TestZFSDeviceAlertsClearWhenThePoolRecovers`.
+The device list also holds the pool itself and its groups, such as `mirror-0`. The pool's row
+raises no device alert, since the pool has its own. Neither does a group that is `DEGRADED`
+without errors of its own while a disk is listed with a problem. An alert already open for
+such a row keeps its lifecycle.
+
+Proof: `TestZFSDeviceAlertsClearWhenThePoolRecovers`, `TestUnreadZFSPoolsKeepTheirAlerts`,
+`TestZFSPoolAndGroupRowsDoNotRepeatADiskAlert`.
 
 ### A warning that turns critical is notified (24 December 2026)
 
@@ -6759,3 +6959,14 @@ open and pending container runs start over, but nothing counts towards its offli
 The wait ends four health windows after its last report, and the usual offline
 confirmations come after that.
 Proof: `TestDockerContainerSustainedForRunRestartsAfterReportingLeaseExpires`.
+
+### Alert messages say what is full (25 December 2026)
+
+A capacity alert reads "Node disk at 95.0%" for a machine and "Storage usage at 97.0%" for
+storage or a disk (`metricAlertMessage`). Before, both named only the resource. Shared
+storage is no longer said to be on "node cluster". Proof: `message_wording_test.go`.
+
+### Copies for notifications say why they go out (25 December 2026)
+
+`Alert.NotificationReason` is set only on the copies that notifications queue or send.
+The manager never sets or saves it. Proof: `notice_reason_test.go`.

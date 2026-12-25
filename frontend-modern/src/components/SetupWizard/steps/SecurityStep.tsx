@@ -190,13 +190,13 @@ export const SecurityStep: Component<SecurityStepProps> = (props) => {
       }}
       class="max-w-lg mx-auto bg-surface border border-border overflow-hidden relative rounded-md"
     >
-      <div class="p-8 border-b border-border relative z-10 text-center">
+      <div class="p-5 sm:p-8 border-b border-border relative z-10 text-center">
         <h2 class="text-2xl font-bold tracking-tight text-base-content">
           {t('setup.security.title')}
         </h2>
         <p class="text-sm text-muted mt-2">{t('setup.security.description')}</p>
       </div>
-      <div class="p-8 space-y-6 relative z-10">
+      <div class="p-5 sm:p-8 space-y-6 relative z-10">
         <div>
           <label
             for="setup-security-username"
@@ -317,6 +317,7 @@ export const SecurityStep: Component<SecurityStepProps> = (props) => {
           <Toggle
             checked={shareUsageStatistics()}
             onChange={() => setShareUsageStatistics(!shareUsageStatistics())}
+            containerClass="max-sm:items-start"
             label={t('setup.security.telemetry.title')}
             description={t('setup.security.telemetry.description')}
           />
@@ -333,22 +334,22 @@ export const SecurityStep: Component<SecurityStepProps> = (props) => {
           <p class="mt-2 text-xs text-muted">{t('setup.security.nextScreen.saveOnce')}</p>
         </div>
       </div>
-      <p role="alert" class="px-8 pb-6 text-sm text-red-600 empty:hidden dark:text-red-400">
+      <p role="alert" class="px-5 pb-6 text-sm sm:px-8 text-red-600 empty:hidden dark:text-red-400">
         {errorFor('form')}
       </p>
       {/* Actions */}
-      <div class="p-8 bg-page flex gap-4 border-t border-border relative z-10">
+      <div class="p-5 sm:p-8 bg-page flex gap-3 sm:gap-4 border-t border-border relative z-10">
         <button
           type="button"
           onClick={props.onBack}
-          class="px-6 py-3.5 bg-surface border border-border hover:bg-surface-hover text-base-content font-medium rounded-md transition-colors"
+          class="shrink-0 whitespace-nowrap px-4 sm:px-6 py-3.5 bg-surface border border-border hover:bg-surface-hover text-base-content font-medium rounded-md transition-colors"
         >
           <span>←</span> {t('setup.security.action.back')}
         </button>
         <button
           type="submit"
           disabled={isSettingUp()}
-          class="flex-1 py-3.5 px-6 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:bg-surface-alt disabled:text-muted disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors flex justify-center items-center gap-2 duration-200"
+          class="min-w-0 flex-1 py-3.5 px-4 sm:px-6 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:bg-surface-alt disabled:text-muted disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors flex justify-center items-center gap-2 duration-200"
         >
           {isSettingUp() ? (
             <>

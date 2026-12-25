@@ -73,6 +73,16 @@ describe('AlertResourceTableMobile recovery and mobile touch targets', () => {
     expect(onClearFilters).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a resource name and its actions in one wrapping row on a phone', () => {
+    render(() => <ResourceTable {...buildTableProps()} />);
+
+    const edit = screen.getByRole('button', { name: 'Edit thresholds for app-vm-01' });
+    const row = edit.parentElement?.parentElement;
+    expect(row).toContainElement(screen.getByRole('checkbox', { name: 'Select app-vm-01' }));
+    expect(row).toHaveClass('flex', 'flex-wrap');
+    expect(row).not.toHaveClass('flex-col');
+  });
+
   it('gives mobile selection checkboxes and the floating bulk-edit bar 44px touch targets', () => {
     render(() => <ResourceTable {...buildTableProps()} />);
 

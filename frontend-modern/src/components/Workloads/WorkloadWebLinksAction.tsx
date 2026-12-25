@@ -30,7 +30,7 @@ export const WorkloadWebLinksAction: Component<WorkloadWebLinksActionProps> = (p
       <button
         ref={triggerRef}
         type="button"
-        class={`${TABLE_CARD_HEADER_CLEAR_BUTTON_CLASS} min-h-6 gap-1`}
+        class={`${TABLE_CARD_HEADER_CLEAR_BUTTON_CLASS} min-h-6 gap-1 whitespace-nowrap`}
         aria-haspopup="dialog"
         onPointerEnter={preload}
         onFocus={preload}

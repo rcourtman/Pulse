@@ -1466,6 +1466,37 @@ describe('ResourceTable', () => {
     );
 
     it.each([false, true])(
+      'keeps the change on Enter and gives focus back to the edit button (mobile=%s)',
+      async (mobile) => {
+        mockIsMobile.mockReturnValue(mobile);
+        const [editingId, setEditingId] = createSignal<string | null>('vm-1');
+        const onSaveEdit = vi.fn(() => setEditingId(null));
+        render(() => (
+          <ResourceTable
+            {...editorProps({
+              editingId,
+              onSaveEdit,
+              resources: [makeResource({ id: 'vm-0' }), makeResource({ id: 'vm-1' })],
+            })}
+          />
+        ));
+        const input = screen.getByRole('spinbutton');
+        fireEvent.input(input, { target: { value: '-5' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onSaveEdit).not.toHaveBeenCalled();
+        fireEvent.input(input, { target: { value: '70' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onSaveEdit).toHaveBeenCalledTimes(1);
+        await waitFor(() =>
+          expect(document.activeElement).toBe(
+            // Another machine can have the same name.
+            screen.getAllByLabelText('Edit thresholds for Test VM')[1],
+          ),
+        );
+      },
+    );
+
+    it.each([false, true])(
       'transfers the current metric focus and draft between layouts (mobile=%s)',
       async (initialMobile) => {
         const [mobile, setMobile] = createSignal(initialMobile);
@@ -1757,6 +1788,57 @@ describe('ResourceTable', () => {
       ) => Record<string, number | undefined>;
       expect(updater({ temperature: undefined })).toEqual({ temperature: 55 });
     });
+
+    it.each([false, true])(
+      'gives a default its own threshold back after Off and On (mobile=%s)',
+      (mobile) => {
+        mockIsMobile.mockReturnValue(mobile);
+        const [globalDefaults, setGlobalDefaults] = createSignal<
+          Record<string, number | undefined>
+        >({ memory: 91 });
+        const props = makeProps({
+          resources: [],
+          columns: ['Memory %'],
+          setGlobalDefaults: setGlobalDefaults as any,
+          setHasUnsavedChanges: vi.fn(),
+        });
+        // Machines and Machine Disks show the same default in two tables.
+        render(() => (
+          <>
+            <ResourceTable {...props} globalDefaults={globalDefaults()} />
+            <ResourceTable {...props} globalDefaults={globalDefaults()} />
+          </>
+        ));
+        fireEvent.click(screen.getAllByTestId('status-badge')[0]);
+        expect(globalDefaults().memory).toBe(-1);
+        fireEvent.click(screen.getAllByTestId('status-badge')[1]);
+        expect(globalDefaults().memory).toBe(91);
+
+        // Emptied, it keeps applying, so it shows again when the field is left.
+        const input = screen.getAllByRole('spinbutton')[0];
+        fireEvent.input(input, { target: { value: '' } });
+        fireEvent.blur(input);
+        expect(input).toHaveValue(91);
+        expect(globalDefaults().memory).toBe(91);
+      },
+    );
+
+    it.each([false, true])(
+      'offers no Off for backup age colors, which have none (mobile=%s)',
+      (mobile) => {
+        mockIsMobile.mockReturnValue(mobile);
+        const props = makeProps({
+          resources: [],
+          columns: ['Fresh Hours', 'Warning Days'],
+          globalDefaults: { 'fresh hours': 24, 'warning days': 7 },
+          setGlobalDefaults: vi.fn(),
+          setHasUnsavedChanges: vi.fn(),
+        });
+        render(() => <ResourceTable {...props} />);
+        expect(screen.getAllByRole('spinbutton')).toHaveLength(2);
+        expect(screen.getAllByTestId('status-badge')).toHaveLength(1);
+      },
+    );
 
     it('shows a set fallback global default as its number', () => {
       const props = makeProps({

@@ -36,7 +36,7 @@ func newNtfyLimitServer(t *testing.T) (*NotificationManager, string, chan ntfyRe
 		w.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(server.Close)
-	manager := NewNotificationManagerWithDataDir("", t.TempDir())
+	manager := NewNotificationManagerWithDataDir("https://pulse.example.test", t.TempDir())
 	t.Cleanup(manager.Stop)
 	manager.webhookClient = server.Client()
 	if err := manager.UpdateAllowedPrivateCIDRs("127.0.0.1/32"); err != nil {
@@ -82,7 +82,7 @@ func TestNtfyGroupedFiringFitsMessageLimit(t *testing.T) {
 		"199 more alerts:\n• workload-001 on pve-node-a:",
 		"more not shown",
 		"Alert Details:",
-		"- Alert Identifier: guest-000-memory",
+		"- Duration: ",
 		"View in Pulse:",
 	} {
 		if !strings.Contains(body, want) {
@@ -146,7 +146,7 @@ func TestNtfySmallBodiesUnchanged(t *testing.T) {
 	}
 	got := <-receipts
 	for _, a := range list[1:] {
-		if !strings.Contains(string(got.body), groupedWebhookAlertLine(a)) {
+		if !strings.Contains(string(got.body), groupedWebhookAlertLine(a, false)) {
 			t.Errorf("small grouped body dropped %q", a.ResourceName)
 		}
 	}
@@ -181,7 +181,7 @@ func TestNtfySingleAlertLongMessageKeepsDetails(t *testing.T) {
 	if len(got.body) > ntfyMessageByteLimit || !utf8.Valid(got.body) {
 		t.Fatalf("body is %d bytes, want <= %d", len(got.body), ntfyMessageByteLimit)
 	}
-	for _, want := range []string{"…\n\nAlert Details:", "- Alert Identifier: guest-000-memory", "View in Pulse:"} {
+	for _, want := range []string{"…\n\nAlert Details:", "- Duration: ", "View in Pulse:"} {
 		if !strings.Contains(string(got.body), want) {
 			t.Errorf("body missing %q", want)
 		}

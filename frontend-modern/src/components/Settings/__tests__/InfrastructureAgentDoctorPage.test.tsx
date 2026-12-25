@@ -194,6 +194,20 @@ describe('InfrastructureAgentDoctorPage updater evidence identity', () => {
     expect(identity.getAllByText('Not reported')).toHaveLength(1);
   });
 
+  it('wraps machine names on a phone so similar names stay distinguishable', () => {
+    render(() => (
+      <InfrastructureAgentDoctorPage
+        targets={[targetFixture({ displayName: 'stage-euw1-k8s-01' })]}
+      />
+    ));
+
+    const name = screen
+      .getAllByText('stage-euw1-k8s-01')
+      .find((element) => element.classList.contains('sm:truncate'));
+    expect(name).toHaveClass('max-sm:whitespace-normal');
+    expect(name).not.toHaveClass('truncate');
+  });
+
   it('keeps evidence open and focused as fleet reads replace and reorder targets', async () => {
     const other = targetFixture({
       key: 'agent:host-2',

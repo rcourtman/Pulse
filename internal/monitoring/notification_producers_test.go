@@ -214,7 +214,7 @@ func TestMonitorStopKeepsScheduledRecoveryForRestart(t *testing.T) {
 	n.SendAlert(a)
 	select {
 	case got := <-received:
-		require.Empty(t, got.Event)
+		require.Equal(t, "alert", got.Event)
 	case <-time.After(5 * time.Second):
 		t.Fatal("missing original firing receipt")
 	}

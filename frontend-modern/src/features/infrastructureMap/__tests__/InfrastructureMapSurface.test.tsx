@@ -37,6 +37,7 @@ const resourcesMock = vi.hoisted(() => ({
 vi.mock('@/hooks/useResources', () => ({
   useResources: () => ({
     resources: () => resourcesMock.read?.() ?? resourcesMock.value,
+    snapshot: () => resourcesMock.read?.() ?? resourcesMock.value,
     loading: () => false,
   }),
 }));
@@ -340,6 +341,27 @@ describe('InfrastructureMapSurface use counting', () => {
 
     await waitFor(() => expect(showSuccess).toHaveBeenCalled());
     expect(vi.mocked(recordInfrastructureMapExport).mock.calls).toEqual([[{ namesHidden: false }]]);
+  });
+
+  it('leaves the tools for a large screen off a phone, but not the way back to names', () => {
+    render(() => <InfrastructureMapSurface />);
+
+    expect(screen.getByRole('button', { name: 'Save image' })).toHaveClass('max-sm:hidden');
+    const names = screen.getByRole('button', { name: 'Hide names' });
+    expect(names).toHaveClass('max-sm:hidden');
+    fireEvent.click(names);
+    expect(names).toHaveAttribute('aria-pressed', 'true');
+    expect(names).not.toHaveClass('max-sm:hidden');
+  });
+
+  it('keeps the detail switch on a phone that saved the detailed view, as the way out of it', () => {
+    localStorage.setItem(INFRASTRUCTURE_MAP_PREFS_KEY, JSON.stringify({ density: 'names' }));
+    render(() => <InfrastructureMapSurface />);
+
+    const detail = screen.getByRole('group', { name: 'Map detail' });
+    expect(detail).not.toHaveClass('max-sm:hidden');
+    fireEvent.click(screen.getByRole('button', { name: 'Compact' }));
+    expect(detail).toHaveClass('max-sm:hidden');
   });
 
   it('counts a save with names hidden, and passes only that one fact', async () => {

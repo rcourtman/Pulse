@@ -214,7 +214,10 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
     }
   };
 
-  const [hasUnsavedChanges, setHasUnsavedChanges] = createSignal(false);
+  const [hasSavedDraft, setHasUnsavedChanges] = createSignal(false);
+  // A threshold row still open with a change in it is unsaved work too.
+  const [openEdit, setOpenEdit] = createSignal<(() => void) | null>(null);
+  const hasUnsavedChanges = () => hasSavedDraft() || openEdit() !== null;
   createEffect(() => {
     configurationReader();
     setHasUnsavedChanges(false);
@@ -540,6 +543,8 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
                     setOverviewOverrides={setOverviewOverrides}
                     hasUnsavedChanges={hasUnsavedChanges}
                     setHasUnsavedChanges={setHasUnsavedChanges}
+                    openEdit={openEdit}
+                    setOpenEdit={(commit) => setOpenEdit(() => commit)}
                   />
                 )}
               </Show>

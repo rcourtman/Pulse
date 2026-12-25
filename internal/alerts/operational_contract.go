@@ -605,6 +605,12 @@ func appendOperationalEvidence(
 			return envelopes
 		}
 	}
+	// A steady condition observed again says nothing new: keep the observation
+	// that opened the run and one more. Lifecycle evaluation adds the newest
+	// observation first, so there the kept pair is newest and opening.
+	for n := len(envelopes); n >= 2 && sameEvidenceRun(envelopes[n-2], envelope) && sameEvidenceRun(envelopes[n-1], envelope); n-- {
+		envelopes = envelopes[:n-1]
+	}
 	envelopes = append(envelopes, envelope)
 	if len(envelopes) > maxOperationalEvidencePerAlert {
 		envelopes = append(
@@ -613,6 +619,12 @@ func appendOperationalEvidence(
 		)
 	}
 	return envelopes
+}
+
+func sameEvidenceRun(a, b operationaltrust.EvidenceEnvelope) bool {
+	sameReason := a.Reason == b.Reason || (a.Reason != nil && b.Reason != nil && *a.Reason == *b.Reason)
+	return a.Source == b.Source && a.Subject == b.Subject && a.Completeness == b.Completeness &&
+		a.Confidence == b.Confidence && a.Permissions == b.Permissions && sameReason
 }
 
 func appendOperationalTransition(

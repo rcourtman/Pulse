@@ -704,8 +704,20 @@ func (m *Monitor) updatePVEConnectionHealth(ctx context.Context, instanceName st
 	return connectionHealthStr
 }
 
+// snapshotPrevNodes returns the last-known nodes of a connection. The resource
+// registry behind it keeps a node for minutes after its cluster dropped it, so
+// a confirmed removal is left out here or the node would keep coming back.
 func (m *Monitor) snapshotPrevNodes(instanceName string) []models.Node {
-	return m.previousNodesForInstance(instanceName)
+	previous := m.previousNodesForInstance(instanceName)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	kept := make([]models.Node, 0, len(previous))
+	for _, node := range previous {
+		if m.pveMembershipMisses[pveMembershipMissKey(instanceName, node.Name)] < pveMembershipRemovalConfirmations {
+			kept = append(kept, node)
+		}
+	}
+	return kept
 }
 
 func (m *Monitor) pollPVENodesParallel(

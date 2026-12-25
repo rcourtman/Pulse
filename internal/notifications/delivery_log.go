@@ -37,18 +37,28 @@ const defaultDeliveryLogEntries = 50
 
 // DeliveryLogEntry is one recorded delivery attempt outcome.
 type DeliveryLogEntry struct {
-	NotificationID string    `json:"notificationId"`
-	Type           string    `json:"type"`
-	Method         string    `json:"method,omitempty"`
-	DestinationID  string    `json:"destinationId,omitempty"`
-	Outcome        string    `json:"outcome"`
-	AlertIDs       []string  `json:"alertIds"`
-	AlertCount     int       `json:"alertCount"`
-	Attempts       int       `json:"attempts"`
-	Success        bool      `json:"success"`
-	ErrorMessage   string    `json:"errorMessage,omitempty"`
-	FailureClass   string    `json:"failureClass,omitempty"`
-	Timestamp      time.Time `json:"timestamp"`
+	NotificationID string   `json:"notificationId"`
+	Type           string   `json:"type"`
+	Method         string   `json:"method,omitempty"`
+	DestinationID  string   `json:"destinationId,omitempty"`
+	Outcome        string   `json:"outcome"`
+	AlertIDs       []string `json:"alertIds"`
+	// Alerts names the alerts behind AlertIDs while their queue row is
+	// retained, so a reader sees a machine and a reading, not an identifier.
+	Alerts       []DeliveryLogAlert `json:"alerts,omitempty"`
+	AlertCount   int                `json:"alertCount"`
+	Attempts     int                `json:"attempts"`
+	Success      bool               `json:"success"`
+	ErrorMessage string             `json:"errorMessage,omitempty"`
+	FailureClass string             `json:"failureClass,omitempty"`
+	Timestamp    time.Time          `json:"timestamp"`
+}
+
+// DeliveryLogAlert is what a delivery attempt was about, in the alert's words.
+type DeliveryLogAlert struct {
+	ID           string `json:"id"`
+	Type         string `json:"type"`
+	ResourceName string `json:"resourceName"`
 }
 
 // deliveryOutcome is the single rule turning an audit row's status into the
@@ -93,12 +103,13 @@ func (nq *NotificationQueue) GetDeliveryLog(since time.Time, limit int) ([]Deliv
 	defer nq.mu.RUnlock()
 
 	rows, err := nq.db.Query(`
-		SELECT notification_id, type, method, status, alert_identifiers,
-			alert_count, operational_links, attempts, success, error_message,
-			failure_class, destination_id, timestamp
-		FROM notification_audit
-		WHERE timestamp >= ?
-		ORDER BY timestamp DESC, id DESC
+		SELECT a.notification_id, a.type, a.method, a.status, a.alert_identifiers,
+			a.alert_count, a.operational_links, a.attempts, a.success, a.error_message,
+			a.failure_class, a.destination_id, a.timestamp, q.alerts
+		FROM notification_audit a
+		LEFT JOIN notification_queue q ON q.id = a.notification_id
+		WHERE a.timestamp >= ?
+		ORDER BY a.timestamp DESC, a.id DESC
 		LIMIT ?
 	`, since.UTC().Unix(), limit)
 	if err != nil {
@@ -121,6 +132,7 @@ func (nq *NotificationQueue) GetDeliveryLog(since time.Time, limit int) ([]Deliv
 			failureClass     sql.NullString
 			destinationID    sql.NullString
 			timestamp        int64
+			queuedAlerts     sql.NullString
 		)
 		if err := rows.Scan(
 			&entry.NotificationID,
@@ -136,6 +148,7 @@ func (nq *NotificationQueue) GetDeliveryLog(since time.Time, limit int) ([]Deliv
 			&failureClass,
 			&destinationID,
 			&timestamp,
+			&queuedAlerts,
 		); err != nil {
 			return nil, fmt.Errorf("scan notification delivery log row: %w", err)
 		}
@@ -151,6 +164,7 @@ func (nq *NotificationQueue) GetDeliveryLog(since time.Time, limit int) ([]Deliv
 		)
 
 		entry.AlertIDs = decodeAuditAlertIdentifiers(alertIdentifiers.String)
+		entry.Alerts = decodeQueuedAlertNames(queuedAlerts.String)
 		entry.AlertCount = int(alertCount.Int64)
 		if entry.AlertCount == 0 {
 			entry.AlertCount = len(entry.AlertIDs)
@@ -183,6 +197,22 @@ func decodeAuditAlertIdentifiers(raw string) []string {
 		return []string{}
 	}
 	return identifiers
+}
+
+// decodeQueuedAlertNames reads only the names, so a large batch does not carry
+// its whole alert payload into the log.
+func decodeQueuedAlertNames(raw string) []DeliveryLogAlert {
+	var queued []*DeliveryLogAlert
+	if strings.TrimSpace(raw) == "" || json.Unmarshal([]byte(raw), &queued) != nil {
+		return nil
+	}
+	named := make([]DeliveryLogAlert, 0, len(queued))
+	for _, alert := range queued {
+		if alert != nil && alert.ResourceName != "" {
+			named = append(named, *alert)
+		}
+	}
+	return named
 }
 
 func decodeAuditDestinationID(raw string) string {

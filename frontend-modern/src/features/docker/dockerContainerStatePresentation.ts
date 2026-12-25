@@ -107,13 +107,6 @@ const runStateTitle = (resource: Resource): string | undefined => {
   return undefined;
 };
 
-// The same container without its restart count, for a surface that shows the
-// count on its own (a Restarts column or drawer row).
-const withoutRestartCount = (resource: Resource): Resource => ({
-  ...resource,
-  docker: { ...resource.docker, restartCount: undefined },
-});
-
 const vpnStartPresentation = (resource: Resource): DockerContainerStatePresentation | undefined => {
   const vpn = dockerVPNStart(resource);
   if (!vpn) return undefined;
@@ -130,9 +123,11 @@ export const getDockerContainerStatePresentation = (
 ): DockerContainerStatePresentation => {
   const vpn = vpnStartPresentation(resource);
   if (vpn) return vpn;
-  const status = mapDockerContainerStatus(
-    options.flagRestarts ? resource : withoutRestartCount(resource),
-  );
+  // Read the row in place. The table asks this of every container, and a copy
+  // of a live row would read, and so follow, every one of its fields.
+  const status = mapDockerContainerStatus(resource, {
+    ignoreRestartCount: !options.flagRestarts,
+  });
   const restartLabel = options.flagRestarts
     ? dockerContainerRestartAttentionLabel(resource)
     : undefined;

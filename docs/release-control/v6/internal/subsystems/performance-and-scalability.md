@@ -1042,6 +1042,9 @@ the connection store's rows once, because cache rows must not share nested
 arrays with rows the store reconciles in place; delta merges already clone each
 changed row that takes the full merge path, and fast-path rows clone only the
 patched subtrees.
+The store's wake check sends at most one ping per quiet connection, and never
+replaces a connection that has not yet delivered its snapshot, so a slow first
+one is not downloaded twice.
 `frontend-modern/src/stores/websocket.ts` publishes the changed-ID set and a
 monotonic resource revision with each reconciliation. The shared
 `useUnifiedResources` owner applies that revision to the process-wide canonical
@@ -2910,7 +2913,9 @@ Relay 14-day and Pro 90-day budgets.
 That same protected metrics-store boundary also owns write-path churn on local
 instances. `pkg/metrics/store.go` must prefer fewer, larger SQLite write
 transactions over tiny frequent commits: the default write buffer should stay
-large enough to absorb one poll cycle on modest multi-node installs, queued
+large enough to hold a full flush interval on installs of several hundred items
+(25,000 samples, with room for two full buffers
+and other writers inside the queue's sample budget), queued
 flush batches should coalesce before commit when the worker is already behind,
 and WAL auto-checkpointing should avoid tiny segment rewrite loops that keep
 rewriting `metrics.db` on SSD-backed systems. Duplicate samples for the same
@@ -3031,7 +3036,7 @@ time-major layout each commit still rewrites the newest leaf page of every resou
 it touches, so WAL volume follows commits per resource rather than data size:
 with a 5-second buffered flush, an agent-fed install wrote about 1.9 WAL pages
 per 30-second sample. The default buffered flush is therefore 60 seconds with
-a 10,000-row buffer ceiling (`TestDefaultConfigUsesLargerWriteBuffer`); with
+a 25,000-row buffer ceiling (`TestDefaultConfigUsesLargerWriteBuffer`); with
 the nightly watch's agent estate on pulse-dev, total process writes fell from
 about 4.9 to 1.4 GiB/day.
 The flush must stay well inside `rawRollupMinAge`, because the minute rollup
@@ -3044,9 +3049,9 @@ read that arrives while such a flush is in flight waits for it
 `TestReadLeavesFreshBufferedSamplesBatched`, `TestReadJudgesStalenessPerSeries`,
 `TestReadOfOtherSeriesLeavesBufferBatched`, `TestReadWaitsForInFlightReadFlush`).
 The buffer, its full-buffer detach, the flush tick, `Flush` and the shutdown
-drain keep their existing ordering, and because minute batches are up to 20
-times larger, the write queue is bounded by `maxQueuedSamples` (the old worst
-case of 100 requests of 500 samples) as well as by request count
+drain keep their existing ordering, and because minute batches are up to 50
+times larger, the write queue is bounded by `maxQueuedSamples` (75,000, so two
+full buffers can wait with room for other writers) as well as by request count
 (`TestWriteQueueSampleBudgetDropsAsyncBatch`), and `Close` still drains
 buffered samples (`TestCloseKeepsBufferedSamples`). Hot readers that merge
 their own in-memory tail, such as alert metric windows and the storage capacity
@@ -5054,6 +5059,16 @@ Proof: `scripts/tests/test-ci-benchmarks.sh`.
 which every row already reads. The Patrol section and its requests start only when
 the tab is opened, so opening a node costs no extra request.
 Proof: `NodeDrawer.test.tsx`.
+
+### Whole-estate models read plain rows (24 December 2026)
+
+Summary and the Map rebuild their model from every resource on each update.
+Reading those rows through the store tracked every field of every resource, so
+on a 900-item estate Summary kept a browser about 20% busy while idle. Both now
+read `useResources().snapshot()`: the store's own rows without tracking, behind
+one signal that changes once per applied update. The rows are read only and are updated in place, so a model may
+hold them only until it is next rebuilt. Rows drawn one by one keep reading
+`resources()` (`src/hooks/__tests__/useResources.test.ts`).
 
 ### Summary reads the shared rounds store (23 December 2026)
 

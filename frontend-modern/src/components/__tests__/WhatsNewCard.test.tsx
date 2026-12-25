@@ -104,6 +104,7 @@ describe('WhatsNewCard', () => {
     const notice = screen.getByTestId('whats-new-notice');
     expect(notice).toHaveClass('lg:bottom-4');
     expect(notice).not.toHaveClass('md:bottom-4');
+    expect(notice).toHaveClass('[body:has([data-fixed-bottom-actions])_&]:hidden');
     expect(notice.firstElementChild).toHaveClass('bg-surface');
     expect(notice.firstElementChild).not.toHaveClass('dark:bg-emerald-900/20');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

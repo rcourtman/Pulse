@@ -200,7 +200,7 @@ func TestContainerKilledForMemoryOnEveryTryIsNotResolvedBetweenThem(t *testing.T
 	}
 	m.CheckDockerHost(loopingContainer("running", 4, 301, false))
 	// The restart loop alert waits for a whole window without a restart.
-	if _, resolved := sent.drain(m); alertTypes(resolved) != "docker-container-oom-kill docker-container-state" {
+	if _, resolved := sent.drain(m); alertTypes(resolved) != "docker-container-oom-kill" {
 		t.Fatalf("resolved %q once it stayed up", alertTypes(resolved))
 	}
 }

@@ -256,8 +256,14 @@ func (m *Monitor) applyStorageFallbackAndRecordNodeMetrics(
 			m.alertManager.CheckNode(modelNodes[i])
 		}
 		// Clean up alerts for nodes that no longer exist
-		// Get all nodes from the global state (includes all instances)
-		m.alertManager.CleanupAlertsForNodes(m.state.GetNodeNames())
+		instanceNodes := make(map[string]bool, len(modelNodes))
+		for i := range modelNodes {
+			instanceNodes[modelNodes[i].Name] = true
+			for _, alias := range modelNodes[i].NativeNameAliases {
+				instanceNodes[alias] = true
+			}
+		}
+		m.alertManager.CleanupAlertsForPolledNodes(instanceName, instanceNodes, m.state.GetNodeNames())
 	}
 
 	return modelNodes

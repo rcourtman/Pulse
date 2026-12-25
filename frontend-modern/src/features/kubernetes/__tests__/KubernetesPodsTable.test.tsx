@@ -53,7 +53,7 @@ describe('KubernetesPodsTable', () => {
       'platform-table-mobile-w-10',
     );
     expect(headers.find((header) => header.textContent?.includes('Scope'))).toHaveClass(
-      'platform-table-mobile-w-15',
+      'platform-table-mobile-w-20',
     );
   });
 
@@ -289,8 +289,11 @@ describe('KubernetesPodsTable', () => {
       />
     ));
 
-    expect(screen.getByText('prod-eu/services')).toBeInTheDocument();
-    expect(screen.getByText('prod-us/services')).toBeInTheDocument();
+    const scopes = [...document.querySelectorAll('[data-kubernetes-scope]')];
+    expect(scopes.map((scope) => scope.textContent).sort()).toEqual([
+      'prod-eu/services',
+      'prod-us/services',
+    ]);
   });
 
   it('shows Stale data for a stale Running pod while preserving CrashLoopBackOff above staleness', () => {
@@ -480,7 +483,7 @@ describe('KubernetesPodsTable', () => {
       'platform-table-mobile-w-15',
     );
     expect(headers.find((th) => th.textContent?.includes('Restarts'))).toHaveClass(
-      'platform-table-mobile-w-20',
+      'platform-table-mobile-w-15',
     );
     expect(headers.find((th) => th.textContent?.includes('Age'))).toHaveClass(
       'platform-table-mobile-w-10',

@@ -201,6 +201,21 @@ test("a control that takes focus comes to rest above the bottom navigation bar",
     )
     .toBeGreaterThan(200);
 
+  // With reduced motion a size change must count at once. As a transition,
+  // however short, it waits for the next frame, and the space above a long
+  // list then arrives after the rows it makes room for and moves them.
+  const spacerHeights = await page.evaluate(() => {
+    const spacer = document.createElement("div");
+    spacer.style.height = "10px";
+    document.querySelector(".app-scroll-shell")!.append(spacer);
+    const before = spacer.getBoundingClientRect().height;
+    spacer.style.height = "50px";
+    const after = spacer.getBoundingClientRect().height;
+    spacer.remove();
+    return { before, after };
+  });
+  expect(spacerHeights).toEqual({ before: 10, after: 50 });
+
   // The page scrolls inside the app, and the bar is fixed over the foot of
   // that scroll area. Give focus to controls down the page, as Tab would,
   // and see where the browser brings each to rest.
@@ -227,20 +242,38 @@ test("a control that takes focus comes to rest above the bottom navigation bar",
     for (let index = 0; index < controls.length; index += step) {
       const control = controls[index];
       const before = shell.scrollTop;
+      const start = control.getBoundingClientRect();
       control.focus();
       if (document.activeElement !== control) continue;
       await new Promise((resolve) => setTimeout(resolve, 120));
       checked += 1;
       if (shell.scrollTop !== before) scrolled += 1;
       const box = control.getBoundingClientRect();
-      const name = `${control.tagName.toLowerCase()} "${(control.textContent ?? "").trim().slice(0, 24)}"`;
+      // Many controls hold only an icon, so name them by their label.
+      const label =
+        control.getAttribute("aria-label") ||
+        control.title ||
+        (control.textContent ?? "").trim();
+      const name = `${control.tagName.toLowerCase()} "${label.slice(0, 40)}"`;
       // A control the browser did not bring into the window at all is not
       // this rule's. WebKit stops short on the odd long jump made from
       // script, so one or two are allowed and no more.
       if (box.top >= window.innerHeight) {
         unrevealed.push(name);
       } else if (box.bottom > bar.top + 1) {
-        under.push(`${name} ${Math.round(box.bottom - bar.top)}px under`);
+        const scrollTop = shell.scrollTop;
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        const later = control.getBoundingClientRect();
+        under.push(
+          `${name} ${Math.round(box.bottom - bar.top)}px under` +
+            ` (control ${index} of ${controls.length},` +
+            ` ${Math.round(start.bottom - bar.top)}px before focus,` +
+            ` ${Math.round(later.bottom - bar.top)}px a second later,` +
+            ` ${Math.round(box.height)}px tall,` +
+            ` page ${Math.round(before)} to ${Math.round(scrollTop)}` +
+            ` to ${Math.round(shell.scrollTop)},` +
+            ` in the page: ${control.isConnected})`,
+        );
       }
     }
     return { checked, scrolled, under, unrevealed };

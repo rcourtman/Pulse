@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "base_sha": "e0977ab87bb83dcad13335609360610d4c8b12da",
+  "verified_at": "2026-12-25T07:10:44Z",
+  "result": "passed",
+  "changed_paths": ["frontend-modern/src/features/standalone/AgentsMachinesTable.tsx"],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "ec77e6b113c943017b59bb6d79b33cfeb640173d3d46604657b61c5af27c418f"
+  },
+  "routes": ["/standalone/machines"],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Four online mock machines. The filters read Healthy 4, Attention 0 before an alert opened on one, and Healthy 3, Attention 1 after, when its row is tinted too."
+  ],
+  "interactions": [
+    "Pressed Attention at both sizes: only the tinted machine is listed, with no sideways overflow."
+  ],
+  "browser": "Playwright Chromium against the built app in mock mode.",
+  "console_errors": 0,
+  "page_errors": 0
+}

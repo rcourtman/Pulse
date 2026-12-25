@@ -1,15 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  docAssetUrlForPath,
-  docRouteForPath,
   extractDocTitle,
-  normalizeDocPath,
   renderDocMarkdown,
   resolveDocLink,
   scrollToDocFragment,
   stripLeadingTitle,
   wrapTables,
 } from '../docMarkdown';
+import { docAssetUrlForPath, docRouteForPath, normalizeDocPath } from '../docRoutes';
 
 describe('normalizeDocPath', () => {
   it('strips the docs prefix, leading slashes, and the .md suffix', () => {

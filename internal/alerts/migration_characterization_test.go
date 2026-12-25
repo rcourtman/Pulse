@@ -240,7 +240,7 @@ func TestAlertCharacterizationRecentSuppressionSurvivesAlertIDChangeForSameCanon
 	oldAlertID := "legacy-" + resourceID + "-cpu"
 	newAlertID := resourceID + "-cpu"
 	clear := 75.0
-	critical := 90.0
+	critical := 95.0
 
 	m := newCharacterizationManager(t, characterizationBaseConfig())
 	m.mu.Lock()
@@ -278,15 +278,9 @@ func TestAlertCharacterizationRecentSuppressionSurvivesAlertIDChangeForSameCanon
 
 	assertAlertMissing(t, m, newAlertID)
 
-	m.mu.RLock()
-	suppressedUntil, ok := m.suppressedUntil[resourceID+"::"+newAlertID]
-	m.mu.RUnlock()
-	if !ok {
-		t.Fatal("expected canonical suppression window to be recorded")
-	}
-	if time.Until(suppressedUntil) <= 0 {
-		t.Fatal("expected canonical suppression window to be in the future")
-	}
+	// Still judged on every reading: a clearly worse one is a new alert.
+	m.evaluateCanonicalMetricAlert(spec, "app01", "node1", "pve1", "cpu", 96, &HysteresisThreshold{Trigger: 80, Clear: 75}, nil)
+	assertAlertPresent(t, m, newAlertID)
 }
 
 func TestAlertCharacterizationAcknowledgeByCanonicalStateAlias(t *testing.T) {
@@ -576,18 +570,18 @@ func TestAlertCharacterizationSuppressTagClearsMetricSuppressionIdentity(t *test
 	assertAlertMissing(t, m, alertID)
 
 	m.mu.RLock()
-	_, isSuppressed := m.suppressedUntil[trackingKey]
+	_, isRecent := m.recentAlerts[trackingKey]
 	m.mu.RUnlock()
-	if !isSuppressed {
-		t.Fatalf("expected similar retrigger to be suppressed for canonical tracking key %q", trackingKey)
+	if !isRecent {
+		t.Fatalf("expected similar retrigger to be judged against the recent alert for canonical tracking key %q", trackingKey)
 	}
 
 	m.CheckGuest(suppressedByTag, "pve1")
 
 	m.mu.RLock()
-	_, isSuppressed = m.suppressedUntil[trackingKey]
+	_, isRecent = m.recentAlerts[trackingKey]
 	m.mu.RUnlock()
-	if isSuppressed {
+	if isRecent {
 		t.Fatalf("expected pulse-no-alerts suppression to clear stale suppression state for %q", trackingKey)
 	}
 

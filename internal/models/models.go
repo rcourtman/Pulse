@@ -575,6 +575,10 @@ type Host struct {
 	// because another machine reports the same machine ID, as machines cloned
 	// from one image do. The machine ID names the other record.
 	SharesMachineID bool `json:"-"`
+
+	// UnraidUnavailable records that this report's Unraid section is missing
+	// because the agent could not read it. Not persisted or served.
+	UnraidUnavailable bool `json:"-"`
 }
 
 // HostPackageUpdateStatus is the server-side normalized package posture
@@ -1301,6 +1305,12 @@ type DockerHost struct {
 	// /etc/machine-id). Nil when no conflict is active.
 	IdentityConflict *DockerHostIdentityConflict `json:"identityConflict,omitempty"`
 
+	// UnreadContainers holds the IDs of existing containers whose details the
+	// agent could not read for this report. ServicesUnavailable records the
+	// same for the Swarm cluster's services. Not persisted or served.
+	UnreadContainers    []string `json:"-"`
+	ServicesUnavailable bool     `json:"-"`
+
 	// Computed I/O rates (bytes/sec), populated by monitoring pipeline when available.
 	NetInRate     float64 `json:"netInRate,omitempty"`
 	NetOutRate    float64 `json:"netOutRate,omitempty"`
@@ -1802,6 +1812,10 @@ type KubernetesCluster struct {
 
 	Hidden           bool `json:"hidden"`
 	PendingUninstall bool `json:"pendingUninstall"`
+
+	// PodsTruncated records that this report's pod list was cut off at the
+	// agent's limit. Not persisted or served.
+	PodsTruncated bool `json:"-"`
 }
 
 func (c KubernetesCluster) NormalizeCollections() KubernetesCluster {
@@ -2827,6 +2841,7 @@ type Storage struct {
 	Active    bool      `json:"active"`
 	LastSeen  time.Time `json:"lastSeen,omitzero"` // when the owning poller last delivered this entry; zero = never seen
 	ZFSPool   *ZFSPool  `json:"zfsPool,omitempty"` // ZFS pool details if this is ZFS storage
+	ZFSUnread bool      `json:"-"`                 // the node's ZFS pools could not be read, so ZFSPool says nothing about their health
 }
 
 func CephPoolStorageID(instanceName, poolName string) string {
@@ -2883,12 +2898,6 @@ func StorageFromCephPool(cluster CephCluster, pool CephPool) Storage {
 		usage = (float64(pool.StoredBytes) / float64(total)) * 100
 	}
 
-	status := "available"
-	switch strings.ToUpper(strings.TrimSpace(cluster.Health)) {
-	case "HEALTH_ERR", "ERR", "ERROR":
-		status = "unavailable"
-	}
-
 	return Storage{
 		ID:       CephPoolStorageID(cluster.Instance, name),
 		Name:     name,
@@ -2896,7 +2905,9 @@ func StorageFromCephPool(cluster CephCluster, pool CephPool) Storage {
 		Instance: cluster.Instance,
 		AliasIDs: CephPoolStorageAliasIDs(cluster.Instance, name, cluster.InstanceAliases...),
 		Type:     "ceph",
-		Status:   status,
+		// The cluster's health is its own alert. HEALTH_ERR, such as a missing
+		// manager, does not say that this pool cannot be used.
+		Status:   "available",
 		Pool:     name,
 		Total:    total,
 		Used:     pool.StoredBytes,
@@ -2905,7 +2916,7 @@ func StorageFromCephPool(cluster CephCluster, pool CephPool) Storage {
 		Content:  "ceph",
 		Shared:   true,
 		Enabled:  true,
-		Active:   status == "available",
+		Active:   true,
 		LastSeen: cluster.LastUpdated,
 	}
 }
@@ -2947,6 +2958,9 @@ type ZFSPool struct {
 	ChecksumErrors int64        `json:"checksumErrors"`
 	Devices        []ZFSDevice  `json:"devices"`
 	Datasets       []ZFSDataset `json:"datasets,omitempty"`
+	// DetailsRead says that the error counts and devices were really read. A
+	// healthy pool can have neither a status nor a scan line.
+	DetailsRead bool `json:"-"`
 }
 
 func (p ZFSPool) NormalizeCollections() ZFSPool {
