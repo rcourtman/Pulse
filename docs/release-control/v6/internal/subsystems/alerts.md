@@ -1766,6 +1766,7 @@ closes the alerts of a Docker host that was removed from Pulse, and
 `agent_removed` those of a removed Pulse agent. `agent_silent` closes a storage
 operation alert whose agent stopped reporting. `not_checked` closes an alert
 that nothing has checked for 24 hours, in the hourly `cleanupStaleMaps` sweep.
+`no_longer_monitored` closes the alerts of a removed Proxmox connection or node.
 An open metric alert is sent again after each cooldown. New installs start at 60
 minutes; a saved config without a cooldown keeps the 5 it ran with
 (`internal/config/alert_cooldown_default_test.go`).
@@ -2574,6 +2575,11 @@ runtime must migrate the active alert, history entry, acknowledgment record,
 suppression/rate-limit/flapping tracking, and guest per-disk metric identity
 to the current canonical state instead of reopening a duplicate alert or
 resolving only the stale node-scoped identity.
+The alert keeps the ID it first fired with in `DeliveryID`. Delivery receipts,
+queued messages and receiver incident keys use that ID for the whole occurrence,
+through `Alert.ForDelivery`, so the recovery reaches whoever got the alert and
+closes the same PagerDuty incident. `NotificationOccurrenceLifecycle` accepts
+both IDs. Proof: `TestRecoveryOfAGuestThatMovedNodesIsSent`.
 Metric alerts stored under a canonical state key must also clear through that
 same identity. Hysteresis resolution must derive the active-alert storage key
 from the existing alert and canonical state ID; removing only the legacy
@@ -3259,6 +3265,13 @@ alert. `shouldPreserveAlertOutsideNodeCleanup` now keeps any alert carrying
 `internal/alerts/alerts_test.go` pins both signals, and its
 sibling pins that a guest alert on a removed Proxmox node is still removed.
 
+A live poll calls `CleanupAlertsForPolledNodes` with the inventory of the one connection it
+read. That inventory only drops a node after two cluster status reads without it, so the
+alerts of a missing node close with the `no_longer_monitored` resolution and whoever was told
+hears about it. They used to vanish without a message. Another PVE connection's alerts wait
+for its own poll, because after a restart its nodes are not in the state yet.
+`TestCleanupAlertsForPolledNodesResolvesRemovedNodeAlerts` pins this.
+
 ### Agent disk temperature alerts judge the reading the disk shows
 
 `CheckHost` judges each agent disk on the temperature, collection state and
@@ -3420,16 +3433,27 @@ alerts follow their own inventories.
 
 Proof: `internal/monitoring/removed_guest_alert_test.go`.
 
-### A removed Proxmox server's availability alerts resolve (24 December 2026)
+### A removed Proxmox server's alerts resolve (25 December 2026)
 
 Removing or renaming a server rebuilds the monitor. Once delivery is wired, the new monitor
 calls `ResolveRemovedConnectionAlerts` with the configured PVE, PBS and PMG connections. It
-resolves, with a recovery, only the connection alert of those three types and the offline
-alert a PBS or PMG server raises about itself. The match is on alert type and exact identity,
-because a datastore resource can have an ID such as `pbs-f611797ee465f279`. A removed server's
-other alerts are not closed here. When all three lists are empty nothing resolves, because an
-unreadable server list also loads as empty. Removing the last server therefore leaves its
-alert open.
+closes every alert read from a connection that is not among them, for whoever was told, with
+the `no_longer_monitored` resolution, so the message does not read as a recovery. A renamed
+server raises its open problems again under the new name.
+
+`proxmoxConnectionOfAlert` names the connection. For the connection alert and the alerts a PBS
+or PMG server raises about itself it is the exact resource ID, because a datastore resource can
+have an ID such as `pbs-f611797ee465f279`. For a PBS datastore it is the server's ID in
+`Alert.Instance`. For a PVE node, guest, storage or disk it is `Alert.Instance`, which holds the
+connection's name or its cluster's. Backup-age, package, requested and provider incident alerts
+have their own owners and are left alone, as is anything read from another platform.
+
+When all three lists are empty the saved list decides, because an unreadable one also loads as
+empty. The last server counts as removed only when `nodes.enc` exists, reads as empty and has no
+`nodes.enc.corrupted-*` file beside it.
+
+A datastore deleted in PBS resolves through `SyncStorageAlertsForInstance` after a poll that
+listed at least one datastore. An empty list can also mean a token that lost its access.
 
 Proof: `internal/monitoring/removed_connection_alert_test.go` and
 `internal/alerts/removed_connection_alerts_test.go`.
@@ -3484,6 +3508,22 @@ pod list was cut off at the agent's limit, or that has no node at all, says
 nothing about a missing pod or node and restarts the count.
 `internal/alerts/kubernetes_lifecycle_test.go` and
 `internal/monitoring/kubernetes_alert_lifecycle_test.go` pin this.
+
+### One failing PBS datastore sends one message (25 December 2026)
+
+A datastore whose status cannot be read, or that is offline, used to raise four messages.
+The server's critical `pbs_datastore_state` incident now speaks for all of them. Its
+`notifiedDatastores` metadata names the datastores it was about when it was last sent.
+While it is open and critical, `internal/alerts/pbs.go` does not open the offline alert of a
+datastore on that list, nor the connection-degraded alert when only
+`pbs_datastore_status` or `pbs_namespace_discovery` failed, nor the server's
+`pbs_datastore_error` incident for the same datastores. Alerts that are already open keep
+their own lifecycle, so an upgrade resolves nothing early. A datastore that fails later is not
+on the list and raises its own offline alert. When the server's incident is switched off by
+an override, the datastore's offline alert speaks instead, and the connection stays quiet
+for as long as that one is open.
+
+Proof: `internal/alerts/pbs_datastore_single_message_test.go`.
 
 ### A deleted TrueNAS or vSphere connection's alerts resolve (24 December 2026)
 
@@ -3717,12 +3757,19 @@ recovery or replace an existing incident's identity/start time. Capacity and
 pool-health evaluation remain independent and may still use valid observations.
 Normalised `offline` and `unavailable` observations do not feed capacity
 evaluation, preserving the existing rule that offline capacity is not actionable.
-The existing non-failing treatment of available, online, active, inactive and
+An `inactive` Proxmox storage counts as lost only when it is enabled, belongs to the
+node that reported it, and was active earlier in this run of Pulse or already has an open
+alert (`storageStoppedBeingActive`). It then opens the same alert as `offline`, after the
+same two polls. Storage never seen active, such as a USB disk left unmounted, stays
+quiet, so an upgrade or restart raises nothing for it. The cost is that storage lost while
+Pulse was not running is not reported. An `inactive` answer for storage that should be active
+is not a recovery either, and a row kept from an earlier poll is no new evidence.
+The existing non-failing treatment of available, online, active and
 disabled statuses remains unchanged; explicit connectivity-disable policy still
 clears the incident. `TestStorageUnknownConnectivityDoesNotRecover` and
 `TestStorageKnownConnectivityRecoveryCompatibility` in
-`internal/alerts/alerts_test.go` pin unknown-observation preservation, independent
-capacity activation, normalised offline activation and confirmed recovery.
+`internal/alerts/alerts_test.go` and `internal/alerts/storage_inactive_test.go` pin
+unknown-observation preservation, lost storage, independent capacity activation, normalised offline activation and confirmed recovery.
 Proxmox node alert evaluation now lives in `internal/alerts/node.go`. That file
 owns node metric and temperature projection, node offline lifecycle handling,
 and instance-scoped node display-name cache updates; future Proxmox node alert behavior should extend that resource
@@ -3982,6 +4029,9 @@ Proxmox disk health alert evaluation now lives in
 identity, disk health assessment alerts, known-firmware health suppression, and
 SSD wearout alerts; future Proxmox disk-health behavior should extend that
 checker owner rather than expanding the central Manager file.
+An `UNKNOWN` or empty health answer is an observation gap. It opens nothing, and it closes a
+failed disk's alert only when another serial now has that path. `PASSED` and `OK` close it.
+`TestFailedDiskAlertStaysWhileHealthCannotBeRead` pins this.
 PVE disk-health and wearout occurrences retain the existing
 `instance:node:disk:sanitized-device-path` resource reference. The shared
 constructor in unified resources must produce the same identity as the alert
@@ -5134,7 +5184,8 @@ read-only dataset does not produce an incident.
 Ceph contributes one cluster-scoped provider incident only for native
 `HEALTH_WARN` or `HEALTH_ERR` evidence. It shares the same confirmation,
 recovery, history, and suppression machinery but cannot manufacture a disk
-incident from cluster health.
+incident from cluster health. Nor does `HEALTH_ERR` mark the cluster's pools as unavailable
+storage.
 
 `internal/alerts/unified_incident_confirmation_test.go`,
 `internal/truenas/provider_pool_health_contract_test.go`, and
@@ -6791,9 +6842,16 @@ Proofs: `internal/alerts/requested_test.go`, `features/alerts/__tests__/helpers.
 Proxmox reports only devices that have a problem, so a recovered pool arrives without any.
 `checkZFSPoolHealth` then clears the pool's device alerts, provided the pool is `ONLINE`
 and has a scan or status line. A pool without either is one whose details could not be
-read, and its device alerts stay.
+read, and its device and error alerts stay. When Proxmox does not answer the pool list at
+all, the storage carries `ZFSUnread` and none of its pool alerts change.
 
-Proof: `TestZFSDeviceAlertsClearWhenThePoolRecovers`.
+The device list also holds the pool itself and its groups, such as `mirror-0`. The pool's row
+raises no device alert, since the pool has its own. Neither does a group that is `DEGRADED`
+without errors of its own while a disk is listed with a problem. An alert already open for
+such a row keeps its lifecycle.
+
+Proof: `TestZFSDeviceAlertsClearWhenThePoolRecovers`, `TestUnreadZFSPoolsKeepTheirAlerts`,
+`TestZFSPoolAndGroupRowsDoNotRepeatADiskAlert`.
 
 ### A warning that turns critical is notified (24 December 2026)
 
@@ -6839,3 +6897,9 @@ open and pending container runs start over, but nothing counts towards its offli
 The wait ends four health windows after its last report, and the usual offline
 confirmations come after that.
 Proof: `TestDockerContainerSustainedForRunRestartsAfterReportingLeaseExpires`.
+
+### Alert messages say what is full (25 December 2026)
+
+A capacity alert reads "Node disk at 95.0%" for a machine and "Storage usage at 97.0%" for
+storage or a disk (`metricAlertMessage`). Before, both named only the resource. Shared
+storage is no longer said to be on "node cluster". Proof: `message_wording_test.go`.

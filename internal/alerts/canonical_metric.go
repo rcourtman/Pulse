@@ -87,13 +87,27 @@ func metricAlertMessage(resourceType, metricType string, value float64, opts *me
 	name, suffix := metricNameAndUnit(metricType)
 	switch metricType {
 	case "usage", "disk":
-		return label + " at " + formatMetricValue(value, "%"), "%"
+		// Storage and disks are used. A machine has a disk that is used.
+		name = "usage"
+		if metricType == "disk" && hasOwnDisk(resourceType) {
+			name = "disk"
+		}
+		return label + " " + name + " at " + formatMetricValue(value, "%"), "%"
 	case "diskRead", "diskWrite", "networkIn", "networkOut":
 		return label + " " + name + " at " + formatMetricValue(value, suffix), "MB/s"
 	case "temperature", "disk_temperature", "diskTemperature":
 		return label + " " + name + " at " + formatMetricValue(value, suffix), "°C"
 	default:
 		return label + " " + name + " at " + formatMetricValue(value, suffix), ""
+	}
+}
+
+func hasOwnDisk(resourceType string) bool {
+	switch strings.ToLower(strings.TrimSpace(resourceType)) {
+	case "node", "agent", "pbs", "pmg":
+		return true
+	default:
+		return isGuestAlertResourceType(resourceType)
 	}
 }
 

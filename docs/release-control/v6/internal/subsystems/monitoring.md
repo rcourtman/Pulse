@@ -5441,6 +5441,10 @@ authoritative membership read is retired only after two consecutive
 confirmations; the first omission remains in durable endpoint configuration so
 a monitor restart resets the confirmation window rather than converting
 uncertainty into removal. A newly reported member is admitted immediately.
+A confirmed removal stands until the cluster lists the node again. The resource
+registry keeps the node for minutes longer, and `snapshotPrevNodes` leaves it out so
+that copy cannot bring the node back as offline and raise its alerts again
+(`TestRemovedPVENodeStaysRemovedWhileTheRegistryStillListsIt`).
 Cluster display names are not global identity: config consolidation requires
 overlapping endpoint authority, and different provider instances with the same
 cluster/member names stay distinct in node and storage identity.
@@ -12138,3 +12142,23 @@ saved order had retired. A report whose token no longer owns the record is refus
 Removal blocks still apply.
 
 Proof: `docker_host_token_replacement_test.go`.
+
+### Removed Proxmox connections and PBS datastores (25 December 2026)
+
+`New` hands the configured PVE, PBS and PMG connections to
+`resolveRemovedConnectionAlerts`, which closes the alerts read from any other. With no
+server configured, `savedServerListIsEmpty` decides whether the last one was removed or the
+list could not be read. A PBS poll that listed datastores closes the alerts of those that are
+no longer listed. The rules are in `alerts.md`.
+
+Proof: `internal/monitoring/removed_connection_alert_test.go`.
+
+### Maintenance on a guest's agent holds the guest's alerts (25 December 2026)
+
+A Proxmox guest and the agent inside it are one machine under two resources.
+`operatorIntentIdentity` keeps the agent linked to each guest with the read state of the
+published generation, and the operator intent resolver adds that agent's active window to the
+guest's own coverage. Only maintenance carries over, not muting or an expected offline state.
+A guest that two agents claim gets neither.
+
+Proof: `internal/monitoring/guest_agent_maintenance_test.go`.

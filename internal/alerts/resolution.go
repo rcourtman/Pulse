@@ -45,6 +45,9 @@ const (
 	// AlertResolutionContainerStopped means the alert was about a running
 	// container, and it is not running any more.
 	AlertResolutionContainerStopped AlertResolutionReason = "container_stopped"
+	// AlertResolutionNoLongerMonitored means the Proxmox connection or node the
+	// alert was read from is gone, so nothing checks the condition any more.
+	AlertResolutionNoLongerMonitored AlertResolutionReason = "no_longer_monitored"
 )
 
 // AlertResolution records why an alert closed without its condition being
@@ -99,6 +102,8 @@ func (r *AlertResolution) Outcome() string {
 		return "closed because the container was recreated"
 	case AlertResolutionContainerStopped:
 		return "closed because the container is not running"
+	case AlertResolutionNoLongerMonitored:
+		return "closed because Pulse no longer monitors it"
 	default:
 		return ""
 	}
@@ -142,6 +147,8 @@ func (r *AlertResolution) Describe(subject string) string {
 		return subject + " closed because the container was recreated. This is not a recovery: the new container has the same problem."
 	case AlertResolutionContainerStopped:
 		return subject + " closed because the container is not running. This is not a recovery."
+	case AlertResolutionNoLongerMonitored:
+		return subject + " closed because Pulse no longer monitors it. This is not a recovery."
 	default:
 		return ""
 	}

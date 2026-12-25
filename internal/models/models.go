@@ -2836,6 +2836,7 @@ type Storage struct {
 	Active    bool      `json:"active"`
 	LastSeen  time.Time `json:"lastSeen,omitzero"` // when the owning poller last delivered this entry; zero = never seen
 	ZFSPool   *ZFSPool  `json:"zfsPool,omitempty"` // ZFS pool details if this is ZFS storage
+	ZFSUnread bool      `json:"-"`                 // the node's ZFS pools could not be read, so ZFSPool says nothing about their health
 }
 
 func CephPoolStorageID(instanceName, poolName string) string {
@@ -2892,12 +2893,6 @@ func StorageFromCephPool(cluster CephCluster, pool CephPool) Storage {
 		usage = (float64(pool.StoredBytes) / float64(total)) * 100
 	}
 
-	status := "available"
-	switch strings.ToUpper(strings.TrimSpace(cluster.Health)) {
-	case "HEALTH_ERR", "ERR", "ERROR":
-		status = "unavailable"
-	}
-
 	return Storage{
 		ID:       CephPoolStorageID(cluster.Instance, name),
 		Name:     name,
@@ -2905,7 +2900,9 @@ func StorageFromCephPool(cluster CephCluster, pool CephPool) Storage {
 		Instance: cluster.Instance,
 		AliasIDs: CephPoolStorageAliasIDs(cluster.Instance, name, cluster.InstanceAliases...),
 		Type:     "ceph",
-		Status:   status,
+		// The cluster's health is its own alert. HEALTH_ERR, such as a missing
+		// manager, does not say that this pool cannot be used.
+		Status:   "available",
 		Pool:     name,
 		Total:    total,
 		Used:     pool.StoredBytes,
@@ -2914,7 +2911,7 @@ func StorageFromCephPool(cluster CephCluster, pool CephPool) Storage {
 		Content:  "ceph",
 		Shared:   true,
 		Enabled:  true,
-		Active:   status == "available",
+		Active:   true,
 		LastSeen: cluster.LastUpdated,
 	}
 }

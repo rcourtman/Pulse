@@ -692,6 +692,10 @@ Patrol findings while monitoring continues. Pulse preserves descendant
 maintenance suppression across startup polls if rebooting a host restarts Pulse
 itself.
 
+A Proxmox VM or container and the Pulse agent running inside it count as one
+machine here. Maintenance set on that agent also holds the guest's own alerts,
+such as the one for being powered off.
+
 Per-resource monitoring modes (**Normal monitoring**, **Expected offline**,
 **Mute all attention**, and **Retire from monitoring**) also live in the
 resource's **Manage** tab under **Operator overrides**. If you mute a resource

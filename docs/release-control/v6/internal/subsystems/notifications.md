@@ -1500,6 +1500,10 @@ delivery side.
 
 ### Occurrence-bound delivery receipts
 
+An alert whose guest moved to another node is admitted and cancelled under the ID
+it was first sent with (`Alert.DeliveryID`), so receipts, queued rows and the keys
+receivers see stay the same for the whole occurrence.
+
 The notification owner records successful firing delivery by exact alert ID,
 nanosecond start time, and a normalized destination identity. Email recipients,
 webhook ID plus URL, and Apprise mode/base/config/targets are part of that
@@ -1995,6 +1999,7 @@ reporting. `not_checked` means nothing had checked the alert for 24 hours.
 `container_recreated` means the container was recreated and the new one has the
 same problem under an alert of its own, and `container_stopped` that an alert
 about a running container closed because it stopped.
+`no_longer_monitored` means its Proxmox connection or node is gone.
 Delivery is unchanged: the close
 is still queued, gated on the firing receipt and sent, and PagerDuty still
 receives `resolve` for the alert's dedup key. Only the wording changes.
