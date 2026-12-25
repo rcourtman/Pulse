@@ -952,6 +952,7 @@ Saving the schedule makes held rows due (`RecheckHeldNotifications`), so quiet
 hours that were turned off or moved let go of them within seconds. The queue
 applies the current rule and holds again what is still quiet. Only rows with the
 `quiet-hours-replay` method are woken, so retries and rate holds keep their time.
+Turning recovery messages off cancels recoveries that still wait.
 
 This does not change initial
 target selection, mutable recovery tag admission, acknowledgement semantics,

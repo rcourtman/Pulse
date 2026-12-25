@@ -31,3 +31,17 @@ func TestHeldNotificationFollowsAScheduleChange(t *testing.T) {
 	rig.expect("resolved warning backups")
 	rig.expectQuiet()
 }
+
+func TestHeldRecoveryIsDroppedWithRecoveryMessagesOff(t *testing.T) {
+	t.Parallel()
+	rig := newRecoveryRig(t)
+	rig.storage("backups", 88)
+	rig.expect("alert warning backups")
+	rig.startQuietHours()
+	rig.storage("backups", 50)
+	rig.waitPending(1)
+	rig.nm.SetNotifyOnResolve(false)
+	rig.waitPending(0)
+	rig.endQuietHours()
+	rig.expectQuiet()
+}

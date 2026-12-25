@@ -641,10 +641,22 @@ func (n *NotificationManager) SetNotifyOnResolve(enabled bool) {
 	n.mu.Lock()
 	was := n.notifyOnResolve
 	n.notifyOnResolve = enabled
+	var queue *NotificationQueue
 	if !enabled {
 		n.takePendingResolvedLocked()
+		if n.queue != nil && n.lifecycle.join() {
+			queue = n.queue
+		}
 	}
 	n.mu.Unlock()
+	if queue != nil {
+		// Recoveries held by quiet hours or a grouping window are still unsent.
+		defer n.lifecycle.release()
+		types := []string{"email" + queueTypeSuffixResolved, "webhook" + queueTypeSuffixResolved, "apprise" + queueTypeSuffixResolved}
+		if err := queue.CancelByTypes(types, "Recovery notifications disabled"); err != nil {
+			log.Error().Err(err).Msg("Failed to cancel queued recoveries after turning recovery notifications off")
+		}
+	}
 
 	if was != enabled {
 		log.Info().Bool("enabled", enabled).Msg("updated resolved alert notifications")
