@@ -75,7 +75,7 @@ type packageUpdateManager struct {
 	lease      *packageManagerLease
 	// maintenance is held while packages are installed, and by the agent's
 	// self-update. Restarting the agent stops the unit the install runs in.
-	maintenance *sync.Mutex
+	maintenance *sync.RWMutex
 	logger      zerolog.Logger
 
 	mu            sync.Mutex
@@ -359,7 +359,7 @@ func (m *packageUpdateManager) Apply(ctx context.Context, req agentexec.HostUpda
 		return result
 	}
 	if m.maintenance != nil {
-		if !m.maintenance.TryLock() {
+		if !m.maintenance.TryRLock() {
 			result.After = before
 			result.ExecutionPhase = agentexec.HostUpdatePhasePreflight
 			result.Verification = agentexec.HostUpdateVerificationInconclusive
@@ -367,7 +367,7 @@ func (m *packageUpdateManager) Apply(ctx context.Context, req agentexec.HostUpda
 			result.Error = "the Pulse agent is updating itself"
 			return result
 		}
-		defer m.maintenance.Unlock()
+		defer m.maintenance.RUnlock()
 	}
 	// Stopping dpkg halfway leaves packages half installed. From here a lost
 	// connection, a cancellation or the request's deadline no longer stops it.

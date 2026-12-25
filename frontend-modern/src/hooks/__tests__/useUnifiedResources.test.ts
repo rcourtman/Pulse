@@ -1071,6 +1071,30 @@ describe('useUnifiedResources', () => {
     dispose();
   });
 
+  it('keeps Kubernetes roles and bindings from being listed as machines', async () => {
+    const types = ['k8s-role', 'k8s-cluster-role', 'k8s-role-binding', 'k8s-cluster-role-binding'];
+    apiFetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: types.map((type) => ({ ...v2Resource, id: type, name: type, type })),
+        meta: { totalPages: 1 },
+      }),
+    });
+
+    let dispose = () => {};
+    let result: ReturnType<UseUnifiedResourcesModule['useUnifiedResources']> | undefined;
+    createRoot((d) => {
+      dispose = d;
+      result = useUnifiedResources({ query: 'platform=kubernetes', cacheKey: 'k8s-rbac-types' });
+    });
+
+    await waitForResourceCount(() => result!.resources().length, types.length);
+    expect(result!.resources().map((resource) => resource.type)).toEqual(types);
+
+    dispose();
+  });
+
   it('loads physical disks beyond the first resource page without dropping wide-node inventory', async () => {
     const firstPage = Array.from({ length: 100 }, (_, index) => ({
       ...v2Resource,

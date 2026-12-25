@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"os"
 	"path"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -47,6 +46,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/aicontracts"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/auth"
+	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/edition"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/extensions"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/reporting"
@@ -768,7 +768,7 @@ func (r *Router) setupRoutes() {
 	}
 
 	// Deploy store and handlers for cluster agent deployment
-	deployStore, deployErr := deploy.Open(filepath.Join(r.config.DataPath, "deploy.db"))
+	deployStore, deployErr := deploy.Open(pdb.PathInOwnedDir(r.config.DataPath, "deploy.db"))
 	if deployErr != nil {
 		log.Error().Err(deployErr).Msg("Failed to open deploy store (cluster deployment disabled)")
 	}

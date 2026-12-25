@@ -18,6 +18,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"syscall"
@@ -35,6 +36,11 @@ const (
 	agentBinaryPath     = "/usr/local/bin/pulse-agent"
 	updateStatePath     = "/var/lib/pulse-agent-helper/update-activation.json"
 )
+
+// softMemoryLimit makes the collector reclaim one update step's binaries before
+// the next step reads its own. The installed unit kills the helper at 256M, and
+// a helper killed mid-update rolls that update back when it restarts.
+const softMemoryLimit = 128 << 20
 
 type commandConfig struct {
 	socketPath  string
@@ -57,6 +63,8 @@ func run(args []string) error {
 	if os.Geteuid() != 0 {
 		return errors.New("helper must run as root")
 	}
+
+	debug.SetMemoryLimit(softMemoryLimit)
 
 	config, err := parseFlags(args)
 	if err != nil {
@@ -190,12 +198,12 @@ func validatePulseAgentCommitter(ctx context.Context, activeDigest string) error
 		return err
 	}
 	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, 100*1024*1024+1))
-	if err != nil || len(data) > 100*1024*1024 {
+	hasher := sha256.New()
+	written, err := io.Copy(hasher, io.LimitReader(file, 100*1024*1024+1))
+	if err != nil || written > 100*1024*1024 {
 		return errors.New("helper peer executable exceeds the bounded agent size")
 	}
-	sum := sha256.Sum256(data)
-	if !strings.EqualFold(hex.EncodeToString(sum[:]), activeDigest) {
+	if !strings.EqualFold(hex.EncodeToString(hasher.Sum(nil)), activeDigest) {
 		return errors.New("helper peer is not executing the pending agent binary")
 	}
 	return nil

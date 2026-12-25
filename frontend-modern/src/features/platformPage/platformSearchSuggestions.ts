@@ -48,7 +48,7 @@ export const buildPlatformSearchSuggestions = (
   return suggestions.sort((left, right) => left.label.localeCompare(right.label));
 };
 
-const resourceDisplayName = (resource: Resource): string =>
+export const resourceDisplayName = (resource: Resource): string =>
   clean(resource.canonicalIdentity?.displayName) ||
   clean(resource.displayName) ||
   clean(resource.name) ||
@@ -77,7 +77,7 @@ const resourceSearchKeywords = (resource: Resource): string[] =>
     ...(resource.tags ?? []),
   ].filter((value): value is string => Boolean(clean(value)));
 
-const resourceSuggestionDescription = (resource: Resource): string => {
+export const resourceSuggestionDescription = (resource: Resource): string => {
   const type = getResourceTypeLabel(resource.type) ?? 'Resource';
   const parent = clean(resource.parentName) || clean(resource.identity?.clusterName);
   const status = getCanonicalStatusLabel(resource.status);
