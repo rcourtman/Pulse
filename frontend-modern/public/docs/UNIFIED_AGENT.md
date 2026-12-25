@@ -1013,6 +1013,20 @@ bash "$HOME/.config/pulse/agent-install.sh" \
   --token-file "$HOME/.config/pulse/agent-token" --enable-host=false --enable-docker
 ```
 
+To switch an agent that already reports the whole machine, do these in order:
+
+1. On **Machines**, open the machine's actions menu and choose **Remove from
+   Pulse**. This removes its Docker containers from Pulse too, and stops the
+   agent reporting.
+2. In **Settings → Infrastructure → Install on a host**, choose **Generate
+   token** and save the new token in the token file. A token created before the
+   removal stays blocked.
+3. Run the command above. A new install does not keep the agent's earlier
+   options, so add any others you still need.
+
+If you only change the options and skip the removal, Pulse treats the machine as
+offline and can still raise an offline alert for it.
+
 ### Exclude Specific Disks from Monitoring
 ```bash
 # Exclude whole block devices by name or path
