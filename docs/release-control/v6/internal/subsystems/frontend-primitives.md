@@ -12620,6 +12620,15 @@ maintenance ends in Proxmox. Both only report state and add no control. Proof:
 `features/proxmox/__tests__/ProxmoxNodesTable.test.tsx`,
 `components/Workloads/NodeDrawer.test.tsx`.
 
+### Single sign-on settings explain themselves (25 December 2026)
+
+`SSOProvidersPanel.tsx` asks before it turns off the last enabled provider while the local sign-in
+form is hidden, and the delete confirmation shows the same warning. The secret field asks for the
+secret again once the Issuer URL is a different address, by the rule the server applies.
+`getSSODraftTestFinding` explains each OIDC discovery failure with fixed text and at most the HTTP
+status. The empty sign-in page names `?show_local=true`.
+Proof: `SSOProviderSavedState.test.tsx`, `ssoProviderPresentation.test.ts`.
+
 ### Summary waits for the alerts, and Back closes an action review (25 December 2026)
 
 `SummarySurface.tsx` reads `activeAlertsHydrationStatus` like the Alerts page. Until the alerts

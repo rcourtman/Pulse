@@ -10961,6 +10961,11 @@ metadata. When GitHub does not deliver a file, the response says how to add it, 
 from `internal/api/docs_links.go`, within one time limit. Settings, history, backups and recovery routes are unchanged.
 Proof: `unified_agent_more_test.go`.
 
+### Clearer single sign-on failures and recovery boundaries (25 December 2026)
+
+The SAML and OIDC sign-in handlers in `internal/api/` now return a more exact failure code. Saved
+providers, `sso.enc`, configuration export and import, and recovery sessions are unchanged.
+
 ### Installer signatures after an update (25 December 2026)
 
 `internal/api/unified_agent.go` leaves out an installer signature that does not match the script,

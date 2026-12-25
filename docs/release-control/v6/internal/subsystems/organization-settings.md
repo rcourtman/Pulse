@@ -1621,3 +1621,10 @@ availability target and no infrastructure in its unified read state. Anything
 added there keeps it listed, and when the check cannot tell it stays listed. The
 organization itself is unchanged and an explicit selection still reaches it.
 Self-hosted runtimes and users outside the workspace see the same list as before.
+
+### Single sign-on panel learns when the local form is hidden (25 December 2026)
+
+`frontend-modern/src/components/Settings/settingsPanelRegistryContext.tsx` passes
+`localLoginHidden` to the single sign-on panel: the local form is hidden and no sign-in proxy is
+configured. Only the panel's warning uses it. Organization panels, their properties and their
+capabilities are unchanged.

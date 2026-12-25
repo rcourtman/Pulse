@@ -46,7 +46,11 @@ import {
   type SSOAdminAccessNotice,
 } from '@/utils/ssoProviderPresentation';
 import { ALERT_EMAIL_REPLY_TO_PLACEHOLDER } from '@/utils/alertEmailPresentation';
-import { getProviderTestSource, type SSOProvider } from '@/components/Settings/ssoProvidersModel';
+import {
+  getProviderTestSource,
+  ssoIssuerChanged,
+  type SSOProvider,
+} from '@/components/Settings/ssoProvidersModel';
 import { useSSOProvidersState } from '@/components/Settings/useSSOProvidersState';
 
 // Endpoint labels and values have separate lines so neither a long URL nor
@@ -88,7 +92,16 @@ interface SSOProvidersPanelProps {
   onConfigUpdated?: () => void;
   canManage?: boolean;
   currentUser?: string;
+  localLoginHidden?: boolean;
 }
+
+const LastSignInOptionNotice: Component = () => (
+  <InlineNotice tone="warning" class="mb-4">
+    This is the last enabled provider and the local login form is hidden, so the sign-in page will
+    offer no way to sign in. Show the local form first. With a Pulse password you can also add{' '}
+    <code class="whitespace-nowrap">?show_local=true</code> to the sign-in address to reach it.
+  </InlineNotice>
+);
 
 const SamlEditorRegistration: Component<{
   metadataUrl?: string;
@@ -187,12 +200,16 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
     handleSave,
     handleDelete,
     handleToggleEnabled,
+    isLastSignInOption,
+    disableConfirm,
+    setDisableConfirm,
     copyToClipboard,
     testResultPresentation,
     testConnection,
     canTest,
     fetchMetadataPreview,
   } = useSSOProvidersState(props);
+  const disablingProvider = () => providers().find((provider) => provider.id === disableConfirm());
   const deletingProvider = () => providers().find((provider) => provider.id === deleteConfirm());
   const summaryIdPrefix = createUniqueId();
   const summaryId = (id: string) => `${summaryIdPrefix}-${encodeURIComponent(id)}`;
@@ -807,9 +824,11 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
                         <Show when={editingProvider()}>
                           {(provider) => (
                             <span id={clientSecretHintId} class={formHelpText}>
-                              {provider().oidcClientSecretSet
-                                ? 'Saved. Blank keeps it.'
-                                : 'No saved secret reported.'}
+                              {!provider().oidcClientSecretSet
+                                ? 'No saved secret reported.'
+                                : ssoIssuerChanged(provider().oidcIssuerUrl, form.oidcIssuerUrl)
+                                  ? 'Enter it again for the new Issuer URL.'
+                                  : 'Saved. Blank keeps it.'}
                             </span>
                           )}
                         </Show>
@@ -1322,6 +1341,44 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
         </Dialog>
       </Show>
 
+      {/* Only shown when turning a provider off would empty the sign-in page */}
+      <Show when={disablingProvider()} keyed>
+        {(provider) => (
+          <Dialog
+            isOpen={true}
+            onClose={() => setDisableConfirm(null)}
+            panelClass="max-w-md"
+            ariaLabel="Disable provider"
+          >
+            <div class="w-full p-6">
+              <h3 class="text-lg font-semibold text-base-content mb-2 [overflow-wrap:anywhere]">
+                Disable {provider.name}?
+              </h3>
+              <LastSignInOptionNotice />
+              <div class="flex justify-end gap-3">
+                <Button
+                  type="button"
+                  onClick={() => setDisableConfirm(null)}
+                  variant="outline"
+                  size="md"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => handleToggleEnabled(provider)}
+                  disabled={!canEdit()}
+                  variant="danger"
+                  size="md"
+                >
+                  Disable Provider
+                </Button>
+              </div>
+            </div>
+          </Dialog>
+        )}
+      </Show>
+
       {/* Delete confirmation modal */}
       <Show when={deleteConfirm()}>
         <Dialog
@@ -1358,6 +1415,9 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
               This will permanently delete this SSO provider. Users will no longer be able to sign
               in using this provider.
             </p>
+            <Show when={deletingProvider() && isLastSignInOption(deletingProvider()!)}>
+              <LastSignInOptionNotice />
+            </Show>
             <Show when={deleteFeedback()}>
               <InlineNotice role="alert" tone="danger" class="mb-4">
                 {deleteFeedback()}

@@ -568,6 +568,19 @@ describe('SSOProvidersPanel modal feedback and recovery', () => {
     expect(notificationErrorMock).not.toHaveBeenCalled();
   });
 
+  it('says when testing was refused for going too fast', async () => {
+    setupFetch([corpProvider]);
+    const read = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url: string, options?: RequestInit) =>
+      url.endsWith('/test')
+        ? Promise.resolve(jsonResponse({ code: 'rate_limited', error: 'Too many requests' }, 429))
+        : read(url, options),
+    );
+    const dialog = await editProvider();
+    fireEvent.click(dialog.getByRole('button', { name: 'Test' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Wait a minute, then test again.');
+  });
+
   it('announces connection-test failure in the existing result without a background toast', async () => {
     setupFetch([corpProvider]);
     const read = fetchMock.getMockImplementation()!;
@@ -584,7 +597,7 @@ describe('SSOProvidersPanel modal feedback and recovery', () => {
     const dialog = await editProvider();
     fireEvent.click(dialog.getByRole('button', { name: 'Test' }));
     const result = await dialog.findByRole('alert');
-    expect(result).toHaveTextContent('Unable to run the connection test.');
+    expect(result).toHaveTextContent('Check the address, port and TLS certificate');
     expect(result).not.toHaveTextContent('Synthetic IdP unavailable');
     expect(notificationErrorMock).not.toHaveBeenCalled();
     fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));

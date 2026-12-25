@@ -6276,3 +6276,12 @@ only lets that unused token take over the record of the agent it names, from a m
 the checks in the monitoring contract. Making such a token needs `settings:write`, and
 `agent:exec` as well when it asks for commands, as before. The report endpoint still needs
 `agent:report`. Proof: `TestAgentInstallTokenNamesTheAgentItRepairs`.
+
+### SAML refusals are logged without the response (25 December 2026)
+
+`samlRefusalReason` in `internal/api/saml_refusal.go` maps a refused SAML response to a fixed
+sentence for the server log and the audit log. The library's own error text can quote the response,
+which holds personal data and is written by whoever posted it, so it is never logged. The checks
+themselves are unchanged. Turning off or deleting the last enabled provider while the local form is
+hidden now warns in Settings; it is a warning, not a refusal, because password sign-in still works.
+Proof: `internal/api/saml_refusal_test.go`.

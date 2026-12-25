@@ -401,6 +401,9 @@ describe('SSO provider read and editor ownership', () => {
     details: { entityId: 'UNTRUSTED_RESULT_DETAILS' },
   };
   const genericTestFailure = 'Unable to run the connection test.';
+  // A 429 is Pulse's own limit, so it has its own fixed sentence.
+  const testFailure = (status: number) =>
+    status === 429 ? 'Too many connection tests or sign-in attempts.' : genericTestFailure;
 
   it('reports the draft issuer mismatch without echoing the response or saving', async () => {
     const base = fetchMock.getMockImplementation()!;
@@ -468,7 +471,7 @@ describe('SSO provider read and editor ownership', () => {
     render(() => <SSOProvidersPanel />);
     const dialog = await edit();
     fireEvent.click(dialog.getByRole('button', { name: 'Test' }));
-    expect(await dialog.findByRole('alert')).toHaveTextContent(genericTestFailure);
+    expect(await dialog.findByRole('alert')).toHaveTextContent(testFailure(status));
     expect(dialog.getByRole('button', { name: 'Test failed — view result' })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/UNTRUSTED_RESULT|issuer_mismatch/);
     expect(writes()).toHaveLength(1);
@@ -731,7 +734,7 @@ describe('SSO provider read and editor ownership', () => {
       target: { value: 'https://idp.example.test/metadata' },
     });
     fireEvent.click(dialog.getByRole('button', { name: 'Test' }));
-    expect(await dialog.findByRole('alert')).toHaveTextContent(genericTestFailure);
+    expect(await dialog.findByRole('alert')).toHaveTextContent(testFailure(status));
     expect(dialog.getByRole('button', { name: 'Test failed — view result' })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/UNTRUSTED_RESULT/);
     expect(writes()).toHaveLength(1);

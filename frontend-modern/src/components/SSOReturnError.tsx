@@ -65,6 +65,9 @@ export function readSSOReturnError(params: URLSearchParams): string {
       return 'Single sign-on is missing a required provider or callback URL setting. Contact your administrator.';
     case 'oidc_init_failed':
       return 'Pulse could not reach or initialize the OIDC provider. Check the issuer URL, TLS trust, and outbound network rules in the server log.';
+    case 'saml_init_failed':
+    case 'saml_auth_failed':
+      return 'Pulse could not reach or initialize the SAML provider. Check that the provider is running, then its metadata URL, TLS trust, and outbound network rules in the server log.';
     case 'access_denied':
       return 'Sign-in was cancelled or denied by your identity provider.';
     case 'consent_required':
@@ -75,7 +78,7 @@ export function readSSOReturnError(params: URLSearchParams): string {
       return 'The identity provider rejected one or more requested OIDC scopes. Check the configured scopes.';
     case 'invalid_client':
     case 'unauthorized_client':
-      return "The identity provider rejected Pulse's client configuration. Check the saved Client ID and secret.";
+      return "The identity provider rejected Pulse's client configuration. Check the saved Client ID and secret. If they are right, the identity provider's own log says why.";
     case 'temporarily_unavailable':
       return 'Your identity provider is temporarily unavailable. Please try again shortly.';
     default:
