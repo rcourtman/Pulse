@@ -4409,6 +4409,15 @@ func (v DockerContainerView) UptimeSeconds() int64 {
 	return v.r.Docker.UptimeSeconds
 }
 
+// StartedAt is when the container last started, or nil when it isn't known.
+func (v DockerContainerView) StartedAt() *time.Time {
+	if v.r == nil || v.r.Docker == nil || v.r.Docker.StartedAt == nil {
+		return nil
+	}
+	startedAt := *v.r.Docker.StartedAt
+	return &startedAt
+}
+
 func (v DockerContainerView) Ports() []DockerPortMeta {
 	if v.r == nil || v.r.Docker == nil {
 		return nil

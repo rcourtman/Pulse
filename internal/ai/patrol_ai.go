@@ -1780,8 +1780,11 @@ type patrolAppContainerRow struct {
 	// container is unhealthy and its agent sends the reason.
 	healthProbe  string
 	restartCount int
-	oomKilled    *bool
-	cpu, memory  float64
+	// justRestarted is set while the container runs after Docker restarted it
+	// a moment ago, which a crash loop does between two crashes.
+	justRestarted bool
+	oomKilled     *bool
+	cpu, memory   float64
 	// finishedJob is the alert subsystem's answer for an exited container:
 	// it read the exit as a completed one-shot job and raises no state alert
 	// for it (alerts.DockerContainerFinishedJob).
@@ -2163,11 +2166,13 @@ func patrolAppContainerRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 				health:          strings.TrimSpace(cv.Health()),
 				healthProbe:     cv.HealthProbe().Summary(),
 				restartCount:    cv.RestartCount(),
-				oomKilled:       cv.OOMKilled(),
-				cpu:             cv.CPUPercent(),
-				memory:          cv.MemoryPercent(),
-				finishedJob:     finishedJobs[alertResourceID] != "",
-				finishedJobKey:  finishedJobs[alertResourceID],
+				justRestarted: strings.EqualFold(strings.TrimSpace(cv.ContainerState()), "running") &&
+					alerts.DockerRestartedMomentsAgo(cv.RestartCount(), cv.StartedAt(), cv.UptimeSeconds()),
+				oomKilled:      cv.OOMKilled(),
+				cpu:            cv.CPUPercent(),
+				memory:         cv.MemoryPercent(),
+				finishedJob:    finishedJobs[alertResourceID] != "",
+				finishedJobKey: finishedJobs[alertResourceID],
 			})
 		}
 		return rows
@@ -2193,11 +2198,13 @@ func patrolAppContainerRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 				health:          container.Health,
 				healthProbe:     container.HealthProbe.Summary(),
 				restartCount:    container.RestartCount,
-				oomKilled:       container.OOMKilled,
-				cpu:             container.CPUPercent,
-				memory:          container.MemoryPercent,
-				finishedJob:     finishedJobKey != "",
-				finishedJobKey:  finishedJobKey,
+				justRestarted: strings.EqualFold(strings.TrimSpace(container.State), "running") &&
+					alerts.DockerRestartedMomentsAgo(container.RestartCount, container.StartedAt, container.UptimeSeconds),
+				oomKilled:      container.OOMKilled,
+				cpu:            container.CPUPercent,
+				memory:         container.MemoryPercent,
+				finishedJob:    finishedJobKey != "",
+				finishedJobKey: finishedJobKey,
 			})
 		}
 	}

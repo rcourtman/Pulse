@@ -2742,7 +2742,8 @@ var dockerContainerAlertingStates = map[string]bool{
 // container health, state and OOM checks (internal/alerts/docker.go)
 // against the container's current report. It answers only in the keep
 // direction: a container that may have recovered returns false and goes
-// to the model.
+// to the model. One that Docker restarted a moment ago has not recovered yet:
+// the alert subsystem holds these alerts until it stays up.
 func dockerContainerAlertStillFiring(alertType string, container patrolAlertResourceState) bool {
 	state := strings.ToLower(strings.TrimSpace(container.status))
 	switch alertType {
@@ -2754,21 +2755,24 @@ func dockerContainerAlertStillFiring(alertType string, container patrolAlertReso
 			return false
 		}
 		switch strings.ToLower(strings.TrimSpace(container.health)) {
-		case "", "none", "healthy", "starting":
+		case "starting":
+			return container.justRestarted
+		case "", "none", "healthy":
 			return false
 		}
 		return true
 	case "docker-container-state":
-		return dockerContainerAlertingStates[state]
+		return dockerContainerAlertingStates[state] || container.justRestarted
 	case "docker-container-oom-kill":
-		return (state == "exited" || state == "dead") && container.oomKilled != nil && *container.oomKilled
+		return container.justRestarted ||
+			(state == "exited" || state == "dead") && container.oomKilled != nil && *container.oomKilled
 	case "docker-container-restart-loop":
 		// The alert subsystem counts restarts over a window the snapshot
 		// does not carry, so this is not its check. A container caught in
 		// Docker's restart backoff is still restarting, though; keeping
 		// its alert defers to the alert subsystem, which clears it once
 		// the window empties.
-		return state == "restarting"
+		return state == "restarting" || container.justRestarted
 	default:
 		return false
 	}
@@ -2776,18 +2780,19 @@ func dockerContainerAlertStillFiring(alertType string, container patrolAlertReso
 
 // getCurrentMetricValue gets the current value of the metric that triggered the alert
 type patrolAlertResourceState struct {
-	resourceType string
-	platform     string
-	name         string
-	status       string
-	health       string
-	restartCount int
-	oomKilled    *bool
-	cpu          float64
-	memory       float64
-	guestMemory  *patrolGuestMemoryReading
-	disk         float64
-	found        bool
+	resourceType  string
+	platform      string
+	name          string
+	status        string
+	health        string
+	restartCount  int
+	justRestarted bool
+	oomKilled     *bool
+	cpu           float64
+	memory        float64
+	guestMemory   *patrolGuestMemoryReading
+	disk          float64
+	found         bool
 }
 
 func patrolAlertNameMatches(alert AlertInfo, ids ...string) bool {
@@ -2867,15 +2872,16 @@ func patrolLookupAppContainerAlertResourceState(alert AlertInfo, snap patrolRunt
 			continue
 		}
 		return patrolAlertResourceState{
-			resourceType: "app-container",
-			name:         container.name,
-			status:       container.status,
-			health:       container.health,
-			restartCount: container.restartCount,
-			oomKilled:    container.oomKilled,
-			cpu:          container.cpu,
-			memory:       container.memory,
-			found:        true,
+			resourceType:  "app-container",
+			name:          container.name,
+			status:        container.status,
+			health:        container.health,
+			restartCount:  container.restartCount,
+			justRestarted: container.justRestarted,
+			oomKilled:     container.oomKilled,
+			cpu:           container.cpu,
+			memory:        container.memory,
+			found:         true,
 		}, true
 	}
 	return patrolAlertResourceState{}, false
