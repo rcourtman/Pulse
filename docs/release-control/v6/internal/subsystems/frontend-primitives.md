@@ -5758,6 +5758,8 @@ The command palette offers Software updates only where `isFeatureAvailable('soft
 
 `stores/patrolUpdates.ts` is the one source for what Patrol decided about an update. Software updates and the Docker table read it, so they share a request, and it asks only where somebody has an update schedule. `features/patrol/patrolUpdateHold.ts` owns the wording. While Patrol holds back, checks or has stopped an update, the page says why and links to Patrol, and its install button is secondary. The button stays available, because installing by hand is the person's own decision.
 
+When a package report has `needsRepair`, Software updates files the machine under unverified reports with the repair commands, whatever its count, and offers no install. A missing `needsRepair` says nothing about the package manager's health.
+
 Settings > Infrastructure shows optional package checks in a collapsed disclosure and on the individual agent. Local instructions for turning checks on and off remain available independently of the feature release stage. The shell shows no APT upgrade warning.
 
 - Unattended Pulse Pro Settings UI (2026-11-30): `UpdatesSettingsPanel`, `useSystemSettingsState`, `useSettingsSystemPanels`, `types/config.ts`, and `updatesPresentation.ts` now support activated Pulse Pro in-app overnight updates on Stable and Preview, track `autoUpdateProConsent` and `autoUpdateEnvLocked`, keep dormant Pro configs off until explicitly opted in, show Pulse Pro's built-in overnight schedule note when active, omit auto-update fields on unrelated saves under `PULSE_DISABLE_AUTO_UPDATE`, and explain `env_disabled`, `pro_not_activated`, and `binary_not_writable` states clearly.

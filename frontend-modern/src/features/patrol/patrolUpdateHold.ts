@@ -47,7 +47,9 @@ export function patrolUpdateHold(
     return say('Patrol stopped', true, 'Somebody stopped all changes, so Patrol installs nothing.');
   if (patrolWaitsForAnother({ plan, status }))
     return say('Patrol is waiting', true, PATROL_WAITS_FOR_ANOTHER);
-  if (plan.last_run?.state === 'skipped' && status.waiting > 0)
-    return say('Held back by Patrol', true, 'Patrol is holding this back.', plan.last_run.summary);
+  const reason =
+    plan.held?.summary ?? (plan.last_run?.state === 'skipped' ? plan.last_run.summary : undefined);
+  if (reason && status.waiting > 0)
+    return say('Held back by Patrol', true, 'Patrol is holding this back.', reason);
   return say('Patrol updates this', false, 'Patrol keeps this updated on a schedule.');
 }

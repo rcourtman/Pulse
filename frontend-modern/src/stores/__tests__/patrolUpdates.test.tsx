@@ -48,6 +48,7 @@ describe('what Patrol decided about an update', () => {
   it.each([
     ['Patrol stopped', true, subject({ stopped: true })],
     ['Held back by Patrol', true, subject({ last_run: skipped })],
+    ['Held back by Patrol', true, subject({ held: { since: '', summary: skipped.summary } })],
     ['Patrol is waiting', true, subject({ progress: { waited: true } }, { due: true })],
     ['Patrol is checking', true, subject({ watch: { from: '' } })],
     ['Patrol is updating', true, subject({}, { installing: true })],

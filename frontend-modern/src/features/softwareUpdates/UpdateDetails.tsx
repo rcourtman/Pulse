@@ -95,6 +95,7 @@ function CheckGuidance(props: { row: UpdateRow; check: UpdateCheck }) {
     const check = props.check;
     if (check.caveat) return refreshAdvice;
     if (!check.problem) return;
+    if (check.report?.needsRepair && check.inspectionDetail) return check.inspectionDetail;
     if (check.source === 'Proxmox') {
       return resource.proxmox?.pendingUpdatesReason === 'permission_denied'
         ? 'Ask the Proxmox administrator to check the connection’s access to node updates. APT permission is separate.'
