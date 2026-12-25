@@ -1906,11 +1906,12 @@ failed and non-Linux collection.
 
 ### Sections an agent could not read
 
-The host report sets `unraidUnavailable` when reading the Unraid array failed.
+The Kubernetes report sets `podsTruncated` when more pods qualified than its
+limit allows. The host report sets `unraidUnavailable` when reading the Unraid array failed.
 The Docker report lists in `unreadContainers` the IDs of containers the runtime
 listed but could not describe, except one that was removed in between, and sets
 `host.swarm.servicesUnavailable` when a manager could not read the cluster's
-services or the node is joining, locked or in error. All three are optional.
+services or the node is joining, locked or in error. All of them are optional.
 They change no enrollment, command authority or collection cadence, and older
 servers ignore them. `TestCollectContainersNamesTheOnesItCouldNotRead`,
 `TestSwarmReportSaysWhenServicesCouldNotBeRead` and

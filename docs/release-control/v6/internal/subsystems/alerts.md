@@ -3432,6 +3432,24 @@ alert open.
 Proof: `internal/monitoring/removed_connection_alert_test.go` and
 `internal/alerts/removed_connection_alerts_test.go`.
 
+### Alerts of Kubernetes objects that are gone close
+
+A pod or node that left its cluster is never evaluated again, so its alert used
+to stay open until the stale sweep. `ReconcileKubernetesAlerts` in
+`internal/alerts/kubernetes_lifecycle.go` closes it with the `kubernetes_gone`
+resolution once `kubernetesAbsenceConfirmations` reports in a row leave the
+object out, and closes every alert of a cluster that was removed from Pulse with
+`kubernetes_cluster_removed`. `Alert.Connection` holds `kubernetes:<cluster ID>`
+from the first publication that contains the object, so the match survives a
+restart. An alert saved without it is matched by cluster name while exactly one
+cluster has that name.
+
+Only reports count, not time: a silent cluster closes nothing. A report whose
+pod list was cut off at the agent's limit, or that has no node at all, says
+nothing about a missing pod or node and restarts the count.
+`internal/alerts/kubernetes_lifecycle_test.go` and
+`internal/monitoring/kubernetes_alert_lifecycle_test.go` pin this.
+
 ### A deleted TrueNAS or vSphere connection's alerts resolve (24 December 2026)
 
 Deleting or turning off a TrueNAS or vSphere connection does not rebuild the monitor. After

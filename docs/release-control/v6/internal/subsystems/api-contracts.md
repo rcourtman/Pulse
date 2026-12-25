@@ -10126,7 +10126,8 @@ duplicate state may refresh authenticated connection receipt evidence but must
 not replace module state, inventory, alerts, or metrics.
 Docker reports may also name `unreadContainers` and set
 `host.swarm.servicesUnavailable`, and host reports may set `unraidUnavailable`,
-when that part of the machine could not be read. Absent means nothing failed or
+when that part of the machine could not be read. Kubernetes reports may set
+`podsTruncated` when the pod list was cut off at the agent's limit. Absent means nothing failed or
 an older agent. None of them is served back.
 Older consumers may ignore the additive fields, while the Agent Doctor client
 must tolerate absent optional fields and preserve `/api/connections` fallback

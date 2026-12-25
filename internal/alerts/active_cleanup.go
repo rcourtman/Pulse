@@ -490,7 +490,7 @@ func (m *Manager) PlatformAlertOwners() map[PlatformAlertOwner]struct{} {
 	defer m.mu.RUnlock()
 	owners := make(map[PlatformAlertOwner]struct{})
 	for _, alert := range m.activeAlerts {
-		if alert != nil {
+		if alert != nil && !isKubernetesAlert(alert) {
 			owners[platformAlertOwner(alert)] = struct{}{}
 		}
 	}

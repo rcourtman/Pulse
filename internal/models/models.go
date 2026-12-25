@@ -1787,6 +1787,10 @@ type KubernetesCluster struct {
 
 	Hidden           bool `json:"hidden"`
 	PendingUninstall bool `json:"pendingUninstall"`
+
+	// PodsTruncated records that this report's pod list was cut off at the
+	// agent's limit. Not persisted or served.
+	PodsTruncated bool `json:"-"`
 }
 
 func (c KubernetesCluster) NormalizeCollections() KubernetesCluster {

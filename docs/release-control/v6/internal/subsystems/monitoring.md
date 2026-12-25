@@ -3808,6 +3808,16 @@ expiry keeps its existing whole-host RAID clear.
 `internal/alerts/host_raid_lifecycle_test.go` pins the confirmation, the held
 incomplete/legacy path, partial retirement and re-raising on return.
 
+### Kubernetes inventories close alerts
+
+After each resource publication `closeAlertsOfGoneKubernetesObjects` gives the
+alert manager the Kubernetes resource IDs, each cluster's report time and
+whether its pod and node lists were complete, and the clusters removed from
+Pulse. Completeness comes from the cluster state only when that state is the
+report the publication was built from. `podsTruncated` is copied from the report
+and is neither persisted nor served. An older agent that sends exactly
+`kubernetesDefaultPodLimit` pods counts as cut off.
+
 ### Sections an agent could not read
 
 Ingestion copies `unraidUnavailable` onto the per-report `models.Host`, and

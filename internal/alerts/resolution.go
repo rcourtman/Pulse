@@ -33,6 +33,12 @@ const (
 	// AlertResolutionNotChecked means nothing checked the condition for so long
 	// that the alert was dropped.
 	AlertResolutionNotChecked AlertResolutionReason = "not_checked"
+	// AlertResolutionKubernetesGone means the alert's Kubernetes cluster no
+	// longer reports the pod or node it was about.
+	AlertResolutionKubernetesGone AlertResolutionReason = "kubernetes_gone"
+	// AlertResolutionKubernetesClusterRemoved means the alert's Kubernetes
+	// cluster was removed from Pulse, so nothing checks the condition any more.
+	AlertResolutionKubernetesClusterRemoved AlertResolutionReason = "kubernetes_cluster_removed"
 )
 
 // AlertResolution records why an alert closed without its condition being
@@ -79,6 +85,10 @@ func (r *AlertResolution) Outcome() string {
 		return "closed because the Pulse agent stopped reporting"
 	case AlertResolutionNotChecked:
 		return "closed because Pulse has not been able to check it for 24 hours"
+	case AlertResolutionKubernetesGone:
+		return "closed because its Kubernetes cluster no longer reports it"
+	case AlertResolutionKubernetesClusterRemoved:
+		return "closed because the Kubernetes cluster was removed from Pulse"
 	default:
 		return ""
 	}
@@ -114,6 +124,10 @@ func (r *AlertResolution) Describe(subject string) string {
 		return subject + " closed because the Pulse agent stopped reporting, so Pulse cannot tell whether the operation finished. This is not a recovery."
 	case AlertResolutionNotChecked:
 		return subject + " closed because Pulse has not been able to check it for 24 hours. This is not a recovery."
+	case AlertResolutionKubernetesGone:
+		return subject + " closed because the Kubernetes cluster no longer reports this pod or node. This is not a recovery."
+	case AlertResolutionKubernetesClusterRemoved:
+		return subject + " closed because the Kubernetes cluster was removed from Pulse. This is not a recovery."
 	default:
 		return ""
 	}

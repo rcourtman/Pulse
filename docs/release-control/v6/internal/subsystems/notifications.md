@@ -1984,6 +1984,8 @@ linked Pulse agent, `docker_host_removed` and `agent_removed` that the alert's
 Docker host or Pulse agent was removed from Pulse, and `agent_silent` that an
 alert about a rebuild or array check closed because its agent stopped
 reporting. `not_checked` means nothing had checked the alert for 24 hours.
+`kubernetes_gone` means the alert's pod or node left its cluster's reports, and
+`kubernetes_cluster_removed` that the cluster was removed from Pulse.
 Delivery is unchanged: the close
 is still queued, gated on the firing receipt and sent, and PagerDuty still
 receives `resolve` for the alert's dedup key. Only the wording changes.
