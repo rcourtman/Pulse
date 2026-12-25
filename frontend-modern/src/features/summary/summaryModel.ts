@@ -37,6 +37,7 @@ import { isAlertMirroredFinding } from '@/utils/findingAlertIdentity';
 import { normalizeDiskArray } from '@/utils/format';
 import { getPreferredResourceHostname } from '@/utils/resourceIdentity';
 import { describeDegraded, isPlainlyDegraded } from './degradedWords';
+import { plainWords } from './plainWords';
 
 // Summary answers "Is everything OK? If not, what needs me?" from what the app
 // already holds. It judges nothing itself: health is the server's verdict as
@@ -70,6 +71,8 @@ export interface SummaryNeed {
   text: string;
   /** The rest of its problems, worst first. */
   others: string[];
+  /** An open alert is about it, so Alerts lists it too. */
+  alerted?: boolean;
   /** Already back under its alert level, and open only until it stays there. */
   easing?: boolean;
   sinceMs?: number;
@@ -477,7 +480,8 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     kind?: string;
   };
   const problems = new Map<string, Problem[]>();
-  const add = (thing: string, problem: Problem) => {
+  const add = (thing: string, reported: Problem) => {
+    const problem = { ...reported, text: plainWords(reported.text) };
     const known = problems.get(thing);
     if (known) known.push(problem);
     else problems.set(thing, [problem]);
@@ -585,6 +589,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       ...line,
       ...(isMount.has(id) ? { kind: alert.type } : {}),
       ...(isEasing(alert, nowMs) ? { easing: true } : {}),
+      alerted: true,
       sinceMs: epoch(alert.startTime),
     });
   }
@@ -783,6 +788,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     return {
       id,
       ...first,
+      ...(list.some((problem) => problem.alerted) ? { alerted: true } : {}),
       others: [...new Set(more.map((problem) => problem.text))].filter(
         (text) => text !== first.text,
       ),
@@ -1105,6 +1111,16 @@ export function summaryHeadline(
     return model.unread.length > 0 ? `${nothing} in what Pulse can read` : nothing;
   }
   return model.needs.length === 1 ? '1 thing needs you' : `${model.needs.length} things need you`;
+}
+
+/** Why the count at the top differs from the one on Alerts, or '' when nothing does. */
+export function describeAlertShare(needs: readonly SummaryNeed[]): string {
+  const alerted = needs.filter((need) => need.alerted).length;
+  const others = needs.length - alerted;
+  if (alerted === 0 || others === 0) return '';
+  return `${alerted.toLocaleString()} ${alerted === 1 ? 'has' : 'have'} alerts. ${
+    others === 1 ? "The other one doesn't." : `The other ${others.toLocaleString()} don't.`
+  }`;
 }
 
 /** Where alerts go, in a few words, or null while Pulse has not said. */
