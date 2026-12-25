@@ -560,6 +560,9 @@ func (c *patrolAppClient) loginQBittorrent(ctx context.Context) error {
 	switch {
 	case status == http.StatusNoContent, status == http.StatusOK && strings.HasPrefix(string(data), "Ok"):
 		return nil
+	case status == http.StatusForbidden && strings.Contains(string(data), "banned"):
+		// The user name and password may well be right.
+		return &PatrolAppError{Code: PatrolAppRejected, Message: "qBittorrent has banned Pulse's address for a while after too many failed sign-ins."}
 	case status == http.StatusUnauthorized, status == http.StatusForbidden, status == http.StatusOK && strings.HasPrefix(string(data), "Fail"):
 		return c.rejected()
 	default:

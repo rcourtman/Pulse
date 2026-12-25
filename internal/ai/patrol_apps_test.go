@@ -530,3 +530,17 @@ func TestPatrolCountsTorrentsQBittorrentIsBusyWithAsSeeding(t *testing.T) {
 		}
 	}
 }
+
+func TestPatrolSaysWhenQBittorrentBannedIt(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		if r.URL.Path == "/api/v2/auth/login" {
+			_, _ = io.WriteString(w, "Your IP address has been banned after too many failed authentication attempts.")
+		}
+	}))
+	defer server.Close()
+	var appErr *PatrolAppError
+	if err := connectTestApp(t, newWatchHarness(t), PatrolAppQBittorrent, server.URL, "admin", "right"); !errors.As(err, &appErr) || appErr.Code != PatrolAppRejected || !strings.Contains(appErr.Message, "too many failed sign-ins") {
+		t.Fatalf("banned: %v", err)
+	}
+}
