@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "9cfb5b3728f5ac3acc60a1ac19a95809e2c94b97",
+  "verified_at": "2026-12-25T20:20:44Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/features/summary/summaryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "ec4f455c77e7eeee46358c49fdda5bd23f2c2af325e295eda5cb45a6da75840c",
+    "frontend-modern/src/features/summary/summaryModel.ts": "47a2bfc9e10ce1b774d279be4e5b5ff3a8b57d26f3f032e9f70fc7e51b28bcaf"
+  },
+  "routes": [
+    "/summary",
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "A read-only view of a real install whose alert delivery has never been turned on: the Alerts line reads Notifications are paused with an amber bell, and the Alerts page says the same.",
+    "Before the change the same install read Sent to Pulse Mobile only, in green."
+  ],
+  "interactions": [
+    "Opened Summary at both sizes and compared its Alerts line with the banner on the Alerts page."
+  ],
+  "browser": "Pulse's built-in browser pane (Chromium) against the page served from source, reading the real install through a read-only link."
+}

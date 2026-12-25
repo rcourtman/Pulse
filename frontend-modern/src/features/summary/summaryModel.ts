@@ -31,6 +31,7 @@ import type { UnifiedFinding } from '@/stores/aiIntelligence';
 import type { ActiveAlertsHydrationStatus } from '@/stores/websocket';
 import type { Alert } from '@/types/api';
 import { isStorage, type Resource } from '@/types/resource';
+import type { AlertDestinationsDeliveryPausedReason } from '@/utils/alertDestinationsPresentation';
 import { getAlertsForUnifiedResource, getUnifiedResourceAlertResourceIds } from '@/utils/alerts';
 import { getFilesystemByteUsagePercent } from '@/utils/filesystemByteUsage';
 import { isAlertMirroredFinding } from '@/utils/findingAlertIdentity';
@@ -1124,7 +1125,11 @@ export function summaryHeadline(
 export function describeAlertDelivery(
   health: NotificationHealth | null,
   phonePushes: PhonePushes,
+  paused: AlertDestinationsDeliveryPausedReason | null = null,
 ): { text: string; tone: SummaryTone } | null {
+  // Nothing is sent while delivery is off, whatever is set up to receive it.
+  if (paused === 'detection_off') return { text: 'Alerts are switched off', tone: 'warning' };
+  if (paused) return { text: 'Notifications are paused', tone: 'warning' };
   if (!health) return null;
   if (health.queue.status === 'degraded') {
     return { text: 'Some are failing to send', tone: 'warning' };

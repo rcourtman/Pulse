@@ -11894,6 +11894,15 @@ that sentence gave a third number that matched neither page. A listed problem wi
 no date says "No alert" on its own line, where it is of use.
 Proof: `summaryModel.test.ts`, `SummarySurface.test.tsx`.
 
+### Summary says when alert delivery is off (25 December 2026)
+
+The Alerts line on Summary takes `useAlertDeliveryPausedReason`, the gate the
+Alerts page uses. While delivery is not active it reads "Notifications are
+paused", or "Alerts are switched off" when detection is off, with a warning
+tone. It names a destination only while something can be sent, because the
+server holds phone pushes back along with every other channel. Proof:
+`features/summary/__tests__/summaryModel.test.ts`.
+
 ### Summary's two views give one verdict (25 December 2026)
 
 `SummaryModel.resting` names the containers Summary counts as left stopped. `EstateMap` passes

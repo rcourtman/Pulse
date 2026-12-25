@@ -26,6 +26,7 @@ import { Button, ButtonLink } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { useWebSocket } from '@/contexts/appRuntime';
+import { useAlertDeliveryPausedReason } from '@/features/alerts/useAlertDeliveryPausedReason';
 import { useNotificationDeliveryHealth } from '@/features/alerts/useNotificationDeliveryHealth';
 import { EstateViewTabs } from '@/features/infrastructureMap/EstateViewTabs';
 import type { EstateView } from '@/features/infrastructureMap/estateView';
@@ -99,6 +100,7 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
   const { isMobile, isAtLeast } = useBreakpoint();
   const now = useRelativeTimeNow();
   const delivery = useNotificationDeliveryHealth();
+  const { pausedReason } = useAlertDeliveryPausedReason();
   const canReadDelivery = () => sessionCanReadNotificationHealth();
   let deliveryAsked = false;
   createEffect(() => {
@@ -212,7 +214,7 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
   };
   const alertDelivery = () =>
     canReadDelivery()
-      ? describeAlertDelivery(delivery.deliveryHealth(), delivery.phonePushes())
+      ? describeAlertDelivery(delivery.deliveryHealth(), delivery.phonePushes(), pausedReason())
       : null;
 
   const pools = () => model.pools.slice(0, shown().pools);

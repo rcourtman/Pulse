@@ -20,6 +20,15 @@
 
 ## Purpose
 
+### Summary says when alert delivery is off (25 December 2026)
+
+The Alerts line on Summary takes `useAlertDeliveryPausedReason`, the gate the
+Alerts page uses. While delivery is not active it reads "Notifications are
+paused", or "Alerts are switched off" when detection is off, with a warning
+tone. It names a destination only while something can be sent, because the
+server holds phone pushes back along with every other channel. Proof:
+`features/summary/__tests__/summaryModel.test.ts`.
+
 ### Summary's cards and map draw one verdict (25 December 2026)
 
 `EstateMap` takes the ids of containers Summary counts as resting and draws them

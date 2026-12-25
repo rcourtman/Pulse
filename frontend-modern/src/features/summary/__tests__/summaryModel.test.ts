@@ -1242,6 +1242,20 @@ describe('describeAlertDelivery', () => {
     expect(describeAlertDelivery(none, 'unknown')).toBeNull();
     expect(describeAlertDelivery(health('degraded'), 'on')?.tone).toBe('warning');
   });
+
+  it('never says alerts are sent while delivery is off', () => {
+    const two = health('healthy', { available: true, enabledCount: 2 });
+    for (const reason of ['not_activated', 'snoozed'] as const) {
+      expect(describeAlertDelivery(two, 'on', reason)).toEqual({
+        text: 'Notifications are paused',
+        tone: 'warning',
+      });
+    }
+    expect(describeAlertDelivery(null, 'unknown', 'detection_off')).toEqual({
+      text: 'Alerts are switched off',
+      tone: 'warning',
+    });
+  });
 });
 
 describe('withoutSubject', () => {
