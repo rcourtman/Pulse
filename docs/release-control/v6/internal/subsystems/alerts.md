@@ -3225,6 +3225,13 @@ alert. `shouldPreserveAlertOutsideNodeCleanup` now keeps any alert carrying
 `internal/alerts/alerts_test.go` pins both signals, and its
 sibling pins that a guest alert on a removed Proxmox node is still removed.
 
+A live poll calls `CleanupAlertsForPolledNodes` with the inventory of the one connection it
+read. That inventory only drops a node after two cluster status reads without it, so the
+alerts of a missing node close with the `no_longer_monitored` resolution and whoever was told
+hears about it. They used to vanish without a message. Another PVE connection's alerts wait
+for its own poll, because after a restart its nodes are not in the state yet.
+`TestCleanupAlertsForPolledNodesResolvesRemovedNodeAlerts` pins this.
+
 ### Agent disk temperature alerts judge the reading the disk shows
 
 `CheckHost` judges each agent disk on the temperature, collection state and

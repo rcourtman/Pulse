@@ -348,8 +348,27 @@ type nodeAlertCleanup struct {
 
 // CleanupAlertsForNodes removes stale Proxmox node-scoped alerts.
 func (m *Manager) CleanupAlertsForNodes(existingNodes map[string]bool) {
+	m.runNodeAlertCleanup(existingNodes, false)
+}
+
+// CleanupAlertsForPolledNodes does the same after one PVE connection's node
+// inventory was read. Only that inventory says which of its nodes are gone, and
+// their alerts resolve for whoever was told. Another connection's alerts wait
+// for its own poll, which after a restart may not have happened yet.
+func (m *Manager) CleanupAlertsForPolledNodes(instance string, instanceNodes, existingNodes map[string]bool) {
+	m.resolveRemovedAlerts("node removed", &AlertResolution{Reason: AlertResolutionNoLongerMonitored}, func(alert *Alert) bool {
+		return len(instanceNodes) > 0 && alert.Node != "" && !instanceNodes[alert.Node] &&
+			proxmoxConnectionOfAlert(alert) == PVEInstanceKey(instance) &&
+			!shouldPreserveAlertOutsideNodeCleanup(alert.ID, alert)
+	})
+	m.runNodeAlertCleanup(existingNodes, true)
+}
+
+// runNodeAlertCleanup leaves the alerts of a known PVE connection alone when
+// keepPVE is set.
+func (m *Manager) runNodeAlertCleanup(existingNodes map[string]bool, keepPVE bool) {
 	debug := logging.IsLevelEnabled(zerolog.DebugLevel)
-	result := m.cleanupAlertsForNodes(existingNodes, debug)
+	result := m.cleanupAlertsForNodes(existingNodes, keepPVE, debug)
 	result.eventLogs.emit()
 	if !debug {
 		return
@@ -372,7 +391,7 @@ func (m *Manager) CleanupAlertsForNodes(existingNodes map[string]bool) {
 	}
 }
 
-func (m *Manager) cleanupAlertsForNodes(existingNodes map[string]bool, captureDebug bool) nodeAlertCleanup {
+func (m *Manager) cleanupAlertsForNodes(existingNodes map[string]bool, keepPVE bool, captureDebug bool) nodeAlertCleanup {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -387,6 +406,9 @@ func (m *Manager) cleanupAlertsForNodes(existingNodes map[string]bool, captureDe
 			continue
 		}
 		if shouldPreserveAlertOutsideNodeCleanup(alertID, alert) {
+			continue
+		}
+		if keepPVE && strings.HasPrefix(proxmoxConnectionOfAlert(alert), PVEInstanceKey("")) {
 			continue
 		}
 
