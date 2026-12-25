@@ -271,21 +271,24 @@ export const AvailabilityPageSurface: Component = () => {
 
     return (
       <>
-        <button
-          type="button"
-          class={actionClass}
-          disabled={isTesting() || isPending()}
-          onClick={() => void handleTestCheck(resource)}
-          aria-label={isTesting() ? `Testing ${resource.name}` : `Test ${resource.name} now`}
-          title={isTesting() ? 'Testing check' : 'Test now'}
-          data-testid="availability-drawer-test-button"
-        >
-          <RefreshCwIcon
-            class={`h-3.5 w-3.5 ${isTesting() ? 'animate-spin' : ''}`}
-            aria-hidden="true"
-          />
-          <span class="hidden sm:inline">{isTesting() ? 'Testing' : 'Test now'}</span>
-        </button>
+        {/* A push check waits for its job to report. There is nothing to call. */}
+        <Show when={availabilityMetaFor(resource)?.protocol !== 'push'}>
+          <button
+            type="button"
+            class={actionClass}
+            disabled={isTesting() || isPending()}
+            onClick={() => void handleTestCheck(resource)}
+            aria-label={isTesting() ? `Testing ${resource.name}` : `Test ${resource.name} now`}
+            title={isTesting() ? 'Testing check' : 'Test now'}
+            data-testid="availability-drawer-test-button"
+          >
+            <RefreshCwIcon
+              class={`h-3.5 w-3.5 ${isTesting() ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span class="hidden sm:inline">{isTesting() ? 'Testing' : 'Test now'}</span>
+          </button>
+        </Show>
         <button
           type="button"
           class={actionClass}

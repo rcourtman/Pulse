@@ -231,6 +231,18 @@ describe('AvailabilityPageSurface', () => {
     );
   });
 
+  it('offers no test for a push check, which waits to be called', async () => {
+    const resource = makeEndpointResource();
+    setMockResources([
+      { ...resource, availability: { ...resource.availability!, protocol: 'push' } },
+    ]);
+    renderPage();
+
+    fireEvent.click(await screen.findByText('Jellyfin'));
+    expect(await screen.findByTestId('availability-drawer-edit-button')).toBeInTheDocument();
+    expect(screen.queryByTestId('availability-drawer-test-button')).not.toBeInTheDocument();
+  });
+
   it('remembers the selected Fleet presentation for small inventories', async () => {
     setMockResources([makeEndpointResource()]);
 
