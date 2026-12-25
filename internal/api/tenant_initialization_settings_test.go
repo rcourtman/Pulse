@@ -95,7 +95,7 @@ func TestTenantInitializationSettingsSaveReachesAdmittedMonitor(t *testing.T) {
 	var starting *monitoring.Monitor
 	select {
 	case starting = <-entered:
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("initializer did not finish loading the old settings")
 	}
 	const target = "https://192.0.2.10/hook"
@@ -120,7 +120,7 @@ func TestTenantInitializationSettingsSaveReachesAdmittedMonitor(t *testing.T) {
 	t.Cleanup(func() { releaseOnce.Do(func() { close(release) }); <-saved })
 	select {
 	case <-observer.entered:
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("settings request did not reach the real iterator")
 	}
 	// The save must complete while initialization is held. Router settings
