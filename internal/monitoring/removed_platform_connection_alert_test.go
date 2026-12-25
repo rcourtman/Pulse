@@ -139,7 +139,8 @@ func platformAlertNames(name string) []string {
 }
 
 // withoutAlarm leaves out the VMs. vCenter evaluates their alarms itself, so
-// one missing from an inventory has ended.
+// one missing from an inventory has ended. That does not hold right after a
+// restart, when the inventory has not been read yet.
 func withoutAlarm(names []string) []string {
 	return slices.DeleteFunc(names, func(name string) bool { return strings.HasSuffix(name, "-vm") })
 }
@@ -215,7 +216,7 @@ func TestPlatformConnectionDeletedBeforeRestartResolvesItsAlerts(t *testing.T) {
 	f.configure(t, "kept")
 	m := f.startPlatforms(t)
 	m.publish()
-	m.assertAlertNames(t, "after the restart", withoutAlarm(platformAlertNames("kept"))...)
+	m.assertAlertNames(t, "after the restart", platformAlertNames("kept")...)
 }
 
 // A resource missing from a poll, or a connection list that cannot be read, is
@@ -259,7 +260,7 @@ func TestAlertsWithoutConnectionResolveWithTheLastPlatformConnection(t *testing.
 	f.configure(t, "kept")
 	m = f.startPlatforms(t)
 	m.publish()
-	want := slices.DeleteFunc(withoutAlarm(slices.Concat(platformAlertNames("kept"), platformAlertNames("gone"))),
+	want := slices.DeleteFunc(slices.Concat(platformAlertNames("kept"), platformAlertNames("gone")),
 		func(name string) bool { return name == "nas-gone" || name == "vc-gone" })
 	m.assertAlertNames(t, "with a connection left", want...)
 
