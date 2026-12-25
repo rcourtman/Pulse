@@ -11892,6 +11892,14 @@ better. Severity still comes first, and no alert is hidden or closed by this.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.
 
+### Kubernetes roles are not machines (24 December 2026)
+
+`resolveType` in `frontend-modern/src/hooks/useUnifiedResources.ts` reads a type it doesn't
+know as `agent`. Every canonical Kubernetes type needs its own case there. Without one, roles
+and bindings appeared as nodes once a drawer had loaded all resources.
+
+Proof: `useUnifiedResources.test.ts`.
+
 ### One node from a link (24 December 2026)
 
 `/kubernetes/nodes` reads `q` and `status`, so a link can open one node. A node merged with its
@@ -11946,3 +11954,10 @@ their own unless a disk says what is wrong with it. Verdicts, their order and wh
 and nothing is guessed: with no better words the line stays as it was.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Summary opens the disk an alert is about (25 December 2026)
+
+A disk alert is matched to its disk by `device` or, for a disk Proxmox reports, by `disk_path`,
+and its line opens that disk. While readings are out of date Summary doesn't count what runs well.
+
+Proof: `features/summary/__tests__/summaryModel.test.ts`, `SummarySurface.test.tsx`.

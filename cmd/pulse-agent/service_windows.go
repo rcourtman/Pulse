@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -63,7 +64,9 @@ func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, cha
 	remoteConfigAppliers := make([]RemoteConfigApplier, 0, 1)
 
 	// Start Auto-Updater
+	maintenance := &sync.RWMutex{}
 	updater := newUpdater(agentupdate.Config{
+		Maintenance:        maintenance,
 		PulseURL:           ws.cfg.PulseURL,
 		APIToken:           ws.cfg.APIToken,
 		AgentName:          "pulse-agent",
@@ -156,6 +159,8 @@ func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, cha
 			IncludeTasks:       true,
 			CollectDiskMetrics: true,
 			Targets:            dockerReportTargets(ws.cfg),
+			StateDir:           ws.cfg.StateDir,
+			Maintenance:        maintenance,
 			MonitoringOnly:     ws.cfg.CommandAuthorityProfile == hostagent.CommandAuthorityMonitoringOnly,
 
 			// Local opt-outs restrict the service as they do the foreground runtime.

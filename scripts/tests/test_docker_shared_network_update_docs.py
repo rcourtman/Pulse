@@ -71,7 +71,7 @@ class DockerSharedNetworkUpdateDocsTest(unittest.TestCase):
         cleanup_src = (
             ROOT / "internal/dockeragent/cleanup.go"
         ).read_text(encoding="utf-8")
-        self.assertIn("backupRetainedByOperator", cleanup_src)
+        self.assertIn("backupRetainedReason", cleanup_src)
         self.assertIn("a.docker.ContainerRemove(callCtx, c.ID, dockerContainerRemoveOptions{})", cleanup_src)
 
         agentexec_types = (

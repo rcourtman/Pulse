@@ -503,11 +503,13 @@ func TestRound39_FailedConsentFenceCleanupAfterUnlinkBlocksLocalTallyAndActivity
 	// Inject syncDir failure ONLY when the marker file has already been unlinked
 	// (simulating removeFileDurable failing on syncDir after os.Remove succeeded).
 	markerPath := rootConsentImportFenceMarkerPath(targetDir)
-	var failedClear atomic.Bool
+	var markerSeen, failedClear atomic.Bool
 	prevHook := testHookSyncDir
 	testHookSyncDir = func(dir string) error {
 		if dir == targetDir {
-			if _, statErr := os.Stat(markerPath); os.IsNotExist(statErr) && failedClear.CompareAndSwap(false, true) {
+			if _, statErr := os.Stat(markerPath); statErr == nil {
+				markerSeen.Store(true)
+			} else if os.IsNotExist(statErr) && markerSeen.Load() && failedClear.CompareAndSwap(false, true) {
 				return errors.New("injected post-unlink syncDir failure")
 			}
 		}

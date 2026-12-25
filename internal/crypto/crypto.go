@@ -39,6 +39,26 @@ const (
 	maxEncryptionKeyFileSize = 4096
 )
 
+// sealedFilePatterns names every store sealed with this key, with its backups.
+// It is a list because other *.enc files may sit in the data directory: the
+// licence files have a key of their own, and "pulse config export" suggests
+// pulse-config.enc, which must not stop a fresh installation from starting.
+var sealedFilePatterns = []string{
+	"nodes.enc*",
+	"email.enc*",
+	"webhooks.enc*",
+	"apprise.enc*",
+	"deadman.enc*",
+	"sso.enc*",
+	"oidc.enc*",
+	"truenas.enc*",
+	"vmware.enc*",
+	"availability_targets.enc*",
+	"relay.enc*",
+	"ai.enc*",
+	"ai_*.enc*",
+}
+
 var errInvalidKeyMaterial = errors.New("invalid encryption key material")
 var errUnsafeKeyPath = errors.New("unsafe encryption key path")
 
@@ -299,15 +319,10 @@ func getOrCreateKeyAt(dataDir string) ([]byte, error) {
 	// Before generating a new key, check if encrypted data exists OR if there are any backup/corrupted files
 	// This prevents silently orphaning existing encrypted configurations
 	// CRITICAL: Also check for .backup and .corrupted files to prevent data loss
-	checkPatterns := []string{
-		"nodes.enc*",
-		"email.enc*",
-		"webhooks.enc*",
-		"sso.enc*",
-	}
-
+	// Every store counts, not just Proxmox nodes: an installation that only has
+	// TrueNAS, vSphere, availability checks or AI settings loses just as much.
 	var foundFiles []string
-	for _, pattern := range checkPatterns {
+	for _, pattern := range sealedFilePatterns {
 		globPattern := filepath.Join(resolvedDataDir, pattern)
 		matches, err := filepath.Glob(globPattern)
 		if err != nil {
@@ -332,7 +347,7 @@ func getOrCreateKeyAt(dataDir string) ([]byte, error) {
 			Strs("foundFiles", foundFiles).
 			Str("dataDir", resolvedDataDir).
 			Msg("CRITICAL: Encryption key not found but encrypted/backup/corrupted files exist")
-		return nil, fmt.Errorf("encryption key not found but encrypted data exists (%v) - cannot generate new key as it would orphan existing data. Restore the .encryption.key file from a backup. Do not delete the .enc files: they hold your saved connections and credentials, and only the original key can read them", foundFiles)
+		return nil, fmt.Errorf("encryption key not found but encrypted data exists (%v) - cannot generate new key as it would orphan existing data. Restore the encryption key from a backup to %q. Do not delete the listed files: they hold your saved connections and credentials, and only the original key can read them. To start fresh, move them out of the data directory", foundFiles, keyPath)
 	}
 
 	// Generate new key (only if no encrypted data exists)

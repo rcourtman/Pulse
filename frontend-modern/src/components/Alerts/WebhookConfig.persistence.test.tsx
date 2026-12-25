@@ -1,3 +1,4 @@
+import { hasUnsavedWebhookDraft } from './webhookDraft';
 import { createSignal } from 'solid-js';
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -261,6 +262,32 @@ describe('webhook persistence acknowledgement', () => {
     );
     expect(screen.getByRole('alert')).not.toHaveTextContent(privateDetail);
     expect(screen.getByLabelText('Name')).toHaveValue('New destination');
+  });
+
+  it('marks the form as unsaved after a refusal, until it is saved or closed', async () => {
+    const onAdd = vi.fn(async () => false);
+    render(() => (
+      <WebhookConfig
+        webhooks={[]}
+        onAdd={onAdd}
+        onUpdate={async () => false}
+        onDelete={() => true}
+        onTest={() => {}}
+      />
+    ));
+    expect(hasUnsavedWebhookDraft()).toBe(false);
+    openNewDraft();
+    expect(hasUnsavedWebhookDraft()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Webhook' }));
+    await screen.findByRole('alert');
+    expect(hasUnsavedWebhookDraft()).toBe(true);
+    onAdd.mockResolvedValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Webhook' }));
+    await waitFor(() => expect(hasUnsavedWebhookDraft()).toBe(false));
+    openNewDraft();
+    expect(hasUnsavedWebhookDraft()).toBe(true);
+    cleanup();
+    expect(hasUnsavedWebhookDraft()).toBe(false);
   });
 
   it('returns true only after an accepted create or update and false on failure', async () => {

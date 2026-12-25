@@ -94,6 +94,25 @@ func TestPeriodicBackupCleanupKeepsOperatorOwnedBackups(t *testing.T) {
 			list: []containertypes.Summary{healthyReplacement, {ID: "backup", Names: listedBackup.Names, State: "running"}},
 		},
 		{
+			name: "backup the update stopped is kept while its replacement never started",
+			list: []containertypes.Summary{{ID: "replacement", Names: []string{"/app"}, State: "created", Status: "Created"}, listedBackup},
+			inspect: func() (containertypes.InspectResponse, error) {
+				b := stoppedBackup(originalStart)
+				b.State.FinishedAt = updatedAt.Add(-time.Second).UTC().Format(time.RFC3339Nano)
+				return b, nil
+			},
+		},
+		{
+			name: "backup that was stopped before the update is removed",
+			list: []containertypes.Summary{{ID: "replacement", Names: []string{"/app"}, State: "created", Status: "Created"}, listedBackup},
+			inspect: func() (containertypes.InspectResponse, error) {
+				b := stoppedBackup(originalStart)
+				b.State.FinishedAt = updatedAt.Add(-time.Hour).UTC().Format(time.RFC3339Nano)
+				return b, nil
+			},
+			wantRemove: true,
+		},
+		{
 			name: "backup without a replacement is kept",
 			list: []containertypes.Summary{listedBackup},
 		},
