@@ -19,6 +19,7 @@ import { DockerAlertsTable } from './DockerAlertsTable';
 import { DockerConfigsTable } from './DockerConfigsTable';
 import { DockerContainersTable } from './DockerContainersTable';
 import { DockerHostsTable } from './DockerHostsTable';
+import { createDockerHistoryLens } from './dockerRowHistoryLens';
 import { useDockerStorageFilter } from './DockerNativeTableShared';
 import { DockerImagesTable } from './DockerImagesTable';
 import { DockerNetworksTable } from './DockerNetworksTable';
@@ -517,6 +518,7 @@ function DockerOverview(props: {
   };
   const hasMachineInventory = createMemo(() => props.hosts.some(isPulseAgentPlatformResource));
   const hostIdentities = useDockerHostIdentities();
+  const historyLens = createDockerHistoryLens();
   // A host row narrows the containers table to that host through the URL host
   // scope the table already reads, as a Proxmox node row does for its guests.
   // Every host stays listed so another can be picked; the scoped one is marked.
@@ -567,6 +569,7 @@ function DockerOverview(props: {
           </Show>
         }
         showToolbar={false}
+        historyLens={historyLens}
         containerScope={{
           sectionId: DOCKER_CONTAINERS_SECTION_ID,
           isSelected: isScopedHost,
@@ -582,6 +585,7 @@ function DockerOverview(props: {
         <DockerContainersTable
           resources={props.containers}
           hosts={props.hosts}
+          historyLens={historyLens}
           title={
             <PlatformHostScopedTableTitle
               noun="Containers"

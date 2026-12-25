@@ -27,11 +27,8 @@ import {
   type WorkloadsMemoryDisplayBasis,
   type WorkloadsMetricDisplayMode,
 } from '@/components/Workloads/workloadsFilterModel';
-import {
-  WORKLOAD_TABLE_HISTORY_DEFAULT_RANGE,
-  isWorkloadTableMetricHistoryRange,
-  type WorkloadTableMetricHistoryRange,
-} from '@/components/Workloads/workloadMetricHistoryModel';
+import { useMetricHistoryRangePreference } from '@/components/Workloads/metricHistoryPreferences';
+import type { WorkloadTableMetricHistoryRange } from '@/components/Workloads/workloadMetricHistoryModel';
 import {
   buildInfrastructureAgentUpdatesPath,
   buildInfrastructureWorkspacePath,
@@ -415,15 +412,7 @@ export function ProxmoxPageSurface() {
         raw === 'bars' || raw === 'sparklines' ? raw : DEFAULT_WORKLOADS_METRIC_DISPLAY_MODE,
     },
   );
-  const [metricHistoryRange, setMetricHistoryRange] =
-    usePersistentSignal<WorkloadTableMetricHistoryRange>(
-      STORAGE_KEYS.WORKLOADS_METRIC_HISTORY_RANGE,
-      WORKLOAD_TABLE_HISTORY_DEFAULT_RANGE,
-      {
-        deserialize: (raw) =>
-          isWorkloadTableMetricHistoryRange(raw) ? raw : WORKLOAD_TABLE_HISTORY_DEFAULT_RANGE,
-      },
-    );
+  const [metricHistoryRange, setMetricHistoryRange] = useMetricHistoryRangePreference();
   const [memoryDisplayBasis, setMemoryDisplayBasis] =
     usePersistentSignal<WorkloadsMemoryDisplayBasis>(
       STORAGE_KEYS.WORKLOADS_MEMORY_DISPLAY_BASIS,

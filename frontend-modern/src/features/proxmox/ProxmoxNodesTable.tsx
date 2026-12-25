@@ -30,7 +30,7 @@ import { StackedMemoryBar } from '@/components/Workloads/StackedMemoryBar';
 import { StackedDiskBar } from '@/components/Workloads/StackedDiskBar';
 import { MetricMiniSparkline } from '@/components/Workloads/MetricMiniSparkline';
 import { TemperatureGauge } from '@/components/shared/TemperatureGauge';
-import { createSummaryInteractiveRowPreviewHandlers } from '@/components/shared/summaryInteractionA11y';
+import { MetricBarWithHistory, createRowHistoryLens } from '@/components/Workloads/rowHistoryLens';
 import { hostOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import { getMetricAlertPresentation } from '@/features/alerts/metricAlertPresentation';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
@@ -106,31 +106,6 @@ import {
 // sparklines toggle in the workloads filter is shared by the page-level
 // metricDisplayMode signal so the hosts table swaps to MetricMiniSparkline
 // whenever the user flips the toggle.
-
-// Swapping out a measured bar on hover discards its ResizeObserver width.
-// Keep it in the same grid cell while the preview is visible. Permanent
-// Trends mode only needs the sparkline.
-const NodeMetricBar: Component<{
-  trends: boolean;
-  preview: boolean;
-  bar: JSX.Element;
-  children: JSX.Element;
-}> = (props) => (
-  <div class="grid grid-cols-1 items-center">
-    <Show when={!props.trends}>
-      <div
-        class="col-start-1 row-start-1 min-w-0"
-        classList={{ invisible: props.preview }}
-        inert={props.preview}
-      >
-        {props.bar}
-      </div>
-    </Show>
-    <Show when={props.trends || props.preview}>
-      <div class="col-start-1 row-start-1 min-w-0">{props.children}</div>
-    </Show>
-  </div>
-);
 
 const formatNodeUptime = (
   seconds: number | undefined,
@@ -677,33 +652,18 @@ export const ProxmoxNodesTable: Component<{
                   metricHistory.getNodeMetricSeries(historyIdentity(), 'disk');
                 const temperatureSeries = () =>
                   metricHistory.getNodeMetricSeries(historyIdentity(), 'temperature');
-                const [historyLensActive, setHistoryLensActive] = createSignal(false);
-                const [historyCursorRatio, setHistoryCursorRatio] = createSignal<number | null>(
-                  null,
-                );
-                const historyLensVisible = createMemo(
-                  () =>
-                    hoverHistoryEnabled() &&
-                    historyLensActive() &&
+                const historyLens = createRowHistoryLens({
+                  enabled: hoverHistoryEnabled,
+                  hasHistory: () =>
                     [cpuSeries(), memorySeries(), diskSeries(), temperatureSeries()].some(
                       hasRenderableMetricSeries,
                     ),
-                );
-                const showsHistory = () => isSparklineMode() || historyLensVisible();
-                const rowPreviewHandlers = createSummaryInteractiveRowPreviewHandlers({
-                  onPreview: () => {
-                    if (!hoverHistoryEnabled()) return;
-                    setHoverHistoryRequested(true);
-                    setHistoryLensActive(true);
-                  },
-                  onPreviewClear: () => {
-                    setHistoryLensActive(false);
-                    setHistoryCursorRatio(null);
-                  },
+                  onPreview: () => setHoverHistoryRequested(true),
                 });
+                const showsHistory = () => isSparklineMode() || historyLens.visible();
                 const historyCursorProps = () => ({
-                  cursorRatio: historyCursorRatio(),
-                  onCursorRatioChange: setHistoryCursorRatio,
+                  cursorRatio: historyLens.cursorRatio(),
+                  onCursorRatioChange: historyLens.setCursorRatio,
                   showTooltip: true,
                 });
                 const renderColumnCell = (column: ProxmoxHostTableColumn): JSX.Element => {
@@ -822,9 +782,9 @@ export const ProxmoxNodesTable: Component<{
                       return (
                         <TableCell class={getPlatformTableCellClassForKind(column.kind)}>
                           <Show when={showReadings()} fallback={<PlatformTableMetricFallback />}>
-                            <NodeMetricBar
+                            <MetricBarWithHistory
                               trends={isSparklineMode()}
-                              preview={historyLensVisible()}
+                              preview={historyLens.visible()}
                               bar={
                                 <ResponsiveMetricCell
                                   class="w-full"
@@ -844,7 +804,7 @@ export const ProxmoxNodesTable: Component<{
                                 title={`${name()} CPU history`}
                                 {...historyCursorProps()}
                               />
-                            </NodeMetricBar>
+                            </MetricBarWithHistory>
                           </Show>
                         </TableCell>
                       );
@@ -857,9 +817,9 @@ export const ProxmoxNodesTable: Component<{
                             }
                             fallback={<PlatformTableMetricFallback />}
                           >
-                            <NodeMetricBar
+                            <MetricBarWithHistory
                               trends={isSparklineMode()}
-                              preview={historyLensVisible()}
+                              preview={historyLens.visible()}
                               bar={
                                 <StackedMemoryBar
                                   used={memoryUsed()}
@@ -886,7 +846,7 @@ export const ProxmoxNodesTable: Component<{
                                 title={`${name()} memory history`}
                                 {...historyCursorProps()}
                               />
-                            </NodeMetricBar>
+                            </MetricBarWithHistory>
                           </Show>
                         </TableCell>
                       );
@@ -897,9 +857,9 @@ export const ProxmoxNodesTable: Component<{
                             when={showReadings() && (aggregateDisk() || node.agent?.disks?.length)}
                             fallback={<PlatformTableMetricFallback />}
                           >
-                            <NodeMetricBar
+                            <MetricBarWithHistory
                               trends={isSparklineMode()}
-                              preview={historyLensVisible()}
+                              preview={historyLens.visible()}
                               bar={
                                 <StackedDiskBar
                                   mode="aggregate"
@@ -922,7 +882,7 @@ export const ProxmoxNodesTable: Component<{
                                 title={`${name()} disk history`}
                                 {...historyCursorProps()}
                               />
-                            </NodeMetricBar>
+                            </MetricBarWithHistory>
                           </Show>
                         </TableCell>
                       );
@@ -1021,9 +981,9 @@ export const ProxmoxNodesTable: Component<{
                       data-proxmox-host-row={node.id}
                       data-workload-alert-accent={nodeAlert().accent}
                       data-summary-row-active={isGuestFilterSelected() ? 'true' : undefined}
-                      data-history-lens-active={historyLensVisible() ? 'true' : undefined}
+                      data-history-lens-active={historyLens.visible() ? 'true' : undefined}
                       onClick={rowInteraction.onClick}
-                      {...rowPreviewHandlers}
+                      {...historyLens.handlers}
                     >
                       <For each={visibleColumns()}>{(column) => renderColumnCell(column)}</For>
                     </TableRow>

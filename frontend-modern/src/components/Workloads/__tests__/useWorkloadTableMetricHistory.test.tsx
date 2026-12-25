@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, render, renderHook, screen, waitFor } from '@solidjs/testing-library';
+import { Route, Router } from '@solidjs/router';
 import { createSignal, type Accessor } from 'solid-js';
 
 import { ChartsAPI, type AllMetricsHistoryResponse } from '@/api/charts';
+import { createDockerHistoryLens } from '@/features/docker/dockerRowHistoryLens';
 import { resetCreateNonSuspendingQueryCacheForTest } from '@/hooks/createNonSuspendingQuery';
 import type { Node } from '@/types/api';
 import type { WorkloadGuest } from '@/types/workloads';
 
+import { useWorkloadsControlsState } from '../useWorkloadsControlsState';
 import { useWorkloadTableMetricHistory } from '../useWorkloadTableMetricHistory';
 import {
   WORKLOAD_TABLE_HISTORY_INFRA_METRICS,
@@ -486,5 +489,32 @@ describe('useWorkloadTableMetricHistory', () => {
       }),
     );
     expect(workloadSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the hover and range choices made on the workloads tables for Docker rows', () => {
+    localStorage.clear();
+    const workloads = renderHook(
+      () =>
+        useWorkloadsControlsState({
+          viewMode: () => 'all',
+          showFilters: () => false,
+          setShowFilters: () => undefined,
+        }),
+      {
+        wrapper: (props) => (
+          <Router>
+            <Route path="*" component={() => <>{props.children}</>} />
+          </Router>
+        ),
+      },
+    );
+    workloads.result.setWorkloadMetricHoverMode('details');
+    workloads.result.setWorkloadMetricHistoryRange('24h');
+    workloads.cleanup();
+
+    const docker = renderHook(createDockerHistoryLens);
+    expect(docker.result.hoverMode()).toBe('details');
+    expect(docker.result.range()).toBe('24h');
+    localStorage.clear();
   });
 });

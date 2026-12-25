@@ -21,7 +21,6 @@ import {
   DEFAULT_WORKLOADS_SORT_DIRECTION,
   DEFAULT_WORKLOADS_SORT_KEY,
   DEFAULT_WORKLOADS_METRIC_DISPLAY_MODE,
-  DEFAULT_WORKLOADS_METRIC_HOVER_MODE,
   DEFAULT_WORKLOADS_STATUS_MODE,
   type WorkloadsGroupingMode,
   type WorkloadsMetricDisplayMode,
@@ -30,10 +29,10 @@ import {
   type WorkloadsStatusMode,
 } from './workloadsFilterModel';
 import {
-  isWorkloadTableMetricHistoryRange,
-  WORKLOAD_TABLE_HISTORY_DEFAULT_RANGE,
-  type WorkloadTableMetricHistoryRange,
-} from './workloadMetricHistoryModel';
+  useMetricHistoryRangePreference,
+  useMetricHoverModePreference,
+} from './metricHistoryPreferences';
+import type { WorkloadTableMetricHistoryRange } from './workloadMetricHistoryModel';
 import {
   buildWorkloadColumnLayoutEntries,
   parseWorkloadColumnLayoutParam,
@@ -229,15 +228,7 @@ export function useWorkloadsControlsState(options: WorkloadsControlsStateOptions
     setInternalMetricDisplayMode(value);
   };
 
-  const [internalMetricHoverMode, setInternalMetricHoverMode] =
-    usePersistentSignal<WorkloadsMetricHoverMode>(
-      STORAGE_KEYS.WORKLOADS_METRIC_HOVER_MODE,
-      DEFAULT_WORKLOADS_METRIC_HOVER_MODE,
-      {
-        deserialize: (raw) =>
-          raw === 'details' || raw === 'history' ? raw : DEFAULT_WORKLOADS_METRIC_HOVER_MODE,
-      },
-    );
+  const [internalMetricHoverMode, setInternalMetricHoverMode] = useMetricHoverModePreference();
   const workloadMetricHoverMode: Accessor<WorkloadsMetricHoverMode> =
     options.metricHoverMode ?? internalMetricHoverMode;
   const setWorkloadMetricHoverMode = (value: WorkloadsMetricHoverMode): void => {
@@ -252,14 +243,7 @@ export function useWorkloadsControlsState(options: WorkloadsControlsStateOptions
   };
 
   const [internalMetricHistoryRange, setInternalMetricHistoryRange] =
-    usePersistentSignal<WorkloadTableMetricHistoryRange>(
-      STORAGE_KEYS.WORKLOADS_METRIC_HISTORY_RANGE,
-      WORKLOAD_TABLE_HISTORY_DEFAULT_RANGE,
-      {
-        deserialize: (raw) =>
-          isWorkloadTableMetricHistoryRange(raw) ? raw : WORKLOAD_TABLE_HISTORY_DEFAULT_RANGE,
-      },
-    );
+    useMetricHistoryRangePreference();
   const workloadMetricHistoryRange: Accessor<WorkloadTableMetricHistoryRange> =
     options.metricHistoryRange ?? internalMetricHistoryRange;
   const setWorkloadMetricHistoryRange = (value: WorkloadTableMetricHistoryRange): void => {

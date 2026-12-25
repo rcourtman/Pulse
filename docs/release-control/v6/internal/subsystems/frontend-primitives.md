@@ -2449,6 +2449,15 @@ interactions remain session deduplicated so the presentation layer cannot
 create per-row or per-frame telemetry traffic. Provider-native inventories
 that do not render `WorkloadsFilter` are outside this guest-row contract and
 must not imitate only part of it under a second page-local View vocabulary.
+The Docker overview is the one such inventory with a History hover, and it
+takes the shared parts: the saved Row hover and range preferences
+(`metricHistoryPreferences.ts`), their two segmented controls in the containers
+table's View menu, and the row lens in `rowHistoryLens.tsx` that `GuestRow` and
+`ProxmoxNodesTable` also use. Host rows swap CPU, memory, disk and temperature,
+container rows CPU and memory. A stale, offline or stopped row keeps its last
+values, a cell without a reading keeps saying so, and the line over a host's
+per-disk bars is named `combined disk` because it charts their total. Phones
+have no hover, so they show neither the choices nor the lens.
 The Proxmox overview's nodes table honours that same hover binding for its
 own rows: in History hover a hovered node row swaps CPU, memory, disk and
 temperature to row-synchronised sparklines in place, without changing row
