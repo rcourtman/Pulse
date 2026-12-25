@@ -394,15 +394,18 @@ func withNtfyAlertHeaders(webhook WebhookConfig, alertList []*alerts.Alert) Webh
 	}
 
 	webhook.Headers["Content-Type"] = "text/plain"
-	webhook.Headers["Title"] = webhookHeaderValue(fmt.Sprintf("%s: %s", levelLabel, titleSubject))
+	webhook.Headers["Title"] = webhookHeaderValue(fmt.Sprintf("%s%s: %s", reasonPrefix(groupReason(alertList)), levelLabel, titleSubject))
 	webhook.Headers["Priority"] = priority
 	webhook.Headers["Tags"] = fmt.Sprintf("%s,pulse,%s", severityTag, typeTag)
 	return webhook
 }
 
 // sendGroupedWebhook sends a grouped webhook notification
-func groupedWebhookAlertLine(alert *alerts.Alert) string {
+func groupedWebhookAlertLine(alert *alerts.Alert, withReason bool) string {
 	label := alertNameOnNode(alert)
+	if withReason {
+		label = labelledName(label, alert)
+	}
 	if alert.Message != "" {
 		return fmt.Sprintf("• %s: %s", label, alert.Message)
 	}
@@ -425,6 +428,13 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 	alertCopy := *originalPrimary
 	primaryAlert := &alertCopy
 	usesRenderedAlert := strings.TrimSpace(webhook.Template) != "" || (webhook.Service != "" && webhook.Service != "generic")
+	builtIn := strings.TrimSpace(webhook.Template) == "" // a user's own template keeps its message as it was
+	reason := groupReason(alertList)
+	if own := alertReason(primaryAlert); usesRenderedAlert && builtIn && own != reason {
+		// The heading speaks for the group, so its first alert needs its own label.
+		primaryAlert.Message = reasonPrefix(own) + primaryAlert.Message
+	}
+	primaryMessage := primaryAlert.Message
 	var otherAlerts []string
 	if usesRenderedAlert && len(alertList) > 1 {
 		otherAlerts = make([]string, 0, len(alertList)-1)
@@ -432,7 +442,7 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 			if alertList[i] == nil {
 				continue
 			}
-			otherAlerts = append(otherAlerts, groupedWebhookAlertLine(alertList[i]))
+			otherAlerts = append(otherAlerts, groupedWebhookAlertLine(alertList[i], builtIn))
 		}
 		if len(otherAlerts) > 0 {
 			if webhook.Service == "discord" {
@@ -462,9 +472,10 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 	data := n.prepareWebhookData(primaryAlert, customFields)
 	if webhook.Service == "pushover" && strings.TrimSpace(webhook.Template) == "" && len(otherAlerts) > 0 {
 		detailsLen := pushoverBuiltInFiringDetailsLen(data)
-		data.Message = pushoverGroupedMessage(originalPrimary.Message, len(alertList), otherAlerts, pushoverMessageLimit-detailsLen)
+		data.Message = pushoverGroupedMessage(primaryMessage, len(alertList), otherAlerts, pushoverMessageLimit-detailsLen)
 	}
 	data.Level = groupLevel
+	data.Reason = reason
 	data.AlertCount = len(alertList)
 	data.Alerts = alertList
 	data.AlertURL = firstNonEmpty(alertsPageURL(n.publicURL, alertList, false), data.Instance)
@@ -481,12 +492,13 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 	if webhook.Service == "ntfy" && strings.TrimSpace(webhook.Template) == "" {
 		// Size the message so the whole built-in body stays within ntfy's
 		// 4,096-byte message limit, keeping the details block and Pulse link.
-		data.Message = n.ntfyBuiltInFiringMessage(webhook, data, originalPrimary.Message, len(alertList), otherAlerts)
+		data.Message = n.ntfyBuiltInFiringMessage(webhook, data, primaryMessage, len(alertList), otherAlerts)
 	}
 
 	jsonData, err := n.renderWebhookPayloadJSON(webhook, data, webhookRenderModeGrouped, func() ([]byte, error) {
 		payload := map[string]interface{}{
 			"event":     string(eventAlert),
+			"reason":    reason,
 			"alerts":    alertList,
 			"count":     len(alertList),
 			"timestamp": time.Now().Unix(),
@@ -546,6 +558,7 @@ func (n *NotificationManager) sendResolvedWebhook(webhook WebhookConfig, alertLi
 
 	// Override fields for resolved context
 	data.Event = "resolved"
+	data.Reason = ""
 	data.ResolvedAt = resolvedAt.Format(time.RFC3339)
 	data.ResolvedAtISO = resolvedAt.Format(time.RFC3339)
 	data.Duration = formatWebhookDuration(resolvedAt.Sub(alert.StartTime))
@@ -1161,6 +1174,7 @@ func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert,
 		AckTime:            ackTime,
 		AckUser:            alert.AckUser,
 		Event:              "alert",
+		Reason:             alertReason(alert),
 		TenantID:           tenantID,
 		TenantName:         tenantName,
 		Metadata:           metadataCopy,
@@ -1171,7 +1185,9 @@ func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert,
 
 func templateFuncMap() template.FuncMap {
 	return template.FuncMap{
-		"alertType": alertTypeDisplay,
+		"alertType":      alertTypeDisplay,
+		"reasonPrefix":   reasonPrefix,
+		"reasonSentence": reasonSentence,
 		"title": func(s string) string {
 			if s == "" {
 				return s

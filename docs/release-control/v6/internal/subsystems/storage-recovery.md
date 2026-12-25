@@ -2050,6 +2050,13 @@ count and connection-pool deadline/recovery. The fixed synthetic history
 benchmark uses 1,000/70,949/180,000 rows and two scopes; it is not native Pi
 performance, backup restore acceptance or release qualification.
 
+A poll that repeats the connection's last incomplete read writes no observation
+and no points. `RefreshProviderScopeProtectionPostures` re-evaluates that
+connection's subjects from what is already stored, including subjects the poll
+could not read. It must not write an observation: an incomplete observation
+newer than its points would withdraw their support. The poll-level rule and its
+tests are in the monitoring contract.
+
 
 ### Backup inventory ownership is source-scoped and unambiguous
 
@@ -2219,7 +2226,9 @@ Stale Hours and links to the Recovery thresholds through the shared
 `ALERT_BACKUP_THRESHOLDS_PATH`; it reads no recovery evidence of its own.
 
 Phone pool/disk rows preserve health and identity while using weighted widths,
-consistent gutters and compact capacity/health labels. Full disk risk reasons
+consistent gutters and compact capacity/health labels. A pool's Host wraps to
+at most three lines there, because hosts are often told apart only by the end of
+the name and a phone has no hover to show it. Full disk risk reasons
 move into the existing expanded header; the ZFS activity badge uses supplied
 scan data only when rebuild is reported and keeps the full summary as its title.
 Collection-independent, organisation-owned disk History remains intact.

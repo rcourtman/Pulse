@@ -89,6 +89,7 @@ type alertSendOptions struct {
 	immediate      bool
 	target         notificationDeliveryTarget
 	destinationIDs []string
+	reason         string
 }
 
 // TestNodeInfo contains information about nodes for test notifications

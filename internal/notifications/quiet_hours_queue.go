@@ -339,7 +339,13 @@ func (nq *NotificationQueue) enqueueHeldFiring(notif *QueuedNotification) error 
 				if incoming.LastSeen.Before(held.LastSeen) {
 					continue
 				}
-				batch[i] = incoming
+				// The held message may still owe an escalation. Other
+				// destinations share incoming, so only a copy may say so.
+				current := *incoming
+				if held.NotificationReason != "" && incoming.NotificationReason != reasonEscalation {
+					current.NotificationReason = held.NotificationReason
+				}
+				batch[i] = &current
 				if err := nq.rewritePendingAlertsLocked(id, notif.DestinationID, batch); err != nil {
 					return fmt.Errorf("refresh held notification: %w", err)
 				}

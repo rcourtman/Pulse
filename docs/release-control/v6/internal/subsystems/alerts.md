@@ -6982,3 +6982,8 @@ Proof: `TestDockerContainerSustainedForRunRestartsAfterReportingLeaseExpires`.
 A capacity alert reads "Node disk at 95.0%" for a machine and "Storage usage at 97.0%" for
 storage or a disk (`metricAlertMessage`). Before, both named only the resource. Shared
 storage is no longer said to be on "node cluster". Proof: `message_wording_test.go`.
+
+### Copies for notifications say why they go out (25 December 2026)
+
+`Alert.NotificationReason` is set only on the copies that notifications queue or send.
+The manager never sets or saves it. Proof: `notice_reason_test.go`.

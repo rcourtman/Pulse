@@ -40,6 +40,7 @@ func (n *NotificationManager) SendEscalatedAlertToDestinations(alert *alerts.Ale
 	n.sendAlert(alert, alertSendOptions{
 		bypassCooldown: true,
 		immediate:      true,
+		reason:         reasonEscalation,
 		target:         normalizeNotificationDeliveryTarget(notifyTarget),
 		destinationIDs: normalizeEscalationDestinationIDs(destinationIDs),
 	})
@@ -57,6 +58,10 @@ func (n *NotificationManager) sendAlert(alert *alerts.Alert, options alertSendOp
 	// caller metadata. Clone owns this map; the alerts owner's state is intact.
 	delete(alert.Metadata, metadataResolvedAt)
 	delete(alert.Metadata, metadataReceiptRecovered)
+	alert.NotificationReason = options.reason
+	if options.reason == reasonEscalation && alert.Reminder {
+		alert.NotificationReason = reasonEscalationRepeat
+	}
 	if options.target == "" {
 		options.target = notificationDeliveryTargetAll
 	}
@@ -1312,6 +1317,9 @@ func (n *NotificationManager) prepareDirectFiringJob(queue *NotificationQueue, j
 }
 
 func (n *NotificationManager) deliverNotificationJob(job notificationDeliveryJob) error {
+	if job.Event != eventResolved {
+		job.Alerts = n.alertsWithReason(job)
+	}
 	switch job.Type {
 	case "email":
 		if job.EmailConfig == nil {

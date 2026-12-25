@@ -34,7 +34,8 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **Backup and snapshot alerts may start for single VMs and containers.** If you had turned them on for one guest but left the default off, Pulse ignored that setting. It now works, so those alerts will arrive. Check each guest in **Alerts → Thresholds**.
 - **A failed push sync job on Proxmox Backup Server now raises an alert.** Pulse did not see these jobs before. If one is already failing, the alert appears after the update and your second copy may be out of date.
 - **Pulse no longer calls backups missing when Proxmox hides them from its login.** It says it cannot read their history. This mostly affects read-only tokens. Backups Pulse reads from its own Proxmox Backup Server connection still count.
-- **Some Proxmox VMs stop sending memory alerts.** Pulse no longer alerts on a reading that can count cached memory as used. Open **Alerts → Thresholds → Proxmox** to see which VMs, or to keep the old behaviour.
+- **Some Proxmox VMs stop sending memory alerts.** Pulse no longer alerts on a reading that can count cached memory as used. Open **Alerts → Thresholds → Proxmox** to see which VMs, or to keep the old behaviour. The Map no longer marks these VMs **High memory** either.
+- **A cluster node in Proxmox maintenance mode stops sending alerts.** Pulse shows it as **Maintenance** and pauses its alerts until Proxmox ends the maintenance. Its VMs and containers still alert.
 - **Disk activity may change for VMs that run a Pulse agent.** The reading now comes from the agent, so it includes passed-through disks that Proxmox does not count. If you turned on a Disk I/O alert for such a VM, it now uses this reading. Containers and VMs without an agent are unchanged.
 - **Ceph health may appear for the first time.** Pulse could not read some Ceph clusters that run an object gateway or RBD mirror.
 
@@ -53,6 +54,10 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **Restart loop alerts may appear for containers that never raised one.** Pulse missed a loop that began after someone restarted the container by hand.
 - **Kubernetes may list different pods that need attention.** Failed attempts of a Job that later completed are no longer shown. Once the Kubernetes agent has updated, a pod stuck while being deleted counts too, and stuck pods say why.
 
+#### KVM and Unraid virtual machines
+
+- **Memory use may go blank for VMs found by a Pulse agent.** Many hosts, including Unraid, measure it only when the VM starts, and Pulse kept showing that old figure as current. It now shows only the VM's size once the reading is five minutes old. To see live use, run `virsh dommemstat <vm> --period 10 --live --config` on the host. This starts once the agent on that host has updated.
+
 #### TrueNAS
 
 - **TrueNAS memory, network and disk readings may jump.** On SCALE 23.10 to 24.10, memory read about 100% used, network traffic read 125 times too low and disk activity was empty. On CORE and SCALE 22, network traffic read 8 times too high. Systems with a bridge, bond or VLAN also counted the same traffic twice or more.
@@ -67,12 +72,14 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **Slack mentions now reach people.** `@channel` and `@here` in a Slack webhook showed as plain text. They now notify the channel, also when an alert clears.
 - **A webhook that redirects to another path on the same server now shows as failed.** With a 301, 302 or 303 answer the message never arrived, but Pulse counted it as sent. Enter the final address.
 - **Renaming a Proxmox connection closes its open alerts and sends them again** under the new name. For a cluster, storage alerts stay open.
-- **Webhooks without a template now include `"event": "alert"`.** This matters only if your receiver rejects fields it does not know.
+- **Reminders and escalations now say so.** The heading or email subject starts with "Reminder" or "Escalated" instead of looking like a new alert. Update any filter that matches the start of a subject.
+- **Webhooks without a template now include `"event": "alert"` and a `"reason"`,** which is `new`, `reminder` or `escalation`. This matters only if your receiver rejects fields it does not know.
 - **Some alerts are worded differently.** For containers, "exited with code 137" replaces "is Exited (137) 4 minutes ago". TrueNAS alerts no longer contain HTML tags. Update any filter or automation that matches the old text.
 - **History charts may show gaps.** When storage, a disk or a machine stopped answering, Pulse often stored 0% or repeated the last value. It now leaves a gap. History from before the update keeps the old values until it expires.
 - **Patrol may report problems you have not seen before.** Its everyday checks name disks that failed their health test, ZFS pools that are degraded or faulted, and Kubernetes nodes that are not ready. The problem may be older than the update.
 - **Machines cloned from one image may now appear separately.** If the image already had the Pulse agent installed, Pulse could show the clones as one machine whose readings switched between them. Clones with different hostnames each get their own row once both have reported again.
 - **Port checks show faster response times.** Earlier times included about 250 ms of Pulse's own waiting.
+- **AI usage and cost figures may change.** Gemini's thinking now counts as output, so its figures can rise. For Gemini and OpenAI-compatible services, Pulse now prices cached input separately where it knows the price, so costs can fall. These are estimates, and what your provider charges has not changed.
 
 ### What moved in v6.12.0
 

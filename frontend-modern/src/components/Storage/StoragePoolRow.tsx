@@ -214,7 +214,14 @@ export const StoragePoolRow: Component<StoragePoolRowProps> = (props) => {
           )}
           data-storage-column="host"
         >
-          <span class={STORAGE_POOL_ROW_TEXT_TRUNCATE_CLASS} title={row().hostLabel}>
+          <span
+            class={
+              isPhoneLayout()
+                ? 'line-clamp-3 whitespace-normal wrap-anywhere leading-tight'
+                : STORAGE_POOL_ROW_TEXT_TRUNCATE_CLASS
+            }
+            title={row().hostLabel}
+          >
             {row().hostLabel}
           </span>
         </td>

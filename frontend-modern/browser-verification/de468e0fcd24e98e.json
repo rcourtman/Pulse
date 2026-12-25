@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "b5b380370aa1feb7c11664f2b85fcb891a506119",
+  "verified_at": "2026-12-25T06:06:47Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx": "174763b892475d60623e01c70d84ee48f40943e018fc3c9df6443975efd2f06a"
+  },
+  "routes": [
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 390,
+      "height": 1500
+    },
+    {
+      "width": 320,
+      "height": 1500
+    },
+    {
+      "width": 768,
+      "height": 1100
+    },
+    {
+      "width": 1440,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "Production frontend build of this change against a demo server built from ef7f654cc3, compared with main's frontend on the same server. 390 and 768 light, 320 dark, 1440 light and dark. No page errors and no sideways scroll.",
+    "390 light: West Production A, B and C read in full on two lines, and their rows stay 32px high. Main cut all three to the same text.",
+    "320 dark: the same names read in full on three lines, and one-line-state rows grow from 32px to 42px. Main cut all three to the same text.",
+    "768 and 1440: host names were already whole and stay on one line. Row heights do not change.",
+    "Longer names put into the cell by script: hv01.lab.example.internal fits at both phone widths. proxmox-datacenter-frankfurt-node-12 is still cut after three lines."
+  ],
+  "interactions": [
+    "At 390 and 320, tapped a pool's Host cell: its details opened. Tapped again: they closed."
+  ],
+  "browser": "Chromium 141.0.7390.37, phone emulation below 700px"
+}
