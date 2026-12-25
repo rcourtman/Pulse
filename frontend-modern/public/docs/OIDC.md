@@ -66,6 +66,27 @@ When creating an enabled OIDC provider, enabling a disabled provider, or changin
 
 > **Note**: `OIDC_*` does not override saved providers. Read [configuration sources](#configuration-sources) before editing a deployment-managed provider.
 
+### Where Pulse reads claims
+
+Pulse reads the username, email and groups claims from the ID token first. If a
+configured claim is absent there, Pulse asks the provider's userinfo endpoint
+once during that sign-in and takes only the absent claims from the answer.
+
+- A claim the ID token carries always wins, even when it is empty. An empty
+  groups list in the ID token means no groups, and userinfo cannot add any.
+- `email_verified` is taken from userinfo only together with the email address.
+- The answer must name the same `sub` as the ID token. A signed
+  (`application/jwt`) answer must also pass signature, issuer and client ID
+  checks.
+- If the endpoint fails, takes longer than 5 seconds or sends more than 1 MiB,
+  Pulse logs a warning and signs in with the ID token alone. Claims that are
+  still absent then count as absent: restrictions that need them refuse the
+  sign-in, and with **Group Role Mappings** set the user has no mapped roles
+  until a later sign-in succeeds in reading the groups.
+- Pulse does not ask when the ID token has every configured claim, when a blank
+  **Groups Claim** is the only one missing, or when the provider's discovery
+  document lists no userinfo endpoint.
+
 ### Access Control
 At sign-in, every non-empty list must match. Entries within one list are alternatives:
 - **Allowed Groups**: Match a group in the configured claim. The IdP must supply it; a `groups` scope is not universally supported. An empty group list skips only that check, and any domain and email restrictions still apply.
@@ -114,7 +135,7 @@ it has no effect on providers created through the UI or the SSO provider API.
 See [CONFIGURATION.md](CONFIGURATION.md).
 
 **How it works:**
-- On each login, Pulse reads the user's groups from the configured groups claim. If **Groups Claim** is blank, Pulse reads no groups and no mapping applies.
+- On each login, Pulse reads the user's groups from the configured groups claim, in the ID token or, if it is absent there, [from userinfo](#where-pulse-reads-claims). If **Groups Claim** is blank, Pulse reads no groups and no mapping applies.
 - **Settings → Security → Single Sign-On** warns on each enabled provider that has no group mapped to `admin`.
 - For each group that matches a mapping, the corresponding role is assigned.
 - Multiple groups can map to multiple roles (user gets all matching roles).
@@ -175,7 +196,7 @@ login, and it is not an access-revocation mechanism.
 **Allowed Groups**, **Allowed Domains** and **Allowed Emails** are checked at
 login; every non-empty restriction must pass. Group-role mappings are also
 applied at login. Refreshing a token does **not** re-evaluate those restrictions
-or group-role mappings. Removing someone from an IdP group therefore does not
+or group-role mappings, and does not read claims or userinfo again. Removing someone from an IdP group therefore does not
 prove that their existing Pulse session or role assignments have been revoked.
 
 Disabling or deleting a provider, or changing its issuer/client ID, likewise
@@ -263,7 +284,7 @@ URL** from the saved Pulse card and tick **ID tokens**. It must match exactly;
 do not use a wildcard, guessed ID or compatibility callback. Then follow the
 separate-session login and permission checks in Quick Start.
 
-> **Warning — group overage**: if a user belongs to more groups than Entra will fit in a token, Entra omits the `groups` claim entirely and sends a `_claim_names` / `_claim_sources` overage marker pointing at Microsoft Graph instead. Pulse does not follow that marker, so it sees the user as having no groups — and because a configured group-role mapping is authoritative, that login **clears** the user's role assignments instead of leaving them alone. Selecting **Groups assigned to the application** rather than **Security groups** in Token configuration keeps the claim small and avoids the overage. If the token still carries every security group after that, check the app registration **Manifest**: `groupMembershipClaims` must be exactly `"ApplicationGroup"`. A value like `"SecurityGroup, ApplicationGroup"` (left over from an earlier Token configuration choice) keeps emitting all security groups no matter what **Assignment required** is set to, so edit the manifest to drop `SecurityGroup`.
+> **Warning: group overage**: if a user belongs to more groups than Entra will fit in a token, Entra omits the `groups` claim entirely and sends a `_claim_names` / `_claim_sources` overage marker pointing at Microsoft Graph instead. Pulse does not follow that marker, and Entra's userinfo endpoint does not return groups either, so Pulse sees the user as having no groups, and because a configured group-role mapping is authoritative, that login **clears** the user's role assignments instead of leaving them alone. Selecting **Groups assigned to the application** rather than **Security groups** in Token configuration keeps the claim small and avoids the overage. If the token still carries every security group after that, check the app registration **Manifest**: `groupMembershipClaims` must be exactly `"ApplicationGroup"`. A value like `"SecurityGroup, ApplicationGroup"` (left over from an earlier Token configuration choice) keeps emitting all security groups no matter what **Assignment required** is set to, so edit the manifest to drop `SecurityGroup`.
 
 > **Note**: Plain SSO login, **Allowed Groups** gating, and group mapping to built-in roles work on every plan. Creating custom roles and manually managing user assignments require Pro or Business RBAC.
 
@@ -312,6 +333,7 @@ When Pulse fetches OIDC discovery, JWKS, token, or userinfo endpoints, downloads
 - **Blocked by default:** loopback (`127.0.0.0/8`, `::1`), link-local (`169.254.0.0/16`, `fe80::/10`), cloud metadata and credential endpoints (`169.254.169.254` and the rest of `169.254.169.0/24` and `169.254.170.0/24`, AWS `fd00:ec2::/64`, GCP `fd20:ce::254`, Alibaba `100.100.100.200`, Oracle `192.0.0.192`, Azure `168.63.129.16`, `metadata.google.internal`, `metadata.goog`), multicast, unspecified addresses (`0.0.0.0`, `::`), and IPv6 transition addresses embedding any blocked IPv4 destination.
 - **Same-origin redirects only:** every redirect hop is re-checked against the same IP policy and must keep the same scheme, host, and effective port (`redirects must stay on the same origin`). Configure the final `https://` issuer or metadata URL directly rather than relying on an `http://` to `https://` or cross-host redirect.
 - **15-second OIDC IdP request timeout:** OIDC discovery, JWKS key refresh, token exchange, and token refresh requests use a 15-second HTTP client timeout (matching the 15-second callback deadline) on both default and custom CA bundle clients. A stalled `jwks_uri` refresh times out instead of blocking later sign-ins until Pulse restarts.
+- **5-second userinfo timeout and 1 MiB cap:** the userinfo request has a shorter limit because sign-in continues without it. See [Where Pulse reads claims](#where-pulse-reads-claims).
 - **30-second SAML metadata fetch timeout and 1 MiB cap:** SAML IdP metadata downloads from **IdP Metadata URL** use a 30-second HTTP client timeout and read at most 1 MiB of XML.
 
 If your identity provider runs on the same machine as Pulse (for example in Docker or rootless Podman), a hostname resolving only to loopback or a link-local host gateway (such as `169.254.1.1`) is rejected by default. Where you can, reach the provider over a routable private LAN/VLAN or shared container-network address instead, and keep TLS verification enabled.

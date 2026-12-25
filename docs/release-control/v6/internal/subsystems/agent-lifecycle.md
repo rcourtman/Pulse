@@ -10890,6 +10890,9 @@ security-privacy contracts own the authoritative behavior and proof.
 The same separation holds when SSO login withdraws roles that a removed group
 role mapping had saved: only the human principal's role list changes, and no
 agent token, enrollment, command session, or report identity is touched.
+A sign-in that reads missing username, email or groups claims from the
+provider's userinfo endpoint is the same kind of change: it completes a human
+sign-in and never contacts, enrolls or authorizes an agent.
 
 ### Resource monitoring policy does not mutate agent lifecycle
 
