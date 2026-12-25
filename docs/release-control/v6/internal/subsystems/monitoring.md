@@ -2329,9 +2329,25 @@ A poll's copy of a connection shares its `ClusterEndpoints` list with the live
 config, which replication and other background polls read. `updateClusterEndpointStatus`
 changed that list in place without `m.mu`. It now builds a new list and swaps it in
 under `m.mu`. Endpoint discovery does the same: it normalises copies, publishes them
-under `m.mu`, and saves and redials from copies taken under it. Settings handlers
-edit connections under `config.Mu`, not `m.mu`, so that overlap is still open. Proof:
+under `m.mu`, and redials from copies taken under it. Proof:
 `monitor_pve_cluster_race_test.go`.
+
+### A poll saves its own finding, not its copy of the connections (25 December 2026)
+
+A settings edit is in `nodes.enc` before the monitor's list has it, and the reload that
+follows reads the file. A poll that found a port fallback, new cluster addresses or a
+duplicate connection used to save its whole older list, so a save landing in that gap
+undid the edit: a removed connection came back and an old token or address returned.
+`nodes.enc` is now the one owner. A poll changes it through
+`ConfigPersistence.UpdateNodesConfig`, which reads, changes and saves under the
+persistence lock that settings saves of the same directory also take. The poll writes
+only while the connection still has the address it polled, and keeps the connection
+address, guest link and certificate pin saved for each cluster member. It takes that
+lock without holding `m.mu` or `config.Mu`.
+
+Settings handlers still edit the in-memory list under `config.Mu` while polls use
+`m.mu`. The reload replaces that list from the file. Proof:
+`monitor_pve_settings_overlap_test.go`, `persistence_nodes_update_test.go`.
 
 ### Repeatable resource wiring publishes a complete binding once
 

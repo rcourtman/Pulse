@@ -461,10 +461,19 @@ func (m *Monitor) retryPVEPortFallback(ctx context.Context, instanceName string,
 		persistHost = parsed.Scheme + "://" + parsed.Host
 	}
 
-	var persistence *config.ConfigPersistence
-	var pveInstances []config.PVEInstance
-	var pbsInstances []config.PBSInstance
-	var pmgInstances []config.PMGInstance
+	// Settings may have moved the connection elsewhere since this poll began.
+	useFallback := func(instances []config.PVEInstance) bool {
+		for i := range instances {
+			if instances[i].Name == instanceName {
+				if instances[i].Host != primaryHost {
+					return false
+				}
+				instances[i].Host = persistHost
+				return true
+			}
+		}
+		return false
+	}
 
 	m.pveGuestPublicationMu.Lock()
 	m.mu.Lock()
@@ -476,26 +485,14 @@ func (m *Monitor) retryPVEPortFallback(ctx context.Context, instanceName string,
 
 	// Update in-memory config so subsequent polls build clients against the working port.
 	if m.config != nil {
-		for i := range m.config.PVEInstances {
-			if m.config.PVEInstances[i].Name == instanceName {
-				m.config.PVEInstances[i].Host = persistHost
-				break
-			}
-		}
-
-		pveInstances = append(pveInstances, m.config.PVEInstances...)
-		pbsInstances = append(pbsInstances, m.config.PBSInstances...)
-		pmgInstances = append(pmgInstances, m.config.PMGInstances...)
+		useFallback(m.config.PVEInstances)
 	}
-	persistence = m.persistence
 	m.mu.Unlock()
 	m.pveGuestPublicationMu.Unlock()
 
 	// Persist to disk so restarts keep the working endpoint.
-	if persistence != nil {
-		if err := persistence.SaveNodesConfig(pveInstances, pbsInstances, pmgInstances); err != nil {
-			log.Warn().Err(err).Str("instance", instanceName).Msg("Failed to persist fallback PVE host")
-		}
+	if err := m.updateSavedPVEInstances(useFallback); err != nil {
+		log.Warn().Err(err).Str("instance", instanceName).Msg("Failed to persist fallback PVE host")
 	}
 
 	log.Warn().
