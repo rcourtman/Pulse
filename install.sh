@@ -200,7 +200,9 @@ bytes_to_human() {
     local value="$bytes"
     local unit_index=0
 
+    # Division rounds down, so stay in MB below 10 GB: 1.9 GB is not "1GB".
     while (( value >= 1024 && unit_index < ${#units[@]} - 1 )); do
+        (( unit_index < 2 || value >= 10240 )) || break
         value=$((value / 1024))
         ((unit_index += 1))
     done
@@ -3602,6 +3604,18 @@ infer_release_from_archive_name() {
     return 1
 }
 
+# A local archive selects its own version, not the public update menu, which
+# needs GitHub. The ordinary checks on that version still apply.
+select_local_archive_release() {
+    [[ -n "$ARCHIVE_OVERRIDE" && -z "$FORCE_VERSION" ]] || return 0
+
+    ARCHIVE_OVERRIDE=$(resolve_archive_override "$ARCHIVE_OVERRIDE") || return 1
+    if ! FORCE_VERSION=$(infer_release_from_archive_name "$ARCHIVE_OVERRIDE"); then
+        print_error "Cannot determine the archive version. Keep its original filename or supply a matching --version. Existing installation is unchanged."
+        return 1
+    fi
+}
+
 detect_pulse_architecture() {
     local raw_arch="${1:-$(uname -m)}"
 
@@ -6048,16 +6062,8 @@ main() {
                 fi
                 return 1
             fi
-            if [[ -z "$FORCE_VERSION" ]]; then
-                # The documented local-archive path selects its own version,
-                # not the public update menu. Keep the ordinary version check.
-                ARCHIVE_OVERRIDE=$(resolve_archive_override "$ARCHIVE_OVERRIDE") || return 1
-                if ! FORCE_VERSION=$(infer_release_from_archive_name "$ARCHIVE_OVERRIDE"); then
-                    print_error "Cannot determine the archive version. Keep its original filename or supply a matching --version. Existing installation is unchanged."
-                    return 1
-                fi
-            fi
         fi
+        select_local_archive_release || return 1
         # If building from source was requested, skip the update prompt
         if [[ "$BUILD_FROM_SOURCE" == "true" ]]; then
             preflight_systemd_service_installation || return 1
