@@ -27,6 +27,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/aicontracts"
 	"github.com/rs/zerolog/log"
@@ -2486,7 +2487,7 @@ func patrolPhysicalDiskRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 				model:         strings.TrimSpace(r.PhysicalDisk.Model),
 				health:        health,
 				status:        status,
-				wearout:       r.PhysicalDisk.Wearout,
+				wearout:       patrolReportedWearout(r.PhysicalDisk.Wearout, r.PhysicalDisk.DiskType),
 				temperature:   tools.SplitDiskTemperature(r.PhysicalDisk.Temperature, r.PhysicalDisk.Collection),
 				smartEvidence: unifiedPhysicalDiskSMARTIssueParts(r.PhysicalDisk.SMART),
 			}
@@ -2529,7 +2530,7 @@ func patrolPhysicalDiskRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 			model:         strings.TrimSpace(d.Model),
 			health:        health,
 			status:        status,
-			wearout:       d.Wearout,
+			wearout:       patrolReportedWearout(d.Wearout, d.Type),
 			temperature:   tools.SplitDiskTemperature(d.Temperature, d.Collection),
 			smartEvidence: modelPhysicalDiskSMARTIssueParts(d.SmartAttributes),
 		}
@@ -2537,6 +2538,14 @@ func patrolPhysicalDiskRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+// patrolReportedWearout leaves out the 0 of a disk that doesn't measure wear.
+func patrolReportedWearout(wearout int, diskType string) int {
+	if !storagehealth.WearoutReported(wearout, diskType) {
+		return unifiedresources.WearoutUnreported
+	}
+	return wearout
 }
 
 func patrolPhysicalDiskHealthIssue(row patrolPhysicalDiskRow) bool {
