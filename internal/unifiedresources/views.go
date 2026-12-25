@@ -207,6 +207,17 @@ func (v VMView) RuntimeStatus() string {
 	if v.r.VirtualMachine != nil {
 		return strings.TrimSpace(v.r.VirtualMachine.RuntimeState)
 	}
+	if v.r.VMware != nil {
+		// A triggered alarm makes the row a warning; the machine still runs.
+		switch strings.ToUpper(strings.TrimSpace(v.r.VMware.PowerState)) {
+		case "POWERED_ON":
+			return "running"
+		case "POWERED_OFF":
+			return "stopped"
+		case "SUSPENDED":
+			return "suspended"
+		}
+	}
 	return ""
 }
 

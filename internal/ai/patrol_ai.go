@@ -1741,7 +1741,10 @@ type patrolGuestInventoryRow struct {
 	vmid                      int
 	ip                        string
 	lastBackup                time.Time
-	reachable                 string
+	// backupsUnseen marks a guest of a platform whose backups Pulse does not
+	// read, so an empty lastBackup is not evidence that it was never backed up.
+	backupsUnseen bool
+	reachable     string
 }
 
 type patrolPBSDatastoreRow struct {
@@ -1897,20 +1900,21 @@ func patrolGuestInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool
 			observation, hasMemory := vmv.MemoryObservation()
 			_, hasProxmox := vmv.SourceStatus(unifiedresources.SourceProxmox)
 			guests = append(guests, patrolGuestInventoryRow{
-				id:         vmv.ID(),
-				name:       vmv.Name(),
-				gType:      "VM",
-				node:       vmv.Node(),
-				status:     patrolGuestRuntimeStatus(vmv.RuntimeStatus(), vmv.Status()),
-				cpu:        vmv.CPUPercent(),
-				mem:        vmv.MemoryPercent(),
-				memory:     readPatrolGuestMemory(vmv.MemoryPercent(), observation, hasMemory, unifiedresources.GuestMemoryKindFor(hasProxmox || vmv.VMID() > 0, false)),
-				disk:       vmv.DiskPercent(),
-				instance:   vmv.Instance(),
-				vmid:       vmv.VMID(),
-				ip:         patrolFirstIP(vmv.IPAddresses()),
-				lastBackup: vmv.LastBackup(),
-				reachable:  formatReachable(reachableFromIntel(gi)),
+				id:            vmv.ID(),
+				name:          vmv.Name(),
+				gType:         "VM",
+				node:          vmv.Node(),
+				status:        patrolGuestRuntimeStatus(vmv.RuntimeStatus(), vmv.Status()),
+				cpu:           vmv.CPUPercent(),
+				mem:           vmv.MemoryPercent(),
+				memory:        readPatrolGuestMemory(vmv.MemoryPercent(), observation, hasMemory, unifiedresources.GuestMemoryKindFor(hasProxmox || vmv.VMID() > 0, false)),
+				disk:          vmv.DiskPercent(),
+				instance:      vmv.Instance(),
+				vmid:          vmv.VMID(),
+				ip:            patrolFirstIP(vmv.IPAddresses()),
+				lastBackup:    vmv.LastBackup(),
+				backupsUnseen: !hasProxmox && vmv.VMID() == 0,
+				reachable:     formatReachable(reachableFromIntel(gi)),
 			})
 		}
 		for _, ctv := range rs.Containers() {
@@ -1921,20 +1925,21 @@ func patrolGuestInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool
 			observation, hasMemory := ctv.MemoryObservation()
 			_, hasProxmox := ctv.SourceStatus(unifiedresources.SourceProxmox)
 			guests = append(guests, patrolGuestInventoryRow{
-				id:         ctv.ID(),
-				name:       ctv.Name(),
-				gType:      "Container",
-				node:       ctv.Node(),
-				status:     patrolGuestRuntimeStatus(ctv.RuntimeStatus(), ctv.Status()),
-				cpu:        ctv.CPUPercent(),
-				mem:        ctv.MemoryPercent(),
-				memory:     readPatrolGuestMemory(ctv.MemoryPercent(), observation, hasMemory, unifiedresources.GuestMemoryKindFor(hasProxmox || ctv.VMID() > 0, true)),
-				disk:       ctv.DiskPercent(),
-				instance:   ctv.Instance(),
-				vmid:       ctv.VMID(),
-				ip:         patrolFirstIP(ctv.IPAddresses()),
-				lastBackup: ctv.LastBackup(),
-				reachable:  formatReachable(reachableFromIntel(gi)),
+				id:            ctv.ID(),
+				name:          ctv.Name(),
+				gType:         "Container",
+				node:          ctv.Node(),
+				status:        patrolGuestRuntimeStatus(ctv.RuntimeStatus(), ctv.Status()),
+				cpu:           ctv.CPUPercent(),
+				mem:           ctv.MemoryPercent(),
+				memory:        readPatrolGuestMemory(ctv.MemoryPercent(), observation, hasMemory, unifiedresources.GuestMemoryKindFor(hasProxmox || ctv.VMID() > 0, true)),
+				disk:          ctv.DiskPercent(),
+				instance:      ctv.Instance(),
+				vmid:          ctv.VMID(),
+				ip:            patrolFirstIP(ctv.IPAddresses()),
+				lastBackup:    ctv.LastBackup(),
+				backupsUnseen: !hasProxmox && ctv.VMID() == 0,
+				reachable:     formatReachable(reachableFromIntel(gi)),
 			})
 		}
 		return guests
@@ -2766,7 +2771,9 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 			sb.WriteString("|------|-------------|------|------|-----|-----|------|--------|-----------|-------------|\n")
 			for _, g := range guests {
 				backup := "never"
-				if !g.lastBackup.IsZero() {
+				if g.backupsUnseen {
+					backup = "unknown (Pulse does not read this platform's backups)"
+				} else if !g.lastBackup.IsZero() {
 					backup = seedFormatTimeAgo(now, g.lastBackup)
 				}
 				sb.WriteString(fmt.Sprintf("| %s | %s | %s | %s | %.0f%% | %s | %s | %s | %s | %s |\n",

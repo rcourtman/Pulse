@@ -455,7 +455,7 @@ func triageBackupChecksState(snap patrolRuntimeState, scopedSet map[string]bool)
 	flags := make([]TriageFlag, 0)
 	now := time.Now()
 	for _, guest := range patrolGuestInventoryRows(snap, scopedSet, nil) {
-		if !strings.EqualFold(guest.status, "running") {
+		if guest.backupsUnseen || !strings.EqualFold(guest.status, "running") {
 			continue
 		}
 		resourceType := "system-container"
