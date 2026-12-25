@@ -68,7 +68,10 @@ type WebhookPayloadData struct {
 	AckUser      string
 
 	// Event context (alert vs resolved)
-	Event         string // "alert" or "resolved"
+	Event string // "alert" or "resolved"
+	// Reason says why a firing goes out: "new", "reminder" or "escalation". It
+	// is empty when the alert resolves. A group with a new alert in it is "new".
+	Reason        string
 	ResolvedAt    string // RFC3339 timestamp when alert was resolved
 	ResolvedAtISO string // Same as ResolvedAt (alias for template consistency)
 	// NotRecovered marks a resolved notification in which at least one close

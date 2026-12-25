@@ -199,6 +199,16 @@ func receiptInCooldown(record notificationRecord, alert *alerts.Alert, cooldown 
 // manager mutex. SQLite is authoritative for durable delivery; the map is only
 // the queue-less fallback. Read failures never establish successful delivery.
 func (n *NotificationManager) destinationInCooldown(alert *alerts.Alert, destination string, cooldown time.Duration) bool {
+	record, exists, err := n.deliveryRecord(alert, destination)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to read notification cooldown evidence")
+		return false
+	}
+	return exists && receiptInCooldown(record, alert, cooldown)
+}
+
+// deliveryRecord is the last message about this alert that reached the destination.
+func (n *NotificationManager) deliveryRecord(alert *alerts.Alert, destination string) (notificationRecord, bool, error) {
 	key := notificationDeliveryReceiptKey(alert, destination)
 	n.mu.RLock()
 	record, exists := n.deliveryCooldown[key]
@@ -207,19 +217,10 @@ func (n *NotificationManager) destinationInCooldown(alert *alerts.Alert, destina
 		record, exists = n.lastNotified[alert.ID]
 	}
 	n.mu.RUnlock()
-	if key == "" {
-		return exists && receiptInCooldown(record, alert, cooldown)
+	if key == "" || queue == nil {
+		return record, exists, nil
 	}
-	if queue != nil {
-		var err error
-		record, exists, err = queue.deliveryReceipt(alert, destination)
-		if err != nil {
-			log.Error().Err(err).Msg("Failed to read notification cooldown evidence")
-			return false
-		}
-	}
-
-	return exists && receiptInCooldown(record, alert, cooldown)
+	return queue.deliveryReceipt(alert, destination)
 }
 
 // ReachedEveryDestination reports whether every destination that a new message

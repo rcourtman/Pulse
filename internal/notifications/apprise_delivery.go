@@ -74,10 +74,11 @@ func buildApprisePayload(alertList []*alerts.Alert, publicURL string) (string, s
 	if len(validAlerts) > 1 {
 		title = fmt.Sprintf("Pulse alerts (%d)", len(validAlerts))
 	}
+	title = reasonPrefix(groupReason(validAlerts)) + title
 
 	var bodyBuilder strings.Builder
 	for _, alert := range validAlerts {
-		bodyBuilder.WriteString(fmt.Sprintf("[%s] %s\n", strings.ToUpper(string(alert.Level)), alert.ResourceName))
+		bodyBuilder.WriteString(fmt.Sprintf("[%s] %s\n", strings.ToUpper(string(alert.Level)), labelledName(alert.ResourceName, alert)))
 		if alert.Message != "" {
 			bodyBuilder.WriteString(alert.Message + "\n")
 		}

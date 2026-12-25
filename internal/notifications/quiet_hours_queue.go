@@ -339,6 +339,9 @@ func (nq *NotificationQueue) enqueueHeldFiring(notif *QueuedNotification) error 
 				if incoming.LastSeen.Before(held.LastSeen) {
 					continue
 				}
+				if incoming.NotificationReason == "" {
+					incoming.NotificationReason = held.NotificationReason
+				}
 				batch[i] = incoming
 				if err := nq.rewritePendingAlertsLocked(id, notif.DestinationID, batch); err != nil {
 					return fmt.Errorf("refresh held notification: %w", err)

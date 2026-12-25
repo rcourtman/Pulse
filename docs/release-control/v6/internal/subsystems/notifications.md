@@ -2898,7 +2898,7 @@ receiver can open a ticket under the first alert's ID keeps the arrival order
 (`firstAlertNamesIncident`: PagerDuty, HaloPSA, ConnectWise and custom
 templates that use `{{.ID}}`). Only its level is the highest in the group. Apprise says each alert's message once and shows
 a reading only where there is one. A grouped email counts its alerts without
-calling them new, because a reminder or escalation uses the same email.
+calling them new. It marks the ones that are not.
 Proof: `internal/notifications/group_wording_test.go`.
 
 ### Custom templates get real line breaks and every payload names its event (25 December 2026)
@@ -2923,3 +2923,21 @@ alerts. ntfy leaves out `View in Pulse` when there is no public URL. A PagerDuty
 **Test** with the built-in format sends the resolve for the incident it opened
 in the same request and reports a failure if PagerDuty refuses it. A custom
 template is sent once. Proof: `internal/notifications/group_wording_test.go`.
+
+### Reminders and escalations say what they are (25 December 2026)
+
+`alertsWithReason` labels each firing just before it is sent. An escalation is
+marked when it is dispatched, and `NotificationReason` keeps that mark in the
+queue. Any other firing is a reminder only when the delivery receipt shows that
+this destination already heard about the same occurrence at that level or a
+higher one. A first message that failed or waited is therefore never called a
+reminder, and a rise in level is news. A repeat of the last escalation level is a
+reminder where the destination heard about the alert.
+
+Built-in headings, email subjects and Apprise titles get a prefix, and lists mark
+each alert that is not new. HaloPSA and ConnectWise keep their summary, because
+ticket rules match it, and say it in the description. PagerDuty keeps its summary
+and carries `reason` in its custom details. Webhook fields are only added:
+`reason` for the message and `notificationReason` for each alert in the default
+payload. `event` stays `alert`, and `{{.Message}}` in a custom template does not
+change. Proof: `internal/notifications/notice_reason_test.go`.

@@ -240,8 +240,9 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 
 	alertType := alertTypeDisplay(alert.Type)
 
-	subject = fmt.Sprintf("%s %s: %s on %s",
-		branding.effectiveSubjectPrefix(), titleCase(string(level)), boundEmailSubjectLabel(emailSubjectLabel(alertType)), emailSubjectIdentities([]*alerts.Alert{alert}))
+	reason := alertReason(alert)
+	subject = fmt.Sprintf("%s %s%s: %s on %s",
+		branding.effectiveSubjectPrefix(), reasonPrefix(reason), titleCase(string(level)), boundEmailSubjectLabel(emailSubjectLabel(alertType)), emailSubjectIdentities([]*alerts.Alert{alert}))
 
 	escapedLevel := html.EscapeString(string(level))
 	escapedResourceName := html.EscapeString(alert.ResourceName)
@@ -269,6 +270,13 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 	)
 	if !showsReading(alert) {
 		metricsHTML = ""
+	}
+
+	reasonHTML, reasonText := "", ""
+	if sentence := reasonSentence(reason); sentence != "" {
+		reasonHTML = fmt.Sprintf(`
+                <div style="margin-top: 10px;">%s</div>`, sentence)
+		reasonText = sentence + "\n\n"
 	}
 
 	htmlBody = fmt.Sprintf(`<!DOCTYPE html>
@@ -314,9 +322,9 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
         </div>
         <div class="content">
             <div class="alert-box">
-                <div class="alert-level">%s Alert</div>
+                <div class="alert-level">%s%s Alert</div>
                 <div class="alert-resource">%s</div>
-                <div>%s</div>
+                <div>%s</div>%s
             </div>
             %s
             
@@ -352,9 +360,10 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 </html>`,
 		levelBg, levelColor, levelColor,
 		escapedBrandName,
-		escapedLevel,
+		reasonPrefix(reason), escapedLevel,
 		escapedResourceName,
 		escapedMessage,
+		reasonHTML,
 		metricsHTML,
 		escapedAlertType,
 		escapedNode,
@@ -368,9 +377,9 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 	if !showsReading(alert) {
 		textBody = fmt.Sprintf(`%s ALERT
 
-%s ALERT: %s
+%s%s ALERT: %s
 
-Resource: %s
+%sResource: %s
 Type: %s
 Message: %s
 
@@ -383,8 +392,9 @@ Details:
 This is an automated notification from %s.
 %s`,
 			strings.ToUpper(brandName),
-			strings.ToUpper(string(level)),
+			reasonPrefix(reason), strings.ToUpper(string(level)),
 			alert.ResourceName,
+			reasonText,
 			alert.ResourceName,
 			alertType,
 			alert.Message,
@@ -400,9 +410,9 @@ This is an automated notification from %s.
 
 	textBody = fmt.Sprintf(`%s ALERT
 
-%s ALERT: %s
+%s%s ALERT: %s
 
-Resource: %s
+%sResource: %s
 Type: %s
 Current Value: %s (Threshold: %s)
 Message: %s
@@ -416,8 +426,9 @@ Details:
 This is an automated notification from %s.
 %s`,
 		strings.ToUpper(brandName),
-		strings.ToUpper(string(level)),
+		reasonPrefix(reason), strings.ToUpper(string(level)),
 		alert.ResourceName,
+		reasonText,
 		alert.ResourceName,
 		alertType,
 		currentValue,
@@ -478,7 +489,7 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
 	if info > 0 {
 		severityParts = append(severityParts, fmt.Sprintf("%d Info", info))
 	}
-	subject = fmt.Sprintf("%s %s alert%s", branding.effectiveSubjectPrefix(), strings.Join(severityParts, ", "), pluralize(len(alertList)))
+	subject = fmt.Sprintf("%s %s%s alert%s", branding.effectiveSubjectPrefix(), reasonPrefix(groupReason(alertList)), strings.Join(severityParts, ", "), pluralize(len(alertList)))
 	if identities := emailSubjectIdentities(alertList); identities != "" {
 		subject += ": " + identities
 	}
@@ -503,6 +514,9 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
 		escapedType := html.EscapeString(alertTypeDisplay(alert.Type))
 		escapedNode := html.EscapeString(alertNodeDisplay(alert))
 		escapedLevel := html.EscapeString(string(level))
+		if reason := alertReason(alert); reason != reasonNew {
+			escapedLevel += fmt.Sprintf(`<div style="color: #666; font-weight: 400;">%s</div>`, reason)
+		}
 		currentValue, thresholdValue := alertReading(alert)
 		escapedDuration := html.EscapeString(formatDuration(time.Since(alert.StartTime)))
 		escapedDetail := escapedType + " on " + escapedNode
@@ -533,7 +547,7 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
                         </div>
                     </td>
                     <td style="padding: 12px; border-bottom: 1px solid #e9ecef; text-align: center;">
-                        <span style="color: %s; font-weight: 500; text-transform: uppercase; font-size: 12px;">%s</span>
+                        <div style="color: %s; font-weight: 500; text-transform: uppercase; font-size: 12px;">%s</div>
                     </td>
                     <td style="padding: 12px; border-bottom: 1px solid #e9ecef; text-align: right;">
                         %s
@@ -670,7 +684,7 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
 
 	for i, alert := range alertList {
 		level := alerts.NormalizeAlertLevel(alert.Level)
-		textBuilder.WriteString(fmt.Sprintf("\n%d. %s\n", i+1, alert.ResourceName))
+		textBuilder.WriteString(fmt.Sprintf("\n%d. %s\n", i+1, labelledName(alert.ResourceName, alert)))
 		textBuilder.WriteString(fmt.Sprintf("   Level: %s | Type: %s\n", strings.ToUpper(string(level)), alertTypeDisplay(alert.Type)))
 		if showsReading(alert) {
 			value, threshold := alertReading(alert)

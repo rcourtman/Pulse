@@ -644,6 +644,13 @@ temperature, send reminders. Other alerts, such as a degraded RAID array or a ho
 that is offline, are sent once when they start and again if they turn critical. To
 hear about those more than once, add levels under **Alert escalation**.
 
+A repeat says what it is. Its heading or subject starts with **Reminder** when that
+destination already got a message about the alert, and with **Escalated** when an
+escalation level sent it. An alert that became more serious since the last message
+has neither, because that is news. A group that contains a new alert keeps its
+normal heading and marks the older alerts in its list. PagerDuty and webhooks
+carry a `reason` field instead.
+
 In **Alerts → Schedule → Alert escalation**, each level checks its selected
 destinations and warns when a level would not deliver, including legacy
 channel targets with no configured destinations, levels whose selected

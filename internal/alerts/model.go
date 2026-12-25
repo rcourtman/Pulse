@@ -191,6 +191,9 @@ type Alert struct {
 	// after the previous one. Delivery measures its own cooldown from when a
 	// message went out, which is later, and would drop it. Never saved.
 	Reminder bool `json:"-"`
+	// NotificationReason is set only on the copies that notifications send or
+	// queue: "reminder" or "escalation". It is empty for a new alert.
+	NotificationReason string `json:"notificationReason,omitempty"`
 }
 
 // lastObservedAt is when the alert's condition was last evaluated. A

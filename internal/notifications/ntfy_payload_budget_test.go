@@ -146,7 +146,7 @@ func TestNtfySmallBodiesUnchanged(t *testing.T) {
 	}
 	got := <-receipts
 	for _, a := range list[1:] {
-		if !strings.Contains(string(got.body), groupedWebhookAlertLine(a)) {
+		if !strings.Contains(string(got.body), groupedWebhookAlertLine(a, false)) {
 			t.Errorf("small grouped body dropped %q", a.ResourceName)
 		}
 	}
