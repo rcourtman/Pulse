@@ -9,6 +9,7 @@ import {
   getAvailabilityTargetKindInfo,
   normalizeAvailabilityTargetKind,
 } from '@/utils/availabilityTargetKinds';
+import { getAvailabilityProbeEndpointLabel } from '@/utils/availabilityProbePresentation';
 import { getStandaloneResourceStatusIndicator } from '@/features/standalone/standalonePageModel';
 import {
   PROBE_AGENT_STALE_LABEL,
@@ -147,14 +148,8 @@ export function getAvailabilityTargetAddressLabel(target: AvailabilityTarget): s
     if (secs % 60 === 0) return `Every ${secs / 60}m`;
     return `Every ${secs}s`;
   }
-  if (target.protocol === 'http') {
-    const path = target.path?.trim();
-    if (path && !target.address.endsWith(path)) {
-      const normalizedAddress = target.address.replace(/\/+$/, '');
-      const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-      return `${normalizedAddress}${normalizedPath}`;
-    }
-    return target.address;
+  if (target.protocol === 'http' || target.protocol === 'https') {
+    return getAvailabilityProbeEndpointLabel(target);
   }
   if (target.protocol === 'dns') {
     const query = target.dns?.queryName?.trim();

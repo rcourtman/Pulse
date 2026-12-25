@@ -125,12 +125,32 @@ describe('availabilitySettingsModel', () => {
     expect(getAvailabilityTargetAddressLabel(target())).toBe('mqtt.local:1883');
     expect(
       getAvailabilityTargetAddressLabel(
-        target({ protocol: 'http', address: 'http://sensor.local', path: '/health' }),
+        target({
+          protocol: 'http',
+          address: 'http://sensor.local',
+          path: '/health',
+          port: undefined,
+        }),
       ),
     ).toBe('http://sensor.local/health');
     expect(
       getAvailabilityTargetAddressLabel(
-        target({ protocol: 'http', address: 'http://sensor.local/', path: '/health' }),
+        target({
+          protocol: 'https',
+          address: 'https://sensor.local',
+          path: '/health',
+          port: 8443,
+        }),
+      ),
+    ).toBe('https://sensor.local:8443/health');
+    expect(
+      getAvailabilityTargetAddressLabel(
+        target({
+          protocol: 'http',
+          address: 'http://sensor.local/',
+          path: '/health',
+          port: undefined,
+        }),
       ),
     ).toBe('http://sensor.local/health');
     expect(getAvailabilityTargetMethodLabel(target({ protocol: 'icmp', port: undefined }))).toBe(
