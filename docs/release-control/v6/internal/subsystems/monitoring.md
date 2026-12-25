@@ -3808,6 +3808,23 @@ expiry keeps its existing whole-host RAID clear.
 `internal/alerts/host_raid_lifecycle_test.go` pins the confirmation, the held
 incomplete/legacy path, partial retirement and re-raising on return.
 
+### A renamed machine keeps its alerts
+
+A report under a new hostname with the machine ID and token of an existing
+record first gets a forked identity, because a cloned machine looks the same
+(#1584). `internal/monitoring/host_rename.go` keeps the alerts in one place
+until that is settled. The fork raises no alerts of its own while the old name
+is still on time, continues the old record's alerts once the old name has missed
+three reports, and the old record going quiet raises no offline alert while the
+fork reports. When the fork heals back (#1667) the identity stays the same, so
+its alerts stay open and take the new name. Only the retired fork's alerts close.
+
+A base record that still reports more than one health window after the fork
+appeared is a second machine. Both then alert on their own, and the fork no
+longer takes over the other's identity when that machine dies.
+`internal/monitoring/host_rename_alerts_test.go` pins the rename, a new problem
+during it and the clone.
+
 ### Kubernetes inventories close alerts
 
 After each resource publication `closeAlertsOfGoneKubernetesObjects` gives the

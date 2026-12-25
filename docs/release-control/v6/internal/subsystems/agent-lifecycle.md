@@ -1917,6 +1917,15 @@ servers ignore them. `TestCollectContainersNamesTheOnesItCouldNotRead`,
 `TestSwarmReportSaysWhenServicesCouldNotBeRead` and
 `TestAgent_collectUnraidStorage_GuardsAndErrors` pin them.
 
+### Renamed machines
+
+An agent that reports under a new hostname with the machine ID and token of an
+existing record keeps that record's identity once the old hostname has gone
+quiet for three health windows. The old record then goes on under the new name
+instead of being removed, so its alerts carry over. If the old hostname kept
+reporting next to the new one, they are two machines and their identities never
+merge, also not when one of them stops.
+
 ### Portable installer lifecycle ownership
 
 The shared shell installer lifecycle directory (outside the least-privilege

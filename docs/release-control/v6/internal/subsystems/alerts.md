@@ -3432,6 +3432,12 @@ alert open.
 Proof: `internal/monitoring/removed_connection_alert_test.go` and
 `internal/alerts/removed_connection_alerts_test.go`.
 
+### An open agent alert follows a rename
+
+Each breaching reading of an agent metric also refreshes the open alert's
+`ResourceName` and `Node`, so reminders and the recovery name the machine as it
+is called now. Monitoring decides when a new name is the same machine.
+
 ### Alerts of Kubernetes objects that are gone close
 
 A pod or node that left its cluster is never evaluated again, so its alert used

@@ -440,6 +440,10 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 		existingAlert.Value = value
 		existingAlert.Threshold = spec.MetricThreshold.Trigger
 		existingAlert.Level = level
+		if resourceType == "agent" && resourceName != "" {
+			// The machine can have been renamed since the alert opened.
+			existingAlert.ResourceName, existingAlert.Node = resourceName, node
+		}
 		if dn := m.resolveNodeDisplayName(existingAlert.Instance, existingAlert.Node); dn != "" {
 			existingAlert.NodeDisplayName = dn
 		}

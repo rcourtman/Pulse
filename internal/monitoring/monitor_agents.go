@@ -3756,7 +3756,9 @@ func (m *Monitor) removeSupersededHostRecord(staleID, replacementID, reason stri
 			log.Warn().Err(err).Str("staleHostID", staleID).Msg("Failed to remove superseded host continuity entry")
 		}
 	}
-	if m.alertManager != nil {
+	if m.alertManager != nil && staleID != replacementID {
+		// Otherwise the same identity goes on under another name, and its next
+		// report keeps or closes its alerts.
 		m.alertManager.HandleHostRemoved(removed)
 		m.SyncAlertState()
 	}
@@ -3947,7 +3949,10 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 			// rename, not a clone, so heal back to the base identity that
 			// workload modules still report under (#1667).
 			if boundID != baseIdentifier {
-				if stale, ok := hostRenameHealSource(existingHostModels, baseIdentifier, tokenID, strings.TrimSpace(report.Host.MachineID), hostname, receivedAt); ok {
+				fork, noted := m.hostForkOf(boundID, baseIdentifier)
+				if stale, ok := hostRenameHealSource(existingHostModels, baseIdentifier, tokenID, strings.TrimSpace(report.Host.MachineID), hostname, receivedAt); ok &&
+					(!noted || !fork.clonedFrom(stale.LastSeen, stale.IntervalSeconds)) {
+					m.forgetHostFork(boundID)
 					m.removeSupersededHostRecord(stale.ID, baseIdentifier, "Superseded stale pre-rename host record to heal forked identity")
 					m.removeSupersededHostRecord(boundID, baseIdentifier, "Retired forked host identity after rename heal")
 					m.mu.Lock()
@@ -4627,7 +4632,10 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	}
 
 	if m.alertManager != nil {
-		m.alertManager.CheckHost(host)
+		m.noteHostFork(host.ID, baseIdentifier, receivedAt)
+		if alertHost, judged := m.hostForAlerts(host, baseIdentifier, receivedAt); judged {
+			m.alertManager.CheckHost(alertHost)
+		}
 	}
 
 	// Record host-agent metrics for sparkline charts.
@@ -6303,6 +6311,7 @@ func (m *Monitor) evaluateHostAgents(now time.Time) {
 		return sharedSystemAlertCorrelationForHostLazy(host, nodes)
 	}
 	liveHostIDs := make(map[string]struct{}, len(hosts))
+	renamedHosts := m.renamedHostIDs(hosts)
 	resourceRefreshNeeded := false
 	for _, host := range hosts {
 		liveHostIDs[host.ID] = struct{}{}
@@ -6348,7 +6357,7 @@ func (m *Monitor) evaluateHostAgents(now time.Time) {
 			} else {
 				hostCopy.Status = "offline"
 			}
-			if m.alertManager != nil {
+			if _, renamed := renamedHosts[host.ID]; m.alertManager != nil && !renamed {
 				m.alertManager.HandleHostOfflineWithCorrelation(
 					hostCopy,
 					offlineCorrelation(hostCopy),
