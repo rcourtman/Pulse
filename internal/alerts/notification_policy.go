@@ -944,6 +944,10 @@ func (m *Manager) ShouldSuppressResolvedNotification(alert *Alert) bool {
 		return true
 	}
 
+	// The firing may have been held until an end that has since been moved.
+	if held, _ := m.shouldSuppressNotificationWithDiagnostics(alert, &diagnostics); !held {
+		clearQuietHoursNotificationReplay(alert)
+	}
 	return false
 }
 

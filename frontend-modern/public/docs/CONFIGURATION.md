@@ -976,7 +976,8 @@ the night must be quiet. The configured end minute is included: an end of
 `06:00` remains quiet through `06:00:59`.
 
 Eligible queued notifications are held for re-evaluation when the quiet period
-ends. This is not a promise to send every held item at that instant: current
+ends, or within seconds when you turn quiet hours off or change them. This is
+not a promise to send every held item at that instant: current
 alert state, destination settings, other policies and provider failures still
 matter. Use [Recent delivery activity](TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing)
 to distinguish a quiet-hours hold from a failed delivery; a settings Test skips

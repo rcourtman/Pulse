@@ -323,13 +323,13 @@ func (m *Monitor) handleResolvedAlert(resolvedAlert *alerts.ResolvedAlert) {
 	if m.notificationMgr != nil {
 		m.notificationMgr.CancelResolvedAlert(resolvedAlert.Alert)
 		if m.notificationMgr.GetNotifyOnResolve() {
-			if m.alertManager != nil && m.alertManager.ShouldSuppressResolvedNotification(resolvedAlert.Alert) {
+			snapshot := &alerts.ResolvedAlert{Alert: resolvedAlert.Alert.Clone(), ResolvedTime: resolvedAlert.ResolvedTime}
+			if m.alertManager != nil && m.alertManager.ShouldSuppressResolvedNotification(snapshot.Alert) {
 				log.Info().Str("alertID", alertID).Msg("Resolved notification suppressed by alert policy")
 			} else {
 				// Only occurrence/destination receipts establish who saw the
 				// firing. A pending retry or lost in-memory cooldown marker
 				// after restart must not suppress recovery for other recipients.
-				snapshot := &alerts.ResolvedAlert{Alert: resolvedAlert.Alert.Clone(), ResolvedTime: resolvedAlert.ResolvedTime}
 				m.notificationProducers.start(func() { m.notificationMgr.SendResolvedAlert(snapshot) })
 			}
 		} else {

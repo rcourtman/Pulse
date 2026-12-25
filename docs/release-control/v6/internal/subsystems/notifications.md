@@ -948,8 +948,12 @@ and makes no provider attempt. Due-time refresh prevents stale worker snapshots
 from repeatedly postponing or claiming a now-held row. Actual retries retain
 the existing claim/cancellation gates and provider enabled checks.
 
-This does not accelerate a future stored deadline after a schedule edit; the
-current rule is applied at the next admitted wake. It does not change initial
+Saving the schedule makes held rows due (`RecheckHeldNotifications`), so quiet
+hours that were turned off or moved let go of them within seconds. The queue
+applies the current rule and holds again what is still quiet. Only rows with the
+`quiet-hours-replay` method are woken, so retries and rate holds keep their time.
+
+This does not change initial
 target selection, mutable recovery tag admission, acknowledgement semantics,
 operator retry budgets or at-least-once delivery after an interrupted send.
 

@@ -15,6 +15,36 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// quietHoursReplayMethod marks a row that waits for the end of quiet hours. It is
+// scheduling metadata, not the HTTP method.
+const quietHoursReplayMethod = "quiet-hours-replay"
+
+func (nq *NotificationQueue) wake() {
+	select {
+	case nq.notifyChan <- struct{}{}:
+	default:
+	}
+}
+
+// recheckHeld makes held rows due, so the next pass applies the current rule.
+func (nq *NotificationQueue) recheckHeld() error {
+	if nq == nil {
+		return nil
+	}
+	now := time.Now().Unix()
+	nq.mu.Lock()
+	result, err := nq.db.Exec(`UPDATE notification_queue SET next_retry_at = ?
+  WHERE status = 'pending' AND method = ? AND next_retry_at > ?`, now, quietHoursReplayMethod, now)
+	nq.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if count, _ := result.RowsAffected(); count > 0 {
+		nq.wake()
+	}
+	return nil
+}
+
 // prepareQuietHoursDelivery runs under the original batch's delivery gates,
 // before claiming a provider attempt. Reloading the row preserves cancellation
 // rewrites made after GetPending. Held work keeps the original row; a mixed
@@ -78,13 +108,10 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 	if deadline.Before(*replayAt) {
 		deadline = deadline.Add(time.Second)
 	}
-	method := current.Method
-	if _, event := normalizeQueueType(current.Type); event == eventResolved {
-		// A group has reached its admitted grouping deadline. It must not
-		// reopen that window and absorb later recoveries while quiet-held.
-		// The mark also tells dropSupersededRecoveries that this one waited.
-		method = "quiet-hours-replay"
-	}
+	// A recovery group has reached its admitted grouping deadline. It must not
+	// reopen that window and absorb later recoveries while quiet-held. The mark
+	// also tells dropSupersededRecoveries and recheckHeld that this one waited.
+	method := quietHoursReplayMethod
 	if len(ready) == 0 {
 		_, err := nq.db.Exec(`UPDATE notification_queue
   SET next_retry_at = ?, method = ?, last_error = NULLIF(last_error, ?) WHERE id = ? AND status = 'pending'`, deadline.Unix(), method, webhookRateHoldMessage, current.ID)
@@ -215,6 +242,9 @@ func (nq *NotificationQueue) enqueueHeldFiring(notif *QueuedNotification) error 
 		return nil
 	}
 	notif.Alerts = added
+	if notif.NextRetryAt != nil {
+		notif.Method = quietHoursReplayMethod
+	}
 	logEnqueued, err = nq.enqueueLocked(notif)
 	return err
 }
@@ -296,7 +326,7 @@ func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification)
 	defer nq.mu.Unlock()
 	kept := make([]*alerts.Alert, 0, len(notif.Alerts))
 	for _, alert := range notif.Alerts {
-		held := notif.Method == "quiet-hours-replay" || quietHoursReplayAtForAlert(alert, time.Time{}) != nil
+		held := notif.Method == quietHoursReplayMethod || quietHoursReplayAtForAlert(alert, time.Time{}) != nil
 		if held && alert != nil && !alert.StartTime.IsZero() {
 			// A receipt generation belongs to one destination.
 			var superseded bool

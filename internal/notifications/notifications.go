@@ -932,6 +932,17 @@ func (n *NotificationManager) SetEnabled(enabled bool) {
 	}
 }
 
+// RecheckHeldNotifications makes messages held by quiet hours due now. The queue
+// checks the current schedule before it sends, and holds them again if needed.
+func (n *NotificationManager) RecheckHeldNotifications() {
+	n.mu.RLock()
+	queue := n.queue
+	n.mu.RUnlock()
+	if err := queue.recheckHeld(); err != nil {
+		log.Error().Err(err).Msg("Failed to recheck notifications held by quiet hours")
+	}
+}
+
 // IsEnabled reports whether notification delivery is currently enabled.
 func (n *NotificationManager) IsEnabled() bool {
 	n.mu.RLock()
