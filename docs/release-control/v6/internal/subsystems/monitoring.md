@@ -10657,7 +10657,10 @@ daemons such as Synology DSM when many stopped containers exist. It runs once
 per refresh window with no immediate transient retry, preserves the last good
 aggregate across a failed refresh, and suppresses a failed cold-start scan
 until the next window instead of starting it again on every 30-second report
-(#1729). Live image-list requests also leave Docker's optional `shared-size`
+(#1729). The daemon can keep walking after the agent gives up, so each further
+scan in a row that times out doubles the wait, up to 12 hours. A completed scan
+restores the 15-minute window, and an error that starts no scan leaves the wait
+alone. `TestCollectStorageUsageBacksOffWhileScansTimeOut` pins this. Live image-list requests also leave Docker's optional `shared-size`
 calculation disabled; image IDs, tags, and digests remain fresh each report,
 while shared-layer bytes and container counts come from the cached storage
 snapshot. `TestBuildReportSynologySizedInventoryBoundsStorageComputations`
