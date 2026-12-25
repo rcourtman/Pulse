@@ -33,6 +33,7 @@ describe('vite.config.ts Vitest projects', () => {
 
     expect(enableVitestCompileCacheMock).toHaveBeenCalledTimes(1);
     expect(partitionVitestFilesMock).toHaveBeenCalledTimes(1);
+    expect(resolved?.test?.globalSetup).toEqual(['./vitest.installed-packages.ts']);
     const projects = resolved?.test?.projects ?? [];
     expect(projects.map((project) => project.test?.name)).toEqual([
       'node-shared',
