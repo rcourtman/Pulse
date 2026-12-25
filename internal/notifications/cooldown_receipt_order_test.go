@@ -3,6 +3,7 @@ package notifications
 import (
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -64,6 +65,7 @@ func TestLateFiringHTTPReceiptPreservesCurrentCooldown(t *testing.T) {
 	unblock := func() { releaseOnce.Do(func() { close(releaseOld) }) }
 	var mu sync.Mutex
 	var bodies, slowBodies []string
+	sentAt := regexp.MustCompile(`"timestamp":\d+`)
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
@@ -72,11 +74,13 @@ func TestLateFiringHTTPReceiptPreservesCurrentCooldown(t *testing.T) {
 			return
 		}
 		slow := r.URL.Path == "/slow"
+		// Each send stamps its own second, so the receivers can differ there.
+		message := sentAt.ReplaceAllString(string(body), `"timestamp":0`)
 		mu.Lock()
 		if slow {
-			slowBodies = append(slowBodies, string(body))
+			slowBodies = append(slowBodies, message)
 		} else {
-			bodies = append(bodies, string(body))
+			bodies = append(bodies, message)
 		}
 		mu.Unlock()
 		if slow && strings.Contains(string(body), "older firing") {
