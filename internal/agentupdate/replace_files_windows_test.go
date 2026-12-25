@@ -36,7 +36,7 @@ func TestNativeRenameWaitsForAnOpenHandle(t *testing.T) {
 }
 
 // A rollback runs from the executable it replaces.
-func TestNativeRollbackMovesARunningExecutableAside(t *testing.T) {
+func TestNativeRollbackReplacesARunningExecutableInPlace(t *testing.T) {
 	if os.Getenv("PULSE_TEST_ROLLBACK_CHILD") == "1" {
 		time.Sleep(time.Minute)
 		return
@@ -49,14 +49,14 @@ func TestNativeRollbackMovesARunningExecutableAside(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := filepath.Join(t.TempDir(), "pulse-agent.exe")
+	service := filepath.Join(t.TempDir(), "pulse agent 日本語.exe")
 	if err := os.WriteFile(service, body, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(service+".backup", []byte("previous"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	child := exec.Command(service, "-test.run=^TestNativeRollbackMovesARunningExecutableAside$")
+	child := exec.Command(service, "-test.run=^TestNativeRollbackReplacesARunningExecutableInPlace$")
 	child.Env = append(os.Environ(), "PULSE_TEST_ROLLBACK_CHILD=1")
 	if err := child.Start(); err != nil {
 		t.Fatal(err)
@@ -65,8 +65,21 @@ func TestNativeRollbackMovesARunningExecutableAside(t *testing.T) {
 	if err := os.Remove(service); err == nil || errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("a running executable could be deleted: %v", err)
 	}
+	original := renameFn
+	t.Cleanup(func() { renameFn = original })
+	attempts := 0
+	renameFn = func(from, to string) error {
+		attempts++
+		if from != service+".backup" || to != service {
+			t.Fatalf("unexpected intermediate rename: %s to %s", from, to)
+		}
+		return original(from, to)
+	}
 	if err := restorePreviousExecutable(service, service+".backup"); err != nil {
 		t.Fatalf("rollback: %v", err)
+	}
+	if attempts != 1 {
+		t.Fatalf("renames = %d, want one", attempts)
 	}
 	requireFile(t, service, "previous")
 	requireMissing(t, service+".backup")

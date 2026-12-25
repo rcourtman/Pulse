@@ -126,6 +126,35 @@ func TestUpdateDuringTrialKeepsProvenBackup(t *testing.T) {
 	requireFile(t, execPath+".backup", "old-binary")
 }
 
+func TestWindowsSecondUpdateDoesNotDiscardAnActiveTrial(t *testing.T) {
+	dir, execPath, binary, _, u := installOnTrial(t, goOSWindows)
+	if u.beginUpdateTrial(execPath, execPath+".backup", "6.0.1", strings.Repeat("a", 64)) {
+		t.Fatal("started another update before the running agent passed its trial")
+	}
+	var trial updateTrial
+	if err := readUpdateRecord(filepath.Join(dir, updateTrialFile), &trial); err != nil || trial.SHA256 != checksum(binary) {
+		t.Fatalf("original trial = %+v, %v", trial, err)
+	}
+	requireFile(t, execPath, string(binary))
+	requireFile(t, execPath+".backup", "old-binary")
+}
+
+func TestWindowsRollbackFailureKeepsBothVersions(t *testing.T) {
+	_, execPath, binary, rec, _ := installOnTrial(t, goOSWindows)
+	rec.failRename = func(from, to string) bool { return to == execPath }
+	if err := restorePreviousExecutable(execPath, execPath+".backup"); err == nil {
+		t.Fatal("expected rollback to be refused")
+	}
+	requireFile(t, execPath, string(binary))
+	requireFile(t, execPath+".backup", "old-binary")
+	rec.failRename = nil
+	if err := restorePreviousExecutable(execPath, execPath+".backup"); err != nil {
+		t.Fatal(err)
+	}
+	requireFile(t, execPath, "old-binary")
+	requireFile(t, execPath+".failed", string(binary))
+}
+
 func TestFailedUpdateIsTriedAgainLater(t *testing.T) {
 	dir := t.TempDir()
 	sum := strings.Repeat("a", 64)

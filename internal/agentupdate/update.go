@@ -116,7 +116,7 @@ var (
 	evalSymlinksFn               = filepath.EvalSymlinks
 	createTempFn                 = os.CreateTemp
 	chmodFn                      = os.Chmod
-	renameFn                     = os.Rename
+	renameFn                     = renameExecutable
 	closeFileFn                  = func(f *os.File) error { return f.Close() }
 	syncOpenFileFn               = (*os.File).Sync
 	syncFileFn                   = syncUpdateFile
@@ -1162,33 +1162,13 @@ func (u *Updater) performUpdateWithExecPathForVersion(ctx context.Context, execP
 	// at backupPath until the new one has kept running for a while.
 	backupPath := realExecPath + ".backup"
 	onTrial := u.beginUpdateTrial(realExecPath, backupPath, targetVersion, downloadChecksum)
-	switch runtimeGOOS {
-	case goOSWindows:
-		// Windows cannot rename over a running image, so the running binary is
-		// moved aside first and the service path stays empty until the second
-		// rename. A crash in that gap leaves only the backup to restore by hand.
-		if err := renameReplacement(realExecPath, backupPath); err != nil {
-			u.abandonUpdateTrial(realExecPath, backupPath)
-			return fmt.Errorf("failed to backup current binary: %w", err)
-		}
-		if err := renameReplacement(tmpPath, realExecPath); err != nil {
-			u.abandonUpdateTrial(realExecPath, backupPath)
-			// Restore backup on failure
-			if restoreErr := renameReplacement(backupPath, realExecPath); restoreErr != nil {
-				return errors.Join(
-					fmt.Errorf("failed to replace binary: %w", err),
-					fmt.Errorf("failed to restore backup binary: %w", restoreErr),
-				)
-			}
-			return fmt.Errorf("failed to replace binary: %w", err)
-		}
-	default:
-		// Renaming over the service path keeps a complete executable there at
-		// every instant, and a failed rename leaves the running binary in place.
-		if err := renameFn(tmpPath, realExecPath); err != nil {
-			u.abandonUpdateTrial(realExecPath, backupPath)
-			return fmt.Errorf("failed to replace binary: %w", err)
-		}
+	if runtimeGOOS == goOSWindows && !onTrial {
+		return errors.New("cannot safely replace the running Windows agent without a rollback link and trial record")
+	}
+	// The service path must name a complete executable even when power fails.
+	if err := renameReplacement(tmpPath, realExecPath); err != nil {
+		u.abandonUpdateTrial(realExecPath, backupPath)
+		return fmt.Errorf("failed to replace binary: %w", err)
 	}
 
 	// Any backup stays until the directory entry is durable. A failed sync

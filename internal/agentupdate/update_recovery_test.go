@@ -392,6 +392,12 @@ func firstPowerLossViolation(steps []fsStep, servicePath string) string {
 				if inode := visible[step.path]; inode != nil {
 					inode.mode = step.mode
 				}
+			case "syncopen":
+				// Windows flushes the open download before closing it. Its
+				// executability does not depend on Unix permission bits.
+				if inode := visible[step.path]; inode != nil {
+					inode.durableComplete, inode.durableMode = true, 0o755
+				}
 			case "syncfile":
 				if inode := visible[step.path]; inode != nil {
 					inode.durableComplete, inode.durableMode = inode.complete, inode.mode
@@ -605,10 +611,7 @@ func TestLocalReplacementDirectorySyncFailureKeepsBackupAndReplacesStaleEvidence
 	}
 }
 
-// Windows cannot rename over a running image, so its path still moves the
-// running binary aside and the service path is empty until the second rename.
-// This pins that platform gap so it is not mistaken for solved.
-func TestWindowsReplacementPinsMissingServicePathGap(t *testing.T) {
+func TestWindowsReplacementAlwaysLeavesAServiceExecutable(t *testing.T) {
 	isolateRecoveryPlatformProbes(t)
 	binary := useRecoveryPlatform(t, goOSWindows)
 	_, execPath := writeTempExec(t)
@@ -620,16 +623,17 @@ func TestWindowsReplacementPinsMissingServicePathGap(t *testing.T) {
 	if err := u.performUpdateWithExecPathForVersion(context.Background(), execPath, "6.0.0"); err != nil {
 		t.Fatalf("performUpdateWithExecPath: %v", err)
 	}
-	want := []string{"create", "syncopen", "close", "chmod", "rename", "rename", "syncdir", "writefile", "restart"}
+	want := []string{"create", "syncopen", "close", "chmod", "rename", "syncdir", "writefile", "restart"}
 	if got := rec.ops(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("windows replacement steps = %v, want %v", got, want)
 	}
-	if aside := rec.steps[4]; aside.path != execPath || aside.servicePath {
-		t.Fatalf("step 4 = %+v, want the running binary moved aside leaving the service path empty", aside)
+	if swap := rec.steps[4]; swap.to != execPath || !swap.servicePath {
+		t.Fatalf("replacement left the service path empty: %+v", swap)
 	}
-	if violation := firstPowerLossViolation(rec.steps, execPath); !strings.Contains(violation, "visible service path is missing") {
-		t.Fatalf("power-loss model = %q, want the documented missing-path gap", violation)
+	if violation := firstPowerLossViolation(rec.steps, execPath); violation != "" {
+		t.Fatal(violation)
 	}
+	requireFile(t, execPath+".backup", "old-binary")
 	if got, err := os.ReadFile(execPath); err != nil || !bytes.Equal(got, binary) {
 		t.Fatalf("executable after update = %q, %v", got, err)
 	}
@@ -724,9 +728,7 @@ func TestWindowsUpdateStagedFlushFailureClosesAndKeepsServiceBinary(t *testing.T
 	}
 }
 
-// The Windows path keeps restoring the moved-aside binary when the second
-// rename fails, as base did.
-func TestWindowsReplacementRestoresBackupWhenSecondRenameFails(t *testing.T) {
+func TestWindowsReplacementFailureKeepsTheOriginalInPlace(t *testing.T) {
 	isolateRecoveryPlatformProbes(t)
 	binary := useRecoveryPlatform(t, goOSWindows)
 	_, execPath := writeTempExec(t)
@@ -740,25 +742,13 @@ func TestWindowsReplacementRestoresBackupWhenSecondRenameFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "failed to replace binary") {
 		t.Fatalf("performUpdateWithExecPath error = %v", err)
 	}
-	var renames []string
 	for _, step := range rec.steps {
-		switch step.op {
-		case "rename":
-			renames = append(renames, filepath.Base(step.path)+"->"+filepath.Base(step.to))
-		case "restart":
-			t.Fatalf("restart after a failed replacement: %+v", rec.steps)
+		if step.op == "rename" || step.op == "restart" || !step.servicePath {
+			t.Fatalf("service changed during failed replacement: %+v", rec.steps)
 		}
 	}
-	base := filepath.Base(execPath)
-	if want := []string{base + "->" + base + ".backup", base + ".backup->" + base}; !reflect.DeepEqual(renames, want) {
-		t.Fatalf("renames = %v, want %v", renames, want)
-	}
-	if got, readErr := os.ReadFile(execPath); readErr != nil || string(got) != "old-binary" {
-		t.Fatalf("executable after restore = %q, %v", got, readErr)
-	}
-	if _, statErr := os.Stat(execPath + ".backup"); !errors.Is(statErr, os.ErrNotExist) {
-		t.Fatalf("backup left after restore: %v", statErr)
-	}
+	requireFile(t, execPath, "old-binary")
+	requireMissing(t, execPath+".backup", filepath.Join(filepath.Dir(execPath), updateTrialFile))
 }
 
 // The local path replaces the executable before restarting, so a failed exec
