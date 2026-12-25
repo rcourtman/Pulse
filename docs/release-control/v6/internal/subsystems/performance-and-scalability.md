@@ -2914,7 +2914,7 @@ That same protected metrics-store boundary also owns write-path churn on local
 instances. `pkg/metrics/store.go` must prefer fewer, larger SQLite write
 transactions over tiny frequent commits: the default write buffer should stay
 large enough to hold a full flush interval on installs of several hundred items
-(25,000 samples, allocated only as it fills, with room for two full buffers
+(25,000 samples, with room for two full buffers
 and other writers inside the queue's sample budget), queued
 flush batches should coalesce before commit when the worker is already behind,
 and WAL auto-checkpointing should avoid tiny segment rewrite loops that keep
