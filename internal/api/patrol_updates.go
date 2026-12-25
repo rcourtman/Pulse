@@ -38,6 +38,8 @@ type patrolUpdateInstaller struct {
 	resources *ResourceHandlers
 	policy    PatrolActionPolicyProvider
 	licensed  func() bool
+	// support is what the connected agent says about installing packages.
+	support func(agentID string) agentexec.HostPackageUpdateSupport
 	// open is false while the organization is suspended or being deleted.
 	open func() bool
 }
@@ -131,7 +133,7 @@ func (i *patrolUpdateInstaller) target(registry *patrolUpdateRegistry, resourceI
 		if registry.runsProxmox(*resource) {
 			return patrolUpdateTarget{}, patrolProxmoxMachineGap
 		}
-		target, gap := patrolMachineUpdateTarget(*resource)
+		target, gap := i.installs(patrolMachineUpdateTarget(*resource))
 		if target.fixHostID != "" {
 			target.fixHostID = resource.ID
 		}
@@ -144,22 +146,39 @@ func (i *patrolUpdateInstaller) target(registry *patrolUpdateRegistry, resourceI
 			if registry.runsProxmox(agents[0]) {
 				return patrolUpdateTarget{}, patrolProxmoxGuestGap
 			}
-			target, gap := patrolMachineUpdateTarget(agents[0])
+			target, gap := i.installs(patrolMachineUpdateTarget(agents[0]))
 			if gap != "" && resource.Type == unified.ResourceTypeSystemContainer {
 				// The agent on the node may do what the one inside may not.
-				if outside, outsideGap := patrolGuestContainerUpdateTarget(registry, *resource); outsideGap == "" {
+				if outside, outsideGap := i.installs(patrolGuestContainerUpdateTarget(registry, *resource)); outsideGap == "" {
 					return outside, ""
 				}
 			}
 			return target, gap
 		}
 		if resource.Type == unified.ResourceTypeSystemContainer {
-			return patrolGuestContainerUpdateTarget(registry, *resource)
+			return i.installs(patrolGuestContainerUpdateTarget(registry, *resource))
 		}
 		return patrolUpdateTarget{fix: ai.PatrolUpdateFixAgent}, "Install the Pulse agent inside it, and Patrol can keep it updated."
 	default:
 		return patrolUpdateTarget{}, "Patrol can't update this kind of machine."
 	}
+}
+
+// installs leaves out an agent that says it cannot install packages. Without
+// this, the first update would be what finds out. An agent that is away says
+// nothing, and that passes.
+func (i *patrolUpdateInstaller) installs(target patrolUpdateTarget, gap string) (patrolUpdateTarget, string) {
+	if gap != "" || i.support == nil {
+		return target, gap
+	}
+	subject, found := hostUpdateSubjectOf(target.resource)
+	if !found {
+		return target, ""
+	}
+	if support := i.support(subject.agentID); !support.Ready && support.Unavailable != "" {
+		return patrolUpdateTarget{}, (&hostPackageUpdateSessionError{support.Unavailable}).reason()
+	}
+	return target, ""
 }
 
 func patrolContainerUpdateTarget(resource unified.Resource) (patrolUpdateTarget, string) {

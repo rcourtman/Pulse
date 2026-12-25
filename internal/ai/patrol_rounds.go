@@ -82,6 +82,9 @@ type PatrolRoundCheck struct {
 	// Accepted is set when a person said that this is fine. The check still
 	// runs, and speaks up again once it has been fine and stops being so.
 	Accepted bool `json:"accepted,omitempty"`
+	// quiet is set where somebody told Pulse not to report this. The log then
+	// neither starts nor ends a problem.
+	quiet bool
 }
 
 // PatrolRoundResource is everything the last round found for one resource.
@@ -377,6 +380,7 @@ func (p *PatrolService) makeRound(now time.Time) {
 			}
 			looked.Checks = append(looked.Checks, check.PatrolRoundCheck)
 		}
+		p.leaveAlone(resource.ID, looked.Checks, now)
 		round.Resources = append(round.Resources, looked)
 	}
 	nameApart(round.Resources)
@@ -385,6 +389,46 @@ func (p *PatrolService) makeRound(now time.Time) {
 	})
 
 	p.rounds.finish(round, now)
+}
+
+// leaveAlone keeps quiet about what somebody muted, retired, expects to be off
+// or put in maintenance, as alerts and findings do.
+func (p *PatrolService) leaveAlone(resourceID string, checks []PatrolRoundCheck, now time.Time) {
+	if p.findings == nil {
+		return
+	}
+	state, found := p.findings.OperatorStateProjectionFor(resourceID, now)
+	if !found {
+		return
+	}
+	why, onlyOff := state.quietBecause()
+	if why == "" {
+		return
+	}
+	for i := range checks {
+		check := &checks[i]
+		if (check.State != PatrolRoundAttention && check.State != PatrolRoundNote) || (onlyOff && check.ID != PatrolRoundRunning) {
+			continue
+		}
+		check.State, check.Summary, check.quiet = PatrolRoundOK, why+" "+check.Summary, true
+	}
+}
+
+// quietBecause says why nobody wants to hear about a resource. onlyOff is true
+// where that covers no more than that it is off.
+func (p ResourceOperatorStateProjection) quietBecause() (why string, onlyOff bool) {
+	mode := strings.ToLower(strings.TrimSpace(p.MonitoringMode))
+	switch {
+	case strings.EqualFold(strings.TrimSpace(p.LifecycleState), "retired"):
+		return "You marked this as retired.", false
+	case mode == "muted":
+		return "You muted this.", false
+	case p.MaintenanceWindow != nil:
+		return "This is in maintenance.", false
+	case mode == "expected_offline", mode == "" && p.IntentionallyOffline:
+		return "You expect this to be off.", true
+	}
+	return "", false
 }
 
 type patrolInsideAgents struct {
@@ -886,7 +930,9 @@ func (r *patrolRounds) finish(round *PatrolRound, now time.Time) {
 		memory := r.memory[looked.ResourceID]
 		// Accepting covers a problem until it is over.
 		memory.Accepted = slices.DeleteFunc(slices.Clone(memory.Accepted), func(id PatrolRoundCheckID) bool {
-			return slices.ContainsFunc(looked.Checks, func(check PatrolRoundCheck) bool { return check.ID == id && check.State == PatrolRoundOK })
+			return slices.ContainsFunc(looked.Checks, func(check PatrolRoundCheck) bool {
+				return check.ID == id && check.State == PatrolRoundOK && !check.quiet
+			})
 		})
 		memory.SeenAt = now
 		memory.Open = r.follow(looked, memory.Open, first, now)
@@ -914,6 +960,9 @@ func (r *patrolRounds) finish(round *PatrolRound, now time.Time) {
 func (r *patrolRounds) follow(looked *PatrolRoundResource, open []PatrolRoundCheckID, first bool, now time.Time) []PatrolRoundCheckID {
 	open = slices.Clone(open)
 	for _, check := range looked.Checks {
+		if check.quiet {
+			continue
+		}
 		at := slices.Index(open, check.ID)
 		entry := PatrolLogEntry{At: now, ResourceID: looked.ResourceID, Name: looked.Name, Check: check.ID, Summary: check.Summary}
 		switch {

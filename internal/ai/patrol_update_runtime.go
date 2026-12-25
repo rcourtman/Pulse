@@ -454,6 +454,7 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		progress.StartedAt = now
 		progress.Looking = checkOnly
 		progress.RequestID = fmt.Sprintf("patrol-update:%s:%d", plan.ResourceID, now.UnixNano())
+		p.rememberContainers(plan.ResourceID)
 		// Saved before anything happens, so that a restart asks about this
 		// update instead of starting another. Without that, do not start.
 		if err := store.record(plan.ResourceID, func(current *PatrolUpdatePlan) { current.Progress = progress }); err != nil {
@@ -730,8 +731,9 @@ func IsPatrolRequestedFinding(f *Finding) bool {
 func (p *PatrolService) SaveUpdatePlan(plan PatrolUpdatePlan, now time.Time) (PatrolUpdatePlan, error) {
 	saved, err := p.GetUpdatePlanStore().Save(plan, now)
 	if err == nil {
+		p.rememberContainers(saved.ResourceID)
 		p.resolveSettledUpdateFindings()
-		p.lookAgainSoon()
+		p.LookAgainSoon()
 	}
 	return saved, err
 }
@@ -761,15 +763,15 @@ func (p *PatrolService) DeleteUpdatePlan(ctx context.Context, resourceID string)
 	err := store.Delete(ids...)
 	if err == nil {
 		p.resolveSettledUpdateFindings()
-		p.lookAgainSoon()
+		p.LookAgainSoon()
 	}
 	return err
 }
 
-// lookAgainSoon makes the next round due, so that what it says about a schedule
-// doesn't stay behind for minutes after someone changed it.
-func (p *PatrolService) lookAgainSoon() {
-	if p.rounds == nil {
+// LookAgainSoon makes the next round due, so that what it says doesn't stay
+// behind for minutes after someone changed a schedule or set a resource aside.
+func (p *PatrolService) LookAgainSoon() {
+	if p == nil || p.rounds == nil {
 		return
 	}
 	p.rounds.mu.Lock()

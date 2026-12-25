@@ -3417,3 +3417,11 @@ schedule names the choice. **Carry on** is the only control that restarts a sche
 stopped, here and on the machine's own Patrol tab. A machine that waits because of a failure
 elsewhere is not marked as needing somebody. Several failed or old backups are one entry.
 Proofs: `PatrolUpdatesPanel.test.tsx`, `PatrolUpdateSchedule.test.tsx`.
+
+### Saying what a page can't do (25 December 2026)
+
+Where upgrade buttons are hidden, both update cards say in words that a schedule needs Pulse Pro.
+The form refuses hours shorter than an hour before it sends anything, and what could not be saved
+stays chosen. The mark on a resource says what Patrol's last check found, and does not claim that
+nothing needs anybody, because an alert may be open. Proofs: `PatrolUpdatesPanel.test.tsx`,
+`PatrolUpdateSchedule.test.tsx`.

@@ -10822,3 +10822,8 @@ Proof: `ProxmoxBackupsTable.alertsOff.test.tsx`.
 guests at once and within 10 seconds. Patrol reports `source-failed` and leaves excluded guests
 out. It derives no verdict of its own. When not every posture could be read, a problem that was
 open stays open. Proof: `TestPatrolRoundNoticesAFailedBackup`.
+
+### Patrol and set-aside resources (25 December 2026)
+
+The operator-state callback in `router.go` also makes Patrol's next round due. Backup postures and
+recovery data are not touched by it.

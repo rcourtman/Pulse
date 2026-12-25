@@ -30,6 +30,7 @@ import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   PATROL_CHECKS_UPDATE,
+  PATROL_NEEDS_PRO,
   PATROL_WAITS_FOR_ANOTHER,
   patrolWaitsForAnother,
   PATROL_UPDATES_REFRESH_MS,
@@ -217,6 +218,7 @@ export const PatrolUpdatesPanel: Component = () => {
     const { schedule, first } = draft()!;
     const todo = chosen();
     const failed: string[] = [];
+    const unsaved = new Set<string>();
     setErrors([]);
     for (const [index, subject] of todo.entries()) {
       setProgress(`Saving ${index + 1} of ${todo.length}`);
@@ -232,12 +234,14 @@ export const PatrolUpdatesPanel: Component = () => {
         );
       } catch (cause) {
         failed.push(`${nameOf(subject)}: ${errorText(cause)}`);
+        unsaved.add(subject.resource_id);
       }
     }
     await load();
     setProgress('');
     setErrors(failed);
-    setDraft(null);
+    // What could not be saved stays chosen, so that nobody has to pick it again.
+    setDraft((current) => (current && unsaved.size > 0 ? { ...current, chosen: unsaved } : null));
   };
 
   const change = async (subject: PatrolUpdateSubject, action: () => Promise<unknown>) => {
@@ -662,7 +666,10 @@ export const PatrolUpdatesPanel: Component = () => {
             <Show
               when={!needsPro()}
               fallback={
-                <Show when={!presentationPolicyHidesUpgradePrompts()}>
+                <Show
+                  when={!presentationPolicyHidesUpgradePrompts()}
+                  fallback={<p class="shrink-0 text-sm text-base-content">{PATROL_NEEDS_PRO}</p>}
+                >
                   <UpgradeButtonLink
                     destination={getUpgradeActionDestination('ai_autofix')}
                     size="sm"

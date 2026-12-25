@@ -156,9 +156,10 @@ func TestPatrolStaysQuietForAMonth(t *testing.T) {
 	if lines := m.said("guest-09"); !strings.Contains(lines[0], "failed") {
 		t.Errorf("the failed one: %q", lines)
 	}
-	// The others missed what went wrong on guest-09 and nothing else.
+	// The others missed at most what went wrong on guest-09, which depends on
+	// whose turn came first, and each update was said once.
 	for _, id := range []string{"guest-10", "guest-20"} {
-		if m.installed[id] != 10 || len(m.said(id)) != 10 {
+		if m.installed[id] < 10 || m.installed[id] > 11 || len(m.said(id)) != m.installed[id] {
 			t.Errorf("%s was updated %d times: %q", id, m.installed[id], m.said(id))
 		}
 	}

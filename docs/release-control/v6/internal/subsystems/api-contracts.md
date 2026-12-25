@@ -16030,3 +16030,9 @@ don't know the kind can show it as a plain entry. Proof: `patrol_rounds_test.go`
 `plan.stopped` and the guest the schedule was made for. The audit entry says when it was sent.
 `plan.held` carries `since`, `summary` and `by_other`. A client that leaves out `first` takes it
 off that resource. Proof: `patrol_updates_test.go`.
+
+### Update gaps for agents that cannot install (25 December 2026)
+
+`status.gap` of `/api/ai/patrol/updates` also covers a connected agent that says it cannot install
+packages, for example because it is not the systemd service. An agent that is away leaves no gap.
+Saving an operator state makes Patrol's next round due. Proof: `patrol_updates_test.go`.

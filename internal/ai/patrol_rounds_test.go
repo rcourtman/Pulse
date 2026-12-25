@@ -558,3 +558,68 @@ func TestPatrolRoundNoticesAFailedBackup(t *testing.T) {
 		t.Fatalf("none ever worked: %+v", check)
 	}
 }
+
+func TestPatrolRoundLeavesAloneWhatSomebodySetAside(t *testing.T) {
+	window := &ResourceOperatorStateMaintenanceWindow{}
+	for name, test := range map[string]struct {
+		state ResourceOperatorStateProjection
+		quiet bool
+		says  string
+	}{
+		"muted":            {ResourceOperatorStateProjection{MonitoringMode: "muted"}, true, "You muted this."},
+		"retired":          {ResourceOperatorStateProjection{LifecycleState: "retired"}, true, "You marked this as retired."},
+		"maintenance":      {ResourceOperatorStateProjection{MaintenanceWindow: window}, true, "This is in maintenance."},
+		"expected offline": {ResourceOperatorStateProjection{MonitoringMode: "expected_offline"}, true, "You expect this to be off."},
+		"normal":           {ResourceOperatorStateProjection{MonitoringMode: "normal", IntentionallyOffline: true}, false, ""},
+	} {
+		const id = "radarr"
+		running, broken := roundDocker("running", 0), roundDocker("restarting", 0)
+		running.ID, broken.ID, running.Status = id, id, unifiedresources.StatusOnline
+		h := newRoundHarness(t, running)
+		h.round(0)
+		var state *ResourceOperatorStateProjection
+		h.patrol.findings.SetResourceOperatorStateProvider(ResourceOperatorStateProviderFunc(func(asked string, _ time.Time) (ResourceOperatorStateProjection, bool) {
+			if state == nil || asked != id {
+				return ResourceOperatorStateProjection{}, false
+			}
+			return *state, true
+		}))
+		written := len(h.patrol.Log())
+
+		h.resources[0] = broken
+		state = &test.state
+		round := h.round(patrolRoundInterval)
+		if quiet := round.Attention == 0 && len(h.patrol.Log()) == written; quiet != test.quiet {
+			t.Errorf("%s: %d need somebody, log %+v", name, round.Attention, h.patrol.Log())
+		}
+		if check := h.check(id, PatrolRoundRunning); !strings.HasPrefix(check.Summary, test.says) {
+			t.Errorf("%s: %+v", name, check)
+		}
+
+		// What is still wrong afterwards is said then, once.
+		state = nil
+		h.round(patrolRoundInterval)
+		if round := h.round(patrolRoundInterval); round.Attention != 1 || len(h.patrol.Log()) != written+1 {
+			t.Errorf("%s, afterwards: %d need somebody, log %+v", name, round.Attention, h.patrol.Log())
+		}
+
+		// Setting it aside later neither ends the problem nor starts it again.
+		state = &test.state
+		h.round(patrolRoundInterval)
+		state = nil
+		if h.round(patrolRoundInterval); len(h.patrol.Log()) != written+1 {
+			t.Errorf("%s, set aside later: %+v", name, h.patrol.Log())
+		}
+	}
+}
+
+func TestPatrolRoundStillChecksWhatIsExpectedToBeOff(t *testing.T) {
+	state := ResourceOperatorStateProjection{MonitoringMode: "expected_offline"}
+	checks := []PatrolRoundCheck{{ID: PatrolRoundRunning, State: PatrolRoundNote}, {ID: PatrolRoundBackup, State: PatrolRoundAttention}}
+	h := newRoundHarness(t)
+	h.patrol.findings.SetResourceOperatorStateProvider(ResourceOperatorStateProviderFunc(func(string, time.Time) (ResourceOperatorStateProjection, bool) { return state, true }))
+	h.patrol.leaveAlone("vm-1", checks, h.now)
+	if checks[0].State != PatrolRoundOK || checks[1].State != PatrolRoundAttention {
+		t.Fatalf("checks = %+v", checks)
+	}
+}

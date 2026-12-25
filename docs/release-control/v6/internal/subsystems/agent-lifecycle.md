@@ -13144,3 +13144,9 @@ What an agent allows by default is unchanged. Proof: `patrol_updates_test.go`.
 `internal/api/patrol_updates.go` moves a schedule to another agent or guest only when a person
 sends `carry_on`. `router_ai_wiring.go` hands Patrol the backup postures, which asks agents
 for nothing. Proof: `patrol_updates_test.go`.
+
+### Agents that say they cannot install (25 December 2026)
+
+`internal/api/patrol_updates.go` reads `HostPackageUpdateSupportForOrganization` before it offers a
+schedule, and asks the agent for nothing. The refusal at dispatch stays. Proof:
+`patrol_updates_test.go`.

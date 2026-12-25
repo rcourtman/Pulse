@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/adapters"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/approval"
@@ -380,6 +381,9 @@ func (r *Router) startPatrolWatches(ctx context.Context, orgID string, aiService
 			orgID: orgID, resources: r.resourceHandlers, policy: r.patrolActionPolicy,
 			licensed: func() bool { return aiService.HasLicenseFeature(ai.FeatureAIAutoFix) },
 			open:     func() bool { return r.organizationOpen(orgID) },
+			support: func(agentID string) agentexec.HostPackageUpdateSupport {
+				return r.agentExecServer.HostPackageUpdateSupportForOrganization(orgID, agentID)
+			},
 		})
 	}
 

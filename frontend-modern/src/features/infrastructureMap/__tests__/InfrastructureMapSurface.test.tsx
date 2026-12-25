@@ -4224,7 +4224,7 @@ describe('Patrol on a tile that stands for several resources', () => {
       'local-2': looked('local-2', 'attention', 'The disk is 91% full.'),
     });
     expect(tile.getAttribute('aria-label')).toContain('Patrol: The disk is 91% full.');
-    expect(tile.getAttribute('aria-label')).not.toContain('Nothing needs you');
+    expect(tile.getAttribute('aria-label')).not.toContain('found nothing wrong');
     expect(tile.getAttribute('href')).toContain('local-2');
     expect(plain).toContain('local-1');
   });
@@ -4236,7 +4236,7 @@ describe('Patrol on a tile that stands for several resources', () => {
     cleanup();
     answers['local-2'] = looked('local-2', 'ok');
     expect(tileFor('local', hostsWithLocal(), answers).getAttribute('aria-label')).toContain(
-      'Nothing needs you',
+      'found nothing wrong',
     );
   });
 });

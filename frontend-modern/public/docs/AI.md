@@ -106,6 +106,9 @@ with package update checks turned on. [How to turn them on](UNIFIED_AGENT.md).
   and come back. A schedule for updates that can't run has no such button. Change
   it or turn it off instead.
 - **Look now** checks again straight away.
+- Patrol leaves out what you muted, retired or put in maintenance. What you set as
+  expected offline may be off, and its other checks still count. A problem that is
+  still there afterwards comes back.
 - **Turn off these checks** stops them all. Your own instructions keep working.
 - **Turning AI off** hides these checks in stable releases. Update schedules and
   instructions you already gave Patrol keep working in every version, and stay in

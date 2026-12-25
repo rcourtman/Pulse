@@ -10,12 +10,13 @@ const api = vi.hoisted(() => ({
   stopPatrolUpdates: vi.fn(),
   getPatrolRounds: vi.fn(),
 }));
+const upgrade = vi.hoisted(() => ({ hidden: false }));
 const access = vi.hoisted(() => ({ sessionCanActOnPatrolActions: vi.fn() }));
 vi.mock('@/api/patrol', () => api);
 vi.mock('../patrolSessionAccess', () => access);
 vi.mock('@/stores/sessionPresentationPolicy', async (original) => ({
   ...(await original<typeof import('@/stores/sessionPresentationPolicy')>()),
-  presentationPolicyHidesUpgradePrompts: () => false,
+  presentationPolicyHidesUpgradePrompts: () => upgrade.hidden,
 }));
 
 import { PATROL_UPDATES_REFRESH_MS } from '../PatrolUpdateFields';
@@ -44,6 +45,7 @@ describe('PatrolUpdateSchedule', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    upgrade.hidden = false;
     access.sessionCanActOnPatrolActions.mockReturnValue(true);
   });
   afterEach(cleanup);
@@ -156,6 +158,25 @@ describe('PatrolUpdateSchedule', () => {
     await show({ status: { waiting: 2, needs_pro: true } });
     expect(screen.getByRole('link', { name: /Get Pro/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Keep it updated' })).not.toBeInTheDocument();
+  });
+
+  it('says that it needs Pro where upgrade buttons are hidden', async () => {
+    upgrade.hidden = true;
+    const card = await show({ status: { waiting: 2, needs_pro: true } });
+    expect(card).toHaveTextContent('Installing updates on a schedule needs Pulse Pro.');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('refuses less than an hour before anything is sent', async () => {
+    await show(guest);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it updated' }));
+    const notAfter = screen.getByLabelText<HTMLInputElement>('Not after');
+    fireEvent.change(notAfter, { target: { value: '03:30' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Give Patrol at least an hour.');
+    expect(notAfter.validity.valid).toBe(false);
+    fireEvent.change(notAfter, { target: { value: '01:00' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(notAfter.validity.valid).toBe(true);
   });
 
   it('does not claim to install updates once Pro has ended', async () => {

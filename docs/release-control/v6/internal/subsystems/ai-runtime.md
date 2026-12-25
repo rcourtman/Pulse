@@ -9609,3 +9609,14 @@ timeouts and error classification are unchanged. Proof: `key_masking_test.go`.
   class and only runs through a separate action runner.
 
 Proofs: `patrol_update_month_test.go`, `patrol_rounds_test.go`, `patrol_update_machine_test.go`.
+
+### What somebody set aside, and new containers (25 December 2026)
+
+A round reads the operator state that findings read, through `OperatorStateProjectionFor`. Muted,
+retired and maintenance cover every check, expected offline covers `running`. Such a check is `ok`
+and its summary starts with the reason. The log neither opens nor closes a problem from it, and
+what a person accepted stays accepted. `LookAgainSoon` makes the next round due after a change.
+
+`rememberContainers` records the host and name of a container when it is given to Patrol and right
+before an update starts, so one that is replaced before the next look of the follower is found.
+Proofs: `patrol_rounds_test.go`, `patrol_container_follow_test.go`.

@@ -17,6 +17,7 @@ import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   PATROL_CHECKS_UPDATE,
+  PATROL_NEEDS_PRO,
   PATROL_WAITS_FOR_ANOTHER,
   patrolWaitsForAnother,
   PATROL_UPDATES_REFRESH_MS,
@@ -187,11 +188,10 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                               </>
                             }
                           >
-                            {waiting(status())}
-                            <Show when={!offersPro() || !presentationPolicyHidesUpgradePrompts()}>
-                              {' '}
-                              Patrol can install updates for you, at a time you choose.
-                            </Show>
+                            {waiting(status())}{' '}
+                            {offersPro() && presentationPolicyHidesUpgradePrompts()
+                              ? PATROL_NEEDS_PRO
+                              : 'Patrol can install updates for you, at a time you choose.'}
                           </Show>
                         </p>
                       }

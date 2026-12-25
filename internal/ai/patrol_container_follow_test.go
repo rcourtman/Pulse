@@ -117,3 +117,20 @@ func TestPatrolUpdateLogFollowsItsContainer(t *testing.T) {
 		t.Fatalf("once it is back: %+v", entry)
 	}
 }
+
+func TestPatrolKeepsAScheduleWhoseContainerIsReplacedBeforeTheNextLook(t *testing.T) {
+	h := newUpdateHarness(t, func(p *PatrolUpdatePlan) { p.ResourceID = "radarr-1" })
+	h.resource = dockerContainerForFollow("radarr-1", "nas", "radarr")
+	// The last look was a moment ago, before anybody saved the schedule.
+	h.patrol.followContainers(h.now)
+	h.patrol.containerFollower.known = map[string]patrolContainerIdentity{}
+	plan := h.plans.List()[0]
+	if _, err := h.patrol.SaveUpdatePlan(plan, h.now); err != nil {
+		t.Fatal(err)
+	}
+	h.resource = dockerContainerForFollow("radarr-2", "nas", "radarr")
+	h.patrol.followContainers(h.now.Add(patrolContainerFollowInterval))
+	if plans := h.patrol.GetUpdatePlanStore().List(); len(plans) != 1 || plans[0].ResourceID != "radarr-2" {
+		t.Fatalf("plans = %+v", plans)
+	}
+}

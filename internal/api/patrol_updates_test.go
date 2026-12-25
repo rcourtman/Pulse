@@ -642,3 +642,18 @@ func TestPatrolNamesTheImageToGoBackTo(t *testing.T) {
 		t.Errorf("without a digest: %q", got)
 	}
 }
+
+func TestPatrolOffersNoScheduleToAnAgentThatCannotInstall(t *testing.T) {
+	f := newUpdateInstallerFixture(t, nil)
+	support := agentexec.HostPackageUpdateSupport{Unavailable: agentexec.ProxmoxGuestStartUnavailableNotSystemdService}
+	f.installer.support = func(string) agentexec.HostPackageUpdateSupport { return support }
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); !strings.Contains(status.Gap, "pulse-agent systemd service") {
+		t.Fatalf("status = %+v", status)
+	}
+	// An agent that is away, or that can install, leaves no gap.
+	for _, support = range []agentexec.HostPackageUpdateSupport{{}, {Ready: true}} {
+		if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); status.Gap != "" {
+			t.Fatalf("%+v: status = %+v", support, status)
+		}
+	}
+}
