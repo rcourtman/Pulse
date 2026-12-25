@@ -593,6 +593,9 @@ type HostPackageUpdateStatus struct {
 	// StaleLists is set when nothing is waiting, but only because the package
 	// lists were never fetched or are over a month old.
 	StaleLists bool `json:"staleLists,omitempty"`
+	// NeedsRepair is set when the package manager reports a package that is only
+	// partly installed. What is waiting doesn't show that.
+	NeedsRepair bool `json:"needsRepair,omitempty"`
 	// KeptBackCount is how many more updates exist that a plain upgrade leaves
 	// out: pinned, still being phased in, or in need of a new package.
 	KeptBackCount int `json:"keptBackCount,omitempty"`

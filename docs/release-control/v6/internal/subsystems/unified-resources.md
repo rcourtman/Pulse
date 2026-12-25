@@ -11946,3 +11946,8 @@ their own unless a disk says what is wrong with it. Verdicts, their order and wh
 and nothing is guessed: with no better words the line stays as it was.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Package repair state (25 December 2026)
+
+`AgentPackageUpdateMeta.NeedsRepair` carries what the agent reported about a package that is only
+partly installed. It changes neither the resource's status nor its count of updates.

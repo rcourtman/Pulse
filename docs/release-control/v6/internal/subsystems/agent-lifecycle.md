@@ -13175,3 +13175,13 @@ for nothing. Proof: `patrol_updates_test.go`.
 `internal/api/patrol_updates.go` reads `HostPackageUpdateSupportForOrganization` before it offers a
 schedule, and asks the agent for nothing. The refusal at dispatch stays. Proof:
 `patrol_updates_test.go`.
+
+### Reporting an unfinished install (25 December 2026)
+
+The report field `packageUpdates.needsRepair` says that a package is only partly installed, which
+APT's count of waiting updates does not show. A machine's own report reads `/var/lib/dpkg/status`
+under the permission for package update checks and runs no further command. For an LXC container
+the node's agent runs `dpkg --audit`, which was already in its catalog. The field is left out when
+nothing could be read, and by older agents. While it is set, the agent looks again after 5
+minutes. Installs keep their own health checks. Proofs: `package_repair_test.go`,
+`container_package_updates_test.go`.

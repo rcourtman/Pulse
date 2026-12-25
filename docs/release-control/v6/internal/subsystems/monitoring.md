@@ -12071,3 +12071,7 @@ runs through the pool's name, or when that pool is `rpool`, which Proxmox create
 own disk is ZFS. `local` on ext4 no longer shows or repeats another pool's faults.
 
 Proof: `TestMatchZFSPoolForStorageKeepsLocalMatches`.
+
+### Package repair state (25 December 2026)
+
+Host reports and LXC inventories pass `needsRepair` through unchanged, next to `staleLists`.

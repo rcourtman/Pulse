@@ -90,6 +90,7 @@ already collects, and change nothing.
 | Running | A machine, container or app is not running properly |
 | Disk and storage health | A disk, pool or array reports trouble |
 | Disk space | A disk is nearly full, or filling up fast |
+| Installs finished | An install stopped halfway and its packages need repair. Patrol installs nothing there until then |
 | Security updates | Security updates have waited for a week |
 | System still supported | The system no longer gets free security fixes |
 | Restart after updates | A restart to finish updating has been due for a week |

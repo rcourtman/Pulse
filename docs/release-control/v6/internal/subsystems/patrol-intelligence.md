@@ -3425,3 +3425,8 @@ The form refuses hours shorter than an hour before it sends anything, and what c
 stays chosen. The mark on a resource says what Patrol's last check found, and does not claim that
 nothing needs anybody, because an alert may be open. Proofs: `PatrolUpdatesPanel.test.tsx`,
 `PatrolUpdateSchedule.test.tsx`.
+
+### Installs finished (25 December 2026)
+
+What Patrol checks lists **Installs finished** ahead of security updates. It is not a reason to
+offer **Let Patrol keep them updated**. Proof: `patrolRounds.test.tsx`.
