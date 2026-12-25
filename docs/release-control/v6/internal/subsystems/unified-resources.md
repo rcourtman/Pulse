@@ -768,6 +768,8 @@ The Map highlights relationships by dimming unrelated SVG marks immediately.
 Host ownership is recorded before the By role group limits apply. Each
 layout connects only the endpoints in its own drawing. A workload visible
 in By host keeps its host link even when By role folds either endpoint.
+Stated connections and check targets follow the same rule. Both ends say what
+they are connected to, including an end that By role folds away.
 Hover and focus keep the connection arcs and peer rings visible even when
 there is no clear space for a relationship label. Adjacent Compact tiles can
 use an arc above or below the row to keep the label clear of both icons.

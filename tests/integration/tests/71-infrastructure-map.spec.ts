@@ -929,9 +929,10 @@ test.describe("Infrastructure map", () => {
         .getByRole("button", { name: "By host" }),
     ).toHaveAttribute("aria-pressed", "true");
 
-    // The networks pill opens the list of every network, and Filter narrows
-    // the map to one of them. The demo estate always has several networks.
-    const networksSummary = page.getByTestId(
+    // Networks opens the list of every network, and Filter narrows the map to
+    // one of them. The demo estate always has several networks.
+    const networksSummary = await mapControl(
+      page,
       "infrastructure-map-networks-summary",
     );
     await expect(networksSummary).toBeVisible();
@@ -953,7 +954,6 @@ test.describe("Infrastructure map", () => {
 
     // / focuses search, Escape clears it, and + and 0 zoom.
     const search = page.getByTestId("infrastructure-map-search");
-    await page.locator("h1").click();
     await page.keyboard.press("/");
     await expect(search).toBeFocused();
     await page.keyboard.type("zz");
@@ -962,7 +962,7 @@ test.describe("Infrastructure map", () => {
     await expect(search).toHaveValue("");
 
     // Zoom keys belong to the map, so leave the search box first.
-    await page.locator("h1").click();
+    await search.blur();
     await expect(search).not.toBeFocused();
     const zoomReset = page.getByTestId("infrastructure-map-zoom-reset");
     await expect(zoomReset).toHaveText("100%");
